@@ -104,6 +104,12 @@ export interface SessionsApiDeps {
    */
   widgetCallerToken?: string | null;
   /**
+   * 本人の印トークン (src/shared/owner-stamp-token.ts)。直接端末セッションの登録 (`POST /v1/sessions`) で
+   * `x-concordia-owner-stamp` を検証し、`launch_origin="self"` と `owner_stamp_verified=true` を焼く。
+   * 未設定なら端末印をすべて拒否する。
+   */
+  ownerStampToken?: string | null;
+  /**
    * inject を受け取れる WebSocket が今あるか。 注入されていれば、 受け手のいない
    * Lictor セッションへの inject を 409 session_not_connected で返す
    * (inject-receiver-policy.ts)。 未注入なら判定しない。

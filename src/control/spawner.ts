@@ -20,6 +20,10 @@ import {
   personalContractLaunchRefusal,
   type LaunchOrigin,
 } from "../personal-contract/launch-origin.js";
+import { SESSION_SECRET_ENV } from "../personal-contract/session-secret.js";
+import { OWNER_STAMP_TOKEN_ENV } from "../shared/owner-stamp-token.js";
+import { REMOTE_CALLER_TOKEN_ENV } from "../shared/remote-caller-token.js";
+import { WIDGET_CALLER_TOKEN_ENV } from "../shared/widget-caller-token.js";
 
 const log = createChildLogger("spawner");
 
@@ -476,6 +480,10 @@ export function buildSessionSpawnEnvironment(
     if (
       normalized === "CONCORDIA_REVISOR_WORKFLOW_TOKEN"
       || normalized === "CONCORDIA_REVISOR_TOKEN"
+      || normalized === OWNER_STAMP_TOKEN_ENV
+      || normalized === SESSION_SECRET_ENV
+      || normalized === REMOTE_CALLER_TOKEN_ENV
+      || normalized === WIDGET_CALLER_TOKEN_ENV
     ) {
       delete env[key];
     }
@@ -532,6 +540,10 @@ export function buildSpawnEnvDelta(
     if (
       normalized === "CONCORDIA_REVISOR_WORKFLOW_TOKEN"
       || normalized === "CONCORDIA_REVISOR_TOKEN"
+      || normalized === OWNER_STAMP_TOKEN_ENV
+      || normalized === SESSION_SECRET_ENV
+      || normalized === REMOTE_CALLER_TOKEN_ENV
+      || normalized === WIDGET_CALLER_TOKEN_ENV
       || normalized === LICTOR_CODEX_SANDBOX_ENV
     ) delete env[key];
   }

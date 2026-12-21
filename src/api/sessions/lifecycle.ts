@@ -2,6 +2,13 @@ import type { Hono } from "hono";
 import { delegationRunIdOf, sessionCategory } from "./category.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "../launch-origin-request.js";
 import { LAUNCH_ORIGIN_METADATA_KEY, personalContractLaunchRefusal } from "../../personal-contract/launch-origin.js";
+import {
+  generateSessionSecret,
+  OWNER_STAMP_VERIFIED_METADATA_KEY,
+  resolveDirectSessionOwnerStamp,
+  SESSION_SECRET_HASH_METADATA_KEY,
+} from "../../personal-contract/session-secret.js";
+import { OWNER_STAMP_TOKEN_HEADER } from "../../shared/owner-stamp-token.js";
 import { OWNER_TICKET_ID_METADATA_KEY } from "../../personal-contract/owner-ticket.js";
 import { LAUNCH_PROPOSAL_ID_METADATA_KEY } from "../../launch-proposals/proposal-domain.js";
 import { OWNER_ENTRY_METADATA_KEY } from "../../owner-widget-entry/owner-entry-policy.js";
@@ -76,6 +83,8 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
     let sessionWorkPolicyText: string | null = null;
     // 起動時の依頼文を持つ登録は、 届くまで監視する (launch-brief-delivery.md §2)。
     let launchBrief: Omit<LaunchBrief, "sessionId"> | null = null;
+    // 新規登録時に 1 回だけ応答 JSON へ返すセッションごとの秘密 (DB には SHA-256 ハッシュのみ保存)。
+    let issuedSessionSecret: string | null = null;
 
     const existing = await deps.repo.findSession(input.id);
     const resumed = !!existing && existing.status !== "active";
@@ -170,7 +179,24 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       if (claimed?.emoji) meta.delegation_emoji = claimed.emoji;
       if (claimed?.callName) meta.delegation_call_name = claimed.callName;
       // 起動の起点 (personal-contract-auto-stop.md)。質問待ちで切り離した委託の再開で「元が self か」を見る。
-      if (claimed?.launchOrigin) meta[LAUNCH_ORIGIN_METADATA_KEY] = claimed.launchOrigin;
+      if (claimed?.launchOrigin) {
+        meta[LAUNCH_ORIGIN_METADATA_KEY] = claimed.launchOrigin;
+      } else {
+        // Cc spawn 由来の launchOrigin が無い直接端末セッションが有効な本人の印を添えてきたら self を焼く (段 6)。
+        const directOwnerStamp = resolveDirectSessionOwnerStamp({
+          claimedLaunchOrigin: claimed?.launchOrigin,
+          presentedStamp: c.req.header(OWNER_STAMP_TOKEN_HEADER),
+          configuredStamp: deps.ownerStampToken,
+        });
+        if (directOwnerStamp) {
+          meta[LAUNCH_ORIGIN_METADATA_KEY] = directOwnerStamp.launchOrigin;
+          meta[OWNER_STAMP_VERIFIED_METADATA_KEY] = directOwnerStamp.ownerStampVerified;
+        }
+      }
+      // セッションごとの秘密を発行し、SHA-256 ハッシュのみを保護キーに保存する (平文は応答に 1 回だけ返す)。
+      const generatedSecret = generateSessionSecret();
+      meta[SESSION_SECRET_HASH_METADATA_KEY] = generatedSecret.hash;
+      issuedSessionSecret = generatedSecret.plaintext;
       if (claimed?.ownerTicketId) meta[OWNER_TICKET_ID_METADATA_KEY] = claimed.ownerTicketId;
       if (claimed?.launchProposalId) meta[LAUNCH_PROPOSAL_ID_METADATA_KEY] = claimed.launchProposalId;
       if (claimed?.ownerEntry) meta[OWNER_ENTRY_METADATA_KEY] = claimed.ownerEntry;
@@ -415,6 +441,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
 
     return c.json({
       session: serializeSession((await deps.repo.findSession(input.id))!),
+      ...(issuedSessionSecret ? { session_secret: issuedSessionSecret } : {}),
       peers: peers.map(serializeSession),
       lost_candidates: lostCandidates.map(serializeSession),
       advisory,

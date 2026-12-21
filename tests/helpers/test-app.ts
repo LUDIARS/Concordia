@@ -104,6 +104,9 @@ export const TEST_REMOTE_CALLER_HEADERS = { "x-concordia-remote-caller": TEST_RE
 /** 本人のウィジェットブリッジが付けるトークン (テスト用に実行時生成)。 */
 export const TEST_WIDGET_CALLER_TOKEN = ["widget", "caller", "test", randomUUID().replace(/-/g, "")].join("-");
 export const TEST_WIDGET_CALLER_HEADERS = { "x-concordia-widget-caller": TEST_WIDGET_CALLER_TOKEN } as const;
+/** 本人の端末印トークン (テスト用に実行時生成)。 */
+export const TEST_OWNER_STAMP_TOKEN = ["owner", "stamp", "test", randomUUID().replace(/-/g, "")].join("-");
+export const TEST_OWNER_STAMP_HEADERS = { "x-concordia-owner-stamp": TEST_OWNER_STAMP_TOKEN } as const;
 
 export interface TestAppOptions {
   /** 管理トークン。 省略時は TEST_ADMIN_TOKEN、 null で未設定 (fail-closed) を再現する。 */
@@ -114,6 +117,8 @@ export interface TestAppOptions {
   remoteCallerToken?: string | null;
   /** ウィジェット呼び出し元トークン。 省略時は TEST_WIDGET_CALLER_TOKEN、 null で未設定を再現する。 */
   widgetCallerToken?: string | null;
+  /** 本人の端末印トークン。 省略時は TEST_OWNER_STAMP_TOKEN、 null で未設定を再現する。 */
+  ownerStampToken?: string | null;
   /** 持ち主の判定器 (起動の起点の判定に使う)。 省略時は持ち主なし。 */
   inputAuthority?: import("../../src/staff/owner-principal.js").InputAuthorityResolver;
   /** 事前に seed 済みの DB を共有する場合に指定 (省略時は makeTestDb)。 */
@@ -399,6 +404,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     internalActorToken: opts.internalActorToken === undefined ? TEST_INTERNAL_TOKEN : opts.internalActorToken,
     remoteCallerToken: opts.remoteCallerToken === undefined ? TEST_REMOTE_CALLER_TOKEN : opts.remoteCallerToken,
     widgetCallerToken: opts.widgetCallerToken === undefined ? TEST_WIDGET_CALLER_TOKEN : opts.widgetCallerToken,
+    ownerStampToken: opts.ownerStampToken === undefined ? TEST_OWNER_STAMP_TOKEN : opts.ownerStampToken,
     toolPath: "/abs/tools/concordia-hook.mjs",
     publicUrl: "http://127.0.0.1:11111",
     chatRoutes: opts.chatRoutes === false ? null : undefined,

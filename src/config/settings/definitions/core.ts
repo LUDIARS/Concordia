@@ -76,6 +76,17 @@ export const CORE_SETTINGS: readonly SettingDefinition[] = [
     editable: false,
   },
   {
+    key: "core.owner_stamp_token",
+    section: "core",
+    label: "本人の端末印トークン",
+    description: "持ち主が端末で直接開いたセッションを Lictor が POST /v1/sessions で登録するときに添える共有秘密 (x-concordia-owner-stamp、32 文字以上)。 起動時に取り出して env から消し、子プロセスへ引き継がない。 未設定なら端末印をすべて拒否する (fail-closed)。",
+    kind: "secret",
+    envName: "CONCORDIA_OWNER_STAMP",
+    dbKey: null,
+    defaultValue: null,
+    editable: false,
+  },
+  {
     key: "core.spawn_default_cwd",
     section: "core",
     label: "spawn 既定 cwd",

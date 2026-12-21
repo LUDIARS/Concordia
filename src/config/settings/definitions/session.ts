@@ -247,6 +247,18 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
     editable: true,
   },
   {
+    key: "session.enforce_session_secret",
+    section: "session",
+    label: "セッション秘密と本人印の検証を強制する",
+    description:
+      "ON にすると launch_origin の記録なしセッションを本人扱いせず、委託・クラウド投入・タスク作成で x-concordia-session-secret の一致を求める。 OFF (既定) の間も session_secret の発行と x-concordia-owner-stamp の記録は行い、既存セッションは従来どおり動く (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md 段 6)。",
+    kind: "boolean",
+    envName: "CONCORDIA_ENFORCE_SESSION_SECRET",
+    dbKey: "admin.enforce_session_secret",
+    defaultValue: false,
+    editable: true,
+  },
+  {
     key: "session.language_guard_enabled",
     section: "session",
     label: "英語化したら日本語へ戻す",

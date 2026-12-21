@@ -11,6 +11,7 @@
 import type { ProjectCodeRow } from "../db/project-codes-repo.js";
 import { LAUNCH_COMMANDERS } from "../launch-proposals/proposal-domain.js";
 import { isOwnerPersonalSession } from "../personal-contract/delegation-origin.js";
+import type { OwnerPersonalSessionOptions } from "../personal-contract/delegation-origin.js";
 import type { SessionRow } from "../shared/types.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:89b5e7f1 */
 import augurContract_8f9c9da2 from './owner-entry-sessions.contract.js'; /* augur-inject:contract-predicate:c58c64ce */
@@ -75,15 +76,17 @@ export function resolveOwnerEntrySessionTitle(session: Pick<SessionRow, "id" | "
  * active な持ち主本人のセッションだけを options 一覧として返す純関数 (CC-UL-INV-14)。
  * 子会社 (`subsidiary_id`)・相談 API (`consult_api`)・別アカウント (`account="separate"`)・
  * 非 self の `launch_origin`・非 active セッションはすべて除外する。
+ * 秘密の強制が ON (`requireExplicitSelf: true`) のときは、起点の記録が無いセッションも除外する (段 6)。
  */
 export function selectOwnerEntrySessionOptions(
   sessions: readonly OwnerEntrySessionCandidate[],
   projectCodeForRepo: (repoPath: string, metadata: string | null) => string,
+  options?: OwnerPersonalSessionOptions,
 ): OwnerEntrySessionOption[] {
   const out: OwnerEntrySessionOption[] = [];
   for (const session of sessions) {
     if (session.status !== "active") continue;
-    if (!isOwnerPersonalSession(session.metadata)) continue;
+    if (!isOwnerPersonalSession(session.metadata, options)) continue;
     out.push({
       session_id: session.id,
       project: projectCodeForRepo(session.repo_path, session.metadata),
@@ -99,9 +102,11 @@ selectOwnerEntrySessionOptions = contract(selectOwnerEntrySessionOptions, { ...a
 
 /**
  * `POST /v1/owner-entry/session-inputs` の送信先セッションが許可されるか判定する純関数 (CC-UL-INV-14)。
+ * 秘密の強制が ON (`requireExplicitSelf: true`) のときは、起点の記録が無いセッションを断る (段 6)。
  */
 export function validateOwnerEntrySessionTarget(
   session: Pick<SessionRow, "status" | "metadata"> | null | undefined,
+  options?: OwnerPersonalSessionOptions,
 ): OwnerEntrySessionTargetDecision {
   if (!session) {
     return { ok: false, status: 404, error: "session_not_found" };
@@ -109,7 +114,7 @@ export function validateOwnerEntrySessionTarget(
   if (session.status !== "active") {
     return { ok: false, status: 409, error: "session_not_active" };
   }
-  if (!isOwnerPersonalSession(session.metadata)) {
+  if (!isOwnerPersonalSession(session.metadata, options)) {
     return { ok: false, status: 403, error: "session_not_owner_personal" };
   }
   return { ok: true };

@@ -6,10 +6,15 @@ import { SessionsRepo } from "../src/db/sessions-repo.js";
 import { DelegationService } from "../src/delegation/service.js";
 import { delegationRouter } from "../src/api/delegation.js";
 import { PERSONAL_CONTRACT_REFUSED, personalContractDelegationGate } from "../src/personal-contract/launch-origin.js";
+import {
+  generateSessionSecret,
+  SESSION_SECRET_HASH_METADATA_KEY,
+  SESSION_SECRET_HEADER,
+} from "../src/personal-contract/session-secret.js";
 
 // spec/feature/personal-contract-auto-stop.md: HTTP の委託 API は body の自己申告 (origin / triggered_by) を使わない。
 // 親が持ち主本人のセッションなら個人の依頼として self、それ以外は self-automation で個人契約では起動しない。
-async function makeApp() {
+async function makeApp(options: { enforceSessionSecret?: () => boolean } = {}) {
   const db = makeTestDb();
   const repo = new DelegationRepo(testDbPort(db));
   const sessions = new SessionsRepo(testDbPort(db));
@@ -20,7 +25,7 @@ async function makeApp() {
   });
   await repo.createTemplate({ call_name: "echo", title: "echo", target_provider: "claude", prompt_template: "${msg}" });
   const app = new Hono();
-  app.route("/v1/delegation", delegationRouter({ repo, service, sessions }));
+  app.route("/v1/delegation", delegationRouter({ repo, service, sessions, enforceSessionSecret: options.enforceSessionSecret }));
   return { app, spawned, service, sessions };
 }
 
@@ -93,5 +98,73 @@ describe("POST /v1/delegation/invoke (個人契約)", () => {
     const result = await service.invoke({ origin: "self", call_name: "echo", args: { msg: "x" }, triggered_by: "web-spawn" });
     expect(result.ok).toBe(true);
     expect(spawned).toHaveLength(1);
+  });
+
+  it("強制 ON のとき、秘密の無い・違う要求や launch_origin 記録なし親からの委託は拒否され、秘密一致かつ launch_origin=self の要求だけ通る", async () => {
+    let enforced = true;
+    const { app, spawned, sessions } = await makeApp({ enforceSessionSecret: () => enforced });
+    const ownerSecret = generateSessionSecret();
+    const unrecordedSecret = generateSessionSecret();
+    const wrongSecret = generateSessionSecret().plaintext;
+
+    await addParent(sessions, "owner-stamped", {
+      launch_origin: "self",
+      owner_stamp_verified: true,
+      [SESSION_SECRET_HASH_METADATA_KEY]: ownerSecret.hash,
+    });
+    await addParent(sessions, "owner-unrecorded", {
+      [SESSION_SECRET_HASH_METADATA_KEY]: unrecordedSecret.hash,
+    });
+
+    // 秘密無しは拒否
+    const missingRes = await invokeFrom(app, "owner-stamped");
+    expect(missingRes.status).toBe(400);
+    expect(((await missingRes.json()) as { error: string }).error).toContain(PERSONAL_CONTRACT_REFUSED);
+
+    // 秘密不一致は拒否
+    const wrongRes = await app.request("/v1/delegation/invoke", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-concordia-session-id": "owner-stamped",
+        [SESSION_SECRET_HEADER]: wrongSecret,
+      },
+      body: JSON.stringify({ call_name: "echo", args: { msg: "x" }, spawn: true }),
+    });
+    expect(wrongRes.status).toBe(400);
+    expect(((await wrongRes.json()) as { error: string }).error).toContain(PERSONAL_CONTRACT_REFUSED);
+
+    // 秘密一致でも launch_origin 記録なし親は拒否
+    const unrecordedRes = await app.request("/v1/delegation/invoke", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-concordia-session-id": "owner-unrecorded",
+        [SESSION_SECRET_HEADER]: unrecordedSecret.plaintext,
+      },
+      body: JSON.stringify({ call_name: "echo", args: { msg: "x" }, spawn: true }),
+    });
+    expect(unrecordedRes.status).toBe(400);
+    expect(((await unrecordedRes.json()) as { error: string }).error).toContain(PERSONAL_CONTRACT_REFUSED);
+    expect(spawned).toHaveLength(0);
+
+    // 秘密一致かつ launch_origin=self なら通る
+    const okRes = await app.request("/v1/delegation/invoke", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-concordia-session-id": "owner-stamped",
+        [SESSION_SECRET_HEADER]: ownerSecret.plaintext,
+      },
+      body: JSON.stringify({ call_name: "echo", args: { msg: "x" }, spawn: true }),
+    });
+    expect(okRes.status).toBeLessThan(300);
+    expect(spawned).toHaveLength(1);
+
+    // 強制 OFF に切り替えると秘密無しの記録なし親も従来どおり通る
+    enforced = false;
+    const legacyRes = await invokeFrom(app, "owner-unrecorded");
+    expect(legacyRes.status).toBeLessThan(300);
+    expect(spawned).toHaveLength(2);
   });
 });

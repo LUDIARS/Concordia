@@ -117,6 +117,8 @@ export interface OwnerEntryApiDeps {
     sessionId: string,
     text: string,
   ) => Promise<DeliverOwnerWidgetSessionInputResult>;
+  /** セッション秘密の強制 (段 6)。ON のとき、起点の記録が無いセッションを本人のセッションとして扱わない。 */
+  readonly enforceSessionSecret?: () => boolean;
   readonly now?: () => number;
 }
 
@@ -234,6 +236,7 @@ export function ownerEntryRouter(deps: OwnerEntryApiDeps): Hono {
     const resolver = createProjectResolver(projectRows);
     const activeSessions = await deps.sessions.listSessions({ status: "active" });
 
+    const ownerSessionOptions = { requireExplicitSelf: deps.enforceSessionSecret?.() === true };
     const sessions = selectOwnerEntrySessionOptions(activeSessions, (repoPath, metadata) => {
       if (metadata) {
         try {
@@ -248,7 +251,7 @@ export function ownerEntryRouter(deps: OwnerEntryApiDeps): Hono {
         }
       }
       return resolver.codeForRepo(repoPath);
-    });
+    }, ownerSessionOptions);
 
     return c.json({
       projects: projectRows.map((row) => ({
@@ -477,7 +480,9 @@ export function ownerEntryRouter(deps: OwnerEntryApiDeps): Hono {
     try {
       const response = await withIdempotentReceipt("session-inputs", input.request_id, async () => {
         const session = await deps.sessions.findSession(input.session_id);
-        const targetDecision = validateOwnerEntrySessionTarget(session);
+        const targetDecision = validateOwnerEntrySessionTarget(session, {
+          requireExplicitSelf: deps.enforceSessionSecret?.() === true,
+        });
         if (!targetDecision.ok) {
           return {
             status: targetDecision.status,

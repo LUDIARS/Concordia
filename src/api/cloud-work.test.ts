@@ -3,6 +3,12 @@ import { cloudWorkRouter } from "./cloud-work.js";
 import type { CloudWorkRuntime } from "../cloud-work/runtime-service.js";
 import type { CloudBatchKicker } from "../cloud-work/batch-kicker.js";
 import type { SessionRow } from "../shared/types.js";
+import {
+  generateSessionSecret,
+  SESSION_SECRET_HASH_METADATA_KEY,
+  SESSION_SECRET_HEADER,
+  SESSION_SECRET_INVALID_ERROR,
+} from "../personal-contract/session-secret.js";
 
 const session: SessionRow = { id: "parent", provider: "codex-cli", repo_path: "repo-a", repo_origin: null,
   branch: "main", host: "test", started_at: 0, ended_at: null, status: "active", last_seen_at: 0,
@@ -117,5 +123,78 @@ describe("cloud batch public boundary", () => {
     expect((await f.app.request("/batches?session_id=parent&limit=50")).status).toBe(200);
     expect(f.batches.list).toHaveBeenCalledWith(owner, 50);
     expect((await f.app.request("/batches?session_id=parent&limit=51")).status).toBe(400);
+  });
+
+  it("enforces x-concordia-session-secret on cloud run and batch submissions only when enabled", async () => {
+    const generated = generateSessionSecret();
+    const wrong = generateSessionSecret().plaintext;
+    const secretSession: SessionRow = {
+      ...session,
+      metadata: JSON.stringify({
+        subsidiary_id: "company-a",
+        [SESSION_SECRET_HASH_METADATA_KEY]: generated.hash,
+      }),
+    };
+    let enforced = true;
+    const runtime = {
+      availability: vi.fn(async () => []),
+      submit: vi.fn(async () => ({ state: "submitted" })),
+      list: vi.fn(async () => []),
+      status: vi.fn(async () => ({ state: "submission_unknown" })),
+      collect: vi.fn(async () => ({ state: "artifacts_verified" })),
+      reconcile: vi.fn(async () => ({})),
+      download: vi.fn(async () => Buffer.from("BLEND")),
+    };
+    const batches = {
+      create: vi.fn(async () => ({ batchId: "render-1" })),
+      list: vi.fn(async () => []),
+      status: vi.fn(async () => ({ batchId: "render-1" })),
+      stop: vi.fn(async () => ({ stopped: true })),
+      startTick: vi.fn(),
+      tick: vi.fn(async () => ({})),
+    };
+    const app = cloudWorkRouter({
+      sessions: { findSession: async (id: string) => (id === secretSession.id ? secretSession : null) },
+      runtime: runtime as unknown as CloudWorkRuntime,
+      batches: batches as unknown as CloudBatchKicker,
+      repositoryKey: async (p) => p,
+      enforceSessionSecret: () => enforced,
+    });
+
+    // 強制 ON: 秘密無し・不一致は 403 session_secret_invalid
+    const missingRun = await app.request("/runs", post(body));
+    expect(missingRun.status).toBe(403);
+    expect(await missingRun.json()).toEqual({ error: SESSION_SECRET_INVALID_ERROR });
+    const wrongRun = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_SECRET_HEADER]: wrong },
+      body: JSON.stringify(body),
+    });
+    expect(wrongRun.status).toBe(403);
+    expect(await wrongRun.json()).toEqual({ error: SESSION_SECRET_INVALID_ERROR });
+    const missingBatch = await app.request("/batches", post(batchBody));
+    expect(missingBatch.status).toBe(403);
+    expect(runtime.submit).not.toHaveBeenCalled();
+    expect(batches.create).not.toHaveBeenCalled();
+
+    // 強制 ON: 秘密一致なら通る
+    const okRun = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_SECRET_HEADER]: generated.plaintext },
+      body: JSON.stringify(body),
+    });
+    expect(okRun.status).toBe(202);
+    expect(runtime.submit).toHaveBeenCalledOnce();
+    const okBatch = await app.request("/batches", {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_SECRET_HEADER]: generated.plaintext },
+      body: JSON.stringify(batchBody),
+    });
+    expect(okBatch.status).toBe(202);
+    expect(batches.create).toHaveBeenCalledOnce();
+
+    // 強制 OFF: 秘密無しでも従来どおり通る
+    enforced = false;
+    expect((await app.request("/runs", post(body))).status).toBe(202);
   });
 });

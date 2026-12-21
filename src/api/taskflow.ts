@@ -53,6 +53,8 @@ export function taskflowRouter(input: {
   prs: PrRecordsRepo;
   /** 実行状況 (最終応答・現在の tool) 用。 未指定なら該当項目は null で返す。 */
   transcripts?: Pick<TranscriptLogsRepo, "latestTailBySessions">;
+  /** セッション秘密の強制検証フラグ (設定レジストリ session.enforce_session_secret、既定 false)。 */
+  enforceSessionSecret?: () => boolean;
 }): Hono {
   const app = new Hono();
   app.onError((error, c) => {

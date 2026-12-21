@@ -29,7 +29,13 @@
       "pathPattern": "(^|/)src/personal-contract/[^/]+$"
     },
     {
+      "pathPattern": "(^|/)src/shared/owner-stamp-token(?:\\.contract|\\.test)?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)tests/personal-contract-[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)tests/lictor-session-secret-integration\\.test\\.ts$"
     },
     {
       "pathPattern": "(^|/)src/db/owner-tickets-migration(\\.test)?\\.ts$"

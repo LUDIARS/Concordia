@@ -28,6 +28,7 @@ const KEYS = {
   finishedRunAutoReap: "admin.delegation_finished_run_auto_reap",
   finishedRunGraceSec: "admin.delegation_finished_run_grace_sec",
   thinkingMessages: "admin.thinking_messages_enabled",
+  enforceSessionSecret: "admin.enforce_session_secret",
   languageGuard: "admin.language_guard_enabled",
   goalStopQuestionGuard: "admin.goal_stop_question_guard_enabled",
   controlSession: "admin.control_session_enabled",
@@ -143,6 +144,19 @@ export class RuntimeSettingsStore {
     return false;
   }
   async setThinkingMessagesEnabled(value: boolean): Promise<void> { await this.store.setBoolean(KEYS.thinkingMessages, value); }
+
+  /**
+   * セッションごとの秘密 (`x-concordia-session-secret`) と本人の印 (`launch_origin="self"`) を
+   * 強制検証するか (既定 OFF)。解決順は DB (WebUI 設定) → env → 既定 false。
+   */
+  getEnforceSessionSecret(): boolean {
+    const raw = this.store.get(KEYS.enforceSessionSecret);
+    if (raw !== null && raw.trim() !== "") return raw === "1" || raw === "true";
+    const env = process.env.CONCORDIA_ENFORCE_SESSION_SECRET?.trim();
+    if (env !== undefined && env !== "") return env === "1" || env === "true";
+    return false;
+  }
+  async setEnforceSessionSecret(value: boolean): Promise<void> { await this.store.setBoolean(KEYS.enforceSessionSecret, value); }
 
   /**
    * 英語化したセッションへ日本語の補正を inject するか (既定 ON — 2026-10-01 neco 指示)。

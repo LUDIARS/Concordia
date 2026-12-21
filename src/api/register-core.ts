@@ -547,6 +547,11 @@ export interface CoreRuntimeDeps {
    * `/v1/owner-entry/*` と `source="owner-widget"` の inject でだけ見る。未設定なら受けない。
    */
   widgetCallerToken?: string | null;
+  /**
+   * 本人の端末印トークン (src/shared/owner-stamp-token.ts)。
+   * 直接端末セッションの登録 (`POST /v1/sessions`) で `x-concordia-owner-stamp` を検証する。未設定なら受けない。
+   */
+  ownerStampToken?: string | null;
   /** 端末の鍵管理 (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。 */
   ownerDeviceKeys?: OwnerDeviceKeysService;
   /** 本人の入口 POST べき等記録 (owner_entry_receipts)。 */
@@ -656,6 +661,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       sessions: deps.repo,
       taskStore: deps.taskStore,
       launchProposals: deps.launchProposals,
+      enforceSessionSecret: () => deps.adminState.getEnforceSessionSecret(),
       deliverSessionInput: async (sessionId, text) => {
         const response = await app.request(`/v1/sessions/${encodeURIComponent(sessionId)}/inject`, {
           method: "POST",
@@ -953,6 +959,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       adminActorToken: deps.adminActorToken ?? null,
       internalActorToken: deps.internalActorToken ?? null,
       widgetCallerToken: deps.widgetCallerToken ?? null,
+      ownerStampToken: deps.ownerStampToken ?? null,
       sessionMessages: deps.sessionMessages,
       sessionMessageReads: deps.sessionMessageReads,
       projectSessionEvent: deps.projectSessionEvent,
@@ -1169,6 +1176,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     delegation: deps.delegation,
     prs: deps.prs,
     transcripts: deps.transcriptLogs,
+    enforceSessionSecret: () => deps.adminState.getEnforceSessionSecret(),
   }));
   // ナレッジフローの記事 task。 ワーカーはセッションを持たずに記事番号で呼ぶ (slack-knowledge-flow.md KF-8)。
   app.route("/v1/knowledge-flow", knowledgeFlowTasksRouter({
@@ -1281,11 +1289,13 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     batches: cloudBatches,
     colab,
     aws,
+    enforceSessionSecret: () => deps.adminState.getEnforceSessionSecret(),
   }));
   app.route("/v1/delegation", delegationRouter({
     adminActorToken: deps.adminActorToken ?? null,
     internalActorToken: deps.internalActorToken ?? null,
     inputAuthority: deps.inputAuthority,
+    enforceSessionSecret: () => deps.adminState.getEnforceSessionSecret(),
     residents:deps.residentSidecars,
     sidecar: sidecarRecords
       ? {

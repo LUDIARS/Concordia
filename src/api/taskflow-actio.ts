@@ -6,6 +6,11 @@ import type { TaskStore } from "../taskflow/store.js";
 import type { TaskflowStateStore } from "../taskflow/state-store.js";
 import { readSubsidiaryId } from "../shared/subsidiary-id.js";
 import { sessionWorkingRepoPath } from "../control/session-working-repo.js";
+import {
+  SESSION_SECRET_HEADER,
+  SESSION_SECRET_INVALID_ERROR,
+  verifySessionSecret,
+} from "../personal-contract/session-secret.js";
 
 const Create = z.object({
   session_id: z.string().min(1), request_id: z.string().uuid(),
@@ -21,7 +26,11 @@ const Import = Create.omit({ request_id: true }).extend({
 
 /** Task contents cross this boundary only on explicit create/read requests. */
 export function registerActioTaskRoutes(app: Hono, deps: {
-  store: TaskStore; sessions: SessionsRepo; state: TaskflowStateStore;
+  store: TaskStore;
+  sessions: SessionsRepo;
+  state: TaskflowStateStore;
+  /** セッション秘密の強制検証フラグ (設定レジストリ session.enforce_session_secret、既定 false)。 */
+  enforceSessionSecret?: () => boolean;
 }): void {
   app.post("/tasks/import", bodyLimit({ maxSize: 500_000 }), async (c) => {
     if (!deps.store.create) return c.json({ error: "Actio task store required" }, 503);
@@ -30,6 +39,9 @@ export function registerActioTaskRoutes(app: Hono, deps: {
     const input = parsed.data;
     const session = await deps.sessions.findSession(input.session_id);
     if (!session) return c.json({ error: "session_not_found" }, 404);
+    if (deps.enforceSessionSecret?.() && !verifySessionSecret(c.req.header(SESSION_SECRET_HEADER), session.metadata)) {
+      return c.json({ error: SESSION_SECRET_INVALID_ERROR }, 403);
+    }
     const task = await deps.store.create({
       repoPath: sessionWorkingRepoPath(session), subsidiaryId: readSubsidiaryId(session.metadata),
       sourceRef: `import:${input.source}:${input.source_id}`,
@@ -44,6 +56,9 @@ export function registerActioTaskRoutes(app: Hono, deps: {
     const input = parsed.data;
     const session = await deps.sessions.findSession(input.session_id);
     if (!session) return c.json({ error: "session_not_found" }, 404);
+    if (deps.enforceSessionSecret?.() && !verifySessionSecret(c.req.header(SESSION_SECRET_HEADER), session.metadata)) {
+      return c.json({ error: SESSION_SECRET_INVALID_ERROR }, 403);
+    }
     const task = await deps.store.create({
       repoPath: sessionWorkingRepoPath(session), subsidiaryId: readSubsidiaryId(session.metadata),
       sourceRef: `session:${session.id}:${input.request_id}`,
@@ -70,6 +85,9 @@ export function registerActioTaskRoutes(app: Hono, deps: {
     if(!input.success) return c.json({error:"invalid_article"},400);
     const session=await deps.sessions.findSession(input.data.session_id);
     if(!session || !deps.store.read || !deps.store.blockArticle) return c.json({error:"article_task_unavailable"},503);
+    if (deps.enforceSessionSecret?.() && !verifySessionSecret(c.req.header(SESSION_SECRET_HEADER), session.metadata)) {
+      return c.json({ error: SESSION_SECRET_INVALID_ERROR }, 403);
+    }
     const repo=sessionWorkingRepoPath(session), org=readSubsidiaryId(session.metadata);
     const task=await deps.store.read(repo,input.data.reference,org);
     if(task.frontmatter.issued_by_session_id!==session.id || task.frontmatter.kind!=="knowledge-article") return c.json({error:"scope_mismatch"},403);

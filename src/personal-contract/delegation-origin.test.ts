@@ -39,4 +39,58 @@ describe("resolveDelegationOrigin (個人の依頼の委託)", () => {
     expect(isOwnerPersonalSession("{broken")).toBe(false);
     expect(isOwnerPersonalSession("[]")).toBe(false);
   });
+
+  it("requireExplicitSelf=true のときは launch_origin 記録なしセッションを本人扱いしない", () => {
+    expect(isOwnerPersonalSession(null, { requireExplicitSelf: true })).toBe(false);
+    expect(isOwnerPersonalSession("", { requireExplicitSelf: true })).toBe(false);
+    expect(isOwnerPersonalSession(meta({ work_mode: "x" }), { requireExplicitSelf: true })).toBe(false);
+    expect(isOwnerPersonalSession(meta({ launch_origin: "self" }), { requireExplicitSelf: true })).toBe(true);
+    expect(isOwnerPersonalSession(meta({ launch_origin: "self", owner_stamp_verified: true }), { requireExplicitSelf: true })).toBe(true);
+    expect(isOwnerPersonalSession(meta({ launch_origin: "self-automation" }), { requireExplicitSelf: true })).toBe(false);
+    expect(isOwnerPersonalSession(meta({ launch_origin: "self", subsidiary_id: "sub-1" }), { requireExplicitSelf: true })).toBe(false);
+    expect(isOwnerPersonalSession(meta({ launch_origin: "self", account: "separate" }), { requireExplicitSelf: true })).toBe(false);
+  });
+
+  it("enforceSessionSecret=true のときは秘密一致と明示 launch_origin=self の両方が必須", () => {
+    const explicitSelf = meta({ launch_origin: "self", owner_stamp_verified: true });
+    // 秘密未検証・不一致は self-automation
+    expect(resolveDelegationOrigin({
+      requestOrigin: "self-automation",
+      subsidiaryId: null,
+      parentMetadata: explicitSelf,
+      enforceSessionSecret: true,
+      parentSecretVerified: false,
+    })).toBe("self-automation");
+    // 秘密一致でも launch_origin 記録なしは self-automation
+    expect(resolveDelegationOrigin({
+      requestOrigin: "self-automation",
+      subsidiaryId: null,
+      parentMetadata: null,
+      enforceSessionSecret: true,
+      parentSecretVerified: true,
+    })).toBe("self-automation");
+    expect(resolveDelegationOrigin({
+      requestOrigin: "self-automation",
+      subsidiaryId: null,
+      parentMetadata: meta({}),
+      enforceSessionSecret: true,
+      parentSecretVerified: true,
+    })).toBe("self-automation");
+    // 秘密一致かつ明示 launch_origin=self なら self
+    expect(resolveDelegationOrigin({
+      requestOrigin: "self-automation",
+      subsidiaryId: null,
+      parentMetadata: explicitSelf,
+      enforceSessionSecret: true,
+      parentSecretVerified: true,
+    })).toBe("self");
+    // 要求自体が self (管理トークン等) なら親秘密によらず self
+    expect(resolveDelegationOrigin({
+      requestOrigin: "self",
+      subsidiaryId: null,
+      parentMetadata: undefined,
+      enforceSessionSecret: true,
+      parentSecretVerified: false,
+    })).toBe("self");
+  });
 });

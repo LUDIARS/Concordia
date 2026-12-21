@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { SessionRow } from "../../shared/types.js";
+import {
+  generateSessionSecret,
+  OWNER_STAMP_VERIFIED_METADATA_KEY,
+  SESSION_SECRET_HASH_METADATA_KEY,
+} from "../../personal-contract/session-secret.js";
 import { PatchSchema, serializeSession, StartSchema, toSpawnProvider } from "./shared.js";
 
 function session(overrides: Partial<SessionRow> = {}): SessionRow {
@@ -75,5 +80,45 @@ describe("PatchSchema", () => {
       .toMatchObject({ transcript_path: "/provider/sessions/a.jsonl" });
     expect(PatchSchema.parse({ transcript_path: null }))
       .toMatchObject({ transcript_path: null });
+  });
+
+  it("rejects external writes to protected session_secret_hash and owner_stamp_verified metadata keys", () => {
+    const generated = generateSessionSecret();
+    expect(StartSchema.safeParse({
+      id: "lictor-1",
+      provider: "claude-code",
+      repo_path: "E:/Document/Ars/Concordia",
+      host: "host",
+      metadata: { [SESSION_SECRET_HASH_METADATA_KEY]: generated.hash },
+    }).success).toBe(false);
+    expect(StartSchema.safeParse({
+      id: "lictor-1",
+      provider: "claude-code",
+      repo_path: "E:/Document/Ars/Concordia",
+      host: "host",
+      metadata: { [OWNER_STAMP_VERIFIED_METADATA_KEY]: true },
+    }).success).toBe(false);
+    expect(PatchSchema.safeParse({
+      metadata: { [SESSION_SECRET_HASH_METADATA_KEY]: generated.hash },
+    }).success).toBe(false);
+    expect(PatchSchema.safeParse({
+      metadata: { [OWNER_STAMP_VERIFIED_METADATA_KEY]: true },
+    }).success).toBe(false);
+  });
+
+  it("strips session_secret_hash from serializeSession while keeping owner_stamp_verified", () => {
+    const generated = generateSessionSecret();
+    const view = serializeSession(session({
+      metadata: JSON.stringify({
+        launch_origin: "self",
+        [OWNER_STAMP_VERIFIED_METADATA_KEY]: true,
+        [SESSION_SECRET_HASH_METADATA_KEY]: generated.hash,
+      }),
+    }));
+    expect(view.metadata).toEqual({
+      launch_origin: "self",
+      [OWNER_STAMP_VERIFIED_METADATA_KEY]: true,
+    });
+    expect(JSON.stringify(view)).not.toContain(generated.hash);
   });
 });

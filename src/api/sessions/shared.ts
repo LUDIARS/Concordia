@@ -1,5 +1,10 @@
 import { CONSULT_API_METADATA_KEY } from "../../consultation/api/consult-api-session.js";
 import { LAUNCH_ORIGIN_METADATA_KEY } from "../../personal-contract/launch-origin.js";
+import {
+  OWNER_STAMP_VERIFIED_METADATA_KEY,
+  SESSION_SECRET_HASH_METADATA_KEY,
+  stripSecretSessionMetadata,
+} from "../../personal-contract/session-secret.js";
 import { OWNER_TICKET_ID_METADATA_KEY } from "../../personal-contract/owner-ticket.js";
 import { LAUNCH_PROPOSAL_ID_METADATA_KEY } from "../../launch-proposals/proposal-domain.js";
 import { OWNER_ENTRY_METADATA_KEY } from "../../owner-widget-entry/owner-entry-policy.js";
@@ -70,7 +75,10 @@ const WritableMetadataSchema = z.record(z.unknown()).refine(
     && !Object.prototype.hasOwnProperty.call(metadata, OWNER_TICKET_ID_METADATA_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, LAUNCH_PROPOSAL_ID_METADATA_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, OWNER_ENTRY_METADATA_KEY)
-    && !Object.prototype.hasOwnProperty.call(metadata, SESSION_ACCOUNT_METADATA_KEY),
+    && !Object.prototype.hasOwnProperty.call(metadata, SESSION_ACCOUNT_METADATA_KEY)
+    // セッション秘密ハッシュと本人の印検証済みフラグも Cc だけが焼く。外部書き込み禁止 (段 6)。
+    && !Object.prototype.hasOwnProperty.call(metadata, SESSION_SECRET_HASH_METADATA_KEY)
+    && !Object.prototype.hasOwnProperty.call(metadata, OWNER_STAMP_VERIFIED_METADATA_KEY),
   "protected session metadata must use its dedicated API",
 );
 
@@ -246,7 +254,7 @@ export function buildAdvisory(session: SessionRow, peers: SessionRow[]) {
 
 export function serializeSession(s: SessionRow) {
   const workPhase = readSessionWorkPhase(s);
-  const metadata = s.metadata ? safeParse(s.metadata) : null;
+  const metadata = s.metadata ? stripSecretSessionMetadata(safeParse(s.metadata)) : null;
   return {
     id: s.id,
     provider: s.provider,

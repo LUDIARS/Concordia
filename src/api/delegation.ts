@@ -86,6 +86,11 @@ import { mergeTaskflowReference, TASKFLOW_REFERENCE } from "../delegation/work-k
 import { siteCategoryDefaultsRouter } from "./delegation-site-category-defaults.js";
 import { requestLaunchOrigin } from "./launch-origin-request.js";
 import { resolveDelegationOrigin } from "../personal-contract/delegation-origin.js";
+import {
+  SESSION_SECRET_HEADER,
+  stripSecretSessionMetadata,
+  verifySessionSecret,
+} from "../personal-contract/session-secret.js";
 import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 
 const commitLogger = createChildLogger("delegation-commit");
@@ -271,6 +276,8 @@ export interface DelegationApiDeps {
   internalActorToken?: string | null;
   /** 行為者が持ち主かの判定器。 */
   inputAuthority?: InputAuthorityResolver;
+  /** セッション秘密・本人印の強制検証フラグ (設定レジストリ session.enforce_session_secret、既定 false)。 */
+  enforceSessionSecret?: () => boolean;
   residents?: ResidentSidecarPorts;
   answeredQuestions?: Pick<DiscordPendingQuestionsRepo, "listAnsweredBySession">;
   repo: DelegationRepo;
@@ -740,6 +747,10 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }
     const parentSessionId = resolveParentSessionId(c.req, parsed.data.parent_session_id);
     const residentParent = parentSessionId ? await deps.sessions?.findSession(parentSessionId) : null;
+    const enforceSecret = deps.enforceSessionSecret?.() ?? false;
+    const parentSecretVerified = residentParent
+      ? verifySessionSecret(c.req.header(SESSION_SECRET_HEADER), residentParent.metadata)
+      : false;
     // 起点 (personal-contract-auto-stop.md)。持ち主本人のセッションからの委託は個人の依頼として self。
     const launchOrigin = resolveDelegationOrigin({
       requestOrigin: requestLaunchOrigin(c, body as Record<string, unknown> | null, {
@@ -749,6 +760,8 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       }).origin,
       subsidiaryId: parsed.data.subsidiary_id,
       parentMetadata: residentParent ? residentParent.metadata ?? null : undefined,
+      enforceSessionSecret: enforceSecret,
+      parentSecretVerified,
     });
     const isResident = residentParent && isSidecarParentMetadata(residentParent.metadata);
     if (keyedRunId && isResident) return c.json({ error: "request_key_not_supported_for_sidecar" }, 400);
@@ -1305,7 +1318,7 @@ function serializeLinkedSession(s: SessionRow) {
     status: s.status,
     last_seen_at: s.last_seen_at,
     current_task: s.current_task,
-    metadata: s.metadata ? safeJsonParse<Record<string, unknown> | null>(s.metadata, null) : null,
+    metadata: s.metadata ? stripSecretSessionMetadata(safeJsonParse<Record<string, unknown> | null>(s.metadata, null)) : null,
   };
 }
 

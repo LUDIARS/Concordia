@@ -6456,5 +6456,27 @@
     ,{"source":"src/bootstrap/core.ts","tests":["src/launch-proposals/morning-digest.test.ts"],"contracts":["CC-UL-INV-09","CC-UL-INV-10"]}
     ,{"source":"web/src/pages/control/MorningCheckSection.tsx","tests":["web/src/pages/control/MorningCheckSection.test.tsx","web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-08","CC-UL-INV-09"]}
     ,{"source":"web/src/pages/control/LaunchProposalsPanel.tsx","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx","web/src/pages/control/MorningCheckSection.test.tsx"],"contracts":["CC-UL-INV-08","CC-UL-INV-09"]}
+    ,{"source":"src/shared/owner-stamp-token.ts","tests":["src/shared/owner-stamp-token.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2402"]}
+    ,{"source":"src/shared/owner-stamp-token.contract.ts","tests":["src/shared/owner-stamp-token.test.ts"],"contracts":["session-secret-C-2402"]}
+    ,{"source":"src/personal-contract/session-secret.ts","tests":["src/personal-contract/session-secret.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401","session-secret-C-2403"]}
+    ,{"source":"src/personal-contract/session-secret-verify.contract.ts","tests":["src/personal-contract/session-secret.test.ts"],"contracts":["session-secret-C-2401"]}
+    ,{"source":"src/personal-contract/direct-owner-stamp.contract.ts","tests":["src/personal-contract/session-secret.test.ts"],"contracts":["session-secret-C-2403"]}
+    ,{"source":"src/personal-contract/delegation-origin.ts","tests":["src/personal-contract/delegation-origin.test.ts","tests/personal-contract-delegation-api.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2404","session-secret-C-2405"]}
+    ,{"source":"src/personal-contract/owner-personal-session.contract.ts","tests":["src/personal-contract/delegation-origin.test.ts"],"contracts":["session-secret-C-2404"]}
+    ,{"source":"src/personal-contract/delegation-origin-secret.contract.ts","tests":["src/personal-contract/delegation-origin.test.ts"],"contracts":["session-secret-C-2405"]}
+    ,{"source":"src/config/settings/definitions/core.ts","tests":["src/config/settings/coverage.test.ts","src/shared/owner-stamp-token.test.ts"],"contracts":["session-secret-C-2402"]}
+    ,{"source":"src/config/settings/definitions/session.ts","tests":["src/config/settings/coverage.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2405"]}
+    ,{"source":"src/admin/runtime-settings.ts","tests":["src/config/settings/coverage.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2405"]}
+    ,{"source":"src/admin/state.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2405"]}
+    ,{"source":"src/api/sessions/shared.ts","tests":["src/api/sessions/shared.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401"]}
+    ,{"source":"src/api/sessions/deps.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2403"]}
+    ,{"source":"src/api/sessions/lifecycle.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401","session-secret-C-2403"]}
+    ,{"source":"src/api/delegation.ts","tests":["tests/personal-contract-delegation-api.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401","session-secret-C-2405"]}
+    ,{"source":"src/api/cloud-work.ts","tests":["src/api/cloud-work.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401"]}
+    ,{"source":"src/api/taskflow-actio.ts","tests":["src/api/taskflow-actio.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401"]}
+    ,{"source":"src/api/taskflow.ts","tests":["src/api/taskflow-actio.test.ts","tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401"]}
+    ,{"source":"src/control/spawner.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2402"]}
+    ,{"source":"src/api/register-core.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401","session-secret-C-2403","session-secret-C-2405"]}
+    ,{"source":"src/bootstrap/core.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2402"]}
   ]
 }

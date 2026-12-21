@@ -5,7 +5,11 @@ import type { SpawnRequest, SpawnResult } from "../control/spawner.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
 import { LAUNCH_PROPOSAL_ID_METADATA_KEY } from "../launch-proposals/proposal-domain.js";
 import { OWNER_DEVICE_KEY_HEADER } from "../owner-widget-entry/device-key-domain.js";
-import { OWNER_ENTRY_METADATA_KEY } from "../owner-widget-entry/owner-entry-policy.js";
+import {
+  OWNER_ENTRY_METADATA_KEY,
+  selectOwnerEntrySessionOptions,
+  validateOwnerEntrySessionTarget,
+} from "../owner-widget-entry/owner-entry-policy.js";
 import { OWNER_TICKET_ID_METADATA_KEY } from "../personal-contract/owner-ticket.js";
 import { WIDGET_CALLER_TOKEN_HEADER } from "../shared/widget-caller-token.js";
 import type { TaskStore } from "../taskflow/store.js";
@@ -371,4 +375,25 @@ describe("/v1/owner-entry HTTP API (段 3 受け入れ条件 1〜5・7)", () => 
     });
     expect(validInject.status).toBe(200);
   }, 30_000);
+});
+
+describe("owner-entry の本人セッション判定と秘密の強制 (段 6)", () => {
+  const candidate = (id: string, metadata: string | null) => ({
+    id, status: "active", metadata, repo_path: "E:/repo", provider: "claude-code", branch: "main",
+  }) as Parameters<typeof selectOwnerEntrySessionOptions>[0][number];
+
+  it("強制 OFF では起点の記録が無いセッションも今までどおり本人扱いする", () => {
+    const sessions = [candidate("no-meta", null), candidate("self", JSON.stringify({ launch_origin: "self" })), candidate("no-origin", JSON.stringify({ project: "Cc" }))];
+    expect(selectOwnerEntrySessionOptions(sessions, () => "Cc").map((s) => s.session_id)).toEqual(["no-meta", "self", "no-origin"]);
+    expect(validateOwnerEntrySessionTarget({ status: "active", metadata: null })).toEqual({ ok: true });
+  });
+
+  it("強制 ON では起点の記録が無いセッションを options から外し、session-inputs の送信先として 403 で断る", () => {
+    const strict = { requireExplicitSelf: true };
+    const sessions = [candidate("no-meta", null), candidate("self", JSON.stringify({ launch_origin: "self" })), candidate("no-origin", JSON.stringify({ project: "Cc" }))];
+    expect(selectOwnerEntrySessionOptions(sessions, () => "Cc", strict).map((s) => s.session_id)).toEqual(["self"]);
+    expect(validateOwnerEntrySessionTarget({ status: "active", metadata: null }, strict)).toEqual({ ok: false, status: 403, error: "session_not_owner_personal" });
+    expect(validateOwnerEntrySessionTarget({ status: "active", metadata: JSON.stringify({ project: "Cc" }) }, strict)).toEqual({ ok: false, status: 403, error: "session_not_owner_personal" });
+    expect(validateOwnerEntrySessionTarget({ status: "active", metadata: JSON.stringify({ launch_origin: "self" }) }, strict)).toEqual({ ok: true });
+  });
 });

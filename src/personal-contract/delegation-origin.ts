@@ -21,6 +21,9 @@
 import { SESSION_ACCOUNT_METADATA_KEY } from "../conversation-hold/hold-policy.js";
 import { CONSULT_API_METADATA_KEY } from "../consultation/api/consult-api-session.js";
 import { LAUNCH_ORIGIN_METADATA_KEY, type LaunchOrigin } from "./launch-origin.js";
+import { contract } from './ontime-runtime.js'; /* augur-inject:import:e16e8647 */
+import augurContract_94d137a4 from './owner-personal-session.contract.js';
+import augurContract_b425d70b from './delegation-origin-secret.contract.js'; /* augur-inject:contract-predicate:07360a47 */ /* augur-inject:contract-predicate:f0932875 */
 
 /** 親セッションを持ち主本人のものと見なさない印 (metadata のキー)。値があれば他人・相談の出どころ。 */
 const NON_PERSONAL_PARENT_KEYS = ["subsidiary_id", CONSULT_API_METADATA_KEY] as const;
@@ -32,18 +35,42 @@ export interface DelegationOriginInput {
   readonly subsidiaryId: string | null | undefined;
   /** 親セッションの metadata (JSON 文字列)。親が無ければ undefined、metadata が無ければ null。 */
   readonly parentMetadata: string | null | undefined;
+  /**
+   * 強制 ON のとき true。
+   * - 親セッションの `x-concordia-session-secret` 照合結果 (`parentSecretVerified`) を必須にする。
+   * - `launch_origin` の記録なしセッションを本人扱いしない (`requireExplicitSelf: true`)。
+   */
+  readonly enforceSessionSecret?: boolean;
+  /** 親セッションの秘密照合が一致したか (`enforceSessionSecret: true` のとき必須)。 */
+  readonly parentSecretVerified?: boolean;
 }
 
-export function resolveDelegationOrigin(input: DelegationOriginInput): LaunchOrigin {
+export interface OwnerPersonalSessionOptions {
+  /** true のとき、`launch_origin` の記録なしセッションを本人扱いしない (`launch_origin === "self"` のみ本人扱い)。 */
+  readonly requireExplicitSelf?: boolean;
+}
+
+export function resolveDelegationOrigin(
+  input: DelegationOriginInput,
+): LaunchOrigin {
   if (input.requestOrigin !== "self-automation") return input.requestOrigin;
   if (input.subsidiaryId && input.subsidiaryId.trim()) return "self-automation";
   if (input.parentMetadata === undefined) return "self-automation";
-  return isOwnerPersonalSession(input.parentMetadata) ? "self" : "self-automation";
+  if (input.enforceSessionSecret && !input.parentSecretVerified) return "self-automation";
+  return isOwnerPersonalSession(input.parentMetadata, { requireExplicitSelf: input.enforceSessionSecret })
+    ? "self"
+    : "self-automation";
 }
+// @ts-expect-error augur-inject
+resolveDelegationOrigin = contract(resolveDelegationOrigin, { ...augurContract_b425d70b, contractId: 'session-secret-C-2405', mode: 'observe', sample: 1, where: 'src/personal-contract/delegation-origin.ts:52', rule: 'contract-wrap', id: 'b425d70b' }); /* augur-inject:contract-wrap:b425d70b */
 
 /** 親セッションが持ち主本人のセッション (個人の依頼の出どころ) か。metadata が読めなければ false。 */
-export function isOwnerPersonalSession(metadata: string | null): boolean {
-  if (metadata === null || metadata.trim() === "") return true;
+export function isOwnerPersonalSession(
+  metadata: string | null,
+  options?: OwnerPersonalSessionOptions,
+): boolean {
+  const requireExplicitSelf = options?.requireExplicitSelf === true;
+  if (metadata === null || metadata.trim() === "") return !requireExplicitSelf;
   let parsed: unknown;
   try {
     parsed = JSON.parse(metadata);
@@ -53,7 +80,13 @@ export function isOwnerPersonalSession(metadata: string | null): boolean {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
   const record = parsed as Record<string, unknown>;
   const origin = record[LAUNCH_ORIGIN_METADATA_KEY];
-  if (origin !== undefined && origin !== null && origin !== "self") return false;
+  if (requireExplicitSelf) {
+    if (origin !== "self") return false;
+  } else if (origin !== undefined && origin !== null && origin !== "self") {
+    return false;
+  }
   if (record[SESSION_ACCOUNT_METADATA_KEY] === "separate") return false;
   return NON_PERSONAL_PARENT_KEYS.every((key) => record[key] === undefined || record[key] === null || record[key] === "");
 }
+// @ts-expect-error augur-inject
+isOwnerPersonalSession = contract(isOwnerPersonalSession, { ...augurContract_94d137a4, contractId: 'session-secret-C-2404', mode: 'observe', sample: 1, where: 'src/personal-contract/delegation-origin.ts:61', rule: 'contract-wrap', id: '94d137a4' }); /* augur-inject:contract-wrap:94d137a4 */

@@ -103,6 +103,8 @@ export class AdminState {
   async setReaperSessionEndGraceSec(value: number): Promise<void> { await this.runtime.setReaperSessionEndGraceSec(value); }
   getThinkingMessagesEnabled(): boolean { return this.runtime.getThinkingMessagesEnabled(); }
   async setThinkingMessagesEnabled(value: boolean): Promise<void> { await this.runtime.setThinkingMessagesEnabled(value); }
+  getEnforceSessionSecret(): boolean { return this.runtime.getEnforceSessionSecret(); }
+  async setEnforceSessionSecret(value: boolean): Promise<void> { await this.runtime.setEnforceSessionSecret(value); }
   getLanguageGuardEnabled(): boolean { return this.runtime.getLanguageGuardEnabled(); }
   getControlSessionEnabled(): boolean { return this.runtime.getControlSessionEnabled(); }
   getControlSessionReaperEnabled(): boolean { return this.runtime.getControlSessionReaperEnabled(); }

@@ -8,6 +8,12 @@ import { TaskflowStateStore } from "../taskflow/state-store.js";
 import type { TaskCreateInput, TaskStore } from "../taskflow/store.js";
 import type { TaskDocument } from "../taskflow/types.js";
 import { registerActioTaskRoutes } from "./taskflow-actio.js";
+import {
+  generateSessionSecret,
+  SESSION_SECRET_HASH_METADATA_KEY,
+  SESSION_SECRET_HEADER,
+  SESSION_SECRET_INVALID_ERROR,
+} from "../personal-contract/session-secret.js";
 
 const REPO = "E:/Document/Ars/Concordia";
 
@@ -23,12 +29,16 @@ function document(): TaskDocument {
   };
 }
 
-async function fixture(override: Partial<TaskStore> = {}) {
+async function fixture(
+  override: Partial<TaskStore> = {},
+  options: { metadata?: Record<string, unknown>; enforceSessionSecret?: () => boolean } = {},
+) {
   const db = makeTestDb();
   const sessions = new SessionsRepo(testDbPort(db));
   await sessions.insertSession({
     id: "s1", provider: "claude-code", repo_path: REPO, repo_origin: null, branch: "main", host: "h",
-    started_at: 1, last_seen_at: 1, transcript_path: null, metadata: JSON.stringify({ subsidiary_id: "sub-1" }),
+    started_at: 1, last_seen_at: 1, transcript_path: null,
+    metadata: JSON.stringify(options.metadata ?? { subsidiary_id: "sub-1" }),
   });
   const state = new TaskflowStateStore(testDbPort(db));
   // The real store registers the execution reference while building the document.
@@ -39,7 +49,12 @@ async function fixture(override: Partial<TaskStore> = {}) {
   const create = vi.fn(async (_input: TaskCreateInput) => register());
   const read = vi.fn(async (_repoPath: string, _reference: string, _subsidiaryId: string | null) => register());
   const app = new Hono();
-  registerActioTaskRoutes(app, { store: { create, read, ...override } as unknown as TaskStore, sessions, state });
+  registerActioTaskRoutes(app, {
+    store: { create, read, ...override } as unknown as TaskStore,
+    sessions,
+    state,
+    enforceSessionSecret: options.enforceSessionSecret,
+  });
   return { app, create, read, state };
 }
 
@@ -167,5 +182,66 @@ describe("GET /tasks/content", () => {
     Object.assign(task.frontmatter, { issued_by_session_id: "s1", kind: "knowledge-article", actio_status: "in_progress" });
     expect((await request()).status).toBe(200);
     expect(blockArticle).toHaveBeenCalledWith(REPO, task.path, "sub-1");
+  });
+
+  it("enforces x-concordia-session-secret on task creation and mutation when enabled", async () => {
+    const generated = generateSessionSecret();
+    const wrong = generateSessionSecret().plaintext;
+    let enforced = true;
+    const task = document();
+    Object.assign(task.frontmatter, { issued_by_session_id: "s1", kind: "knowledge-article", actio_status: "in_progress" });
+    const blockArticle = vi.fn(async () => {});
+    const { app, create } = await fixture(
+      { read: async () => task, blockArticle },
+      {
+        metadata: { subsidiary_id: "sub-1", [SESSION_SECRET_HASH_METADATA_KEY]: generated.hash },
+        enforceSessionSecret: () => enforced,
+      },
+    );
+
+    // 強制 ON: 秘密無し・不一致は 403 session_secret_invalid
+    const missingCreate = await post(app, "/tasks", CREATE);
+    expect(missingCreate.status).toBe(403);
+    expect(await missingCreate.json()).toEqual({ error: SESSION_SECRET_INVALID_ERROR });
+
+    const wrongCreate = await app.request("/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_SECRET_HEADER]: wrong },
+      body: JSON.stringify(CREATE),
+    });
+    expect(wrongCreate.status).toBe(403);
+    expect(await wrongCreate.json()).toEqual({ error: SESSION_SECRET_INVALID_ERROR });
+
+    const missingImport = await post(app, "/tasks/import", {
+      session_id: "s1", source: "memoria", source_id: "2816", status: "delegated",
+      title: "タイトル", body: "本文",
+    });
+    expect(missingImport.status).toBe(403);
+
+    const missingBlock = await post(app, "/tasks/article-block", { session_id: "s1", reference: task.path });
+    expect(missingBlock.status).toBe(403);
+    expect(create).not.toHaveBeenCalled();
+    expect(blockArticle).not.toHaveBeenCalled();
+
+    // 強制 ON: 秘密一致なら通る
+    const okCreate = await app.request("/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_SECRET_HEADER]: generated.plaintext },
+      body: JSON.stringify(CREATE),
+    });
+    expect(okCreate.status).toBe(201);
+    expect(create).toHaveBeenCalledOnce();
+
+    const okBlock = await app.request("/tasks/article-block", {
+      method: "POST",
+      headers: { "content-type": "application/json", [SESSION_SECRET_HEADER]: generated.plaintext },
+      body: JSON.stringify({ session_id: "s1", reference: task.path }),
+    });
+    expect(okBlock.status).toBe(200);
+    expect(blockArticle).toHaveBeenCalledOnce();
+
+    // 強制 OFF: 秘密無しでも従来どおり通る
+    enforced = false;
+    expect((await post(app, "/tasks", CREATE)).status).toBe(201);
   });
 });

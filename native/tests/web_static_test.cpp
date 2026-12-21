@@ -1,0 +1,115 @@
+// P8: Web の画面の配り方 (TS 版 register-web.ts の写し) と、受信箱を空で返す口 (C11)。
+// 小さな dist を一時フォルダに作って確かめる (npm の build はしない)。
+#include "http/inbox_routes.hpp"
+#include "web/static_site.hpp"
+
+#include <lapilli/fs.hpp>
+#include <lapilli/json.hpp>
+#include <lapilli/test/check.hpp>
+
+#include <filesystem>
+
+#include <stdlib.h>
+
+using namespace concordia;
+using lapilli::http::ServerRequest;
+
+namespace {
+
+struct TempDist {
+	std::filesystem::path base;
+	std::filesystem::path dist;
+	TempDist() {
+		char pattern[] = "/tmp/concordia-p8-XXXXXX";
+		base = mkdtemp(pattern);
+		dist = base / "dist";
+		lapilli::fs::write_file(dist / "index.html", "<!doctype html><title>Cc</title>");
+		lapilli::fs::write_file(dist / "assets" / "app-1.js", "console.log(1)");
+		lapilli::fs::write_file(dist / "assets" / "app-1.css", "body{}");
+		lapilli::fs::write_file(dist / "icon.SVG", "<svg/>");
+		lapilli::fs::write_file(dist / "blob.xyz", "raw");
+		lapilli::fs::write_file(dist / "docs" / "index.html", "docs");
+		lapilli::fs::write_file(base / "secret.txt", "outside");
+		std::filesystem::create_symlink(base / "secret.txt", dist / "leak.txt");
+	}
+	~TempDist() { std::filesystem::remove_all(base); }
+};
+
+ServerRequest get(const std::string& path, const std::string& method = "GET", const std::string& query = {}) {
+	ServerRequest request;
+	request.method = method;
+	request.path = path;
+	request.query = query;
+	return request;
+}
+
+std::string header(const lapilli::http::ServerResponse& response, std::string_view name) {
+	return lapilli::http::header_value(response.headers, name).value_or("");
+}
+
+} // namespace
+
+LAPILLI_TEST("dist のファイルを拡張子の種類で返し、無い道は画面の index.html を返す") {
+	TempDist temp;
+	const auto site = web::StaticSite::open(temp.dist);
+	const auto js = site->serve(get("/assets/app-1.js"));
+	LAPILLI_CHECK(js.has_value());
+	LAPILLI_CHECK_EQ(js->status, 200);
+	LAPILLI_CHECK_EQ(js->body, std::string("console.log(1)"));
+	LAPILLI_CHECK_EQ(header(*js, "content-type"), std::string("text/javascript; charset=utf-8"));
+	LAPILLI_CHECK_EQ(header(*site->serve(get("/assets/app-1.css")), "content-type"), std::string("text/css; charset=utf-8"));
+	LAPILLI_CHECK_EQ(header(*site->serve(get("/icon.SVG")), "content-type"), std::string("image/svg+xml"));
+	LAPILLI_CHECK_EQ(header(*site->serve(get("/blob.xyz")), "content-type"), std::string("application/octet-stream"));
+	LAPILLI_CHECK_EQ(site->serve(get("/docs/"))->body, std::string("docs"));
+	LAPILLI_CHECK_EQ(site->serve(get("/docs"))->body, std::string("docs"));
+	LAPILLI_CHECK_EQ(site->serve(get("/assets/app%2D1.js"))->body, std::string("console.log(1)"));
+	//画面の側の道 (React Router) は index.html
+	const auto page = site->serve(get("/control/cards"));
+	LAPILLI_CHECK_EQ(page->body, std::string("<!doctype html><title>Cc</title>"));
+	LAPILLI_CHECK_EQ(header(*page, "content-type"), std::string("text/html; charset=UTF-8"));
+	LAPILLI_CHECK_EQ(site->serve(get("/"))->body, std::string("<!doctype html><title>Cc</title>"));
+	//HEAD は本文なし
+	const auto head = site->serve(get("/assets/app-1.js", "HEAD"));
+	LAPILLI_CHECK(head->body.empty());
+	LAPILLI_CHECK_EQ(header(*head, "content-length"), std::string("14"));
+}
+
+LAPILLI_TEST("/v1 と /health と GET 以外は呼ぶ側の 404 へ任せ、root の外へは出ない") {
+	TempDist temp;
+	const auto site = web::StaticSite::open(temp.dist);
+	LAPILLI_CHECK(!site->serve(get("/v1/unknown")).has_value());
+	LAPILLI_CHECK(!site->serve(get("/v1")).has_value());
+	LAPILLI_CHECK(!site->serve(get("/health")).has_value());
+	LAPILLI_CHECK(!site->serve(get("/assets/app-1.js", "POST")).has_value());
+	//.. やリンクで外のファイルを読ませない (画面の index.html に落ちる)
+	const std::string index = "<!doctype html><title>Cc</title>";
+	LAPILLI_CHECK_EQ(site->serve(get("/../secret.txt"))->body, index);
+	LAPILLI_CHECK_EQ(site->serve(get("/assets/%2E%2E/%2E%2E/secret.txt"))->body, index);
+	LAPILLI_CHECK_EQ(site->serve(get("/leak.txt"))->body, index);
+	LAPILLI_CHECK_EQ(site->serve(get("/assets%5C..%5C..%5Csecret.txt"))->body, index);
+	LAPILLI_CHECK_EQ(site->serve(get("/index.html%00.js"))->body, index);
+	//index.html の無い root は開かない (起動しない)
+	LAPILLI_CHECK_THROWS(web::StaticSite::open(temp.dist / "assets"));
+	LAPILLI_CHECK_THROWS(web::StaticSite::open(temp.base / "missing"));
+}
+
+LAPILLI_TEST("受信箱は TS 版と同じ形で空を返す (C11)") {
+	const auto list = http::handle_inbox(get("/v1/inbox", "GET", "client_id=browser-1"));
+	LAPILLI_CHECK(list.has_value());
+	LAPILLI_CHECK_EQ(list->status, 200);
+	LAPILLI_CHECK_EQ(list->body, std::string(R"({"count":0,"active_count":0,"items":[]})"));
+	LAPILLI_CHECK_EQ(header(*list, "cache-control"), std::string("no-store"));
+	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox"))->status, 200);
+	const auto bad = http::handle_inbox(get("/v1/inbox", "GET", "client_id=%20%20"));
+	LAPILLI_CHECK_EQ(bad->status, 400);
+	LAPILLI_CHECK_EQ(bad->body, std::string(R"j({"error":"invalid client_id (query)"})j"));
+	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox", "GET", "client_id=a%01b"))->status, 400);
+	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox", "GET", "client_id=" + std::string(129, 'a')))->status, 400);
+	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox", "GET", "client_id=" + std::string(128, 'a')))->status, 200);
+	const auto read = http::handle_inbox(get("/v1/inbox/k1/read", "POST", "client_id=browser-1"));
+	LAPILLI_CHECK_EQ(read->status, 503);
+	LAPILLI_CHECK_EQ(read->body, std::string(R"({"error":"inbox item state is not available"})"));
+	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox/k1/snooze", "POST"))->status, 503);
+	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox/k1/other", "POST"))->status, 404);
+	LAPILLI_CHECK(!http::handle_inbox(get("/v1/inboxes")).has_value());
+}

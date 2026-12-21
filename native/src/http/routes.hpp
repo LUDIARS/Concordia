@@ -15,6 +15,8 @@
 //   POST /v1/events/service-deployed|release-published|package-updates (http/deploy_routes.hpp。P7g)
 //   POST /v1/discord/test-forum/purge-closed  審査の掲示の閉じた投稿の一括削除の受付 (http/test_forum_routes.hpp。P7i)
 //   GET|DELETE /v1/privacy/people/:platform/:userId  人ごとの書き出しと削除 (http/privacy_routes.hpp。P7k)
+//   GET /v1/inbox・POST /v1/inbox/:key/read|snooze  受信箱を空で返す (http/inbox_routes.hpp。C11、P8)
+//   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -38,7 +40,9 @@
 #include "http/revisor_write_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
+#include "http/inbox_routes.hpp"
 #include "http/privacy_routes.hpp"
+#include "web/static_site.hpp"
 #include "http/test_forum_routes.hpp"
 #include "http/testing_routes.hpp"
 #include "http/web_push_routes.hpp"
@@ -102,6 +106,8 @@ struct RouteDeps {
 	TestForumRouteDeps test_forum;
 	//人ごとの個人データ (P7k)。enabled でなければ 503
 	PrivacyRouteDeps privacy;
+	//Web の画面 (P8)。null なら配らない (どの道も今まで通り 404)
+	const web::StaticSite* web = nullptr;
 };
 
 class Routes {

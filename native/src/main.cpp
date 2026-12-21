@@ -29,6 +29,7 @@
 #include "notify/status_channel.hpp"
 #include "notify/review_report_receipts.hpp"
 #include "retention/policy.hpp"
+#include "web/static_site.hpp"
 #include "retention/sweep.hpp"
 #include "notify/test_forum_discord.hpp"
 #include "notify/test_forum_interaction.hpp"
@@ -1792,6 +1793,17 @@ int main() {
 		}
 		if (privacy_enabled) std::cerr << "concordia: privacy endpoints on (/v1/privacy/people, admin token required)\n";
 	}
+	//Web の画面 (計画の決定 48、P8)。CONCORDIA_WEB_DIST が指す先に index.html が無ければ起動しない
+	std::unique_ptr<web::StaticSite> static_site;
+	if (const auto web_dist = env.get("CONCORDIA_WEB_DIST"); web_dist && !web_dist->empty()) {
+		try {
+			static_site = web::StaticSite::open(*web_dist);
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: CONCORDIA_WEB_DIST: " << error.what() << "\n";
+			return 2;
+		}
+		std::cerr << "concordia: serving the web UI from CONCORDIA_WEB_DIST\n";
+	}
 	std::unique_ptr<http::SlowLane> interaction_lane;
 	std::unique_ptr<notify::DiscordGateway> gateway;
 	if (discord_notify && discord_notify->gateway) {
@@ -1926,6 +1938,7 @@ int main() {
 	deps.privacy.policy = retention_policy;
 	deps.privacy.now_ms = shared::now_ms;
 	deps.privacy.log = log;
+	deps.web = static_site.get();
 	if (test_forum_purge) {
 		auto* purge = test_forum_purge.get();
 		deps.test_forum.request_purge = [purge, test_forum_purge_requested](const std::optional<std::string>& subsidiary_id) {

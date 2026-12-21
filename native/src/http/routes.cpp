@@ -149,6 +149,10 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		lapilli::http::set_header(response.headers, "cache-control", "no-store");
 		return response;
 	}
+	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
+	if (deps_.web != nullptr) {
+		if (auto page = deps_.web->serve(request)) return std::move(*page);
+	}
 	return error(404, "not_found");
 }
 

@@ -139,6 +139,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto written = handle_revisor_write(deps_.revisor_write, request, context)) return std::move(*written);
 	if (auto testing = handle_testing(deps_.testing, request)) return std::move(*testing);
 	if (auto events = handle_deploy_events(deps_.deploy, request, context)) return std::move(*events);
+	if (auto forum = handle_test_forum_admin(deps_.test_forum, request, context)) return std::move(*forum);
 	if (auto prs = handle_prs(deps_.prs, request, context)) return std::move(*prs);
 	if (request.path.rfind("/v1/gen5/", 0) == 0) {
 		ServerResponse response = gen5_status_code(request.path)

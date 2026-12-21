@@ -27,6 +27,10 @@
 #include "notify/discord_interactions.hpp"
 #include "notify/discord_rest.hpp"
 #include "notify/status_channel.hpp"
+#include "notify/test_forum_discord.hpp"
+#include "notify/test_forum_sync.hpp"
+#include "notify/test_surfaces.hpp"
+#include "pr/test_workflow.hpp"
 #include "service_status/client.hpp"
 #include "service_status/publisher.hpp"
 #include "slack/runtime.hpp"
@@ -88,6 +92,7 @@
 #include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
 
+#include <atomic>
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
@@ -554,8 +559,12 @@ int main() {
 	writer_options.now = shared::now_ms;
 	const pr::RevisorWriter revisor_writer(std::move(writer_options));
 	gen5::Driver* gen5_events = gen5_driver ? &gen5_driver->driver() : nullptr;
-	const auto revisor_notice = [gen5_events](const std::string& text, std::int64_t ts) {
+	//local PR が変わった合図 (TS 版の pr.changed の代わり)。審査の掲示 (P7i) が有効なら後で中身を入れる。
+	//  Revisor の知らせ・マージ・取り下げのたびに呼ぶ。中身は待ち受けを始める前に一度だけ入れる
+	const auto local_pr_changed = std::make_shared<std::function<void()>>();
+	const auto revisor_notice = [gen5_events, local_pr_changed](const std::string& text, std::int64_t ts) {
 		if (gen5_events) gen5_events->on_revisor_notice(std::string("revisor"), text, ts);
+		if (*local_pr_changed) (*local_pr_changed)();
 	};
 	//同じ DB の表を読むための接続は要求のたびに開く (表が無い構成もある)
 	const std::function<std::optional<lapilli::sqlite::Database>()> open_db = [&kept_db_path, &kept_db_options]() -> std::optional<lapilli::sqlite::Database> {
@@ -642,8 +651,9 @@ int main() {
 				  << conflux_config.merge_returns.size() << (conflux_config.hook ? ", hook" : "") << ")\n";
 	}
 	auto* conflux_ptr = conflux_worker.get();
-	const std::function<void()> merged_notice = [conflux_ptr] {
+	const std::function<void()> merged_notice = [conflux_ptr, local_pr_changed] {
 		if (conflux_ptr) conflux_ptr->poll_now();
+		if (*local_pr_changed) (*local_pr_changed)();
 	};
 	//Revisor の知らせの巡回の代わり (Revisor が POST /v1/revisor/notices を送れるようになるまで)。CONCORDIA_REVISOR_POLL_FALLBACK=1 のときだけ
 	std::unique_ptr<pr::RevisorNoticeWatcher> notice_watcher;
@@ -686,7 +696,10 @@ int main() {
 			revisor_writer.merge_local_pr(id);
 			merged_notice();
 		};
-		actions.close = [&revisor_writer](const std::string& id, const std::optional<std::string>& reason) { revisor_writer.close_local_pr(id, reason); };
+		actions.close = [&revisor_writer, local_pr_changed](const std::string& id, const std::optional<std::string>& reason) {
+			revisor_writer.close_local_pr(id, reason);
+			if (*local_pr_changed) (*local_pr_changed)();
+		};
 		actions.is_registered_project = [codes_repo](const std::string& origin) { return codes_repo->find_by_repo_origin(origin).has_value(); };
 		//team_repos は読むだけ (表が無ければ割り当て無し)
 		actions.is_team_repo = [open_db](const std::string& origin) {
@@ -1245,6 +1258,96 @@ int main() {
 			std::cerr << "concordia: pr-queue channel refresh on (every " << pr_queue_minutes << " min)\n";
 		}
 	}
+	//審査の掲示 (Test Forum、計画の決定 45、P7i)。CONCORDIA_DISCORD_TEST_FORUM=1 のときだけ。TS 版と同じ discord_test_surfaces と
+	//  discord_config の test_forum_id を使うので、入れ替え (P10) までは既定で止める。Discord (CONCORDIA_DISCORD_ENABLED=1) と DB が要る。
+	//  起動から 1 秒後・CONCORDIA_DISCORD_TEST_FORUM_RECONCILE_SEC ごと (既定 300、0 で定期は止める)・Revisor の知らせとマージと取り下げのたびに同期する。
+	//  閉じた投稿の一括削除は POST /v1/discord/test-forum/purge-closed で受け、別の糸で消す
+	std::unique_ptr<notify::DiscordConfigRepository> test_forum_config;
+	std::unique_ptr<notify::TestSurfaceRepository> test_surfaces;
+	std::unique_ptr<pr::TestWorkflowClient> test_forum_source;
+	std::unique_ptr<shared::Periodic> test_forum_sync;
+	std::unique_ptr<shared::Periodic> test_forum_purge;
+	const auto test_forum_purge_requested = std::make_shared<std::atomic<bool>>(false);
+	{
+		const auto flag = env.get("CONCORDIA_DISCORD_TEST_FORUM");
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: CONCORDIA_DISCORD_TEST_FORUM must be 1 or 0\n";
+			return 2;
+		}
+		std::int64_t reconcile_sec = 0;
+		try {
+			reconcile_sec = notify::read_test_forum_reconcile_sec(env.get("CONCORDIA_DISCORD_TEST_FORUM_RECONCILE_SEC"));
+		} catch (const std::invalid_argument& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 2;
+		}
+		if (flag == std::optional<std::string>("1")) {
+			if (!discord_rest || !kept_db_path) {
+				std::cerr << "concordia: CONCORDIA_DISCORD_TEST_FORUM=1 needs CONCORDIA_DISCORD_ENABLED=1 and CONCORDIA_DB_PATH\n";
+				return 2;
+			}
+			try {
+				auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+				notify::ensure_discord_config_schema(config_db);
+				test_forum_config = std::make_unique<notify::DiscordConfigRepository>(std::move(config_db));
+				auto surfaces_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+				notify::ensure_test_surface_schema(surfaces_db);
+				test_surfaces = std::make_unique<notify::TestSurfaceRepository>(std::move(surfaces_db));
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: database: " << error.what() << "\n";
+				return 2;
+			}
+			const auto forum_id = test_forum_config->get(notify::kTestForumConfigKey);
+			if (!forum_id || forum_id->empty()) {
+				std::cerr << "concordia: test forum disabled (discord_config test_forum_id is not set)\n";
+			} else {
+				pr::TestWorkflowClientOptions workflow_options;
+				workflow_options.find = [find_revisor] { return find_revisor("revisor"); };
+				workflow_options.token = [revisor_config_ptr, revisor_secret_box]() -> std::string {
+					if (!revisor_config_ptr) return {};
+					try {
+						return pr::resolve_revisor_workflow_token(revisor_config_ptr->get(pr::kRevisorWorkflowTokenKey), revisor_secret_box).token;
+					} catch (const std::exception&) {
+						return {};
+					}
+				};
+				test_forum_source = std::make_unique<pr::TestWorkflowClient>(std::move(workflow_options));
+				notify::TestForumSyncDeps sync;
+				sync.source = test_forum_source->source();
+				sync.surfaces = test_surfaces.get();
+				sync.adapter = notify::test_forum_discord_adapter(notify::rest_forum_port(*discord_rest), *forum_id);
+				sync.info = log;
+				sync.warn = log;
+				//同期の理由 (ログだけ): 最初の回は boot、合図の後は notice、ほかは periodic
+				const auto first_run = std::make_shared<std::atomic<bool>>(true);
+				const auto noticed = std::make_shared<std::atomic<bool>>(false);
+				const auto interval = reconcile_sec > 0 ? std::chrono::milliseconds(reconcile_sec * 1000) : std::chrono::milliseconds(std::chrono::hours(24 * 365));
+				test_forum_sync = std::make_unique<shared::Periodic>("test forum reconcile", interval, std::chrono::milliseconds(notify::kTestForumBootDelayMs),
+					[sync, first_run, noticed] {
+						const char* reason = first_run->exchange(false) ? "boot" : noticed->exchange(false) ? "notice" : "periodic";
+						notify::run_test_forum_sync(sync, reason);
+					},
+					log);
+				auto* surfaces = test_surfaces.get();
+				const auto purge_port = notify::rest_forum_port(*discord_rest);
+				test_forum_purge = std::make_unique<shared::Periodic>("test forum purge", std::chrono::hours(24),
+					[purge_port, surfaces, test_forum_purge_requested, log] {
+						if (!test_forum_purge_requested->exchange(false)) return;
+						notify::purge_closed_test_threads(purge_port, *surfaces, log, log);
+					},
+					log);
+				auto* client = test_forum_source.get();
+				auto* sync_ptr = test_forum_sync.get();
+				*local_pr_changed = [client, sync_ptr, noticed] {
+					client->invalidate_reads();
+					noticed->store(true);
+					sync_ptr->trigger();
+				};
+				if (reconcile_sec == 0) std::cerr << "concordia: test-forum periodic reconcile disabled\n";
+				std::cerr << "concordia: test forum on" << (reconcile_sec > 0 ? " (every " + std::to_string(reconcile_sec) + " s)" : std::string()) << "\n";
+			}
+		}
+	}
 	//Actio のタスクの一覧 (計画の決定 39、P7c)。範囲ごとの写しを 1 本の糸で読み直す (TS 版 ActioOverviewCache)
 	auto overview_client = std::make_shared<actio::WorkflowClient>(actio_runtime->request(),
 		[](const std::string& message) { std::cerr << "concordia: actio: " << message << "\n"; });
@@ -1661,6 +1764,19 @@ int main() {
 	deps.deploy.runtime = deploy_runtime.get();
 	deps.deploy.loopback_host = app::is_loopback_host(host);
 	deps.deploy.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+	deps.test_forum.enabled = test_forum_sync != nullptr;
+	if (test_forum_purge) {
+		auto* purge = test_forum_purge.get();
+		deps.test_forum.request_purge = [purge, test_forum_purge_requested](const std::optional<std::string>& subsidiary_id) {
+			//子会社の掲示 (その会社の Bot が消す) は P9。本社の Bot は自社の分だけを消す (TS 版と同じ)
+			if (subsidiary_id) {
+				std::cerr << "concordia: test forum purge for a subsidiary is not handled here (subsidiaries are not ported yet)\n";
+				return;
+			}
+			test_forum_purge_requested->store(true);
+			purge->trigger();
+		};
+	}
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -1726,6 +1842,8 @@ int main() {
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
 	if (pr_queue_channel) pr_queue_channel->start();
+	if (test_forum_sync) test_forum_sync->start();
+	if (test_forum_purge) test_forum_purge->start();
 	if (conflux_tick) conflux_tick->start();
 	if (notice_poll) notice_poll->start();
 	if (self_deployment) self_deployment->start();
@@ -1753,6 +1871,8 @@ int main() {
 	if (pr_full_sync) pr_full_sync->stop();
 	if (pr_reconcile) pr_reconcile->stop();
 	if (pr_queue_channel) pr_queue_channel->stop();
+	if (test_forum_purge) test_forum_purge->stop();
+	if (test_forum_sync) test_forum_sync->stop();
 	//巡回はマージの受付と Gen5 の送り手へ知らせるので、送り手より先に止める
 	if (notice_poll) notice_poll->stop();
 	if (conflux_worker) conflux_worker->stop();

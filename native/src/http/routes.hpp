@@ -13,6 +13,7 @@
 //        (http/revisor_write_routes.hpp。P7e)
 //   GET /v1/testing・POST /v1/testing/claim|release・GET /v1/confirm・POST /v1/confirm/start|ok|ng (http/testing_routes.hpp。P7f)
 //   POST /v1/events/service-deployed|release-published|package-updates (http/deploy_routes.hpp。P7g)
+//   POST /v1/discord/test-forum/purge-closed  審査の掲示の閉じた投稿の一括削除の受付 (http/test_forum_routes.hpp。P7i)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -36,6 +37,7 @@
 #include "http/revisor_write_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
+#include "http/test_forum_routes.hpp"
 #include "http/testing_routes.hpp"
 #include "http/web_push_routes.hpp"
 
@@ -94,6 +96,8 @@ struct RouteDeps {
 	DeployRouteDeps deploy;
 	//依頼窓口と管制カードの人の捌き (P7h)。service が無ければ /v1/desk は生やさない
 	DeskRouteDeps desk;
+	//審査の掲示の運用 (P7i)。enabled でなければ 503
+	TestForumRouteDeps test_forum;
 };
 
 class Routes {

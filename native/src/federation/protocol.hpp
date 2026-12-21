@@ -1,0 +1,121 @@
+// 連合リンク wire protocol v1 のうち、C++ 版の管制が扱うフレーム (TS 版 protocol.ts の写し)。
+// 扱うもの: hello / welcome / error と、タスクの配布 (SPEC-FED-TASK-ASSIGN) の 7 種。
+// 拠点のセッション・Discord の中継・調査の中継 (event / ingress / egress / inquiry / mirror / config / activity-report) は
+// Nexus へ移す側 (計画の第 1 章) なので作らない。届いたら未知の type として unknown_type で弾く (計画の決定 19)。
+// 廃止フレーム usage-report は TS 版と同じく本文を読まずに捨てる。
+#pragma once
+#include "federation/task_policy.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+namespace concordia::federation {
+
+inline constexpr int kProtocolVersion = 1;
+
+enum class ErrorCode { AuthFailed, UnsupportedVersion, InvalidFrame, Replaced, Revoked };
+std::string_view name_of(ErrorCode code);
+
+//拠点 ID: 小文字英数とハイフン、先頭は英数、2〜64 文字
+bool is_site_id(std::string_view text);
+
+struct HelloFrame {
+	std::string site_id;
+	std::string token;
+	std::optional<std::string> site_version;
+	std::optional<std::string> platform;	//win32 / darwin
+};
+struct WelcomeFrame {
+	std::string hq_version;
+	std::int64_t pending_events = 0;
+};
+struct ErrorFrame {
+	ErrorCode code = ErrorCode::InvalidFrame;
+	std::string message;
+};
+struct TaskCapabilities {
+	RunnerKind runner_kind = RunnerKind::Personal;
+	std::vector<std::string> providers;
+	std::vector<std::string> projects;
+	std::vector<TaskContract> contracts;
+	TaskDataClass data_class_max = TaskDataClass::Public;
+};
+struct TaskClaimFrame {
+	std::string request_id;
+	int capacity = 0;	//0〜32
+	TaskCapabilities capabilities;
+};
+struct TaskAssignment {
+	std::string assignment_id;
+	std::string task_id;
+	std::int64_t lease_expires_at = 0;
+	TaskContract contract = TaskContract::OrgKey;
+	TaskStage stage = TaskStage::Review;
+	std::string project;
+	std::string provider;
+	TaskDataClass data_class = TaskDataClass::Internal;
+	bool untrusted_input = false;
+	std::string brief;	//1〜8000 (JS の長さ)
+};
+struct TaskAssignFrame {
+	std::string request_id;
+	std::vector<TaskAssignment> assignments;	//32 件まで
+};
+struct TaskHeartbeatFrame {
+	std::vector<std::string> assignment_ids;	//1〜32 件
+};
+struct TaskLeaseEntry {
+	std::string assignment_id;
+	std::optional<std::int64_t> lease_expires_at;	//nullopt は打ち切り
+};
+struct TaskLeaseFrame {
+	std::vector<TaskLeaseEntry> leases;
+};
+struct TaskVerdictFrame {
+	std::string assignment_id;
+	TaskVerdict verdict = TaskVerdict::Proceed;
+	std::string reason;
+};
+struct TaskUsage {
+	std::int64_t input_tokens = 0;
+	std::int64_t output_tokens = 0;
+};
+struct TaskResultFrame {
+	std::string assignment_id;
+	TaskOutcome outcome = TaskOutcome::Done;
+	std::string summary;
+	std::optional<std::string> result_url;
+	std::optional<TaskUsage> usage;
+};
+//reason は duplicate か、ResultRejectReason の名前
+struct TaskResultAckFrame {
+	std::string assignment_id;
+	bool accepted = false;
+	std::optional<std::string> reason;
+};
+//廃止フレーム (本文は読まない)
+struct RetiredFrame {
+	std::string type;
+};
+
+using Frame = std::variant<HelloFrame, WelcomeFrame, ErrorFrame, TaskClaimFrame, TaskAssignFrame, TaskHeartbeatFrame, TaskLeaseFrame,
+	TaskVerdictFrame, TaskResultFrame, TaskResultAckFrame, RetiredFrame>;
+
+enum class ParseFailure { InvalidFrame, UnsupportedVersion, UnknownType };
+std::string_view name_of(ParseFailure reason);
+
+struct ParseResult {
+	std::optional<Frame> frame;
+	ParseFailure reason = ParseFailure::InvalidFrame;
+	std::string detail;	//200 字まで
+};
+
+ParseResult parse_frame(std::string_view text);
+std::string serialize_frame(const Frame& frame);
+std::string_view frame_type(const Frame& frame);
+
+} // namespace concordia::federation

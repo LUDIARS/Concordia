@@ -1,0 +1,153 @@
+// 管制のタスク台帳 (SPEC-FED-TASK-ASSIGN の配線、TS 版 task-ledger.ts の写し)。
+// 判断は task_policy の純関数に任せ、ここは行の置き場と、ランナーとのやり取り (フレームの組み立て) だけを持つ。
+// - 管制は LLM を動かさない (CC-TASK-INV-01)
+// - 置き場はプロセス内のメモリ。管制が落ちたら台帳は消える (DB への永続化は TS 版と同じく後続)
+// - 専用ランナー (org-dedicated) の申告は、管制が専用と登録した拠点のときだけ認める (CC-TASK-INV-06)
+// - 断った (declined) ランナーには同じタスクを渡し直さない
+// 糸の安全: 内部の鍵で守る。send は鍵を持ったまま呼ぶので、send から台帳を呼び返さない
+#pragma once
+#include "federation/protocol.hpp"
+#include "federation/task_policy.hpp"
+
+#include <functional>
+#include <map>
+#include <mutex>
+#include <set>
+
+namespace concordia::federation {
+
+struct SubmitTaskInput {
+	std::string project;
+	std::string provider;
+	TaskDataClass data_class = TaskDataClass::Internal;
+	bool untrusted_input = false;
+	std::string brief;
+	TaskStage stage = TaskStage::Review;	//精査を通ったら台帳が作業の段へ切り替える
+};
+
+struct TaskVerdictView {
+	std::string verdict;
+	std::string reason;
+};
+struct TaskResultView {
+	std::string outcome;
+	std::string summary;
+	std::optional<std::string> result_url;
+	std::optional<TaskUsage> usage;
+};
+
+//API で見せる行。本文 (brief) は出さない
+struct TaskView {
+	std::string task_id;
+	AssignmentState state = AssignmentState::Queued;
+	TaskStage stage = TaskStage::Review;
+	std::string project;
+	std::string provider;
+	TaskDataClass data_class = TaskDataClass::Internal;
+	bool untrusted_input = false;
+	std::optional<std::string> runner_id;	//貸出中だけ
+	std::optional<std::int64_t> lease_expires_at;
+	int attempts = 0;
+	std::int64_t created_at = 0;
+	std::optional<TaskVerdictView> verdict;
+	std::optional<TaskResultView> result;
+	std::vector<std::string> declined_by;	//昇順
+};
+
+struct RunnerView {
+	std::string runner_id;
+	RunnerKind kind = RunnerKind::Personal;	//管制が読み替えた後
+	RunnerKind declared_kind = RunnerKind::Personal;
+	bool connected = false;
+	int active = 0;
+	int capacity = 0;
+	std::vector<std::string> providers;
+	std::vector<std::string> projects;
+	std::vector<TaskContract> contracts;
+	TaskDataClass data_class_max = TaskDataClass::Public;
+};
+
+struct PendingReason {
+	std::string runner_id;
+	std::string reason;	//declined / eligible / RunnerIneligibleReason の名前
+	bool operator==(const PendingReason&) const = default;
+};
+
+struct TaskLedgerDeps {
+	//ランナーへフレームを送る。つながっていなければ false
+	std::function<bool(const std::string& runner_id, const Frame& frame)> send;
+	std::function<bool(const std::string& runner_id)> is_dedicated_runner;	//空なら専用ランナーは無い
+	std::function<std::int64_t()> now;
+	std::function<std::string(std::string_view prefix)> new_id;	//prefix は task / asg / req
+	std::int64_t lease_ms = kTaskLeaseMs;
+};
+
+class TaskLedger {
+public:
+	explicit TaskLedger(TaskLedgerDeps deps);
+
+	TaskView submit(const SubmitTaskInput& input);
+	std::optional<TaskView> get(const std::string& task_id) const;
+	std::vector<TaskView> list() const;
+	std::vector<RunnerView> runners() const;
+	//待ち行列にある間、ランナーごとに配れない理由 (配布の判断と同じ純関数を使う)
+	std::vector<PendingReason> pending_reasons(const TaskView& task) const;
+
+	//ランナーから届いたタスクのフレーム (claim / heartbeat / verdict / result)。それ以外は無視する
+	void handle_frame(const std::string& runner_id, const Frame& frame);
+	//接続が切れた。貸出は期限まで残す (再接続して延長できる)
+	void detach(const std::string& runner_id);
+	//期限切れの貸出を待ち行列へ戻し、配れるものを配る
+	void tick();
+
+	static bool is_runner_frame(const Frame& frame);
+
+private:
+	struct TaskRow {
+		AssignmentRecord record;
+		TaskStage stage = TaskStage::Review;
+		std::string project;
+		std::string provider;
+		TaskDataClass data_class = TaskDataClass::Internal;
+		bool untrusted_input = false;
+		std::string brief;
+		std::int64_t created_at = 0;
+		std::uint64_t order = 0;	//同じ時刻の並びを登録順に保つ
+		std::optional<TaskVerdictView> verdict;
+		std::optional<TaskResultView> result;
+		std::set<std::string> declined_by;
+	};
+	struct RunnerRow {
+		std::string runner_id;
+		RunnerKind declared_kind = RunnerKind::Personal;
+		bool connected = true;
+		int free = 0;	//最後の claim で申告した空き
+		std::vector<std::string> providers;
+		std::vector<std::string> projects;
+		std::vector<TaskContract> contracts;
+		TaskDataClass data_class_max = TaskDataClass::Public;
+		std::string last_claim_id;
+	};
+
+	int active_of(const std::string& runner_id) const;
+	RunnerCapability capability_of(const RunnerRow& runner) const;
+	static AssignableTask assignable_of(const TaskRow& row);
+	static TaskView view_of(const TaskRow& row);
+	RunnerView runner_view_of(const RunnerRow& runner) const;
+	void dispatch();
+	TaskRow* find_by_assignment(const std::string& assignment_id);
+	void ack(const std::string& runner_id, const std::string& assignment_id, bool accepted, std::optional<std::string> reason);
+	void settle(const std::string& runner_id, const std::string& assignment_id, const ResultInput& result, const std::function<void(TaskRow&)>& apply);
+	void on_claim(const std::string& runner_id, const TaskClaimFrame& frame);
+	void on_heartbeat(const std::string& runner_id, const TaskHeartbeatFrame& frame);
+	void on_verdict(const std::string& runner_id, const TaskVerdictFrame& frame);
+	void on_result(const std::string& runner_id, const TaskResultFrame& frame);
+
+	TaskLedgerDeps deps_;
+	mutable std::mutex mutex_;
+	std::map<std::string, TaskRow> tasks_;
+	std::map<std::string, RunnerRow> runners_;
+	std::uint64_t next_order_ = 0;
+};
+
+} // namespace concordia::federation

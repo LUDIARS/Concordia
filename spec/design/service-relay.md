@@ -2,7 +2,7 @@
 
 サービス間の連携を、組ごとの共有トークンから「Cernere が発行した実行者のトークン」と「Concordia (Cc) の中継」へ置き換える設計。
 
-- 状態: LLM が作成した設計 (draft)。持ち主の決定は §1 の 15 点まで。実装・実機の確認はしていない。
+- 状態: LLM が作成した設計 (draft)。持ち主の決定は §1 の 19 点まで。実装・実機の確認はしていない。
 - 対象: LUDIARS のサービス。先に Gen5 のサービスと GLab-Hub を移す。
 - 正本の置き場所: この文書。各サービスのリポジトリには写しを置かず、ここへリンクする。
 - 関連: [Cc の役割と運用モード](../plan/2026-12-14-operating-modes.md) 第 0 章 (Cc はサービスの Hub)、[Hub の状態の口](./hub-status.md)、Corpus `spec/plan/auth-plane-consolidation.md` (固定トークンを Cernere の service token へ移す計画 P2〜P5)、Cernere `spec/feature/service-token.md`。
@@ -36,6 +36,13 @@
 > 各サービスが取りうる状態と会話の型はCcにデータとして食わせるようにする。これは各サービスが管理する。
 > リザルトのフォーマットをワークフローエンジンの一般的な形式とFSMに必要な情報で設計して。
 
+> Exは指示に従い起こすだけなので、Ex-Ccの接続信頼があればCcの言うことを聞くだけでよい
+
+> 止まっているサービスを起こすのはCcの役目
+> 保存先はHo経由したKVSかPostgress
+
+> 自動遷移は人間の判断下で行われて良いのでそれで良い
+
 決定:
 
 | # | 決定 | 根拠の回答 |
@@ -55,6 +62,10 @@
 | D13 | Cc が Excubitor 経由でサービスやアプリを起こすとき、Cc 由来の情報を持たせる。リザルトは Excubitor かアプリを経由して Cc が受け取る | 8 つ目の発言 |
 | D14 | 各サービスが取りうる状態と会話の型は、データとして Cc に渡す。管理するのは各サービス | 8 つ目の発言 |
 | D15 | リザルトの形は、ワークフローエンジンの一般的な項目と、FSM を進めるのに要る項目で作る | 8 つ目の発言 |
+| D16 | Excubitor は Cc の指示どおりに起こすだけ。Excubitor と Cc の接続の信頼があれば足りる。Excubitor を中継の当事者にしない | 9 つ目の発言 |
+| D17 | 止まっているサービスを起こすのは Cc の役目 | 10 個目の発言 |
+| D18 | 保存先は Horreum (Ho) を経由した KVS か PostgreSQL | 10 個目の発言 |
+| D19 | 自動の遷移は人の判断の下で行う。Cc が自分で進められないときは人に渡す、という今の形でよい | 11 個目の発言 |
 
 ## 2. 今の形と直す理由
 
@@ -86,7 +97,7 @@ Cc の DB にも受け口ごとの鍵がある (Revisor の workflow token、Tab
 | 役 | 受け持つこと | 受け持たないこと |
 |---|---|---|
 | Cernere | サービスと人の身元の正本。service token と本人の委譲の発行、公開鍵、opt-out | データを運ばない (D2) |
-| Excubitor | 起動時に Cernere の project 資格を発行して渡す。各サービスの宣言の集積 (catalog) | 身元を自分で証明しない。データを運ばない |
+| Excubitor | 起動時に Cernere の project 資格を発行して渡す。各サービスの宣言の集積 (catalog)。Cc の指示どおりにサービスとアプリを起こす (§6.9) | 身元を自分で証明しない。中継に繋がない。由来とリザルトを判断しない |
 | Cc | 中継。トークンを Cernere の鍵で確かめ、主題から届け先を決め、運び、監査を残す。繋がる全サービスの状態と、サービスをまたぐフローの現在地を持つ (§6) | `body` を解釈しない。サービスの状態を書き換えない。トークンを保存しない |
 | 各サービス | 自分が出す・受ける主題と、自分の状態機械の宣言。自分の状態の正本。受けた要求の業務上の認可 | 相手の場所・相手ごとの鍵を持たない |
 
@@ -267,8 +278,17 @@ states:
 | `refs` | 後の状態へ渡す参照値 (§6.7)。名前付きの短い文字列 |
 
 - 個体・キックの台帳・受け取ったリザルトは、保存してから次へ進める。Cc が再起動しても、保存した状態から続ける。
-- 中止・一時停止・再開は人が管制から行う。中止は、終わっていないキックへ `cancel` を送ってから `cancelled` にする。
-- `blocked` は、Cc が自分では進められない状態: リザルトの行き先が定義に無い、リザルトが宣言と合わない、結果が分からない。管制カードを出して人を待つ。
+- 自動の遷移は人の判断の下で行う (D19)。中止・一時停止・再開は、人が管制からいつでも行える。中止は、終わっていないキックへ `cancel` を送ってから `cancelled` にする。
+- `blocked` は、Cc が自分では進められない状態: リザルトの行き先が定義に無い、リザルトが宣言と合わない、結果が分からない。管制カードを出して人を待つ。人は「同じキックを出し直す」「定義にある行き先を選んで進める」「中止する」から選ぶ。Cc は選ばれるまで進めない。
+
+保存先は Horreum を経由した PostgreSQL か KVS (D18)。Cc から DB と KVS へ直に繋がず、Horreum に登録した名前付きの文で読み書きする。
+
+| もの | 保存先 | 理由 |
+|---|---|---|
+| 個体、キックの台帳、リザルト、届け待ちの `tell` と重複を除く値 | PostgreSQL | Cc の再起動のあとも続けるため |
+| 状態の写し、接続の様子など、作り直せるもの | KVS | 管制の PC の KVS はメモリだけ。失っても `state` の送り直しと PostgreSQL から作り直せるものに限る |
+
+Horreum は設計 v0.3 で、実装はこれから (Horreum の README、2026-12-23 に確認)。
 
 ### 6.5 由来とキックの台帳 (D12)
 
@@ -341,7 +361,7 @@ services:
 
 ### 6.7 リザルト (D15)
 
-キックの結果の形は 1 つ。その場の答え (`answer`) も、あとから届く終わり (`result`) も、Excubitor が運ぶもの (§6.9) も同じ項目を使う。
+キックの結果の形は 1 つ。その場の答え (`answer`) も、あとから届く終わり (`result`) も、Excubitor 経由で届くもの (§6.9) も同じ項目を使う。
 
 項目は 2 組。ワークフローエンジンが共通して持つもの (終わり方、エラーの種別と再試行の可否、出力、試行の回数、時刻、重複を除く ID) と、FSM を進めるのに要るもの (何への結果か、仕事の結論、個体と状態、次へ渡す参照値)。
 
@@ -444,7 +464,7 @@ Cc が受け取ったときに足すもの (サービスは書かない): `from`
 
 Cc がリザルトを受けたときの順:
 
-1. `origin.kick` を台帳で引く。台帳に無い、または出したサービスがそのキックの届け先でない (§6.9 の Excubitor を除く) ものは `result_rejected` で返す。
+1. `origin.kick` を台帳で引く。台帳に無い、または出したサービスがそのキックの届け先でないものは `result_rejected` で返す。Excubitor 経由で届いた結果ファイル (§6.9) も、Cc が同じ確かめをする。
 2. そのキックがもう終わっている、または `attempt` が今の試行より古いものは、記録だけする。
 3. 型と突き合わせる: `outcome` が `outcomes` にあるか、`refs` の名前が `gives` にあるか、`entities` の `of` と `state` が `machines` にあるか。合わなければ個体を `blocked` にする。
 4. `entities` を個体の `bindings` に足し、状態の写しを更新する。`refs` を個体の `refs` に足す。
@@ -458,11 +478,28 @@ Cc がリザルトを受けたときの順:
 - リザルトの `entities` は状態の報告でもある。知らせと同じく、写しの今の状態から進めない遷移なら食い違いとして記録し、`resync` を求める (§6.1)。
 - 結果が分からないキック (`unknown`) を Cc は自分で出し直さない。個体を `blocked` にして人に見せる (CC-RELAY-INV-07・13 のまま)。
 
-### 6.9 Excubitor 経由のキック (D13)
+### 6.9 Excubitor 経由のキック (D13・D16・D17)
 
-Cc は Excubitor にサービスやアプリを起こさせることができる。変わるのは届け方だけで、キック・由来・リザルトの形は同じ。
+サービスやアプリを起こすと決めるのは Cc で、手を動かすのは Excubitor。Excubitor は Cc の指示どおりに起こすだけ (D16)。
 
-届け方は、起動される側のサービスが会話の型に書く。
+- Excubitor は中継に繋がない。実行者のトークンも会話の型も持たない。Cc と Excubitor の間は、今ある接続の信頼 (同じ PC の loopback) をそのまま使う。
+- Excubitor は由来もリザルトも判断しない。Cc から渡されたものを起動するプロセスへ渡し、見たことと結果ファイルをそのまま Cc へ返す。確かめるのも、リザルトとして受けるのも Cc。
+- 他の拠点での起動は、本社の Excubitor が拠点メッシュで頼む。Cc が話す相手は本社の Excubitor だけ。
+
+Cc が起こす場面は 2 つ。
+
+| 場面 | Cc がすること |
+|---|---|
+| 届け先の常駐サービスが止まっている (D17) | Excubitor に起動を指示し、そのサービスが中継に繋いでから `ask` を届ける。フローに起動の状態は書かない |
+| `via: launch` の主題 (1 回きりの実行) | Excubitor に、由来と `args` を付けて起動を指示する |
+
+止まっているサービスを起こして届けるとき:
+
+- `ask` の期限は、相手が繋がった時点から数える。起動を待つ上限 (既定 120 秒) までに繋がらなければ `provider_offline` を返す。
+- Excubitor が起動を断ったとき (無効にしてあるサービス、など) も `provider_offline` を返す。
+- 同じサービスへの起動の指示は、進行中のものがあれば重ねない。
+
+`via: launch` の届け方は、起動される側のサービスが会話の型に書く。
 
 ```yaml
 services:
@@ -482,40 +519,24 @@ services:
 ```
 
 - フローには `ask: autoplay.run` とだけ書く。Excubitor もサービス名も書かない (D1)。
-- `via: launch` の主題のキックを、Cc は Excubitor の主題 `service.launch` への `ask` にして運ぶ。`args` に起動するサービス、`carry` に元のキックの由来と `args` を載せる。Excubitor へのキックは、元のキックの子として台帳に残る。
-- Excubitor は、起動するプロセスに環境変数で渡す。
-  - `CONCORDIA_ORIGIN`: 元のキックの `{ kick, idem, attempt, deadline, run, flow, state, args }` の JSON。トークンは入れない。
+- Cc は Excubitor に、起動するサービスと、キックの由来と `args` を渡す。
+- Excubitor は、渡されたものを起動するプロセスに環境変数で渡す。
+  - `CONCORDIA_ORIGIN`: キックの `{ kick, idem, attempt, deadline, run, flow, state, args }` の JSON。トークンは入れない。
   - `CONCORDIA_RESULT_FILE`: 中継に繋がないアプリが、終わる前に §6.7 の形のリザルトを書くファイルのパス。起動ごとに別で、起動したユーザーだけが読める。
 - `via: launch` の主題に `body` は付けられない。渡せるのは `args` だけ。
 
 リザルトの戻り方は、型の `report` で決まる。
 
-| `report` | 終わりを出す者 | 使う場面 |
+| `report` | 戻り方 | 使う場面 |
 |---|---|---|
 | `self` (アプリ経由) | 起動されたものが中継に繋ぎ、`origin.kick` に渡されたキックを入れて `result` を出す | 中継の部品を持つサービス |
-| `excubitor` (Excubitor 経由) | アプリが `CONCORDIA_RESULT_FILE` に書いたリザルトを、Excubitor がプロセスの終了のあとに読んで出す。書かれていなければ、Excubitor が見たことだけで作る | 中継に繋がないアプリ (ゲーム、CLI、native の実行ファイル) |
+| `excubitor` (Excubitor 経由) | アプリが `CONCORDIA_RESULT_FILE` に書いたリザルトを、Excubitor がプロセスの終了のあとに、終了コードと一緒にそのまま Cc へ返す | 中継に繋がないアプリ (ゲーム、CLI、native の実行ファイル) |
 
-- 元のキックの終わりを出せるのは、型を宣言したサービスと、運んだ Excubitor だけ。
-- Excubitor が自分で作るリザルトに書けるのは、起動できたか・終了コード・止めたか、まで。仕事の結論 (`outcome`) はアプリが書いたときだけ付く。結果ファイルが無く、終了コードが 0 なら `succeeded` (結論なし)、0 以外なら `failed` + `exited`。型に `outcomes` があるのに結論が無いリザルトは、§6.8 の 3 で `blocked` になる。
-- Excubitor は、結果ファイルの `origin.kick` が渡したものと同じかだけを見て、あとは変えずに運ぶ。`body` は読まない。
-- 起動できなかったときは、Excubitor が `failed` + `launch_failed` を出す。`report: self` でも、Excubitor はプロセスの終了を `failed` + `exited` で出す。起動されたものの終わりが先に届いていれば、Cc は記録だけする (終わりは最初の 1 つ)。
-- 常駐するサービスを起こすだけなら、フローから Excubitor の `service.launch` をそのまま `ask` する。結論は `up` (起動して health が通った)。続けて仕事を頼むときは、次の状態でそのサービスへの `ask` を出す。
+- Excubitor が Cc へ返すのは 3 つ: 起動できたか、プロセスの終了 (終了コードと、Cc の指示で止めたか)、結果ファイルの中身。結果ファイルは読まず、変えない。
+- 結果ファイルが無いとき、Cc が Excubitor の報告からリザルトを作る: 起動できなかった → `failed` + `launch_failed`、終了コード 0 → `succeeded` (結論なし)、0 以外 → `failed` + `exited`。型に `outcomes` があるのに結論が無ければ、§6.8 の 3 で `blocked` になる。
+- `report: self` でも、Excubitor はプロセスの終了を Cc へ返す。起動されたものの終わりが先に届いていれば、Cc は記録だけする (終わりは最初の 1 つ)。
 
-```yaml
-services:
-  - code: excubitor
-    relay:
-      answers:
-        - subject: service.launch
-          does: サービスかアプリを起動する
-          mode: job
-          needs: { service: 起動するサービスのコード }
-          outcomes: { up: {} }
-          errors: [launch_failed, exited, not_found, unavailable]
-          cancellable: true
-```
-
-今の Excubitor の制御の口 (`POST /api/v1/services/:code/control`) が受けるのは `action` (`start` / `stop` / `restart`) だけで、起動するプロセスに渡す環境変数は `EXCUBITOR_*` だけ。由来を受けて渡す部分と、結果ファイルを読んで出す部分は Excubitor に足す (§11)。人が管制から行う起動・停止は、今の口のまま。
+今の Excubitor の制御の口 (`POST /api/v1/services/:code/control`) が受けるのは `action` (`start` / `stop` / `restart`) だけで、起動するプロセスに渡す環境変数は `EXCUBITOR_*` だけ。由来と `args` を受けて渡す部分と、終了と結果ファイルを Cc へ返す部分は Excubitor に足す (§11)。Excubitor から Cc への今の通知は loopback で、共有の `x-excubitor-token` は設定があるときだけ載る。人が管制から行う起動・停止も同じ口を使う。
 
 ## 7. フレーム
 
@@ -528,7 +549,7 @@ services:
 | Cc → サービス | `ready` | `code`, `token`, `answers`, `asks`, `tells`, `hears` | Cc のトークンと、Cc が受け付けた宣言 |
 | サービス → Cc | `renew` | `token` | 期限の前の差し替え |
 | サービス → Cc | `ask` | `id`, `subject`, `origin`, `args?`, `body?`, `onBehalfOf?`, `deadlineMs?` | 尋ねる。`args` は型の `needs` の参照値 |
-| Cc → サービス | `ask` | 上と同じ + `from`。`origin` は Cc が `kick`・`idem`・`attempt`・`deadline` を入れたもの (§6.5)。Excubitor への `service.launch` には `carry` (§6.9) | 答える側へ届ける |
+| Cc → サービス | `ask` | 上と同じ + `from`。`origin` は Cc が `kick`・`idem`・`attempt`・`deadline` を入れたもの (§6.5) | 答える側へ届ける |
 | サービス → Cc → サービス | `answer` | `id` (`ask` の `id`) + リザルトの項目 (§6.7) | その場の答え。`mode: job` の主題は `accepted` を答える |
 | サービス → Cc (→ 頼んだサービス) | `result` | リザルトの項目 (§6.7) | あとから届く終わりと途中経過。頼んだ側がサービスなら、Cc がそこへ届ける |
 | Cc → サービス | `cancel` | `kick` | 止めてほしい。返事は `result` (`cancelled` か、先に着いた終わり) |
@@ -541,7 +562,7 @@ services:
 
 `error.code`: `not_identified` / `token_rejected` / `token_expired` / `not_declared` / `no_provider` / `ambiguous_provider` / `provider_offline` / `person_token_required` / `person_token_rejected` / `origin_required` / `origin_rejected` / `result_rejected` / `too_large` / `rate_limited` / `unknown_outcome`。
 
-- `ask` の `body` は保存しない。残すのは台帳の 1 行 (§6.5)。答える側が繋がっていなければすぐ `provider_offline` (`via: launch` の主題は Excubitor へ運ぶ)。期限 (既定 10 秒、上限 60 秒) までに答えが無ければ `unknown_outcome` を返し、Cc は再送しない。
+- `ask` の `body` は保存しない。残すのは台帳の 1 行 (§6.5)。答える側が繋がっていなければ、Cc が Excubitor に起こさせてから届ける (§6.9)。起こせなければ `provider_offline`。期限 (既定 10 秒、上限 60 秒) までに答えが無ければ `unknown_outcome` を返し、Cc は再送しない。
 - `mode: job` の主題は、同じ期限までに `accepted` を答える。終わりは型の `timeoutSeconds` まで待ち、届かなければ台帳を `unknown` にする。
 - `result` は Cc が保存してから `ack` する。同じ `id` は 1 回だけ受ける。
 - `tell` は Cc が保存してから送り手へ `ack` する。聞く側が切れていれば、繋ぎ直したときに届ける (保持 24 時間)。同じ `from`・`subject`・`key` は 1 回だけ届ける。`tell` に人のトークンは載せない。
@@ -572,17 +593,20 @@ services:
 | CC-RELAY-INV-13 | 結果が分からない `ask` でフローを次の状態へ進めない |
 | CC-RELAY-INV-14 | フローの個体を作るのは Cc だけ。サービスは個体の ID を振らず、サービスが書いた個体・状態を Cc は使わない |
 | CC-RELAY-INV-15 | サービスから届く `ask`・`tell`・`result` は由来を持つ。`by: kick` は台帳で確かめ、合わないものを運ばず、フローを進めない |
-| CC-RELAY-INV-16 | リザルトでフローを進めるのは、台帳にあるキックの、届け先 (か運んだ Excubitor) が出した、今の試行の、最初の終わりだけ |
+| CC-RELAY-INV-16 | リザルトでフローを進めるのは、台帳にあるキックの、届け先が出した (Excubitor 経由では Cc が Excubitor の報告から受けた)、今の試行の、最初の終わりだけ |
 | CC-RELAY-INV-17 | 出し直すのは、受け側が `failed` と `retryable: true` を返し、フローに `retry` があるときだけ。同じ冪等キーで出す |
 | CC-RELAY-INV-18 | Cc のコードにサービスごとの状態・主題・分岐を書かない。状態と会話の型は各サービスの宣言から読む。宣言との突き合わせを通らないフローの個体は始めない |
-| CC-RELAY-INV-19 | 個体・キックの台帳・リザルトは、保存してから次へ進める |
+| CC-RELAY-INV-19 | 個体・キックの台帳・リザルトは、Horreum を経由して保存してから次へ進める |
 | CC-RELAY-INV-20 | 由来・`args`・`refs`・`error.message`・`CONCORDIA_ORIGIN` に、トークン・秘密・個人の情報を入れない |
+| CC-RELAY-INV-21 | Excubitor は Cc の指示どおりに起こすだけ。由来とリザルトを判断せず、書き換えない。起動の指示と報告は、Cc との信頼された接続 (loopback) だけで受け渡す |
+| CC-RELAY-INV-22 | `blocked` の個体を Cc は自分で進めない。進めるのは人が管制で選んだときだけ |
 
 ## 10. 中継の対象にしないもの
 
 - 人のログイン (Cernere の企業セッション、Cloudflare Access)。
 - Cernere の資格を持たない送り手: GitHub の webhook、LINE、Discord、Muse、Unity (GLab-UnityHub の本人トークン)。今の受け口と鍵のまま。
 - Excubitor の拠点メッシュの token、Vault の配布、DB・KVS の接続情報。
+- Excubitor と Cc の間 (起動の指示とその報告、デプロイの通知)。同じ PC の loopback の信頼で繋ぐ (D16)。
 - Cc のセッションと Lictor の間 (loopback の内部 API)。
 
 ## 11. 移す順と消す秘密
@@ -592,7 +616,7 @@ services:
 | 0 | 土台 | — | — |
 | 1 | Cc ⇄ Conflux | `tide.closed`、`build.finished`、`merge.observed`、`identity.role` | `CONFLUX_HOOK_TOKEN`、Conflux の `/api/hooks/*` の Bearer |
 | 2 | Cc ⇄ Actio | `sprint.task.create`、`sprint.list`、`chat.message.deliver` | `actioChatSharedSecret`、`tokenEnv` のサービストークン |
-| 3 | Gen5 の残り (Ingenium・Voluptas・Discutere・Revisor・Anatomia・Augur)、Excubitor → Cc の通知、Excubitor 経由のキック (§6.9) | `playtest.review.posted`、`discussion.concluded`、`service.deployed`、`service.launch` | `VOLUPTAS_AI_PLAYTEST_TOKEN`、`DISCUTERE_PERSONA_BRIDGE_TOKEN` と鍵の対、プレイテスト受け口の鍵 (Cernere の資格を持つ送り手の分)、Excubitor の通知の鍵、Revisor の workflow token |
+| 3 | Gen5 の残り (Ingenium・Voluptas・Discutere・Revisor・Anatomia・Augur)、Excubitor 経由のキック (§6.9) | `playtest.review.posted`、`discussion.concluded` | `VOLUPTAS_AI_PLAYTEST_TOKEN`、`DISCUTERE_PERSONA_BRIDGE_TOKEN` と鍵の対、プレイテスト受け口の鍵 (Cernere の資格を持つ送り手の分)、Excubitor の通知の鍵 (loopback の信頼で足りる)、Revisor の workflow token |
 | 4 | GLab-Hub ⇄ Aedilis (AWS → 本社) | `facility.booking.create` (`actor: person`) | `GLAB_AEDILIS_CONTEXT_SECRET` |
 | 5 | 状態機械とフロー: 各サービスの `machines` の宣言、Gen5 のフローの書き直し、Hub の状態 | `service.status` | [Hub の状態の口](./hub-status.md) の `x-hub-token` (未実装のまま置き換える) |
 | 6 | 運営エンジン (§6.3〜§6.8): 宣言からのスキル一覧、フローの宣言と検査、個体の保存、リザルトでの遷移、Gen5 の送り手の置き換え、Ludellus のフロー | — | Gen5 の送り手の手書きの進行 |
@@ -603,6 +627,10 @@ services:
 - Excubitor: catalog に `relay` を足して集積する。Cc・Conflux・Actio・Revisor・Ingenium・Anatomia・Augur の catalog に `cernere_launch_credentials` を足す。
 - Cc: 中継口、トークンの検証、宣言の読み取り、届け先の決定、`tell` の保存、監査、`/v1/relay/status`、状態の写しと `/v1/relay/state` (§6)、キックの台帳と由来の確かめ (§6.5)、リザルトの形 (§6.7)。
 - 共通: サービス側の接続部品 (トークンの取得と更新、繋ぎ直し、`ask` / `tell` / `result`、由来を付ける、`declRev` を出す)。
+
+段 3 の Excubitor の分: Cc からの起動の指示に由来と `args` を受けて環境変数で渡す、プロセスの終了と結果ファイルを Cc へ返す。Cc の分: 止まっているサービスを起こしてから届ける。
+
+段 6 の保存は Horreum を経由する (D18)。Horreum の、サービスからの読み書きの口が先に要る。
 
 段 4 は、Cc の拠点間リスナー (tailnet 側) で `/relay/ws` を受けることが前提。GLab-Hub の予約連携は本社の Cc が止まると止まる (D5 で受け入れた)。
 
@@ -643,12 +671,16 @@ services:
 | 31 | 宣言との突き合わせを通らないフローの定義では個体を始められず、理由が出る |
 | 32 | `declRev` が Cc の持つ版と違うサービスが、`/v1/relay/status` に食い違いとして出る |
 | 33 | 監査とログに、リザルトの `body` が出ない |
+| 34 | 止まっている常駐サービスへの `ask` で、Cc が Excubitor に起こさせ、繋がってから届く。上限までに繋がらなければ `provider_offline` で返る |
+| 35 | Excubitor は、Cernere のトークンなしで Cc の起動の指示を受ける。由来の付いた起動の指示は、loopback の口でだけ受ける |
+| 36 | `blocked` の個体は、人が管制で選ぶまで進まない。選んだあとは、選んだとおりに進む |
+| 37 | 個体・キックの台帳・リザルトの読み書きが Horreum を通り、Cc から PostgreSQL と KVS への直の接続を使わない |
 
 ## 13. 未決・未確認
 
 - `service_scopes` は Cernere の管理者の設定で、サービスごとに 1 回入れる必要がある。migration で入れるか、管理画面で入れるか。
 - 本人の委譲の今の形 (Corpus の `cernere-service-delegation` は操作ごとの一度限り) を、Cc が確かめたあと受け側がもう一度使えるか。使えなければ Cc は署名と期限と `aud` だけを読み、消費はしない形にする (未確認)。
-- `tell` の保存先 (Cc の DB か KVS か) と、保持 24 時間の妥当性。
+- `tell` の保持 24 時間の妥当性。
 - AWS から本社への往復の遅さが GLab-Hub の予約の操作で許せるか (実測していない)。
 - Orbis・Ludellus・Synergos の連携用トークンを同じ形で移すか (今回の優先の外)。
 - Ludellus で運営エンジンに回させるフローの中身 (何を主題にし、どこで人が判断するか)。
@@ -658,11 +690,10 @@ services:
 - 写しと食い違う遷移を「運んで記録する」のか「運ばず断る」のか。今の案は前者 (状態の正本はサービス)。
 - 状態機械の個体が多いサービス (Actio のタスクなど) で、`state` の一覧をどこまで送るか (進行中だけ、など)。
 - 運用モード (ソロ / 組織) の判定を、Gen5 の `CONCORDIA_GEN5_MODE` と同じ設定で行うか、運用モードの設定 (未実装) を待つか。
-- Excubitor が中継に繋ぐための Cernere の資格 (Excubitor 自身の project の登録) があるか (未確認)。
-- 止まっている常駐サービスへの `ask` を、Cc が自動で起こしてから届けるか。今の案は、フローに `service.launch` の状態を書く。
 - `declRev` が食い違うサービスを使う状態で、フローを待たせるか。今の案は表示だけ。
-- 結果が分からないキックを、型が `idempotent: true` のときに Cc が自分で出し直してよいか。今の案は出し直さない (CC-RELAY-INV-07)。
-- 個体・キックの台帳・リザルトの保存先と保持の期間。
+- 個体・キックの台帳・リザルトの保持の期間と、PostgreSQL と KVS の割り振り (§6.4 の表は案)。
+- Horreum の、サービスからの読み書きの口ができる前に運営エンジンを作るときの扱い。
+- 起動を待つ上限 (既定 120 秒) の妥当性と、Cc が起こしてよいサービスの範囲 (今の案は、Excubitor が起動を断らないもの全部)。
+- `EXCUBITOR_CONCORDIA_DISPATCH_TOKEN` が今設定されているか (未確認)。
 - 会話の型が増えたとき、catalog の `relay:` に置き続けるか、各リポの別ファイルに分けるか。
-- 人が管制から行う起動・停止を、今の Excubitor の口のままにするか、`service.launch` に寄せるか。今の案は前者。
 - 運営エンジンとして残っている穴: 人の判断の状態で使う本人のトークンの入手 (Discord の回答には付かない)、エンジンが出せる主題の絞り、並行と合流、時間による遷移。

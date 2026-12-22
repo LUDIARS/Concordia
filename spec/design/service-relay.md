@@ -2,7 +2,7 @@
 
 サービス間の連携を、組ごとの共有トークンから「Cernere が発行した実行者のトークン」と「Concordia (Cc) の中継」へ置き換える設計。
 
-- 状態: LLM が作成した設計 (draft)。持ち主の決定は §1 の 8 点まで。実装・実機の確認はしていない。
+- 状態: LLM が作成した設計 (draft)。持ち主の決定は §1 の 10 点まで。実装・実機の確認はしていない。
 - 対象: LUDIARS のサービス。先に Gen5 のサービスと GLab-Hub を移す。
 - 正本の置き場所: この文書。各サービスのリポジトリには写しを置かず、ここへリンクする。
 - 関連: [Cc の役割と運用モード](../plan/2026-12-14-operating-modes.md) 第 0 章 (Cc はサービスの Hub)、[Hub の状態の口](./hub-status.md)、Corpus `spec/plan/auth-plane-consolidation.md` (固定トークンを Cernere の service token へ移す計画 P2〜P5)、Cernere `spec/feature/service-token.md`。
@@ -24,6 +24,12 @@
 
 > Ccは全ての接続サービスの状態遷移/状態/フローを知っているステートマシーンでもある
 
+> ちなみにハーモナイザの機能としては重要だと思うけどどう思う？
+> あとサービスを一つの大きなスキルとして、ワークフローを運用するFSMみたいな装置
+
+> 最初はGen5わーくふろーを組織の大きさに応じて回したりludellusを回したり
+> 「運営エンジン」ってやつか？
+
 決定:
 
 | # | 決定 | 根拠の回答 |
@@ -36,6 +42,8 @@
 | D6 | Excubitor が持つ連携用トークンとそれを使う接続を直す。Gen5 と GLab-Hub を優先する | 2 つ目の発言 |
 | D7 | ソロで動かしていて Cernere が無いときは、loopback を前提にトークンを求めない | 4 つ目の発言 |
 | D8 | Cc は中継に繋がる全サービスの状態・状態遷移・フローを知る状態機械でもある | 5 つ目の発言 |
+| D9 | サービスを 1 つの大きなスキルとして扱い、Cc はワークフローを運用する FSM の装置になる。この機能はハーモナイザ (Cc) の中心に置く | 6 つ目の発言 |
+| D10 | この装置を「運営エンジン」と呼ぶ。最初に回すのは、組織の大きさに合わせた Gen5 のワークフローと、Ludellus | 7 つ目の発言 |
 
 ## 2. 今の形と直す理由
 
@@ -167,6 +175,56 @@ services:
 - Cc は、フローごとの現在のステップと、各サービスの状態を `/v1/relay/state` で見せる。[Hub の状態の口](./hub-status.md) の `service.status` は、サービスが自分で答える要約で、こちらと併せて管制モニターに出す。
 - 次に進めるステップが分かっているので、Cc は「待っているサービス」と「止めているサービス」を名指しできる。進めるための操作は、そのサービスへの `ask` で行い、Cc が代わりに状態を進めない。
 
+### 6.3 運営エンジン: サービスはスキル、フローは FSM が運用する (D9・D10)
+
+§6.1・§6.2 は Cc が状態を「知る」ところまで。D9 で、Cc はフローを「運用する」装置になる。この装置を運営エンジンと呼ぶ (D10)。
+
+**サービス = 1 つの大きなスキル。** サービスの宣言 (§5 の `answers`・`tells`、§6.1 の `machines`) に、人と AI が読む説明を足したものを、そのサービスのスキルとして扱う。
+
+```yaml
+services:
+  - code: conflux
+    relay:
+      skill:
+        summary: 試作の流れ (潮流) を開閉し、採否を決める
+      answers:
+        - subject: tide.close
+          does: 潮流を閉じて採否の判定に進める
+          needs: { tide: 潮流の ID }
+```
+
+- スキルの「できること」は `answers`、「起きること」は `tells`、「今どうなっているか」は `machines`。別のスキル定義ファイルは作らない。
+- Cc のセッション (AI) は、サービスごとの API・URL・トークンを知らずに、主題でサービスを使う。使えるスキルの一覧は Cc が宣言から作って見せる。
+- AI が `ask` を出すときの実行者は、そのセッションを起こした人 (§4.2)。人のいない自動起動は Cc のサービスのトークンで出し、`actor: person` の主題は使えない。
+
+**フロー = FSM。** フローは、状態・遷移・状態に入ったときの動作を宣言したもので、Cc がそれを 1 つずつ進める。
+
+```yaml
+flow: gen5
+states:
+  - id: tide-open
+    on: { tide.closed: tide-judged }          # この知らせが届いたら次へ
+    stalledAfterMinutes: 1440
+  - id: tide-judged
+    enter: { ask: sprint.task.create }         # 入ったときに出す ask
+    on: { sprint.task.created: sprint-running }
+  - id: human-adoption
+    enter: { ask: tide.adopt, actor: person }  # 人のトークンが要る → 人の判断待ち
+```
+
+- 状態に入ったときの動作は `ask` を 1 つ出すことだけ。分岐は届いた知らせの主題で決める。スクリプト・条件式・ループは持たない。
+- `actor: person` の動作は、Cc が自分では出せない。その状態でフローを止め、管制カードを出して人の操作を待つ。人のトークンが要るステップが、そのまま「人の判断待ち」になる。
+- Cc が出すのは `ask` まで。サービスの状態を進めるのはサービス自身で、Cc は返ってきた知らせで写しとフローを進める (CC-RELAY-INV-10 のまま)。
+- 結果が分からない `ask` (`unknown_outcome`) で次の状態へ進めない。フローをその状態に留め、サービスの `state` を読み直す。
+- 今の Gen5 の送り手 (`src/gen5-flow/application/driver.ts`) は、この FSM を手で書いたものに当たる。宣言へ書き直し、同じ判定になることを確かめてから置き換える。
+
+**組織の大きさに合わせて回す (D10)。** フローの定義は 1 つで、回し方だけを運用の構えで変える。
+
+- 人の判断の状態は、人の名前ではなく役 (`role`) を書く。例: `enter: { ask: tide.adopt, actor: person, role: 採否を決める人 }`。
+- 役を誰が受けるかは Cc の社員名簿で決める。ソロでは全部の役が持ち主 1 人になり、組織では役ごとの担当へ管制カードが行く。
+- 同時に回すフローの数と、同じ人が続けて受けてよい役 (実装した人が審査もしてよいか、など) は、構え (ソロ / 少人数 / 組織) ごとの設定にする。フローの定義には書かない。
+- 最初に回すフロー: Gen5 のワークフロー (今の 8 ステップ) と、Ludellus の運用。Ludellus のフローの中身は未定義で、この文書では決めない。
+
 ## 7. フレーム
 
 1 フレーム 1 つの JSON。上限 256 KiB。
@@ -214,6 +272,8 @@ services:
 | CC-RELAY-INV-09 | 旧経路とその秘密は、新経路で同じ連携が通ったことを確かめた組から消す。並行の間の二重の配送は `key` で除く |
 | CC-RELAY-INV-10 | 状態の正本はサービス。Cc は写しを持つだけで、サービスの状態を書き換えず、代わりに遷移させない |
 | CC-RELAY-INV-11 | 写しを作り直せていないサービス (切断中・`state` 未着・食い違いのまま) の状態は `unknown` と出し、前の値を今の状態として出さない |
+| CC-RELAY-INV-12 | フローの FSM が出すのは宣言された `ask` だけ。`actor: person` の動作を Cc のトークンで出さない |
+| CC-RELAY-INV-13 | 結果が分からない `ask` でフローを次の状態へ進めない |
 
 ## 10. 中継の対象にしないもの
 
@@ -232,6 +292,7 @@ services:
 | 3 | Gen5 の残り (Ingenium・Voluptas・Discutere・Revisor・Anatomia・Augur) と Excubitor → Cc の通知 | `playtest.review.posted`、`discussion.concluded`、`service.deployed` | `VOLUPTAS_AI_PLAYTEST_TOKEN`、`DISCUTERE_PERSONA_BRIDGE_TOKEN` と鍵の対、プレイテスト受け口の鍵 (Cernere の資格を持つ送り手の分)、Excubitor の通知の鍵、Revisor の workflow token |
 | 4 | GLab-Hub ⇄ Aedilis (AWS → 本社) | `facility.booking.create` (`actor: person`) | `GLAB_AEDILIS_CONTEXT_SECRET` |
 | 5 | 状態機械とフロー: 各サービスの `machines` の宣言、Gen5 のフローの書き直し、Hub の状態 | `service.status` | [Hub の状態の口](./hub-status.md) の `x-hub-token` (未実装のまま置き換える) |
+| 6 | 運営エンジン (§6.3): 宣言からのスキル一覧、フローの宣言と運用、Gen5 の送り手の置き換え、Ludellus のフロー | — | Gen5 の送り手の手書きの進行 |
 
 段 0 の中身:
 
@@ -260,8 +321,11 @@ services:
 | 12 | 写しの状態から進めない遷移の知らせは、届け先へ運ばれ、食い違いとして記録され、送り手に `resync` が飛ぶ |
 | 13 | 切断中のサービスの状態は `unknown` と出る |
 | 14 | Gen5 のフローの現在のステップが、今の `GET /v1/gen5/status` と同じ判定になる |
-| 15 | 段 1 のあと、Cc と Conflux の Vault の紐付けに `CONFLUX_HOOK_TOKEN` が無い状態で Gen5 のステップ 5 が進む |
-| 16 | 段 4 のあと、GLab-Hub と Aedilis の Vault の紐付けに `GLAB_AEDILIS_CONTEXT_SECRET` が無い状態で予約が通る |
+| 15 | フローが `actor: person` の状態に入ると、Cc は `ask` を出さずに管制カードを出し、人の操作のあとに進む |
+| 16 | 動作の `ask` が `unknown_outcome` で返ると、フローは次の状態へ進まない |
+| 17 | Cc のセッションが、宣言から作ったスキル一覧だけを見て、URL・トークンなしにサービスへ `ask` を出せる |
+| 18 | 段 1 のあと、Cc と Conflux の Vault の紐付けに `CONFLUX_HOOK_TOKEN` が無い状態で Gen5 のステップ 5 が進む |
+| 19 | 段 4 のあと、GLab-Hub と Aedilis の Vault の紐付けに `GLAB_AEDILIS_CONTEXT_SECRET` が無い状態で予約が通る |
 
 ## 13. 未決・未確認
 
@@ -270,6 +334,10 @@ services:
 - `tell` の保存先 (Cc の DB か KVS か) と、保持 24 時間の妥当性。
 - AWS から本社への往復の遅さが GLab-Hub の予約の操作で許せるか (実測していない)。
 - Orbis・Ludellus・Synergos の連携用トークンを同じ形で移すか (今回の優先の外)。
+- Ludellus で運営エンジンに回させるフローの中身 (何を主題にし、どこで人が判断するか)。
+- 構え (ソロ / 少人数 / 組織) の区切りと、構えごとの既定値。
+- フローの宣言をどこに置くか (所有するドメインのリポか、Cc の設定か) と、動かしたまま定義を変えたときの扱い。
+- フローの FSM を Cc 本体で動かすか、別プロセスにするか。本体の停止・遅延がそのままフローの停止になる。
 - 写しと食い違う遷移を「運んで記録する」のか「運ばず断る」のか。今の案は前者 (状態の正本はサービス)。
 - 状態機械の個体が多いサービス (Actio のタスクなど) で、`state` の一覧をどこまで送るか (進行中だけ、など)。
 - 運用モード (ソロ / 組織) の判定を、Gen5 の `CONCORDIA_GEN5_MODE` と同じ設定で行うか、運用モードの設定 (未実装) を待つか。

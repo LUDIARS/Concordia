@@ -23,7 +23,7 @@ void replace_all(std::string& text, const std::string& from, const std::string& 
 
 //期待値の作業の根 /w を使い捨てのフォルダに読み替える (根の中かの検査は本物のファイルで行うため)
 struct Workspace : TempDb {
-	std::string root = std::filesystem::canonical(dir).string();
+	std::string root = std::filesystem::canonical(dir).generic_string();
 	Json fixture;
 	Workspace() {
 		auto text = load_fixture("project_codes_write.json").dump();

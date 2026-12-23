@@ -34,6 +34,7 @@ struct Fixture {
 	std::int64_t now = 0;
 	int issued = 0;
 	shared::SecretBox secret = box();
+	TempDb files;	//2 つの口が別の接続で同じ DB を見る。接続より後に消す (Windows は開いたままのファイルを消せない)
 	std::unique_ptr<org::Store> store;
 	std::unique_ptr<projects::ProjectCodesRepository> codes;
 	http::OrgRouteDeps deps;
@@ -42,7 +43,6 @@ struct Fixture {
 	web_sso::AdminActor actor = web_sso::AdminActor::Allowed;
 	bool admin_viewer = false;
 	std::string remote = "127.0.0.1";
-	TempDb files;	//2 つの口が別の接続で同じ DB を見る
 
 	Fixture() {
 		auto db = files.open();

@@ -323,7 +323,7 @@ LAPILLI_TEST("受け口: ギルドの外と知らないコマンドは断り、/
 	LAPILLI_CHECK(body["type"] == 4);
 	LAPILLI_CHECK(body["data"]["flags"] == 64);
 	LAPILLI_CHECK(body["data"]["allowed_mentions"]["parse"] == Json::array());
-	LAPILLI_CHECK(body["data"]["content"] == kSelfBudgetGuidance);
+	LAPILLI_CHECK(body["data"]["content"] == std::string(kSelfBudgetGuidance));
 	//slash コマンドでないものには答えない
 	auto button = interaction("budget");
 	button["type"] = 3;

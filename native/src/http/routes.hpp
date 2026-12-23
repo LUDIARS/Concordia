@@ -64,6 +64,7 @@
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
 #include "http/project_code_write_routes.hpp"
+#include "http/daily_goal_routes.hpp"
 #include "http/deploy_routes.hpp"
 #include "http/ai_budget_routes.hpp"
 #include "http/dictionary_routes.hpp"
@@ -123,6 +124,7 @@ struct RouteDeps {
 	SprintRouteDeps sprints;
 	BountyRouteDeps bounty;	//バグバウンティ (P9)
 	AiBudgetRouteDeps ai_budget;	//Cc 自身の AI の予算 (P9)
+	DailyGoalRouteDeps daily_goals;	//デイリーゴール (P9)
 	ProposalRouteDeps proposals;	//起動の提案 (P9)
 	OwnerEntryRouteDeps owner_entry;	//本人の入口 (P9)
 	PrivateChannelRouteDeps private_channels;

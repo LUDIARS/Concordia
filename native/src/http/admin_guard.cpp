@@ -5,6 +5,9 @@
 
 #include <lapilli/url.hpp>
 
+#include <algorithm>
+#include <array>
+
 namespace concordia::http {
 
 using lapilli::http::ServerRequest;
@@ -19,6 +22,12 @@ std::optional<ServerResponse> viewer_rejection(const ServerRequest& request, con
 	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
 	if (context.viewer.is_admin || local) return std::nullopt;
 	return error_response(403, "loopback_only");
+}
+
+bool is_local_service(const ServerRequest& request) {
+	if (!federation::is_loopback_address(request.remote_address)) return false;
+	static constexpr std::array<std::string_view, 5> kForwarded = {"origin", "sec-fetch-site", "forwarded", "x-forwarded-for", "cf-connecting-ip"};
+	return std::none_of(kForwarded.begin(), kForwarded.end(), [&](std::string_view name) { return request.header(name).value_or("") != ""; });
 }
 
 ServerResponse json_response(int status, const Json& body) { return ServerResponse::json(status, lapilli::json::stringify(body)); }

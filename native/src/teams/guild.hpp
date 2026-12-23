@@ -84,6 +84,7 @@ struct Channel {
 	std::string guild_id;
 	std::optional<std::string> parent_id;
 	std::vector<Overwrite> overwrites;
+	std::string topic{};
 
 	[[nodiscard]] bool is(ChannelType wanted) const { return type == static_cast<int>(wanted); }
 	//このチャンネルでの権限 (base は GuildInfo::permissions_of)
@@ -117,6 +118,7 @@ public:
 	[[nodiscard]] std::optional<Channel> channel(const std::string& channel_id) const;	//無い・別のサーバーなら nullopt
 	Channel create_channel(const NewChannel& channel, const std::string& reason = {}) const;
 	void rename_channel(const std::string& channel_id, const std::string& name) const;
+	void set_topic(const std::string& channel_id, const std::string& topic) const;
 	void move_channel(const std::string& channel_id, const std::optional<std::string>& parent_id, const std::string& reason) const;	//nullopt はカテゴリの外
 	void set_overwrite(const std::string& channel_id, const Overwrite& overwrite, const std::string& reason) const;
 	void replace_overwrites(const std::string& channel_id, const std::vector<Overwrite>& overwrites, const std::string& reason) const;	//全部を置き換える

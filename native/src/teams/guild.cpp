@@ -30,7 +30,7 @@ Role to_role(const Json& row) {
 
 Channel to_channel(const Json& row, const std::string& guild_id) {
 	Channel out{org::text_of(row, "id").value_or(""), row.value("type", 0), org::text_of(row, "name").value_or(""), org::text_of(row, "guild_id").value_or(guild_id),
-		org::text_of(row, "parent_id"), {}};
+		org::text_of(row, "parent_id"), {}, org::text_of(row, "topic").value_or("")};
 	if (const auto it = row.find("permission_overwrites"); it != row.end() && it->is_array()) {
 		for (const auto& o : *it) out.overwrites.push_back({org::text_of(o, "id").value_or(""), o.value("type", 0) == 1, bits(o, "allow"), bits(o, "deny")});
 	}
@@ -143,6 +143,8 @@ Channel Guild::create_channel(const NewChannel& channel, const std::string& reas
 }
 
 void Guild::rename_channel(const std::string& channel_id, const std::string& name) const { request("PATCH", "/channels/" + channel_id, Json{{"name", name}}); }
+
+void Guild::set_topic(const std::string& channel_id, const std::string& topic) const { request("PATCH", "/channels/" + channel_id, Json{{"topic", topic}}); }
 
 void Guild::move_channel(const std::string& channel_id, const std::optional<std::string>& parent_id, const std::string& reason) const {
 	request("PATCH", "/channels/" + channel_id, Json{{"parent_id", parent_id ? Json(*parent_id) : Json(nullptr)}}, reason);

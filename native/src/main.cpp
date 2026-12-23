@@ -8,6 +8,7 @@
 #include "app/bounty_runtime.hpp"
 #include "app/private_rooms_runtime.hpp"
 #include "app/ai_runtime.hpp"
+#include "app/daily_goal_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "app/nexus_usage.hpp"
@@ -2144,6 +2145,41 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//デイリーゴール (計画の決定 71)。TS 版と同じ表・チャンネル・日記に書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::DailyGoalRuntime> daily_goals;
+	app::DailyGoalRuntime* goal_channel = nullptr;	//投稿とボタンを受けるとき (旗が入) だけ
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_DAILY_GOALS");
+		if (enabled && !(kept_db_path && discord_notify && discord_notify->gateway && discord_notify->guild_id)) {
+			throw std::runtime_error("CONCORDIA_DAILY_GOALS=1 needs CONCORDIA_DB_PATH, CONCORDIA_DISCORD_ENABLED=1 and CONCORDIA_DISCORD_GATEWAY=1");
+		}
+		if (kept_db_path) {
+			app::DailyGoalRuntimeDeps goals;
+			goals.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			goals.enabled = enabled;
+			goals.env = &env;
+			goals.config = config_tables.get();
+			goals.projects = project_codes.get();
+			goals.pull_requests = pr_records.get();
+			goals.revisor = revisor_reader.reader();
+			goals.actio = actio_runtime.get();
+			goals.staff = staff_repo.get();
+			goals.ai = &ai_runtime->caller();
+			goals.memoria_url = env.get("CONCORDIA_MEMORIA_URL").value_or("http://127.0.0.1:5180");
+			goals.log = log;
+			std::optional<app::DailyGoalDiscordDeps> discord;
+			if (enabled) discord = {std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id};
+			daily_goals = std::make_unique<app::DailyGoalRuntime>(std::move(goals), std::move(discord));
+			deps.daily_goals = daily_goals->routes();
+			if (enabled) {
+				goal_channel = daily_goals.get();
+				std::cerr << "concordia: " << daily_goals->describe() << "\n";
+			}
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//起動の提案・本人の入口・朝のまとめ (計画の決定 70)。TS 版と同じ表・管制チャンネルに書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::ProposalRuntime> proposal_runtime;
 	try {
@@ -2356,6 +2392,7 @@ int main() {
 		if (management_runtime && management_runtime->discord_cards()) {
 			buttons.push_back([cards = management_runtime->discord_cards()](const notify::ComponentInteraction& c) { return cards->press(c); });
 		}
+		if (goal_channel) buttons.push_back([goal_channel](const notify::ComponentInteraction& c) { return goal_channel->press(c); });
 		if (test_forum_buttons) buttons.push_back([deps = test_forum_buttons](const notify::ComponentInteraction& c) { return notify::handle_test_forum_component(c, *deps); });
 		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
 		interaction_lane = std::make_unique<http::SlowLane>(2, 32);
@@ -2364,14 +2401,14 @@ int main() {
 		options.token = discord_notify->rest.token;
 		options.warn = warn;
 		//人の発言の本文を読むのはチャット中継を点けたときだけ (MESSAGE_CONTENT は特権 intent)
-		//依頼窓口の投稿も本文を読む (P7h)
-		if (chat_relay_runtime || desk_discord) options.intents = chat_relay::kChatRelayIntents;
+		//依頼窓口 (P7h) とデイリーゴールの投稿も本文を読む
+		if (chat_relay_runtime || desk_discord || goal_channel) options.intents = chat_relay::kChatRelayIntents;
 		auto* router = interactions.get();
 		auto* lane_ptr = interaction_lane.get();
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				const auto guarded = [warn](const std::function<void()>& run) {
 					try {
@@ -2401,6 +2438,8 @@ int main() {
 				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
 				return;
 			}
+			//デイリーゴールのチャンネルの投稿はほかへ回さない
+			if (goal_channel && goal_channel->on_dispatch(dispatch)) return;
 			//依頼窓口のチャンネルの投稿は窓口の列へ
 			if (desk_window && dispatch.type == "MESSAGE_CREATE") {
 				const auto message = desk::parse_desk_message_create(dispatch.data);
@@ -2647,6 +2686,7 @@ int main() {
 	if (sprint_tick) sprint_tick->start();
 	if (bounty_runtime) bounty_runtime->start();
 	if (ai_runtime) ai_runtime->start();
+	if (daily_goals) daily_goals->start();
 	if (proposal_runtime) proposal_runtime->start();
 	if (private_rooms) private_rooms->start();
 	if (management_runtime) management_runtime->start();
@@ -2676,6 +2716,7 @@ int main() {
 	if (sprint_tick) sprint_tick->stop();
 	if (bounty_runtime) bounty_runtime->stop();
 	if (ai_runtime) ai_runtime->stop();
+	if (daily_goals) daily_goals->stop();
 	if (proposal_runtime) proposal_runtime->stop();
 	if (private_rooms) private_rooms->stop();
 	if (management_runtime) management_runtime->stop();

@@ -232,6 +232,22 @@ add_library(concordia_core STATIC
 	src/desk/policy.cpp
 	src/desk/repository.cpp
 	src/desk/service.cpp
+	src/daily_goals/ai.cpp
+	src/daily_goals/checkpoint.cpp
+	src/daily_goals/close.cpp
+	src/daily_goals/day.cpp
+	src/daily_goals/day_store.cpp
+	src/daily_goals/discord.cpp
+	src/daily_goals/domain.cpp
+	src/daily_goals/evidence.cpp
+	src/daily_goals/goal_store.cpp
+	src/daily_goals/intake.cpp
+	src/daily_goals/journal.cpp
+	src/daily_goals/judgment.cpp
+	src/daily_goals/reading.cpp
+	src/daily_goals/schema.cpp
+	src/daily_goals/service.cpp
+	src/daily_goals/texts.cpp
 	src/proposals/cards.cpp
 	src/proposals/device_keys.cpp
 	src/proposals/digest.cpp
@@ -256,6 +272,7 @@ add_library(concordia_core STATIC
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
 	src/http/dictionary_routes.cpp
+	src/http/daily_goal_routes.cpp
 	src/http/proposal_routes.cpp
 	src/http/owner_entry_routes.cpp
 	src/http/service_status_routes.cpp
@@ -349,6 +366,7 @@ add_library(concordia_core STATIC
 	src/app/bounty_runtime.cpp
 	src/app/ai_runtime.cpp
 	src/app/nexus_usage.cpp
+	src/app/daily_goal_runtime.cpp
 	src/app/proposal_runtime.cpp
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
@@ -446,6 +464,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		project_codes_write
 		org_registry
 		ai_budget
+		daily_goals
+		daily_goals_runtime
 		dictionary
 		launch_proposals
 		team_discord

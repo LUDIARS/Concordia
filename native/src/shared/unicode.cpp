@@ -24,6 +24,10 @@ struct Composition {
 	char32_t second;
 	char32_t composed;
 };
+struct Range {
+	char32_t first;
+	char32_t last;
+};
 
 #include "shared/unicode_tables.inc"
 
@@ -149,6 +153,11 @@ std::string nfkc(std::string_view text) {
 		out += c;
 	}
 	return from_code_points(out);
+}
+
+bool is_punctuation_or_symbol(char32_t c) {
+	const auto it = std::upper_bound(std::begin(kSigns), std::end(kSigns), c, [](char32_t value, const Range& range) { return value < range.first; });
+	return it != std::begin(kSigns) && c <= std::prev(it)->last;
 }
 
 std::string unicode_lower(std::string_view text) {

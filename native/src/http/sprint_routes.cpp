@@ -1,6 +1,5 @@
 #include "http/sprint_routes.hpp"
 
-#include "federation/transport_policy.hpp"
 #include "http/admin_guard.hpp"
 #include "http/taskflow_routes.hpp"
 #include "http/zod_check.hpp"
@@ -50,12 +49,6 @@ const zod::Type& projection_schema() {
 const zod::Type& acknowledgement_schema() {
 	static const zod::Type kSchema = zod::object({{"outcome", zod::enumeration({"applied", "rejected"})}, {"reason", zod::string().trim().min(1).max(4000)}}).strict();
 	return kSchema;
-}
-
-bool is_local_service(const ServerRequest& request) {
-	if (!federation::is_loopback_address(request.remote_address)) return false;
-	static constexpr std::array<std::string_view, 5> kForwarded = {"origin", "sec-fetch-site", "forwarded", "x-forwarded-for", "cf-connecting-ip"};
-	return std::none_of(kForwarded.begin(), kForwarded.end(), [&](std::string_view name) { return request.header(name).value_or("") != ""; });
 }
 
 std::int64_t event_limit(const ServerRequest& request) {

@@ -56,6 +56,8 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_AI` | `1` で Cc 自身の AI の呼び出しを開く (P9、決定 71)。全部 `ai/caller` を通り、組織の API キーと予算 (`/v1/admin/budgets`) が要る。組織の月の上限を決めるまでは呼ばない。`CONCORDIA_DB_PATH` が要る。切のときは、使う機能は「使えない」と理由を見せ、予算を書く口は 503 `ai_disabled` |
 | `CONCORDIA_ANTHROPIC_API_KEY` | 組織名義の API キー。起動時に読み取って環境から外し、ログ・応答に出さない。個人契約の CLI ログインは使わない |
 | `CONCORDIA_AI_MODEL_OPUS` / `_SONNET` / `_HAIKU` / `_FABLE` | 役割ごとのモデル ID を替えるとき。単価表に無いモデルは呼ばない |
+| `CONCORDIA_DAILY_GOALS` | `1` でデイリーゴール (P9、決定 71) を動かす: Discord の「デイリーゴール」への投稿からの登録と聞き返し、1 時間ごとの証跡集めと判定、不調の知らせ、9 時の知らせ、締切のまとめと Memoria への記載。`CONCORDIA_DB_PATH`・`CONCORDIA_DISCORD_ENABLED=1`・`CONCORDIA_DISCORD_GATEWAY=1` が要る (本文を読むので MESSAGE_CONTENT の intent も)。自由な文の読み取りと判定は `CONCORDIA_AI=1` のときだけ。時刻と間隔は設定の `daily_goal.*`、一時の停止は `/v1/admin/workflows` の `daily_goal`。日付はこの機械の現地時刻。切のとき Discord にも外にも書かない |
+| `CONCORDIA_MEMORIA_URL` | 日のまとめを書く Memoria (既定 `http://127.0.0.1:5180`) |
 | `CONCORDIA_LAUNCH_PROPOSALS` | `1` で起動の提案と持ち主の窓口 (P9、決定 70) の書く側を開く: 提案の受付・答え・実行 (連合のタスク台帳へ積む)・期限切れ・朝のまとめ、持ち主の端末の鍵とチケット。`CONCORDIA_DB_PATH` が要る。切のときは 503 `launch_proposals_disabled` |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |
 | `CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID` / `_SECRET` | 別の実行ファイル `concordia-management-mcp` (dots の PC で動く CDGD の MCP server、stdio、決定 66) だけが読む。任務のトークンが要り、Cloudflare Access のサービストークンは両方か無し |
@@ -133,6 +135,7 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `POST /v1/discord/private-channels`・`GET /v1/discord/private-channels/:id` (報告用のプライベートチャンネルの受付と状態。書くのは管理トークン。`CONCORDIA_PRIVATE_ROOMS=1` でなければ 503 `private_channels_disabled`。計画の決定 65)
 - `GET /v1/bounty/{public-reports,events}`・`GET|POST /v1/bounty/reports`・`/v1/admin/bounty/*` (催し・Cocoiru の鍵)・`GET /v1/projects/public-issues` (バグバウンティ。書くのは `CONCORDIA_BOUNTY=1` のとき、切なら 503 `bounty_disabled`。計画の決定 64)
 - `/v1/admin/budgets/{org,self,stop,ledger,refusals,log}` (Cc 自身の AI の予算と記録。読むのも管理トークン。計画の決定 71)。会社・人ごとの配分は持たないので `companies`・`people`・`hmac-keys` は空
+- `GET /v1/daily-goals[?date=YYYY-MM-DD]`・`GET /v1/daily-goals/:id`・`GET /v1/daily-goals/days/:date` (デイリーゴール。読むだけで、同じ機械のサービスからだけ。設定で切なら 409 `workflow_disabled`。計画の決定 71)
 - `/v1/launch-proposals*`・`/v1/owner-tickets`・`/v1/owner-device-keys*`・`/v1/owner-entry/*`・`/v1/remote-owner-entry/*`・`POST /v1/instructions/desk-requests` (起動の提案と持ち主の窓口。計画の決定 70)
 - `GET /v1/control/sprints` (スプリントの今の様子。読むだけ)・`GET|PUT /v1/sprint-dialogues/:key`・`GET /v1/sprint-dialogues/events`・`POST /v1/sprint-dialogues/events/:id/ack` (同じ機械の Actio だけ。書くのは `CONCORDIA_SPRINT_DIALOGUES=1` のとき、切なら 503 `sprint_dialogues_disabled`。計画の決定 62)
 - `GET /v1/service-status`・`GET|PUT /v1/service-status/subsidiaries/:id/settings`・`GET …/{candidates|status}` (サービスの稼働と、子会社に見せる選び。組織モードだけ。計画の決定 60)

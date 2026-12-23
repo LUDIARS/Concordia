@@ -22,6 +22,9 @@ std::optional<lapilli::http::ServerResponse> admin_rejection(const lapilli::http
 //読む側の守りだけ (管理者か公開側でない loopback)。手元の道具が投げる口にも使う
 std::optional<lapilli::http::ServerResponse> viewer_rejection(const lapilli::http::ServerRequest& request, const RequestContext& context);
 
+//この機械の中のサービスからの直の要求か (ブラウザ・中継・トンネルを通った物は違う)
+bool is_local_service(const lapilli::http::ServerRequest& request);
+
 lapilli::http::ServerResponse json_response(int status, const lapilli::Json& body);
 //{"error": <message>}
 lapilli::http::ServerResponse error_response(int status, std::string_view message);

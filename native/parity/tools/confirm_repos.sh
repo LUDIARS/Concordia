@@ -68,6 +68,8 @@ fi
 exit 0
 EOF
 	chmod +x "$target/npm"
+	# Windows では npm.cmd が呼ばれる
+	printf '@sh "%%~dp0npm" %%*\r\n' > "$target/npm.cmd"
 	;;
 *)
 	echo "unknown op: $op" >&2

@@ -6,6 +6,7 @@
 #include "checkouts/claims.hpp"
 #include "deploy/checkout_deploy.hpp"
 #include "http/revisor_write_routes.hpp"
+#include "support/root_text.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -63,11 +64,6 @@ std::optional<std::string> opt_text(const Json& value) {
 	return value.get<std::string>();
 }
 
-std::string replace_all(std::string text, const std::string& from, const std::string& to) {
-	for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) text.replace(at, from.size(), to);
-	return text;
-}
-
 } // namespace
 
 LAPILLI_TEST("checkout 前進の deploy は TS 版と同じ (台本 17 通り)") {
@@ -117,7 +113,7 @@ LAPILLI_TEST("checkout 前進の deploy は TS 版と同じ (台本 17 通り)")
 		deps.claims = &claims;
 		const auto& build = scenario.at("build");
 		deps.build = [&](const std::string& path) {
-			calls.push_back("build:" + replace_all(path, root.dir, "<ROOT>"));
+			calls.push_back("build:" + test::mask_root(path, root.dir));
 			if (build.is_null()) return release::BuildResult{true, true, std::nullopt};
 			return release::BuildResult{build.at("ok").get<bool>(), build.at("ran").get<bool>(), build.contains("error") ? opt_text(build.at("error")) : std::nullopt};
 		};

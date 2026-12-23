@@ -216,10 +216,11 @@
 
 | コミット | 中身 | 分け方の案 |
 |---|---|---|
-| b43fc65ac | セッション秘密と本人印の検証を追加し、委託・クラウド・タスク操作へ任意で適用 | 移さない (委託・クラウドは C++ 版に無い)。タスク操作の本人印は連合のタスク台帳 (P9) で見直す |
+| f02b5b03 | 毎朝の脆弱性点検にスキル・メモリの点検を足す | 移さない (委託の依頼文だけ) |
+| b43fc65ac | セッション秘密と本人印の検証を追加し、委託・クラウド・タスク操作へ任意で適用 | 移さない (委託・クラウドは C++ 版に無い)。タスク操作の秘密と印も、Cc に登録したセッションに発行する物なので要らない (セッションを持たない。決定 5) |
 | 0c80000d3 | 朝の提案ダイジェストを追加し、提案カードを個別催促と dots 捌きから除外する | 催促から除く決まりは移した (決定 50)。ダイジェストは起動の提案に依るので判断待ち |
 | 2d6124502 | remote MCP の持ち主の指示と進み具合の口 (stage 9) | 判断待ち (持ち主の窓口の系統。C++ 版に無い) |
-| cb37feaaf | 起動の提案の実行先に自前管理の拠点を許す (stage 8) | P9 (連合) |
+| cb37feaaf | 起動の提案の実行先に自前管理の拠点を許す (stage 8) | 判断待ち (起動の提案の系統。連合のタスク台帳は拠点の種類を問わず配るので、台帳の側に足す物は無い) |
 | 52a8d7708 | kaizen と 5 発行元の橋渡しを起動の提案へ (stage 4) | 判断待ち (起動の提案の系統) |
 | a0780bd8b | 持ち主の端末の鍵・ウィジェットの呼び出しトークン・持ち主の窓口の口・ウィジェットの書き込みの口 | 判断待ち (持ち主の窓口の系統) |
 | e733a3d14 | 起動の提案 (stage 2) と実装のカード | 判断待ち (管制カードの出所が増える。移すなら P7h の出所に足す) |
@@ -228,7 +229,7 @@
 
 ## 7. 引継ぎ (P9、2026-12-24)
 
-作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI の `ana-cc/00-cpp23-ci` を取り込んだ物)。GitHub に push 済み。Revisor の local PR・main へのマージ・サービスの起動はしていない。
+作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6c` (積み重ね。どれも 1 つ前の枝の上で、ANA-Cc は入っていない)。Windows (MSVC) の CI は `ana-cc/windows-ci` が足している途中で、`claude/cpp-windows-check` はそれを P8・P9 に重ねて試すだけの枝 (マージしない)。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
 残り: 利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能) だけ。返事があるまで P10 へは進まない。P9 は決定 59〜67、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
@@ -241,3 +242,20 @@
 8. 各段の後に §2 の行・§4 の決定・`native/README.md` の env と口の表を直し、段ごとにコミット。
 
 手順の覚え: ビルドとテストは Linux (GCC 13 で確認。`LC_ALL=C.UTF-8` が無いと Boost の展開で落ちる)。cmake → build → ctest。Web は `web/` で `npm ci` → `npx vitest run`。本社PC で環境由来で落ちるのは `release_confirm` (CRLF) と、ときどき `actio` (閉じたポートの待ち)。クラウドでは全て通る。worktree は CRLF なので編集は node の小さな台本で改行を合わせる。C++ の規約の検査は `node E:/Document/Ars/AIFormat/cpp/rules/cpp-rules.mjs <worktree> --base <直前のコミット>`。parity の道具は `node --experimental-transform-types --no-warnings native/parity/tools/<名前>.mjs`。
+
+## 8. P10 本番の入れ替えの案 (人の指示を待つ。まだ何もしていない)
+
+同じ DB・Bot・チャンネルを両方の版が使うので、並べて動かさない。止めてから入れ替える。env の意味は `native/README.md` の表が正本。
+
+1. 前もって確かめる (本番に触れない)
+    - 本番の DB の写しで C++ 版が起動し、画面と読む口が答えること。表の形が古ければ起動を断る。
+    - その写しで、C++ 版が書いた後に TS 版が起動し直せること (戻す道の確認)。
+    - Windows でのビルドとテスト。実行ファイルは `concordia`・`concordia-glab-unity-hub`・`concordia-management-mcp` の 3 つ。
+2. 決めて渡す設定
+    - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
+    - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
+    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_GLAB_UNITY_HUB`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`。
+    - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
+3. 入れ替え: TS 版の本体と GLab-UnityHub を止める → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
+4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。
+5. しばらく動かして問題が無ければ、TS 版の削除 (別に人の指示をもらう)。

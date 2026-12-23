@@ -56,6 +56,7 @@ add_library(concordia_core STATIC
 	src/admin/admin_settings.cpp
 	src/shared/iso_time.cpp
 	src/shared/text.cpp
+	src/shared/unicode.cpp
 	src/shared/repo_origin.cpp
 	src/shared/periodic.cpp
 	src/notify/discord_rest.cpp
@@ -91,6 +92,7 @@ add_library(concordia_core STATIC
 	src/gen5/excubitor_services.cpp
 	src/excubitor/client.cpp
 	src/excubitor/service_port.cpp
+	src/actio/chat_proxy.cpp
 	src/actio/failure.cpp
 	src/actio/binding.cpp
 	src/actio/acting_for.cpp
@@ -136,6 +138,7 @@ add_library(concordia_core STATIC
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
 	src/http/access.cpp
+	src/http/actio_chat_routes.cpp
 	src/web_sso/policy.cpp
 	src/web_sso/config.cpp
 	src/web_sso/session.cpp
@@ -203,6 +206,7 @@ add_library(concordia_core STATIC
 	src/http/nexus_routes.cpp
 	src/http/org_routes.cpp
 	src/http/service_status_routes.cpp
+	src/http/team_discord_routes.cpp
 	src/http/line_webhook_routes.cpp
 	src/line_webhook/targets.cpp
 	src/line_webhook/routing.cpp
@@ -271,6 +275,15 @@ add_library(concordia_core STATIC
 	src/org/store.cpp
 	src/org/subsidiaries.cpp
 	src/org/teams.cpp
+	src/teams/cards.cpp
+	src/teams/commands.cpp
+	src/teams/goal.cpp
+	src/teams/guild.cpp
+	src/teams/layout.cpp
+	src/teams/panel.cpp
+	src/teams/roles.cpp
+	src/teams/runtime.cpp
+	src/teams/surfaces.cpp
 	src/app/health.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -358,7 +371,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		bot_config
 		project_codes_write
 		org_registry
+		team_discord
+		actio_chat
 		org_notices
+		unicode
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

@@ -15,7 +15,7 @@ struct Table {
 };
 
 //TS 版の移行を全部当てた後の形 (parity/tools/org_registry.mjs が列を書き出し、テストで照らす)
-constexpr std::array<Table, 10> kTables = {{
+constexpr std::array<Table, 15> kTables = {{
 	{"teams", "CREATE TABLE teams(id TEXT PRIMARY KEY,name TEXT NOT NULL,slug TEXT NOT NULL UNIQUE,settings_json TEXT NOT NULL DEFAULT '{}',"
 			  "rules_text TEXT NOT NULL DEFAULT '',discord_category_id TEXT,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,suspended_at INTEGER,"
 			  "subsidiary_id TEXT,department_id TEXT);CREATE INDEX idx_teams_subsidiary_name ON teams(subsidiary_id, name)"},
@@ -57,10 +57,19 @@ constexpr std::array<Table, 10> kTables = {{
 							"violations_json TEXT NOT NULL DEFAULT '[]',matched_call_name TEXT,locked INTEGER NOT NULL DEFAULT 0,run_id TEXT,"
 							"guard_model TEXT NOT NULL DEFAULT '',guard_raw TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL);"
 							"CREATE INDEX idx_subsidiary_requests_sub ON subsidiary_requests(subsidiary_id, created_at DESC)"},
+	//チームの Discord の機能 (計画の決定 61)
+	{"team_surfaces", "CREATE TABLE team_surfaces(team_id TEXT NOT NULL,surface TEXT NOT NULL,channel_id TEXT NOT NULL,PRIMARY KEY(team_id,surface))"},
+	{"team_audit_posts", "CREATE TABLE team_audit_posts(dedupe_key TEXT PRIMARY KEY,team_id TEXT NOT NULL,posted_at INTEGER NOT NULL)"},
+	{"team_role_assignment_audits", "CREATE TABLE team_role_assignment_audits(id TEXT PRIMARY KEY,team_id TEXT NOT NULL,guild_id TEXT NOT NULL,actor TEXT NOT NULL,"
+									"role_id TEXT,action TEXT NOT NULL,dry_run INTEGER NOT NULL,error TEXT,created_at INTEGER NOT NULL)"},
+	{"team_role_assignment_outcomes", "CREATE TABLE team_role_assignment_outcomes(audit_id TEXT NOT NULL REFERENCES team_role_assignment_audits(id),"
+									  "discord_user_id TEXT NOT NULL,status TEXT NOT NULL,reason TEXT,PRIMARY KEY(audit_id, discord_user_id))"},
+	{"team_goal_announcements", "CREATE TABLE team_goal_announcements(guild_id TEXT NOT NULL,team_id TEXT NOT NULL,request_key TEXT NOT NULL,fingerprint TEXT NOT NULL,"
+								"message_id TEXT,PRIMARY KEY (guild_id, team_id, request_key))"},
 }};
 
-constexpr std::array<std::string_view, 11> kIntegerColumns = {"created_at", "updated_at", "suspended_at", "archived_at", "sort_order", "is_default", "enabled",
-	"locked", "locked_at", "assessed_at", "n"};
+constexpr std::array<std::string_view, 13> kIntegerColumns = {"created_at", "updated_at", "suspended_at", "archived_at", "sort_order", "is_default", "enabled",
+	"locked", "locked_at", "assessed_at", "posted_at", "dry_run", "n"};
 
 bool is_integer(const std::string& column, const std::vector<std::string>& more) {
 	return std::find(kIntegerColumns.begin(), kIntegerColumns.end(), column) != kIntegerColumns.end() || std::find(more.begin(), more.end(), column) != more.end();

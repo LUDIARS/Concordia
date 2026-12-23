@@ -36,7 +36,7 @@ void refresh_status_channel(const StatusChannelPorts& ports);
 //見せる範囲の記録 (TS 版の scope と同じ JSON の形)
 std::string status_scope(const std::optional<service_status::StatusProjection>& projection, const std::optional<service_status::StatusSelection>& selection = std::nullopt);
 
-//子会社ごとの稼働の表。子会社の Bot のトークンと、discord_config の sub:<id>::service_status_channel_id が両方ある、有効な Discord の子会社だけ。
+//子会社ごとの稼働の表。targets が挙げた子会社のうち、discord_config の sub:<id>::service_status_channel_id があるものだけ。
 //チャンネルは作らない (TS 版が作った物か設定した物を使う)。Thread-safety: 1 本の糸からだけ呼ぶ
 struct SubsidiaryStatusTarget {
 	std::string subsidiary_id;

@@ -1,5 +1,7 @@
 #include "notify/discord_interactions.hpp"
 
+#include <charconv>
+
 namespace concordia::notify {
 
 using lapilli::json::Json;
@@ -34,6 +36,8 @@ std::optional<InteractionContext> parse_command_interaction(const Json& data) {
 	std::optional<std::string> user;
 	if (const auto member = data.find("member"); member != data.end() && member->is_object() && member->contains("user")) {
 		user = text_at(member->at("user"), "id");
+		const auto held = text_at(*member, "permissions").value_or("0");
+		std::from_chars(held.data(), held.data() + held.size(), context.member_permissions);
 	} else if (const auto u = data.find("user"); u != data.end()) {
 		user = text_at(*u, "id");
 	}
@@ -165,6 +169,8 @@ Json InteractionRouter::definitions() const {
 		item["description"] = command.description;
 		item["type"] = 1;
 		if (!command.options.empty()) item["options"] = command.options;
+		if (command.default_member_permissions) item["default_member_permissions"] = *command.default_member_permissions;
+		if (command.guild_only) item["dm_permission"] = false;
 		out.push_back(std::move(item));
 	}
 	return out;

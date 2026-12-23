@@ -4,6 +4,7 @@
 #include "shared/text.hpp"
 
 #include <lapilli/json.hpp>
+#include <lapilli/url.hpp>
 
 #include <cmath>
 #include <stdexcept>
@@ -109,8 +110,9 @@ std::optional<std::int64_t> retry_after_ms(const ClientResponse& response) {
 
 } // namespace
 
-DiscordCallResult DiscordRest::call(const std::string& method, const std::string& path, const std::optional<Json>& body) const {
+DiscordCallResult DiscordRest::call(const std::string& method, const std::string& path, const std::optional<Json>& body, const std::string& audit_reason) const {
 	ClientRequest request;
+	if (!audit_reason.empty()) request.headers.emplace_back("x-audit-log-reason", lapilli::url::encode_uri_component(audit_reason));
 	if (body) {
 		request.headers.emplace_back("content-type", "application/json");
 		request.body = lapilli::json::stringify(*body);

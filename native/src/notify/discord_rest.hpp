@@ -78,7 +78,9 @@ public:
 	//Bot 自身の利用者 ID
 	std::optional<std::string> current_user_id() const;
 	//path は api_base の後ろ ("/channels/..")。429 は send_message と同じく 1 回だけ待つ
-	DiscordCallResult call(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body) const;
+	//audit_reason はサーバーの監査ログに残る理由
+	DiscordCallResult call(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body,
+		const std::string& audit_reason = {}) const;
 	//添付付き (multipart/form-data。payload_json と files[n])。429 は call と同じ
 	DiscordCallResult call_multipart(const std::string& method, const std::string& path, const lapilli::Json& payload,
 		std::vector<lapilli::http::FormPart> files) const;

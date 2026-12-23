@@ -1,6 +1,7 @@
 #include "http/org_routes.hpp"
 
 #include "http/admin_guard.hpp"
+#include "http/team_discord_routes.hpp"
 #include "http/zod_check.hpp"
 #include "http/zod_schema.hpp"
 
@@ -66,12 +67,6 @@ std::size_t code_points(std::string_view text) {
 //JS の length (UTF-16 の単位)
 std::size_t js_length(std::string_view text) {
 	return code_points(text) + static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xF0; }));
-}
-
-//@ で始まらず制御文字の無い役割の名前
-bool is_team_role(const Json& value) {
-	const auto& name = value.get_ref<const std::string&>();
-	return !name.starts_with('@') && std::none_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) < 0x20; });
 }
 
 bool is_unique(const Json& values) {
@@ -160,7 +155,7 @@ const zod::Type& department_patch_schema() {
 // ---- チームの本文 ----
 
 const zod::Type& team_settings_schema() {
-	const auto role = [] { return zod::string().trim().min(1).max(100).refine(is_team_role, "Invalid input"); };
+	const auto role = [] { return zod::string().trim().min(1).max(100).refine(is_team_role_name, "Invalid input"); };
 	static const zod::Type kSchema = zod::object({
 		{"retire_empty_legacy_channels", zod::boolean().optional()},
 		{"discord_role_names", zod::array(role(), std::nullopt, 20).refine(is_unique, "Invalid input").optional()},
@@ -381,15 +376,26 @@ std::optional<ServerResponse> teams(const OrgRouteDeps& deps, const ServerReques
 	//コストの系列は Cc が起こしたセッションの記録から作る物で、C++ 版には無い
 	if (parts.size() == 2 && parts[1] == "cost" && is_read(request)) return error_response(503, "metrics_unavailable");
 	if (parts.size() == 2 && method == "POST" && (parts[1] == "suspend" || parts[1] == "resume")) {
-		const auto row = org::set_team_suspended(store, deps.clock, parts[0], parts[1] == "suspend");
+		const bool suspend = parts[1] == "suspend";
+		const auto before = org::find_team(store, parts[0], true);
+		const auto row = org::set_team_suspended(store, deps.clock, parts[0], suspend);
+		if (deps.team_discord && before && row && before->at("suspended_at").is_null() == suspend) {
+			deps.team_discord->team_changed(row->at("id").get<std::string>(), {"suspended_at"});
+		}
 		return row ? json_response(200, Json{{"team", team_json(store, *row)}}) : error_response(404, "not_found");
 	}
 	const bool create = parts.empty() && method == "POST";
 	if (!create && !(parts.size() == 1 && method == "PATCH")) return std::nullopt;
 	const auto parsed = (create ? team_create_schema() : team_patch_schema()).parse(zod::read_body(request, kBodyLimit));
 	if (!parsed.ok()) return detailed("invalid_team", parsed);
-	return create ? team_answer(store, org::create_team(store, deps.clock, *parsed.value), 201)
-				  : team_answer(store, org::update_team(store, deps.clock, parts[0], *parsed.value), 200);
+	const auto saved = create ? org::create_team(store, deps.clock, *parsed.value) : org::update_team(store, deps.clock, parts[0], *parsed.value);
+	if (deps.team_discord && saved.value) {
+		std::vector<std::string> fields;
+		for (const auto& [name, value] : parsed.value->items()) fields.push_back(name);
+		if (create) deps.team_discord->team_created(*saved.value);
+		else deps.team_discord->team_changed(parts[0], fields);
+	}
+	return team_answer(store, saved, create ? 201 : 200);
 }
 
 std::optional<ServerResponse> requester_profiles(const OrgRouteDeps& deps, const ServerRequest& request, const std::vector<std::string>& parts) {
@@ -670,11 +676,15 @@ std::optional<ServerResponse> handle_org(const OrgRouteDeps& deps, const ServerR
 		const auto rest = path_below(request.path, root);
 		if (!rest) continue;
 		if (!deps.org_mode) return json_response(404, Json{{"error", "not_found"}, {"detail", "organization features are not registered in solo mode"}});
-		if (auto refused = admin_rejection(request, context)) return refused;
+		const auto parts = path_segments(*rest);
+		const bool card = root == "/v1/teams" && is_team_card_post(request, parts);
+		if (auto refused = card ? viewer_rejection(request, context) : admin_rejection(request, context)) return refused;
 		if (!deps.store) return error_response(503, "org_registry_unavailable");
+		if (card) return handle_team_card(*deps.store, deps.team_discord, request, parts[0]);
+		if (root == "/v1/teams" && is_team_role_post(request, parts)) return handle_team_role(*deps.store, deps.team_discord, request, context, parts);
 		if (!is_read(request) && !deps.write_enabled) return error_response(503, "org_write_disabled");
 		try {
-			return handler(deps, request, path_segments(*rest));	//写していない口は後ろの理由付き 404 へ
+			return handler(deps, request, parts);	//写していない口は後ろの理由付き 404 へ
 		} catch (const BrokenTeamSettings& error) {
 			return json_response(500, Json{{"error", "team_settings_broken"}, {"detail", error.what()}});
 		}
@@ -683,6 +693,7 @@ std::optional<ServerResponse> handle_org(const OrgRouteDeps& deps, const ServerR
 }
 
 bool org_routes_need_lane(const ServerRequest& request) {
+	if (const auto rest = path_below(request.path, "/v1/teams")) return is_team_role_post(request, path_segments(*rest));
 	const auto rest = path_below(request.path, "/v1/subsidiaries");
 	return rest && is_discord_read(path_segments(*rest));
 }

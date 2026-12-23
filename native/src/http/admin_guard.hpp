@@ -19,6 +19,9 @@ inline bool is_read(const lapilli::http::ServerRequest& request) { return reques
 //断るときの応答。通すなら nullopt
 std::optional<lapilli::http::ServerResponse> admin_rejection(const lapilli::http::ServerRequest& request, const RequestContext& context);
 
+//読む側の守りだけ (管理者か公開側でない loopback)。手元の道具が投げる口にも使う
+std::optional<lapilli::http::ServerResponse> viewer_rejection(const lapilli::http::ServerRequest& request, const RequestContext& context);
+
 lapilli::http::ServerResponse json_response(int status, const lapilli::Json& body);
 //{"error": <message>}
 lapilli::http::ServerResponse error_response(int status, std::string_view message);

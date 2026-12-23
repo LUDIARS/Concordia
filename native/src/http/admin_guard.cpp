@@ -12,7 +12,10 @@ using lapilli::http::ServerResponse;
 using lapilli::json::Json;
 
 std::optional<ServerResponse> admin_rejection(const ServerRequest& request, const RequestContext& context) {
-	if (!is_read(request)) return admin_actor_rejection(context.admin_actor);
+	return is_read(request) ? viewer_rejection(request, context) : admin_actor_rejection(context.admin_actor);
+}
+
+std::optional<ServerResponse> viewer_rejection(const ServerRequest& request, const RequestContext& context) {
 	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
 	if (context.viewer.is_admin || local) return std::nullopt;
 	return error_response(403, "loopback_only");

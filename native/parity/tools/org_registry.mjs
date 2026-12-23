@@ -220,5 +220,6 @@ await get("/v1/teams?subsidiary_id={glab}");
 await get("/v1/teams");
 await get("/v1/subsidiaries/{glab}");
 
-const TABLES = ["teams", "team_repos", "departments", "requester_profiles", "subsidiaries", "subsidiary_projects", "subsidiary_deploy_notify", "subsidiary_deploy_projects", "subsidiary_locks", "subsidiary_requests"];
+const TABLES = ["teams", "team_repos", "departments", "requester_profiles", "subsidiaries", "subsidiary_projects", "subsidiary_deploy_notify", "subsidiary_deploy_projects", "subsidiary_locks", "subsidiary_requests",
+  "team_surfaces", "team_audit_posts", "team_role_assignment_audits", "team_role_assignment_outcomes", "team_goal_announcements"];
 process.stdout.write(`${JSON.stringify({ seed, tables: Object.fromEntries(TABLES.map((t) => [t, tableColumns(raw, t)])), steps }, null, 1)}\n`);

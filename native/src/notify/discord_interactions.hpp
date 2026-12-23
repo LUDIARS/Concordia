@@ -12,6 +12,7 @@
 
 #include <lapilli/json.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -26,6 +27,7 @@ struct InteractionContext {
 	std::optional<std::string> guild_id;
 	std::string channel_id;
 	std::string user_id;
+	std::uint64_t member_permissions = 0;	//このチャンネルでの利用者の権限 (member.permissions)
 	std::string command;
 	lapilli::Json options = lapilli::Json::array();	//data.options
 	//defer のコマンドで、答えの前に途中の文を出す (元のメッセージを書き換える。TS 版の途中の editReply)
@@ -44,6 +46,8 @@ struct SlashCommand {
 	std::string description;
 	lapilli::Json options = lapilli::Json::array();
 	std::function<InteractionReply(const InteractionContext&)> run;
+	std::optional<std::string> default_member_permissions;	//既定で使える権限 (Discord の側で隠す。判定は run / guard でもする)
+	bool guild_only = false;	//DM に出さない
 	bool defer = false;	//先に type 5 を返し、答えは PATCH .../messages/@original で送る
 	bool defer_public = false;	//defer の「考え中」と答えをチャンネルの皆に見せる (TS 版の deferReply() / ephemeral:false)
 	//時間の掛かるコマンド: 考え中を返した後の仕事 (run と答えの送信) を別の列に積む。積めなければ false。

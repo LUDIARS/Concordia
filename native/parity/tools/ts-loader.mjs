@@ -78,7 +78,34 @@ const WORKING = {
   setColor(color) { this.data.color = color; return this; }
   setDescription(description) { this.data.description = description; return this; }
   setFooter(footer) { this.data.footer = { text: footer.text, icon_url: footer.iconURL }; return this; }
+  setAuthor(author) { this.data.author = { name: author.name }; return this; }
   toJSON() { return { ...this.data }; }
+}
+export class ButtonBuilder {
+  constructor() { this.data = { type: 2 }; }
+  setCustomId(id) { this.data.custom_id = id; return this; }
+  setLabel(label) { this.data.label = label; return this; }
+  setStyle(style) { this.data.style = style; return this; }
+  setDisabled(disabled) { this.data.disabled = disabled; return this; }
+  toJSON() { return { ...this.data }; }
+}
+export class ActionRowBuilder {
+  constructor() { this.components = []; }
+  addComponents(...items) { this.components.push(...items.flat()); return this; }
+  toJSON() { return { type: 1, components: this.components.map((item) => item.toJSON()) }; }
+}
+export class ButtonStyle { static Primary = 1; static Secondary = 2; static Success = 3; static Danger = 4; }
+export class ChannelType { static GuildText = 0; static GuildCategory = 4; static GuildForum = 15; static PrivateThread = 12; }
+export class OverwriteType { static Role = 0; static Member = 1; }
+export class PermissionFlagsBits {
+  static ViewChannel = 1n << 10n; static SendMessages = 1n << 11n; static EmbedLinks = 1n << 14n; static ReadMessageHistory = 1n << 16n;
+  static MentionEveryone = 1n << 17n; static ManageRoles = 1n << 28n;
+}
+export class RESTJSONErrorCodes { static UnknownMember = 10007; }
+export class Routes { static guildMembers(id) { return "/guilds/" + id + "/members"; } }
+export class DiscordAPIError extends Error {
+  constructor(status, code) { super("discord " + status); this.name = "DiscordAPIError"; this.status = status; this.code = code; }
+  static [Symbol.hasInstance](value) { return value?.name === "DiscordAPIError"; }
 }`,
 };
 

@@ -42,6 +42,7 @@
 #include "http/nexus_routes.hpp"
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
+#include "http/project_code_write_routes.hpp"
 #include "http/deploy_routes.hpp"
 #include "http/desk_routes.hpp"
 #include "http/revisor_write_routes.hpp"
@@ -98,6 +99,7 @@ struct RouteDeps {
 	WebPushRouteDeps web_push;
 	//project code の登録簿。repo が無ければ /v1/project-codes は 503
 	ProjectCodeRouteDeps project_codes;
+	ProjectCodeWriteDeps project_code_write;
 	//Actio の棚卸し・確認チェックシート・一覧 (P7c)。無ければ棚卸しは 404 / 409、一覧は 503
 	TaskflowRouteDeps taskflow;
 	//GitHub PR のキューと Revisor local PR の読み口 (P7d)

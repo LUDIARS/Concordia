@@ -13,7 +13,7 @@ using lapilli::sqlite::Statement;
 
 namespace {
 
-//TS 版の移行 71 の CREATE に、89・91・97・99・100・103・108・109 が足した列を同じ順・同じ定義で並べたもの
+//TS 版の移行 71 の CREATE に、89・91・97・99・100・103・108・109・135 が足した列を同じ順・同じ定義で並べたもの
 constexpr const char* kCreateProjectCodes = R"SQL(
 CREATE TABLE project_codes (
   code        TEXT PRIMARY KEY COLLATE BINARY,
@@ -33,7 +33,8 @@ CREATE TABLE project_codes (
   revisor_workflow TEXT CHECK (revisor_workflow IN ('revisor', 'github') OR revisor_workflow IS NULL),
   deploy_notification TEXT,
   release_notification TEXT,
-  conflux_flow INTEGER NOT NULL DEFAULT 0 CHECK(conflux_flow IN (0, 1))
+  conflux_flow INTEGER NOT NULL DEFAULT 0 CHECK(conflux_flow IN (0, 1)),
+  public_issues INTEGER NOT NULL DEFAULT 0
 )
 )SQL";
 
@@ -108,18 +109,6 @@ ProjectCodeRow read_row(const Statement& s) {
 	return row;
 }
 
-//区切りと末尾の / だけ揃える (TS 版 canonicalSeparators)
-std::string canonical_separators(std::string_view value) {
-	std::string out(value);
-	std::replace(out.begin(), out.end(), '\\', '/');
-	while (!out.empty() && out.back() == '/') out.pop_back();
-	return out;
-}
-
-std::string normalize_path(std::string_view value) {
-	return lapilli::text::ascii_lower(canonical_separators(value));
-}
-
 //TS: value.slice(0, value.lastIndexOf("/"))。/ が無ければ lastIndexOf は -1 で、最後の 1 文字を落とした値になる
 std::string parent_of(const std::string& value) {
 	const auto at = value.rfind('/');
@@ -133,6 +122,17 @@ std::string base_of(const std::string& value) {
 }
 
 } // namespace
+
+std::string canonical_separators(std::string_view value) {
+	std::string out(value);
+	std::replace(out.begin(), out.end(), '\\', '/');
+	while (!out.empty() && out.back() == '/') out.pop_back();
+	return out;
+}
+
+std::string normalize_repo_path(std::string_view value) {
+	return lapilli::text::ascii_lower(canonical_separators(value));
+}
 
 void ensure_project_codes_schema(lapilli::sqlite::Database& db) {
 	lapilli::sqlite::Transaction tx(db);
@@ -169,6 +169,10 @@ ProjectCodesRepository::ProjectCodesRepository(lapilli::sqlite::Database db) : d
 
 std::vector<ProjectCodeRow> ProjectCodesRepository::query_rows(const std::string& where, const std::vector<std::string>& params) const {
 	const std::lock_guard lock(mutex_);
+	return query_rows_locked(where, params);
+}
+
+std::vector<ProjectCodeRow> ProjectCodesRepository::query_rows_locked(const std::string& where, const std::vector<std::string>& params) const {
 	//public_issues は TS 版の移行 135 が足す列。無い DB (C++ 版が作った表) では 0
 	const auto columns = db_.table_columns("project_codes");
 	const bool has_public_issues = std::find(columns.begin(), columns.end(), "public_issues") != columns.end();
@@ -200,19 +204,19 @@ std::optional<ProjectCodeRow> ProjectCodesRepository::find_by_repo_origin(const 
 }
 
 std::optional<ProjectCodeRow> ProjectCodesRepository::find_by_repo_path(const std::string& repo_path) const {
-	const std::string target = normalize_path(repo_path);
+	const std::string target = normalize_repo_path(repo_path);
 	if (target.empty()) return std::nullopt;
 	auto rows = list();
 	for (auto& row : rows) {
-		if (normalize_path(row.repo_path) == target) return std::move(row);
+		if (normalize_repo_path(row.repo_path) == target) return std::move(row);
 	}
 	for (auto& row : rows) {
-		if (target.rfind(normalize_path(row.repo_path) + "/", 0) == 0) return std::move(row);
+		if (target.rfind(normalize_repo_path(row.repo_path) + "/", 0) == 0) return std::move(row);
 	}
 	const std::string parent = parent_of(target);
 	const std::string base = base_of(target);
 	for (auto& row : rows) {
-		const std::string row_path = normalize_path(row.repo_path);
+		const std::string row_path = normalize_repo_path(row.repo_path);
 		const std::string row_base = base_of(row_path);
 		if (parent_of(row_path) == parent && !row_base.empty() && base.rfind(row_base + "-", 0) == 0) return std::move(row);
 	}

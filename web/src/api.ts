@@ -379,10 +379,8 @@ async function revisorTestsRequest<T>(
 ): Promise<T> {
   const path = `/v1/project-codes/${encodeURIComponent(code)}/revisor-tests`
     + (name === undefined ? "" : `/${encodeURIComponent(name)}`);
-  const r = await fetch(`${BASE}${path}`, {
-    method,
-    ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-  });
+  const init = { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) };
+  const r = await (method === "GET" ? fetch(`${BASE}${path}`, init) : sendWrite(path, init));
   const json = await r.json().catch(() => null) as { error?: unknown } | null;
   if (!r.ok) throw new RevisorTestsError(r.status, typeof json?.error === "string" ? json.error : "unknown");
   return json as T;
@@ -394,12 +392,12 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
   return (await r.json()) as T;
 }
 
-/**
- * 設定の口 (`/v1/admin/`) への書き込みは管理トークンを付ける。 C++ 版の Cc は設定の書き込みに管理トークンを求める
- * (TS 版は付いていても無視する)。 それ以外の口は今まで通り素で送る。
- */
+/** 書き込みに管理トークンを付ける口。 C++ 版の Cc が求める (TS 版は付いていても無視する)。 */
+const ADMIN_WRITE_PREFIXES = ["/v1/admin/", "/v1/project-codes"];
+
+/** 上の口への書き込みは管理トークンを付け、 それ以外は今まで通り素で送る。 */
 function sendWrite(path: string, init: { method: string; headers?: Record<string, string>; body?: string }): Promise<Response> {
-  if (!path.startsWith("/v1/admin/")) return fetch(`${BASE}${path}`, init);
+  if (!ADMIN_WRITE_PREFIXES.some((prefix) => path.startsWith(prefix))) return fetch(`${BASE}${path}`, init);
   return sendWithAdminToken((adminHeaders) => fetch(`${BASE}${path}`, { ...init, headers: { ...init.headers, ...adminHeaders } }));
 }
 
@@ -424,7 +422,7 @@ async function put<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function patch<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, {
+  const r = await sendWrite(path, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),

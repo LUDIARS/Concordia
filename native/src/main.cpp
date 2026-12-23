@@ -545,11 +545,12 @@ int main() {
 	auto* revisor_secret_box = pr_secret_box.get();
 	const auto find_revisor = [&actio_excubitor](const std::string& code) { return actio_excubitor.find_service(code, pr::kRevisorLookupTimeoutMs); };
 	pr::RevisorWriterOptions writer_options;
-	writer_options.resolve_port = [find_revisor] {
+	const std::function<int()> resolve_revisor_port = [find_revisor] {
 		const auto port = excubitor::resolve_service_port(find_revisor("revisor"));
 		if (!port) throw std::runtime_error("Excubitor service \"revisor\" has no valid port");
 		return *port;
 	};
+	writer_options.resolve_port = resolve_revisor_port;
 	{
 		//提出の口は TS 版 RevisorEndpointResolver と同じく、Excubitor が答えなければ前に解決したポートを /health で確かめて使う
 		excubitor::EndpointOptions endpoint;
@@ -579,7 +580,7 @@ int main() {
 			}
 		};
 	}
-	writer_options.token = [revisor_config_ptr, revisor_secret_box]() -> std::string {
+	const std::function<std::string()> revisor_token = [revisor_config_ptr, revisor_secret_box]() -> std::string {
 		if (!revisor_config_ptr) return {};
 		try {
 			return pr::resolve_revisor_workflow_token(revisor_config_ptr->get(pr::kRevisorWorkflowTokenKey), revisor_secret_box).token;
@@ -587,6 +588,7 @@ int main() {
 			return {};
 		}
 	};
+	writer_options.token = revisor_token;
 	writer_options.now = shared::now_ms;
 	const pr::RevisorWriter revisor_writer(std::move(writer_options));
 	gen5::Driver* gen5_events = gen5_driver ? &gen5_driver->driver() : nullptr;
@@ -715,6 +717,23 @@ int main() {
 			std::cerr << "concordia: revisor notice polling fallback on (every 60 s)\n";
 		}
 	}
+	//登録簿の書き込みと登録テスト (計画の決定 54)。TS 版と同じ表と Revisor の登録に書くので、入れ替え (P10) までは既定で切
+	bool project_codes_write = false;
+	try {
+		project_codes_write = config::read_switch(env, "CONCORDIA_PROJECT_CODES_WRITE");
+		if (project_codes_write && !project_codes) throw std::runtime_error("CONCORDIA_PROJECT_CODES_WRITE=1 needs CONCORDIA_DB_PATH");
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	pr::RepositoryClientOptions repository_options;
+	repository_options.resolve_port = resolve_revisor_port;
+	repository_options.token = revisor_token;
+	repository_options.now = shared::now_ms;
+	const auto repository_admin = pr::repository_client(std::move(repository_options));
+	http::SlowLane repository_lane(1, 4);
+	pr::RepositorySnapshot repository_snapshot({repository_admin.list, [&repository_lane](std::function<void()> job) { return repository_lane.post(std::move(job)); },
+		shared::now_ms});
 	http::RevisorWriteRouteDeps revisor_write_deps;
 	revisor_write_deps.mode = mode;
 	revisor_write_deps.now_ms = shared::now_ms;
@@ -849,6 +868,21 @@ int main() {
 	deps.cards = card_repo.get();
 	deps.staff.repo = staff_repo.get();
 	deps.project_codes.repo = project_codes.get();
+	deps.project_code_write.enabled = project_codes_write;
+	deps.project_code_write.repo = project_codes.get();
+	deps.project_code_write.now_ms = shared::now_ms;
+	deps.project_code_write.workspace_roots = workspace_roots;
+	deps.project_code_write.inspect_repo = http::inspect_implementation_repo;
+	deps.project_code_write.revisor = repository_admin;
+	deps.project_code_write.revisor_snapshot = &repository_snapshot;
+	deps.project_code_write.log = log;
+	if (project_codes) deps.project_codes.revisor = &repository_snapshot;
+	if (project_codes_write) {
+		deps.project_codes.repair_workflow = [repo = project_codes.get()](const std::string& code, const std::optional<std::string>& workflow) {
+			repo->set_revisor_workflow(code, workflow, shared::now_ms());
+		};
+		std::cerr << "concordia: project code registry writes on (/v1/project-codes, admin token required)\n";
+	}
 	deps.gen5 = gen5_status.get();
 	deps.tasks = federation_runtime ? &federation_runtime->ledger() : nullptr;
 	if (federation_runtime) {
@@ -1635,6 +1669,8 @@ int main() {
 		deploy_options.rest = discord_rest.get();
 		deploy_options.projects = project_codes.get();
 		deploy_options.ledgers = deploy_ledgers.get();
+		//新しい登録を控える (TS 版と同じ台帳。知らせるのは最初の push のときで、その口はセッションの側なので C++ 版に無い)
+		deps.project_code_write.arm_project_notice = [ledgers = deploy_ledgers.get()](const deploy::ProjectCreatedEvent& event) { ledgers->arm_project_notice(event); };
 		deploy_options.revisor_base_url = [&revisor_reader] { return revisor_reader.base_url(); };
 		deploy_options.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 		deploy_runtime = std::make_unique<deploy::DeployNoticeRuntime>(std::move(deploy_options));
@@ -1847,12 +1883,24 @@ int main() {
 	if (discord_notify && discord_notify->gateway) {
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 		const auto read_projects = notify::project_rows_reader(project_codes.get());
+		const auto authority = staff::bind_input_authority(staff::read_owner_principal(env));
+		const std::function<bool(const std::string&)> is_owner = [authority](const std::string& user_id) {
+			return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::kill_switch).allowed;
+		};
+		std::optional<notify::ProjectCodeAddPorts> add_project;
+		if (project_codes_write) {
+			add_project.emplace();
+			add_project->allowed = is_owner;
+			add_project->add = [write = deps.project_code_write](const lapilli::Json& body) {
+				const auto answer = http::register_project_code(write, body);
+				return notify::LocalCall{answer.status, lapilli::json::parse(answer.body)};
+			};
+		}
 		std::vector<notify::SlashCommand> commands{notify::budget_command(), notify::stat_command(read_stat),
-			notify::projects_command(read_projects), notify::project_code_command(read_projects), notify::prs_command(pr_local_get),
+			notify::projects_command(read_projects), notify::project_code_command(read_projects, std::move(add_project)), notify::prs_command(pr_local_get),
 			notify::rv_prs_command(pr_local_get)};
 		//持ち主だけが Excubitor のサービスを起動・再起動できる (TS 版の kill_switch の門)
 		ex_lane = std::make_unique<http::SlowLane>(1, 8);
-		const auto authority = staff::bind_input_authority(staff::read_owner_principal(env));
 		notify::ExCommandPorts ex_ports;
 		ex_ports.projects = [&actio_excubitor] {
 			const auto response = actio_excubitor.send("GET", "/api/v1/projects", std::nullopt, "discord-command", 5000);
@@ -1875,9 +1923,7 @@ int main() {
 				return failed;
 			}
 		};
-		ex_ports.allowed = [authority](const std::string& user_id) {
-			return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::kill_switch).allowed;
-		};
+		ex_ports.allowed = is_owner;
 		ex_ports.post = [lane = ex_lane.get()](std::function<void()> job) { return lane->post(std::move(job)); };
 		ex_ports.log = warn;
 		commands.push_back(notify::ex_run_command(ex_ports));
@@ -2056,7 +2102,7 @@ int main() {
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
-				http::bot_admin_needs_lane(request) ||
+				http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
 				access.needs_lane(request);
 		},
 		lane);

@@ -34,6 +34,22 @@ std::string path_param(std::string_view raw) {
 	return decoded ? *decoded : std::string(raw);
 }
 
+//管理の一覧。Revisor の登録が分かれば、食い違う写しを先に直す
+ServerResponse admin_list(const ProjectCodeRouteDeps& deps) {
+	const auto rows = deps.repo->list();
+	const auto records = deps.revisor ? deps.revisor->read() : std::nullopt;
+	if (!records) return ok(projects::admin_json(rows, deps.repo->renamed_from()));
+	projects::RevisorStates states;
+	for (const auto& row : rows) {
+		const auto* record = pr::find_repository_record(*records, row);
+		projects::RevisorState state;
+		if (record) state = {true, record->workflow.value_or("revisor")};
+		if (deps.repair_workflow && state.workflow != row.revisor_workflow) deps.repair_workflow(row.code, state.workflow);
+		states.emplace(row.code, std::move(state));
+	}
+	return ok(projects::admin_json(rows, deps.repo->renamed_from(), states));
+}
+
 } // namespace
 
 std::optional<ServerResponse> handle_project_codes(const ProjectCodeRouteDeps& deps, const ServerRequest& request, const RequestContext&) {
@@ -66,7 +82,7 @@ std::optional<ServerResponse> handle_project_codes(const ProjectCodeRouteDeps& d
 		case Kind::list:
 			return ok(projects::list_json(deps.repo->list()));
 		case Kind::admin:
-			return ok(projects::admin_json(deps.repo->list(), deps.repo->renamed_from()));
+			return admin_list(deps);
 		case Kind::origin: {
 			const std::string code = path_param(raw_code);
 			if (!projects::is_project_code_syntax(code)) return error(400, "invalid_project_code");

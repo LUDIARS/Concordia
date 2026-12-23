@@ -2,9 +2,8 @@
 // src/api/project-notification-preferences.ts の toNotificationPreferenceView・src/deploy/notification-target-policy.ts の
 // parseNotificationPolicy・src/api/project-revisor-record.ts の ownerRepoFromOrigin・src/discord/project-code-view.ts の写し)。
 // JSON の鍵の順も TS 版と同じにする (TS 版と C++ 版の応答を文字列のまま突き合わせる)。
-//   - 管理の一覧 (admin) のチーム・関係会社の欄は、組織の機能を移す P9 まで空。Revisor の登録との照合 (revisor の欄と
-//     revisor_workflow の写しの直し) は P7e まで行わず、TS 版で Revisor に問い合わせられなかったときと同じ形 (revisor: null、
-//     revisor_available: false、revisor_workflow は保存値) で返す
+//   - 管理の一覧 (admin) のチーム・関係会社の欄は、組織の機能を移す P9 まで空。Revisor の状態が分からなければ revisor: null、
+//     revisor_available: false、revisor_workflow は保存値
 #pragma once
 #include "projects/registry.hpp"
 
@@ -37,8 +36,24 @@ lapilli::Json notification_preference_json(const std::optional<std::string>& raw
 lapilli::Json response_row_json(const ProjectCodeRow& row);
 //GET /v1/project-codes の本体
 lapilli::Json list_json(const std::vector<ProjectCodeRow>& rows);
-//GET /v1/project-codes/admin の本体
-lapilli::Json admin_json(const std::vector<ProjectCodeRow>& rows, const std::map<std::string, std::vector<std::string>>& renamed_from);
+//Revisor の登録から分かったこと
+struct RevisorState {
+	bool registered = false;
+	std::optional<std::string> workflow;	//登録があるときの workflow (無指定は revisor)
+};
+using RevisorStates = std::map<std::string, RevisorState>;	//code ごと
+
+//GET /v1/project-codes/admin の本体。revisor が無ければ「分からない」
+lapilli::Json admin_json(const std::vector<ProjectCodeRow>& rows, const std::map<std::string, std::vector<std::string>>& renamed_from,
+	const std::optional<RevisorStates>& revisor = std::nullopt);
+//更新の応答の 1 件 (TS 版 toAdminRow)
+lapilli::Json admin_row_json(const ProjectCodeRow& row);
+//通知の設定の入力 (検査済み) → 保存する形 (TS 版 serializeNotificationPreference)
+std::string serialize_notification_preference(const lapilli::Json& input);
+//入力が選んだ子会社の ID (selected のときだけ。空白を落として重ねない)
+std::vector<std::string> selected_subsidiaries(const lapilli::Json& input);
+//大文字小文字だけが違う登録の警告 (TS 版 caseCollisionWarnings)
+lapilli::Json case_collision_warnings(const std::string& code, const std::vector<ProjectCodeRow>& registered);
 //GET /v1/project-codes/:code/origin の本体 { code, repo_origin }。GitHub の URL として読めない保存値は null
 lapilli::Json origin_view_json(const ProjectCodeRow& row);
 

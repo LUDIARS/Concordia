@@ -103,6 +103,7 @@ void insert_renames(Database& db, const Json& renames) {
 ProjectCodesRepository repo_for(const Json& s, bool ts_schema = true) {
 	auto db = ts_schema ? ts_shaped_db() : open_memory();
 	ensure_project_codes_schema(db);
+	if (!ts_schema) db.exec("ALTER TABLE project_codes DROP COLUMN public_issues");
 	insert_rows(db, s["rows"], ts_schema);
 	insert_renames(db, s["renames"]);
 	return ProjectCodesRepository(std::move(db));
@@ -166,10 +167,9 @@ std::vector<ColumnInfo> table_info(Database& db, const std::string& table) {
 	return out;
 }
 
-std::vector<ColumnInfo> fixture_info(const std::string& table, const std::string& skip = "") {
+std::vector<ColumnInfo> fixture_info(const std::string& table) {
 	std::vector<ColumnInfo> out;
 	for (const auto& c : fixture()["schema"][table]["columns"]) {
-		if (c["name"].get<std::string>() == skip) continue;
 		out.push_back({c["name"].get<std::string>(), c["type"].get<std::string>(), c["notnull"].get<std::int64_t>(),
 			c["pk"].get<std::int64_t>(), optional_string(c["dflt_value"])});
 	}
@@ -186,10 +186,10 @@ ProjectCodeRow resolver_row(const Json& r) {
 
 } // namespace
 
-LAPILLI_TEST("表: C++ 版が作る project_codes・project_code_renames は TS 版の移行と同じ列 (public_issues を除く)") {
+LAPILLI_TEST("表: C++ 版が作る project_codes・project_code_renames は TS 版の移行と同じ列") {
 	auto db = open_memory();
 	ensure_project_codes_schema(db);
-	LAPILLI_CHECK(table_info(db, "project_codes") == fixture_info("project_codes", "public_issues"));
+	LAPILLI_CHECK(table_info(db, "project_codes") == fixture_info("project_codes"));
 	LAPILLI_CHECK(table_info(db, "project_code_renames") == fixture_info("project_code_renames"));
 	//2 回目は何もしない
 	ensure_project_codes_schema(db);
@@ -223,7 +223,7 @@ LAPILLI_TEST("HTTP: /v1/project-codes の一覧・admin・origin が TS 版と�
 	}
 }
 
-LAPILLI_TEST("HTTP: C++ 版が作った表 (public_issues 列なし) でも同じ答え。public_issues は false と読む") {
+LAPILLI_TEST("HTTP: public_issues の列が無い表 (移行 135 の前) でも同じ答え。public_issues は false と読む") {
 	const auto& s = scenario("populated");
 	const auto repo = repo_for(s, false);
 	for (const auto& c : s["http"]) {

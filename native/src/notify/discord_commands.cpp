@@ -160,27 +160,64 @@ SlashCommand projects_command(ProjectRowsReader read) {
 	return command;
 }
 
-SlashCommand project_code_command(ProjectRowsReader read) {
+namespace {
+
+//TS 版 getString(name, true).trim()
+std::string trimmed_option(const Json& options, std::string_view name) {
+	if (!options.is_array()) return {};
+	for (const auto& option : options) {
+		if (!option.is_object() || !option.contains("name") || option.at("name") != name) continue;
+		const auto value = option.find("value");
+		if (value != option.end() && value->is_string()) return lapilli::text::js_trim(value->get<std::string>());
+	}
+	return {};
+}
+
+Json string_option(const char* name, const char* description) {
+	return Json{{"type", 3}, {"name", name}, {"description", description}, {"required", true}};
+}
+
+//呼ばれたサブコマンドの名前とその引数
+std::pair<std::string, Json> subcommand_of(const InteractionContext& context) {
+	if (!context.options.is_array() || context.options.empty() || !context.options[0].is_object()) return {};
+	const auto& first = context.options[0];
+	const auto type = first.find("type");
+	const auto name = first.find("name");
+	if (type == first.end() || !type->is_number_integer() || type->get<std::int64_t>() != 1 || name == first.end() || !name->is_string()) return {};
+	const auto options = first.find("options");
+	return {name->get<std::string>(), options == first.end() ? Json::array() : *options};
+}
+
+} // namespace
+
+InteractionReply project_code_add_reply(const ProjectCodeAddPorts& ports, const std::string& user_id, const Json& sub_options) {
+	const auto call = ports.add(Json{{"code", trimmed_option(sub_options, "code")}, {"repo_path", trimmed_option(sub_options, "repo")}, {"added_by", "discord:" + user_id}});
+	if (call.first < 200 || call.first > 299) return InteractionReply{"⚠️ project code 登録失敗: " + local_call_error(call), true, Json::array()};
+	const auto& row = call.second.at("project_code");
+	return InteractionReply{std::string(call.second.at("created").get<bool>() ? "✅ 登録しました" : "✅ 登録済みです") + ": `" + row.at("code").get<std::string>() + "` → " +
+			row.at("project").get<std::string>() + "\n" + row.at("repo_path").get<std::string>(),
+		true, Json::array()};
+}
+
+SlashCommand project_code_command(ProjectRowsReader read, std::optional<ProjectCodeAddPorts> add) {
 	SlashCommand command;
 	command.name = "project-code";
 	command.description = "Concordia の project code registry を操作";
-	//add (登録) は P8 まで登録しない。list だけの 1 つでも Discord の形として正しい
-	Json list = Json::object();
-	list["type"] = 1;	//SUB_COMMAND
-	list["name"] = "list";
-	list["description"] = "現在の登録一覧を表示";
-	command.options = Json::array({std::move(list)});
-	command.run = [read = std::move(read)](const InteractionContext& context) {
-		std::string sub;
-		if (context.options.is_array() && !context.options.empty() && context.options[0].is_object()) {
-			const auto& first = context.options[0];
-			const auto type = first.find("type");
-			const auto name = first.find("name");
-			if (type != first.end() && type->is_number_integer() && type->get<std::int64_t>() == 1 && name != first.end() && name->is_string()) {
-				sub = name->get<std::string>();
-			}
-		}
+	command.options = Json::array({Json{{"type", 1}, {"name", "list"}, {"description", "現在の登録一覧を表示"}}});	//1 は SUB_COMMAND
+	if (add) {
+		command.options.push_back(Json{{"type", 1}, {"name", "add"}, {"description", "workspace 内の Git repository を project code として登録"},
+			{"options", Json::array({string_option("code", "大文字小文字を区別する project code (例: MN)"), string_option("repo", "repository またはその配下の絶対パス")})}});
+		//git を待つので先に考え中を返す (TS 版は add だけ。C++ 版は list も同じ道を通る)
+		command.defer = true;
+		command.guard = [allowed = add->allowed](const InteractionContext& context) -> std::optional<InteractionReply> {
+			if (subcommand_of(context).first != "add" || (allowed && allowed(context.user_id))) return std::nullopt;
+			return InteractionReply{std::string(kOwnerOnlyReply), true, Json::array()};
+		};
+	}
+	command.run = [read = std::move(read), add = std::move(add)](const InteractionContext& context) {
+		const auto [sub, options] = subcommand_of(context);
 		if (sub == "list") return render_project_code_list(read);
+		if (sub == "add" && add) return project_code_add_reply(*add, context.user_id, options);
 		return InteractionReply{std::string(kInteractionUnknownCommand), true, Json::array()};
 	};
 	return command;

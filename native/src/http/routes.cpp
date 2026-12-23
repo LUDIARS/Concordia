@@ -138,6 +138,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto line = handle_line_webhook_admin(deps_.line_webhook, request, context)) return std::move(*line);
 	if (auto relay = handle_discord_chat_relay_admin(deps_.discord_chat_relay, request, context)) return std::move(*relay);
 	if (auto push = handle_web_push(deps_.web_push, request, context)) return std::move(*push);
+	if (auto written = handle_project_code_write(deps_.project_code_write, request, context)) return std::move(*written);
 	if (auto codes = handle_project_codes(deps_.project_codes, request, context)) return std::move(*codes);
 	if (auto written = handle_revisor_write(deps_.revisor_write, request, context)) return std::move(*written);
 	if (auto testing = handle_testing(deps_.testing, request)) return std::move(*testing);

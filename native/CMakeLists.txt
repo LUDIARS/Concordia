@@ -147,9 +147,11 @@ add_library(concordia_core STATIC
 	src/staff/repository.cpp
 	src/http/staff_routes.cpp
 	src/projects/registry.cpp
+	src/projects/registry_write.cpp
 	src/projects/views.cpp
 	src/projects/resolver.cpp
 	src/http/project_code_routes.cpp
+	src/http/project_code_write_routes.cpp
 	src/http/taskflow_routes.cpp
 	src/pr/normalize.cpp
 	src/pr/records.cpp
@@ -162,6 +164,7 @@ add_library(concordia_core STATIC
 	src/pr/channel.cpp
 	src/pr/commands.cpp
 	src/pr/revisor_write.cpp
+	src/pr/revisor_repositories.cpp
 	src/pr/merge.cpp
 	src/pr/submission.cpp
 	src/pr/notices.cpp
@@ -340,6 +343,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		zod_schema
 		settings
 		bot_config
+		project_codes_write
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

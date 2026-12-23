@@ -5,19 +5,24 @@
 //     代わりのモジュールにする。名前付きの import は、読み込む側のファイルの import 文から名前を拾って同じ代わりを出す
 // 型は node の --experimental-transform-types が落とす。
 import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const STUB = "concordia-parity-stub:";
 // register の data に { zod: true } を渡したときだけ、"zod" を zod-lite.mjs (動く代わり) にする (actio.mjs)。
 // 渡さなければ今まで通り何でも通す代わり (project_codes.mjs の期待値は変わらない)
 let workingZod = false;
+// { zodDir: "<node_modules/zod>" } を渡すと本物の zod 3 を読む (口の 400 の本文をそのまま突き合わせるとき)
+let zodDir = null;
 
 export async function initialize(data) {
   workingZod = data?.zod === true;
+  zodDir = data?.zodDir ?? null;
 }
 
 export async function resolve(specifier, context, next) {
   if (specifier.startsWith("node:") || specifier.startsWith("data:")) return next(specifier, context);
+  if (specifier === "zod" && zodDir) return { url: pathToFileURL(`${zodDir}/index.js`).href, shortCircuit: true, format: "module" };
+  if (zodDir && context.parentURL?.startsWith(pathToFileURL(zodDir).href)) return next(specifier, context);
   if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("file:")) {
     if (specifier.endsWith(".js") && context.parentURL) {
       const ts = new URL(specifier.replace(/\.js$/, ".ts"), context.parentURL);

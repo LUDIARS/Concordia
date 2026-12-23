@@ -107,18 +107,34 @@ Json notification_preference_json(const std::optional<std::string>& raw) {
 	if (ids == value->end() || !ids->is_array()) return disabled_preference();
 	if (!std::all_of(ids->begin(), ids->end(), [](const Json& id) { return id.is_string(); })) return disabled_preference();
 	const std::string scope_name = scope->get<std::string>();
-	Json normalized = Json::array();
+	return preference(true, enabled->get<bool>(), hq->get<bool>(), scope_name, selected_subsidiaries(*value));
+}
+
+std::vector<std::string> selected_subsidiaries(const Json& input) {
 	//selected のときだけ、前後の空白を落とした空でない ID を最初の順で重ねずに残す。ほかの範囲では常に空
-	if (scope_name == "selected") {
-		std::vector<std::string> seen;
-		for (const auto& id : *ids) {
-			std::string trimmed = lapilli::text::js_trim(id.get<std::string>());
-			if (trimmed.empty() || std::find(seen.begin(), seen.end(), trimmed) != seen.end()) continue;
-			seen.push_back(trimmed);
-			normalized.push_back(std::move(trimmed));
-		}
+	std::vector<std::string> out;
+	if (input.at("subsidiary_scope").get<std::string>() != "selected") return out;
+	for (const auto& id : input.at("subsidiary_ids")) {
+		auto trimmed = lapilli::text::js_trim(id.get<std::string>());
+		if (trimmed.empty() || std::find(out.begin(), out.end(), trimmed) != out.end()) continue;
+		out.push_back(std::move(trimmed));
 	}
-	return preference(true, enabled->get<bool>(), hq->get<bool>(), scope_name, std::move(normalized));
+	return out;
+}
+
+std::string serialize_notification_preference(const Json& input) {
+	return lapilli::json::stringify(Json{{"enabled", input.at("enabled")}, {"hq", input.at("hq")}, {"subsidiary_scope", input.at("subsidiary_scope")},
+		{"subsidiary_ids", selected_subsidiaries(input)}});
+}
+
+Json case_collision_warnings(const std::string& code, const std::vector<ProjectCodeRow>& registered) {
+	std::vector<std::string> conflicts;
+	for (const auto& row : registered) {
+		if (row.code != code && lapilli::text::ascii_iequals(row.code, code)) conflicts.push_back(row.code);
+	}
+	if (conflicts.empty()) return Json::array();
+	std::sort(conflicts.begin(), conflicts.end());
+	return Json::array({Json{{"kind", "case_collision"}, {"code", code}, {"conflicts_with", conflicts}}});
 }
 
 Json response_row_json(const ProjectCodeRow& row) {
@@ -158,25 +174,38 @@ Json list_json(const std::vector<ProjectCodeRow>& rows) {
 	return out;
 }
 
-Json admin_json(const std::vector<ProjectCodeRow>& rows, const std::map<std::string, std::vector<std::string>>& renamed_from) {
+Json admin_row_json(const ProjectCodeRow& row) {
+	Json e = Json::object();
+	e["code"] = row.code;
+	e["project"] = row.project;
+	e["repo_path"] = row.repo_path;
+	e["repo_origin"] = nullable(row.repo_origin);
+	e["domain_review"] = row.domain_review;
+	e["ddd_enabled"] = row.ddd_enabled;
+	e["contract_enabled"] = row.contract_enabled;
+	e["tests_required"] = row.tests_required;
+	e["ontime_tests_required"] = row.ontime_tests_required;
+	e["conflux_flow"] = row.conflux_flow;
+	e["deploy_notify"] = deploy_notify_json(row.deploy_notify);
+	e["deploy_notification"] = notification_preference_json(row.deploy_notification);
+	e["release_notification"] = notification_preference_json(row.release_notification);
+	e["revisor_workflow"] = nullable(row.revisor_workflow);
+	return e;
+}
+
+Json admin_json(const std::vector<ProjectCodeRow>& rows, const std::map<std::string, std::vector<std::string>>& renamed_from,
+	const std::optional<RevisorStates>& revisor) {
 	Json entries = Json::array();
 	for (const auto& row : rows) {
-		Json e = Json::object();
-		e["code"] = row.code;
-		e["project"] = row.project;
-		e["repo_path"] = row.repo_path;
-		e["repo_origin"] = nullable(row.repo_origin);
-		e["domain_review"] = row.domain_review;
-		e["ddd_enabled"] = row.ddd_enabled;
-		e["contract_enabled"] = row.contract_enabled;
-		e["tests_required"] = row.tests_required;
-		e["ontime_tests_required"] = row.ontime_tests_required;
-		e["conflux_flow"] = row.conflux_flow;
-		e["deploy_notify"] = deploy_notify_json(row.deploy_notify);
-		e["deploy_notification"] = notification_preference_json(row.deploy_notification);
-		e["release_notification"] = notification_preference_json(row.release_notification);
-		//Revisor に問い合わせない (P7e まで) ので保存値の写しのまま
-		e["revisor_workflow"] = nullable(row.revisor_workflow);
+		auto e = admin_row_json(row);
+		const RevisorState* state = nullptr;
+		static const RevisorState kUnregistered;
+		if (revisor) {
+			const auto found = revisor->find(row.code);
+			state = found == revisor->end() ? &kUnregistered : &found->second;
+			//登録が分かったときは、写し (保存値) でなく Revisor の値を見せる
+			e["revisor_workflow"] = nullable(state->workflow);
+		}
 		e["added_by"] = row.added_by;
 		e["updated_at"] = row.updated_at;
 		e["github_issue_workflow"] = row.github_issue_workflow;
@@ -189,14 +218,14 @@ Json admin_json(const std::vector<ProjectCodeRow>& rows, const std::map<std::str
 		//チーム・関係会社は P9 まで空
 		e["teams"] = Json::array();
 		e["subsidiaries"] = Json::array();
-		e["revisor"] = nullptr;
+		e["revisor"] = state ? Json{{"registered", state->registered}, {"workflow", nullable(state->workflow)}} : Json(nullptr);
 		entries.push_back(std::move(e));
 	}
 	Json out = Json::object();
 	out["entries"] = std::move(entries);
 	out["teams"] = Json::array();
 	out["subsidiaries"] = Json::array();
-	out["revisor_available"] = false;
+	out["revisor_available"] = revisor.has_value();
 	return out;
 }
 

@@ -410,7 +410,7 @@ LAPILLI_TEST("direct submission checks the workspace, the branch and code accept
 		return local_pr_submission_json(submit_direct_local_pr(deps, request));
 	};
 	LAPILLI_CHECK(same(direct("relative/path", std::nullopt), Json{{"submitted", false}, {"reason", "error"}, {"detail", "repo_path must be an absolute path"}}));
-	LAPILLI_CHECK(same(direct("/", std::nullopt),
+	LAPILLI_CHECK(same(direct(root.root_path().string(), std::nullopt),
 		Json{{"submitted", false}, {"reason", "error"}, {"detail", "repo_path is outside the configured workspace roots"}}));
 	LAPILLI_CHECK(same(direct(repo.string(), std::string("bad:ref")),
 		Json{{"submitted", false}, {"reason", "error"}, {"detail", "branch contains unsafe characters"}}));

@@ -63,6 +63,7 @@ const WORKING = {
   patch(path, ...handlers) { return this.add("PATCH", path, ...handlers); }
   put(path, ...handlers) { return this.add("PUT", path, ...handlers); }
   delete(path, ...handlers) { return this.add("DELETE", path, ...handlers); }
+  all(path, ...handlers) { return this.add("ALL", path, ...handlers); }
   use(path, ...handlers) { this.middleware.push({ path, handlers }); return this; }
   onError(handler) { this.errorHandler = handler; return this; }
   route(prefix, sub) {

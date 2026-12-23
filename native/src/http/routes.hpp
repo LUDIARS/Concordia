@@ -20,6 +20,7 @@
 //   /v1/admin/github[/webhook-secret]・PUT /v1/admin/revisor/config  (http/integration_admin_routes.hpp。P8)
 //   GET /v1/monitor[/conflicts|/metrics[/session/:id]]・GET /v1/control/sessions  Nexus の観測から作る (http/monitor_routes.hpp。P8)
 //   GET /v1/inbox・POST /v1/inbox/:key/read|snooze  受信箱を空で返す (http/inbox_routes.hpp。C11、P8)
+//   GET /v1/sessions・/v1/session-logs・/v1/instructions/history・/v1/stat、/v1/io/…  中身を持たない口を空で返す (http/empty_routes.hpp。P8)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)

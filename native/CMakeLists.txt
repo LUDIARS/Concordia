@@ -196,6 +196,7 @@ add_library(concordia_core STATIC
 	src/desk/cards.cpp
 	src/desk/discord.cpp
 	src/http/federation_routes.cpp
+	src/http/empty_routes.cpp
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/line_webhook_routes.cpp

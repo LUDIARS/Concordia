@@ -1,7 +1,9 @@
 // P8: Web の画面の配り方 (TS 版 register-web.ts の写し) と、受信箱を空で返す口 (C11)。
 // 小さな dist を一時フォルダに作って確かめる (npm の build はしない)。
+#include "http/empty_routes.hpp"
 #include "http/inbox_routes.hpp"
 #include "http/not_ported_routes.hpp"
+#include "settings_support.hpp"
 #include "web/static_site.hpp"
 
 #include <lapilli/fs.hpp>
@@ -115,6 +117,29 @@ LAPILLI_TEST("受信箱は TS 版と同じ形で空を返す (C11)") {
 	LAPILLI_CHECK(!http::handle_inbox(get("/v1/inboxes")).has_value());
 }
 
+LAPILLI_TEST("中身を持たない口は、TS 版で中身が 1 つも無いときと同じ応答を返す (決定 58)") {
+	const http::RequestContext local;
+	for (const auto& expected : concordia::test::load_fixture("empty_routes.json").at("routes")) {
+		const auto target = expected.at("target").get<std::string>();
+		const auto mark = target.find('?');
+		const auto got = http::handle_empty(get(target.substr(0, mark), "GET", mark == std::string::npos ? std::string() : target.substr(mark + 1)), local);
+		LAPILLI_CHECK(got.has_value());
+		LAPILLI_CHECK_EQ(target + " " + std::to_string(got->status), target + " " + std::to_string(expected.at("status").get<int>()));
+		LAPILLI_CHECK(concordia::test::same(lapilli::json::parse(got->body), expected.at("body"), target));
+	}
+	http::RequestContext outside;
+	outside.public_side = true;
+	const auto refused = http::handle_empty(get("/v1/instructions/history"), outside);
+	LAPILLI_CHECK_EQ(refused->status, 403);
+	LAPILLI_CHECK_EQ(lapilli::json::parse(refused->body).at("error").at("code").get<std::string>(), std::string("local_only"));
+	//書き込みと、名前の先頭が同じだけの道は取らない。声の口は書き込みも Io の行き先が無いと答える
+	LAPILLI_CHECK(!http::handle_empty(get("/v1/sessions", "POST"), local).has_value());
+	LAPILLI_CHECK(!http::handle_empty(get("/v1/stats"), local).has_value());
+	LAPILLI_CHECK(!http::handle_empty(get("/v1/instructions"), local).has_value());
+	LAPILLI_CHECK_EQ(http::handle_empty(get("/v1/io/utterances", "POST"), local)->status, 503);
+	LAPILLI_CHECK_EQ(http::handle_empty(get("/v1/sessions", "GET", "offset=1e300"), local)->status, 200);
+}
+
 LAPILLI_TEST("写さない口は理由付きの 404、表に無い道と似た名前の道は呼ぶ側に任せる (§5)") {
 	const auto spawn = http::handle_not_ported(get("/v1/admin/spawn-session", "POST"));
 	LAPILLI_CHECK(spawn.has_value());
@@ -123,8 +148,7 @@ LAPILLI_TEST("写さない口は理由付きの 404、表に無い道と似た�
 	LAPILLI_CHECK_EQ(body["error"].get<std::string>(), std::string("not_ported"));
 	LAPILLI_CHECK(body["detail"].get<std::string>().find("does not launch") != std::string::npos);
 	LAPILLI_CHECK(http::handle_not_ported(get("/v1/delegation/runs")).has_value());
-	LAPILLI_CHECK(http::handle_not_ported(get("/v1/sessions/s1/messages")).has_value());
-	LAPILLI_CHECK(http::handle_not_ported(get("/v1/sessions/x")).has_value());
+	LAPILLI_CHECK(http::handle_not_ported(get("/v1/sessions/s1/inject", "POST")).has_value());
 	LAPILLI_CHECK(http::not_ported_reason("/v1/subsidiaries/sub-glab")->find("P9") != std::string_view::npos);
 	//名前の先頭が同じだけの道・C++ 版が持つ口は載せない
 	LAPILLI_CHECK(!http::not_ported_reason("/v1/costs").has_value());

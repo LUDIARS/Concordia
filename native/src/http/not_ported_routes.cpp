@@ -15,8 +15,8 @@ constexpr std::string_view kSubsidiaries = "subsidiaries, teams and departments 
 constexpr std::string_view kDevOnly = "the Vite dev server host list is not used by Cc (C++); it serves web/dist from CONCORDIA_WEB_DIST";
 constexpr std::string_view kUndecided = "not ported to Cc (C++); whether to port it is waiting for a decision (plan section 5)";
 
-//計画の §5 の表の「理由付き 404」と「判断待ち」
-constexpr std::array<std::pair<std::string_view, std::string_view>, 51> kRoutes = {{
+//計画の §5 の表の「理由付き 404」と「判断待ち」。/v1/sessions から /v1/stat までは、読む口を http/empty_routes が先に答え、ここに来るのは書き込みだけ
+constexpr std::array<std::pair<std::string_view, std::string_view>, 50> kRoutes = {{
 	{"/v1/admin/web-hosts", kDevOnly},
 	{"/v1/admin/spawn-session", kNoSessions},
 	{"/v1/admin/stop-session", kNoSessions},
@@ -66,7 +66,6 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 51> kRoutes 
 	{"/v1/sessions", kNoSessions},
 	{"/v1/session-logs", kNoSessions},
 	{"/v1/instructions/history", kNoSessions},
-	{"/v1/io", kNoSessions},
 	{"/v1/stat", kNoSessions},
 }};
 

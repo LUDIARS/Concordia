@@ -23,7 +23,7 @@
 | P5 | 人の認証 (Cernere)。それまで `GET /v1/hub/services` の見る人は「誰でもない人」(owner 付きは見えない) | P5a 済 (12-14): 公開ホストの入口 (Cernere SSO)・管理トークン・要求ごとの見る人。手元の偽の Cernere とつないで 401 / 403 / 503 / Cookie の発行と消去を確かめた。P5b 済 (12-14): 社員名簿 (`staff_members`)・役職と操作の表・持ち主の判定 (env だけ)・本社の名簿・`/v1/staff` (更新は管理トークン)。入力の検査の文言は TS 版の zod v3 と同じことを確かめた。設定の管理の口 (`/v1/admin/settings` など) は残す機能が決まってから |
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
-| P8 | Web UI (`web/dist`) をそのまま配る | 途中 (12-23、決定 48〜57。Web の配り方・受信箱 (C11)・設定の登録簿・AdminState・接続の設定・project code の書き込み・Web Push の残りは済。`/v1/monitor` と `/v1/control/sessions`・§5 の空で返す口は未。§7 の引継ぎ) |
+| P8 | Web UI (`web/dist`) をそのまま配る | 途中 (12-23、決定 48〜58。Web の配り方・受信箱 (C11)・設定の登録簿・AdminState・接続の設定・project code の書き込み・Web Push の残りは済。`/v1/monitor` と `/v1/control/sessions`・§5 の空で返す口は未。§7 の引継ぎ) |
 | P9 | 組織の機能 | 未 |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
@@ -128,10 +128,11 @@
 55. P8 の 4 つ目、Web Push の残り (決定 34) を作った。購読したときの Cernere の利用者を C++ 版だけの表 `web_push_subscription_users` (endpoint・client_id・user_id・bound_at) に覚え、持ち主の付いた管制カードは、開いたときも催促もその人の購読にだけ送る。TS 版の表 `web_push_subscriptions` の形は変えない。人の分からない購読 (loopback) に届くのは今まで通り共有のカードだけ。同じブラウザを別の人・人の分からない形で購読し直すと結び付きが替わる・外れる。持ち主のカードの催促は Discord・Slack に渡さず、本人の購読が 1 件でもあれば `web-push` で記録する。Web の管制の画面に「カードの知らせを受け取る」を置き、開くたびに今の購読を送り直して宛先を今の人に合わせる。知らせを押すと Service Worker が `/control?card=<id>` を開き、画面がそのカードを示す。人ごとの個人データ (`/v1/privacy/people/cernere/...`) は、この表の書き出し (購読値は出さない) と購読ごとの削除を含む。限り: 人が組織を離れても、その人が解除するか管理者が消すまで結び付きは残る。確かめ方: `web_push`・`retention`・`slack` のテストと Web の `push-worker.test.ts`・`Control.test.tsx`。本物のブラウザと押し出し先では確かめていない。
 56. 外へ張る WebSocket (Discord の Gateway・Slack の Socket Mode の `notify/ws_link` と、Cernere の `web_sso/project_channel`) で、文を送っている最中に接続を閉じると、送信がまだ借りている本文を先に捨ててプロセスが落ちることがある不具合を直した (P6 からあり、負荷の高いときだけ出る)。閉じるときに捨てるのはまだ送り始めていない文だけにした。確かめ方: `slack` のテスト「送っている最中に閉じても…」(直す前は AddressSanitizer で必ず落ちる) と、同時に 8 本ずつ 60 回の繰り返し (直す前は 60 回のうち 6 回以上落ち、直した後は 0)。
 57. P8 の 5 つ目: 監視の画面 (`/v1/monitor`・`/conflicts`・`/metrics`・`/metrics/session/:id`) と管制の画面の `/v1/control/sessions` を Nexus の観測から作った (`nexus/session_view`・`http/monitor_routes`)。形は TS 版と同じ。見せる範囲は `/v1/nexus/observations` と同じで、管理者に全拠点、持ち主に自分の拠点だけ (衝突の数にも他人の走行を混ぜない)。対応: active・idle・waiting → 監視では active、ended・archived → ended、unknown と 15 分より長く報告の無い走行 → lost。管制の一覧は active → 作業中、waiting → 人間待ち、idle → 停滞、それ以外は分類なし (理由の文を付ける。dots への報告の対応の逆向き)。`repo_path` と `project` はプロジェクトの鍵、`host` は拠点 ID。TS 版と違う所: 観測に無い `started_at`・`ended_at`・枝・今の作業・`sufficiency` は null、`metadata.nexus` に観測の欄をそのまま置く。プロジェクトの分からない走行は repos と衝突の数に入れない。衝突は枝を知らないので、枝を名乗って尋ねた呼び出しには返さず、`branches` に `(detached)` の数だけを出す。尋ねる repo は checkout の道や owner/repo でもよく、最後の名前でも照らす。機械の負荷は測らないので `{"snapshot": null}` と空の `series`。連合の口を立てていない Cc の `/v1/control/sessions` は 409 `control_disabled`。報告が一度も届いていない拠点の印は決定 49 の判断待ちのまま (今は出さない)。確かめ方: `monitor` のテスト 5 つ (期待値は `parity/tools/monitor.mjs` が TS 版の口と組み立ての関数を動かして書く)、全体で 70。
+58. P8 の 6 つ目: §5 の「空で返す」の口を作った (`http/empty_routes`)。TS 版でセッションが 1 つも無く、session-logs の置き場も Io の行き先も無いときと同じ応答を返す: `/v1/sessions` は空の一覧 (limit・offset の丸め方も同じ)、`/v1/sessions/:id` とその下は 404 `not_found` (`fs/` の下は `session not found`)、`/v1/session-logs` と `/v1/stat` と `/v1/instructions/history` は空、`/v1/io/…` は 503 `io_unconfigured`。`/v1/instructions/history` は TS 版と同じく公開側から 403 `local_only`。TS 版と違う所: 絞り込みの query の誤りを 400 にしない (常に空なので)、声の口の入口の判定 (403) は写さない (中身が無い)。書き込み (`POST /v1/sessions` など) は決定 51 の理由付き 404 のまま。確かめ方: `web_static` のテスト (期待値 39 件は `parity/tools/empty_routes.mjs` が TS 版の口を空の部品で動かして書く)。これで P8 の作る物は終わり。残るのは判断待ち (§5・§6 の表と決定 49)。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
-`web/src` (`*.ts`・`*.tsx`) が呼ぶ `/v1/` の口を集め (2026-12-22、作業ブランチの web/src)、C++ 版の扱いを決めた。「移す」は P8 の残りか担当の段で写す、「空で返す」は TS 版と同じ形の空を返す (画面が壊れない)、「理由付き 404」は `{"error": "not_ported", "detail": "<理由>"}` を返す (画面はエラーとして出す)。理由付き 404 と判断待ちの口は決定 51 で作った。空で返す口と移す口は、作るまでは同じ理由付き 404 を返す。
+`web/src` (`*.ts`・`*.tsx`) が呼ぶ `/v1/` の口を集め (2026-12-22、作業ブランチの web/src)、C++ 版の扱いを決めた。「移す」は P8 の残りか担当の段で写す、「空で返す」は TS 版と同じ形の空を返す (画面が壊れない)、「理由付き 404」は `{"error": "not_ported", "detail": "<理由>"}` を返す (画面はエラーとして出す)。理由付き 404 と判断待ちの口は決定 51 で作った。空で返す口は決定 48・58、移す口は決定 52・57 で作った。
 
 | 口 | C++ 版の今 | 扱い | 理由 |
 |---|---|---|---|
@@ -142,7 +143,7 @@
 | `/v1/push/*` の残り | あり (決定 55) | — | 決定 34 の残り |
 | `/v1/monitor`・`/v1/monitor/metrics`・`/v1/control/sessions` | あり | 移した | 決定 5・49・57。Nexus の観測から作る |
 | `/v1/admin/web-hosts` | なし | 理由付き 404 | Vite の開発サーバの設定ファイルの書き換えで、C++ 版の配り方に要らない |
-| `/v1/sessions*`・`/v1/session-logs*`・`/v1/instructions/history`・`/v1/io`・`/v1/io/events`・`/v1/stat` | なし | 空で返す | Cc がセッションを持たない (決定 5)。セッションの写しは Nexus 側 |
+| `/v1/sessions*`・`/v1/session-logs*`・`/v1/instructions/history`・`/v1/io`・`/v1/io/events`・`/v1/stat` | 空 (決定 58) | 空で返す | Cc がセッションを持たない (決定 5)。セッションの写しは Nexus 側 |
 | `/v1/admin/spawn-session`・`/v1/admin/stop-session`・`/v1/admin/lictor`・`/v1/admin/ws-cleanup`・`/v1/chores*`・`/v1/delegation/*`・`/v1/launch-proposals*` の書き込み | なし | 理由付き 404 | Cc は LLM のセッションを起こさない (計画の前提)。委託・起動の提案は連合のタスク台帳 (P9) |
 | `/v1/cost/*`・`/v1/cost-feed`・`/v1/admin/cost-budget`・`/v1/admin/budgets`・`/v1/model-catalog*` | なし | 判断待ち | C の項目 (費用・予算・モデル) に関わる。C1〜C9 は触らない |
 | `/v1/subsidiaries*`・`/v1/service-status/subsidiaries`・`/v1/teams*`・`/v1/departments*`・`/v1/requester-profiles*` | なし | 理由付き 404 | 子会社・チーム・部署は P9 |
@@ -174,7 +175,7 @@
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
 4. (済、決定 55) Web Push の残り (決定 34)。
 5. (済、決定 57) `/v1/monitor`・`/v1/monitor/metrics`・`/v1/control/sessions` を Nexus の観測から作る (決定 49)。
-6. §5 の表の「空で返す」の口を作る (TS 版の空の形は各 `src/api/*.ts` から写し、parity の道具で確かめる。作ったら `http/not_ported_routes` の表から外す)。理由付き 404 は済 (決定 51)。
+6. (済、決定 58) §5 の表の「空で返す」の口を作る。理由付き 404 は済 (決定 51)。
 7. (済、決定 50) §6 の「移す」の 2 件。
 8. 各段の後に §2 の行・§4 の決定・`native/README.md` の env と口の表を直し、段ごとにコミット。
 

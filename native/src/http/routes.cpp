@@ -1,5 +1,6 @@
 #include "http/routes.hpp"
 
+#include "http/empty_routes.hpp"
 #include "app/health.hpp"
 #include "federation/task_json.hpp"
 #include "federation/transport_policy.hpp"
@@ -155,6 +156,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	}
 	if (auto settings = handle_admin_settings(deps_.admin_settings, request, context)) return std::move(*settings);
 	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
+	if (auto empty = handle_empty(request, context)) return std::move(*empty);
 	if (auto not_ported = handle_not_ported(request)) return std::move(*not_ported);
 	if (deps_.web != nullptr) {
 		if (auto page = deps_.web->serve(request)) return std::move(*page);

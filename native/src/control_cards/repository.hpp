@@ -82,7 +82,7 @@ SourceSyncResult sync_source_cards(ControlCardRepository& repo, const std::strin
 
 //人が Web から行う捌きと「済み」 (TS 版 ControlCardsService の triage・markDone)。
 //「済み」で閉じられるのはカードが解決状態を持つ出所だけ (human-command と kaizen-proposal、CC-V5-INV-02)。
-//ほかの出所は not_owned (出所で解決する)
+//ほかの出所は not_owned (出所で解決する)。has_proposal は、その source_key の起動の提案があるか (あるカイゼンのカードは実装カードの側で解決する)
 struct HumanCardUpdate {
 	enum class Kind { updated, not_found, closed, not_owned };
 	Kind kind = Kind::not_found;
@@ -90,6 +90,7 @@ struct HumanCardUpdate {
 };
 HumanCardUpdate triage_card(ControlCardRepository& repo, const std::string& id, const CardTriagePatch& patch, const std::string& actor,
 	std::int64_t now);
-HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now);
+HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now,
+	const std::function<bool(const std::string& source_key)>& has_proposal = {});
 
 } // namespace concordia::control_cards

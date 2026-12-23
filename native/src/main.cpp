@@ -8,6 +8,7 @@
 #include "app/bounty_runtime.hpp"
 #include "app/glab_hub.hpp"
 #include "app/private_rooms_runtime.hpp"
+#include "app/proposal_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -2126,6 +2127,37 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//起動の提案・本人の入口・朝のまとめ (計画の決定 70)。TS 版と同じ表・管制チャンネルに書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::ProposalRuntime> proposal_runtime;
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_LAUNCH_PROPOSALS");
+		if (enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_LAUNCH_PROPOSALS=1 needs CONCORDIA_DB_PATH");
+		if (kept_db_path) {
+			app::ProposalRuntimeDeps proposal;
+			proposal.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			proposal.enabled = enabled;
+			proposal.projects = project_codes.get();
+			proposal.cards = card_repo.get();
+			proposal.config = config_tables.get();
+			proposal.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			proposal.actio = actio_runtime.get();
+			proposal.widget_token = config::take_secret_env("CONCORDIA_WIDGET_CALLER_TOKEN");
+			proposal.remote_token = config::take_secret_env("CONCORDIA_REMOTE_CALLER_TOKEN");
+			proposal.control_url = (sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port)) + "/control";
+			if (enabled && discord_notify) {
+				proposal.post_control = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
+			}
+			proposal.log = log;
+			proposal_runtime = std::make_unique<app::ProposalRuntime>(std::move(proposal));
+			deps.proposals = proposal_runtime->routes();
+			deps.owner_entry = proposal_runtime->owner_entry();
+			deps.desk.has_proposal = [runtime = proposal_runtime.get()](const std::string& source_key) { return runtime->has_proposal(source_key); };
+			if (enabled) std::cerr << "concordia: " << proposal_runtime->describe() << "\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//閉じたチャンネル (個人相談・報告用。計画の決定 65)。TS 版の Bot と同じ表・カテゴリ・コマンドを使うので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::PrivateRooms> private_rooms;
 	try {
@@ -2515,7 +2547,7 @@ int main() {
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
 				http::is_github_webhook(request) || http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
-				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) ||
+				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) || http::owner_entry_needs_lane(request) ||
 				access.needs_lane(request);
 		},
 		lane);
@@ -2604,6 +2636,7 @@ int main() {
 	if (team_discord) team_discord->start();
 	if (sprint_tick) sprint_tick->start();
 	if (bounty_runtime) bounty_runtime->start();
+	if (proposal_runtime) proposal_runtime->start();
 	if (private_rooms) private_rooms->start();
 	if (management_runtime) management_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
@@ -2631,6 +2664,7 @@ int main() {
 	*sprint_stopped = true;
 	if (sprint_tick) sprint_tick->stop();
 	if (bounty_runtime) bounty_runtime->stop();
+	if (proposal_runtime) proposal_runtime->stop();
 	if (private_rooms) private_rooms->stop();
 	if (management_runtime) management_runtime->stop();
 	if (team_lane) team_lane->stop();

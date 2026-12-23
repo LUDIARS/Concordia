@@ -1,0 +1,113 @@
+#include "proposals/service.hpp"
+
+#include <lapilli/text.hpp>
+
+namespace concordia::proposals {
+
+namespace {
+
+constexpr std::size_t kReasonMax = 1000;
+
+std::string failure_text(const std::string& raw) {
+	const auto text = lapilli::text::js_trim(raw);
+	return text.empty() ? "commander launch failed" : lapilli::text::js_slice(text, 0, kReasonMax);
+}
+
+} // namespace
+
+Created Service::create(const Draft& draft) {
+	auto created = create_or_find(store_, clock_, draft, ports_.expire_days ? ports_.expire_days() : expire_days(std::nullopt));
+	if (created.created) changed();
+	return created;
+}
+
+std::string Service::submit(const Json& proposal, const RunRequest& request) const {
+	const auto project = org::text_of(proposal, "project").value_or("");
+	//台帳はプロジェクトごとにランナーへ配るので、決まっていない提案は積めない
+	if (project.empty()) throw std::runtime_error("the proposal has no project; the federation task ledger needs one");
+	const auto code = ports_.project_code ? ports_.project_code(project) : std::nullopt;
+	if (!code) throw std::runtime_error("project " + project + " is not registered");
+	if (!ports_.submit) throw std::runtime_error("the federation task ledger is not available");
+	return ports_.submit(*code, request.commander == "neon" ? "agy" : "claude", commander_prompt(request.stages, proposal));
+}
+
+RunOutcome Service::run(const std::string& id, const Json& body, OwnerProof proof, const std::string& issued_by) {
+	const auto request = normalize_run(body);
+	if (const auto site = site_of_target(request.target)) {
+		//拠点を名指しする実行先は写していない (台帳がランナーを選ぶ)。TS 版の連合が無いときと同じ答え
+		throw ProposalError(409, Json{{"error", "launch_proposal_site_target_unavailable"}, {"site_id", *site}, {"reason", "federation_unavailable"},
+									  {"message", "site target " + *site + " is unavailable (federation_unavailable)"}});
+	}
+	RunOutcome out;
+	{
+		const std::lock_guard lock(run_mutex_);
+		auto approval = approve(store_, clock_, id, request, proof, issued_by);
+		out.proposal = std::move(approval.proposal);
+		out.replayed = approval.kind != Approval::Kind::launch;
+		if (out.replayed) {
+			out.launched = out.proposal.at("state") == Json("launched");
+			if (!out.launched) out.error = org::text_of(out.proposal, "launch_error").value_or(approval.kind == Approval::Kind::replay_failed ? "commander launch failed" : "launch_failed");
+			return out;
+		}
+		try {
+			const auto task_id = submit(out.proposal, request);
+			out.task_id = task_id;
+			out.launched = true;
+			out.proposal = mark_launched(store_, clock_.now_ms(), id, std::string(kFederationPrefix) + task_id);
+		} catch (const std::exception& error) {
+			//積めた後に書けなかったのは DB の失敗。もう一度積まないよう approved のまま残す
+			if (out.launched) throw;
+			out.error = failure_text(error.what());
+			out.proposal = mark_launch_failed(store_, clock_.now_ms(), id, out.error);
+		}
+	}
+	changed();
+	return out;
+}
+
+Json Service::dismiss(const std::string& id, const Json* reason) {
+	auto row = proposals::dismiss(store_, clock_.now_ms(), id, normalize_text("reason", reason, kReasonMax));
+	changed();
+	return row;
+}
+
+std::int64_t Service::expire() {
+	const auto count = expire_pending(store_, clock_.now_ms());
+	if (count > 0) changed();
+	return count;
+}
+
+void Service::changed() const {
+	if (!ports_.changed) return;
+	try {
+		ports_.changed();
+	} catch (const std::exception&) {
+		//カードが合わせられなくても、書いた提案は残す (次の見回りで揃う)
+	}
+}
+
+Receipt Once::run(const std::string& endpoint, const std::string& request_id, const std::function<Result()>& execute) {
+	const auto unavailable = [] { return ProposalError(503, Json{{"error", "owner_entry_receipts_unavailable"}}); };
+	const std::lock_guard lock(mutex_);
+	std::optional<Receipt> kept;
+	try {
+		kept = find_receipt(service_.store(), endpoint, request_id);
+	} catch (const std::exception&) {
+		throw unavailable();
+	}
+	if (kept) return *kept;
+	auto result = execute();
+	if (!result.keep) return result.receipt;
+	try {
+		save_receipt(service_.store(), service_.clock().now_ms(), endpoint, request_id, result.receipt);
+	} catch (const std::exception&) {
+		throw unavailable();
+	}
+	return result.receipt;
+}
+
+Json launch_targets() {
+	return Json::array({Json{{"target", std::string(kLocalTarget)}, {"kind", "hq-pc"}, {"label", "連合のタスク台帳 (Nexus が受け取る)"}, {"site_id", nullptr}, {"selectable", true}, {"reason", nullptr}}});
+}
+
+} // namespace concordia::proposals

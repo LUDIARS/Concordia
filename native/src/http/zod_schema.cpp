@@ -58,6 +58,45 @@ Json size_issue(bool too_small, std::size_t limit, const char* type, bool exact,
 		{"exact", exact}, {"message", message.value_or(noun + (exact ? "exactly " : too_small ? "at least " : "at most ") + std::to_string(limit) + unit)}};
 }
 
+//zod v3 の datetimeRegex({ offset: true }): YYYY-MM-DDTHH:MM[:SS[.sss…]](Z|±HH[:]MM)。日付は月の日数と閏年まで見る
+bool is_offset_datetime(std::string_view text) {
+	std::size_t at = 0;
+	const auto digits = [&](std::size_t count) {
+		int value = 0;
+		for (std::size_t i = 0; i < count; ++i, ++at) {
+			if (at >= text.size() || text[at] < '0' || text[at] > '9') return -1;
+			value = value * 10 + (text[at] - '0');
+		}
+		return value;
+	};
+	const auto take = [&](char c) { return at < text.size() && text[at] == c && (++at, true); };
+	const int year = digits(4);
+	if (year < 0 || !take('-')) return false;
+	const int month = digits(2);
+	if (month < 1 || month > 12 || !take('-')) return false;
+	const int day = digits(2);
+	static constexpr int kDays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+	const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+	if (day < 1 || day > kDays[month - 1] + (month == 2 && leap ? 1 : 0) || !take('T')) return false;
+	const int hour = digits(2);
+	if (hour < 0 || hour > 23 || !take(':')) return false;
+	const int minute = digits(2);
+	if (minute < 0 || minute > 59) return false;
+	if (take(':')) {
+		const int second = digits(2);
+		if (second < 0 || second > 59) return false;
+		if (take('.')) {
+			if (digits(1) < 0) return false;
+			while (at < text.size() && text[at] >= '0' && text[at] <= '9') ++at;
+		}
+	}
+	if (take('Z')) return at == text.size();
+	if (!take('+') && !take('-')) return false;
+	if (digits(2) < 0) return false;
+	(void)take(':');
+	return digits(2) >= 0 && at == text.size();
+}
+
 std::string number_text(double value) { return lapilli::json::number_to_js_string(value); }
 
 Json number_value(double value) {
@@ -207,6 +246,22 @@ StringType StringType::url(std::string message) const {
 	return with([message = std::move(message)](std::string& value) -> std::optional<Json> {
 		if (lapilli::url::parse(value)) return std::nullopt;
 		return Json{{"validation", "url"}, {"code", "invalid_string"}, {"message", message}};
+	});
+}
+
+StringType StringType::uuid() const {
+	return with([](std::string& value) -> std::optional<Json> {
+		bool ok = value.size() == 36;
+		for (std::size_t i = 0; ok && i < value.size(); ++i) ok = i == 8 || i == 13 || i == 18 || i == 23 ? value[i] == '-' : std::isxdigit(static_cast<unsigned char>(value[i])) != 0;
+		if (ok) return std::nullopt;
+		return Json{{"validation", "uuid"}, {"code", "invalid_string"}, {"message", "Invalid uuid"}};
+	});
+}
+
+StringType StringType::datetime_offset() const {
+	return with([](std::string& value) -> std::optional<Json> {
+		if (is_offset_datetime(value)) return std::nullopt;
+		return Json{{"code", "invalid_string"}, {"validation", "datetime"}, {"message", "Invalid datetime"}};
 	});
 }
 

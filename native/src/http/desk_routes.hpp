@@ -33,6 +33,8 @@ struct DeskRouteDeps {
 	//無ければ PATCH /v1/control/cards/:id は 503 cards_unavailable、依頼のカードは空
 	control_cards::ControlCardRepository* cards = nullptr;
 	config::ModeDecision mode;
+	//その source_key の起動の提案があるか (あるカイゼンのカードは「済み」にできない)
+	std::function<bool(const std::string& source_key)> has_proposal;
 	//人の操作で依頼が変わったとき (カードの同期・スレッドの知らせ・振り分けの前倒し)
 	std::function<void(const desk::DeskRequest&)> on_change;
 	std::function<std::int64_t()> now_ms;

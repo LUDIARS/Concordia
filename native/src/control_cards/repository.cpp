@@ -264,11 +264,13 @@ HumanCardUpdate triage_card(ControlCardRepository& repo, const std::string& id, 
 	return {Kind::updated, std::move(updated)};
 }
 
-HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now) {
+HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now,
+	const std::function<bool(const std::string& source_key)>& has_proposal) {
 	using Kind = HumanCardUpdate::Kind;
 	const auto card = repo.find(id);
 	if (!card) return {Kind::not_found, std::nullopt};
 	if (card->state != CardState::open) return {Kind::closed, std::nullopt};
+	if (card->source_kind == "kaizen-proposal" && has_proposal && has_proposal(card->source_key)) return {Kind::not_owned, std::nullopt};
 	std::string reason;
 	if (card->source_kind == "kaizen-proposal") reason = "human:" + shared::clip_text(actor, 100);
 	else if (card->source_kind == "human-command") reason = "done_by:" + shared::clip_text(actor, 100);

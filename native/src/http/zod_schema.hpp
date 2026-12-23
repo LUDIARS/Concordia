@@ -83,6 +83,8 @@ public:
 	//matches は正規表現の test と同じ判定
 	[[nodiscard]] StringType regex(std::function<bool(std::string_view)> matches, std::string message = "Invalid") const;
 	[[nodiscard]] StringType url(std::string message = "Invalid url") const;
+	[[nodiscard]] StringType uuid() const;
+	[[nodiscard]] StringType datetime_offset() const;	//datetime({ offset: true })
 
 private:
 	explicit StringType(std::vector<Check> checks);

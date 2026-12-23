@@ -409,7 +409,7 @@ ServerResponse patch_card(const DeskRouteDeps& deps, const ServerRequest& reques
 	const auto card = deps.cards->find(id);
 	if (card && !hub::can_see(context.viewer, card->owner_user_id)) return error(404, "not_found");
 	const auto now = deps.now_ms ? deps.now_ms() : shared::now_ms();
-	const auto outcome = done ? control_cards::mark_card_done(*deps.cards, id, actor, now) : control_cards::triage_card(*deps.cards, id, patch, actor, now);
+	const auto outcome = done ? control_cards::mark_card_done(*deps.cards, id, actor, now, deps.has_proposal) : control_cards::triage_card(*deps.cards, id, patch, actor, now);
 	using Kind = control_cards::HumanCardUpdate::Kind;
 	if (outcome.kind == Kind::not_found) return error(404, "not_found");
 	if (outcome.kind == Kind::closed) return error(409, "card_closed");

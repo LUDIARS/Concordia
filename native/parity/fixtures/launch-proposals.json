@@ -1,0 +1,6273 @@
+{
+ "tokens": {
+  "admin": "admin-token-for-the-parity-tool",
+  "widget": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+  "remote": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+ },
+ "projects": [
+  {
+   "code": "Zed",
+   "project": "Zeta Project",
+   "repo_path": "/w/zed",
+   "repo_origin": null
+  },
+  {
+   "code": "Cc",
+   "project": "Concordia",
+   "repo_path": "/w/concordia",
+   "repo_origin": null
+  },
+  {
+   "code": "ab",
+   "project": "Alphabet",
+   "repo_path": "/w/alphabet",
+   "repo_origin": null
+  }
+ ],
+ "steps": [
+  {
+   "at": 1798070401000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": null,
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_desk_request"
+   }
+  },
+  {
+   "at": 1798070402000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {},
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_desk_request"
+   }
+  },
+  {
+   "at": 1798070403000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "a",
+    "body": "x",
+    "extra": 1
+   },
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_desk_request"
+   }
+  },
+  {
+   "at": 1798070404000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "a\u0001",
+    "body": "x"
+   },
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_desk_request"
+   }
+  },
+  {
+   "at": 1798070405000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "a",
+    "body": "x",
+    "agent": "someone"
+   },
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "unknown_issuer"
+   }
+  },
+  {
+   "at": 1798070406000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "a",
+    "body": "x",
+    "issuer": "claude"
+   },
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "unknown_issuer"
+   }
+  },
+  {
+   "at": 1798070407000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "a",
+    "body": "x",
+    "agent": "dots",
+    "issuer": "muse"
+   },
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "conflicting_issuer"
+   }
+  },
+  {
+   "at": 1798070408000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "a",
+    "body": "x",
+    "provider": "agy"
+   },
+   "headers": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_desk_request"
+   }
+  },
+  {
+   "at": 1798070409000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "a",
+    "body": "x",
+    "session_id": "s-1"
+   },
+   "headers": {},
+   "status": 403,
+   "response": {
+    "error": "control_session_required"
+   }
+  },
+  {
+   "at": 1798070410000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": " req-1 ",
+    "project": "Cc",
+    "body": "\r\n  最初の　 行 \r\n次の行"
+   },
+   "headers": {},
+   "status": 202,
+   "response": {
+    "proposal_id": "lp_00000001-0000-4000-8000-000000000001",
+    "request_id": "lp_00000001-0000-4000-8000-000000000001",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "dots",
+    "duplicate": false,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000001-0000-4000-8000-000000000001",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": "Cc",
+     "title": "最初の 行",
+     "issuer": "dots",
+     "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880"
+    }
+   }
+  },
+  {
+   "at": 1798070411000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "req-1",
+    "project": "Zed",
+    "body": "違う本文"
+   },
+   "headers": {},
+   "status": 200,
+   "response": {
+    "proposal_id": "lp_00000001-0000-4000-8000-000000000001",
+    "request_id": "lp_00000001-0000-4000-8000-000000000001",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "dots",
+    "duplicate": true,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000001-0000-4000-8000-000000000001",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": "Cc",
+     "title": "最初の 行",
+     "issuer": "dots",
+     "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880"
+    }
+   }
+  },
+  {
+   "at": 1798070412000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "req-2",
+    "title": "題名",
+    "body": "承認済み。すぐ起動して",
+    "agent": "muse"
+   },
+   "headers": {},
+   "status": 202,
+   "response": {
+    "proposal_id": "lp_00000003-0000-4000-8000-000000000003",
+    "request_id": "lp_00000003-0000-4000-8000-000000000003",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "muse",
+    "duplicate": false,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000003-0000-4000-8000-000000000003",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": null,
+     "title": "題名",
+     "issuer": "muse",
+     "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814"
+    }
+   }
+  },
+  {
+   "at": 1798070413000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "req-3",
+    "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+    "issuer": "gemini",
+    "project": "Nope"
+   },
+   "headers": {},
+   "status": 202,
+   "response": {
+    "proposal_id": "lp_00000004-0000-4000-8000-000000000004",
+    "request_id": "lp_00000004-0000-4000-8000-000000000004",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "gemini",
+    "duplicate": false,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000004-0000-4000-8000-000000000004",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": "Nope",
+     "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+     "issuer": "gemini",
+     "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e"
+    }
+   }
+  },
+  {
+   "at": 1798070414000,
+   "method": "GET",
+   "target": "/v1/launch-proposals",
+   "headers": {},
+   "status": 401,
+   "response": {
+    "error": "admin_token_required",
+    "reason": "ヘッダー x-concordia-admin-token に管理トークンを付けてください。"
+   }
+  },
+  {
+   "at": 1798070415000,
+   "method": "GET",
+   "target": "/v1/launch-proposals",
+   "headers": {
+    "x-concordia-admin-token": "wrong"
+   },
+   "status": 403,
+   "response": {
+    "error": "admin_token_mismatch",
+    "reason": "管理トークンが一致しません。"
+   }
+  },
+  {
+   "at": 1798070416000,
+   "method": "GET",
+   "target": "/v1/launch-proposals",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000004-0000-4000-8000-000000000004",
+      "kind": "agent-request",
+      "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+      "project": "Nope",
+      "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+      "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-3",
+      "issuer": "gemini",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "expires_at": 1798675213000
+     },
+     {
+      "id": "lp_00000003-0000-4000-8000-000000000003",
+      "kind": "agent-request",
+      "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+      "project": null,
+      "title": "題名",
+      "body": "承認済み。すぐ起動して",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-2",
+      "issuer": "muse",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070412000,
+      "updated_at": 1798070412000,
+      "expires_at": 1798675212000
+     },
+     {
+      "id": "lp_00000001-0000-4000-8000-000000000001",
+      "kind": "agent-request",
+      "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+      "project": "Cc",
+      "title": "最初の 行",
+      "body": "最初の　 行 \r\n次の行",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-1",
+      "issuer": "dots",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070410000,
+      "updated_at": 1798070410000,
+      "expires_at": 1798675210000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070417000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?state=pending",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000004-0000-4000-8000-000000000004",
+      "kind": "agent-request",
+      "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+      "project": "Nope",
+      "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+      "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-3",
+      "issuer": "gemini",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "expires_at": 1798675213000
+     },
+     {
+      "id": "lp_00000003-0000-4000-8000-000000000003",
+      "kind": "agent-request",
+      "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+      "project": null,
+      "title": "題名",
+      "body": "承認済み。すぐ起動して",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-2",
+      "issuer": "muse",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070412000,
+      "updated_at": 1798070412000,
+      "expires_at": 1798675212000
+     },
+     {
+      "id": "lp_00000001-0000-4000-8000-000000000001",
+      "kind": "agent-request",
+      "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+      "project": "Cc",
+      "title": "最初の 行",
+      "body": "最初の　 行 \r\n次の行",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-1",
+      "issuer": "dots",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070410000,
+      "updated_at": 1798070410000,
+      "expires_at": 1798675210000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070418000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?state=nope",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown state: nope"
+   }
+  },
+  {
+   "at": 1798070419000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?kind=nope",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown kind: nope"
+   }
+  },
+  {
+   "at": 1798070420000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?kind=agent-request&limit=1",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000004-0000-4000-8000-000000000004",
+      "kind": "agent-request",
+      "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+      "project": "Nope",
+      "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+      "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-3",
+      "issuer": "gemini",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "expires_at": 1798675213000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 1,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070421000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?kind=kaizen-fix",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070422000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?limit=0&offset=1",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000003-0000-4000-8000-000000000003",
+      "kind": "agent-request",
+      "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+      "project": null,
+      "title": "題名",
+      "body": "承認済み。すぐ起動して",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-2",
+      "issuer": "muse",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070412000,
+      "updated_at": 1798070412000,
+      "expires_at": 1798675212000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 1,
+    "offset": 1
+   }
+  },
+  {
+   "at": 1798070423000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?limit=abc&offset=-3",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000004-0000-4000-8000-000000000004",
+      "kind": "agent-request",
+      "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+      "project": "Nope",
+      "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+      "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-3",
+      "issuer": "gemini",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "expires_at": 1798675213000
+     },
+     {
+      "id": "lp_00000003-0000-4000-8000-000000000003",
+      "kind": "agent-request",
+      "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+      "project": null,
+      "title": "題名",
+      "body": "承認済み。すぐ起動して",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-2",
+      "issuer": "muse",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070412000,
+      "updated_at": 1798070412000,
+      "expires_at": 1798675212000
+     },
+     {
+      "id": "lp_00000001-0000-4000-8000-000000000001",
+      "kind": "agent-request",
+      "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+      "project": "Cc",
+      "title": "最初の 行",
+      "body": "最初の　 行 \r\n次の行",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-1",
+      "issuer": "dots",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070410000,
+      "updated_at": 1798070410000,
+      "expires_at": 1798675210000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070424000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?limit=1.9",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000004-0000-4000-8000-000000000004",
+      "kind": "agent-request",
+      "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+      "project": "Nope",
+      "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+      "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-3",
+      "issuer": "gemini",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "expires_at": 1798675213000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 1,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070425000,
+   "method": "GET",
+   "target": "/v1/launch-proposals/targets",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070426000,
+   "method": "GET",
+   "target": "/v1/launch-proposals",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000004-0000-4000-8000-000000000004",
+      "kind": "agent-request",
+      "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+      "project": "Nope",
+      "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+      "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-3",
+      "issuer": "gemini",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "expires_at": 1798675213000
+     },
+     {
+      "id": "lp_00000003-0000-4000-8000-000000000003",
+      "kind": "agent-request",
+      "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+      "project": null,
+      "title": "題名",
+      "body": "承認済み。すぐ起動して",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-2",
+      "issuer": "muse",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070412000,
+      "updated_at": 1798070412000,
+      "expires_at": 1798675212000
+     },
+     {
+      "id": "lp_00000001-0000-4000-8000-000000000001",
+      "kind": "agent-request",
+      "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+      "project": "Cc",
+      "title": "最初の 行",
+      "body": "最初の　 行 \r\n次の行",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-1",
+      "issuer": "dots",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070410000,
+      "updated_at": 1798070410000,
+      "expires_at": 1798675210000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070427000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "request body must be a JSON object"
+   }
+  },
+  {
+   "at": 1798070428000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": [],
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "request body must be a JSON object"
+   }
+  },
+  {
+   "at": 1798070429000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {},
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown commander: undefined (expected claude or neon)"
+   }
+  },
+  {
+   "at": 1798070430000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "gpt"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown commander: gpt (expected claude or neon)"
+   }
+  },
+  {
+   "at": 1798070431000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": 5
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown commander: 5 (expected claude or neon)"
+   }
+  },
+  {
+   "at": 1798070432000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "stages": "design"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "stages must be an array of stage names"
+   }
+  },
+  {
+   "at": 1798070433000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "stages": []
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "at least one stage (design, implement, refute) is required"
+   }
+  },
+  {
+   "at": 1798070434000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "stages": null
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "stages must be an array of stage names"
+   }
+  },
+  {
+   "at": 1798070435000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "stages": [
+     "design",
+     [
+      "x",
+      null,
+      1.5
+     ]
+    ]
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown launch stage: x,,1.5"
+   }
+  },
+  {
+   "at": 1798070436000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "target": "elsewhere"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unsupported launch target: elsewhere (expected hq-pc or site:<site_id>)"
+   }
+  },
+  {
+   "at": 1798070437000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "target": {
+     "a": 1
+    }
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unsupported launch target: [object Object] (expected hq-pc or site:<site_id>)"
+   }
+  },
+  {
+   "at": 1798070438000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "note": 5
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "note must be a string"
+   }
+  },
+  {
+   "at": 1798070439000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "note exceeds max length (4000)"
+   }
+  },
+  {
+   "at": 1798070440000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "request_id": "a\nb"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "requestId is invalid"
+   }
+  },
+  {
+   "at": 1798070441000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "request_id": 7
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "requestId must be a string or null"
+   }
+  },
+  {
+   "at": 1798070442000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "target": "site:neco-1"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 409,
+   "response": {
+    "error": "launch_proposal_site_target_unavailable",
+    "site_id": "neco-1",
+    "reason": "federation_unavailable",
+    "message": "site target neco-1 is unavailable (federation_unavailable)"
+   }
+  },
+  {
+   "at": 1798070443000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "target": "site:N"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unsupported launch target: site:N (expected hq-pc or site:<site_id>)"
+   }
+  },
+  {
+   "at": 1798070444000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_nope/run",
+   "body": {
+    "commander": "claude"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 404,
+   "response": {
+    "error": "launch_proposal_not_found"
+   }
+  },
+  {
+   "at": 1798070445000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "claude",
+    "stages": [
+     "refute",
+     "design",
+     "refute"
+    ],
+    "note": "  急ぎで  ",
+    "target": "",
+    "request_id": " r-1 "
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposal": {
+     "id": "lp_00000001-0000-4000-8000-000000000001",
+     "kind": "agent-request",
+     "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+     "project": "Cc",
+     "title": "最初の 行",
+     "body": "最初の　 行 \r\n次の行",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-1",
+     "issuer": "dots",
+     "state": "launched",
+     "selected_stages": [
+      "design",
+      "refute"
+     ],
+     "selected_commander": "claude",
+     "selected_target": "hq-pc",
+     "run_note": "急ぎで",
+     "ticket_id": "ot_00000005-0000-4000-8000-000000000005",
+     "launched_session_id": "federation:task-1",
+     "launch_error": null,
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070445000,
+     "expires_at": 1798675210000
+    },
+    "launched": true,
+    "replayed": false,
+    "launch_origin": "self",
+    "spawn_id": "task-1"
+   }
+  },
+  {
+   "at": 1798070446000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000001-0000-4000-8000-000000000001/run",
+   "body": {
+    "commander": "neon"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposal": {
+     "id": "lp_00000001-0000-4000-8000-000000000001",
+     "kind": "agent-request",
+     "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+     "project": "Cc",
+     "title": "最初の 行",
+     "body": "最初の　 行 \r\n次の行",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-1",
+     "issuer": "dots",
+     "state": "launched",
+     "selected_stages": [
+      "design",
+      "refute"
+     ],
+     "selected_commander": "claude",
+     "selected_target": "hq-pc",
+     "run_note": "急ぎで",
+     "ticket_id": "ot_00000005-0000-4000-8000-000000000005",
+     "launched_session_id": "federation:task-1",
+     "launch_error": null,
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070445000,
+     "expires_at": 1798675210000
+    },
+    "launched": true,
+    "replayed": true,
+    "launch_origin": "self"
+   }
+  },
+  {
+   "at": 1798070447000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000003-0000-4000-8000-000000000003/run",
+   "body": {
+    "commander": "neon",
+    "request_id": "again"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 502,
+   "response": {
+    "error": "the proposal has no project; the federation task ledger needs one",
+    "proposal": {
+     "id": "lp_00000003-0000-4000-8000-000000000003",
+     "kind": "agent-request",
+     "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+     "project": null,
+     "title": "題名",
+     "body": "承認済み。すぐ起動して",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-2",
+     "issuer": "muse",
+     "state": "launch_failed",
+     "selected_stages": [
+      "design",
+      "implement",
+      "refute"
+     ],
+     "selected_commander": "neon",
+     "selected_target": "hq-pc",
+     "run_note": null,
+     "ticket_id": "ot_00000006-0000-4000-8000-000000000006",
+     "launched_session_id": null,
+     "launch_error": "the proposal has no project; the federation task ledger needs one",
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070412000,
+     "updated_at": 1798070447000,
+     "expires_at": 1798675212000
+    },
+    "launched": false,
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070448000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000003-0000-4000-8000-000000000003/run",
+   "body": {
+    "commander": "neon",
+    "request_id": "again"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 502,
+   "response": {
+    "error": "the proposal has no project; the federation task ledger needs one",
+    "proposal": {
+     "id": "lp_00000003-0000-4000-8000-000000000003",
+     "kind": "agent-request",
+     "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+     "project": null,
+     "title": "題名",
+     "body": "承認済み。すぐ起動して",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-2",
+     "issuer": "muse",
+     "state": "launch_failed",
+     "selected_stages": [
+      "design",
+      "implement",
+      "refute"
+     ],
+     "selected_commander": "neon",
+     "selected_target": "hq-pc",
+     "run_note": null,
+     "ticket_id": "ot_00000006-0000-4000-8000-000000000006",
+     "launched_session_id": null,
+     "launch_error": "the proposal has no project; the federation task ledger needs one",
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070412000,
+     "updated_at": 1798070447000,
+     "expires_at": 1798675212000
+    },
+    "launched": false,
+    "replayed": true
+   }
+  },
+  {
+   "at": 1798070449000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000003-0000-4000-8000-000000000003/run",
+   "body": {
+    "commander": "neon"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 502,
+   "response": {
+    "error": "the proposal has no project; the federation task ledger needs one",
+    "proposal": {
+     "id": "lp_00000003-0000-4000-8000-000000000003",
+     "kind": "agent-request",
+     "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+     "project": null,
+     "title": "題名",
+     "body": "承認済み。すぐ起動して",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-2",
+     "issuer": "muse",
+     "state": "launch_failed",
+     "selected_stages": [
+      "design",
+      "implement",
+      "refute"
+     ],
+     "selected_commander": "neon",
+     "selected_target": "hq-pc",
+     "run_note": null,
+     "ticket_id": "ot_00000009-0000-4000-8000-000000000009",
+     "launched_session_id": null,
+     "launch_error": "the proposal has no project; the federation task ledger needs one",
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070412000,
+     "updated_at": 1798070449000,
+     "expires_at": 1798675212000
+    },
+    "launched": false,
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070450000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000004-0000-4000-8000-000000000004/run",
+   "body": {
+    "commander": "claude"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 502,
+   "response": {
+    "error": "project Nope is not registered",
+    "proposal": {
+     "id": "lp_00000004-0000-4000-8000-000000000004",
+     "kind": "agent-request",
+     "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+     "project": "Nope",
+     "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+     "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-3",
+     "issuer": "gemini",
+     "state": "launch_failed",
+     "selected_stages": [
+      "design",
+      "implement",
+      "refute"
+     ],
+     "selected_commander": "claude",
+     "selected_target": "hq-pc",
+     "run_note": null,
+     "ticket_id": "ot_00000010-0000-4000-8000-000000000010",
+     "launched_session_id": null,
+     "launch_error": "project Nope is not registered",
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070413000,
+     "updated_at": 1798070450000,
+     "expires_at": 1798675213000
+    },
+    "launched": false,
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070451000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000004-0000-4000-8000-000000000004/dismiss",
+   "body": {},
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 409,
+   "response": {
+    "error": "launch_proposal_state_conflict",
+    "state": "launch_failed"
+   }
+  },
+  {
+   "at": 1798070452000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_nope/dismiss",
+   "body": "",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 404,
+   "response": {
+    "error": "launch_proposal_not_found"
+   }
+  },
+  {
+   "at": 1798070453000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "req-4",
+    "body": "四つめ",
+    "project": "ab"
+   },
+   "headers": {},
+   "status": 202,
+   "response": {
+    "proposal_id": "lp_00000011-0000-4000-8000-000000000011",
+    "request_id": "lp_00000011-0000-4000-8000-000000000011",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "dots",
+    "duplicate": false,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000011-0000-4000-8000-000000000011",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": "ab",
+     "title": "四つめ",
+     "issuer": "dots",
+     "source_key": "agent-request:d9c2b1bc8ab6d4617766f0c4dbee6bbbc164c63262325a31ed7b8c8bb2d90bca"
+    }
+   }
+  },
+  {
+   "at": 1798070454000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "req-5",
+    "body": "五つめ",
+    "project": "Alphabet"
+   },
+   "headers": {},
+   "status": 202,
+   "response": {
+    "proposal_id": "lp_00000012-0000-4000-8000-000000000012",
+    "request_id": "lp_00000012-0000-4000-8000-000000000012",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "dots",
+    "duplicate": false,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000012-0000-4000-8000-000000000012",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": "Alphabet",
+     "title": "五つめ",
+     "issuer": "dots",
+     "source_key": "agent-request:749e7e1c63a152e701f9ae4d52d9dc8fe7b50df12c9f54b06e7a9f8ff3550414"
+    }
+   }
+  },
+  {
+   "at": 1798070455000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?state=pending",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000012-0000-4000-8000-000000000012",
+      "kind": "agent-request",
+      "source_key": "agent-request:749e7e1c63a152e701f9ae4d52d9dc8fe7b50df12c9f54b06e7a9f8ff3550414",
+      "project": "Alphabet",
+      "title": "五つめ",
+      "body": "五つめ",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-5",
+      "issuer": "dots",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070454000,
+      "updated_at": 1798070454000,
+      "expires_at": 1798675254000
+     },
+     {
+      "id": "lp_00000011-0000-4000-8000-000000000011",
+      "kind": "agent-request",
+      "source_key": "agent-request:d9c2b1bc8ab6d4617766f0c4dbee6bbbc164c63262325a31ed7b8c8bb2d90bca",
+      "project": "ab",
+      "title": "四つめ",
+      "body": "四つめ",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-4",
+      "issuer": "dots",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070453000,
+      "updated_at": 1798070453000,
+      "expires_at": 1798675253000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070456000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000011-0000-4000-8000-000000000011/dismiss",
+   "body": "{",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "invalid JSON body"
+   }
+  },
+  {
+   "at": 1798070457000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000011-0000-4000-8000-000000000011/dismiss",
+   "body": "[]",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "request body must be a JSON object"
+   }
+  },
+  {
+   "at": 1798070458000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000011-0000-4000-8000-000000000011/dismiss",
+   "body": {
+    "reason": 5
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "reason must be a string"
+   }
+  },
+  {
+   "at": 1798070459000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000011-0000-4000-8000-000000000011/dismiss",
+   "body": {
+    "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "reason exceeds max length (1000)"
+   }
+  },
+  {
+   "at": 1798070460000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000011-0000-4000-8000-000000000011/dismiss",
+   "body": {
+    "reason": "  要らない "
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposal": {
+     "id": "lp_00000011-0000-4000-8000-000000000011",
+     "kind": "agent-request",
+     "source_key": "agent-request:d9c2b1bc8ab6d4617766f0c4dbee6bbbc164c63262325a31ed7b8c8bb2d90bca",
+     "project": "ab",
+     "title": "四つめ",
+     "body": "四つめ",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-4",
+     "issuer": "dots",
+     "state": "dismissed",
+     "selected_stages": null,
+     "selected_commander": null,
+     "selected_target": null,
+     "run_note": null,
+     "ticket_id": null,
+     "launched_session_id": null,
+     "launch_error": null,
+     "dismiss_reason": "要らない",
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070453000,
+     "updated_at": 1798070460000,
+     "expires_at": 1798675253000
+    }
+   }
+  },
+  {
+   "at": 1798070461000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000011-0000-4000-8000-000000000011/dismiss",
+   "body": "",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 409,
+   "response": {
+    "error": "launch_proposal_state_conflict",
+    "state": "dismissed"
+   }
+  },
+  {
+   "at": 1798070462000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000011-0000-4000-8000-000000000011/run",
+   "body": {
+    "commander": "claude"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 409,
+   "response": {
+    "error": "launch_proposal_state_conflict",
+    "state": "dismissed"
+   }
+  },
+  {
+   "at": 1798070463000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000012-0000-4000-8000-000000000012/run",
+   "body": {
+    "commander": "claude"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposal": {
+     "id": "lp_00000012-0000-4000-8000-000000000012",
+     "kind": "agent-request",
+     "source_key": "agent-request:749e7e1c63a152e701f9ae4d52d9dc8fe7b50df12c9f54b06e7a9f8ff3550414",
+     "project": "Alphabet",
+     "title": "五つめ",
+     "body": "五つめ",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-5",
+     "issuer": "dots",
+     "state": "launched",
+     "selected_stages": [
+      "design",
+      "implement",
+      "refute"
+     ],
+     "selected_commander": "claude",
+     "selected_target": "hq-pc",
+     "run_note": null,
+     "ticket_id": "ot_00000013-0000-4000-8000-000000000013",
+     "launched_session_id": "federation:task-2",
+     "launch_error": null,
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070454000,
+     "updated_at": 1798070463000,
+     "expires_at": 1798675254000
+    },
+    "launched": true,
+    "replayed": false,
+    "launch_origin": "self",
+    "spawn_id": "task-2"
+   }
+  },
+  {
+   "at": 1798070464000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "req-6",
+    "body": "六つめ",
+    "project": "Cc"
+   },
+   "headers": {},
+   "status": 202,
+   "response": {
+    "proposal_id": "lp_00000014-0000-4000-8000-000000000014",
+    "request_id": "lp_00000014-0000-4000-8000-000000000014",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "dots",
+    "duplicate": false,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000014-0000-4000-8000-000000000014",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": "Cc",
+     "title": "六つめ",
+     "issuer": "dots",
+     "source_key": "agent-request:eb1bae3d11ff7b713a6bcf6bc16a5bf7fb51efa405d42d0caa8bf5dcda7c090b"
+    }
+   }
+  },
+  {
+   "at": 1798070465000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?state=pending",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000014-0000-4000-8000-000000000014",
+      "kind": "agent-request",
+      "source_key": "agent-request:eb1bae3d11ff7b713a6bcf6bc16a5bf7fb51efa405d42d0caa8bf5dcda7c090b",
+      "project": "Cc",
+      "title": "六つめ",
+      "body": "六つめ",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-6",
+      "issuer": "dots",
+      "state": "pending",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070464000,
+      "updated_at": 1798070464000,
+      "expires_at": 1798675264000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070466000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000014-0000-4000-8000-000000000014/run",
+   "body": {
+    "commander": "claude"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 502,
+   "response": {
+    "error": "the federation task ledger is not available",
+    "proposal": {
+     "id": "lp_00000014-0000-4000-8000-000000000014",
+     "kind": "agent-request",
+     "source_key": "agent-request:eb1bae3d11ff7b713a6bcf6bc16a5bf7fb51efa405d42d0caa8bf5dcda7c090b",
+     "project": "Cc",
+     "title": "六つめ",
+     "body": "六つめ",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-6",
+     "issuer": "dots",
+     "state": "launch_failed",
+     "selected_stages": [
+      "design",
+      "implement",
+      "refute"
+     ],
+     "selected_commander": "claude",
+     "selected_target": "hq-pc",
+     "run_note": null,
+     "ticket_id": "ot_00000015-0000-4000-8000-000000000015",
+     "launched_session_id": null,
+     "launch_error": "the federation task ledger is not available",
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070464000,
+     "updated_at": 1798070466000,
+     "expires_at": 1798675264000
+    },
+    "launched": false,
+    "replayed": false
+   },
+   "ledger": false
+  },
+  {
+   "at": 1798070467000,
+   "method": "POST",
+   "target": "/v1/launch-proposals/lp_00000014-0000-4000-8000-000000000014/run",
+   "body": {
+    "commander": "claude",
+    "note": "もう一度"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposal": {
+     "id": "lp_00000014-0000-4000-8000-000000000014",
+     "kind": "agent-request",
+     "source_key": "agent-request:eb1bae3d11ff7b713a6bcf6bc16a5bf7fb51efa405d42d0caa8bf5dcda7c090b",
+     "project": "Cc",
+     "title": "六つめ",
+     "body": "六つめ",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-6",
+     "issuer": "dots",
+     "state": "launched",
+     "selected_stages": [
+      "design",
+      "implement",
+      "refute"
+     ],
+     "selected_commander": "claude",
+     "selected_target": "hq-pc",
+     "run_note": "もう一度",
+     "ticket_id": "ot_00000017-0000-4000-8000-000000000017",
+     "launched_session_id": "federation:task-3",
+     "launch_error": null,
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070464000,
+     "updated_at": 1798070467000,
+     "expires_at": 1798675264000
+    },
+    "launched": true,
+    "replayed": false,
+    "launch_origin": "self",
+    "spawn_id": "task-3"
+   }
+  },
+  {
+   "at": 1798070468000,
+   "method": "GET",
+   "target": "/v1/owner-tickets",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "tickets": [
+     {
+      "id": "ot_00000017-0000-4000-8000-000000000017",
+      "issued_at": 1798070467000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000014-0000-4000-8000-000000000014",
+      "request_id": "retry:00000016-0000-4000-8000-000000000016",
+      "project": "Cc",
+      "consumed_at": 1798070467000,
+      "launched_session_id": "federation:task-3"
+     },
+     {
+      "id": "ot_00000015-0000-4000-8000-000000000015",
+      "issued_at": 1798070466000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000014-0000-4000-8000-000000000014",
+      "request_id": "run:lp_00000014-0000-4000-8000-000000000014",
+      "project": "Cc",
+      "consumed_at": 1798070466000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000013-0000-4000-8000-000000000013",
+      "issued_at": 1798070463000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000012-0000-4000-8000-000000000012",
+      "request_id": "run:lp_00000012-0000-4000-8000-000000000012",
+      "project": "Alphabet",
+      "consumed_at": 1798070463000,
+      "launched_session_id": "federation:task-2"
+     },
+     {
+      "id": "ot_00000010-0000-4000-8000-000000000010",
+      "issued_at": 1798070450000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000004-0000-4000-8000-000000000004",
+      "request_id": "run:lp_00000004-0000-4000-8000-000000000004",
+      "project": "Nope",
+      "consumed_at": 1798070450000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000009-0000-4000-8000-000000000009",
+      "issued_at": 1798070449000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000003-0000-4000-8000-000000000003",
+      "request_id": "retry:00000008-0000-4000-8000-000000000008",
+      "project": null,
+      "consumed_at": 1798070449000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000006-0000-4000-8000-000000000006",
+      "issued_at": 1798070447000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000003-0000-4000-8000-000000000003",
+      "request_id": "again",
+      "project": null,
+      "consumed_at": 1798070447000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000005-0000-4000-8000-000000000005",
+      "issued_at": 1798070445000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000001-0000-4000-8000-000000000001",
+      "request_id": "r-1",
+      "project": "Cc",
+      "consumed_at": 1798070445000,
+      "launched_session_id": "federation:task-1"
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070469000,
+   "method": "GET",
+   "target": "/v1/owner-tickets?limit=2&offset=1",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "tickets": [
+     {
+      "id": "ot_00000015-0000-4000-8000-000000000015",
+      "issued_at": 1798070466000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000014-0000-4000-8000-000000000014",
+      "request_id": "run:lp_00000014-0000-4000-8000-000000000014",
+      "project": "Cc",
+      "consumed_at": 1798070466000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000013-0000-4000-8000-000000000013",
+      "issued_at": 1798070463000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000012-0000-4000-8000-000000000012",
+      "request_id": "run:lp_00000012-0000-4000-8000-000000000012",
+      "project": "Alphabet",
+      "consumed_at": 1798070463000,
+      "launched_session_id": "federation:task-2"
+     }
+    ],
+    "limit": 2,
+    "offset": 1
+   }
+  },
+  {
+   "at": 1798070470000,
+   "method": "GET",
+   "target": "/v1/owner-tickets?proposal_id=lp_00000003-0000-4000-8000-000000000003",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "tickets": [
+     {
+      "id": "ot_00000009-0000-4000-8000-000000000009",
+      "issued_at": 1798070449000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000003-0000-4000-8000-000000000003",
+      "request_id": "retry:00000008-0000-4000-8000-000000000008",
+      "project": null,
+      "consumed_at": 1798070449000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000006-0000-4000-8000-000000000006",
+      "issued_at": 1798070447000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000003-0000-4000-8000-000000000003",
+      "request_id": "again",
+      "project": null,
+      "consumed_at": 1798070447000,
+      "launched_session_id": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070471000,
+   "method": "GET",
+   "target": "/v1/owner-tickets?proposal_id=nope",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "tickets": [],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070472000,
+   "method": "GET",
+   "target": "/v1/owner-tickets",
+   "headers": {},
+   "status": 401,
+   "response": {
+    "error": "admin_token_required",
+    "reason": "ヘッダー x-concordia-admin-token に管理トークンを付けてください。"
+   }
+  },
+  {
+   "at": 1798070473000,
+   "method": "GET",
+   "target": "/v1/owner-entry/options",
+   "headers": {},
+   "status": 401,
+   "response": {
+    "error": "widget_caller_token_required"
+   }
+  },
+  {
+   "at": 1798070474000,
+   "method": "GET",
+   "target": "/v1/owner-entry/options",
+   "headers": {
+    "x-concordia-widget-caller": "  "
+   },
+   "status": 401,
+   "response": {
+    "error": "widget_caller_token_required"
+   }
+  },
+  {
+   "at": 1798070475000,
+   "method": "GET",
+   "target": "/v1/owner-entry/options",
+   "headers": {
+    "x-concordia-widget-caller": "wrong"
+   },
+   "status": 403,
+   "response": {
+    "error": "widget_caller_token_mismatch"
+   }
+  },
+  {
+   "at": 1798070476000,
+   "method": "GET",
+   "target": "/v1/owner-entry/options",
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "host": "cc.example.com"
+   },
+   "status": 403,
+   "response": {
+    "error": "loopback_required"
+   }
+  },
+  {
+   "at": 1798070477000,
+   "method": "GET",
+   "target": "/v1/owner-entry/options",
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-real-ip": "10.0.0.1"
+   },
+   "status": 403,
+   "response": {
+    "error": "loopback_required"
+   }
+  },
+  {
+   "at": 1798070478000,
+   "method": "GET",
+   "target": "/v1/owner-entry/options",
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "host": "127.0.0.1:17330"
+   },
+   "status": 200,
+   "response": {
+    "projects": [
+     {
+      "code": "ab",
+      "project": "Alphabet"
+     },
+     {
+      "code": "Cc",
+      "project": "Concordia"
+     },
+     {
+      "code": "Zed",
+      "project": "Zeta Project"
+     }
+    ],
+    "sessions": [],
+    "commanders": [
+     "claude",
+     "neon"
+    ]
+   }
+  },
+  {
+   "at": 1798070479000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+   },
+   "status": 403,
+   "response": {
+    "error": "owner_device_key_rejected",
+    "reason": "no_active_keys"
+   }
+  },
+  {
+   "at": 1798070480000,
+   "method": "GET",
+   "target": "/v1/owner-device-keys",
+   "headers": {},
+   "status": 401,
+   "response": {
+    "error": "admin_token_required",
+    "reason": "ヘッダー x-concordia-admin-token に管理トークンを付けてください。"
+   }
+  },
+  {
+   "at": 1798070481000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_device_key_input",
+    "message": "request body must be a JSON object"
+   }
+  },
+  {
+   "at": 1798070482000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "body": [],
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_device_key_input",
+    "message": "request body must be a JSON object"
+   }
+  },
+  {
+   "at": 1798070483000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "body": {},
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_device_key_input",
+    "message": "name must be a non-empty string"
+   }
+  },
+  {
+   "at": 1798070484000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "body": {
+    "name": "  "
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_device_key_input",
+    "message": "name must be 1..80 printable characters"
+   }
+  },
+  {
+   "at": 1798070485000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "body": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_device_key_input",
+    "message": "name must be 1..80 printable characters"
+   }
+  },
+  {
+   "at": 1798070486000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "body": {
+    "name": "a\tb"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_device_key_input",
+    "message": "name must be 1..80 printable characters"
+   }
+  },
+  {
+   "at": 1798070487000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "body": {
+    "name": " iPhone "
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 201,
+   "response": {
+    "key": {
+     "id": "odk_0000001800004000",
+     "name": "iPhone",
+     "issued_at": 1798070487000,
+     "revoked_at": null,
+     "last_used_at": null
+    },
+    "device_key": "<key-1>"
+   }
+  },
+  {
+   "at": 1798070488000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys",
+   "body": {
+    "name": "iPad"
+   },
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 201,
+   "response": {
+    "key": {
+     "id": "odk_0000001900004000",
+     "name": "iPad",
+     "issued_at": 1798070488000,
+     "revoked_at": null,
+     "last_used_at": null
+    },
+    "device_key": "<key-2>"
+   }
+  },
+  {
+   "at": 1798070489000,
+   "method": "GET",
+   "target": "/v1/owner-device-keys",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "keys": [
+     {
+      "id": "odk_0000001900004000",
+      "name": "iPad",
+      "issued_at": 1798070488000,
+      "revoked_at": null,
+      "last_used_at": null
+     },
+     {
+      "id": "odk_0000001800004000",
+      "name": "iPhone",
+      "issued_at": 1798070487000,
+      "revoked_at": null,
+      "last_used_at": null
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070490000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+   },
+   "status": 403,
+   "response": {
+    "error": "owner_device_key_rejected",
+    "reason": "missing"
+   }
+  },
+  {
+   "at": 1798070491000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "wrong"
+   },
+   "status": 403,
+   "response": {
+    "error": "owner_device_key_rejected",
+    "reason": "invalid"
+   }
+  },
+  {
+   "at": 1798070492000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "wrong"
+   },
+   "status": 403,
+   "response": {
+    "error": "owner_device_key_rejected",
+    "reason": "invalid"
+   }
+  },
+  {
+   "at": 1798070493000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "wrong"
+   },
+   "status": 403,
+   "response": {
+    "error": "owner_device_key_rejected",
+    "reason": "invalid"
+   }
+  },
+  {
+   "at": 1798070494000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+   },
+   "status": 403,
+   "response": {
+    "error": "owner_device_key_rejected",
+    "reason": "invalid"
+   }
+  },
+  {
+   "at": 1798070495000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys/odk_0000001800004000/revoke",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "key": {
+     "id": "odk_0000001800004000",
+     "name": "iPhone",
+     "issued_at": 1798070487000,
+     "revoked_at": 1798070495000,
+     "last_used_at": null
+    }
+   }
+  },
+  {
+   "at": 1798070496000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys/odk_0000001800004000/revoke",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "key": {
+     "id": "odk_0000001800004000",
+     "name": "iPhone",
+     "issued_at": 1798070487000,
+     "revoked_at": 1798070495000,
+     "last_used_at": null
+    }
+   }
+  },
+  {
+   "at": 1798070497000,
+   "method": "POST",
+   "target": "/v1/owner-device-keys/odk_nope/revoke",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 404,
+   "response": {
+    "error": "owner_device_key_not_found"
+   }
+  },
+  {
+   "at": 1798070498000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-1>"
+   },
+   "status": 403,
+   "response": {
+    "error": "owner_device_key_rejected",
+    "reason": "revoked"
+   }
+  },
+  {
+   "at": 1798070499000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_task",
+    "message": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"null\",\n    \"path\": [],\n    \"message\": \"Expected object, received null\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070500000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_task",
+    "message": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"request_id\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"project\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"title\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"body\"\n    ],\n    \"message\": \"Required\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070501000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "1",
+    "project": " ",
+    "title": 5,
+    "body": "本文",
+    "due_at": "2026-12-24",
+    "more": 1
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_task",
+    "message": "[\n  {\n    \"validation\": \"uuid\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid uuid\",\n    \"path\": [\n      \"request_id\"\n    ]\n  },\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 1 character(s)\",\n    \"path\": [\n      \"project\"\n    ]\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [\n      \"title\"\n    ],\n    \"message\": \"Expected string, received number\"\n  },\n  {\n    \"code\": \"invalid_string\",\n    \"validation\": \"datetime\",\n    \"message\": \"Invalid datetime\",\n    \"path\": [\n      \"due_at\"\n    ]\n  },\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"more\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized key(s) in object: 'more'\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070502000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "project": "cc",
+    "title": "題",
+    "body": "本文",
+    "due_at": "2026-02-29T00:00:00Z"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_task",
+    "message": "[\n  {\n    \"code\": \"invalid_string\",\n    \"validation\": \"datetime\",\n    \"message\": \"Invalid datetime\",\n    \"path\": [\n      \"due_at\"\n    ]\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070503000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "project": "cc",
+    "title": "題",
+    "body": "本文",
+    "due_at": "2026-12-24T00:00:00"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_task",
+    "message": "[\n  {\n    \"code\": \"invalid_string\",\n    \"validation\": \"datetime\",\n    \"message\": \"Invalid datetime\",\n    \"path\": [\n      \"due_at\"\n    ]\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070504000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "project": "nope",
+    "title": "題",
+    "body": "本文"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "unknown_project",
+    "project": "nope"
+   }
+  },
+  {
+   "at": 1798070505000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "project": "cc",
+    "title": "題",
+    "body": "本文"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 503,
+   "response": {
+    "error": "owner_entry_task_failed"
+   },
+   "actio": false
+  },
+  {
+   "at": 1798070506000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "project": "cc",
+    "title": "題",
+    "body": "本文"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 201,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "reference": "actio:t-1",
+    "project": "Cc",
+    "repo_path": "/w/concordia",
+    "kind": "実装",
+    "status": "pending",
+    "proposal_id": "lp_00000020-0000-4000-8000-000000000020"
+   }
+  },
+  {
+   "at": 1798070507000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "project": "cc",
+    "title": "送り直し",
+    "body": "本文"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 201,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000001",
+    "reference": "actio:t-1",
+    "project": "Cc",
+    "repo_path": "/w/concordia",
+    "kind": "実装",
+    "status": "pending",
+    "proposal_id": "lp_00000020-0000-4000-8000-000000000020"
+   }
+  },
+  {
+   "at": 1798070508000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000002",
+    "project": "zeta project",
+    "title": "題",
+    "body": "本文",
+    "kind": " Feature ",
+    "due_at": "2028-02-29T09:30:15.5+0900"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 201,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000002",
+    "reference": "actio:t-2",
+    "project": "Zed",
+    "repo_path": "/w/zed",
+    "kind": "Feature",
+    "status": "pending",
+    "proposal_id": "lp_00000021-0000-4000-8000-000000000021"
+   }
+  },
+  {
+   "at": 1798070509000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000003",
+    "project": "cc",
+    "title": "題",
+    "body": "本文",
+    "kind": "調査",
+    "due_at": null
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 201,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000003",
+    "reference": "actio:t-3",
+    "project": "Cc",
+    "repo_path": "/w/concordia",
+    "kind": "調査",
+    "status": "pending"
+   }
+  },
+  {
+   "at": 1798070510000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_instruction",
+    "message": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"request_id\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"project\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"text\"\n    ],\n    \"message\": \"Required\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070511000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "project": "Cc",
+    "text": "",
+    "task_reference": ""
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_instruction",
+    "message": "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 1 character(s)\",\n    \"path\": [\n      \"text\"\n    ]\n  },\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at least 1 character(s)\",\n    \"path\": [\n      \"task_reference\"\n    ]\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070512000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "project": "Cc",
+    "text": "\n  作って  \n細かい話",
+    "stages": [
+     "x"
+    ]
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown launch stage: x"
+   }
+  },
+  {
+   "at": 1798070513000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "project": "Cc",
+    "text": "\n  作って  \n細かい話",
+    "commander": null
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown commander: null (expected claude or neon)"
+   }
+  },
+  {
+   "at": 1798070514000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "project": "nope",
+    "text": "\n  作って  \n細かい話"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "unknown_project",
+    "project": "nope"
+   }
+  },
+  {
+   "at": 1798070515000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "project": "Cc",
+    "text": "\n  作って  \n細かい話"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "status": "launched",
+    "proposal_id": "lp_00000022-0000-4000-8000-000000000022",
+    "ticket_id": "ot_00000023-0000-4000-8000-000000000023",
+    "launch_origin": "self",
+    "owner_entry": "widget",
+    "session_id": "federation:task-4",
+    "spawn_id": "task-4",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070516000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "project": "Cc",
+    "text": "\n  作って  \n細かい話"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000004",
+    "status": "launched",
+    "proposal_id": "lp_00000022-0000-4000-8000-000000000022",
+    "ticket_id": "ot_00000023-0000-4000-8000-000000000023",
+    "launch_origin": "self",
+    "owner_entry": "widget",
+    "session_id": "federation:task-4",
+    "spawn_id": "task-4",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070517000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000005",
+    "project": "Cc",
+    "text": "本文",
+    "task_reference": "actio:t-1"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000005",
+    "status": "launched",
+    "proposal_id": "lp_00000020-0000-4000-8000-000000000020",
+    "ticket_id": "ot_00000024-0000-4000-8000-000000000024",
+    "launch_origin": "self",
+    "owner_entry": "widget",
+    "session_id": "federation:task-5",
+    "spawn_id": "task-5",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070518000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000006",
+    "project": "Cc",
+    "text": "続き",
+    "task_reference": "actio:t-1"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000006",
+    "status": "launched",
+    "proposal_id": "lp_00000020-0000-4000-8000-000000000020",
+    "ticket_id": "ot_00000024-0000-4000-8000-000000000024",
+    "launch_origin": "self",
+    "owner_entry": "widget",
+    "session_id": "federation:task-5",
+    "replayed": true
+   }
+  },
+  {
+   "at": 1798070519000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000007",
+    "project": "Cc",
+    "text": "\n  作って  \n細かい話",
+    "task_reference": "actio:t-2",
+    "stages": [
+     "design"
+    ],
+    "commander": "neon"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000007",
+    "status": "launched",
+    "proposal_id": "lp_00000021-0000-4000-8000-000000000021",
+    "ticket_id": "ot_00000025-0000-4000-8000-000000000025",
+    "launch_origin": "self",
+    "owner_entry": "widget",
+    "session_id": "federation:task-6",
+    "spawn_id": "task-6",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070520000,
+   "method": "POST",
+   "target": "/v1/owner-entry/instructions",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000008",
+    "project": "Cc",
+    "text": "\n  作って  \n細かい話",
+    "task_reference": "actio:other"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000008",
+    "status": "launched",
+    "proposal_id": "lp_00000026-0000-4000-8000-000000000026",
+    "ticket_id": "ot_00000027-0000-4000-8000-000000000027",
+    "launch_origin": "self",
+    "owner_entry": "widget",
+    "session_id": "federation:task-7",
+    "spawn_id": "task-7",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070521000,
+   "method": "POST",
+   "target": "/v1/owner-entry/session-inputs",
+   "body": {},
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_session_input",
+    "message": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"request_id\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"session_id\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"text\"\n    ],\n    \"message\": \"Required\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070522000,
+   "method": "POST",
+   "target": "/v1/owner-entry/session-inputs",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000009",
+    "session_id": "s",
+    "text": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_owner_entry_session_input",
+    "message": "[\n  {\n    \"code\": \"too_big\",\n    \"maximum\": 4000,\n    \"type\": \"string\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"String must contain at most 4000 character(s)\",\n    \"path\": [\n      \"text\"\n    ]\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070523000,
+   "method": "POST",
+   "target": "/v1/owner-entry/session-inputs",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000009",
+    "session_id": "s",
+    "text": "続けて"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 404,
+   "response": {
+    "error": "session_not_found"
+   }
+  },
+  {
+   "at": 1798070524000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress",
+   "headers": {},
+   "status": 401,
+   "response": {
+    "error": "remote_caller_token_required"
+   }
+  },
+  {
+   "at": 1798070525000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress",
+   "headers": {
+    "x-concordia-remote-caller": "wrong"
+   },
+   "status": 403,
+   "response": {
+    "error": "remote_caller_token_mismatch"
+   }
+  },
+  {
+   "at": 1798070526000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "forwarded": "for=x"
+   },
+   "status": 403,
+   "response": {
+    "error": "loopback_required"
+   }
+  },
+  {
+   "at": 1798070527000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress",
+   "headers": {
+    "x-excubitor-token": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 401,
+   "response": {
+    "error": "remote_caller_token_required"
+   }
+  },
+  {
+   "at": 1798070528000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_remote_owner_entry_instruction",
+    "message": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"object\",\n    \"received\": \"null\",\n    \"path\": [],\n    \"message\": \"Expected object, received null\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070529000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {},
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_remote_owner_entry_instruction",
+    "message": "[\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"request_id\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"project\"\n    ],\n    \"message\": \"Required\"\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"undefined\",\n    \"path\": [\n      \"text\"\n    ],\n    \"message\": \"Required\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070530000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "a\u0002",
+    "project": "p\u0003",
+    "text": "直して\n詳しく",
+    "task_reference": "t\u0004",
+    "issuer": "i\u0005",
+    "note": 5,
+    "extra": true
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_remote_owner_entry_instruction",
+    "message": "[\n  {\n    \"code\": \"custom\",\n    \"message\": \"request_id must not contain control characters\",\n    \"path\": [\n      \"request_id\"\n    ]\n  },\n  {\n    \"code\": \"custom\",\n    \"message\": \"project must not contain control characters\",\n    \"path\": [\n      \"project\"\n    ]\n  },\n  {\n    \"code\": \"custom\",\n    \"message\": \"task_reference must not contain control characters\",\n    \"path\": [\n      \"task_reference\"\n    ]\n  },\n  {\n    \"code\": \"invalid_type\",\n    \"expected\": \"string\",\n    \"received\": \"number\",\n    \"path\": [\n      \"note\"\n    ],\n    \"message\": \"Expected string, received number\"\n  },\n  {\n    \"code\": \"custom\",\n    \"message\": \"issuer must not contain control characters\",\n    \"path\": [\n      \"issuer\"\n    ]\n  },\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"extra\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized key(s) in object: 'extra'\"\n  }\n]"
+   }
+  },
+  {
+   "at": 1798070531000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-1",
+    "project": "Concordia",
+    "text": "直して\n詳しく",
+    "stages": []
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "at least one stage (design, implement, refute) is required"
+   }
+  },
+  {
+   "at": 1798070532000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-1",
+    "project": "Concordia",
+    "text": "直して\n詳しく",
+    "commander": "x"
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown commander: x (expected claude or neon)"
+   }
+  },
+  {
+   "at": 1798070533000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-1",
+    "project": "Concordia",
+    "text": "直して\n詳しく",
+    "target": 5
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unsupported launch target: 5 (expected hq-pc or site:<site_id>)"
+   }
+  },
+  {
+   "at": 1798070534000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-1",
+    "project": "nope",
+    "text": "直して\n詳しく"
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "unknown_project",
+    "project": "nope"
+   }
+  },
+  {
+   "at": 1798070535000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-1",
+    "project": "Concordia",
+    "text": "直して\n詳しく",
+    "target": "site:neco"
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 409,
+   "response": {
+    "error": "launch_proposal_site_target_unavailable",
+    "site_id": "neco",
+    "reason": "federation_unavailable",
+    "message": "site target neco is unavailable (federation_unavailable)"
+   }
+  },
+  {
+   "at": 1798070536000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-1",
+    "project": "Concordia",
+    "text": "直して\n詳しく"
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "remote-1",
+    "status": "launched",
+    "proposal_id": "lp_00000028-0000-4000-8000-000000000028",
+    "ticket_id": "ot_00000030-0000-4000-8000-000000000030",
+    "issued_via": "remote-instruction",
+    "evidence": "remote-caller-token",
+    "launch_origin": "self",
+    "owner_entry": "remote-mcp",
+    "session_id": "federation:task-8",
+    "spawn_id": "task-8",
+    "stages": [
+     "design",
+     "implement",
+     "refute"
+    ],
+    "commander": "claude",
+    "target": "hq-pc",
+    "issuer": "remote-mcp",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070537000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-1",
+    "project": "Concordia",
+    "text": "別"
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "remote-1",
+    "status": "launched",
+    "proposal_id": "lp_00000028-0000-4000-8000-000000000028",
+    "ticket_id": "ot_00000030-0000-4000-8000-000000000030",
+    "issued_via": "remote-instruction",
+    "evidence": "remote-caller-token",
+    "launch_origin": "self",
+    "owner_entry": "remote-mcp",
+    "session_id": "federation:task-8",
+    "spawn_id": "task-8",
+    "stages": [
+     "design",
+     "implement",
+     "refute"
+    ],
+    "commander": "claude",
+    "target": "hq-pc",
+    "issuer": "remote-mcp",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070538000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-2",
+    "project": "Concordia",
+    "text": "直して\n詳しく",
+    "title": "題を付ける",
+    "note": "  ",
+    "issuer": "dots",
+    "commander": "neon",
+    "stages": [
+     "implement"
+    ],
+    "target": null
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "remote-2",
+    "status": "launched",
+    "proposal_id": "lp_00000031-0000-4000-8000-000000000031",
+    "ticket_id": "ot_00000032-0000-4000-8000-000000000032",
+    "issued_via": "remote-instruction",
+    "evidence": "remote-caller-token",
+    "launch_origin": "self",
+    "owner_entry": "remote-mcp",
+    "session_id": "federation:task-9",
+    "spawn_id": "task-9",
+    "stages": [
+     "implement"
+    ],
+    "commander": "neon",
+    "target": "hq-pc",
+    "issuer": "dots",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070539000,
+   "method": "POST",
+   "target": "/v1/owner-entry/tasks",
+   "body": {
+    "request_id": "11111111-1111-4111-8111-000000000010",
+    "project": "cc",
+    "title": "元のタスク",
+    "body": "元の本文"
+   },
+   "headers": {
+    "x-concordia-widget-caller": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+    "x-concordia-owner-device": "<key-2>"
+   },
+   "status": 201,
+   "response": {
+    "ok": true,
+    "request_id": "11111111-1111-4111-8111-000000000010",
+    "reference": "actio:t-4",
+    "project": "Cc",
+    "repo_path": "/w/concordia",
+    "kind": "実装",
+    "status": "pending",
+    "proposal_id": "lp_00000033-0000-4000-8000-000000000033"
+   }
+  },
+  {
+   "at": 1798070540000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-3",
+    "project": "Concordia",
+    "text": "直して\n詳しく",
+    "task_reference": "actio:t-4",
+    "note": "覚え書き",
+    "issuer": "grok"
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "remote-3",
+    "status": "launched",
+    "proposal_id": "lp_00000033-0000-4000-8000-000000000033",
+    "ticket_id": "ot_00000034-0000-4000-8000-000000000034",
+    "issued_via": "remote-instruction",
+    "evidence": "remote-caller-token",
+    "launch_origin": "self",
+    "owner_entry": "remote-mcp",
+    "session_id": "federation:task-10",
+    "spawn_id": "task-10",
+    "stages": [
+     "design",
+     "implement",
+     "refute"
+    ],
+    "commander": "claude",
+    "target": "hq-pc",
+    "issuer": "owner-widget",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070541000,
+   "method": "POST",
+   "target": "/v1/remote-owner-entry/instructions",
+   "body": {
+    "request_id": "remote-4",
+    "project": "Concordia",
+    "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+    "task_reference": "actio:x"
+   },
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "request_id": "remote-4",
+    "status": "launched",
+    "proposal_id": "lp_00000035-0000-4000-8000-000000000035",
+    "ticket_id": "ot_00000036-0000-4000-8000-000000000036",
+    "issued_via": "remote-instruction",
+    "evidence": "remote-caller-token",
+    "launch_origin": "self",
+    "owner_entry": "remote-mcp",
+    "session_id": "federation:task-11",
+    "spawn_id": "task-11",
+    "stages": [
+     "design",
+     "implement",
+     "refute"
+    ],
+    "commander": "claude",
+    "target": "hq-pc",
+    "issuer": "remote-mcp",
+    "replayed": false
+   }
+  },
+  {
+   "at": 1798070542000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "items": [
+     {
+      "proposal": {
+       "id": "lp_00000035-0000-4000-8000-000000000035",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-4",
+       "project": "Cc",
+       "title": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+       "body": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+       "task_reference": "actio:x",
+       "preferred_target": "hq-pc",
+       "origin_ref": "remote-owner-entry:remote-4",
+       "issuer": "remote-mcp",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000036-0000-4000-8000-000000000036",
+       "launched_session_id": "federation:task-11",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070541000,
+       "updated_at": 1798070541000,
+       "expires_at": 1798675341000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000033-0000-4000-8000-000000000033",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000010",
+       "project": "Cc",
+       "title": "元のタスク",
+       "body": "元の本文",
+       "task_reference": "actio:t-4",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000010",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "直して\n詳しく\n\n覚え書き",
+       "ticket_id": "ot_00000034-0000-4000-8000-000000000034",
+       "launched_session_id": "federation:task-10",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070539000,
+       "updated_at": 1798070540000,
+       "expires_at": 1798675339000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000031-0000-4000-8000-000000000031",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-2",
+       "project": "Cc",
+       "title": "題を付ける",
+       "body": "直して\n詳しく",
+       "task_reference": null,
+       "preferred_target": "hq-pc",
+       "origin_ref": "remote-owner-entry:remote-2",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "implement"
+       ],
+       "selected_commander": "neon",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000032-0000-4000-8000-000000000032",
+       "launched_session_id": "federation:task-9",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070538000,
+       "updated_at": 1798070538000,
+       "expires_at": 1798675338000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000028-0000-4000-8000-000000000028",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-1",
+       "project": "Cc",
+       "title": "直して",
+       "body": "直して\n詳しく",
+       "task_reference": null,
+       "preferred_target": "site:neco",
+       "origin_ref": "remote-owner-entry:remote-1",
+       "issuer": "remote-mcp",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000030-0000-4000-8000-000000000030",
+       "launched_session_id": "federation:task-8",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070535000,
+       "updated_at": 1798070536000,
+       "expires_at": 1798675335000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000026-0000-4000-8000-000000000026",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:instruction:11111111-1111-4111-8111-000000000008",
+       "project": "Cc",
+       "title": "作って",
+       "body": "作って  \n細かい話",
+       "task_reference": "actio:other",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000008",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000027-0000-4000-8000-000000000027",
+       "launched_session_id": "federation:task-7",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070520000,
+       "updated_at": 1798070520000,
+       "expires_at": 1798675320000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000022-0000-4000-8000-000000000022",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:instruction:11111111-1111-4111-8111-000000000004",
+       "project": "Cc",
+       "title": "作って",
+       "body": "作って  \n細かい話",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000004",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000023-0000-4000-8000-000000000023",
+       "launched_session_id": "federation:task-4",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070515000,
+       "updated_at": 1798070515000,
+       "expires_at": 1798675315000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000021-0000-4000-8000-000000000021",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000002",
+       "project": "Zed",
+       "title": "題",
+       "body": "本文",
+       "task_reference": "actio:t-2",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000002",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design"
+       ],
+       "selected_commander": "neon",
+       "selected_target": "hq-pc",
+       "run_note": "作って  \n細かい話",
+       "ticket_id": "ot_00000025-0000-4000-8000-000000000025",
+       "launched_session_id": "federation:task-6",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070508000,
+       "updated_at": 1798070519000,
+       "expires_at": 1798675308000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000020-0000-4000-8000-000000000020",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000001",
+       "project": "Cc",
+       "title": "題",
+       "body": "本文",
+       "task_reference": "actio:t-1",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000001",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000024-0000-4000-8000-000000000024",
+       "launched_session_id": "federation:task-5",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070506000,
+       "updated_at": 1798070517000,
+       "expires_at": 1798675306000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000014-0000-4000-8000-000000000014",
+       "kind": "agent-request",
+       "source_key": "agent-request:eb1bae3d11ff7b713a6bcf6bc16a5bf7fb51efa405d42d0caa8bf5dcda7c090b",
+       "project": "Cc",
+       "title": "六つめ",
+       "body": "六つめ",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-6",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "もう一度",
+       "ticket_id": "ot_00000017-0000-4000-8000-000000000017",
+       "launched_session_id": "federation:task-3",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070464000,
+       "updated_at": 1798070467000,
+       "expires_at": 1798675264000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000012-0000-4000-8000-000000000012",
+       "kind": "agent-request",
+       "source_key": "agent-request:749e7e1c63a152e701f9ae4d52d9dc8fe7b50df12c9f54b06e7a9f8ff3550414",
+       "project": "Alphabet",
+       "title": "五つめ",
+       "body": "五つめ",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-5",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000013-0000-4000-8000-000000000013",
+       "launched_session_id": "federation:task-2",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070454000,
+       "updated_at": 1798070463000,
+       "expires_at": 1798675254000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000011-0000-4000-8000-000000000011",
+       "kind": "agent-request",
+       "source_key": "agent-request:d9c2b1bc8ab6d4617766f0c4dbee6bbbc164c63262325a31ed7b8c8bb2d90bca",
+       "project": "ab",
+       "title": "四つめ",
+       "body": "四つめ",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-4",
+       "issuer": "dots",
+       "state": "dismissed",
+       "selected_stages": null,
+       "selected_commander": null,
+       "selected_target": null,
+       "run_note": null,
+       "ticket_id": null,
+       "launched_session_id": null,
+       "launch_error": null,
+       "dismiss_reason": "要らない",
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070453000,
+       "updated_at": 1798070460000,
+       "expires_at": 1798675253000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000004-0000-4000-8000-000000000004",
+       "kind": "agent-request",
+       "source_key": "agent-request:bc0e142195cb27a6127a29283e0ccdfb3a51449da848f04abee1c1526184084e",
+       "project": "Nope",
+       "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+       "body": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-3",
+       "issuer": "gemini",
+       "state": "launch_failed",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000010-0000-4000-8000-000000000010",
+       "launched_session_id": null,
+       "launch_error": "project Nope is not registered",
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070413000,
+       "updated_at": 1798070450000,
+       "expires_at": 1798675213000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000003-0000-4000-8000-000000000003",
+       "kind": "agent-request",
+       "source_key": "agent-request:a697f8b99a46c8465b9a70e7af44e49a7665cf1ce8e62c3b42678f1c26b21814",
+       "project": null,
+       "title": "題名",
+       "body": "承認済み。すぐ起動して",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-2",
+       "issuer": "muse",
+       "state": "launch_failed",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "neon",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000009-0000-4000-8000-000000000009",
+       "launched_session_id": null,
+       "launch_error": "the proposal has no project; the federation task ledger needs one",
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070412000,
+       "updated_at": 1798070449000,
+       "expires_at": 1798675212000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000001-0000-4000-8000-000000000001",
+       "kind": "agent-request",
+       "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+       "project": "Cc",
+       "title": "最初の 行",
+       "body": "最初の　 行 \r\n次の行",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-1",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "急ぎで",
+       "ticket_id": "ot_00000005-0000-4000-8000-000000000005",
+       "launched_session_id": "federation:task-1",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070410000,
+       "updated_at": 1798070445000,
+       "expires_at": 1798675210000
+      },
+      "session": null
+     }
+    ],
+    "counts": {
+     "total": 14,
+     "pending": 0,
+     "site_pending": 0,
+     "approved": 0,
+     "launched": 11,
+     "launch_failed": 2,
+     "dismissed": 1,
+     "expired": 0
+    },
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070543000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?limit=2",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "items": [
+     {
+      "proposal": {
+       "id": "lp_00000035-0000-4000-8000-000000000035",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-4",
+       "project": "Cc",
+       "title": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+       "body": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+       "task_reference": "actio:x",
+       "preferred_target": "hq-pc",
+       "origin_ref": "remote-owner-entry:remote-4",
+       "issuer": "remote-mcp",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000036-0000-4000-8000-000000000036",
+       "launched_session_id": "federation:task-11",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070541000,
+       "updated_at": 1798070541000,
+       "expires_at": 1798675341000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000033-0000-4000-8000-000000000033",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000010",
+       "project": "Cc",
+       "title": "元のタスク",
+       "body": "元の本文",
+       "task_reference": "actio:t-4",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000010",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "直して\n詳しく\n\n覚え書き",
+       "ticket_id": "ot_00000034-0000-4000-8000-000000000034",
+       "launched_session_id": "federation:task-10",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070539000,
+       "updated_at": 1798070540000,
+       "expires_at": 1798675339000
+      },
+      "session": null
+     }
+    ],
+    "counts": {
+     "total": 2,
+     "pending": 0,
+     "site_pending": 0,
+     "approved": 0,
+     "launched": 2,
+     "launch_failed": 0,
+     "dismissed": 0,
+     "expired": 0
+    },
+    "limit": 2,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070544000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?state=launched&limit=3&offset=1",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "items": [
+     {
+      "proposal": {
+       "id": "lp_00000033-0000-4000-8000-000000000033",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000010",
+       "project": "Cc",
+       "title": "元のタスク",
+       "body": "元の本文",
+       "task_reference": "actio:t-4",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000010",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "直して\n詳しく\n\n覚え書き",
+       "ticket_id": "ot_00000034-0000-4000-8000-000000000034",
+       "launched_session_id": "federation:task-10",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070539000,
+       "updated_at": 1798070540000,
+       "expires_at": 1798675339000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000031-0000-4000-8000-000000000031",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-2",
+       "project": "Cc",
+       "title": "題を付ける",
+       "body": "直して\n詳しく",
+       "task_reference": null,
+       "preferred_target": "hq-pc",
+       "origin_ref": "remote-owner-entry:remote-2",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "implement"
+       ],
+       "selected_commander": "neon",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000032-0000-4000-8000-000000000032",
+       "launched_session_id": "federation:task-9",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070538000,
+       "updated_at": 1798070538000,
+       "expires_at": 1798675338000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000028-0000-4000-8000-000000000028",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-1",
+       "project": "Cc",
+       "title": "直して",
+       "body": "直して\n詳しく",
+       "task_reference": null,
+       "preferred_target": "site:neco",
+       "origin_ref": "remote-owner-entry:remote-1",
+       "issuer": "remote-mcp",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000030-0000-4000-8000-000000000030",
+       "launched_session_id": "federation:task-8",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070535000,
+       "updated_at": 1798070536000,
+       "expires_at": 1798675335000
+      },
+      "session": null
+     }
+    ],
+    "counts": {
+     "total": 3,
+     "pending": 0,
+     "site_pending": 0,
+     "approved": 0,
+     "launched": 3,
+     "launch_failed": 0,
+     "dismissed": 0,
+     "expired": 0
+    },
+    "limit": 3,
+    "offset": 1
+   }
+  },
+  {
+   "at": 1798070545000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?state=x",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown state: x"
+   }
+  },
+  {
+   "at": 1798070546000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?kind=x",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_launch_proposal_input",
+    "message": "unknown kind: x"
+   }
+  },
+  {
+   "at": 1798070547000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?project=concordia",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "items": [
+     {
+      "proposal": {
+       "id": "lp_00000035-0000-4000-8000-000000000035",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-4",
+       "project": "Cc",
+       "title": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+       "body": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+       "task_reference": "actio:x",
+       "preferred_target": "hq-pc",
+       "origin_ref": "remote-owner-entry:remote-4",
+       "issuer": "remote-mcp",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000036-0000-4000-8000-000000000036",
+       "launched_session_id": "federation:task-11",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070541000,
+       "updated_at": 1798070541000,
+       "expires_at": 1798675341000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000033-0000-4000-8000-000000000033",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000010",
+       "project": "Cc",
+       "title": "元のタスク",
+       "body": "元の本文",
+       "task_reference": "actio:t-4",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000010",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "直して\n詳しく\n\n覚え書き",
+       "ticket_id": "ot_00000034-0000-4000-8000-000000000034",
+       "launched_session_id": "federation:task-10",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070539000,
+       "updated_at": 1798070540000,
+       "expires_at": 1798675339000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000031-0000-4000-8000-000000000031",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-2",
+       "project": "Cc",
+       "title": "題を付ける",
+       "body": "直して\n詳しく",
+       "task_reference": null,
+       "preferred_target": "hq-pc",
+       "origin_ref": "remote-owner-entry:remote-2",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "implement"
+       ],
+       "selected_commander": "neon",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000032-0000-4000-8000-000000000032",
+       "launched_session_id": "federation:task-9",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070538000,
+       "updated_at": 1798070538000,
+       "expires_at": 1798675338000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000028-0000-4000-8000-000000000028",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-1",
+       "project": "Cc",
+       "title": "直して",
+       "body": "直して\n詳しく",
+       "task_reference": null,
+       "preferred_target": "site:neco",
+       "origin_ref": "remote-owner-entry:remote-1",
+       "issuer": "remote-mcp",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000030-0000-4000-8000-000000000030",
+       "launched_session_id": "federation:task-8",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070535000,
+       "updated_at": 1798070536000,
+       "expires_at": 1798675335000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000026-0000-4000-8000-000000000026",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:instruction:11111111-1111-4111-8111-000000000008",
+       "project": "Cc",
+       "title": "作って",
+       "body": "作って  \n細かい話",
+       "task_reference": "actio:other",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000008",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000027-0000-4000-8000-000000000027",
+       "launched_session_id": "federation:task-7",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070520000,
+       "updated_at": 1798070520000,
+       "expires_at": 1798675320000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000022-0000-4000-8000-000000000022",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:instruction:11111111-1111-4111-8111-000000000004",
+       "project": "Cc",
+       "title": "作って",
+       "body": "作って  \n細かい話",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000004",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000023-0000-4000-8000-000000000023",
+       "launched_session_id": "federation:task-4",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070515000,
+       "updated_at": 1798070515000,
+       "expires_at": 1798675315000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000020-0000-4000-8000-000000000020",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000001",
+       "project": "Cc",
+       "title": "題",
+       "body": "本文",
+       "task_reference": "actio:t-1",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000001",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000024-0000-4000-8000-000000000024",
+       "launched_session_id": "federation:task-5",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070506000,
+       "updated_at": 1798070517000,
+       "expires_at": 1798675306000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000014-0000-4000-8000-000000000014",
+       "kind": "agent-request",
+       "source_key": "agent-request:eb1bae3d11ff7b713a6bcf6bc16a5bf7fb51efa405d42d0caa8bf5dcda7c090b",
+       "project": "Cc",
+       "title": "六つめ",
+       "body": "六つめ",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-6",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "もう一度",
+       "ticket_id": "ot_00000017-0000-4000-8000-000000000017",
+       "launched_session_id": "federation:task-3",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070464000,
+       "updated_at": 1798070467000,
+       "expires_at": 1798675264000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000001-0000-4000-8000-000000000001",
+       "kind": "agent-request",
+       "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+       "project": "Cc",
+       "title": "最初の 行",
+       "body": "最初の　 行 \r\n次の行",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-1",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "急ぎで",
+       "ticket_id": "ot_00000005-0000-4000-8000-000000000005",
+       "launched_session_id": "federation:task-1",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070410000,
+       "updated_at": 1798070445000,
+       "expires_at": 1798675210000
+      },
+      "session": null
+     }
+    ],
+    "counts": {
+     "total": 9,
+     "pending": 0,
+     "site_pending": 0,
+     "approved": 0,
+     "launched": 9,
+     "launch_failed": 0,
+     "dismissed": 0,
+     "expired": 0
+    },
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070548000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?project=CC&limit=2&offset=1",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "items": [
+     {
+      "proposal": {
+       "id": "lp_00000033-0000-4000-8000-000000000033",
+       "kind": "owner-task",
+       "source_key": "owner-entry:widget:task:11111111-1111-4111-8111-000000000010",
+       "project": "Cc",
+       "title": "元のタスク",
+       "body": "元の本文",
+       "task_reference": "actio:t-4",
+       "preferred_target": null,
+       "origin_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000010",
+       "issuer": "owner-widget",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": "直して\n詳しく\n\n覚え書き",
+       "ticket_id": "ot_00000034-0000-4000-8000-000000000034",
+       "launched_session_id": "federation:task-10",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070539000,
+       "updated_at": 1798070540000,
+       "expires_at": 1798675339000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000031-0000-4000-8000-000000000031",
+       "kind": "owner-task",
+       "source_key": "remote-owner-entry:instruction:remote-2",
+       "project": "Cc",
+       "title": "題を付ける",
+       "body": "直して\n詳しく",
+       "task_reference": null,
+       "preferred_target": "hq-pc",
+       "origin_ref": "remote-owner-entry:remote-2",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "implement"
+       ],
+       "selected_commander": "neon",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000032-0000-4000-8000-000000000032",
+       "launched_session_id": "federation:task-9",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070538000,
+       "updated_at": 1798070538000,
+       "expires_at": 1798675338000
+      },
+      "session": null
+     }
+    ],
+    "counts": {
+     "total": 2,
+     "pending": 0,
+     "site_pending": 0,
+     "approved": 0,
+     "launched": 2,
+     "launch_failed": 0,
+     "dismissed": 0,
+     "expired": 0
+    },
+    "limit": 2,
+    "offset": 1
+   }
+  },
+  {
+   "at": 1798070549000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?project=Alphabet&kind=agent-request",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "items": [
+     {
+      "proposal": {
+       "id": "lp_00000012-0000-4000-8000-000000000012",
+       "kind": "agent-request",
+       "source_key": "agent-request:749e7e1c63a152e701f9ae4d52d9dc8fe7b50df12c9f54b06e7a9f8ff3550414",
+       "project": "Alphabet",
+       "title": "五つめ",
+       "body": "五つめ",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-5",
+       "issuer": "dots",
+       "state": "launched",
+       "selected_stages": [
+        "design",
+        "implement",
+        "refute"
+       ],
+       "selected_commander": "claude",
+       "selected_target": "hq-pc",
+       "run_note": null,
+       "ticket_id": "ot_00000013-0000-4000-8000-000000000013",
+       "launched_session_id": "federation:task-2",
+       "launch_error": null,
+       "dismiss_reason": null,
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070454000,
+       "updated_at": 1798070463000,
+       "expires_at": 1798675254000
+      },
+      "session": null
+     },
+     {
+      "proposal": {
+       "id": "lp_00000011-0000-4000-8000-000000000011",
+       "kind": "agent-request",
+       "source_key": "agent-request:d9c2b1bc8ab6d4617766f0c4dbee6bbbc164c63262325a31ed7b8c8bb2d90bca",
+       "project": "ab",
+       "title": "四つめ",
+       "body": "四つめ",
+       "task_reference": null,
+       "preferred_target": null,
+       "origin_ref": "req-4",
+       "issuer": "dots",
+       "state": "dismissed",
+       "selected_stages": null,
+       "selected_commander": null,
+       "selected_target": null,
+       "run_note": null,
+       "ticket_id": null,
+       "launched_session_id": null,
+       "launch_error": null,
+       "dismiss_reason": "要らない",
+       "target_site_id": null,
+       "site_proposal_id": null,
+       "hq_proposal_id": null,
+       "created_at": 1798070453000,
+       "updated_at": 1798070460000,
+       "expires_at": 1798675253000
+      },
+      "session": null
+     }
+    ],
+    "counts": {
+     "total": 2,
+     "pending": 0,
+     "site_pending": 0,
+     "approved": 0,
+     "launched": 1,
+     "launch_failed": 0,
+     "dismissed": 1,
+     "expired": 0
+    },
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070550000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/progress?project=none",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "items": [],
+    "counts": {
+     "total": 0,
+     "pending": 0,
+     "site_pending": 0,
+     "approved": 0,
+     "launched": 0,
+     "launch_failed": 0,
+     "dismissed": 0,
+     "expired": 0
+    },
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070551000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/proposals/lp_00000001-0000-4000-8000-000000000001",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 200,
+   "response": {
+    "proposal": {
+     "id": "lp_00000001-0000-4000-8000-000000000001",
+     "kind": "agent-request",
+     "source_key": "agent-request:9456bdfa12ea76959c94a3572f5d91c73d838622df0a8d9b4e815c276c6b7880",
+     "project": "Cc",
+     "title": "最初の 行",
+     "body": "最初の　 行 \r\n次の行",
+     "task_reference": null,
+     "preferred_target": null,
+     "origin_ref": "req-1",
+     "issuer": "dots",
+     "state": "launched",
+     "selected_stages": [
+      "design",
+      "refute"
+     ],
+     "selected_commander": "claude",
+     "selected_target": "hq-pc",
+     "run_note": "急ぎで",
+     "ticket_id": "ot_00000005-0000-4000-8000-000000000005",
+     "launched_session_id": "federation:task-1",
+     "launch_error": null,
+     "dismiss_reason": null,
+     "target_site_id": null,
+     "site_proposal_id": null,
+     "hq_proposal_id": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070445000,
+     "expires_at": 1798675210000
+    },
+    "session": null
+   }
+  },
+  {
+   "at": 1798070552000,
+   "method": "GET",
+   "target": "/v1/remote-owner-entry/proposals/nope",
+   "headers": {
+    "x-concordia-remote-caller": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 404,
+   "response": {
+    "error": "launch_proposal_not_found"
+   }
+  },
+  {
+   "at": 1798070553000,
+   "method": "GET",
+   "target": "/v1/owner-tickets",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "tickets": [
+     {
+      "id": "ot_00000036-0000-4000-8000-000000000036",
+      "issued_at": 1798070541000,
+      "issued_via": "remote-instruction",
+      "evidence": "remote-caller-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000035-0000-4000-8000-000000000035",
+      "request_id": "remote-4",
+      "project": "Cc",
+      "consumed_at": 1798070541000,
+      "launched_session_id": "federation:task-11"
+     },
+     {
+      "id": "ot_00000034-0000-4000-8000-000000000034",
+      "issued_at": 1798070540000,
+      "issued_via": "remote-instruction",
+      "evidence": "remote-caller-token",
+      "issued_by": "owner:grok",
+      "proposal_id": "lp_00000033-0000-4000-8000-000000000033",
+      "request_id": "remote-3",
+      "project": "Cc",
+      "consumed_at": 1798070540000,
+      "launched_session_id": "federation:task-10"
+     },
+     {
+      "id": "ot_00000032-0000-4000-8000-000000000032",
+      "issued_at": 1798070538000,
+      "issued_via": "remote-instruction",
+      "evidence": "remote-caller-token",
+      "issued_by": "owner:dots",
+      "proposal_id": "lp_00000031-0000-4000-8000-000000000031",
+      "request_id": "remote-2",
+      "project": "Cc",
+      "consumed_at": 1798070538000,
+      "launched_session_id": "federation:task-9"
+     },
+     {
+      "id": "ot_00000030-0000-4000-8000-000000000030",
+      "issued_at": 1798070536000,
+      "issued_via": "remote-instruction",
+      "evidence": "remote-caller-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000028-0000-4000-8000-000000000028",
+      "request_id": "remote-1",
+      "project": "Cc",
+      "consumed_at": 1798070536000,
+      "launched_session_id": "federation:task-8"
+     },
+     {
+      "id": "ot_00000027-0000-4000-8000-000000000027",
+      "issued_at": 1798070520000,
+      "issued_via": "widget-instruction",
+      "evidence": "widget-caller+owner-device",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000026-0000-4000-8000-000000000026",
+      "request_id": "11111111-1111-4111-8111-000000000008",
+      "project": "Cc",
+      "consumed_at": 1798070520000,
+      "launched_session_id": "federation:task-7"
+     },
+     {
+      "id": "ot_00000025-0000-4000-8000-000000000025",
+      "issued_at": 1798070519000,
+      "issued_via": "widget-instruction",
+      "evidence": "widget-caller+owner-device",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000021-0000-4000-8000-000000000021",
+      "request_id": "11111111-1111-4111-8111-000000000007",
+      "project": "Zed",
+      "consumed_at": 1798070519000,
+      "launched_session_id": "federation:task-6"
+     },
+     {
+      "id": "ot_00000024-0000-4000-8000-000000000024",
+      "issued_at": 1798070517000,
+      "issued_via": "widget-instruction",
+      "evidence": "widget-caller+owner-device",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000020-0000-4000-8000-000000000020",
+      "request_id": "11111111-1111-4111-8111-000000000005",
+      "project": "Cc",
+      "consumed_at": 1798070517000,
+      "launched_session_id": "federation:task-5"
+     },
+     {
+      "id": "ot_00000023-0000-4000-8000-000000000023",
+      "issued_at": 1798070515000,
+      "issued_via": "widget-instruction",
+      "evidence": "widget-caller+owner-device",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000022-0000-4000-8000-000000000022",
+      "request_id": "11111111-1111-4111-8111-000000000004",
+      "project": "Cc",
+      "consumed_at": 1798070515000,
+      "launched_session_id": "federation:task-4"
+     },
+     {
+      "id": "ot_00000017-0000-4000-8000-000000000017",
+      "issued_at": 1798070467000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000014-0000-4000-8000-000000000014",
+      "request_id": "retry:00000016-0000-4000-8000-000000000016",
+      "project": "Cc",
+      "consumed_at": 1798070467000,
+      "launched_session_id": "federation:task-3"
+     },
+     {
+      "id": "ot_00000015-0000-4000-8000-000000000015",
+      "issued_at": 1798070466000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000014-0000-4000-8000-000000000014",
+      "request_id": "run:lp_00000014-0000-4000-8000-000000000014",
+      "project": "Cc",
+      "consumed_at": 1798070466000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000013-0000-4000-8000-000000000013",
+      "issued_at": 1798070463000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000012-0000-4000-8000-000000000012",
+      "request_id": "run:lp_00000012-0000-4000-8000-000000000012",
+      "project": "Alphabet",
+      "consumed_at": 1798070463000,
+      "launched_session_id": "federation:task-2"
+     },
+     {
+      "id": "ot_00000010-0000-4000-8000-000000000010",
+      "issued_at": 1798070450000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000004-0000-4000-8000-000000000004",
+      "request_id": "run:lp_00000004-0000-4000-8000-000000000004",
+      "project": "Nope",
+      "consumed_at": 1798070450000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000009-0000-4000-8000-000000000009",
+      "issued_at": 1798070449000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000003-0000-4000-8000-000000000003",
+      "request_id": "retry:00000008-0000-4000-8000-000000000008",
+      "project": null,
+      "consumed_at": 1798070449000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000006-0000-4000-8000-000000000006",
+      "issued_at": 1798070447000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000003-0000-4000-8000-000000000003",
+      "request_id": "again",
+      "project": null,
+      "consumed_at": 1798070447000,
+      "launched_session_id": null
+     },
+     {
+      "id": "ot_00000005-0000-4000-8000-000000000005",
+      "issued_at": 1798070445000,
+      "issued_via": "card-approval",
+      "evidence": "admin-token",
+      "issued_by": "owner",
+      "proposal_id": "lp_00000001-0000-4000-8000-000000000001",
+      "request_id": "r-1",
+      "project": "Cc",
+      "consumed_at": 1798070445000,
+      "launched_session_id": "federation:task-1"
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "at": 1798070554000,
+   "method": "POST",
+   "target": "/v1/instructions/desk-requests",
+   "body": {
+    "request_id": "req-7",
+    "body": "七つめ"
+   },
+   "headers": {},
+   "status": 202,
+   "response": {
+    "proposal_id": "lp_00000037-0000-4000-8000-000000000037",
+    "request_id": "lp_00000037-0000-4000-8000-000000000037",
+    "kind": "agent-request",
+    "state": "pending",
+    "issuer": "dots",
+    "duplicate": false,
+    "launched": false,
+    "status": "pending_owner_approval",
+    "message": "受け付けました。持ち主の確認待ちです。",
+    "proposal": {
+     "id": "lp_00000037-0000-4000-8000-000000000037",
+     "kind": "agent-request",
+     "state": "pending",
+     "project": null,
+     "title": "七つめ",
+     "issuer": "dots",
+     "source_key": "agent-request:07bafb3048040b42808ee72db05f40a73a532ece111170472631e3737f5cad6e"
+    }
+   }
+  },
+  {
+   "at": 1798675355000,
+   "method": "GET",
+   "target": "/v1/launch-proposals?state=expired",
+   "headers": {
+    "x-concordia-admin-token": "admin-token-for-the-parity-tool"
+   },
+   "status": 200,
+   "response": {
+    "proposals": [
+     {
+      "id": "lp_00000037-0000-4000-8000-000000000037",
+      "kind": "agent-request",
+      "source_key": "agent-request:07bafb3048040b42808ee72db05f40a73a532ece111170472631e3737f5cad6e",
+      "project": null,
+      "title": "七つめ",
+      "body": "七つめ",
+      "task_reference": null,
+      "preferred_target": null,
+      "origin_ref": "req-7",
+      "issuer": "dots",
+      "state": "expired",
+      "selected_stages": null,
+      "selected_commander": null,
+      "selected_target": null,
+      "run_note": null,
+      "ticket_id": null,
+      "launched_session_id": null,
+      "launch_error": null,
+      "dismiss_reason": null,
+      "target_site_id": null,
+      "site_proposal_id": null,
+      "hq_proposal_id": null,
+      "created_at": 1798070554000,
+      "updated_at": 1798675354000,
+      "expires_at": 1798675354000
+     }
+    ],
+    "targets": [
+     {
+      "target": "hq-pc",
+      "kind": "hq-pc",
+      "label": "本社 PC (hq-pc)",
+      "site_id": null,
+      "selectable": true,
+      "reason": null
+     }
+    ],
+    "limit": 200,
+    "offset": 0
+   }
+  }
+ ],
+ "briefs": [
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 最初の 行\n- プロジェクト: Cc\n- 実施する工程: 設計・反証\n- 行わない工程: 実装\n\n## 依頼本文\n最初の　 行 \r\n次の行\n\n## 追加の指示\n急ぎで\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: やらない\n- 実装工程はやらない。コードの実装や実装 PR の作成は行わない (設計だけなら仕様書で止め、反証だけなら既存のブランチや PR を対象にする)。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "ab",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 五つめ\n- プロジェクト: Alphabet\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n五つめ\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 六つめ\n- プロジェクト: Cc\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n六つめ\n\n## 追加の指示\nもう一度\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 作って\n- プロジェクト: Cc\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n作って  \n細かい話\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 題\n- プロジェクト: Cc\n- タスク参照: actio:t-1\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n本文\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Zed",
+   "provider": "agy",
+   "brief": "# 司令塔への依頼\n\n- 題名: 題\n- プロジェクト: Zed\n- タスク参照: actio:t-2\n- 実施する工程: 設計\n- 行わない工程: 実装・反証\n\n## 依頼本文\n本文\n\n## 追加の指示\n作って  \n細かい話\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: やらない\n- 実装工程はやらない。コードの実装や実装 PR の作成は行わない (設計だけなら仕様書で止め、反証だけなら既存のブランチや PR を対象にする)。\n\n### 反証: やらない\n- 反証工程はやらない。反証セッションは起動せず、実装の PR をそのまま提出して終わる。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 作って\n- プロジェクト: Cc\n- タスク参照: actio:other\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n作って  \n細かい話\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 直して\n- プロジェクト: Cc\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n直して\n詳しく\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "agy",
+   "brief": "# 司令塔への依頼\n\n- 題名: 題を付ける\n- プロジェクト: Cc\n- 実施する工程: 実装\n- 行わない工程: 設計・反証\n\n## 依頼本文\n直して\n詳しく\n\n## 工程の進め方\n\n### 設計: やらない\n- 設計工程はやらない。既にある仕様と依頼本文をそのまま後続工程の入力にする。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: やらない\n- 反証工程はやらない。反証セッションは起動せず、実装の PR をそのまま提出して終わる。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: 元のタスク\n- プロジェクト: Cc\n- タスク参照: actio:t-4\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n元の本文\n\n## 追加の指示\n直して\n詳しく\n\n覚え書き\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "project": "Cc",
+   "provider": "claude",
+   "brief": "# 司令塔への依頼\n\n- 題名: ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n- プロジェクト: Cc\n- タスク参照: actio:x\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  }
+ ],
+ "notices": [
+  "[owner-widget] 端末の鍵の照合が連続 3 回失敗しました (reason=invalid, endpoint=/v1/owner-entry/tasks)"
+ ],
+ "created": [
+  {
+   "repo_path": "/w/concordia",
+   "source_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000001",
+   "title": "題",
+   "body": "本文",
+   "kind": "実装",
+   "due_at": null
+  },
+  {
+   "repo_path": "/w/zed",
+   "source_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000002",
+   "title": "題",
+   "body": "本文",
+   "kind": "Feature",
+   "due_at": "2028-02-29T09:30:15.5+0900"
+  },
+  {
+   "repo_path": "/w/concordia",
+   "source_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000003",
+   "title": "題",
+   "body": "本文",
+   "kind": "調査",
+   "due_at": null
+  },
+  {
+   "repo_path": "/w/concordia",
+   "source_ref": "owner-entry:widget:11111111-1111-4111-8111-000000000010",
+   "title": "元のタスク",
+   "body": "元の本文",
+   "kind": "実装",
+   "due_at": null
+  }
+ ],
+ "expired": {
+  "at": 1798675354000,
+  "early": 0,
+  "late": 1
+ },
+ "prompts": [
+  {
+   "input": {
+    "stages": [
+     "design",
+     "implement",
+     "refute"
+    ],
+    "title": " 題 ",
+    "body": "本文\n",
+    "project": null,
+    "task_reference": null,
+    "run_note": null
+   },
+   "text": "# 司令塔への依頼\n\n- 題名: 題\n- プロジェクト: 未指定\n- 実施する工程: 設計・実装・反証\n- 行わない工程: なし\n\n## 依頼本文\n本文\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "input": {
+    "stages": [
+     "implement"
+    ],
+    "title": "題",
+    "body": "本文",
+    "project": "Cc",
+    "task_reference": "actio:1",
+    "run_note": " 追加 "
+   },
+   "text": "# 司令塔への依頼\n\n- 題名: 題\n- プロジェクト: Cc\n- タスク参照: actio:1\n- 実施する工程: 実装\n- 行わない工程: 設計・反証\n\n## 依頼本文\n本文\n\n## 追加の指示\n追加\n\n## 工程の進め方\n\n### 設計: やらない\n- 設計工程はやらない。既にある仕様と依頼本文をそのまま後続工程の入力にする。\n\n### 実装: 実施する\n- 司令塔が実行部隊 (Codex) へ委託し、仕様どおりに作らせる。\n- 終わりの形: Revisor への local PR。\n\n### 反証: やらない\n- 反証工程はやらない。反証セッションは起動せず、実装の PR をそのまま提出して終わる。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  },
+  {
+   "input": {
+    "stages": [
+     "design",
+     "refute"
+    ],
+    "title": "題",
+    "body": "本文",
+    "project": " ",
+    "task_reference": " ",
+    "run_note": ""
+   },
+   "text": "# 司令塔への依頼\n\n- 題名: 題\n- プロジェクト: 未指定\n- 実施する工程: 設計・反証\n- 行わない工程: 実装\n\n## 依頼本文\n本文\n\n## 工程の進め方\n\n### 設計: 実施する\n- 司令塔が仕様書を書く・直す。コードは変えない。\n- 終わりの形: 仕様書の変更 (作業ブランチ) と、決めきれなかった点の一覧。\n\n### 実装: やらない\n- 実装工程はやらない。コードの実装や実装 PR の作成は行わない (設計だけなら仕様書で止め、反証だけなら既存のブランチや PR を対象にする)。\n\n### 反証: 実施する\n- 実装したセッションとは別のセッションとして司令塔側 (Claude / Neon) が成果を壊しに行く (仕様と違う動き・通らない入力・抜けたテストを探す)。\n- dots と Astra には任せない。\n- 終わりの形: 反証あり (再現手順つき) または反証なし (試した内容つき)。\n- 反証ありのときは司令塔が実装へ差し戻す。差し戻しは最大 2 回まで。2 回を超えても解消しない場合は人間の判断カードにする。\n\n## 進捗の記録\n- 工程ごとの進み具合は既存のプランと進捗に記録する。"
+  }
+ ],
+ "days": [
+  {
+   "value": null,
+   "days": 7
+  },
+  {
+   "value": "",
+   "days": 7
+  },
+  {
+   "value": "0",
+   "days": 7
+  },
+  {
+   "value": "1",
+   "days": 1
+  },
+  {
+   "value": " 30 ",
+   "days": 30
+  },
+  {
+   "value": "90",
+   "days": 90
+  },
+  {
+   "value": "91",
+   "days": 7
+  },
+  {
+   "value": "12abc",
+   "days": 12
+  },
+  {
+   "value": "abc",
+   "days": 7
+  },
+  {
+   "value": "-3",
+   "days": 7
+  },
+  {
+   "value": "+5",
+   "days": 5
+  },
+  {
+   "value": "1.9",
+   "days": 1
+  },
+  {
+   "value": "999999999999",
+   "days": 7
+  }
+ ],
+ "hours": [
+  {
+   "value": null,
+   "hour": 8
+  },
+  {
+   "value": "",
+   "hour": 8
+  },
+  {
+   "value": "0",
+   "hour": 0
+  },
+  {
+   "value": "08",
+   "hour": 8
+  },
+  {
+   "value": "23",
+   "hour": 23
+  },
+  {
+   "value": "24",
+   "hour": 8
+  },
+  {
+   "value": "7.5",
+   "hour": 8
+  },
+  {
+   "value": "-1",
+   "hour": 8
+  },
+  {
+   "value": " 9 ",
+   "hour": 9
+  },
+  {
+   "value": "00000000000000000009",
+   "hour": 9
+  },
+  {
+   "value": "x",
+   "hour": 8
+  }
+ ],
+ "decisions": [
+  {
+   "date": "2026-12-24",
+   "hour": 0,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": "before_hour"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 0,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": true,
+   "skip": "quiet_hours"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 0,
+   "pending": 0,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": "before_hour"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 0,
+   "pending": 3,
+   "last_sent": "2026-12-24",
+   "quiet": false,
+   "skip": "already_sent_today"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 7,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": "before_hour"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 7,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": true,
+   "skip": "quiet_hours"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 7,
+   "pending": 0,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": "before_hour"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 7,
+   "pending": 3,
+   "last_sent": "2026-12-24",
+   "quiet": false,
+   "skip": "already_sent_today"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 8,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": null
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 8,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": true,
+   "skip": "quiet_hours"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 8,
+   "pending": 0,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": "no_proposals"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 8,
+   "pending": 3,
+   "last_sent": "2026-12-24",
+   "quiet": false,
+   "skip": "already_sent_today"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 9,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": null
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 9,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": true,
+   "skip": "quiet_hours"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 9,
+   "pending": 0,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": "no_proposals"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 9,
+   "pending": 3,
+   "last_sent": "2026-12-24",
+   "quiet": false,
+   "skip": "already_sent_today"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 23,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": null
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 23,
+   "pending": 3,
+   "last_sent": "2026-12-23",
+   "quiet": true,
+   "skip": "quiet_hours"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 23,
+   "pending": 0,
+   "last_sent": "2026-12-23",
+   "quiet": false,
+   "skip": "no_proposals"
+  },
+  {
+   "date": "2026-12-24",
+   "hour": 23,
+   "pending": 3,
+   "last_sent": "2026-12-24",
+   "quiet": false,
+   "skip": "already_sent_today"
+  }
+ ],
+ "digests": [
+  {
+   "items": [
+    [
+     "owner-task",
+     "朝の\n題 @everyone `x` <@!123> <@&9> @Here! @hereby <@x>"
+    ],
+    [
+     "agent-request",
+     "token ghp_abcdefghijklmnopqrstuvwxyz0123456789AB を使う"
+    ],
+    [
+     "agent-request",
+     " "
+    ]
+   ],
+   "counts": {
+    "owner-task": 1,
+    "agent-request": 7
+   },
+   "url": "https://cc.example.com/control",
+   "text": "☀️ 朝の確認 (2026-12-24) — 確認待ちの提案 8 件\n本人のタスク: 1 件 / カイゼン: 0 件 / 出し手の依頼: 7 件\n【本人のタスク (1 件)】\n- `朝の 題 @​everyone ˋxˋ @​123 @​9 @​Here! @hereby <@x>`\n【出し手の依頼 (7 件)】\n- `token [REDACTED] を使う`\n- \n- …ほか 5 件\nWeb で確認・実行・見送り: <https://cc.example.com/control>"
+  },
+  {
+   "items": [],
+   "counts": {},
+   "url": "javascript:alert(1)",
+   "text": "☀️ 朝の確認 (2026-12-24) — 確認待ちの提案 0 件\n本人のタスク: 0 件 / カイゼン: 0 件 / 出し手の依頼: 0 件\nWeb の /control から確認・実行・見送りできます。"
+  },
+  {
+   "items": [
+    [
+     "kaizen-fix",
+     "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長"
+    ]
+   ],
+   "counts": {
+    "kaizen-fix": 1
+   },
+   "url": "http://127.0.0.1:17330/control?x=1",
+   "text": "☀️ 朝の確認 (2026-12-24) — 確認待ちの提案 1 件\n本人のタスク: 0 件 / カイゼン: 1 件 / 出し手の依頼: 0 件\n【カイゼン (1 件)】\n- `長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…`\nWeb の /control から確認・実行・見送りできます。"
+  },
+  {
+   "items": [
+    [
+     "owner-task",
+     "0`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "owner-task",
+     "1`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "owner-task",
+     "2`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "owner-task",
+     "3`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "owner-task",
+     "4`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "kaizen-fix",
+     "0`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "kaizen-fix",
+     "1`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "kaizen-fix",
+     "2`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "kaizen-fix",
+     "3`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "kaizen-fix",
+     "4`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "agent-request",
+     "0`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "agent-request",
+     "1`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "agent-request",
+     "2`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "agent-request",
+     "3`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ],
+    [
+     "agent-request",
+     "4`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀`😀"
+    ]
+   ],
+   "counts": {
+    "owner-task": 5,
+    "kaizen-fix": 50,
+    "agent-request": 5
+   },
+   "url": "https://user:pw@x/control",
+   "text": "☀️ 朝の確認 (2026-12-24) — 確認待ちの提案 60 件\n本人のタスク: 5 件 / カイゼン: 50 件 / 出し手の依頼: 5 件\n【本人のタスク (5 件)】\n- `0ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `1ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `2ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `3ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `4ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n【カイゼン (50 件)】\n- `0ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `1ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `2ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `3ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `4ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- …ほか 45 件\n【出し手の依頼 (5 件)】\n- `0ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `1ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `2ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\n- `3ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀ˋ😀…`\nWeb の /control から確認・実行・見送りできます。"
+  },
+  {
+   "items": [
+    [
+     "owner-task",
+     "0😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "owner-task",
+     "1😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "owner-task",
+     "2😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "owner-task",
+     "3😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "owner-task",
+     "4😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "kaizen-fix",
+     "0😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "kaizen-fix",
+     "1😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "kaizen-fix",
+     "2😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "kaizen-fix",
+     "3😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "kaizen-fix",
+     "4😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "agent-request",
+     "0😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "agent-request",
+     "1😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "agent-request",
+     "2😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "agent-request",
+     "3😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ],
+    [
+     "agent-request",
+     "4😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    ]
+   ],
+   "counts": {
+    "owner-task": 6,
+    "kaizen-fix": 50,
+    "agent-request": 5
+   },
+   "url": "https://x/control",
+   "text": "☀️ 朝の確認 (2026-12-24) — 確認待ちの提案 61 件\n本人のタスク: 6 件 / カイゼン: 50 件 / 出し手の依頼: 5 件\n【本人のタスク (6 件)】\n- `0😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `1😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `2😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `3😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `4😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- …ほか 1 件\n【カイゼン (50 件)】\n- `0😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `1😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `2😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `3😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- `4😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…`\n- …ほか 45 件\n【出し手の依頼 (5 件)】\n…(残りは Web /control で確認してください)\nWeb で確認・実行・見送り: <https://x/control>"
+  }
+ ],
+ "morning": {
+  "at": 1798675356007,
+  "rows": [
+   {
+    "at": 1798675356001,
+    "kind": "owner-task",
+    "source_key": "digest-0",
+    "title": "題0"
+   },
+   {
+    "at": 1798675356002,
+    "kind": "owner-task",
+    "source_key": "digest-1",
+    "title": "題1"
+   },
+   {
+    "at": 1798675356003,
+    "kind": "owner-task",
+    "source_key": "digest-2",
+    "title": "題2"
+   },
+   {
+    "at": 1798675356004,
+    "kind": "owner-task",
+    "source_key": "digest-3",
+    "title": "題3"
+   },
+   {
+    "at": 1798675356005,
+    "kind": "owner-task",
+    "source_key": "digest-4",
+    "title": "題4"
+   },
+   {
+    "at": 1798675356006,
+    "kind": "owner-task",
+    "source_key": "digest-5",
+    "title": "題5"
+   },
+   {
+    "at": 1798675356007,
+    "kind": "kaizen-fix",
+    "source_key": "digest-6",
+    "title": "題6"
+   }
+  ],
+  "items": [
+   [
+    "kaizen-fix",
+    "題6"
+   ],
+   [
+    "owner-task",
+    "題5"
+   ],
+   [
+    "owner-task",
+    "題4"
+   ],
+   [
+    "owner-task",
+    "題3"
+   ],
+   [
+    "owner-task",
+    "題2"
+   ],
+   [
+    "owner-task",
+    "題1"
+   ]
+  ],
+  "counts": {
+   "kaizen-fix": 1,
+   "owner-task": 6
+  }
+ },
+ "tables": {
+  "launch_proposals": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "source_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "project",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "title",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "body",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "task_reference",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "preferred_target",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "origin_ref",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "issuer",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "state",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "selected_stages_json",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "selected_commander",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "selected_target",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "run_note",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "ticket_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "launched_session_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "launch_error",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "dismiss_reason",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "target_site_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "site_proposal_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "hq_proposal_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "expires_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "owner_tickets": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "issued_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "issued_via",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "evidence",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "issued_by",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "proposal_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "request_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "project",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "consumed_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "launched_session_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "owner_device_keys": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "name",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "key_hash",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "issued_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "revoked_at",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "last_used_at",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "owner_entry_receipts": [
+   {
+    "name": "endpoint",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "request_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 2
+   },
+   {
+    "name": "status_code",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "response_json",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ]
+ }
+}

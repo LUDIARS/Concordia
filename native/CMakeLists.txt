@@ -233,6 +233,12 @@ add_library(concordia_core STATIC
 	src/desk/policy.cpp
 	src/desk/repository.cpp
 	src/desk/service.cpp
+	src/proposals/cards.cpp
+	src/proposals/device_keys.cpp
+	src/proposals/digest.cpp
+	src/proposals/domain.cpp
+	src/proposals/service.cpp
+	src/proposals/store.cpp
 	src/dictionary/rules.cpp
 	src/dictionary/skill_catalog.cpp
 	src/dictionary/skills.cpp
@@ -245,6 +251,8 @@ add_library(concordia_core STATIC
 	src/http/nexus_routes.cpp
 	src/http/org_routes.cpp
 	src/http/dictionary_routes.cpp
+	src/http/proposal_routes.cpp
+	src/http/owner_entry_routes.cpp
 	src/http/service_status_routes.cpp
 	src/http/team_discord_routes.cpp
 	src/http/line_webhook_routes.cpp
@@ -345,6 +353,7 @@ add_library(concordia_core STATIC
 	src/unity_hub/upstreams.cpp
 	src/app/health.cpp
 	src/app/bounty_runtime.cpp
+	src/app/proposal_runtime.cpp
 	src/app/glab_hub.cpp
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
@@ -445,6 +454,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		project_codes_write
 		org_registry
 		dictionary
+		launch_proposals
 		team_discord
 		actio_chat
 		sprints

@@ -65,7 +65,7 @@ export async function openTsDb(load) {
       const body = typeof options === "function" ? options : run;
       raw.exec("BEGIN IMMEDIATE");
       try {
-        const result = await body({ ...handle, transaction: undefined });
+        const result = await body({ ...handle, transaction: undefined, mode: "write" });
         raw.exec("COMMIT");
         return result;
       } catch (error) {

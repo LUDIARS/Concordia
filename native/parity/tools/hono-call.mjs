@@ -18,7 +18,8 @@ export function matchRoute(routes, method, path) {
 }
 
 // body が undefined なら本文なし (c.req.json() は投げる)。文字列ならそのまま本文、それ以外は JSON にする
-export async function callRoute(router, method, target, body, { headers = {}, vars = {} } = {}) {
+// guards が真なら、use の middleware と口の前の handler (守り) も順に通す。mount は c.req.path の頭に付ける道
+export async function callRoute(router, method, target, body, { headers = {}, vars = {}, guards = false, mount = "" } = {}) {
   const [path, search = ""] = target.split("?");
   const found = matchRoute(router.routes, method, path);
   if (!found) return { status: 404, body: JSON.stringify({ error: "not_found" }) };
@@ -28,7 +29,7 @@ export async function callRoute(router, method, target, body, { headers = {}, va
   const c = {
     req: {
       method,
-      path,
+      path: mount + path,
       url: `http://127.0.0.1${target}`,
       param: (name) => (name === undefined ? found.params : found.params[name]),
       query: (name) => (name === undefined ? Object.fromEntries(query) : query.get(name) ?? undefined),
@@ -44,5 +45,13 @@ export async function callRoute(router, method, target, body, { headers = {}, va
     text: (value, status = 200) => ({ status, body: value }),
     body: (value, status = 200) => ({ status, body: value ?? "" }),
   };
-  return found.route.handler(c);
+  if (!guards) return found.route.handler(c);
+  const chain = [...router.middleware.flatMap((entry) => entry.handlers), ...found.route.handlers];
+  let answer;
+  const dispatch = async (index) => {
+    const result = await chain[index](c, () => dispatch(index + 1));
+    if (result !== undefined) answer = result;
+  };
+  await dispatch(0);
+  return answer;
 }

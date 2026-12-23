@@ -137,6 +137,7 @@ add_library(concordia_core STATIC
 	src/service_status/client.cpp
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
+	src/http/sprint_routes.cpp
 	src/http/access.cpp
 	src/http/actio_chat_routes.cpp
 	src/web_sso/policy.cpp
@@ -275,6 +276,10 @@ add_library(concordia_core STATIC
 	src/org/store.cpp
 	src/org/subsidiaries.cpp
 	src/org/teams.cpp
+	src/sprints/card.cpp
+	src/sprints/delivery.cpp
+	src/sprints/input.cpp
+	src/sprints/ledger.cpp
 	src/teams/cards.cpp
 	src/teams/commands.cpp
 	src/teams/goal.cpp
@@ -373,6 +378,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		org_registry
 		team_discord
 		actio_chat
+		sprints
 		org_notices
 		unicode
 	)

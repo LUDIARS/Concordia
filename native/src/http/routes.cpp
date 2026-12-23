@@ -157,6 +157,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto settings = handle_admin_settings(deps_.admin_settings, request, context)) return std::move(*settings);
 	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
 	if (auto chat = handle_actio_chat(deps_.actio_chat, request)) return std::move(*chat);
+	if (auto sprints = handle_sprints(deps_.sprints, request)) return std::move(*sprints);
 	if (auto org = handle_org(deps_.org, request, context)) return std::move(*org);
 	if (auto status = handle_service_status(deps_.service_status, request, context)) return std::move(*status);
 	if (auto empty = handle_empty(request, context)) return std::move(*empty);

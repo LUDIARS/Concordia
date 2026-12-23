@@ -1,0 +1,3987 @@
+{
+ "start": {
+  "channels": [
+   {
+    "id": "100000000000000070",
+    "type": 15,
+    "name": "other",
+    "topic": null
+   }
+  ],
+  "threads": []
+ },
+ "steps": [
+  {
+   "at": 1798070400000,
+   "http": "GET",
+   "target": "/v1/control/sprints",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "sprints": []
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": null,
+   "status": 404,
+   "answer": {
+    "error": "dialogue not found"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": null,
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 2,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ",
+    "more": 1
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "u",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planningx"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning\\x"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 0,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1.5,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": " ",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "done",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3Ax",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid sprint projection"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 1,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": null
+    }
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 1,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": null
+    }
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "違う",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 409,
+   "answer": {
+    "error": "提示内容が更新されています。最新の版を確認してください。"
+   }
+  },
+  {
+   "at": 1798070400000,
+   "http": "GET",
+   "target": "/v1/control/sprints",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "sprints": [
+     {
+      "dialogue_key": "actio:t:s",
+      "team_id": "t",
+      "sprint_id": "s",
+      "sprint_name": "スプリント 1",
+      "phase": "planning",
+      "held": false,
+      "closed": false,
+      "task_count": 2,
+      "summary": "要約",
+      "actio_path": "/tasks/planning/x y?z=あ",
+      "revision": 1
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070400000,
+   "tick": true,
+   "next": "200000000000000001",
+   "fail": {
+    "forum": 403
+   },
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     }
+    ],
+    "threads": []
+   },
+   "dialogues": [
+    {
+     "status": "failed",
+     "error": "Discord",
+     "delivered": 0
+    }
+   ]
+  },
+  {
+   "at": 1798070400000,
+   "tick": true,
+   "next": "200000000000000001",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     }
+    ],
+    "threads": []
+   },
+   "dialogues": [
+    {
+     "status": "failed",
+     "error": "Discord",
+     "delivered": 0
+    }
+   ]
+  },
+  {
+   "at": 1798070460001,
+   "tick": true,
+   "next": "200000000000000001",
+   "fail": {
+    "thread": "lost"
+   },
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "unknown",
+     "error": "Discord",
+     "delivered": 0
+    }
+   ]
+  },
+  {
+   "at": 1798070520002,
+   "tick": true,
+   "next": "200000000000000003",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798070520002,
+   "tick": true,
+   "next": "200000000000000004",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798070520002,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 1,
+     "deliveryStatus": "delivered",
+     "lastError": null,
+     "threadUrl": "https://discord.com/channels/100000000000000001/200000000000000002"
+    }
+   }
+  },
+  {
+   "at": 1798070520002,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+   "user": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000004",
+   "fields": {},
+   "answer": {
+    "message": "このスプリント回答を受け付ける権限を確認できません。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+   "user": "100000000000000050",
+   "guild": "100000000000000002",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000005",
+   "fields": {},
+   "answer": {
+    "message": "このスプリント回答を受け付ける権限を確認できません。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:1:burn",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000006",
+   "fields": {},
+   "answer": {
+    "message": "Error: 確認カードを検証できません。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:2:hold",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000007",
+   "fields": {},
+   "answer": {
+    "message": "Error: 古い確認または別のスレッドです。最新カードから回答してください。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "5",
+   "id": "200000000000000008",
+   "fields": {},
+   "answer": {
+    "message": "Error: 現在の確認カードではありません。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "100000000000000071",
+   "message": "200000000000000002",
+   "id": "200000000000000009",
+   "fields": {},
+   "answer": {
+    "message": "Error: 古い確認または別のスレッドです。最新カードから回答してください。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000010",
+   "fields": {},
+   "answer": {
+    "modal": {
+     "custom_id": "sdm:{ticket1}",
+     "title": "保留する / 版 1",
+     "components": [
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 4,
+         "custom_id": "reason",
+         "label": "判断の理由・確認した内容",
+         "style": 2,
+         "required": true,
+         "max_length": 2000
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "at": 1798070520002,
+   "modal": "sdm:{ticket1}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000011",
+   "fields": {
+    "reason": " "
+   },
+   "answer": {
+    "message": "Error: 判断理由を入力してください。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "modal": "sdm:{ticket1}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "100000000000000071",
+   "message": "200000000000000002",
+   "id": "200000000000000012",
+   "fields": {
+    "reason": "待つ"
+   },
+   "answer": {
+    "message": "Error: 回答の本人・対象または有効期限を確認できません。最新カードから回答してください。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "modal": "sdm:{ticket1}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "300000000000000001",
+   "fields": {
+    "reason": " 待つ "
+   },
+   "answer": {
+    "message": "回答を保存しました。Actioで本人・チーム権限と対象版を確認中です。反映結果はこのスレッドへ通知します。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "modal": "sdm:{ticket1}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "300000000000000001",
+   "fields": {
+    "reason": "待つ"
+   },
+   "answer": {
+    "message": "回答を保存しました。Actioで本人・チーム権限と対象版を確認中です。反映結果はこのスレッドへ通知します。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "modal": "sdm:{ticket1}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "300000000000000002",
+   "fields": {
+    "reason": "待つ"
+   },
+   "answer": {
+    "message": "Error: この回答は既に受け付けました。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "modal": "sdm:nope",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000016",
+   "fields": {
+    "reason": "待つ"
+   },
+   "answer": {
+    "message": "Error: 回答の本人・対象または有効期限を確認できません。最新カードから回答してください。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/events",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "events": [
+     {
+      "eventId": "discord:100000000000000001:300000000000000001",
+      "dialogueKey": "actio:t:s",
+      "teamId": "t",
+      "sprintId": "s",
+      "revision": 1,
+      "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "action": "hold",
+      "reason": "待つ",
+      "taskIds": [],
+      "actor": {
+       "discordUserId": "100000000000000050",
+       "discordGuildId": "100000000000000001"
+      },
+      "occurredAt": "2026-12-24T00:02:00.002Z"
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/events?limit=0",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "events": [
+     {
+      "eventId": "discord:100000000000000001:300000000000000001",
+      "dialogueKey": "actio:t:s",
+      "teamId": "t",
+      "sprintId": "s",
+      "revision": 1,
+      "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "action": "hold",
+      "reason": "待つ",
+      "taskIds": [],
+      "actor": {
+       "discordUserId": "100000000000000050",
+       "discordGuildId": "100000000000000001"
+      },
+      "occurredAt": "2026-12-24T00:02:00.002Z"
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/events?limit=x",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "events": [
+     {
+      "eventId": "discord:100000000000000001:300000000000000001",
+      "dialogueKey": "actio:t:s",
+      "teamId": "t",
+      "sprintId": "s",
+      "revision": 1,
+      "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "action": "hold",
+      "reason": "待つ",
+      "taskIds": [],
+      "actor": {
+       "discordUserId": "100000000000000050",
+       "discordGuildId": "100000000000000001"
+      },
+      "occurredAt": "2026-12-24T00:02:00.002Z"
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/discord%3A100000000000000001%3A300000000000000001/ack",
+   "body": null,
+   "status": 400,
+   "answer": {
+    "error": "invalid acknowledgement"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/discord%3A100000000000000001%3A300000000000000001/ack",
+   "body": {
+    "outcome": "applied"
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid acknowledgement"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/discord%3A100000000000000001%3A300000000000000001/ack",
+   "body": {
+    "outcome": "applied",
+    "reason": " "
+   },
+   "status": 400,
+   "answer": {
+    "error": "invalid acknowledgement"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/none/ack",
+   "body": {
+    "outcome": "applied",
+    "reason": "ok"
+   },
+   "status": 404,
+   "answer": {
+    "error": "event not found"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/discord%3A100000000000000001%3A300000000000000001/ack",
+   "body": {
+    "outcome": "applied",
+    "reason": " 反映しました "
+   },
+   "status": 200,
+   "answer": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/discord%3A100000000000000001%3A300000000000000001/ack",
+   "body": {
+    "outcome": "applied",
+    "reason": "反映しました"
+   },
+   "status": 200,
+   "answer": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070520002,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/discord%3A100000000000000001%3A300000000000000001/ack",
+   "body": {
+    "outcome": "rejected",
+    "reason": "反映しました"
+   },
+   "status": 409,
+   "answer": {
+    "error": "反映結果が既存記録と一致しません。"
+   }
+  },
+  {
+   "at": 1798070520002,
+   "tick": true,
+   "next": "200000000000000017",
+   "fail": {
+    "send": 403
+   },
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "failed",
+     "error": "Discord",
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798070520002,
+   "tick": true,
+   "next": "200000000000000017",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "failed",
+     "error": "Discord",
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798070580003,
+   "tick": true,
+   "next": "200000000000000017",
+   "fail": {
+    "send": "lost"
+   },
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "unknown",
+     "error": "Discord",
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798070640004,
+   "tick": true,
+   "next": "200000000000000018",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798070640004,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "acceptance",
+    "revision": 3,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": true,
+    "closed": false,
+    "reason": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+    "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 3,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": "https://discord.com/channels/100000000000000001/200000000000000002"
+    }
+   }
+  },
+  {
+   "at": 1798070640004,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "planning",
+    "revision": 2,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 409,
+   "answer": {
+    "error": "提示内容が更新されています。最新の版を確認してください。"
+   }
+  },
+  {
+   "at": 1798070640004,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:3:resume",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000018",
+   "fields": {},
+   "answer": {
+    "message": "Error: 古い確認または別のスレッドです。最新カードから回答してください。"
+   }
+  },
+  {
+   "at": 1798070640004,
+   "tick": true,
+   "next": "200000000000000019",
+   "seeded": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": true,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     }
+    ]
+   },
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 受入確認（保留中）**\n\n版 3 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:3:resume",
+            "label": "保留を解除",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:3:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 3
+    }
+   ]
+  },
+  {
+   "at": 1798070640004,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:3:reject",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000020",
+   "fields": {},
+   "answer": {
+    "modal": {
+     "custom_id": "sdm:{ticket2}",
+     "title": "差し戻す / 版 3",
+     "components": [
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 4,
+         "custom_id": "reason",
+         "label": "判断の理由・確認した内容",
+         "style": 2,
+         "required": true,
+         "max_length": 2000
+        }
+       ]
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 4,
+         "custom_id": "taskIds",
+         "label": "未達のタスクID（カンマ・空白区切り）",
+         "style": 2,
+         "required": true,
+         "max_length": 2000
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "at": 1798070640004,
+   "modal": "sdm:{ticket2}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000021",
+   "fields": {
+    "reason": "だめ"
+   },
+   "answer": {
+    "message": "Error: 差し戻し対象のタスクIDが必要です。"
+   }
+  },
+  {
+   "at": 1798070640004,
+   "modal": "sdm:{ticket2}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000022",
+   "fields": {
+    "reason": "だめ",
+    "taskIds": "a, z"
+   },
+   "answer": {
+    "message": "Error: 対象タスクが現在のスプリントにありません。"
+   }
+  },
+  {
+   "at": 1798070640004,
+   "modal": "sdm:{ticket2}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "300000000000000003",
+   "fields": {
+    "reason": "だめ",
+    "taskIds": " a,　b a\n"
+   },
+   "answer": {
+    "message": "回答を保存しました。Actioで本人・チーム権限と対象版を確認中です。反映結果はこのスレッドへ通知します。"
+   }
+  },
+  {
+   "at": 1798070640004,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/events?limit=1",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "events": [
+     {
+      "eventId": "discord:100000000000000001:300000000000000003",
+      "dialogueKey": "actio:t:s",
+      "teamId": "t",
+      "sprintId": "s",
+      "revision": 3,
+      "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "action": "reject",
+      "reason": "だめ",
+      "taskIds": [
+       "a",
+       "b"
+      ],
+      "actor": {
+       "discordUserId": "100000000000000050",
+       "discordGuildId": "100000000000000001"
+      },
+      "occurredAt": "2026-12-24T00:04:00.004Z"
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070640004,
+   "http": "POST",
+   "target": "/v1/sprint-dialogues/events/discord%3A100000000000000001%3A300000000000000003/ack",
+   "body": {
+    "outcome": "rejected",
+    "reason": "アアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+   },
+   "status": 200,
+   "answer": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070640004,
+   "tick": true,
+   "next": "200000000000000024",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 受入確認（保留中）**\n\n版 3 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:3:resume",
+            "label": "保留を解除",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:3:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 3
+    }
+   ]
+  },
+  {
+   "at": 1798070640004,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "implementation",
+    "revision": 4,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 4,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": "https://discord.com/channels/100000000000000001/200000000000000002"
+    }
+   }
+  },
+  {
+   "at": 1798070640004,
+   "tick": true,
+   "next": "200000000000000025",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 実装**\n\n版 4 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:4:resubmit",
+            "label": "修正を再提出",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:4:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:4:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 4
+    }
+   ]
+  },
+  {
+   "at": 1798070640004,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:4:resubmit",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000026",
+   "fields": {},
+   "answer": {
+    "modal": {
+     "custom_id": "sdm:{ticket3}",
+     "title": "修正を再提出 / 版 4",
+     "components": [
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 4,
+         "custom_id": "reason",
+         "label": "判断の理由・確認した内容",
+         "style": 2,
+         "required": true,
+         "max_length": 2000
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "at": 1798071240005,
+   "modal": "sdm:{ticket3}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000027",
+   "fields": {
+    "reason": "遅い"
+   },
+   "answer": {
+    "message": "Error: 回答の本人・対象または有効期限を確認できません。最新カードから回答してください。"
+   }
+  },
+  {
+   "at": 1798071240005,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "retrospective",
+    "revision": 5,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 5,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": "https://discord.com/channels/100000000000000001/200000000000000002"
+    }
+   }
+  },
+  {
+   "at": 1798071240005,
+   "tick": true,
+   "next": "200000000000000028",
+   "fail": {
+    "edit": 500
+   },
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 実装**\n\n版 4 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:4:resubmit",
+            "label": "修正を再提出",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:4:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:4:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "unknown",
+     "error": "Discord",
+     "delivered": 4
+    }
+   ]
+  },
+  {
+   "at": 1798071300006,
+   "tick": true,
+   "next": "200000000000000028",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 振り返り**\n\n版 5 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:5:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:5:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:d1b729c2d6c0a973f8fe9d80:5:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 5
+    }
+   ]
+  },
+  {
+   "at": 1798071300006,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:5:approve",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "300000000000000004",
+   "fields": {},
+   "answer": {
+    "message": "回答を保存しました。Actioで本人・チーム権限と対象版を確認中です。反映結果はこのスレッドへ通知します。"
+   }
+  },
+  {
+   "at": 1798071300006,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/events",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "events": [
+     {
+      "eventId": "discord:100000000000000001:300000000000000004",
+      "dialogueKey": "actio:t:s",
+      "teamId": "t",
+      "sprintId": "s",
+      "revision": 5,
+      "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "action": "approve",
+      "reason": "Discord の承認ボタン (OK)",
+      "taskIds": [],
+      "actor": {
+       "discordUserId": "100000000000000050",
+       "discordGuildId": "100000000000000001"
+      },
+      "occurredAt": "2026-12-24T00:15:00.006Z"
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798071300006,
+   "press": "sd:d1b729c2d6c0a973f8fe9d80:5:hold",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000030",
+   "fields": {},
+   "answer": {
+    "modal": {
+     "custom_id": "sdm:{ticket4}",
+     "title": "保留する / 版 5",
+     "components": [
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 4,
+         "custom_id": "reason",
+         "label": "判断の理由・確認した内容",
+         "style": 2,
+         "required": true,
+         "max_length": 2000
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "at": 1798071300006,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "next_planning",
+    "revision": 6,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": true,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 6,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": "https://discord.com/channels/100000000000000001/200000000000000002"
+    }
+   }
+  },
+  {
+   "at": 1798071300006,
+   "modal": "sdm:{ticket4}",
+   "user": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "200000000000000002",
+   "message": "200000000000000002",
+   "id": "200000000000000031",
+   "fields": {
+    "reason": "終わり"
+   },
+   "answer": {
+    "message": "Error: 終了済みまたは提示内容が更新されています。最新カードから回答してください。"
+   }
+  },
+  {
+   "at": 1798071300006,
+   "tick": true,
+   "next": "200000000000000032",
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 完了・次スプリント開始済み**\n\n版 6 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\nこのスプリントの判断は完了しました。履歴はこのスレッドに残ります。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       },
+       {
+        "id": "200000000000000032",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 完了・次スプリント開始済み** / 版 6\n\n計画です\n\nこのスプリントの確認は完了しました。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:6",
+        "nonce": "1992120898972495439",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 6
+    }
+   ]
+  },
+  {
+   "at": 1798071300006,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As2",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s2",
+    "teamId": "t",
+    "sprintId": "s2",
+    "sprintName": "長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前",
+    "phase": "planning",
+    "revision": 1,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": false,
+    "reason": "計画です",
+    "summary": "要約",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s2",
+     "revision": 1,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": null
+    }
+   }
+  },
+  {
+   "at": 1798071300006,
+   "tick": true,
+   "next": "200000000000000033",
+   "seeded": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 完了・次スプリント開始済み**\n\n版 6 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\nこのスプリントの判断は完了しました。履歴はこのスレッドに残ります。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       },
+       {
+        "id": "200000000000000032",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 完了・次スプリント開始済み** / 版 6\n\n計画です\n\nこのスプリントの確認は完了しました。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:6",
+        "nonce": "1992120898972495439",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     },
+     {
+      "id": "400000000000000000",
+      "name": "ほか 0",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-09T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000000",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000001",
+      "name": "ほか 1",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-08T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000001",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000002",
+      "name": "ほか 2",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-07T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000002",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000003",
+      "name": "ほか 3",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-06T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000003",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000004",
+      "name": "前の [8cf58bf9ac83521f895a55fe]",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-05T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000004",
+        "author": "100000000000000050",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     }
+    ]
+   },
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 完了・次スプリント開始済み**\n\n版 6 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\nこのスプリントの判断は完了しました。履歴はこのスレッドに残ります。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       },
+       {
+        "id": "200000000000000032",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 完了・次スプリント開始済み** / 版 6\n\n計画です\n\nこのスプリントの確認は完了しました。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:6",
+        "nonce": "1992120898972495439",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     },
+     {
+      "id": "400000000000000000",
+      "name": "ほか 0",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-09T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000000",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000001",
+      "name": "ほか 1",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-08T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000001",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000002",
+      "name": "ほか 2",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-07T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000002",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000003",
+      "name": "ほか 3",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-06T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000003",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000004",
+      "name": "前の [8cf58bf9ac83521f895a55fe]",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-05T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000004",
+        "author": "100000000000000050",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 6
+    },
+    {
+     "status": "unknown",
+     "error": "Error: 既存スレッドの作成者と受付IDを確認できません。",
+     "delivered": 0
+    }
+   ]
+  },
+  {
+   "at": 1798071360007,
+   "tick": true,
+   "next": "200000000000000033",
+   "seeded": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 完了・次スプリント開始済み**\n\n版 6 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\nこのスプリントの判断は完了しました。履歴はこのスレッドに残ります。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       },
+       {
+        "id": "200000000000000032",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 完了・次スプリント開始済み** / 版 6\n\n計画です\n\nこのスプリントの確認は完了しました。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:6",
+        "nonce": "1992120898972495439",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     },
+     {
+      "id": "400000000000000000",
+      "name": "ほか 0",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-09T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000000",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000001",
+      "name": "ほか 1",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-08T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000001",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000002",
+      "name": "ほか 2",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-07T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000002",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000003",
+      "name": "ほか 3",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-06T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000003",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000004",
+      "name": "前の [8cf58bf9ac83521f895a55fe]",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-05T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000004",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     }
+    ]
+   },
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 完了・次スプリント開始済み**\n\n版 6 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\nこのスプリントの判断は完了しました。履歴はこのスレッドに残ります。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       },
+       {
+        "id": "200000000000000032",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 完了・次スプリント開始済み** / 版 6\n\n計画です\n\nこのスプリントの確認は完了しました。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:6",
+        "nonce": "1992120898972495439",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     },
+     {
+      "id": "400000000000000000",
+      "name": "ほか 0",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-09T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000000",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000001",
+      "name": "ほか 1",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-08T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000001",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000002",
+      "name": "ほか 2",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-07T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000002",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000003",
+      "name": "ほか 3",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-06T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000003",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000004",
+      "name": "前の [8cf58bf9ac83521f895a55fe]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "archived_at": "2026-11-05T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000004",
+        "author": "100000000000000060",
+        "content": "**長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000033",
+        "author": "100000000000000060",
+        "content": "**長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:8cf58bf9ac83521f895a55fe:1",
+        "nonce": "14251279546287760362",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 6
+    },
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798071360007,
+   "http": "PUT",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": {
+    "version": 1,
+    "dialogueKey": "actio:t:s",
+    "teamId": "t",
+    "sprintId": "s",
+    "sprintName": "スプリント 1",
+    "phase": "next_planning",
+    "revision": 7,
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "held": false,
+    "closed": true,
+    "reason": "計画です",
+    "summary": "追記",
+    "taskIds": [
+     "b",
+     "a",
+     "b"
+    ],
+    "actioPath": "/tasks/planning/x y?z=あ"
+   },
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 7,
+     "deliveryStatus": "pending",
+     "lastError": null,
+     "threadUrl": "https://discord.com/channels/100000000000000001/200000000000000002"
+    }
+   }
+  },
+  {
+   "at": 1798071360007,
+   "tick": true,
+   "next": "200000000000000034",
+   "seeded": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     },
+     {
+      "id": "500000000000000001",
+      "type": 15,
+      "name": "写し",
+      "topic": "Concordia sprint dialogues v1"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 完了・次スプリント開始済み**\n\n版 6 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\nこのスプリントの判断は完了しました。履歴はこのスレッドに残ります。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       },
+       {
+        "id": "200000000000000032",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 完了・次スプリント開始済み** / 版 6\n\n計画です\n\nこのスプリントの確認は完了しました。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:6",
+        "nonce": "1992120898972495439",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     },
+     {
+      "id": "400000000000000000",
+      "name": "ほか 0",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-09T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000000",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000001",
+      "name": "ほか 1",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-08T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000001",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000002",
+      "name": "ほか 2",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-07T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000002",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000003",
+      "name": "ほか 3",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-06T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000003",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000004",
+      "name": "前の [8cf58bf9ac83521f895a55fe]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "archived_at": "2026-11-05T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000004",
+        "author": "100000000000000060",
+        "content": "**長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000033",
+        "author": "100000000000000060",
+        "content": "**長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:8cf58bf9ac83521f895a55fe:1",
+        "nonce": "14251279546287760362",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "fail": {},
+   "state": {
+    "channels": [
+     {
+      "id": "100000000000000070",
+      "type": 15,
+      "name": "other",
+      "topic": null
+     },
+     {
+      "id": "200000000000000001",
+      "type": 15,
+      "name": "スプリント",
+      "topic": "Concordia sprint dialogues v1",
+      "parent_id": "100000000000000090"
+     },
+     {
+      "id": "500000000000000001",
+      "type": 15,
+      "name": "写し",
+      "topic": "Concordia sprint dialogues v1"
+     }
+    ],
+    "threads": [
+     {
+      "id": "200000000000000002",
+      "name": "スプリント 1 [d1b729c2d6c0a973f8fe9d80]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "messages": [
+       {
+        "id": "200000000000000002",
+        "author": "100000000000000060",
+        "content": "**スプリント 1 — 完了・次スプリント開始済み**\n\n版 6 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\nこのスプリントの判断は完了しました。履歴はこのスレッドに残ります。\n\nsprint-dialogue:d1b729c2d6c0a973f8fe9d80",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000003",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:1",
+        "nonce": "7601412580642988066",
+        "file": null
+       },
+       {
+        "id": "200000000000000017",
+        "author": "100000000000000060",
+        "content": "**回答を反映しました / 版 1**\n反映しました\n\nsprint-result:discord:100000000000000001:300000000000000001",
+        "nonce": "17649175837912448067",
+        "file": null
+       },
+       {
+        "id": "200000000000000019",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 受入確認（保留中）** / 版 3\n\n長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:3",
+        "nonce": "9983631448533975422",
+        "file": null
+       },
+       {
+        "id": "200000000000000024",
+        "author": "100000000000000060",
+        "content": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア\n\nsprint-result:discord:100000000000000001:300000000000000003",
+        "nonce": "13607125166696046905",
+        "file": "**回答を反映できませんでした / 版 3**\nアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアアア"
+       },
+       {
+        "id": "200000000000000025",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 実装** / 版 4\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:4",
+        "nonce": "3982196261839553096",
+        "file": null
+       },
+       {
+        "id": "200000000000000028",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 振り返り** / 版 5\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:5",
+        "nonce": "17651746538300324998",
+        "file": null
+       },
+       {
+        "id": "200000000000000032",
+        "author": "100000000000000060",
+        "content": "**スプリント 1: 完了・次スプリント開始済み** / 版 6\n\n計画です\n\nこのスプリントの確認は完了しました。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:d1b729c2d6c0a973f8fe9d80:6",
+        "nonce": "1992120898972495439",
+        "file": null
+       }
+      ],
+      "archived_at": "2026-12-20T00:00:00.000Z"
+     },
+     {
+      "id": "400000000000000000",
+      "name": "ほか 0",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-09T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000000",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000001",
+      "name": "ほか 1",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-08T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000001",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000002",
+      "name": "ほか 2",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-07T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000002",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000003",
+      "name": "ほか 3",
+      "parent": "200000000000000001",
+      "archived": true,
+      "archived_at": "2026-11-06T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000003",
+        "author": "100000000000000060",
+        "content": "x\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe"
+       }
+      ]
+     },
+     {
+      "id": "400000000000000004",
+      "name": "前の [8cf58bf9ac83521f895a55fe]",
+      "parent": "200000000000000001",
+      "archived": false,
+      "archived_at": "2026-11-05T00:00:00.000Z",
+      "messages": [
+       {
+        "id": "400000000000000004",
+        "author": "100000000000000060",
+        "content": "**長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前 — 計画**\n\n版 1 / 確認対象 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n計画です\n\n要約\n\n決定はボタンから理由と対象を入力してください。Actioで本人とチーム権限を確認してから反映します。\n\nsprint-dialogue:8cf58bf9ac83521f895a55fe",
+        "components": [
+         {
+          "type": 1,
+          "components": [
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:approve",
+            "label": "承認・確定",
+            "style": 1
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:reject",
+            "label": "差し戻す",
+            "style": 4
+           },
+           {
+            "type": 2,
+            "custom_id": "sd:8cf58bf9ac83521f895a55fe:1:hold",
+            "label": "保留する",
+            "style": 2
+           },
+           {
+            "type": 2,
+            "label": "Actioで内容を確認",
+            "style": 5,
+            "url": "https://actio.example/tasks/planning/x%20y?z=%E3%81%82"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "200000000000000033",
+        "author": "100000000000000060",
+        "content": "**長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前: 計画** / 版 1\n\n計画です\n\n現在の確認カードから判断してください。\n\nhttps://actio.example/tasks/planning/x%20y?z=%E3%81%82\n\nsprint-phase:8cf58bf9ac83521f895a55fe:1",
+        "nonce": "14251279546287760362",
+        "file": null
+       }
+      ]
+     }
+    ]
+   },
+   "dialogues": [
+    {
+     "status": "unknown",
+     "error": "Error: スプリントフォーラムが複数あります。管理者による照合が必要です。",
+     "delivered": 6
+    },
+    {
+     "status": "delivered",
+     "error": null,
+     "delivered": 1
+    }
+   ]
+  },
+  {
+   "at": 1798071360007,
+   "http": "GET",
+   "target": "/v1/sprint-dialogues/actio%3At%3As",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "dialogue": {
+     "dialogueKey": "actio:t:s",
+     "revision": 7,
+     "deliveryStatus": "unknown",
+     "lastError": "Error: スプリントフォーラムが複数あります。管理者による照合が必要です。",
+     "threadUrl": "https://discord.com/channels/100000000000000001/200000000000000002"
+    }
+   }
+  },
+  {
+   "at": 1798071360007,
+   "http": "GET",
+   "target": "/v1/control/sprints",
+   "body": null,
+   "status": 200,
+   "answer": {
+    "sprints": [
+     {
+      "dialogue_key": "actio:t:s",
+      "team_id": "t",
+      "sprint_id": "s",
+      "sprint_name": "スプリント 1",
+      "phase": "next_planning",
+      "held": false,
+      "closed": true,
+      "task_count": 2,
+      "summary": "追記",
+      "actio_path": "/tasks/planning/x y?z=あ",
+      "revision": 7
+     },
+     {
+      "dialogue_key": "actio:t:s2",
+      "team_id": "t",
+      "sprint_id": "s2",
+      "sprint_name": "長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前長い名前",
+      "phase": "planning",
+      "held": false,
+      "closed": false,
+      "task_count": 2,
+      "summary": "要約",
+      "actio_path": "/tasks/planning/x y?z=あ",
+      "revision": 1
+     }
+    ]
+   }
+  }
+ ]
+}

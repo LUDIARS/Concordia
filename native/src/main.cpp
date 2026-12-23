@@ -70,6 +70,8 @@
 #include "gen5/project_config.hpp"
 #include "gen5/sqlite_sources.hpp"
 #include "gen5/status_service.hpp"
+#include "sprints/delivery.hpp"
+#include "sprints/input.hpp"
 #include "taskflow/overview.hpp"
 #include "taskflow/repository.hpp"
 #include "taskflow/runtime.hpp"
@@ -2003,6 +2005,43 @@ int main() {
 		}
 		std::cerr << "concordia: serving the web UI from CONCORDIA_WEB_DIST\n";
 	}
+	//スプリントの人の判断 (計画の決定 62)。TS 版と同じ台帳とフォーラムに書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<sprints::Ledger> sprint_ledger;
+	std::unique_ptr<sprints::Delivery> sprint_delivery;
+	std::unique_ptr<shared::Periodic> sprint_tick;
+	const auto sprint_stopped = std::make_shared<std::atomic<bool>>(false);
+	try {
+		deps.sprints.write_enabled = config::read_switch(env, "CONCORDIA_SPRINT_DIALOGUES");
+		if (deps.sprints.write_enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_SPRINT_DIALOGUES=1 needs CONCORDIA_DB_PATH");
+		if (kept_db_path) {
+			auto sprint_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			sprints::ensure_schema(sprint_db);
+			sprint_ledger = std::make_unique<sprints::Ledger>(std::move(sprint_db), shared::now_ms);
+			deps.sprints.ledger = sprint_ledger.get();
+		}
+		if (deps.sprints.write_enabled && discord_notify && discord_notify->guild_id) {
+			const auto origin = lapilli::url::parse(env.get("CONCORDIA_ACTIO_PUBLIC_ORIGIN").value_or(""));
+			if (!origin || origin->protocol != "https:" || origin->href() != origin->origin() + "/") {
+				throw std::runtime_error("CONCORDIA_SPRINT_DIALOGUES=1 with Discord needs CONCORDIA_ACTIO_PUBLIC_ORIGIN (https://<host>)");
+			}
+			sprints::DeliveryDeps delivery;
+			delivery.ledger = sprint_ledger.get();
+			delivery.forum.emplace(std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id);
+			delivery.parent_id = [tables = config_tables.get()] {
+				const auto id = tables ? tables->snapshot().get(settings::SettingStore::Discord, "meta_category_id") : std::nullopt;
+				return id && notify::is_snowflake(*id) ? id : std::nullopt;
+			};
+			delivery.origin = origin->origin();
+			delivery.stopped = [sprint_stopped] { return sprint_stopped->load(); };
+			delivery.log = log;
+			sprint_delivery = std::make_unique<sprints::Delivery>(std::move(delivery));
+			sprint_tick = std::make_unique<shared::Periodic>("sprint dialogues", std::chrono::milliseconds(3000), [d = sprint_delivery.get()] { d->deliver(); }, log, true);
+		}
+		if (deps.sprints.write_enabled) std::cerr << "concordia: sprint dialogues on (" << (sprint_delivery ? "cards in the Discord forum" : "ledger only, no Discord") << ")\n";
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	std::unique_ptr<http::SlowLane> interaction_lane;
 	std::unique_ptr<http::SlowLane> team_lane;	//チームのコマンドの仕事
 	//Gateway は管理の口 (/v1/admin/discord/{start|stop|restart}) で止めて繋ぎ直せる (計画の決定 53)。繋ぐたびに新しい物を作る
@@ -2075,18 +2114,38 @@ int main() {
 			confirm_ports.post = [lane = release_lane.get()](std::function<void()> job) { return lane->post(std::move(job)); };
 			commands.push_back(notify::confirm_command(std::move(confirm_ports)));
 		}
-		std::shared_ptr<teams::PanelButtonDeps> team_buttons;
+		//部品 (ボタン) の受け手。自分の物なら答えて true。どれも受けなければ答えない
+		std::vector<std::function<bool(const notify::ComponentInteraction&)>> buttons;
 		if (team_discord) {
 			team_lane = std::make_unique<http::SlowLane>(1, 16);
 			const teams::Post post = [lane = team_lane.get()](std::function<void()> job) { return lane->post(std::move(job)); };
 			commands.push_back(teams::team_role_command(*team_discord, post));
 			commands.push_back(teams::team_goal_command(*team_discord, post));
-			team_buttons = std::make_shared<teams::PanelButtonDeps>(teams::PanelButtonDeps{team_discord.get(), *discord_notify->guild_id,
+			const auto panel = std::make_shared<teams::PanelButtonDeps>(teams::PanelButtonDeps{team_discord.get(), *discord_notify->guild_id,
 				[authority](const std::string& user_id) {
 					return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::session_end).allowed;
 				},
 				notify::rest_component_responder(*discord_rest)});
+			buttons.push_back([panel](const notify::ComponentInteraction& c) { return teams::handle_panel_component(c, *panel); });
 		}
+		std::function<void(const sprints::ModalSubmit&)> on_modal;
+		if (sprint_delivery) {
+			const auto input = std::make_shared<sprints::InputDeps>(sprints::InputDeps{sprint_ledger.get(), *discord_notify->guild_id,
+				[authority](const std::string& user_id) {
+					return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::session_control).allowed;
+				},
+				shared::now_ms, shared::random_uuid});
+			const auto responder = notify::rest_component_responder(*discord_rest);
+			buttons.push_back([input, responder](const notify::ComponentInteraction& c) {
+				const auto answer = sprints::answer_button(*input, c);
+				if (answer) responder.callback(c, *answer);
+				return answer.has_value();
+			});
+			on_modal = [input, responder](const sprints::ModalSubmit& submit) {
+				if (const auto answer = sprints::answer_modal(*input, submit)) responder.callback(submit.base, *answer);
+			};
+		}
+		if (test_forum_buttons) buttons.push_back([deps = test_forum_buttons](const notify::ComponentInteraction& c) { return notify::handle_test_forum_component(c, *deps); });
 		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
 		interaction_lane = std::make_unique<http::SlowLane>(2, 32);
 		notify::DiscordGatewayOptions options;
@@ -2101,22 +2160,26 @@ int main() {
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		const auto buttons = test_forum_buttons;
-		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn, buttons, team_buttons](const notify::GatewayDispatch& dispatch) {
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn, buttons, on_modal](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
-				//部品 (ボタン) の押下は審査の掲示とチームの管理の操作面のものだけを受ける (ほかの部品は C++ 版に無いので答えない)
+				const auto guarded = [warn](const std::function<void()>& run) {
+					try {
+						run();
+					} catch (const std::exception& error) {
+						warn(std::string("discord control failed: ") + error.what());
+					}
+				};
 				if (auto component = notify::parse_component_interaction(dispatch.data)) {
-					if (!buttons && !team_buttons) return;
-					if (!lane_ptr->post([buttons, team_buttons, warn, c = std::move(*component)] {
-							try {
-								if (team_buttons && teams::handle_panel_component(c, *team_buttons)) return;
-								if (buttons) notify::handle_test_forum_component(c, *buttons);
-							} catch (const std::exception& error) {
-								warn(std::string("discord control failed: ") + error.what());
-							}
+					if (buttons.empty()) return;
+					if (!lane_ptr->post([buttons, guarded, c = std::move(*component)] {
+							guarded([&] { (void)std::any_of(buttons.begin(), buttons.end(), [&](const auto& handle) { return handle(c); }); });
 						})) {
 						warn("discord component interaction dropped (busy)");
 					}
+					return;
+				}
+				if (auto modal = on_modal ? sprints::parse_modal_submit(dispatch.data) : std::nullopt) {
+					if (!lane_ptr->post([on_modal, guarded, m = std::move(*modal)] { guarded([&] { on_modal(m); }); })) warn("discord modal dropped (busy)");
 					return;
 				}
 				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
@@ -2329,6 +2392,7 @@ int main() {
 	if (status_channel) status_channel->start();
 	if (subsidiary_status_channels) subsidiary_status_channels->start();
 	if (team_discord) team_discord->start();
+	if (sprint_tick) sprint_tick->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
@@ -2351,6 +2415,8 @@ int main() {
 	discord_switch.stop();
 	if (interaction_lane) interaction_lane->stop();
 	if (chat_lane) chat_lane->stop();
+	*sprint_stopped = true;
+	if (sprint_tick) sprint_tick->stop();
 	if (team_lane) team_lane->stop();
 	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める
 	if (desk_tick) desk_tick->stop();

@@ -87,6 +87,7 @@ export class ButtonBuilder {
   setLabel(label) { this.data.label = label; return this; }
   setStyle(style) { this.data.style = style; return this; }
   setDisabled(disabled) { this.data.disabled = disabled; return this; }
+  setURL(url) { this.data.url = url; return this; }
   toJSON() { return { ...this.data }; }
 }
 export class ActionRowBuilder {
@@ -94,7 +95,24 @@ export class ActionRowBuilder {
   addComponents(...items) { this.components.push(...items.flat()); return this; }
   toJSON() { return { type: 1, components: this.components.map((item) => item.toJSON()) }; }
 }
-export class ButtonStyle { static Primary = 1; static Secondary = 2; static Success = 3; static Danger = 4; }
+export class ButtonStyle { static Primary = 1; static Secondary = 2; static Success = 3; static Danger = 4; static Link = 5; }
+export class ModalBuilder {
+  constructor() { this.data = {}; this.components = []; }
+  setCustomId(id) { this.data.custom_id = id; return this; }
+  setTitle(title) { this.data.title = title; return this; }
+  addComponents(...items) { this.components.push(...items.flat()); return this; }
+  toJSON() { return { ...this.data, components: this.components.map((item) => item.toJSON()) }; }
+}
+export class TextInputBuilder {
+  constructor() { this.data = { type: 4 }; }
+  setCustomId(id) { this.data.custom_id = id; return this; }
+  setLabel(label) { this.data.label = label; return this; }
+  setStyle(style) { this.data.style = style; return this; }
+  setRequired(required) { this.data.required = required; return this; }
+  setMaxLength(length) { this.data.max_length = length; return this; }
+  toJSON() { return { ...this.data }; }
+}
+export class TextInputStyle { static Short = 1; static Paragraph = 2; }
 export class ChannelType { static GuildText = 0; static GuildCategory = 4; static GuildForum = 15; static PrivateThread = 12; }
 export class OverwriteType { static Role = 0; static Member = 1; }
 export class PermissionFlagsBits {

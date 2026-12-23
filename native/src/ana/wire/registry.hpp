@@ -1,8 +1,5 @@
-// 新しいサービス間通信の番号と接続の割り当て。AIFormat で未採番なので既定値を持たず、設定 (JSON) で渡されるまで通信を開かない。
-//   { "alpn": "...", "port": 1〜65535, "maxFrameBytes": 1024〜16777216, "contractVersion": 1〜65535,
-//     "operations": { "Execute": "0x....", ... }, "errors": { "UNAUTHENTICATED": "0x....", ... } }
-// operations と errors は採番された分だけを書く。書かれていない操作は送れず、受けても TRANSPORT_OPERATION_UNKNOWN になる。
-// TRANSPORT_MALFORMED (0x0001) と TRANSPORT_OPERATION_UNKNOWN (0x0002) は採番済みなので設定に書かない。
+// サービス共通操作契約の番号と ALPN。正本は AIFormat の protocol/README.md「番号の割り当て」・service-operations.md・service-transport.md。
+// port とフレームの上限は AIFormat が値を決めていないので、設定で渡す (surface/config.hpp の wire)。
 #pragma once
 #include "ana/contract/messages.hpp"
 
@@ -10,16 +7,22 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace concordia::ana::wire {
 
+inline constexpr std::string_view kAlpn = "ludiars-service/1";
+inline constexpr std::uint16_t kWireContractVersion = 1;
+//設定で渡せる、フレームの length の上限の範囲
+inline constexpr std::uint32_t kMinMaxFrameBytes = 1024;
+inline constexpr std::uint32_t kMaxMaxFrameBytes = 16 * 1024 * 1024;
+
 struct Registry {
 	std::string alpn;
-	std::uint16_t port = 0;
 	std::uint32_t max_frame_bytes = 0;	//フレームの length の上限
 	std::uint16_t contract_version = 0;
 	std::map<Operation, std::uint16_t> operations;
-	std::map<ErrorCode, std::uint16_t> errors;	//採番済みの 2 つを含む
+	std::map<ErrorCode, std::uint16_t> errors;	//transport の 2 つを含む
 
 	[[nodiscard]] std::optional<std::uint16_t> number_of(Operation value) const;
 	[[nodiscard]] std::optional<std::uint16_t> number_of(ErrorCode value) const;
@@ -27,7 +30,8 @@ struct Registry {
 	[[nodiscard]] std::optional<ErrorCode> error_of(std::uint16_t number) const;
 };
 
-Checked<Registry> parse_registry(const Json& value);
+//割り当て済みの番号を全部入れたもの
+Registry assigned_registry(std::uint32_t max_frame_bytes);
 
 //"0x0101" の形
 std::string number_text(std::uint16_t number);

@@ -124,7 +124,7 @@ LAPILLI_TEST("写さない口は理由付きの 404、表に無い道と似た�
 	LAPILLI_CHECK(body["detail"].get<std::string>().find("does not launch") != std::string::npos);
 	LAPILLI_CHECK(http::handle_not_ported(get("/v1/delegation/runs")).has_value());
 	LAPILLI_CHECK(http::handle_not_ported(get("/v1/sessions/s1/messages")).has_value());
-	LAPILLI_CHECK(http::handle_not_ported(get("/v1/monitor/metrics")).has_value());
+	LAPILLI_CHECK(http::handle_not_ported(get("/v1/sessions/x")).has_value());
 	LAPILLI_CHECK(http::not_ported_reason("/v1/subsidiaries/sub-glab")->find("P9") != std::string_view::npos);
 	//名前の先頭が同じだけの道・C++ 版が持つ口は載せない
 	LAPILLI_CHECK(!http::not_ported_reason("/v1/costs").has_value());

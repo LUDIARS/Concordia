@@ -1,0 +1,1294 @@
+{
+ "now": 1797242400000,
+ "workspace_roots": [
+  "E:/Document/Ars"
+ ],
+ "observations": [
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-1",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-1",
+    "observedAt": "2026-12-14T09:59:00.000Z",
+    "revision": 1,
+    "state": "active",
+    "lictor": "connected",
+    "projectKey": "Concordia",
+    "taskKeys": [
+     "CC-1",
+     "CC-2"
+    ],
+    "prUrl": "https://github.com/LUDIARS/Concordia/pull/1"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-2",
+    "source": "nexus",
+    "provider": "codex",
+    "environment": "pc",
+    "nativeSessionId": "run-2",
+    "observedAt": "2026-12-14T09:58:00.000Z",
+    "revision": 1,
+    "state": "waiting",
+    "projectKey": "concordia"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-3",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-3",
+    "observedAt": "2026-12-14T09:57:00.000Z",
+    "revision": 1,
+    "state": "idle",
+    "projectKey": "Lapilli"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-4",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-4",
+    "observedAt": "2026-12-14T09:56:00.000Z",
+    "revision": 1,
+    "state": "active"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-5",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-5",
+    "observedAt": "2026-12-14T09:55:00.000Z",
+    "revision": 1,
+    "state": "active"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-6",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-6",
+    "observedAt": "2026-12-14T09:54:00.000Z",
+    "revision": 1,
+    "state": "unknown",
+    "projectKey": "Lapilli"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-7",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-7",
+    "observedAt": "2026-12-14T09:53:00.000Z",
+    "revision": 1,
+    "state": "ended",
+    "projectKey": "Lapilli"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-8",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-8",
+    "observedAt": "2026-12-14T09:52:00.000Z",
+    "revision": 1,
+    "state": "archived",
+    "projectKey": "Concordia"
+   }
+  },
+  {
+   "site": "site-b",
+   "received": "2026-12-14T09:40:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-9",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-9",
+    "observedAt": "2026-12-14T09:40:00.000Z",
+    "revision": 1,
+    "state": "active",
+    "projectKey": "Concordia"
+   }
+  },
+  {
+   "site": "site-b",
+   "received": "2026-12-14T09:59:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-10",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-10",
+    "observedAt": "2026-12-14T09:51:00.000Z",
+    "revision": 1,
+    "state": "active",
+    "projectKey": "Concordia"
+   }
+  }
+ ],
+ "monitor": [
+  {
+   "target": "/",
+   "status": 200,
+   "body": {
+    "active": [
+     {
+      "id": "run-1",
+      "provider": "claude-code",
+      "repo_path": "Concordia",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "active",
+      "last_seen_at": 1797242340,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Concordia",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "active",
+        "environment": "pc",
+        "lictor": "connected",
+        "task_keys": [
+         "CC-1",
+         "CC-2"
+        ],
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      },
+      "last_user_message": null,
+      "sufficiency": null
+     },
+     {
+      "id": "run-2",
+      "provider": "codex",
+      "repo_path": "concordia",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "active",
+      "last_seen_at": 1797242280,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "concordia",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "waiting",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      },
+      "last_user_message": null,
+      "sufficiency": null
+     },
+     {
+      "id": "run-3",
+      "provider": "claude-code",
+      "repo_path": "Lapilli",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "active",
+      "last_seen_at": 1797242220,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Lapilli",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "idle",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      },
+      "last_user_message": null,
+      "sufficiency": null
+     },
+     {
+      "id": "run-4",
+      "provider": "claude-code",
+      "repo_path": "",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "active",
+      "last_seen_at": 1797242160,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "active",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      },
+      "last_user_message": null,
+      "sufficiency": null
+     },
+     {
+      "id": "run-5",
+      "provider": "claude-code",
+      "repo_path": "",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "active",
+      "last_seen_at": 1797242100,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "active",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      },
+      "last_user_message": null,
+      "sufficiency": null
+     },
+     {
+      "id": "run-10",
+      "provider": "claude-code",
+      "repo_path": "Concordia",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-b",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "active",
+      "last_seen_at": 1797241860,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Concordia",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-b",
+        "state": "active",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      },
+      "last_user_message": null,
+      "sufficiency": null
+     }
+    ],
+    "lost": [
+     {
+      "id": "run-6",
+      "provider": "claude-code",
+      "repo_path": "Lapilli",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "lost",
+      "last_seen_at": 1797242040,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Lapilli",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "unknown",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      }
+     },
+     {
+      "id": "run-9",
+      "provider": "claude-code",
+      "repo_path": "Concordia",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-b",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "lost",
+      "last_seen_at": 1797241200,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Concordia",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-b",
+        "state": "active",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:40:00.000Z",
+        "stale": true
+       }
+      }
+     }
+    ],
+    "recent_ended": [
+     {
+      "id": "run-7",
+      "provider": "claude-code",
+      "repo_path": "Lapilli",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "ended",
+      "last_seen_at": 1797241980,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Lapilli",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "ended",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      }
+     },
+     {
+      "id": "run-8",
+      "provider": "claude-code",
+      "repo_path": "Concordia",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "ended",
+      "last_seen_at": 1797241920,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Concordia",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "archived",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      }
+     }
+    ],
+    "repos": [
+     {
+      "key": "Concordia",
+      "count": 2
+     },
+     {
+      "key": "concordia",
+      "count": 1
+     },
+     {
+      "key": "Lapilli",
+      "count": 1
+     }
+    ]
+   }
+  },
+  {
+   "target": "/conflicts",
+   "status": 400,
+   "body": {
+    "error": "repo query param required"
+   }
+  },
+  {
+   "target": "/conflicts?repo=%20",
+   "status": 400,
+   "body": {
+    "error": "repo query param required"
+   }
+  },
+  {
+   "target": "/conflicts?repo=E:/Document/Ars",
+   "status": 200,
+   "body": {
+    "repo": "E:/Document/Ars",
+    "branch": null,
+    "workspace_root": true,
+    "conflicts": [],
+    "branches": []
+   }
+  },
+  {
+   "target": "/conflicts?repo=e:%5Cdocument%5Cars%5C&branch=x",
+   "status": 200,
+   "body": {
+    "repo": "e:\\document\\ars\\",
+    "branch": "x",
+    "workspace_root": true,
+    "conflicts": [],
+    "branches": []
+   }
+  },
+  {
+   "target": "/conflicts?repo=Lapilli",
+   "status": 200,
+   "body": {
+    "repo": "Lapilli",
+    "branch": null,
+    "workspace_root": false,
+    "conflicts": [
+     {
+      "id": "run-3",
+      "provider": "claude-code",
+      "repo_path": "Lapilli",
+      "repo_origin": null,
+      "target_project": null,
+      "branch": null,
+      "host": "site-a",
+      "team_id": null,
+      "department_id": null,
+      "started_at": null,
+      "ended_at": null,
+      "status": "active",
+      "last_seen_at": 1797242220,
+      "current_task": null,
+      "work_phase": {
+       "phase": "unknown",
+       "revision": 0,
+       "design_summary": "",
+       "approval_reference": null,
+       "reason": "作業段階が未記録です。設計の状態を確認してください。",
+       "updated_at": null
+      },
+      "progress_status": {
+       "kind": "progress_status",
+       "plan": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "revision": 0,
+        "design_summary": "",
+        "reason": "作業段階が未記録です。設計の状態を確認してください。",
+        "approval_reference": null,
+        "updated_at": null
+       }
+      },
+      "escalation_mode": false,
+      "metadata": {
+       "project": "Lapilli",
+       "source": "nexus",
+       "nexus": {
+        "site_id": "site-a",
+        "state": "idle",
+        "environment": "pc",
+        "lictor": "unknown",
+        "task_keys": [],
+        "pr_url": null,
+        "received_at": "2026-12-14T09:59:00.000Z",
+        "stale": false
+       }
+      }
+     }
+    ],
+    "branches": [
+     {
+      "branch": "(detached)",
+      "count": 1
+     }
+    ]
+   }
+  },
+  {
+   "target": "/conflicts?repo=Lapilli&branch=main",
+   "status": 200,
+   "body": {
+    "repo": "Lapilli",
+    "branch": "main",
+    "workspace_root": false,
+    "conflicts": [],
+    "branches": [
+     {
+      "branch": "(detached)",
+      "count": 1
+     }
+    ]
+   }
+  },
+  {
+   "target": "/conflicts?repo=Lapilli&exclude_session=run-3",
+   "status": 200,
+   "body": {
+    "repo": "Lapilli",
+    "branch": null,
+    "workspace_root": false,
+    "conflicts": [],
+    "branches": []
+   }
+  },
+  {
+   "target": "/conflicts?repo=nothing",
+   "status": 200,
+   "body": {
+    "repo": "nothing",
+    "branch": null,
+    "workspace_root": false,
+    "conflicts": [],
+    "branches": []
+   }
+  },
+  {
+   "target": "/metrics",
+   "status": 200,
+   "body": {
+    "snapshot": null
+   }
+  },
+  {
+   "target": "/metrics/session/run-1",
+   "status": 200,
+   "body": {
+    "session_id": "run-1",
+    "window_min": 120,
+    "series": []
+   }
+  },
+  {
+   "target": "/metrics/session/run%2F1?window_min=30",
+   "status": 200,
+   "body": {
+    "session_id": "run/1",
+    "window_min": 30,
+    "series": []
+   }
+  },
+  {
+   "target": "/metrics/session/run-1?window_min=0",
+   "status": 200,
+   "body": {
+    "session_id": "run-1",
+    "window_min": 1,
+    "series": []
+   }
+  },
+  {
+   "target": "/metrics/session/run-1?window_min=99999",
+   "status": 200,
+   "body": {
+    "session_id": "run-1",
+    "window_min": 1440,
+    "series": []
+   }
+  },
+  {
+   "target": "/metrics/session/run-1?window_min=1.5",
+   "status": 200,
+   "body": {
+    "session_id": "run-1",
+    "window_min": 1.5,
+    "series": []
+   }
+  },
+  {
+   "target": "/metrics/session/run-1?window_min=abc",
+   "status": 200,
+   "body": {
+    "session_id": "run-1",
+    "window_min": null,
+    "series": []
+   }
+  },
+  {
+   "target": "/metrics/session/run-1?window_min=",
+   "status": 200,
+   "body": {
+    "session_id": "run-1",
+    "window_min": 1,
+    "series": []
+   }
+  }
+ ],
+ "control": {
+  "on": {
+   "target": "/sessions",
+   "status": 200,
+   "body": {
+    "items": [
+     {
+      "session_id": "run-4",
+      "project": "",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": 1797242160,
+      "last_skip_reason": null,
+      "updated_at": 1797242340,
+      "digested_fingerprint": null,
+      "status": "working",
+      "status_reason": "Nexus の観測: 作業中",
+      "classified_at": 1797242340,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": []
+       }
+      }
+     },
+     {
+      "session_id": "run-5",
+      "project": "",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": 1797242100,
+      "last_skip_reason": null,
+      "updated_at": 1797242340,
+      "digested_fingerprint": null,
+      "status": "working",
+      "status_reason": "Nexus の観測: 作業中",
+      "classified_at": 1797242340,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": []
+       }
+      }
+     },
+     {
+      "session_id": "run-1",
+      "project": "Concordia",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": 1797242340,
+      "last_skip_reason": null,
+      "updated_at": 1797242340,
+      "digested_fingerprint": null,
+      "status": "working",
+      "status_reason": "Nexus の観測: 作業中",
+      "classified_at": 1797242340,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": [
+         {
+          "reference": "CC-1",
+          "status": "",
+          "state": "unknown"
+         },
+         {
+          "reference": "CC-2",
+          "status": "",
+          "state": "unknown"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "session_id": "run-10",
+      "project": "Concordia",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": 1797241860,
+      "last_skip_reason": null,
+      "updated_at": 1797242340,
+      "digested_fingerprint": null,
+      "status": "working",
+      "status_reason": "Nexus の観測: 作業中",
+      "classified_at": 1797242340,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": []
+       }
+      }
+     },
+     {
+      "session_id": "run-9",
+      "project": "Concordia",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": 1797241200,
+      "last_skip_reason": null,
+      "updated_at": 1797241200,
+      "digested_fingerprint": null,
+      "status": null,
+      "status_reason": "拠点からの報告が 15 分より長く届いていません",
+      "classified_at": 1797241200,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": []
+       }
+      }
+     },
+     {
+      "session_id": "run-3",
+      "project": "Lapilli",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": null,
+      "last_skip_reason": null,
+      "updated_at": 1797242340,
+      "digested_fingerprint": null,
+      "status": "stalled",
+      "status_reason": "Nexus の観測: 動いていません",
+      "classified_at": 1797242340,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": []
+       }
+      }
+     },
+     {
+      "session_id": "run-6",
+      "project": "Lapilli",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": null,
+      "last_skip_reason": null,
+      "updated_at": 1797242340,
+      "digested_fingerprint": null,
+      "status": null,
+      "status_reason": "Nexus の観測: 状態が分かりません",
+      "classified_at": 1797242340,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": []
+       }
+      }
+     },
+     {
+      "session_id": "run-2",
+      "project": "concordia",
+      "branch": null,
+      "followup_state": null,
+      "fingerprint": null,
+      "unchanged_count": 0,
+      "current_task": null,
+      "side_summary": null,
+      "side_reported_at": null,
+      "last_activity_at": null,
+      "last_skip_reason": null,
+      "updated_at": 1797242340,
+      "digested_fingerprint": null,
+      "status": "human_wait",
+      "status_reason": "Nexus の観測: 人の判断か結果を待っています",
+      "classified_at": 1797242340,
+      "nudge_count": 0,
+      "nudge_last_at": null,
+      "unresponsive_reported_at": null,
+      "link": null,
+      "plan": {
+       "steps": [],
+       "desktop_plan_status": null,
+       "work_phase": {
+        "phase": "unknown",
+        "label": "未確認",
+        "design_summary": ""
+       }
+      },
+      "progress": {
+       "steps_completed": 0,
+       "steps_total": 0,
+       "followup_rate": null,
+       "tasks": {
+        "state": "ok",
+        "items": []
+       }
+      }
+     }
+    ]
+   }
+  },
+  "off": {
+   "target": "/sessions",
+   "status": 409,
+   "body": {
+    "error": "control_disabled"
+   }
+  }
+ }
+}

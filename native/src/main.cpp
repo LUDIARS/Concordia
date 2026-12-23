@@ -909,6 +909,11 @@ int main() {
 	deps.nexus.owners = nexus_owners;
 	deps.nexus.now_ms = shared::now_ms;
 	deps.nexus.new_id = shared::random_uuid;
+	deps.monitor.observations = &nexus_observations;
+	deps.monitor.accepts_observations = deps.nexus.sites != nullptr;
+	deps.monitor.owners = nexus_owners;
+	deps.monitor.now_ms = shared::now_ms;
+	deps.monitor.workspace_roots = workspace_roots;
 	//管制カードの催促 (計画の決定 28、P6a)。Discord の管制チャンネルへ REST で出す。持ち主の付いたカードは出さない
 	std::optional<notify::DiscordNotifyConfig> discord_notify;
 	try {

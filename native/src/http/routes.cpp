@@ -127,6 +127,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	}
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
 	if (auto nexus = handle_nexus(deps_.nexus, request, context)) return std::move(*nexus);
+	if (auto monitor = handle_monitor(deps_.monitor, request, context)) return std::move(*monitor);
 	//棚卸しのカード (actio-triage:) の答えは Nexus の口より先に取る。それ以外のカードは Nexus の口へ
 	if (auto taskflow = handle_taskflow(deps_.taskflow, request, context)) return std::move(*taskflow);
 	if (auto answer = handle_card_answer(deps_.nexus, request, context)) return std::move(*answer);

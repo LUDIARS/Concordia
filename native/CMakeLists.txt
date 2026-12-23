@@ -196,6 +196,7 @@ add_library(concordia_core STATIC
 	src/desk/cards.cpp
 	src/desk/discord.cpp
 	src/http/federation_routes.cpp
+	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/line_webhook_routes.cpp
 	src/line_webhook/targets.cpp
@@ -259,6 +260,7 @@ add_library(concordia_core STATIC
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
+	src/nexus/session_view.cpp
 	src/app/health.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -311,6 +313,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		staff
 		federation_sites
 		nexus_intake
+		monitor
 		reminders
 		status_channel
 		discord_gateway

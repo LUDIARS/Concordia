@@ -39,6 +39,7 @@ export async function callRoute(router, method, target, body, { headers = {}, va
     },
     get: (name) => vars[name],
     set: (name, value) => void (vars[name] = value),
+    header: () => {},
     json: (value, status = 200) => ({ status, body: JSON.stringify(value) }),
     text: (value, status = 200) => ({ status, body: value }),
     body: (value, status = 200) => ({ status, body: value ?? "" }),

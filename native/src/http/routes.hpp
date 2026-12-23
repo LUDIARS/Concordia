@@ -18,6 +18,7 @@
 //   GET|PUT /v1/admin/settings・GET /v1/admin/state・/v1/admin/{chat-mute|workspace-roots|…}  設定の登録簿と運転の設定 (http/admin_settings_routes.hpp。P8)
 //   /v1/admin/{discord|slack}/…  接続の設定と操作 (http/bot_admin_routes.hpp。P8)
 //   /v1/admin/github[/webhook-secret]・PUT /v1/admin/revisor/config  (http/integration_admin_routes.hpp。P8)
+//   GET /v1/monitor[/conflicts|/metrics[/session/:id]]・GET /v1/control/sessions  Nexus の観測から作る (http/monitor_routes.hpp。P8)
 //   GET /v1/inbox・POST /v1/inbox/:key/read|snooze  受信箱を空で返す (http/inbox_routes.hpp。C11、P8)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
@@ -39,6 +40,7 @@
 #include "http/discord_chat_relay_routes.hpp"
 #include "http/federation_routes.hpp"
 #include "http/line_webhook_routes.hpp"
+#include "http/monitor_routes.hpp"
 #include "http/nexus_routes.hpp"
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
@@ -91,6 +93,7 @@ struct RouteDeps {
 	FederationSiteRouteDeps federation_sites;
 	//Nexus の観測とカード。sites が無ければ受ける口は 503
 	NexusRouteDeps nexus;
+	MonitorRouteDeps monitor;
 	//LINE の中継の管理。settings が無ければ /v1/admin/line-webhook は 503
 	LineWebhookAdminDeps line_webhook;
 	//Discord チャット中継の管理。settings が無ければ /v1/admin/discord-chat-relay は 503

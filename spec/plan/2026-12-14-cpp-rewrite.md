@@ -244,7 +244,7 @@
 
 作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6c`。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。`cpp/p9-6c` の先頭と作業ブランチは同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
-残り (決定 68 の順): P9-8 起動の提案と持ち主の窓口、P9-9 不明の印、P9-10 費用の集計 (§9)、P9-11 知識の整理・議論・日々の目標 (P9-7 の辞書は決定 69 で済)。返事待ち: 個人契約のトークン数を集めるか、§5 の残りの口。P10 は人の指示を待つ。P9 は決定 59〜69、P8 は次のとおり終わった。
+残り (決定 68 の順): P9-8 起動の提案と持ち主の窓口、P9-9 不明の印、P9-10 費用の集計 (§9)、P9-11 知識の整理・議論・日々の目標 (P9-7 の辞書は決定 69 で済)。返事待ち: §5 の残りの口。P10 は人の指示を待つ。P9 は決定 59〜69、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
@@ -291,5 +291,5 @@
 **前の決定との関係**
 
 - 残量 (残り %・リセット時刻): 切り出しの設計の N8 のとおり、管理者が開いたときに Nexus の `GET /v1/quotas` を読むだけで、Cc には残さない。Nexus にこの口がまだ無いので、この案には入れない。集計とは別の物。
-- 個人契約の使用量: 2026-12-06 の決定 (`federation-link.md` の SPEC-FED-SITE-USAGE) は、個人契約のプラン・使用率・リセット時刻を端末の外に出さず、本社に出してよいのは組織名義の API キーの使用量だけとした。「全員の Nexus の結果」に個人契約のトークン数を含めるかは、この決定を変えることになるので利用者に確かめる。決まるまで、個人契約の仕事は件数だけを残し、トークン数は残さない。
+- 個人契約の使用量: 利用者の返事 (2026-12-24)「集める」。個人契約で動いた仕事のトークン数も Cc に集める。2026-12-06 の決定 (`federation-link.md` の SPEC-FED-SITE-USAGE) のうち変わるのはこの 1 点だけで、個人契約のプラン名・使用率・リセット時刻は今までどおり端末の外に出さない。見えるのは管理者と本人 (その拠点の持ち主) だけ。
 - 組織キー予算 (`org-budget`): TS 版は、Cc 自身が組織キーで LLM を呼ぶ前に枠を押さえる仕組み。C++ 版の Cc は LLM を呼ばないので写さない。組織キーを使うのは専用ランナーだけなので、上限が要るなら、台帳が組織キーの仕事を配る前に集計を見て止める形で足す (今は作らない)。

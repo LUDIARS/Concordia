@@ -1,0 +1,46 @@
+{
+  "flow": "shelve",
+  "rev": 1,
+  "summary": "束を棚に置き、置いた物を見て確かめる",
+  "start": {"by": ["person"], "once": "entity"},
+  "inputs": {
+    "bundle": {"type": "id", "required": true},
+    "commit": {"type": "commit", "required": true},
+    "digest": {"type": "hash", "required": true},
+    "lot": {"type": "positive", "required": true}
+  },
+  "initial": "place",
+  "states": [
+    {
+      "id": "place",
+      "summary": "棚に置く",
+      "ask": "bundle.shelf.place",
+      "with": {"bundle": {"input": "bundle"}, "commit": {"input": "commit"}, "digest": {"input": "digest"}, "lot": {"input": "lot"}},
+      "decision": {"role": "keeper", "command": "束を棚に置く", "reason": "置いた束は戻せない", "expiresMs": 3600000},
+      "result": {
+        "placed": "look",
+        "kept": "look",
+        "failed": "fell",
+        "cancelled": "halted",
+        "timed_out": "late",
+        "denied": "halted",
+        "expired": "late"
+      },
+      "retry": {"maxAttempts": 3, "backoffMs": 2000}
+    },
+    {
+      "id": "look",
+      "summary": "置いた物を見る",
+      "ask": "shelf.view.read",
+      "with": {"commit": {"input": "commit"}, "shelf": {"ref": "shelf"}},
+      "expect": {"commit": {"input": "commit"}, "digest": {"input": "digest"}, "lot": {"input": "lot"}},
+      "result": {"seen": "finished", "missing": "fell", "failed": "fell", "cancelled": "halted", "timed_out": "late"},
+      "fallback": {"maxProbes": 3, "backoffMs": 1000, "budgetMs": 15000}
+    },
+    {"id": "finished", "summary": "置いて確かめた", "end": "completed"},
+    {"id": "fell", "summary": "置けなかった", "end": "failed"},
+    {"id": "halted", "summary": "置かない", "end": "cancelled"},
+    {"id": "late", "summary": "間に合わなかった", "end": "timed_out"}
+  ],
+  "criteria": [{"id": "placed", "state": "place", "outcome": "placed"}, {"id": "visible", "state": "look", "outcome": "seen"}]
+}

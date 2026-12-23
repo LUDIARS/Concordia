@@ -121,7 +121,10 @@ LAPILLI_TEST("運転の設定のまとめは TS 版と同じ") {
 		const auto env = env_of(scenario.at("env"));
 		MapReader reader;
 		for (const auto& [key, value] : scenario.at("rows").items()) reader.rows[{SettingStore::Meta, key}] = value.get<std::string>();
-		LAPILLI_CHECK(same(admin::AdminSettings(reader, env).snapshot(), scenario.at("snapshot"), scenario.at("name").get<std::string>()));
+		auto actual = admin::AdminSettings(reader, env).snapshot();
+		//期待値は Linux の TS 版で作った。Windows ではどちらの版も区切りが逆斜線になる
+		actual["lictor_dev_path"] = std::filesystem::path(actual.at("lictor_dev_path").get<std::string>()).generic_string();
+		LAPILLI_CHECK(same(actual, scenario.at("snapshot"), scenario.at("name").get<std::string>()));
 	}
 }
 

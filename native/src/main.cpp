@@ -6,7 +6,6 @@
 #include "ana/surface/routes.hpp"
 #include "app/health.hpp"
 #include "app/bounty_runtime.hpp"
-#include "app/glab_hub.hpp"
 #include "app/private_rooms_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/management_runtime.hpp"
@@ -1915,25 +1914,11 @@ int main() {
 	std::unique_ptr<http::SlowLane> ex_lane;
 	//Discord の Gateway と slash コマンド (計画の決定 30、P6b)。CONCORDIA_DISCORD_GATEWAY=1 のときだけつなぐ
 	std::unique_ptr<notify::InteractionRouter> interactions;
-	std::unique_ptr<notify::InteractionRouter> glab_interactions;	//GLab が別のサーバーのとき
 	//保存期間の掃除と DB の手入れ・人ごとの個人データ (計画の決定 47、P7k)。期間の env は旗に関わらず確かめる (TS 版と同じく誤りなら起動しない)
 	retention::RetentionPolicy retention_policy;
 	try {
 		retention_policy = retention::resolve_retention_policy([&env](std::string_view name) { return env.get(std::string(name)); });
 	} catch (const retention::RetentionPolicyError& error) {
-		std::cerr << "concordia: " << error.what() << "\n";
-		return 2;
-	}
-	//GLab-UnityHub のうち本体の分 (計画の決定 67)。TS 版と同じコマンドと受け口なので、入れ替え (P10) までは既定で切
-	std::unique_ptr<app::GlabHub> glab_hub;
-	try {
-		const bool enabled = config::read_switch(env, "CONCORDIA_GLAB_UNITY_HUB");
-		glab_hub = std::make_unique<app::GlabHub>(env, std::filesystem::current_path(), enabled, log);
-		deps.github_webhook = glab_hub->webhook(config_tables.get(), &env);
-		if (enabled) {
-			std::cerr << "concordia: glab unity hub on (POST /v1/github/webhook" << (discord_notify && discord_notify->gateway ? ", /glab-unity-token" : "; /glab-unity-token needs CONCORDIA_DISCORD_GATEWAY=1") << ")\n";
-		}
-	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
@@ -1968,10 +1953,6 @@ int main() {
 				return 2;
 			}
 		}
-		//GLab の窓口の保管庫も同じ期限で掃除し、個人データの口で見せて消す (計画の決定 67)
-		std::vector<retention::SideStore> side_stores;
-		if (retention_on) side_stores.push_back(glab_hub->sweep_store());
-		if (privacy_enabled) deps.privacy.discord_stores.push_back(glab_hub->person_store());
 		if (retention_on) {
 			auto* db = retention_db.get();
 			auto* db_mutex = &retention_db_mutex;
@@ -1979,13 +1960,13 @@ int main() {
 			//掃除: 10 分ごとに判定し、夜間窓 (JST 01:00–02:59) でまだなら・24 時間を超えて止まっていたら走らせる (TS 版の sweeper の周期)
 			const auto last_attempt = std::make_shared<std::optional<std::int64_t>>();
 			retention_sweep = std::make_unique<shared::Periodic>("retention sweep", std::chrono::minutes(10),
-				[db, db_mutex, policy, last_attempt, log, side_stores] {
+				[db, db_mutex, policy, last_attempt, log] {
 					const std::lock_guard lock(*db_mutex);
 					const auto now = shared::now_ms();
 					const retention::RetentionScheduleInput input{now, retention::in_retention_night_window(now), retention::read_last_retention_success(*db), *last_attempt};
 					if (!retention::should_run_retention_sweep(input)) return;
 					*last_attempt = now;
-					retention::run_retention_once(retention::RetentionRunDeps{db, policy, shared::now_ms, log, log, side_stores});
+					retention::run_retention_once(retention::RetentionRunDeps{db, policy, shared::now_ms, log, log});
 				},
 				log);
 			//WAL の見張り: 5 分ごとに PASSIVE の checkpoint をし、読み手に阻まれた・大きすぎるを知らせる (TS 版 wal-guard)
@@ -2336,11 +2317,6 @@ int main() {
 			modals.push_back([deps = *bounty_discord](const notify::ModalSubmit& submit) { return bounty::handle_modal(deps, submit); });
 		}
 		if (private_rooms) commands.push_back(private_rooms->command());
-		//GLab が別のサーバーなら、そこにはこのコマンドだけを出す
-		if (glab_hub->enabled()) {
-			if (glab_hub->guild_id() == *discord_notify->guild_id) commands.push_back(glab_hub->command());
-			else glab_interactions = std::make_unique<notify::InteractionRouter>(std::vector{glab_hub->command()}, glab_hub->guild_id(), *discord_rest, warn);
-		}
 		if (management_runtime && management_runtime->discord_cards()) {
 			buttons.push_back([cards = management_runtime->discord_cards()](const notify::ComponentInteraction& c) { return cards->press(c); });
 		}
@@ -2355,12 +2331,11 @@ int main() {
 		//依頼窓口の投稿も本文を読む (P7h)
 		if (chat_relay_runtime || desk_discord) options.intents = chat_relay::kChatRelayIntents;
 		auto* router = interactions.get();
-		auto* glab_router = glab_interactions.get();
 		auto* lane_ptr = interaction_lane.get();
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		options.on_dispatch = [router, glab_router, lane_ptr, relay, desk_window, desk_queue, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				const auto guarded = [warn](const std::function<void()>& run) {
 					try {
@@ -2387,8 +2362,7 @@ int main() {
 					}
 					return;
 				}
-				const auto* target = glab_router && org::text_of(dispatch.data, "guild_id") == glab_router->guild_id() ? glab_router : router;
-				if (!lane_ptr->post([target, data = dispatch.data] { target->handle(data); })) warn("discord interaction dropped (busy)");
+				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
 				return;
 			}
 			//依頼窓口のチャンネルの投稿は窓口の列へ
@@ -2404,10 +2378,10 @@ int main() {
 		};
 		if (discord_notify->register_commands) {
 			auto registered = std::make_shared<std::atomic<bool>>(false);
-			options.on_ready = [router, glab_router, lane_ptr, registered](const std::string& application_id) {
+			options.on_ready = [router, lane_ptr, registered](const std::string& application_id) {
 				if (registered->exchange(true)) return;
-				lane_ptr->post([router, glab_router, application_id, registered] {
-					if (!router->register_commands(application_id) || (glab_router && !glab_router->add_commands(application_id))) *registered = false;
+				lane_ptr->post([router, application_id, registered] {
+					if (!router->register_commands(application_id)) *registered = false;
 				});
 			};
 		}
@@ -2429,7 +2403,7 @@ int main() {
 					}};
 		};
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
-			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (private_rooms ? " /hideout" : "") << (glab_hub->enabled() ? " /glab-unity-token" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (private_rooms ? " /hideout" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (desk_discord) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		if (chat_relay_runtime) {
 			chat_relay_runtime->set_bot_user_id([current_gateway]() -> std::optional<std::string> {
@@ -2546,7 +2520,7 @@ int main() {
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
-				http::is_github_webhook(request) || http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
+				http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
 				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) || http::owner_entry_needs_lane(request) ||
 				access.needs_lane(request);
 		},

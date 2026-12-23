@@ -158,29 +158,7 @@ std::vector<RetentionDbStep> retention_db_steps(Database& db) {
 
 RetentionSweepResult run_retention_once(const RetentionRunDeps& deps) {
 	auto& db = *deps.db;
-	auto steps = retention_db_steps(db);
-	std::vector<std::pair<std::string, std::string>> unopened;
-	std::vector<std::pair<std::string, std::function<void()>>> opened;
-	for (const auto& side : deps.side_stores) {
-		try {
-			auto sweep = side.open();
-			if (!sweep) continue;
-			std::move(sweep->steps.begin(), sweep->steps.end(), std::back_inserter(steps));
-			opened.emplace_back(side.name, std::move(sweep->finish));
-		} catch (const std::exception& error) {
-			unopened.emplace_back(side.name + "-open", error.what());
-		}
-	}
-	auto result = run_retention_sweep(deps.policy, deps.now_ms(), steps);
-	result.errors.insert(result.errors.end(), unopened.begin(), unopened.end());
-	steps.clear();
-	for (const auto& [name, finish] : opened) {
-		try {
-			finish();
-		} catch (const std::exception& error) {
-			if (deps.warn) deps.warn(name + " wal checkpoint after retention sweep failed: " + error.what());
-		}
-	}
+	const auto result = run_retention_sweep(deps.policy, deps.now_ms(), retention_db_steps(db));
 	if (result.errors.empty()) record_retention_success(db, deps.now_ms());
 	//消した行の旧いページが WAL に残らないよう切り詰める。読み手が居て切り詰めきれなくても失敗にはしない
 	try {

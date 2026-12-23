@@ -26,8 +26,6 @@ Json not_covered() {
 	return Json::array({
 		Json{{"store", "SQLite の WAL"}, {"max_days", 1},
 			{"note", "消した行の旧いページが WAL に残る。 毎晩の掃除のあとに切り詰める (観測・GLab の窓口・クラウド実行の台帳も同じ)。"}},
-		Json{{"store", "glab_unity_spec_drafts の下書き本文"}, {"max_days", 365},
-			{"note", "下書きは PR の中身から作るので PR の作者の文章を含みうるが、 人と結び付けて引けない。 判定から期限で本文が消え、 行も期限で消える。"}},
 		Json{{"store", "DB・zip・アーカイブの複製とバックアップ"}, {"max_days", nullptr},
 			{"note", "Cc 自身はバックアップを取らない。 取る場合は元の保存期間より長く持たない運用とし、 削除はその複製の持ち主が行う。"}},
 		Json{{"store", "拠点 (federation) 側の Cc"}, {"max_days", nullptr}, {"note", "拠点へ転送した発言は拠点の DB にある。 拠点の管理者に同じ削除を依頼する。"}},
@@ -40,20 +38,6 @@ Json incomplete_stores(std::string_view platform) {
 	if (platform == "cernere") return out;
 	for (const auto& store : retention::ts_only_person_stores()) out.push_back(store);
 	return out;
-}
-
-//名前の分は保管庫が無くても empty で載せる。失敗した保管庫は incomplete に足す
-template <class Run>
-void add_side_stores(const std::vector<PersonSideStore>& stores, const Json& empty, Json& out, Json& incomplete, Run run) {
-	for (const auto& store : stores) {
-		for (const auto& name : store.names) out[name] = empty;
-		try {
-			const Json rows = run(store);
-			for (const auto& [name, value] : rows.items()) out[name] = value;
-		} catch (const std::exception&) {
-			for (const auto& name : store.names) incomplete.push_back(name);
-		}
-	}
 }
 
 //JS の string.length (UTF-16 の単位の数。4 バイトの文字は 2)
@@ -110,11 +94,9 @@ std::optional<ServerResponse> handle_privacy(const PrivacyRouteDeps& deps, const
 		Json stores = Json::object();
 		if (platform == "discord" || platform == "slack") stores[retention::kPersonStoreStaffMembers] = exported.staff_members;
 		if (exported.web_push) stores[retention::kPersonStoreWebPush] = *exported.web_push;
-		auto incomplete = incomplete_stores(platform);
-		if (platform == "discord") add_side_stores(deps.discord_stores, Json::array(), stores, incomplete, [&](const auto& store) { return store.export_rows(user_id); });
 		if (deps.log) deps.log("personal data exported platform=" + platform);
 		return json(200, Json{{"platform", platform}, {"platform_user_id", user_id}, {"exported_at", exported.exported_at}, {"stores", stores},
-							 {"incomplete", incomplete}});
+							 {"incomplete", incomplete_stores(platform)}});
 	}
 	if (!confirm_matches(request.body, user_id)) {
 		return json(400, Json{{"error", "confirm_mismatch"}, {"detail", "body.confirm must repeat the user id"}});
@@ -127,14 +109,12 @@ std::optional<ServerResponse> handle_privacy(const PrivacyRouteDeps& deps, const
 	}
 	if (platform != "cernere") counts[retention::kPersonStoreStaffMembers] = erased.staff_members;
 	if (erased.web_push) counts[retention::kPersonStoreWebPush] = *erased.web_push;
-	auto incomplete = incomplete_stores(platform);
-	if (platform == "discord") add_side_stores(deps.discord_stores, Json(0), counts, incomplete, [&](const auto& store) { return store.erase(user_id); });
 	if (erased.staff_members > 0 && deps.staff_changed) deps.staff_changed(platform);
 	if (deps.log) {
 		deps.log("personal data erased platform=" + platform + " staff_members=" + std::to_string(erased.staff_members) +
 			(erased.web_push ? " web_push_subscriptions=" + std::to_string(*erased.web_push) : ""));
 	}
-	return json(200, Json{{"ok", true}, {"counts", counts}, {"retained", Json::array()}, {"incomplete", incomplete},
+	return json(200, Json{{"ok", true}, {"counts", counts}, {"retained", Json::array()}, {"incomplete", incomplete_stores(platform)},
 						 {"not_covered", not_covered()}});
 }
 

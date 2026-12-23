@@ -84,16 +84,6 @@ struct WalHealth {
 WalHealth assess_wal_health(const WalCheckpointResult& result, std::int64_t wal_bytes, std::int64_t limit_bytes = kWalJournalSizeLimitBytes);
 WalCheckpointResult wal_checkpoint(lapilli::sqlite::Database& db, const char* mode);	//PASSIVE | TRUNCATE
 
-//本体の DB とは別の保管庫 (計画の決定 67)。周期ごとに開き、finish で WAL を切り詰める
-struct SideStoreSweep {
-	std::vector<RetentionDbStep> steps;	//保管庫を開いたまま持つ
-	std::function<void()> finish;
-};
-struct SideStore {
-	std::string name;
-	std::function<std::optional<SideStoreSweep>()> open;	//ファイルが無ければ nullopt (作らない)
-};
-
 //1 回分 (TS 版 retention-runtime の run): 掃除 → 全部成功なら時刻を記録 → WAL を切り詰める。ログには件数だけ
 struct RetentionRunDeps {
 	lapilli::sqlite::Database* db = nullptr;
@@ -101,7 +91,6 @@ struct RetentionRunDeps {
 	std::function<std::int64_t()> now_ms;
 	std::function<void(const std::string&)> info;
 	std::function<void(const std::string&)> warn;
-	std::vector<SideStore> side_stores;
 };
 RetentionSweepResult run_retention_once(const RetentionRunDeps& deps);
 //C++ 版の手順 (今は消去の実行記録だけ)

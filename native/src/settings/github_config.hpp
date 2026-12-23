@@ -21,7 +21,6 @@ public:
 	[[nodiscard]] std::string fix_call_name() const { return text("github.fix_call_name", "CONCORDIA_GITHUB_FIX_CALL_NAME").value_or("github-issue-fix"); }
 	//復号できなければ ConfigTableError
 	[[nodiscard]] std::optional<std::string> webhook_secret() const;
-	[[nodiscard]] std::optional<std::string> repo_webhook_secret(const std::string& repo_origin) const;
 	[[nodiscard]] bool has_repo_webhook_secret(const std::string& repo_origin) const;
 
 private:

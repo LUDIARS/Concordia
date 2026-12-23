@@ -181,9 +181,7 @@
     - わざと変えた所: 報告用の口は書くのに管理トークン、読むのに管理者か公開側でない loopback (TS 版は入口の境界だけ)。本社のサーバーだけ (子会社の Bot は動かさない)。`failed` の理由の文は C++ 版の Discord の口の物。
     - 写さない物: 報告用のチャンネルへの以後の投稿 (`POST /v1/chat` の `discord_channel_id`) はセッションの投稿の口と一緒に無い。`/consult` の相談 (`private_consultations`・`/v1/consultations`・公開・Drive への受け渡し) は相談相手の LLM のセッションを結ぶ物なので写さない (決定 28。チャンネルと閲覧者の管理は `/hideout` が持つ)。`use-cases`・`dialogue` はセッションの起動の前置きを作る物で、口は §5 の判断待ちのまま。
 66. P9 の 6 段めの 2 つめ: dots の PC で動く CDGD の MCP server (stdio) を `management/mcp_server` に写し、別の実行ファイル `concordia-management-mcp` にした。env は TS 版と同じ (`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID`・`_SECRET`)。入れ替えのときは dots の設定の `node dist/mcp/management-server.js` をこれに替える。
-67. P9 の 6 段めの 3 つめ、GLab-UnityHub (Unity エディタからの受け口) を `unity_hub/` に写し、別の実行ファイル `concordia-glab-unity-hub` にした。TS 版の別プロセス (`src/glab-unity-hub-worker.ts`・`src/glab-unity-hub/*`) と同じ設定 (`concordia.config.json` の `glabUnityHub` 節と `GLAB_UNITY_HUB_*`)・同じ SQLite のファイル・同じ契約 (WebSocket `/v1/glab-unity/ws` と `POST /v1/glab-unity/melpomene/reports`)。待つのは 127.0.0.1 だけで、外へ出すのは TS 版と同じく Cloudflare Tunnel。チャンネルとスレッドは、Discord でその人に見える物だけを見せる。Concordia 本体の側は `app/glab_hub` が受け持ち、`CONCORDIA_GLAB_UNITY_HUB=1` (既定は切) で `/glab-unity-token` と `POST /v1/github/webhook` を開く。GLab が本社と別のサーバーなら、そこにはこのコマンドだけを 1 件ずつ足す (丸ごと置き換えない)。webhook は署名だけで認め、リポジトリごとの secret で通った `pull_request` から仕様の下書きの仕事を積む。Issue から作業を始める流れは持たず (C9)、`issues` には `ignored: issue_workflow_unavailable` を返す。チームへの「GitHub 更新」の知らせと作業のマージの印も付けない (決定 36)。保管庫は旗によらず、ファイルがあれば保存期間の掃除 (`CONCORDIA_RETENTION=1`) と `/v1/privacy` の書き出し・削除の対象にする。
-    TS 版との違い: (1) カリオペの文書は作らない。TS 版は LLM のセッションを起動して作るので `calliope.refresh` はいつも `upstream_unavailable`、`hub.capabilities` の一覧にも載せない。保存済みの文書は読める。(2) 接続の確認中に届いた要求は捨てずに、済んでから答える。(3) Discord に確かめられないときは待たせず、WebSocket は 1013 で閉じ、HTTP は 502 を返す。監査にも残す。(4) 1 接続の要求は 8 件まで並べて動かす。(5) 失効の見回りは 10 秒重ねて見る (別のプロセスが書き終える前の行を見落とさない)。(6) 読めない絵文字は `invalid_request`。(7) 仕様の組み立ての失敗のログに理由の文を出さない。(8) 待ち受けは Portus を使わず自前 (`GLAB_UNITY_HUB_PORTUS_ROOT` は読まない)。404・405・413 も契約の誤りの形で返し、同時の接続は 256 まで。(9) webhook の再送は `duplicate` と答えず、同じ PR の同じ head を 1 度だけ積む。
-    確かめ方: 段ごとの答え・上流への問い合わせ・DB の中身は `parity/tools/unity_hub.mjs` の期待値と一致。本物の HTTP と WebSocket・Discord の REST の形・権限・切り方は `unity_hub_runtime`、本体の側は `glab_hub` のテスト。本物の Discord・Notion・Unity と Cloudflare Tunnel は試していない。
+67. GLab-UnityHub (Unity エディタからの受け口) は Concordia に入れない。写し終えた後に、利用者が「4はGLabと接続してほしいのでCcとは切り離そう」「unityGlabHubは作らずCocoiru機能統合して」と決めた (2026-12-24)。機能は COCOIRU に統合する。写したコード・突き合わせ・テストは枝 `cpp/p9-6c` に残し、`cpp/p9-7` から先では外した (`POST /v1/github/webhook`・`/glab-unity-token`・Hub の保管庫の掃除と個人データの口も一緒に)。TS 版の別プロセスは、COCOIRU の側ができるまで今のまま。
     - 突き合わせ: `native/parity/tools/management_mcp.mjs` (本物の SDK 1.30.0 の server に JSON-RPC を 1 通ずつ渡し、答えと Cc へ出した要求を比べる)。道具の説明・JSON Schema・入力の誤りの文まで同じ。
     - わざと変えた所: 呼び出しは 1 件ずつ順に行う (SDK は並べて待つ)。`tools/call` の形そのものが誤りのときは同じ番号 (-32603) で文だけが違う。
 68. 範囲の返事 (2026-12-24 利用者、原文):「ルールとスキルは組織ようの辞書として使うから残すよ。 / 費用も残すけど全員のNexusの結果を集計するだけだから処理は変わるよ / 2はそれでいい / 3はそれでいい / 4は知識の整理と議論は詳細教えて」。読み方と進め方:
@@ -263,13 +261,13 @@
 1. 前もって確かめる (本番に触れない)
     - 本番の DB の写しで C++ 版が起動し、画面と読む口が答えること。表の形が古ければ起動を断る。
     - その写しで、C++ 版が書いた後に TS 版が起動し直せること (戻す道の確認)。
-    - Windows でのビルドとテスト。実行ファイルは `concordia`・`concordia-glab-unity-hub`・`concordia-management-mcp` の 3 つ。
+    - Windows でのビルドとテスト。実行ファイルは `concordia`・`concordia-management-mcp` の 2 つ。
 2. 決めて渡す設定
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
-    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_GLAB_UNITY_HUB`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`。
+    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`。
     - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
-3. 入れ替え: TS 版の本体と GLab-UnityHub を止める → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
+3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
 4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。
 5. しばらく動かして問題が無ければ、TS 版の削除 (別に人の指示をもらう)。
 

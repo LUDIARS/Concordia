@@ -134,7 +134,7 @@ struct World {
 
 Json table(World& world, const std::string& name) {
 	auto db = world.files.open();
-	org::Tx tx(db, org::integer_columns());
+	org::Tx tx(db);
 	return tx.query("SELECT * FROM " + name + " ORDER BY id", {}, {"id_", "sensitive", "self_inflicted", "hotfix_eligible", "received_at", "triaged_at", "deployed_at", "withdrawn_at", "triage_started_at", "triage_failures",
 		"triage_escalated_at", "info_requested_at", "appeal_requested_at", "appeal_decided_at", "actio_task_attempted_at", "hotfix_started_at", "reward_tokens", "actio_done_notified_at", "starts_at", "ends_at",
 		"ended_early_at", name == "bounty_report_events" ? "id" : "id_"});

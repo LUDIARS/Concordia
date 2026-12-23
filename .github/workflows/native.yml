@@ -4,7 +4,7 @@ name: native
 
 on:
   push:
-    branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8]
+    branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8, claude/cpp-p8-rest]
     paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   pull_request:
     paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]

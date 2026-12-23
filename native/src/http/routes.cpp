@@ -163,6 +163,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto management = handle_management(deps_.management, request, context)) return std::move(*management);
 	if (auto sprints = handle_sprints(deps_.sprints, request)) return std::move(*sprints);
 	if (auto org = handle_org(deps_.org, request, context)) return std::move(*org);
+	if (auto dictionary = handle_dictionary(deps_.dictionary, request, context)) return std::move(*dictionary);
 	if (auto status = handle_service_status(deps_.service_status, request, context)) return std::move(*status);
 	if (auto empty = handle_empty(request, context)) return std::move(*empty);
 	if (auto not_ported = handle_not_ported(request)) return std::move(*not_ported);

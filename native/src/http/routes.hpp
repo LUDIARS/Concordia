@@ -27,6 +27,7 @@
 //   POST /v1/github/webhook  GitHub の pull_request の受け口 (http/github_webhook_routes.hpp。P9)
 //   /v1/bounty …・/v1/admin/bounty …・/v1/projects/public-issues  バグバウンティ (http/bounty_routes.hpp。P9)
 //   /v1/management …・/v1/admin/management …・/v1/autonomous-loop/circuit-breaker …  CDGD のマネジメント (http/management_routes.hpp。P9)
+//   /v1/harness-rules …・/v1/rules …・/v1/skills …  組織の辞書 (http/dictionary_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
@@ -59,6 +60,7 @@
 #include "http/project_code_routes.hpp"
 #include "http/project_code_write_routes.hpp"
 #include "http/deploy_routes.hpp"
+#include "http/dictionary_routes.hpp"
 #include "http/desk_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/management_routes.hpp"
@@ -110,6 +112,7 @@ struct RouteDeps {
 	NexusRouteDeps nexus;
 	MonitorRouteDeps monitor;
 	OrgRouteDeps org;
+	DictionaryRouteDeps dictionary;	//ルールとスキルの辞書 (P9)
 	ActioChatRouteDeps actio_chat;
 	SprintRouteDeps sprints;
 	GithubWebhookDeps github_webhook;	//GitHub の pull_request の受け口 (P9)

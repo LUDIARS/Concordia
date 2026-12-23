@@ -12,6 +12,8 @@ namespace {
 constexpr std::string_view kNoSessions = "Cc (C++) does not launch or manage LLM sessions; delegation and launch requests go through the federation task ledger";
 //登録簿の口は http/org_routes が先に答え、ここに来るのは写していない口だけ
 constexpr std::string_view kSubsidiaries = "this part of the subsidiary, team and department features is not ported to Cc (C++) yet (plan P9)";
+//辞書の口は http/dictionary_routes が先に答える
+constexpr std::string_view kDictionary = "Cc (C++) keeps rules and skills as an organization dictionary; running patrol rules and drafting rules with an LLM are not ported (plan decision 69)";
 constexpr std::string_view kDevOnly = "the Vite dev server host list is not used by Cc (C++); it serves web/dist from CONCORDIA_WEB_DIST";
 constexpr std::string_view kUndecided = "not ported to Cc (C++); whether to port it is waiting for a decision (plan section 5)";
 
@@ -34,10 +36,10 @@ constexpr std::pair<std::string_view, std::string_view> kRoutes[] = {
 	{"/v1/admin/cost-budget", kUndecided},
 	{"/v1/admin/budgets", kUndecided},
 	{"/v1/model-catalog", kUndecided},
-	{"/v1/rules", kUndecided},
-	{"/v1/harness-rules", kUndecided},
+	{"/v1/rules", kDictionary},
+	{"/v1/harness-rules", kDictionary},
 	{"/v1/harness", kUndecided},
-	{"/v1/skills", kUndecided},
+	{"/v1/skills", kDictionary},
 	{"/v1/library", kUndecided},
 	{"/v1/use-cases", kUndecided},
 	{"/v1/reports", kUndecided},

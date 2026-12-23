@@ -15,11 +15,14 @@ let workingZod = false;
 let zodDir = null;
 // { mcpDir: "<MCP の SDK を入れた場所>" } を渡すと本物の @modelcontextprotocol/sdk と、その隣の zod を読む (management_mcp.mjs)
 let mcpDir = null;
+// { yamlDir: "<node_modules/js-yaml>" } を渡すと本物の js-yaml を読む (dictionary.mjs)
+let yamlDir = null;
 
 export async function initialize(data) {
   workingZod = data?.zod === true;
   zodDir = data?.zodDir ?? null;
   mcpDir = data?.mcpDir ?? null;
+  yamlDir = data?.yamlDir ?? null;
 }
 
 export async function resolve(specifier, context, next) {
@@ -30,6 +33,7 @@ export async function resolve(specifier, context, next) {
     if (specifier === "zod" || specifier.startsWith("@modelcontextprotocol/sdk/")) return next(specifier, { ...context, parentURL: `${root}index.js` });
   }
   if (specifier === "zod" && zodDir) return { url: pathToFileURL(`${zodDir}/index.js`).href, shortCircuit: true, format: "module" };
+  if (specifier === "js-yaml" && yamlDir) return { url: pathToFileURL(`${yamlDir}/dist/js-yaml.mjs`).href, shortCircuit: true, format: "module" };
   if (zodDir && context.parentURL?.startsWith(pathToFileURL(zodDir).href)) return next(specifier, context);
   if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("file:")) {
     if (specifier.endsWith(".js") && context.parentURL) {

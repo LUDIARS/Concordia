@@ -19,6 +19,8 @@ using lapilli::json::Json;
 
 //表が無ければ作る。あるのに列が足りなければ std::runtime_error (TS 版の移行が済んでいない DB)
 void ensure_schema(lapilli::sqlite::Database& db);
+//1 つの表について同じことをする。ddl は表と索引
+void ensure_table(lapilli::sqlite::Database& db, const char* name, const char* ddl);
 
 //C++ 版が書かない TS 版の表 (use_cases・delegation_templates・subsidiary_delegations) があるか
 bool has_table(lapilli::sqlite::Database& db, const std::string& table);
@@ -27,7 +29,7 @@ bool has_table(lapilli::sqlite::Database& db, const std::string& table);
 class Tx {
 public:
 	Tx(lapilli::sqlite::Database& db, const std::vector<std::string>& integers) : db_(db), integers_(integers) {}
-	//SELECT。params は文字列・整数・null だけ。行は列の順の JSON (数の列は Store に渡した物か integers に挙げた物)
+	//SELECT。params は文字列・数・null だけ。行は列の順の JSON (数の列は Store に渡した物か integers に挙げた物)
 	std::vector<Json> query(const std::string& sql, const std::vector<Json>& params = {}, const std::vector<std::string>& integers = {});
 	std::optional<Json> first(const std::string& sql, const std::vector<Json>& params = {}, const std::vector<std::string>& integers = {});
 	//変えた行数

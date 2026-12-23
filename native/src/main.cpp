@@ -18,6 +18,8 @@
 #include "desk/discord.hpp"
 #include "desk/router.hpp"
 #include "desk/service.hpp"
+#include "dictionary/rules.hpp"
+#include "dictionary/skills.hpp"
 #include "excubitor/client.hpp"
 #include "excubitor/service_port.hpp"
 #include "checkouts/lock.hpp"
@@ -190,6 +192,7 @@ int main() {
 	std::unique_ptr<nexus::AnswerRepository> answer_repo;
 	std::unique_ptr<projects::ProjectCodesRepository> project_codes;
 	std::unique_ptr<org::Store> org_store;	//組織モードのときだけ
+	std::unique_ptr<org::Store> dictionary_store;	//ルールとスキルの辞書。同じく組織モードのときだけ
 	//後で開く接続 (Discord の台帳) のために、同じ開き方を覚えておく
 	std::optional<std::string> kept_db_path;
 	lapilli::sqlite::OpenOptions kept_db_options;
@@ -219,6 +222,11 @@ int main() {
 				auto org_db = lapilli::sqlite::Database::open(*db_path, db_options);
 				org::ensure_schema(org_db);
 				org_store = std::make_unique<org::Store>(std::move(org_db));
+				//組織の辞書 (計画の決定 69)
+				auto dictionary_db = lapilli::sqlite::Database::open(*db_path, db_options);
+				dictionary::ensure_rules_schema(dictionary_db);
+				dictionary::ensure_skills_schema(dictionary_db);
+				dictionary_store = std::make_unique<org::Store>(std::move(dictionary_db), dictionary::integer_columns());
 			}
 			kept_db_path = *db_path;
 			kept_db_options = db_options;
@@ -903,9 +911,16 @@ int main() {
 	deps.org.org_mode = mode.mode == config::Mode::org;
 	deps.org.write_enabled = org_write;
 	deps.org.store = org_store.get();
-	if (org_write) std::cerr << "concordia: organization registry writes on (/v1/{departments,teams,requester-profiles,subsidiaries}, admin token required)\n";
+	if (org_write) std::cerr << "concordia: organization registry writes on (/v1/{departments,teams,requester-profiles,subsidiaries,harness-rules,rules,skills}, admin token required)\n";
 	deps.org.clock = {shared::now_ms, shared::random_uuid};
 	deps.org.secret_box = pr_secret_box.get();
+	//スキルのカタログは起動時と POST /v1/skills/refresh でだけ走査する
+	dictionary::SkillCatalog skill_catalog([workspace_roots, &env] {
+		const auto roots = workspace_roots();
+		return dictionary::SkillRoots{roots.empty() ? std::string() : roots.front(), env.get("HOME").value_or(env.get("USERPROFILE").value_or(""))};
+	}, shared::now_ms);
+	deps.dictionary = {deps.org.org_mode, org_write, dictionary_store.get(), org_store.get(), &skill_catalog, deps.org.clock};
+	if (dictionary_store) skill_catalog.refresh();
 	deps.org.thinking_messages = [tables = config_tables.get(), &env] {
 		const auto stored = tables ? tables->snapshot().get(settings::SettingStore::Meta, "admin.thinking_messages_enabled") : std::nullopt;
 		const auto value = lapilli::text::js_trim(stored.value_or("")).empty() ? env.get("CONCORDIA_THINKING_MESSAGES_ENABLED").value_or("") : *stored;

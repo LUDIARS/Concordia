@@ -233,6 +233,9 @@ add_library(concordia_core STATIC
 	src/desk/policy.cpp
 	src/desk/repository.cpp
 	src/desk/service.cpp
+	src/dictionary/rules.cpp
+	src/dictionary/skill_catalog.cpp
+	src/dictionary/skills.cpp
 	src/desk/router.cpp
 	src/desk/cards.cpp
 	src/desk/discord.cpp
@@ -241,6 +244,7 @@ add_library(concordia_core STATIC
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/org_routes.cpp
+	src/http/dictionary_routes.cpp
 	src/http/service_status_routes.cpp
 	src/http/team_discord_routes.cpp
 	src/http/line_webhook_routes.cpp
@@ -440,6 +444,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		bot_config
 		project_codes_write
 		org_registry
+		dictionary
 		team_discord
 		actio_chat
 		sprints

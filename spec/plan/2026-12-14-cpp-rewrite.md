@@ -24,7 +24,7 @@
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
-| P9 | 組織の機能 | 途中 (12-24、決定 59〜67。6 段とも済。残るのは利用者の返事を待つ 4 点。§7 の引継ぎ) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59〜69。1〜7 段が済。残りは §7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -191,7 +191,13 @@
     - 費用は TS 版の処理を写さず、Nexus の結果の集計に作り直す (P9-10、§9 の案)。他サービスが押し込む `/v1/cost-feed`・CLI のログの読み取り・残量のサンプルは写さない。
     - 起動の提案・朝のまとめ・持ち主の窓口 (§6 の判断待ち) は移す (P9-8)。実行は連合のタスク台帳に積む。
     - 報告の届かない機械は「不明」と見せる (P9-9)。
-    - 知識の整理・議論・日々の目標は利用者の返事を待つ。返事があるまで移さず、消す前提にもしない。
+    - 知識の整理・議論・日々の目標も移す (P9-11)。利用者の返事 (2026-12-24、原文):「ナレッジフローは一応残し / 議論も今のまま残し / デイリーゴールはCcのステータスアプローチとして使えるから残し」。知識は取り込みと検索の両方、議論はまとめと自動の返信の両方、日々の目標は今の動きのままと読む。Cc の中で LLM は起こさず (決定 1)、AI の部分は連合のタスク台帳に積む。その形の案を先にこの計画書へ書く。
+69. P9 の 7 段め: 組織の辞書 (ルールとスキル) を `dictionary/` と `http/dictionary_routes` に写した。組織モードだけで、読むのは管理者か公開側でない loopback、書くのは管理トークンと `CONCORDIA_ORG_WRITE=1` (登録簿と同じ旗)。
+    - 共通ルール `/v1/harness-rules` (表 `harness_rules`)・運用ルール `/v1/rules` (表 `rules`・`rules_log`・`rule_versions`。版の一覧と戻す口を含む)・スキル `/v1/skills` (表 `skill_snapshots` とカタログ)。判定の文・版の進み方・点数の付け方は TS 版と同じ。
+    - 突き合わせ: `native/parity/tools/dictionary.mjs` (TS 版の口に 108 手順、解析 40 件、frontmatter 11 件、表の形)。テストは `dictionary`。
+    - 写さない物: ルールを動かす部分。`/v1/rules/{assist|sources|knowledge|preview|runs|service-events}` と `/:id/learning` は理由付き 404。巡回のルール (`config_version=2`) は見る・止める・消すだけで、書くと 503 `patrol_unavailable` (TS 版の巡回が未配線のときと同じ)。その `readiness` は常に `runnable: false`、`effective_config` は null、`action_config` は保存したまま返す。
+    - 既定のルールの種まき (`seedHarnessRules`・`seedDefaultRules`) はしない。どちらも Cc がセッションを起こす前の判定と定時の発火のための物。TS 版が入れた行は残り、`builtin` は消せないまま。
+    - わざと変えた所: (1) スキルの記録 (`POST /v1/skills/snapshot`) にも管理トークンが要る (TS 版は入口の境界だけ)。入れ替えの後、フックから送るなら鍵を渡す。(2) カタログの frontmatter は `name` と `description` だけを読む。下の段だけが YAML として誤っているときは、TS 版は全体を捨て、C++ 版は 2 つを読む。`rwf` は使う側を写していないので常に空。(3) `rules_log` は書くたびに 7 日より古い分を消す (TS 版の既定と同じ日数。`CONCORDIA_RULES_LOG_RETENTION_DAYS` は読まない)。(4) 画面へ変化を押し出す知らせ (`rule.changed`・`skill.snapshot`) は出さない。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -214,7 +220,8 @@
 | `/v1/admin/management/*` | あり (決定 63) | — | 書くのは管理トークンと `CONCORDIA_MANAGEMENT=1` |
 | `/v1/bounty/*`・`/v1/admin/bounty/*`・`/v1/projects/public-issues` | あり (決定 64) | — | 書くのは `CONCORDIA_BOUNTY=1`。走行を名乗る送り元か管理トークン |
 | `/v1/service-status`・`/v1/service-status/subsidiaries/*` | あり (決定 60) | — | 子会社に見せるサービスの選び |
-| `/v1/rules*`・`/v1/harness-rules*`・`/v1/harness/*`・`/v1/skills*`・`/v1/library*`・`/v1/use-cases*`・`/v1/reports*`・`/v1/director/cases`・`/v1/developer-tools/*`・`/v1/machines`・`/v1/setup`・`/v1/work/repos`・`/v1/github/issue-runs`・`/v1/discord/relay-health`・`/v1/owner-device-keys*`・`/v1/admin/auto-loop`・`/v1/admin/inject-*`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/admin/cron-jobs-agent-fallback` | なし | 判断待ち | 決定 28〜36 の一覧の外か C の項目に関わる。どれを移すかは利用者の指示を待つ (推奨を置けない)。決まるまでは理由付き 404 |
+| `/v1/rules*`・`/v1/harness-rules*`・`/v1/skills*` | `http/dictionary_routes` | 移した (P9、決定 69) | 組織の辞書。巡回と LLM の補完は写さない |
+| `/v1/harness/*`・`/v1/library*`・`/v1/use-cases*`・`/v1/reports*`・`/v1/director/cases`・`/v1/developer-tools/*`・`/v1/machines`・`/v1/setup`・`/v1/work/repos`・`/v1/github/issue-runs`・`/v1/discord/relay-health`・`/v1/owner-device-keys*`・`/v1/admin/auto-loop`・`/v1/admin/inject-*`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/admin/cron-jobs-agent-fallback` | なし | 判断待ち | 決定 28〜36 の一覧の外か C の項目に関わる。どれを移すかは利用者の指示を待つ (推奨を置けない)。決まるまでは理由付き 404 |
 
 ## 6. main との差 (未移植)
 
@@ -237,7 +244,7 @@
 
 作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6c`。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。`cpp/p9-6c` の先頭と作業ブランチは同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
-残り (決定 68 の順): P9-7 ルールとスキルの辞書、P9-8 起動の提案と持ち主の窓口、P9-9 不明の印、P9-10 費用の集計 (§9)。返事待ち: 知識の整理・議論・日々の目標、個人契約のトークン数を集めるか、§5 の残りの口。P10 は人の指示を待つ。P9 は決定 59〜67、P8 は次のとおり終わった。
+残り (決定 68 の順): P9-8 起動の提案と持ち主の窓口、P9-9 不明の印、P9-10 費用の集計 (§9)、P9-11 知識の整理・議論・日々の目標 (P9-7 の辞書は決定 69 で済)。返事待ち: 個人契約のトークン数を集めるか、§5 の残りの口。P10 は人の指示を待つ。P9 は決定 59〜69、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。

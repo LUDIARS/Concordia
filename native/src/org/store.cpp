@@ -70,13 +70,13 @@ constexpr std::array<Table, 15> kTables = {{
 
 bool contains(const std::vector<std::string>& list, const std::string& value) { return std::find(list.begin(), list.end(), value) != list.end(); }
 
-//DDL の表の名前の後ろから列の名前を拾う (先頭の空き表で作って比べる代わり)
-std::vector<std::string> wanted_columns(const Table& table) {
+//DDL の列の名前 (使い捨ての DB に作って読む)
+std::vector<std::string> wanted_columns(const char* name, const char* ddl) {
 	lapilli::sqlite::OpenOptions options;
 	options.create = true;
 	auto scratch = lapilli::sqlite::Database::open(":memory:", options);
-	scratch.exec(table.ddl);
-	return scratch.table_columns(table.name);
+	scratch.exec(ddl);
+	return scratch.table_columns(name);
 }
 
 lapilli::sqlite::Statement bound(lapilli::sqlite::Database& db, const std::string& sql, const std::vector<Json>& params) {
@@ -86,6 +86,7 @@ lapilli::sqlite::Statement bound(lapilli::sqlite::Database& db, const std::strin
 		++index;
 		if (value.is_null()) stmt.bind_null(index);
 		else if (value.is_number_integer()) stmt.bind_int64(index, value.get<std::int64_t>());
+		else if (value.is_number_float()) stmt.bind_double(index, value.get<double>());
 		else if (value.is_string()) stmt.bind_text(index, value.get_ref<const std::string&>());
 		else throw std::invalid_argument("org store: unsupported parameter type");
 	}
@@ -98,6 +99,7 @@ Json row_json(const lapilli::sqlite::Statement& stmt, const std::vector<std::str
 		const auto name = stmt.column_name(i);
 		if (stmt.column_is_null(i)) row[name] = nullptr;
 		else if (contains(integers, name) || contains(more, name)) row[name] = stmt.column_int64(i);
+		else if (name == "poison_score" || name == "growth_score") row[name] = stmt.column_double(i);	//小数の列は skill_snapshots のこの 2 つだけ
 		else row[name] = stmt.column_text(i);
 	}
 	return row;
@@ -113,21 +115,23 @@ const std::vector<std::string>& integer_columns() {
 
 bool has_table(lapilli::sqlite::Database& db, const std::string& table) { return !db.table_columns(table).empty(); }
 
-void ensure_schema(lapilli::sqlite::Database& db) {
-	for (const auto& table : kTables) {
-		const auto columns = db.table_columns(table.name);
-		if (columns.empty()) {
-			lapilli::sqlite::Transaction tx(db);
-			db.exec(table.ddl);
-			tx.commit();
-			continue;
-		}
-		for (const auto& wanted : wanted_columns(table)) {
-			if (std::find(columns.begin(), columns.end(), wanted) == columns.end()) {
-				throw std::runtime_error(std::string("table ") + table.name + " has no column " + wanted + " (run the TypeScript migrations first)");
-			}
+void ensure_table(lapilli::sqlite::Database& db, const char* name, const char* ddl) {
+	const auto columns = db.table_columns(name);
+	if (columns.empty()) {
+		lapilli::sqlite::Transaction tx(db);
+		db.exec(ddl);
+		tx.commit();
+		return;
+	}
+	for (const auto& wanted : wanted_columns(name, ddl)) {
+		if (std::find(columns.begin(), columns.end(), wanted) == columns.end()) {
+			throw std::runtime_error(std::string("table ") + name + " has no column " + wanted + " (run the TypeScript migrations first)");
 		}
 	}
+}
+
+void ensure_schema(lapilli::sqlite::Database& db) {
+	for (const auto& table : kTables) ensure_table(db, table.name, table.ddl);
 }
 
 std::vector<Json> Tx::query(const std::string& sql, const std::vector<Json>& params, const std::vector<std::string>& integers) {

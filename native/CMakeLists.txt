@@ -39,6 +39,18 @@ endfunction()
 add_library(concordia_core STATIC
 	src/config/mode.cpp
 	src/config/env.cpp
+	src/settings/definition.cpp
+	src/settings/definitions/core.cpp
+	src/settings/definitions/chat.cpp
+	src/settings/definitions/session.cpp
+	src/settings/definitions/platform.cpp
+	src/settings/definitions/operations.cpp
+	src/settings/definitions/modules.cpp
+	src/settings/registry.cpp
+	src/settings/config_tables.cpp
+	src/settings/resolve.cpp
+	src/settings/apply.cpp
+	src/admin/admin_settings.cpp
 	src/shared/iso_time.cpp
 	src/shared/text.cpp
 	src/shared/repo_origin.cpp
@@ -164,6 +176,9 @@ add_library(concordia_core STATIC
 	src/http/pr_routes.cpp
 	src/http/revisor_write_routes.cpp
 	src/http/zod_check.cpp
+	src/http/zod_schema.cpp
+	src/http/admin_guard.cpp
+	src/http/admin_settings_routes.cpp
 	src/http/testing_routes.cpp
 	src/http/desk_routes.cpp
 	src/desk/policy.cpp
@@ -317,6 +332,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		review_report
 		retention
 		web_static
+		zod_schema
+		settings
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

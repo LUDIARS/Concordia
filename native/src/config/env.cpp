@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -18,6 +19,13 @@ std::string trim(std::string_view text) {
 	while (begin < end && is_space(text[begin])) ++begin;
 	while (end > begin && is_space(text[end - 1])) --end;
 	return std::string(text.substr(begin, end - begin));
+}
+
+bool read_switch(const Env& env, std::string_view name) {
+	const auto value = env.get(name);
+	if (!value || *value == "0") return false;
+	if (*value == "1") return true;
+	throw std::invalid_argument(std::string(name) + " must be 1 or 0");
 }
 
 namespace {

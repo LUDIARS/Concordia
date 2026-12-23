@@ -113,8 +113,8 @@ std::vector<std::string> list_branch_commits(const GitRun& git, const std::strin
 //TS 版 dedupeWorkspaceRoots (env の既定) と cleanRoots (schema_meta の値)
 std::vector<std::string> dedupe_workspace_roots(const std::vector<std::string>& roots);
 std::vector<std::string> clean_workspace_roots(const std::vector<std::string>& roots);
-//schema_meta の admin.workspace_roots → admin.workspace_root → env の既定 (CONCORDIA_WORKSPACE_ROOT・CONCORDIA_WORKSPACE_ROOTS・LUDIARS_ROOT)
-std::vector<std::string> resolve_workspace_roots(lapilli::sqlite::Database* db, const std::function<std::optional<std::string>(const char*)>& env);
+//env の既定 (CONCORDIA_WORKSPACE_ROOT・CONCORDIA_WORKSPACE_ROOTS・LUDIARS_ROOT)。DB の設定が先で、それは admin/admin_settings が読む
+std::vector<std::string> configured_workspace_roots(const std::function<std::optional<std::string>(const char*)>& env);
 //realpath で比べる (どちらかが無ければ外)
 bool is_within_workspace(const std::string& path, const std::vector<std::string>& roots);
 

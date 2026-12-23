@@ -36,6 +36,9 @@ private:
 	std::map<std::string, std::string, std::less<>> values_;
 };
 
+//書く側の機能の旗。"1" なら true、"0"・未設定なら false。それ以外は std::invalid_argument (起動しない)
+bool read_switch(const Env& env, std::string_view name);
+
 //前後の空白を落とす
 std::string trim(std::string_view text);
 

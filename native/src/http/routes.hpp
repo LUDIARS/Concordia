@@ -15,6 +15,7 @@
 //   POST /v1/events/service-deployed|release-published|package-updates (http/deploy_routes.hpp。P7g)
 //   POST /v1/discord/test-forum/purge-closed  審査の掲示の閉じた投稿の一括削除の受付 (http/test_forum_routes.hpp。P7i)
 //   GET|DELETE /v1/privacy/people/:platform/:userId  人ごとの書き出しと削除 (http/privacy_routes.hpp。P7k)
+//   GET|PUT /v1/admin/settings・GET /v1/admin/state・/v1/admin/{chat-mute|workspace-roots|…}  設定の登録簿と運転の設定 (http/admin_settings_routes.hpp。P8)
 //   GET /v1/inbox・POST /v1/inbox/:key/read|snooze  受信箱を空で返す (http/inbox_routes.hpp。C11、P8)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
@@ -30,6 +31,7 @@
 #include "hub/hub_config.hpp"
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
+#include "http/admin_settings_routes.hpp"
 #include "http/discord_chat_relay_routes.hpp"
 #include "http/federation_routes.hpp"
 #include "http/line_webhook_routes.hpp"
@@ -108,6 +110,8 @@ struct RouteDeps {
 	TestForumRouteDeps test_forum;
 	//人ごとの個人データ (P7k)。enabled でなければ 503
 	PrivacyRouteDeps privacy;
+	//設定の登録簿と運転の設定 (P8)。tables が無ければ 503
+	AdminSettingsDeps admin_settings;
 	//Web の画面 (P8)。null なら配らない (どの道も今まで通り 404)
 	const web::StaticSite* web = nullptr;
 };

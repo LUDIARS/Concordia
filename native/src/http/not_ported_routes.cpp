@@ -16,7 +16,7 @@ constexpr std::string_view kDevOnly = "the Vite dev server host list is not used
 constexpr std::string_view kUndecided = "not ported to Cc (C++); whether to port it is waiting for a decision (plan section 5)";
 
 //計画の §5 の表の「理由付き 404」と「判断待ち」
-constexpr std::array<std::pair<std::string_view, std::string_view>, 54> kRoutes = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 53> kRoutes = {{
 	{"/v1/admin/web-hosts", kDevOnly},
 	{"/v1/admin/spawn-session", kNoSessions},
 	{"/v1/admin/stop-session", kNoSessions},
@@ -70,7 +70,6 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 54> kRoutes 
 	{"/v1/stat", kNoSessions},
 	{"/v1/monitor", "the monitor is not ported yet; it will be built from Nexus observations (plan decision 49)"},
 	{"/v1/control/sessions", "the session list is not ported yet; it will be built from Nexus observations (plan decision 49)"},
-	{"/v1/admin/settings", "the settings registry is not ported yet (plan P8)"},
 }};
 
 } // namespace

@@ -149,6 +149,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		lapilli::http::set_header(response.headers, "cache-control", "no-store");
 		return response;
 	}
+	if (auto settings = handle_admin_settings(deps_.admin_settings, request, context)) return std::move(*settings);
 	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
 	if (auto not_ported = handle_not_ported(request)) return std::move(*not_ported);
 	if (deps_.web != nullptr) {

@@ -1,0 +1,47 @@
+#include "http/admin_guard.hpp"
+
+#include "federation/transport_policy.hpp"
+#include "http/staff_routes.hpp"
+
+#include <lapilli/url.hpp>
+
+namespace concordia::http {
+
+using lapilli::http::ServerRequest;
+using lapilli::http::ServerResponse;
+using lapilli::json::Json;
+
+std::optional<ServerResponse> admin_rejection(const ServerRequest& request, const RequestContext& context) {
+	if (!is_read(request)) return admin_actor_rejection(context.admin_actor);
+	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
+	if (context.viewer.is_admin || local) return std::nullopt;
+	return error_response(403, "loopback_only");
+}
+
+ServerResponse json_response(int status, const Json& body) { return ServerResponse::json(status, lapilli::json::stringify(body)); }
+
+ServerResponse error_response(int status, std::string_view message) { return json_response(status, Json{{"error", std::string(message)}}); }
+
+std::optional<std::string> path_below(std::string_view path, std::string_view prefix) {
+	if (!path.starts_with(prefix)) return std::nullopt;
+	auto rest = path.substr(prefix.size());
+	if (rest.empty()) return std::string();
+	if (rest.front() != '/') return std::nullopt;
+	return std::string(rest.substr(1));
+}
+
+std::vector<std::string> path_segments(std::string_view rest) {
+	std::vector<std::string> out;
+	if (rest.empty()) return out;
+	std::size_t start = 0;
+	while (start <= rest.size()) {
+		const auto end = std::min(rest.find('/', start), rest.size());
+		const auto piece = rest.substr(start, end - start);
+		const auto decoded = lapilli::url::decode_uri_component(piece);
+		out.push_back(decoded ? *decoded : std::string(piece));
+		start = end + 1;
+	}
+	return out;
+}
+
+} // namespace concordia::http

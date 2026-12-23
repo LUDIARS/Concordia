@@ -1,0 +1,31 @@
+// 管理の口 (/v1/admin/...) の守りと、書く側の旗の確認を 1 か所にまとめたもの (計画の決定 32・52)。
+//   読む: 管理者か、公開側でない loopback
+//   書く: 管理トークン (x-concordia-admin-token) が一致したときだけ。TS 版は多くの口を入口の境界だけで守っていた (C++ 版の方が厳しい)
+#pragma once
+#include "http/access.hpp"
+
+#include <lapilli/http/server.hpp>
+#include <lapilli/json.hpp>
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace concordia::http {
+
+inline bool is_read(const lapilli::http::ServerRequest& request) { return request.method == "GET" || request.method == "HEAD"; }
+
+//断るときの応答。通すなら nullopt
+std::optional<lapilli::http::ServerResponse> admin_rejection(const lapilli::http::ServerRequest& request, const RequestContext& context);
+
+lapilli::http::ServerResponse json_response(int status, const lapilli::Json& body);
+//{"error": <message>}
+lapilli::http::ServerResponse error_response(int status, std::string_view message);
+
+//prefix の下の道 (prefix 自身は "")。下でなければ nullopt
+std::optional<std::string> path_below(std::string_view path, std::string_view prefix);
+//"/" で分けて百分率の符号を戻す (戻せない部分はそのまま)。"" は空の一覧
+std::vector<std::string> path_segments(std::string_view rest);
+
+} // namespace concordia::http

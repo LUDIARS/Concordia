@@ -394,8 +394,17 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
   return (await r.json()) as T;
 }
 
+/**
+ * 設定の口 (`/v1/admin/`) への書き込みは管理トークンを付ける。 C++ 版の Cc は設定の書き込みに管理トークンを求める
+ * (TS 版は付いていても無視する)。 それ以外の口は今まで通り素で送る。
+ */
+function sendWrite(path: string, init: { method: string; headers?: Record<string, string>; body?: string }): Promise<Response> {
+  if (!path.startsWith("/v1/admin/")) return fetch(`${BASE}${path}`, init);
+  return sendWithAdminToken((adminHeaders) => fetch(`${BASE}${path}`, { ...init, headers: { ...init.headers, ...adminHeaders } }));
+}
+
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, {
+  const r = await sendWrite(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -405,7 +414,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function put<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, {
+  const r = await sendWrite(path, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -425,7 +434,7 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function del<T>(path: string): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, { method: "DELETE" });
+  const r = await sendWrite(path, { method: "DELETE" });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return (await r.json()) as T;
 }

@@ -350,22 +350,13 @@ LAPILLI_TEST("notice watcher seeds first and then reports only changes to a term
 
 // ---- workspace roots と直指定の提出 ----
 
-LAPILLI_TEST("workspace roots come from schema_meta before the environment") {
-	lapilli::sqlite::OpenOptions options;
-	options.create = true;
-	auto db = lapilli::sqlite::Database::open(":memory:", options);
+LAPILLI_TEST("workspace roots from the environment are joined and deduplicated") {
 	const auto env = [](const char* key) -> std::optional<std::string> {
 		if (std::string(key) == "CONCORDIA_WORKSPACE_ROOTS") return std::string("/a; /b ;/a");
 		if (std::string(key) == "LUDIARS_ROOT") return std::string("/c");
 		return std::nullopt;
 	};
-	LAPILLI_CHECK(resolve_workspace_roots(&db, env) == (std::vector<std::string>{"/a", "/b", "/c"}));
-	LAPILLI_CHECK(resolve_workspace_roots(nullptr, env) == (std::vector<std::string>{"/a", "/b", "/c"}));
-	db.exec("CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-	db.exec("INSERT INTO schema_meta (key, value) VALUES ('admin.workspace_root', '/single')");
-	LAPILLI_CHECK(resolve_workspace_roots(&db, env) == (std::vector<std::string>{"/single"}));
-	db.exec("INSERT INTO schema_meta (key, value) VALUES ('admin.workspace_roots', '[\" /x \",\"/y\",\"/x\",\"\"]')");
-	LAPILLI_CHECK(resolve_workspace_roots(&db, env) == (std::vector<std::string>{"/x", "/y"}));
+	LAPILLI_CHECK(configured_workspace_roots(env) == (std::vector<std::string>{"/a", "/b", "/c"}));
 }
 
 LAPILLI_TEST("direct submission checks the workspace, the branch and code acceptance before submitting") {

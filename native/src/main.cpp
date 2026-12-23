@@ -1,6 +1,7 @@
 // Concordia (C++ 版) の入口。
 // 動作モードを確かめ、Hub の設定を読み、HTTP の口と Hub の読み取りを始める。
 // 本番の Concordia と入れ替える作業 (P10) は人の指示を待つ。ここでは起動の形だけを用意する。
+#include "admin/admin_settings.hpp"
 #include "app/health.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -37,6 +38,7 @@
 #include "notify/test_surfaces.hpp"
 #include "pr/test_workflow.hpp"
 #include "service_status/client.hpp"
+#include "settings/config_tables.hpp"
 #include "service_status/publisher.hpp"
 #include "slack/runtime.hpp"
 #include "shared/periodic.hpp"
@@ -206,6 +208,27 @@ int main() {
 		}
 	} else {
 		std::cerr << "concordia: CONCORDIA_DB_PATH is not set; hub cards are kept in memory only\n";
+	}
+	//設定の表 (計画の決定 52、P8): schema_meta・discord_config・slack_config・revisor_config・github_config。値は TS 版と同じ鍵で暗号化する。
+	//  読む口は DB があれば答え、書く口は CONCORDIA_ADMIN_SETTINGS=1 のときだけ (TS 版と同じ表に書くので、入れ替え (P10) までは既定で止める)
+	std::unique_ptr<settings::ConfigTables> config_tables;
+	bool admin_settings_writable = false;
+	try {
+		admin_settings_writable = config::read_switch(env, "CONCORDIA_ADMIN_SETTINGS");
+		if (kept_db_path) {
+			const auto env_key = env.get("CONCORDIA_SECRET_KEY");
+			auto key = shared::resolve_secret_key(env_key ? std::optional<std::string_view>(*env_key) : std::nullopt,
+				(std::filesystem::current_path() / "concordia.secret.key").string());
+			if (admin_settings_writable && !key) throw std::runtime_error("CONCORDIA_ADMIN_SETTINGS=1 needs CONCORDIA_SECRET_KEY or concordia.secret.key");
+			std::optional<shared::SecretBox> box;
+			if (key) box.emplace(std::move(*key));
+			config_tables = std::make_unique<settings::ConfigTables>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(box));
+		} else if (admin_settings_writable) {
+			throw std::runtime_error("CONCORDIA_ADMIN_SETTINGS=1 needs CONCORDIA_DB_PATH");
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: settings: " << error.what() << "\n";
+		return 2;
 	}
 	//試験の占有 (service_test_claims) と確認の台帳 (confirm_runs)。TS 版と同じ DDL で、DB があれば作るか確かめる (P7f、決定 42)。
 	//  書く側 (宣言・確認・develop へのマージの受け付け・カード) は TestWorkflow の旗 CONCORDIA_WORKFLOW_TEST_ENABLED=1 のときだけ。
@@ -577,9 +600,11 @@ int main() {
 		if (!kept_db_path) return std::nullopt;
 		return lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
 	};
-	const std::function<std::vector<std::string>()> workspace_roots = [open_db, &env] {
-		auto db = open_db();
-		return pr::resolve_workspace_roots(db ? &*db : nullptr, [&env](const char* name) { return env.get(name); });
+	//作業の根は設定 (schema_meta) が先で、無ければ env
+	const std::function<std::vector<std::string>()> workspace_roots = [tables = config_tables.get(), &env] {
+		if (!tables) return pr::configured_workspace_roots([&env](const char* name) { return env.get(name); });
+		const auto stored = tables->snapshot();
+		return admin::AdminSettings(stored, env).workspace_roots();
 	};
 	//Conflux のマージの観測とフック (CONCORDIA_CONFLUX_INTEGRATIONS・CONCORDIA_MERGE_PLAYTEST_RETURN・CONFLUX_URL + CONFLUX_HOOK_TOKEN)。
 	//  どれかがあるときだけ動かす。TS 版と同じ表 (merge_playtest_returns など) に書くので、入れ替え (P10) までは本番で設定しない
@@ -1938,6 +1963,10 @@ int main() {
 	deps.privacy.policy = retention_policy;
 	deps.privacy.now_ms = shared::now_ms;
 	deps.privacy.log = log;
+	deps.admin_settings.tables = config_tables.get();
+	deps.admin_settings.env = &env;
+	deps.admin_settings.writable = admin_settings_writable;
+	deps.admin_settings.log = log;
 	deps.web = static_site.get();
 	if (test_forum_purge) {
 		auto* purge = test_forum_purge.get();

@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../../api.js";
+import { sendWithAdminToken } from "../../../lib/admin-token.js";
 
 
 // ─── 共通 UI ────────────────────────────────────────────────────────────
@@ -150,10 +151,10 @@ export function MultiRootSettingRow(props: {
 }
 
 export async function putJson(path: string, body: unknown): Promise<void> {
-  const r = await fetch(path, {
+  const r = await sendWithAdminToken((adminHeaders) => fetch(path, {
     method: "PUT",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...adminHeaders },
     body: JSON.stringify(body),
-  });
+  }));
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
 }

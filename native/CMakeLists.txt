@@ -461,6 +461,11 @@ if(CONCORDIA_NATIVE_TESTS)
 		concordia_configure_test(concordia_test_${name})
 		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
 	endforeach()
+	#gh の起動のテストは身代わりの実行ファイルを gh として置く
+	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)
+	concordia_configure_target(concordia_fake_gh)
+	add_dependencies(concordia_test_pr concordia_fake_gh)
+	target_compile_definitions(concordia_test_pr PRIVATE CONCORDIA_FAKE_GH="$<TARGET_FILE:concordia_fake_gh>")
 	#連合の口のテストは Beast の WebSocket を拠点の側として使う
 	target_link_libraries(concordia_test_federation_listener PRIVATE lapilli_boost)
 	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う

@@ -29,7 +29,7 @@ const { PortOrgBudgetStore } = await load("org-budget/port-org-budget-store.ts")
 const { PortOrgBudgetAdmin } = await load("org-budget/port-org-budget-admin.ts");
 const { orgBudgetsRouter } = await load("api/org-budgets.ts");
 
-const models = ["claude-opus-5-5", "claude-opus-5-6", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-1", "claude-opus-4", "claude-opus-4x", "Claude-Sonnet-5-5", "claude-sonnet-4-6", "claude-3-5-sonnet",
+const models = ["claude-opus-5-5", "claude-opus-5-9", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-1", "claude-opus-4", "claude-opus-4x", "Claude-Sonnet-5-5", "claude-sonnet-4-6", "claude-3-5-sonnet",
   "claude-haiku-5-5", "claude-haiku-4-5", "claude-3-5-haiku", "claude-3-haiku", "claude-fable-5-2", "claude-mythos-preview", "opus", "gpt-6.2-sol", ""];
 const prices = models.map((model) => ({ model, price: orgKeyPrice("anthropic", model) }));
 const texts = ["", "a", "abcd", "abcde", "日本語", "mix 日本 語!", "😀 emoji", "line\nbreak\t"].map((text) => ({ text, tokens: textTokensUpperBound(text) }));

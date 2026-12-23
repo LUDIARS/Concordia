@@ -6,6 +6,9 @@
 
 #include <lapilli/json.hpp>
 #include <lapilli/text.hpp>
+#include <lapilli/url.hpp>
+
+#include <charconv>
 
 namespace concordia::http {
 
@@ -18,6 +21,7 @@ namespace {
 constexpr std::string_view kRoot = "/v1/nexus";
 constexpr std::string_view kObservations = "/v1/nexus/observations";
 constexpr std::string_view kCards = "/v1/nexus/cards";
+constexpr std::string_view kUsage = "/v1/nexus/usage";
 constexpr std::string_view kAnswers = "/v1/nexus/answers";
 constexpr std::string_view kAnswersAck = "/v1/nexus/answers/ack";
 constexpr std::string_view kCardsRoot = "/v1/control/cards/";
@@ -130,6 +134,40 @@ ServerResponse receive_cards(const NexusRouteDeps& deps, const ServerRequest& re
 	return json(200, body);
 }
 
+ServerResponse receive_usage(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
+	if (!deps.usage_write_enabled) return error(503, "nexus_usage_disabled");
+	if (!deps.usage.store) return error(503, "nexus_usage_unavailable");
+	const auto parsed = nexus::parse_usage_report(request.body, deps.now_ms());
+	if (!parsed.value) return invalid(parsed.error);
+	const auto result = deps.usage.store->apply(site_id, *parsed.value, deps.now_ms());
+	Json body = Json::object();
+	body["ok"] = true;
+	body["accepted"] = result.accepted;
+	body["ignored"] = result.ignored;
+	return json(200, body);
+}
+
+//?unit=day|week (既定 day)、days は今日を含む日数 1..366 (既定は日 7・週 28)。週のときは、頭を月曜へ広げる
+ServerResponse view_usage(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
+	if (!deps.usage.store) return error(503, "nexus_usage_unavailable");
+	const auto query = lapilli::url::parse_query(request.query);
+	const auto unit = lapilli::url::query_get(query, "unit").value_or("day");
+	if (unit != "day" && unit != "week") return error(400, "invalid_unit");
+	nexus::UsageQuery wanted;
+	wanted.weekly = unit == "week";
+	std::int64_t days = wanted.weekly ? 28 : 7;
+	if (const auto raw = lapilli::url::query_get(query, "days")) {
+		const auto parsed = std::from_chars(raw->data(), raw->data() + raw->size(), days);
+		if (parsed.ec != std::errc() || parsed.ptr != raw->data() + raw->size() || days < 1 || days > 366) return error(400, "invalid_days");
+	}
+	wanted.to_day = nexus::jst_day(deps.usage.now_ms());
+	wanted.from_day = wanted.to_day - days + 1;
+	if (wanted.weekly) wanted.from_day = nexus::jst_week_start(wanted.from_day);
+	auto response = json(200, nexus::usage_summary_json(deps.usage, context.viewer, wanted));
+	lapilli::http::set_header(response.headers, "cache-control", "private, no-store");
+	return response;
+}
+
 ServerResponse pending_answers(const NexusRouteDeps& deps, const std::string& site_id) {
 	if (!deps.answers) return error(503, "answers_unavailable");
 	Json answers = Json::array();
@@ -231,11 +269,13 @@ std::optional<ServerResponse> handle_nexus(const NexusRouteDeps& deps, const Ser
 	if (path != kRoot && path.rfind(std::string(kRoot) + "/", 0) != 0) return std::nullopt;
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	if (path == kObservations && read) return view(deps, context);
-	const bool post_path = path == kObservations || path == kCards || path == kAnswersAck;
+	if (path == kUsage && read) return view_usage(deps, request, context);
+	const bool post_path = path == kObservations || path == kCards || path == kAnswersAck || path == kUsage;
 	if ((post_path && request.method == "POST") || (path == kAnswers && read)) {
 		auto caller = authenticate(deps, request, context);
 		if (caller.rejection) return std::move(*caller.rejection);
 		if (path == kAnswers) return pending_answers(deps, *caller.site_id);
+		if (path == kUsage) return receive_usage(deps, request, *caller.site_id);
 		if (path == kAnswersAck) return ack_answers(deps, request, *caller.site_id);
 		return path == kObservations ? receive_observations(deps, request, *caller.site_id) : receive_cards(deps, request, *caller.site_id);
 	}

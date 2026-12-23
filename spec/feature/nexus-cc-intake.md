@@ -70,7 +70,59 @@ Cc は回答の写しを置くだけで、Nexus の AI を起動しない。Nexu
 - 受け取った印: `POST /v1/nexus/answers/ack`、本文 `{"answerIds":[...]}` (最大 100 件)。その拠点の回答だけを渡し済みにする。応答 `{"ok":true,"acked":N}`。ack しなければ次の取得でまた返る。
 - 回答は表 `nexus_card_answers` に残る (C++ 版で足した表。再起動しても渡し損ねない)。
 
-## 5. まだ無いもの
+## 5. 使用量 `POST /v1/nexus/usage`
+
+Nexus が動かした仕事 1 本ごとのトークン数を Cc に集める (計画の §9)。名乗り方と接続元の決まりは第 1 章と同じ。Cc の env `CONCORDIA_NEXUS_USAGE=1` のときだけ受ける (切なら 503 `nexus_usage_disabled`)。
+
+本文 (256KB・200 件まで):
+
+```json
+{
+  "schemaVersion": 1,
+  "runs": [
+    {
+      "runId": "<走行 ID>", "revision": 3, "assignmentId": "asg-…", "projectKey": "Concordia",
+      "provider": "claude", "model": "<モデル ID>", "contract": "subscription", "outcome": "done",
+      "startedAt": "2026-12-24T00:10:00Z", "usedAt": "2026-12-24T00:31:00Z",
+      "inputTokens": 1200, "outputTokens": 3400, "cacheReadTokens": 90000, "cacheCreationTokens": 5000
+    }
+  ]
+}
+```
+
+| 欄 | 要否 | 中身 |
+|---|---|---|
+| `runId` | 必須 | 走行 ID。観測の `nativeSessionId` と同じ値。200 文字まで |
+| `revision` | 必須 | 0 以上の整数。その走行の数が変わるたびに増やす |
+| `assignmentId` | Cc が配った仕事なら必須 | `task-assign` の割り当て ID。無いと、`task-result` の使用量と二重に数える |
+| `projectKey` | 任意 | プロジェクトの鍵。1 行、100 バイトまで |
+| `provider` | 必須 | `claude` / `codex` など。40 文字まで |
+| `model` | 任意 | モデル ID。100 文字まで |
+| `contract` | 必須 | `subscription` (個人契約) か `org-key` (組織キー) |
+| `outcome` | 必須 | `running / done / failed / declined / unknown` |
+| `startedAt` | 任意 | 始めた時刻。`usedAt` より後は断る |
+| `usedAt` | 必須 | 最後にトークンを使った時刻 (時差付きの ISO 8601)。走行の分は、全部この時刻の日本時間の日に入れる。今より 1 時間を超えて先の時刻は断る |
+| `inputTokens`・`outputTokens` | 必須 | 走行の始めからの合計。`inputTokens` はキャッシュを含まない入力。0 〜 1,000,000,000,000 の整数 |
+| `cacheReadTokens`・`cacheCreationTokens` | 任意 | 同じく合計。無いのは「分からない」 |
+| `costUsd` | 任意 | 組織キーの走行だけ (0〜100000)。個人契約で送ると断る。Cc は単価を持たない |
+
+- `runId`・`assignmentId`・`provider`・`model` は英数字と `._:/@[]-` だけ。
+- 知らない鍵は 400 で断る。契約プランの名前・残量・使用率・リセット時刻・会話の本文・題名・ホスト名は送らない。欄が無いので、送ると報告ごと断られる。
+- 1 件でも形が違えば、その報告は 1 件も残さない。400 の `detail` に場所と理由が入る。
+- 数は差分ではなく合計。同じ走行は `revision` が大きい報告で置き換え、同じか小さければ捨てる。だから同じ本文を何度送っても増えない。
+- 応答: `{"ok":true,"accepted":N,"ignored":M}` (`ignored` は再送と古い報告)。
+- 送る時機: 走行が終わったら 1 分以内。動いている走行は 5〜15 分ごと (15 分途絶えた走行は「動いている走行」の一覧から外れる)。使った分が無くても 1 時間に 1 度は `"runs": []` を送る (2 時間を超えて報告が無い拠点は「不明」に戻る)。
+- 送り直し: 接続の失敗・429・5xx は、間を空けて (1 分から倍に、30 分まで) 同じ本文か、より新しい合計で送り直す。400 は同じ本文で送り直さず、`detail` の走行を直すか除く。401・403 は止めて持ち主に見せる。受け取られるまで、走行ごとの最後の合計を手元に残す。
+
+配った仕事は、`task-result` の `usage` からも 1 件 1 行で残る。同じ `assignmentId` の報告があれば報告の側だけを残す (どちらが先に届いてもよい)。`task-result` に `usage` が無い仕事は「使用量の分からない仕事」と数える。
+
+見る口 `GET /v1/nexus/usage?unit=day|week&days=N` (`days` は今日を含む日数 1〜366。既定は日 7・週 28): 管理者には全拠点と Cc 自身の AI (`ccAi`)、持ち主には自分の拠点だけ。それ以外は空。
+
+- `total`・`periods` (日か、月曜始まりの週)・`projects`・`contracts`・`providers`・`sites`。行の無い期間は載せない。
+- `sites[].state`: `reported` (2 時間以内に報告あり)・`stale` (途絶えた)・`tasks_only` (配った仕事の結果だけ)・`unreported`。報告の無い拠点の `total` は null。分かる拠点が 1 つも無ければ全体の `total` も null。
+- 費用の画面の口 (`/v1/cost/overview`・`/v1/cost/timeseries`) も同じ行から作る。
+
+## 6. まだ無いもの
 
 - 管理者が見る残量 (Nexus の `GET /v1/quotas` を Cc が読む)。Nexus の口ができてから。
 - 管制モニターの画面で答える操作 (UI は P6 以降)。今は API だけ。

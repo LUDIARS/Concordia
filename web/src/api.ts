@@ -675,12 +675,15 @@ export interface CostFeedReport {
 export interface OrgCostRow {
   id: string | null;
   name: string;
-  tokens: number;
+  /** null は不明 (C++ 版の Cc で、拠点から使用量の報告が無い)。 */
+  tokens: number | null;
+  /** C++ 版の Cc だけ。cc_ai は Cc 自身の AI、nexus は拠点の Nexus の報告。 */
+  source?: "cc_ai" | "nexus";
 }
 export interface OrgCostReport {
   headOffice: OrgCostRow;
   subsidiaries: OrgCostRow[];
-  totalTokens: number;
+  totalTokens: number | null;
   label: string;
 }
 /** 1 セッション (= 1 チャンネル) の現在の context/cost。 */
@@ -1011,11 +1014,14 @@ export const api = {
     get<{
       machines: Array<{
         host: string;
-        active: number;
-        lost: number;
-        ended: number;
-        abandoned: number;
-        last_seen_at: number;
+        /** null は不明 (C++ 版の Cc で、報告の無い機械)。 */
+        active: number | null;
+        lost: number | null;
+        ended: number | null;
+        abandoned: number | null;
+        last_seen_at: number | null;
+        /** C++ 版の Cc だけ。unknown は報告が無く、動いているかも止まっているかも分からない。 */
+        state?: "reporting" | "unknown";
       }>;
     }>("/v1/machines"),
   projectCodes: () =>

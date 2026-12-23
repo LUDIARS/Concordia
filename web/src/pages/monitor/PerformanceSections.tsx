@@ -41,10 +41,11 @@ export function MachinesSection() {
           <div key={m.host} className="bg-surface border border-border rounded p-3">
             <div className="font-mono text-sm">{m.host}</div>
             <div className="mt-2 flex items-center gap-3 text-xs">
-              <span className="text-ok">active {m.active}</span>
-              {m.lost > 0 && <span className="text-warn">lost {m.lost}</span>}
-              <span className="text-subtle">ended {m.ended}</span>
-              <span className="ml-auto text-subtle">{fmtTs(m.last_seen_at)}</span>
+              {m.state === "unknown" && <span className="text-warn" title="この機械からの報告がありません">不明</span>}
+              {m.active !== null && <span className="text-ok">active {m.active}</span>}
+              {m.lost !== null && m.lost > 0 && <span className="text-warn">lost {m.lost}</span>}
+              {m.ended !== null && <span className="text-subtle">ended {m.ended}</span>}
+              {m.last_seen_at !== null && <span className="ml-auto text-subtle">{fmtTs(m.last_seen_at)}</span>}
             </div>
           </div>
         ))}

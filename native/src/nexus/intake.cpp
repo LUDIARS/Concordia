@@ -1,6 +1,7 @@
 #include "nexus/intake.hpp"
 
 #include "federation/protocol.hpp"
+#include "nexus/report_body.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
 
@@ -14,6 +15,7 @@
 namespace concordia::nexus {
 
 using lapilli::json::Json;
+using namespace body;
 
 namespace {
 
@@ -22,80 +24,9 @@ constexpr std::size_t kMaxObservations = 200;
 constexpr std::size_t kMaxCards = 100;
 constexpr std::size_t kMaxTaskKeys = 3;
 
-struct Invalid {
-	std::string message;
-};
-
-[[noreturn]] void fail(const std::string& message) { throw Invalid{message}; }
-
-void strict(const Json& object, const std::string& path, std::initializer_list<std::string_view> keys) {
-	if (!object.is_object()) fail(path + ": expected object");
-	for (const auto& [key, value] : object.items()) {
-		if (std::find(keys.begin(), keys.end(), key) == keys.end()) fail(path + "." + key + ": unknown key");
-	}
-}
-
-//文字列 (UTF-8 のバイト数で min..max、制御文字なし)
-std::string text(const Json& object, const std::string& path, const char* key, std::size_t min, std::size_t max) {
-	const auto it = object.find(key);
-	if (it == object.end()) fail(path + "." + key + ": required");
-	if (!it->is_string()) fail(path + "." + key + ": expected string");
-	auto value = it->get<std::string>();
-	if (value.size() < min || value.size() > max) fail(path + "." + key + ": length must be " + std::to_string(min) + ".." + std::to_string(max));
-	for (const unsigned char c : value) {
-		if (c < 0x20 && c != '\n' && c != '\t') fail(path + "." + key + ": control characters are not allowed");
-	}
-	return value;
-}
-
-std::optional<std::string> optional_text(const Json& object, const std::string& path, const char* key, std::size_t min, std::size_t max) {
-	if (!object.contains(key)) return std::nullopt;
-	return text(object, path, key, min, max);
-}
-
-std::string one_of(const Json& object, const std::string& path, const char* key, std::initializer_list<std::string_view> values) {
-	auto value = text(object, path, key, 1, 40);
-	if (std::find(values.begin(), values.end(), value) == values.end()) fail(path + "." + key + ": unexpected value");
-	return value;
-}
-
-std::string iso_time(const Json& object, const std::string& path, const char* key, std::int64_t* ms = nullptr) {
-	auto value = text(object, path, key, 1, 40);
-	const auto parsed = shared::parse_iso_ms(value);
-	if (!parsed) fail(path + "." + key + ": expected ISO 8601 time with offset");
-	if (ms) *ms = *parsed;
-	return value;
-}
-
-bool boolean(const Json& object, const std::string& path, const char* key) {
-	const auto it = object.find(key);
-	if (it == object.end()) fail(path + "." + key + ": required");
-	if (!it->is_boolean()) fail(path + "." + key + ": expected boolean");
-	return it->get<bool>();
-}
-
 const std::string kBodyPath = "body";
 
-const Json& array(const Json& object, const std::string& path, const char* key, std::size_t max) {
-	const auto it = object.find(key);
-	if (it == object.end()) fail(path + "." + key + ": required");
-	if (!it->is_array()) fail(path + "." + key + ": expected array");
-	if (it->size() > max) fail(path + "." + key + ": at most " + std::to_string(max) + " items");
-	return *it;
-}
-
-void schema_version(const Json& object, const std::string& path) {
-	const auto it = object.find("schemaVersion");
-	if (it == object.end()) fail(path + ".schemaVersion: required");
-	if (!it->is_number_integer() || it->get<std::int64_t>() != 1) fail(path + ".schemaVersion: must be 1");
-}
-
-Json parse_body(std::string_view body) {
-	if (body.size() > kMaxBody) fail("body: too large");
-	auto parsed = lapilli::json::try_parse(body);
-	if (!parsed) fail("body: invalid JSON");
-	return std::move(*parsed);
-}
+Json parse_body(std::string_view raw) { return body::parse(raw, kMaxBody); }
 
 Observation read_observation(const Json& value, const std::string& path) {
 	strict(value, path, {"schemaVersion", "eventId", "source", "provider", "environment", "nativeSessionId", "observedAt", "revision", "state",
@@ -191,6 +122,7 @@ Parsed<CardReport> parse_card_report(std::string_view body) {
 
 ObservationStore::ApplyResult ObservationStore::apply(const std::string& site_id, const ObservationReport& report, std::int64_t now_ms) {
 	std::lock_guard lock(mutex_);
+	last_reports_[site_id] = now_ms;
 	auto& site = sites_[site_id];
 	ApplyResult result;
 	std::set<std::string> listed;
@@ -244,6 +176,13 @@ std::vector<ObservationStore::SiteView> ObservationStore::view(std::int64_t now_
 void ObservationStore::forget(const std::string& site_id) {
 	std::lock_guard lock(mutex_);
 	sites_.erase(site_id);
+	last_reports_.erase(site_id);
+}
+
+std::optional<std::int64_t> ObservationStore::last_report_ms(const std::string& site_id) const {
+	std::lock_guard lock(mutex_);
+	const auto it = last_reports_.find(site_id);
+	return it == last_reports_.end() ? std::nullopt : std::optional(it->second);
 }
 
 std::map<std::string, std::string> parse_nexus_owners(std::string_view text) {

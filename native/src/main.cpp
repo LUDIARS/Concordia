@@ -10,6 +10,7 @@
 #include "app/ai_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/management_runtime.hpp"
+#include "app/nexus_usage.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
 #include "config/mode.hpp"
@@ -191,6 +192,7 @@ int main() {
 	std::unique_ptr<control_cards::ControlCardRepository> card_repo;
 	std::unique_ptr<staff::StaffRepository> staff_repo;
 	std::unique_ptr<nexus::AnswerRepository> answer_repo;
+	std::unique_ptr<nexus::UsageStore> nexus_usage;	//走行ごとの使用量 (計画の §9)
 	std::unique_ptr<projects::ProjectCodesRepository> project_codes;
 	std::unique_ptr<org::Store> org_store;	//組織モードのときだけ
 	std::unique_ptr<org::Store> dictionary_store;	//ルールとスキルの辞書。同じく組織モードのときだけ
@@ -214,6 +216,7 @@ int main() {
 			auto answer_db = lapilli::sqlite::Database::open(*db_path, db_options);
 			nexus::ensure_answer_schema(answer_db);
 			answer_repo = std::make_unique<nexus::AnswerRepository>(std::move(answer_db));
+			nexus_usage = std::make_unique<nexus::UsageStore>(lapilli::sqlite::Database::open(*db_path, db_options));
 			//project code の登録簿 (計画の決定 37、P7a)。TS 版と同じ project_codes・project_code_renames を読むだけ
 			auto project_db = lapilli::sqlite::Database::open(*db_path, db_options);
 			projects::ensure_project_codes_schema(project_db);
@@ -970,6 +973,13 @@ int main() {
 	deps.monitor.owners = nexus_owners;
 	deps.monitor.now_ms = shared::now_ms;
 	deps.monitor.workspace_roots = workspace_roots;
+	//使用量の集計 (計画の §9)。CONCORDIA_NEXUS_USAGE=1 のときだけ受けてためる。読む口は切でも動く
+	try {
+		app::connect_nexus_usage(deps, nexus_usage.get(), federation_runtime.get(), config::read_switch(env, "CONCORDIA_NEXUS_USAGE"), log);
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//管制カードの催促 (計画の決定 28、P6a)。Discord の管制チャンネルへ REST で出す。持ち主の付いたカードは出さない
 	std::optional<notify::DiscordNotifyConfig> discord_notify;
 	try {

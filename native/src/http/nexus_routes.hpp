@@ -2,6 +2,8 @@
 //   POST /v1/nexus/observations   走行の観測 (拠点のトークンで名乗る)
 //   POST /v1/nexus/cards          人の判断が要るカード (管制カードへ写す。出所 nexus-judgment:<拠点 ID>)
 //   GET  /v1/nexus/observations   観測の写し (管理者は全拠点、持ち主は自分の拠点だけ)
+//   POST /v1/nexus/usage          走行ごとの使用量 (拠点のトークンで名乗る。CONCORDIA_NEXUS_USAGE=1 のときだけ。切のときは 503 nexus_usage_disabled)
+//   GET  /v1/nexus/usage          使用量の集計 ?unit=day|week&days=N (管理者は全拠点、持ち主は自分の拠点だけ)
 //   GET  /v1/nexus/answers        カードへの持ち主の回答のうちまだ渡していないもの (拠点のトークンで名乗る)
 //   POST /v1/nexus/answers/ack    受け取った回答を渡し済みにする (拠点のトークンで名乗る)
 //   POST /v1/control/cards/:id/answer  Nexus のカードへ持ち主が答える (持ち主本人だけ)
@@ -12,6 +14,7 @@
 #include "http/access.hpp"
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
+#include "nexus/usage_view.hpp"
 
 #include <lapilli/http/server.hpp>
 
@@ -29,6 +32,8 @@ struct NexusRouteDeps {
 	nexus::ObservationStore* observations = nullptr;
 	control_cards::ControlCardRepository* cards = nullptr;	//無ければカードは 503
 	nexus::AnswerRepository* answers = nullptr;	//無ければ回答は 503
+	nexus::UsageViewDeps usage;	//store が無ければ使用量は 503
+	bool usage_write_enabled = false;	//CONCORDIA_NEXUS_USAGE=1
 	std::map<std::string, std::string> owners;	//拠点 ID → Cernere の利用者 ID (CONCORDIA_NEXUS_OWNERS)
 	std::function<std::int64_t()> now_ms;
 	std::function<std::string()> new_id;

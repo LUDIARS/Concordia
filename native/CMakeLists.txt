@@ -252,6 +252,7 @@ add_library(concordia_core STATIC
 	src/http/empty_routes.cpp
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
+	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
 	src/http/dictionary_routes.cpp
@@ -322,6 +323,10 @@ add_library(concordia_core STATIC
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/nexus/session_view.cpp
+	src/nexus/machine_view.cpp
+	src/nexus/report_body.cpp
+	src/nexus/usage.cpp
+	src/nexus/usage_view.cpp
 	src/org/departments.cpp
 	src/org/requester_profiles.cpp
 	src/org/store.cpp
@@ -343,6 +348,7 @@ add_library(concordia_core STATIC
 	src/app/health.cpp
 	src/app/bounty_runtime.cpp
 	src/app/ai_runtime.cpp
+	src/app/nexus_usage.cpp
 	src/app/proposal_runtime.cpp
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
@@ -404,6 +410,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		federation_sites
 		nexus_intake
 		monitor
+		nexus_usage
 		reminders
 		status_channel
 		discord_gateway

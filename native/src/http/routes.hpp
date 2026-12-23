@@ -18,7 +18,7 @@
 //   GET|PUT /v1/admin/settings・GET /v1/admin/state・/v1/admin/{chat-mute|workspace-roots|…}  設定の登録簿と運転の設定 (http/admin_settings_routes.hpp。P8)
 //   /v1/admin/{discord|slack}/…  接続の設定と操作 (http/bot_admin_routes.hpp。P8)
 //   /v1/admin/github[/webhook-secret]・PUT /v1/admin/revisor/config  (http/integration_admin_routes.hpp。P8)
-//   GET /v1/monitor[/conflicts|/metrics[/session/:id]]・GET /v1/control/sessions  Nexus の観測から作る (http/monitor_routes.hpp。P8)
+//   GET /v1/monitor[/conflicts|/metrics[/session/:id]]・GET /v1/control/sessions・GET /v1/machines  Nexus の観測から作る (http/monitor_routes.hpp。P8)
 //   GET /v1/inbox・POST /v1/inbox/:key/read|snooze  受信箱を空で返す (http/inbox_routes.hpp。C11、P8)
 //   GET /v1/sessions・/v1/session-logs・/v1/instructions/history・/v1/stat、/v1/io/…  中身を持たない口を空で返す (http/empty_routes.hpp。P8)
 //   POST /v1/actio-chat/request  Actio のチャット連携の中継 (http/actio_chat_routes.hpp。P9)
@@ -28,6 +28,7 @@
 //   /v1/management …・/v1/admin/management …・/v1/autonomous-loop/circuit-breaker …  CDGD のマネジメント (http/management_routes.hpp。P9)
 //   /v1/harness-rules …・/v1/rules …・/v1/skills …  組織の辞書 (http/dictionary_routes.hpp。P9)
 //   /v1/admin/budgets …  Cc 自身の AI の予算 (http/ai_budget_routes.hpp。P9)
+//   GET /v1/cost/{overview|timeseries|limit-timeseries|limits/latest}  費用の画面。全員の Nexus の報告の集計 (http/cost_routes.hpp。P9)
 //   /v1/launch-proposals …・/v1/owner-tickets・/v1/owner-device-keys …・POST /v1/instructions/desk-requests  起動の提案 (http/proposal_routes.hpp。P9)
 //   /v1/owner-entry …・/v1/remote-owner-entry …  本人の入口 (http/owner_entry_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
@@ -52,6 +53,7 @@
 #include "http/integration_admin_routes.hpp"
 #include "http/discord_chat_relay_routes.hpp"
 #include "http/federation_routes.hpp"
+#include "http/cost_routes.hpp"
 #include "http/line_webhook_routes.hpp"
 #include "http/monitor_routes.hpp"
 #include "http/nexus_routes.hpp"

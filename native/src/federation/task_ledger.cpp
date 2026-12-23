@@ -187,6 +187,10 @@ void TaskLedger::on_result(const std::string& runner_id, const TaskResultFrame& 
 	settle(runner_id, frame.assignment_id, ResultInput::of(frame.outcome), [&](TaskRow& row) {
 		if (frame.outcome == TaskOutcome::Declined) row.declined_by.insert(runner_id);
 		row.result = TaskResultView{std::string(name_of(frame.outcome)), frame.summary, frame.result_url, frame.usage};
+		if (!observer_) return;
+		const auto runner = runners_.find(runner_id);
+		const auto kind = runner == runners_.end() ? RunnerKind::Personal : capability_of(runner->second).kind;
+		finished_.push_back({frame.assignment_id, runner_id, row.project, row.provider, contract_for(kind), frame.outcome, frame.usage});
 	});
 }
 
@@ -251,11 +255,16 @@ std::vector<PendingReason> TaskLedger::pending_reasons(const TaskView& task) con
 }
 
 void TaskLedger::handle_frame(const std::string& runner_id, const Frame& frame) {
-	std::lock_guard lock(mutex_);
-	if (const auto* f = std::get_if<TaskClaimFrame>(&frame)) on_claim(runner_id, *f);
-	else if (const auto* f = std::get_if<TaskHeartbeatFrame>(&frame)) on_heartbeat(runner_id, *f);
-	else if (const auto* f = std::get_if<TaskVerdictFrame>(&frame)) on_verdict(runner_id, *f);
-	else if (const auto* f = std::get_if<TaskResultFrame>(&frame)) on_result(runner_id, *f);
+	std::vector<FinishedAssignment> finished;
+	{
+		std::lock_guard lock(mutex_);
+		if (const auto* f = std::get_if<TaskClaimFrame>(&frame)) on_claim(runner_id, *f);
+		else if (const auto* f = std::get_if<TaskHeartbeatFrame>(&frame)) on_heartbeat(runner_id, *f);
+		else if (const auto* f = std::get_if<TaskVerdictFrame>(&frame)) on_verdict(runner_id, *f);
+		else if (const auto* f = std::get_if<TaskResultFrame>(&frame)) on_result(runner_id, *f);
+		finished.swap(finished_);
+	}
+	for (const auto& item : finished) observer_(item);
 }
 
 void TaskLedger::detach(const std::string& runner_id) {

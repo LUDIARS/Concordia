@@ -67,6 +67,17 @@ struct RunnerView {
 	TaskDataClass data_class_max = TaskDataClass::Public;
 };
 
+//受け付けた結果 1 件 (使用量を残す側へ渡す。計画の §9)。再送された同じ結果は 2 度渡さない
+struct FinishedAssignment {
+	std::string assignment_id;
+	std::string runner_id;
+	std::string project;
+	std::string provider;
+	TaskContract contract = TaskContract::Subscription;
+	TaskOutcome outcome = TaskOutcome::Done;
+	std::optional<TaskUsage> usage;
+};
+
 struct PendingReason {
 	std::string runner_id;
 	std::string reason;	//declined / eligible / RunnerIneligibleReason の名前
@@ -85,6 +96,8 @@ struct TaskLedgerDeps {
 class TaskLedger {
 public:
 	explicit TaskLedger(TaskLedgerDeps deps);
+	//結果を受け付けるたびに、鍵を放してから呼ぶ。動き出す前に 1 度だけ置く
+	void observe_results(std::function<void(const FinishedAssignment&)> observer) { observer_ = std::move(observer); }
 
 	TaskView submit(const SubmitTaskInput& input);
 	std::optional<TaskView> get(const std::string& task_id) const;
@@ -148,6 +161,8 @@ private:
 	std::map<std::string, TaskRow> tasks_;
 	std::map<std::string, RunnerRow> runners_;
 	std::uint64_t next_order_ = 0;
+	std::function<void(const FinishedAssignment&)> observer_;
+	std::vector<FinishedAssignment> finished_;	//鍵の中でためて、放してから observer_ に渡す
 };
 
 } // namespace concordia::federation

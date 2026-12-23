@@ -166,7 +166,7 @@ namespace {
 std::string trimmed_option(const Json& options, std::string_view name) {
 	if (!options.is_array()) return {};
 	for (const auto& option : options) {
-		if (!option.is_object() || !option.contains("name") || option.at("name") != name) continue;
+		if (!option.is_object() || !option.contains("name") || option.at("name") != Json(name)) continue;
 		const auto value = option.find("value");
 		if (value != option.end() && value->is_string()) return lapilli::text::js_trim(value->get<std::string>());
 	}

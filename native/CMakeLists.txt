@@ -199,6 +199,7 @@ add_library(concordia_core STATIC
 	src/http/empty_routes.cpp
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
+	src/http/org_routes.cpp
 	src/http/line_webhook_routes.cpp
 	src/line_webhook/targets.cpp
 	src/line_webhook/routing.cpp
@@ -262,6 +263,11 @@ add_library(concordia_core STATIC
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/nexus/session_view.cpp
+	src/org/departments.cpp
+	src/org/requester_profiles.cpp
+	src/org/store.cpp
+	src/org/subsidiaries.cpp
+	src/org/teams.cpp
 	src/app/health.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -348,6 +354,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		settings
 		bot_config
 		project_codes_write
+		org_registry
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

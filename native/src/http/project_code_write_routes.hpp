@@ -3,7 +3,7 @@
 //   POST   /v1/project-codes                              登録 (repo_path は作業の根の中の git だけ。名前と origin は省けば実物から取る)
 //   PATCH  /v1/project-codes/:code                        一部の更新 (code を変えれば改名として記録する)
 //   DELETE /v1/project-codes/:code
-//   PUT    /v1/project-codes/:code/{team|subsidiary}      組織の機能 (P9) まで 503
+//   PUT    /v1/project-codes/:code/{team|subsidiary}      所属チーム・関係会社の置き換え。組織の登録簿が無ければ (ソロなど) 503
 //   PUT    /v1/project-codes/:code/revisor-workflow       Revisor の登録の workflow を変え、写しも直す
 //   PUT    /v1/project-codes/:code/{github-issue-workflow|public-issues}
 //   GET    /v1/project-codes/:code/revisor-tests          登録テストの一覧
@@ -13,6 +13,7 @@
 #include "checkouts/lock.hpp"
 #include "deploy/notices.hpp"
 #include "http/access.hpp"
+#include "org/registry.hpp"
 #include "pr/revisor_repositories.hpp"
 #include "projects/registry.hpp"
 
@@ -32,6 +33,7 @@ struct ProjectCodeWriteDeps {
 	std::function<std::int64_t()> now_ms;
 	std::function<std::vector<std::string>()> workspace_roots;
 	std::function<checkouts::RepoContext(const std::string& cwd)> inspect_repo;	//git でなければ throw
+	org::Store* org = nullptr;	//組織の登録簿
 	std::optional<pr::RepositoryAdmin> revisor;
 	pr::RepositorySnapshot* revisor_snapshot = nullptr;	//管理の一覧に使う写し。書いたら捨てる
 	//新しい登録を「まだ知らせていない」と控える (送るのは最初の push のとき)。無ければ控えない

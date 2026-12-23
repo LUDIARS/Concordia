@@ -23,8 +23,8 @@
 | P5 | 人の認証 (Cernere)。それまで `GET /v1/hub/services` の見る人は「誰でもない人」(owner 付きは見えない) | P5a 済 (12-14): 公開ホストの入口 (Cernere SSO)・管理トークン・要求ごとの見る人。手元の偽の Cernere とつないで 401 / 403 / 503 / Cookie の発行と消去を確かめた。P5b 済 (12-14): 社員名簿 (`staff_members`)・役職と操作の表・持ち主の判定 (env だけ)・本社の名簿・`/v1/staff` (更新は管理トークン)。入力の検査の文言は TS 版の zod v3 と同じことを確かめた。設定の管理の口 (`/v1/admin/settings` など) は残す機能が決まってから |
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
-| P8 | Web UI (`web/dist`) をそのまま配る | 途中 (12-23、決定 48〜58。Web の配り方・受信箱 (C11)・設定の登録簿・AdminState・接続の設定・project code の書き込み・Web Push の残りは済。`/v1/monitor` と `/v1/control/sessions`・§5 の空で返す口は未。§7 の引継ぎ) |
-| P9 | 組織の機能 | 未 |
+| P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59。6 段に分けた。登録簿は済。§7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -129,6 +129,12 @@
 56. 外へ張る WebSocket (Discord の Gateway・Slack の Socket Mode の `notify/ws_link` と、Cernere の `web_sso/project_channel`) で、文を送っている最中に接続を閉じると、送信がまだ借りている本文を先に捨ててプロセスが落ちることがある不具合を直した (P6 からあり、負荷の高いときだけ出る)。閉じるときに捨てるのはまだ送り始めていない文だけにした。確かめ方: `slack` のテスト「送っている最中に閉じても…」(直す前は AddressSanitizer で必ず落ちる) と、同時に 8 本ずつ 60 回の繰り返し (直す前は 60 回のうち 6 回以上落ち、直した後は 0)。
 57. P8 の 5 つ目: 監視の画面 (`/v1/monitor`・`/conflicts`・`/metrics`・`/metrics/session/:id`) と管制の画面の `/v1/control/sessions` を Nexus の観測から作った (`nexus/session_view`・`http/monitor_routes`)。形は TS 版と同じ。見せる範囲は `/v1/nexus/observations` と同じで、管理者に全拠点、持ち主に自分の拠点だけ (衝突の数にも他人の走行を混ぜない)。対応: active・idle・waiting → 監視では active、ended・archived → ended、unknown と 15 分より長く報告の無い走行 → lost。管制の一覧は active → 作業中、waiting → 人間待ち、idle → 停滞、それ以外は分類なし (理由の文を付ける。dots への報告の対応の逆向き)。`repo_path` と `project` はプロジェクトの鍵、`host` は拠点 ID。TS 版と違う所: 観測に無い `started_at`・`ended_at`・枝・今の作業・`sufficiency` は null、`metadata.nexus` に観測の欄をそのまま置く。プロジェクトの分からない走行は repos と衝突の数に入れない。衝突は枝を知らないので、枝を名乗って尋ねた呼び出しには返さず、`branches` に `(detached)` の数だけを出す。尋ねる repo は checkout の道や owner/repo でもよく、最後の名前でも照らす。機械の負荷は測らないので `{"snapshot": null}` と空の `series`。連合の口を立てていない Cc の `/v1/control/sessions` は 409 `control_disabled`。報告が一度も届いていない拠点の印は決定 49 の判断待ちのまま (今は出さない)。確かめ方: `monitor` のテスト 5 つ (期待値は `parity/tools/monitor.mjs` が TS 版の口と組み立ての関数を動かして書く)、全体で 70。
 58. P8 の 6 つ目: §5 の「空で返す」の口を作った (`http/empty_routes`)。TS 版でセッションが 1 つも無く、session-logs の置き場も Io の行き先も無いときと同じ応答を返す: `/v1/sessions` は空の一覧 (limit・offset の丸め方も同じ)、`/v1/sessions/:id` とその下は 404 `not_found` (`fs/` の下は `session not found`)、`/v1/session-logs` と `/v1/stat` と `/v1/instructions/history` は空、`/v1/io/…` は 503 `io_unconfigured`。`/v1/instructions/history` は TS 版と同じく公開側から 403 `local_only`。TS 版と違う所: 絞り込みの query の誤りを 400 にしない (常に空なので)、声の口の入口の判定 (403) は写さない (中身が無い)。書き込み (`POST /v1/sessions` など) は決定 51 の理由付き 404 のまま。確かめ方: `web_static` のテスト (期待値 39 件は `parity/tools/empty_routes.mjs` が TS 版の口を空の部品で動かして書く)。これで P8 の作る物は終わり。残るのは判断待ち (§5・§6 の表と決定 49)。
+59. P9 の 1 段め: 組織の登録簿 (部署・チーム・子会社・依頼者メモ) を `org/` と `http/org_routes` に写した。TS 版 `src/{departments,subsidiary}/`・`src/db/{departments,teams,requester-profiles,subsidiary}-repo.ts`・`src/api/{departments,teams,requester-profiles,subsidiary}.ts`。表は TS 版の移行を全部当てた形と同じで、無ければ作り、あって列が足りなければ起動を断る。プロジェクトの割り当て (`PUT /v1/project-codes/:code/{team,subsidiary}`・改名や origin の変更での引き継ぎ・削除での取り外し・`/admin` の `teams`・`subsidiaries`・通知の設定で選んだ子会社の確認) もつないだ。
+    - 組織モードのときだけ在る (ソロは表も作らず、口は 404)。読むのは管理者か公開側でない loopback、書くのは管理トークンと `CONCORDIA_ORG_WRITE=1` (既定は切)。TS 版は多くの口を入口の境界だけで守る。
+    - 突き合わせ: `native/parity/tools/org_registry.mjs` が TS 版の router と repository を、移行を全部当てた node:sqlite の上で動かす (`ts-db.mjs`)。およそ 160 手の応答と 10 表の列が一致。
+    - わざと変えた所: 同じ slug のチームは 409 `team_slug_taken` (TS 版は 500)。チームの設定が壊れていれば 500 `team_settings_broken` (TS 版も 500)。英数字の無い子会社の名前は表示名か番号から作り、LLM に読みを聞かない。
+    - 写さない物: 子会社の Bot (依頼からセッションを起こすための物) は動かさず `running` は常に false、start・restart は失敗を返す。子会社の所有する委託は読むだけ。`/v1/teams/:id/cost` は 503 (Cc が起こしたセッションの記録から作るため)。`/v1/teams/:id/cards`・`/v1/subsidiaries/:id/discord/*`・`patrol-defaults` は P9 の後の段で扱う。
+    - P9 の段の分け方: ① 登録簿 (これ) ② 子会社への知らせの送り分けと `/v1/service-status/subsidiaries` ③ チームの Discord の機能 ④ 予算・スプリント・発言の保留 ⑤ CDGD のマネジメントとバグバウンティ ⑥ 連合の残り。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -139,14 +145,15 @@
 | `/v1/inbox` | 空 (決定 48) | 空で返す | C11。確認待ちは管制カードに一本化 |
 | `/v1/control/cards`・`/v1/desk/requests`・`/v1/staff`・`/v1/prs`・`/v1/prs/revisor`・`/v1/push/*`・`/v1/testing`・`/v1/federation`・`/v1/federation/sites`・`/v1/taskflow/overview`・`/v1/admin/revisor`・`/v1/admin/taskflow-confirmations`・`/v1/admin/discord-chat-relay`・`/v1/admin/line-webhook`・`/v1/project-codes` (読む) | あり | — | P4〜P7 で写した |
 | `/v1/admin/settings`・`/v1/admin/state`・`/v1/admin/discord` (config・start・stop・restart)・`/v1/admin/slack`・`/v1/admin/workspace-roots`・`/v1/admin/github`・`/v1/admin/github-org`・`/v1/admin/cron-jobs`・`/v1/admin/rules-enabled`・`/v1/admin/chat-mute`・`/v1/admin/revisor` の PUT | あり (決定 52・53) | — | P8 の本体 (設定の登録簿と AdminState) |
-| `/v1/project-codes` の書き込み・`/v1/project-codes/admin`・`/:code/revisor-tests` の書き込み | あり (決定 54。チームと関係会社の割り当ては P9) | — | P8 の本体。/project-code add も |
+| `/v1/project-codes` の書き込み・`/v1/project-codes/admin`・`/:code/revisor-tests` の書き込み | あり (決定 54。チームと関係会社の割り当ては決定 59) | — | P8 の本体。/project-code add も |
 | `/v1/push/*` の残り | あり (決定 55) | — | 決定 34 の残り |
 | `/v1/monitor`・`/v1/monitor/metrics`・`/v1/control/sessions` | あり | 移した | 決定 5・49・57。Nexus の観測から作る |
 | `/v1/admin/web-hosts` | なし | 理由付き 404 | Vite の開発サーバの設定ファイルの書き換えで、C++ 版の配り方に要らない |
 | `/v1/sessions*`・`/v1/session-logs*`・`/v1/instructions/history`・`/v1/io`・`/v1/io/events`・`/v1/stat` | 空 (決定 58) | 空で返す | Cc がセッションを持たない (決定 5)。セッションの写しは Nexus 側 |
 | `/v1/admin/spawn-session`・`/v1/admin/stop-session`・`/v1/admin/lictor`・`/v1/admin/ws-cleanup`・`/v1/chores*`・`/v1/delegation/*`・`/v1/launch-proposals*` の書き込み | なし | 理由付き 404 | Cc は LLM のセッションを起こさない (計画の前提)。委託・起動の提案は連合のタスク台帳 (P9) |
 | `/v1/cost/*`・`/v1/cost-feed`・`/v1/admin/cost-budget`・`/v1/admin/budgets`・`/v1/model-catalog*` | なし | 判断待ち | C の項目 (費用・予算・モデル) に関わる。C1〜C9 は触らない |
-| `/v1/subsidiaries*`・`/v1/service-status/subsidiaries`・`/v1/teams*`・`/v1/departments*`・`/v1/requester-profiles*` | なし | 理由付き 404 | 子会社・チーム・部署は P9 |
+| `/v1/subsidiaries*`・`/v1/teams*`・`/v1/departments*`・`/v1/requester-profiles*` | あり (決定 59) | — | 登録簿。委託の編集・`/discord/*`・`/cards` は理由付き 404 |
+| `/v1/service-status/subsidiaries` | なし | 理由付き 404 | P9 の 2 段め |
 | `/v1/rules*`・`/v1/harness-rules*`・`/v1/harness/*`・`/v1/skills*`・`/v1/library*`・`/v1/use-cases*`・`/v1/reports*`・`/v1/director/cases`・`/v1/developer-tools/*`・`/v1/machines`・`/v1/setup`・`/v1/work/repos`・`/v1/github/issue-runs`・`/v1/discord/relay-health`・`/v1/owner-device-keys*`・`/v1/bounty/*`・`/v1/admin/auto-loop`・`/v1/admin/bounty`・`/v1/admin/inject-*`・`/v1/admin/knowledge-channels`・`/v1/admin/management`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/admin/cron-jobs-agent-fallback` | なし | 判断待ち | 決定 28〜36 の一覧の外か C の項目に関わる。どれを移すかは利用者の指示を待つ (推奨を置けない)。決まるまでは理由付き 404 |
 
 ## 6. main との差 (未移植)
@@ -165,11 +172,11 @@
 | 727948b5d | 持ち主のチケット (個人の契約 stage 1) | 判断待ち |
 | fe73e5501 | Amicii を Gen5 のループに載せ、再試遊を Ingenium で行う | 済 (設定の変更だけで、C++ 版はそのまま読める。決定 50) |
 
-## 7. 引継ぎ (P8 の残り、2026-12-23)
+## 7. 引継ぎ (P9、2026-12-24)
 
 作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI の `ana-cc/00-cpp23-ci` を取り込んだ物)。GitHub に push 済み。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
-残り (この順で):
+残り (この順で): P9 の 2〜6 段め (決定 59 の分け方)、続けて利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能)。P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。

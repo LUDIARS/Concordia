@@ -1,0 +1,6125 @@
+{
+ "seed": [
+  "INSERT INTO use_cases(id, name, slug, format, work_mode, created_at, updated_at) VALUES ('uc-1', 'u1', 'u1', 'f', 'edit', 1, 1), ('uc-old', 'u2', 'u2', 'f', 'edit', 1, 1)",
+  "UPDATE use_cases SET archived_at = 5 WHERE id = 'uc-old'",
+  "INSERT INTO project_codes(code, project, repo_path, repo_origin, added_by, created_at, updated_at) VALUES ('Al', 'Alpha', '/w/al', 'https://github.com/A/One', 't', 1, 1), ('Be', 'Beta', '/w/be', NULL, 't', 1, 1), ('Ga', 'gamma', '/w/ga', 'https://github.com/a/ga', 't', 1, 1)"
+ ],
+ "tables": {
+  "teams": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "name",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "slug",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "settings_json",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "'{}'",
+    "pk": 0
+   },
+   {
+    "name": "rules_text",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "discord_category_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "suspended_at",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "department_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "team_repos": [
+   {
+    "name": "team_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "repo_origin",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 2
+   }
+  ],
+  "departments": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "name",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "slug",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "description",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "settings_json",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "'{}'",
+    "pk": 0
+   },
+   {
+    "name": "rules_text",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "sort_order",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "use_case_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "is_default",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "discord_forum_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "archived_at",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "requester_profiles": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "platform",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "platform_user_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "display_name",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "skill_level",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "activities",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "notes",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "role_title",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "github_url",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "portfolio_url",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "assessed_level",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "assessment_strengths",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "assessment_concerns",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "assessment_ai_assistance",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "assessment_basis",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "assessment_source",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "assessed_at",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "subsidiaries": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "name",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "display_name",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "description",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "platform",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "'discord'",
+    "pk": 0
+   },
+   {
+    "name": "enabled",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "guild_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "application_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "channel_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "bot_token_enc",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "app_token_enc",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "guard_model",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "'sonnet'",
+    "pk": 0
+   },
+   {
+    "name": "guard_scope",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "home_cwd",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "mode",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "'subsidiary'",
+    "pk": 0
+   },
+   {
+    "name": "default_team_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "subsidiary_projects": [
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "project",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 2
+   }
+  ],
+  "subsidiary_deploy_notify": [
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 2
+   },
+   {
+    "name": "target",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 3
+   },
+   {
+    "name": "enabled",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "1",
+    "pk": 0
+   }
+  ],
+  "subsidiary_deploy_projects": [
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "project",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 2
+   }
+  ],
+  "subsidiary_locks": [
+   {
+    "name": "id",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "platform",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "platform_user_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "user_label",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "reason",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "locked_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "subsidiary_requests": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "subsidiary_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "platform",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "platform_user_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "user_label",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "instruction",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "decision",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "reason",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "violations_json",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "'[]'",
+    "pk": 0
+   },
+   {
+    "name": "matched_call_name",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "locked",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "run_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "guard_model",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "guard_raw",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ]
+ },
+ "steps": [
+  {
+   "at": 1798070401000,
+   "method": "GET",
+   "target": "/v1/subsidiaries",
+   "status": 200,
+   "response": {
+    "subsidiaries": []
+   }
+  },
+  {
+   "at": 1798070402000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [
+      "Expected object, received null"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070403000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": 5,
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [
+      "Expected object, received number"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070404000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "name": [
+       "Required"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070405000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": ""
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "name": [
+       "String must contain at least 1 character(s)"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070406000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "x",
+    "platform": "line"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "platform": [
+       "Invalid enum value. Expected 'discord' | 'slack', received 'line'"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070407000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "a",
+    "projects": [
+     ""
+    ]
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "projects": [
+       "String must contain at least 1 character(s)"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070408000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "a",
+    "enabled": "yes"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "enabled": [
+       "Expected boolean, received string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070409000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "ok",
+    "default_team_id": "t"
+   },
+   "status": 400,
+   "response": {
+    "error": "default_team_must_be_assigned_after_create"
+   }
+  },
+  {
+   "at": 1798070410000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "glab",
+    "display_name": "G Lab",
+    "enabled": true,
+    "guild_id": "123456789012345678",
+    "bot_token": " tok ",
+    "app_token": "",
+    "projects": [
+     " Alpha ",
+     "beta",
+     "alpha"
+    ]
+   },
+   "status": 201,
+   "response": {
+    "subsidiary": {
+     "id": "n1",
+     "name": "glab",
+     "display_name": "G Lab",
+     "description": "",
+     "platform": "discord",
+     "enabled": true,
+     "guild_id": "123456789012345678",
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "sonnet",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070410000,
+     "mode": "subsidiary",
+     "default_team_id": null,
+     "projects": [
+      "Alpha",
+      "beta"
+     ],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": true,
+     "app_token_set": false,
+     "running": false
+    },
+    "name_normalized": false,
+    "name_source": "raw"
+   }
+  },
+  {
+   "at": 1798070411000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "glab"
+   },
+   "status": 409,
+   "response": {
+    "error": "name_taken"
+   }
+  },
+  {
+   "at": 1798070412000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "G Lab!!",
+    "mode": "desk",
+    "guard_model": " ",
+    "guard_scope": "scope"
+   },
+   "status": 201,
+   "response": {
+    "subsidiary": {
+     "id": "n2",
+     "name": "g-lab",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": null,
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "sonnet",
+     "guard_scope": "scope",
+     "home_cwd": null,
+     "created_at": 1798070412000,
+     "updated_at": 1798070412000,
+     "mode": "desk",
+     "default_team_id": null,
+     "projects": [],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": false,
+     "app_token_set": false,
+     "running": false
+    },
+    "name_normalized": true,
+    "name_source": "slug"
+   }
+  },
+  {
+   "at": 1798070413000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "G Lab"
+   },
+   "status": 201,
+   "response": {
+    "subsidiary": {
+     "id": "n3",
+     "name": "g-lab-2",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": null,
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "sonnet",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070413000,
+     "updated_at": 1798070413000,
+     "mode": "subsidiary",
+     "default_team_id": null,
+     "projects": [],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": false,
+     "app_token_set": false,
+     "running": false
+    },
+    "name_normalized": true,
+    "name_source": "slug"
+   }
+  },
+  {
+   "at": 1798070414000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "123 go"
+   },
+   "status": 201,
+   "response": {
+    "subsidiary": {
+     "id": "n4",
+     "name": "s-123-go",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": null,
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "sonnet",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070414000,
+     "updated_at": 1798070414000,
+     "mode": "subsidiary",
+     "default_team_id": null,
+     "projects": [],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": false,
+     "app_token_set": false,
+     "running": false
+    },
+    "name_normalized": true,
+    "name_source": "slug"
+   }
+  },
+  {
+   "at": 1798070415000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "テスト",
+    "display_name": "Test Co"
+   },
+   "status": 201,
+   "response": {
+    "subsidiary": {
+     "id": "n5",
+     "name": "test-co",
+     "display_name": "Test Co",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": null,
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "sonnet",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070415000,
+     "updated_at": 1798070415000,
+     "mode": "subsidiary",
+     "default_team_id": null,
+     "projects": [],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": false,
+     "app_token_set": false,
+     "running": false
+    },
+    "name_normalized": true,
+    "name_source": "slug"
+   }
+  },
+  {
+   "at": 1798070416000,
+   "method": "POST",
+   "target": "/v1/subsidiaries",
+   "body": {
+    "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+   },
+   "status": 201,
+   "response": {
+    "subsidiary": {
+     "id": "n6",
+     "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": null,
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "sonnet",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070416000,
+     "updated_at": 1798070416000,
+     "mode": "subsidiary",
+     "default_team_id": null,
+     "projects": [],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": false,
+     "app_token_set": false,
+     "running": false
+    },
+    "name_normalized": true,
+    "name_source": "slug"
+   }
+  },
+  {
+   "at": 1798070417000,
+   "method": "GET",
+   "target": "/v1/subsidiaries",
+   "status": 200,
+   "response": {
+    "subsidiaries": [
+     {
+      "id": "n2",
+      "name": "g-lab",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "scope",
+      "home_cwd": null,
+      "created_at": 1798070412000,
+      "updated_at": 1798070412000,
+      "mode": "desk",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n3",
+      "name": "g-lab-2",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n1",
+      "name": "glab",
+      "display_name": "G Lab",
+      "description": "",
+      "platform": "discord",
+      "enabled": true,
+      "guild_id": "123456789012345678",
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070410000,
+      "updated_at": 1798070410000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [
+       "Alpha",
+       "beta"
+      ],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": true,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n4",
+      "name": "s-123-go",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070414000,
+      "updated_at": 1798070414000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n5",
+      "name": "test-co",
+      "display_name": "Test Co",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070415000,
+      "updated_at": 1798070415000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n6",
+      "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070416000,
+      "updated_at": 1798070416000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070418000,
+   "method": "GET",
+   "target": "/v1/subsidiaries/nope",
+   "status": 404,
+   "response": {
+    "error": "not_found"
+   }
+  },
+  {
+   "at": 1798070419000,
+   "method": "GET",
+   "target": "/v1/subsidiaries/n1",
+   "status": 200,
+   "response": {
+    "subsidiary": {
+     "id": "n1",
+     "name": "glab",
+     "display_name": "G Lab",
+     "description": "",
+     "platform": "discord",
+     "enabled": true,
+     "guild_id": "123456789012345678",
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "sonnet",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070410000,
+     "mode": "subsidiary",
+     "default_team_id": null,
+     "projects": [
+      "Alpha",
+      "beta"
+     ],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": true,
+     "app_token_set": false,
+     "running": false
+    },
+    "delegations": [],
+    "locks": [],
+    "requests": [],
+    "teams": []
+   }
+  },
+  {
+   "at": 1798070420000,
+   "method": "PATCH",
+   "target": "/v1/subsidiaries/nope",
+   "body": {},
+   "status": 404,
+   "response": {
+    "error": "not_found"
+   }
+  },
+  {
+   "at": 1798070421000,
+   "method": "PATCH",
+   "target": "/v1/subsidiaries/n1",
+   "body": {
+    "platform": 1,
+    "enabled": null
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "platform": [
+       "Expected 'discord' | 'slack', received number"
+      ],
+      "enabled": [
+       "Expected boolean, received null"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070422000,
+   "method": "PATCH",
+   "target": "/v1/subsidiaries/n1",
+   "body": {
+    "name": "ignored",
+    "display_name": "",
+    "bot_token": null,
+    "app_token": "xapp",
+    "enabled": false,
+    "projects": [
+     "Alpha",
+     "Gamma"
+    ],
+    "guard_model": "opus"
+   },
+   "status": 200,
+   "response": {
+    "subsidiary": {
+     "id": "n1",
+     "name": "glab",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": "123456789012345678",
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "opus",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070422000,
+     "mode": "subsidiary",
+     "default_team_id": null,
+     "projects": [
+      "Alpha",
+      "Gamma"
+     ],
+     "deploy_notify_projects": [],
+     "deploy_notify": [],
+     "bot_token_set": false,
+     "app_token_set": true,
+     "running": false
+    }
+   }
+  },
+  {
+   "at": 1798070423000,
+   "method": "PATCH",
+   "target": "/v1/subsidiaries/n1",
+   "body": {
+    "default_team_id": "nope"
+   },
+   "status": 400,
+   "response": {
+    "error": "default_team_not_owned_by_subsidiary"
+   }
+  },
+  {
+   "at": 1798070424000,
+   "method": "PUT",
+   "target": "/v1/subsidiaries/n1/deploy-notify",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_deploy_notify",
+    "detail": {
+     "formErrors": [
+      "Expected array, received object"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070425000,
+   "method": "PUT",
+   "target": "/v1/subsidiaries/n1/deploy-notify",
+   "body": [
+    {
+     "kind": "mail",
+     "target": "a"
+    }
+   ],
+   "status": 400,
+   "response": {
+    "error": "invalid_deploy_notify",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "0": [
+       "Invalid enum value. Expected 'discord' | 'slack' | 'subsidiary-channel', received 'mail'"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070426000,
+   "method": "PUT",
+   "target": "/v1/subsidiaries/n1/deploy-notify",
+   "body": [
+    {
+     "kind": "discord",
+     "target": "1",
+     "more": 1
+    }
+   ],
+   "status": 400,
+   "response": {
+    "error": "invalid_deploy_notify",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "0": [
+       "Unrecognized key(s) in object: 'more'"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070427000,
+   "method": "PUT",
+   "target": "/v1/subsidiaries/n1/deploy-notify",
+   "body": [
+    {
+     "kind": "slack",
+     "target": " C1 "
+    },
+    {
+     "kind": "discord",
+     "target": "9",
+     "enabled": false
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": ""
+    }
+   ],
+   "status": 200,
+   "response": {
+    "deploy_notify": [
+     {
+      "subsidiary_id": "n1",
+      "kind": "discord",
+      "target": "9",
+      "enabled": false
+     },
+     {
+      "subsidiary_id": "n1",
+      "kind": "slack",
+      "target": "C1",
+      "enabled": true
+     },
+     {
+      "subsidiary_id": "n1",
+      "kind": "subsidiary-channel",
+      "target": "",
+      "enabled": true
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070428000,
+   "method": "PUT",
+   "target": "/v1/subsidiaries/nope/deploy-notify",
+   "body": [],
+   "status": 404,
+   "response": {
+    "error": "not_found"
+   }
+  },
+  {
+   "at": 1798070429000,
+   "method": "PUT",
+   "target": "/v1/subsidiaries/n1/deploy-notify-projects",
+   "body": {
+    "projects": [
+     "b",
+     "A",
+     "a"
+    ]
+   },
+   "status": 200,
+   "response": {
+    "deploy_notify_projects": [
+     "A",
+     "b"
+    ]
+   }
+  },
+  {
+   "at": 1798070430000,
+   "method": "PUT",
+   "target": "/v1/subsidiaries/n1/deploy-notify-projects",
+   "body": {
+    "projects": "b"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_deploy_notify_projects",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "projects": [
+       "Expected array, received string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070431000,
+   "method": "POST",
+   "target": "/v1/subsidiaries/n1/locks",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "platform": [
+       "Required"
+      ],
+      "platform_user_id": [
+       "Required"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070432000,
+   "method": "POST",
+   "target": "/v1/subsidiaries/n1/locks",
+   "body": {
+    "platform": "discord",
+    "platform_user_id": "u1",
+    "user_label": "U",
+    "reason": "r"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "locks": [
+     {
+      "id": 1,
+      "subsidiary_id": "n1",
+      "platform": "discord",
+      "platform_user_id": "u1",
+      "user_label": "U",
+      "reason": "r",
+      "locked_at": 1798070432000
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070433000,
+   "method": "POST",
+   "target": "/v1/subsidiaries/n1/locks",
+   "body": {
+    "platform": "discord",
+    "platform_user_id": "u1"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "locks": [
+     {
+      "id": 1,
+      "subsidiary_id": "n1",
+      "platform": "discord",
+      "platform_user_id": "u1",
+      "user_label": "",
+      "reason": "",
+      "locked_at": 1798070433000
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070434000,
+   "method": "POST",
+   "target": "/v1/subsidiaries/n1/locks",
+   "body": {
+    "platform": "slack",
+    "platform_user_id": "u2"
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "locks": [
+     {
+      "id": 3,
+      "subsidiary_id": "n1",
+      "platform": "slack",
+      "platform_user_id": "u2",
+      "user_label": "",
+      "reason": "",
+      "locked_at": 1798070434000
+     },
+     {
+      "id": 1,
+      "subsidiary_id": "n1",
+      "platform": "discord",
+      "platform_user_id": "u1",
+      "user_label": "",
+      "reason": "",
+      "locked_at": 1798070433000
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070435000,
+   "method": "GET",
+   "target": "/v1/subsidiaries/n1/locks",
+   "status": 200,
+   "response": {
+    "locks": [
+     {
+      "id": 3,
+      "subsidiary_id": "n1",
+      "platform": "slack",
+      "platform_user_id": "u2",
+      "user_label": "",
+      "reason": "",
+      "locked_at": 1798070434000
+     },
+     {
+      "id": 1,
+      "subsidiary_id": "n1",
+      "platform": "discord",
+      "platform_user_id": "u1",
+      "user_label": "",
+      "reason": "",
+      "locked_at": 1798070433000
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070436000,
+   "method": "DELETE",
+   "target": "/v1/subsidiaries/n1/locks/discord/u1",
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070437000,
+   "method": "DELETE",
+   "target": "/v1/subsidiaries/n1/locks/discord/u1",
+   "status": 200,
+   "response": {
+    "ok": false
+   }
+  },
+  {
+   "at": 1798070438000,
+   "method": "GET",
+   "target": "/v1/subsidiaries/n1/requests?limit=2",
+   "status": 200,
+   "response": {
+    "requests": []
+   }
+  },
+  {
+   "at": 1798070439000,
+   "method": "GET",
+   "target": "/v1/subsidiaries/nope/requests",
+   "status": 404,
+   "response": {
+    "error": "not_found"
+   }
+  },
+  {
+   "at": 1798070440000,
+   "method": "GET",
+   "target": "/v1/departments",
+   "status": 200,
+   "response": {
+    "departments": []
+   }
+  },
+  {
+   "at": 1798070441000,
+   "method": "GET",
+   "target": "/v1/departments/nope",
+   "status": 404,
+   "response": {
+    "error": "department_not_found"
+   }
+  },
+  {
+   "at": 1798070442000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [
+      "Expected object, received null"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070443000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "name": [
+       "Required"
+      ],
+      "slug": [
+       "Required"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070444000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "",
+    "slug": "A b",
+    "more": 1
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [
+      "Unrecognized key(s) in object: 'more'"
+     ],
+     "fieldErrors": {
+      "name": [
+       "String must contain at least 1 character(s)"
+      ],
+      "slug": [
+       "Invalid"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070445000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "a--b",
+    "sort_order": 1.5
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "slug": [
+       "Invalid"
+      ],
+      "sort_order": [
+       "Expected integer, received float"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070446000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "launch": {
+      "template": "t",
+      "provider": "claude",
+      "project": "Zed"
+     },
+     "projects": [
+      "Alpha",
+      "alpha"
+     ]
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "duplicate project",
+       "launch.template and launch.provider are mutually exclusive",
+       "launch.project must be one of projects"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070447000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "output": {
+      "thinking": "maybe"
+     },
+     "consult_roles": [
+      {
+       "role": "",
+       "folder": "boss"
+      }
+     ],
+     "more": 1
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "Invalid enum value. Expected 'inherit' | 'on' | 'off', received 'maybe'",
+       "String must contain at least 1 character(s)",
+       "Invalid enum value. Expected 'engineer' | 'planner' | 'designer' | 'sound' | 'general', received 'boss'",
+       "Unrecognized key(s) in object: 'more'"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070448000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "launch": {
+      "provider": "nothing"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": "unknown provider: nothing"
+   }
+  },
+  {
+   "at": 1798070449000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "launch": {
+      "template": "nothing"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": "unknown or inactive template: nothing"
+   }
+  },
+  {
+   "at": 1798070450000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "subsidiary_id": "nope"
+   },
+   "status": 404,
+   "response": {
+    "error": "subsidiary_not_found"
+   }
+  },
+  {
+   "at": 1798070451000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "use_case_id": "uc-old"
+   },
+   "status": 400,
+   "response": {
+    "error": "use_case_not_assignable"
+   }
+  },
+  {
+   "at": 1798070452000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "use_case_id": "nope"
+   },
+   "status": 400,
+   "response": {
+    "error": "use_case_not_assignable"
+   }
+  },
+  {
+   "at": 1798070453000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "subsidiary_id": "n1",
+    "settings": {
+     "projects": [
+      "alpha",
+      "Zed"
+     ]
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "department_projects_outside_subsidiary_scope",
+    "outside": [
+     "Zed"
+    ]
+   }
+  },
+  {
+   "at": 1798070454000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": 5,
+    "slug": null,
+    "is_default": "yes",
+    "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "rules_text": 1
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "name": [
+       "Expected string, received number"
+      ],
+      "slug": [
+       "Expected string, received null"
+      ],
+      "description": [
+       "String must contain at most 2000 character(s)"
+      ],
+      "rules_text": [
+       "Expected string, received number"
+      ],
+      "is_default": [
+       "Expected boolean, received string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070455000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": " General ",
+    "slug": "general",
+    "is_default": true,
+    "use_case_id": "uc-1"
+   },
+   "status": 201,
+   "response": {
+    "department": {
+     "id": "dept_n7",
+     "subsidiary_id": null,
+     "name": "General",
+     "slug": "general",
+     "description": "",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+     "rules_text": "",
+     "sort_order": 0,
+     "use_case_id": "uc-1",
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070455000,
+     "updated_at": 1798070455000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "standard",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070456000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "General 2",
+    "slug": "general"
+   },
+   "status": 409,
+   "response": {
+    "error": "department_slug_taken"
+   }
+  },
+  {
+   "at": 1798070457000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "Eng",
+    "slug": "eng",
+    "description": "d",
+    "rules_text": "rules",
+    "sort_order": -5,
+    "is_default": true,
+    "settings": {
+     "launch": {
+      "provider": "claude",
+      "model": " m ",
+      "project": "alpha"
+     },
+     "projects": [
+      "Alpha",
+      "Beta"
+     ],
+     "output": {
+      "thinking": "on",
+      "cost_report": "off"
+     },
+     "private": {
+      "enabled": true
+     },
+     "budget": {
+      "gone": 1
+     },
+     "consult_roles": [
+      {
+       "role": "Dir",
+       "folder": "planner"
+      }
+     ]
+    }
+   },
+   "status": 201,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Eng",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{\"provider\":\"claude\",\"model\":\"m\",\"project\":\"alpha\"},\"projects\":[\"Alpha\",\"Beta\"],\"output\":{\"thinking\":\"on\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"off\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":true,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[{\"role\":\"Dir\",\"folder\":\"planner\"}]}",
+     "rules_text": "rules",
+     "sort_order": -5,
+     "use_case_id": null,
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070457000,
+     "updated_at": 1798070457000,
+     "settings": {
+      "launch": {
+       "provider": "claude",
+       "model": "m",
+       "project": "alpha"
+      },
+      "projects": [
+       "Alpha",
+       "Beta"
+      ],
+      "output": {
+       "thinking": "on",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "off",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": true,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "standard",
+      "consult_roles": [
+       {
+        "role": "Dir",
+        "folder": "planner"
+       }
+      ]
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": true,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": false,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070458000,
+   "method": "POST",
+   "target": "/v1/departments",
+   "body": {
+    "name": "Sub",
+    "slug": "general",
+    "subsidiary_id": "n1",
+    "settings": {
+     "projects": [
+      "alpha"
+     ]
+    }
+   },
+   "status": 201,
+   "response": {
+    "department": {
+     "id": "dept_n9",
+     "subsidiary_id": "n1",
+     "name": "Sub",
+     "slug": "general",
+     "description": "",
+     "settings_json": "{\"launch\":{},\"projects\":[\"alpha\"],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+     "rules_text": "",
+     "sort_order": 0,
+     "use_case_id": null,
+     "is_default": false,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070458000,
+     "updated_at": 1798070458000,
+     "settings": {
+      "launch": {},
+      "projects": [
+       "alpha"
+      ],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "standard",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": false,
+      "inject_transcript": false,
+      "context_usage": false,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070459000,
+   "method": "GET",
+   "target": "/v1/departments",
+   "status": 200,
+   "response": {
+    "departments": [
+     {
+      "id": "dept_n8",
+      "subsidiary_id": null,
+      "name": "Eng",
+      "slug": "eng",
+      "description": "d",
+      "settings_json": "{\"launch\":{\"provider\":\"claude\",\"model\":\"m\",\"project\":\"alpha\"},\"projects\":[\"Alpha\",\"Beta\"],\"output\":{\"thinking\":\"on\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"off\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":true,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[{\"role\":\"Dir\",\"folder\":\"planner\"}]}",
+      "rules_text": "rules",
+      "sort_order": -5,
+      "use_case_id": null,
+      "is_default": true,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070457000,
+      "updated_at": 1798070457000,
+      "settings": {
+       "launch": {
+        "provider": "claude",
+        "model": "m",
+        "project": "alpha"
+       },
+       "projects": [
+        "Alpha",
+        "Beta"
+       ],
+       "output": {
+        "thinking": "on",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "off",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": true,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": [
+        {
+         "role": "Dir",
+         "folder": "planner"
+        }
+       ]
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": true,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": false,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     },
+     {
+      "id": "dept_n7",
+      "subsidiary_id": null,
+      "name": "General",
+      "slug": "general",
+      "description": "",
+      "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+      "rules_text": "",
+      "sort_order": 0,
+      "use_case_id": "uc-1",
+      "is_default": false,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070455000,
+      "updated_at": 1798070457000,
+      "settings": {
+       "launch": {},
+       "projects": [],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070460000,
+   "method": "GET",
+   "target": "/v1/departments?subsidiary_id=%20n1%20",
+   "status": 200,
+   "response": {
+    "departments": [
+     {
+      "id": "dept_n9",
+      "subsidiary_id": "n1",
+      "name": "Sub",
+      "slug": "general",
+      "description": "",
+      "settings_json": "{\"launch\":{},\"projects\":[\"alpha\"],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+      "rules_text": "",
+      "sort_order": 0,
+      "use_case_id": null,
+      "is_default": false,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070458000,
+      "updated_at": 1798070458000,
+      "settings": {
+       "launch": {},
+       "projects": [
+        "alpha"
+       ],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": false,
+       "inject_transcript": false,
+       "context_usage": false,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070461000,
+   "method": "GET",
+   "target": "/v1/departments?all_organizations=1",
+   "status": 200,
+   "response": {
+    "departments": [
+     {
+      "id": "dept_n8",
+      "subsidiary_id": null,
+      "name": "Eng",
+      "slug": "eng",
+      "description": "d",
+      "settings_json": "{\"launch\":{\"provider\":\"claude\",\"model\":\"m\",\"project\":\"alpha\"},\"projects\":[\"Alpha\",\"Beta\"],\"output\":{\"thinking\":\"on\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"off\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":true,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[{\"role\":\"Dir\",\"folder\":\"planner\"}]}",
+      "rules_text": "rules",
+      "sort_order": -5,
+      "use_case_id": null,
+      "is_default": true,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070457000,
+      "updated_at": 1798070457000,
+      "settings": {
+       "launch": {
+        "provider": "claude",
+        "model": "m",
+        "project": "alpha"
+       },
+       "projects": [
+        "Alpha",
+        "Beta"
+       ],
+       "output": {
+        "thinking": "on",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "off",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": true,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": [
+        {
+         "role": "Dir",
+         "folder": "planner"
+        }
+       ]
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": true,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": false,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     },
+     {
+      "id": "dept_n7",
+      "subsidiary_id": null,
+      "name": "General",
+      "slug": "general",
+      "description": "",
+      "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+      "rules_text": "",
+      "sort_order": 0,
+      "use_case_id": "uc-1",
+      "is_default": false,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070455000,
+      "updated_at": 1798070457000,
+      "settings": {
+       "launch": {},
+       "projects": [],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     },
+     {
+      "id": "dept_n9",
+      "subsidiary_id": "n1",
+      "name": "Sub",
+      "slug": "general",
+      "description": "",
+      "settings_json": "{\"launch\":{},\"projects\":[\"alpha\"],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+      "rules_text": "",
+      "sort_order": 0,
+      "use_case_id": null,
+      "is_default": false,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070458000,
+      "updated_at": 1798070458000,
+      "settings": {
+       "launch": {},
+       "projects": [
+        "alpha"
+       ],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": false,
+       "inject_transcript": false,
+       "context_usage": false,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070462000,
+   "method": "GET",
+   "target": "/v1/departments/dept_n8",
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Eng",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{\"provider\":\"claude\",\"model\":\"m\",\"project\":\"alpha\"},\"projects\":[\"Alpha\",\"Beta\"],\"output\":{\"thinking\":\"on\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"off\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":true,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[{\"role\":\"Dir\",\"folder\":\"planner\"}]}",
+     "rules_text": "rules",
+     "sort_order": -5,
+     "use_case_id": null,
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070457000,
+     "updated_at": 1798070457000,
+     "settings": {
+      "launch": {
+       "provider": "claude",
+       "model": "m",
+       "project": "alpha"
+      },
+      "projects": [
+       "Alpha",
+       "Beta"
+      ],
+      "output": {
+       "thinking": "on",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "off",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": true,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "standard",
+      "consult_roles": [
+       {
+        "role": "Dir",
+        "folder": "planner"
+       }
+      ]
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": true,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": false,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070463000,
+   "method": "PATCH",
+   "target": "/v1/departments/nope",
+   "body": {
+    "name": "x"
+   },
+   "status": 404,
+   "response": {
+    "error": "department_not_found"
+   }
+  },
+  {
+   "at": 1798070464000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n8",
+   "body": {
+    "subsidiary_id": null
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_department",
+    "detail": {
+     "formErrors": [
+      "Unrecognized key(s) in object: 'subsidiary_id'"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070465000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n8",
+   "body": {
+    "slug": "general"
+   },
+   "status": 409,
+   "response": {
+    "error": "department_slug_taken"
+   }
+  },
+  {
+   "at": 1798070466000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n9",
+   "body": {
+    "settings": {
+     "projects": [
+      "Zed",
+      "gamma"
+     ]
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "department_projects_outside_subsidiary_scope",
+    "outside": [
+     "Zed"
+    ]
+   }
+  },
+  {
+   "at": 1798070467000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n8",
+   "body": {
+    "name": "Engineering",
+    "slug": "eng",
+    "settings": {
+     "audience": "non-engineer"
+    },
+    "use_case_id": "uc-1",
+    "sort_order": 3
+   },
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Engineering",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+     "rules_text": "rules",
+     "sort_order": 3,
+     "use_case_id": "uc-1",
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070457000,
+     "updated_at": 1798070467000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "non-engineer",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070468000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n8",
+   "body": {
+    "use_case_id": null
+   },
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Engineering",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+     "rules_text": "rules",
+     "sort_order": 3,
+     "use_case_id": null,
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070457000,
+     "updated_at": 1798070468000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "non-engineer",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070469000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n8",
+   "body": {},
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Engineering",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+     "rules_text": "rules",
+     "sort_order": 3,
+     "use_case_id": null,
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070457000,
+     "updated_at": 1798070469000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "non-engineer",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070470000,
+   "method": "POST",
+   "target": "/v1/departments/dept_n8/archive",
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Engineering",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+     "rules_text": "rules",
+     "sort_order": 3,
+     "use_case_id": null,
+     "is_default": false,
+     "discord_forum_id": null,
+     "archived_at": 1798070470000,
+     "created_at": 1798070457000,
+     "updated_at": 1798070470000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "non-engineer",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": true
+    }
+   }
+  },
+  {
+   "at": 1798070471000,
+   "method": "POST",
+   "target": "/v1/departments/dept_n8/archive",
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Engineering",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+     "rules_text": "rules",
+     "sort_order": 3,
+     "use_case_id": null,
+     "is_default": false,
+     "discord_forum_id": null,
+     "archived_at": 1798070470000,
+     "created_at": 1798070457000,
+     "updated_at": 1798070470000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "non-engineer",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": true
+    }
+   }
+  },
+  {
+   "at": 1798070472000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n8",
+   "body": {
+    "is_default": true
+   },
+   "status": 409,
+   "response": {
+    "error": "department_archived"
+   }
+  },
+  {
+   "at": 1798070473000,
+   "method": "GET",
+   "target": "/v1/departments?include_archived=1",
+   "status": 200,
+   "response": {
+    "departments": [
+     {
+      "id": "dept_n7",
+      "subsidiary_id": null,
+      "name": "General",
+      "slug": "general",
+      "description": "",
+      "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+      "rules_text": "",
+      "sort_order": 0,
+      "use_case_id": "uc-1",
+      "is_default": false,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070455000,
+      "updated_at": 1798070457000,
+      "settings": {
+       "launch": {},
+       "projects": [],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     },
+     {
+      "id": "dept_n8",
+      "subsidiary_id": null,
+      "name": "Engineering",
+      "slug": "eng",
+      "description": "d",
+      "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+      "rules_text": "rules",
+      "sort_order": 3,
+      "use_case_id": null,
+      "is_default": false,
+      "discord_forum_id": null,
+      "archived_at": 1798070470000,
+      "created_at": 1798070457000,
+      "updated_at": 1798070470000,
+      "settings": {
+       "launch": {},
+       "projects": [],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "non-engineer",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": true
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070474000,
+   "method": "POST",
+   "target": "/v1/departments/dept_n8/restore",
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Engineering",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+     "rules_text": "rules",
+     "sort_order": 3,
+     "use_case_id": null,
+     "is_default": false,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070457000,
+     "updated_at": 1798070474000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "non-engineer",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070475000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n7",
+   "body": {
+    "is_default": true
+   },
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n7",
+     "subsidiary_id": null,
+     "name": "General",
+     "slug": "general",
+     "description": "",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+     "rules_text": "",
+     "sort_order": 0,
+     "use_case_id": "uc-1",
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070455000,
+     "updated_at": 1798070475000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "standard",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070476000,
+   "method": "PATCH",
+   "target": "/v1/departments/dept_n8",
+   "body": {
+    "is_default": true
+   },
+   "status": 200,
+   "response": {
+    "department": {
+     "id": "dept_n8",
+     "subsidiary_id": null,
+     "name": "Engineering",
+     "slug": "eng",
+     "description": "d",
+     "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+     "rules_text": "rules",
+     "sort_order": 3,
+     "use_case_id": null,
+     "is_default": true,
+     "discord_forum_id": null,
+     "archived_at": null,
+     "created_at": 1798070457000,
+     "updated_at": 1798070476000,
+     "settings": {
+      "launch": {},
+      "projects": [],
+      "output": {
+       "thinking": "inherit",
+       "status_card": "inherit",
+       "session_info_card": "inherit",
+       "cost_report": "inherit",
+       "intermediate": "inherit",
+       "inject_transcript": "inherit",
+       "context_usage": "inherit",
+       "session_end_report": "inherit",
+       "working_post": "inherit"
+      },
+      "private": {
+       "enabled": false,
+       "approver_min_role": "manager"
+      },
+      "startup_inject": "full",
+      "auto_check": "on",
+      "consult_tools": "restricted",
+      "audience": "non-engineer",
+      "consult_roles": []
+     },
+     "settings_error": null,
+     "effective_output": {
+      "thinking": false,
+      "status_card": true,
+      "session_info_card": true,
+      "cost_report": true,
+      "intermediate": true,
+      "inject_transcript": true,
+      "context_usage": true,
+      "session_end_report": true,
+      "working_post": true
+     },
+     "archived": false
+    }
+   }
+  },
+  {
+   "at": 1798070477000,
+   "method": "POST",
+   "target": "/v1/departments/nope/archive",
+   "status": 404,
+   "response": {
+    "error": "department_not_found"
+   }
+  },
+  {
+   "at": 1798070478000,
+   "method": "GET",
+   "target": "/v1/departments",
+   "status": 200,
+   "response": {
+    "departments": [
+     {
+      "id": "dept_n7",
+      "subsidiary_id": null,
+      "name": "General",
+      "slug": "general",
+      "description": "",
+      "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"standard\",\"consult_roles\":[]}",
+      "rules_text": "",
+      "sort_order": 0,
+      "use_case_id": "uc-1",
+      "is_default": false,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070455000,
+      "updated_at": 1798070476000,
+      "settings": {
+       "launch": {},
+       "projects": [],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "standard",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     },
+     {
+      "id": "dept_n8",
+      "subsidiary_id": null,
+      "name": "Engineering",
+      "slug": "eng",
+      "description": "d",
+      "settings_json": "{\"launch\":{},\"projects\":[],\"output\":{\"thinking\":\"inherit\",\"status_card\":\"inherit\",\"session_info_card\":\"inherit\",\"cost_report\":\"inherit\",\"intermediate\":\"inherit\",\"inject_transcript\":\"inherit\",\"context_usage\":\"inherit\",\"session_end_report\":\"inherit\",\"working_post\":\"inherit\"},\"private\":{\"enabled\":false,\"approver_min_role\":\"manager\"},\"startup_inject\":\"full\",\"auto_check\":\"on\",\"consult_tools\":\"restricted\",\"audience\":\"non-engineer\",\"consult_roles\":[]}",
+      "rules_text": "rules",
+      "sort_order": 3,
+      "use_case_id": null,
+      "is_default": true,
+      "discord_forum_id": null,
+      "archived_at": null,
+      "created_at": 1798070457000,
+      "updated_at": 1798070476000,
+      "settings": {
+       "launch": {},
+       "projects": [],
+       "output": {
+        "thinking": "inherit",
+        "status_card": "inherit",
+        "session_info_card": "inherit",
+        "cost_report": "inherit",
+        "intermediate": "inherit",
+        "inject_transcript": "inherit",
+        "context_usage": "inherit",
+        "session_end_report": "inherit",
+        "working_post": "inherit"
+       },
+       "private": {
+        "enabled": false,
+        "approver_min_role": "manager"
+       },
+       "startup_inject": "full",
+       "auto_check": "on",
+       "consult_tools": "restricted",
+       "audience": "non-engineer",
+       "consult_roles": []
+      },
+      "settings_error": null,
+      "effective_output": {
+       "thinking": false,
+       "status_card": true,
+       "session_info_card": true,
+       "cost_report": true,
+       "intermediate": true,
+       "inject_transcript": true,
+       "context_usage": true,
+       "session_end_report": true,
+       "working_post": true
+      },
+      "archived": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070479000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [
+      "Expected object, received null"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070480000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "name": [
+       "Required"
+      ],
+      "slug": [
+       "Required"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070481000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "repos": [
+     "a",
+     "a"
+    ]
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "repos": [
+       "duplicate repository"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070482000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "more": 1,
+     "revisor_lane": "none",
+     "pr_rules": {
+      "base": "a..b",
+      "push": "x"
+     },
+     "extra_channels": [
+      "目標"
+     ],
+     "discord_role_names": [
+      "@a",
+      "@a"
+     ]
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "Invalid input",
+       "Invalid input",
+       "Invalid input",
+       "expected up to 20 distinct non-reserved channel names of 1–100 characters",
+       "Invalid enum value. Expected 'local' | 'github', received 'none'",
+       "invalid git branch name",
+       "Invalid literal value, expected \"revisor\"",
+       "Unrecognized key(s) in object: 'more'"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070483000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "discord_member_tags": {
+      "Lead": [
+       "",
+       "ttttttttttttttttttttttttttttttttt"
+      ]
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "expected a tag of 1–32 characters",
+       "expected a tag of 1–32 characters",
+       "each tag key must be a registered Discord role name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070484000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "discord_role_names": [
+      "Dev"
+     ],
+     "discord_member_tags": {
+      "Lead": [
+       "ok"
+      ]
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "each tag key must be a registered Discord role name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070485000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "subsidiary_id": "nope"
+   },
+   "status": 404,
+   "response": {
+    "error": "subsidiary_not_found"
+   }
+  },
+  {
+   "at": 1798070486000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "department_id": "nope"
+   },
+   "status": 400,
+   "response": {
+    "error": "department_not_found"
+   }
+  },
+  {
+   "at": 1798070487000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "department_id": "dept_n9"
+   },
+   "status": 400,
+   "response": {
+    "error": "department_not_owned_by_requested_organization"
+   }
+  },
+  {
+   "at": 1798070488000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "pr_rules": {
+      "base": "-a",
+      "push": "revisor"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "invalid git branch name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070489000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "pr_rules": {
+      "base": "a//b",
+      "push": "revisor"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "invalid git branch name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070490000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "pr_rules": {
+      "base": "a/.b",
+      "push": "revisor"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "invalid git branch name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070491000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "pr_rules": {
+      "base": "a.lock",
+      "push": "revisor"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "invalid git branch name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070492000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "pr_rules": {
+      "base": "a/b.",
+      "push": "revisor"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "invalid git branch name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070493000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "pr_rules": {
+      "base": "a@{b",
+      "push": "revisor"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "invalid git branch name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070494000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "x",
+    "slug": "x",
+    "settings": {
+     "pr_rules": {
+      "base": "a b",
+      "push": "revisor"
+     }
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "settings": [
+       "invalid git branch name"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070495000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "Core",
+    "slug": "core",
+    "department_id": "dept_n8",
+    "repos": [
+     "https://github.com/A/One",
+     "b"
+    ],
+    "rules_text": "r",
+    "settings": {
+     "extra_channels": [
+      " 雑談 ",
+      "x"
+     ],
+     "discord_role_names": [
+      " Dev ",
+      "Lead"
+     ],
+     "discord_member_tags": {
+      "Dev": [
+       "🎮",
+       "c"
+      ]
+     },
+     "pr_rules": {
+      "base": " main ",
+      "push": "revisor"
+     },
+     "test_policy": "confirm-queue",
+     "vibes_defaults": {
+      "claim_sec": 5
+     }
+    },
+    "more": 1
+   },
+   "status": 201,
+   "response": {
+    "team": {
+     "id": "team_n10",
+     "name": "Core",
+     "slug": "core",
+     "settings_json": "{\"discord_role_names\":[\"Dev\",\"Lead\"],\"discord_member_tags\":{\"Dev\":[\"🎮\",\"c\"]},\"extra_channels\":[\"雑談\",\"x\"],\"pr_rules\":{\"base\":\"main\",\"push\":\"revisor\"},\"test_policy\":\"confirm-queue\",\"vibes_defaults\":{\"claim_sec\":5}}",
+     "rules_text": "r",
+     "discord_category_id": null,
+     "created_at": 1798070495000,
+     "updated_at": 1798070495000,
+     "suspended_at": null,
+     "subsidiary_id": null,
+     "department_id": "dept_n8",
+     "settings": {
+      "discord_role_names": [
+       "Dev",
+       "Lead"
+      ],
+      "discord_member_tags": {
+       "Dev": [
+        "🎮",
+        "c"
+       ]
+      },
+      "extra_channels": [
+       "雑談",
+       "x"
+      ],
+      "pr_rules": {
+       "base": "main",
+       "push": "revisor"
+      },
+      "test_policy": "confirm-queue",
+      "vibes_defaults": {
+       "claim_sec": 5
+      }
+     },
+     "repos": [
+      "b",
+      "https://github.com/A/One"
+     ],
+     "suspended": false
+    }
+   }
+  },
+  {
+   "at": 1798070496000,
+   "method": "POST",
+   "target": "/v1/teams",
+   "body": {
+    "name": "Lab",
+    "slug": "lab",
+    "subsidiary_id": "n1",
+    "department_id": "dept_n9"
+   },
+   "status": 201,
+   "response": {
+    "team": {
+     "id": "team_n11",
+     "name": "Lab",
+     "slug": "lab",
+     "settings_json": "{}",
+     "rules_text": "",
+     "discord_category_id": null,
+     "created_at": 1798070496000,
+     "updated_at": 1798070496000,
+     "suspended_at": null,
+     "subsidiary_id": "n1",
+     "department_id": "dept_n9",
+     "settings": {},
+     "repos": [],
+     "suspended": false
+    }
+   }
+  },
+  {
+   "at": 1798070497000,
+   "method": "GET",
+   "target": "/v1/teams",
+   "status": 200,
+   "response": {
+    "teams": [
+     {
+      "id": "team_n10",
+      "name": "Core",
+      "slug": "core",
+      "settings_json": "{\"discord_role_names\":[\"Dev\",\"Lead\"],\"discord_member_tags\":{\"Dev\":[\"🎮\",\"c\"]},\"extra_channels\":[\"雑談\",\"x\"],\"pr_rules\":{\"base\":\"main\",\"push\":\"revisor\"},\"test_policy\":\"confirm-queue\",\"vibes_defaults\":{\"claim_sec\":5}}",
+      "rules_text": "r",
+      "discord_category_id": null,
+      "created_at": 1798070495000,
+      "updated_at": 1798070495000,
+      "suspended_at": null,
+      "subsidiary_id": null,
+      "department_id": "dept_n8",
+      "settings": {
+       "discord_role_names": [
+        "Dev",
+        "Lead"
+       ],
+       "discord_member_tags": {
+        "Dev": [
+         "🎮",
+         "c"
+        ]
+       },
+       "extra_channels": [
+        "雑談",
+        "x"
+       ],
+       "pr_rules": {
+        "base": "main",
+        "push": "revisor"
+       },
+       "test_policy": "confirm-queue",
+       "vibes_defaults": {
+        "claim_sec": 5
+       }
+      },
+      "repos": [
+       "b",
+       "https://github.com/A/One"
+      ],
+      "suspended": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070498000,
+   "method": "GET",
+   "target": "/v1/teams?subsidiary_id=n1",
+   "status": 200,
+   "response": {
+    "teams": [
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9",
+      "settings": {},
+      "repos": [],
+      "suspended": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070499000,
+   "method": "PATCH",
+   "target": "/v1/teams/nope",
+   "body": {
+    "name": "x"
+   },
+   "status": 404,
+   "response": {
+    "error": "not_found"
+   }
+  },
+  {
+   "at": 1798070500000,
+   "method": "PATCH",
+   "target": "/v1/teams/team_n10",
+   "body": {
+    "slug": ""
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "slug": [
+       "String must contain at least 1 character(s)",
+       "Invalid"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070501000,
+   "method": "PATCH",
+   "target": "/v1/teams/team_n10",
+   "body": {
+    "department_id": "dept_n9"
+   },
+   "status": 400,
+   "response": {
+    "error": "department_not_owned_by_requested_organization"
+   }
+  },
+  {
+   "at": 1798070502000,
+   "method": "PATCH",
+   "target": "/v1/teams/team_n10",
+   "body": {
+    "name": "Core 2",
+    "subsidiary_id": "n1",
+    "department_id": null,
+    "repos": []
+   },
+   "status": 200,
+   "response": {
+    "team": {
+     "id": "team_n10",
+     "name": "Core 2",
+     "slug": "core",
+     "settings_json": "{\"discord_role_names\":[\"Dev\",\"Lead\"],\"discord_member_tags\":{\"Dev\":[\"🎮\",\"c\"]},\"extra_channels\":[\"雑談\",\"x\"],\"pr_rules\":{\"base\":\"main\",\"push\":\"revisor\"},\"test_policy\":\"confirm-queue\",\"vibes_defaults\":{\"claim_sec\":5}}",
+     "rules_text": "r",
+     "discord_category_id": null,
+     "created_at": 1798070495000,
+     "updated_at": 1798070502000,
+     "suspended_at": null,
+     "subsidiary_id": null,
+     "department_id": null,
+     "settings": {
+      "discord_role_names": [
+       "Dev",
+       "Lead"
+      ],
+      "discord_member_tags": {
+       "Dev": [
+        "🎮",
+        "c"
+       ]
+      },
+      "extra_channels": [
+       "雑談",
+       "x"
+      ],
+      "pr_rules": {
+       "base": "main",
+       "push": "revisor"
+      },
+      "test_policy": "confirm-queue",
+      "vibes_defaults": {
+       "claim_sec": 5
+      }
+     },
+     "repos": [],
+     "suspended": false
+    }
+   }
+  },
+  {
+   "at": 1798070503000,
+   "method": "PATCH",
+   "target": "/v1/teams/team_n10",
+   "body": {
+    "settings": {
+     "worktree": "allowed"
+    },
+    "repos": [
+     "z",
+     "a"
+    ]
+   },
+   "status": 200,
+   "response": {
+    "team": {
+     "id": "team_n10",
+     "name": "Core 2",
+     "slug": "core",
+     "settings_json": "{\"worktree\":\"allowed\"}",
+     "rules_text": "r",
+     "discord_category_id": null,
+     "created_at": 1798070495000,
+     "updated_at": 1798070503000,
+     "suspended_at": null,
+     "subsidiary_id": null,
+     "department_id": null,
+     "settings": {
+      "worktree": "allowed"
+     },
+     "repos": [
+      "a",
+      "z"
+     ],
+     "suspended": false
+    }
+   }
+  },
+  {
+   "at": 1798070504000,
+   "method": "PATCH",
+   "target": "/v1/teams/team_n10",
+   "body": {},
+   "status": 200,
+   "response": {
+    "team": {
+     "id": "team_n10",
+     "name": "Core 2",
+     "slug": "core",
+     "settings_json": "{\"worktree\":\"allowed\"}",
+     "rules_text": "r",
+     "discord_category_id": null,
+     "created_at": 1798070495000,
+     "updated_at": 1798070504000,
+     "suspended_at": null,
+     "subsidiary_id": null,
+     "department_id": null,
+     "settings": {
+      "worktree": "allowed"
+     },
+     "repos": [
+      "a",
+      "z"
+     ],
+     "suspended": false
+    }
+   }
+  },
+  {
+   "at": 1798070505000,
+   "method": "POST",
+   "target": "/v1/teams/core/suspend",
+   "status": 200,
+   "response": {
+    "team": {
+     "id": "team_n10",
+     "name": "Core 2",
+     "slug": "core",
+     "settings_json": "{\"worktree\":\"allowed\"}",
+     "rules_text": "r",
+     "discord_category_id": null,
+     "created_at": 1798070495000,
+     "updated_at": 1798070505000,
+     "suspended_at": 1798070505000,
+     "subsidiary_id": null,
+     "department_id": null,
+     "settings": {
+      "worktree": "allowed"
+     },
+     "repos": [
+      "a",
+      "z"
+     ],
+     "suspended": true
+    }
+   }
+  },
+  {
+   "at": 1798070506000,
+   "method": "POST",
+   "target": "/v1/teams/team_n10/suspend",
+   "status": 200,
+   "response": {
+    "team": {
+     "id": "team_n10",
+     "name": "Core 2",
+     "slug": "core",
+     "settings_json": "{\"worktree\":\"allowed\"}",
+     "rules_text": "r",
+     "discord_category_id": null,
+     "created_at": 1798070495000,
+     "updated_at": 1798070505000,
+     "suspended_at": 1798070505000,
+     "subsidiary_id": null,
+     "department_id": null,
+     "settings": {
+      "worktree": "allowed"
+     },
+     "repos": [
+      "a",
+      "z"
+     ],
+     "suspended": true
+    }
+   }
+  },
+  {
+   "at": 1798070507000,
+   "method": "POST",
+   "target": "/v1/teams/core/resume",
+   "status": 200,
+   "response": {
+    "team": {
+     "id": "team_n10",
+     "name": "Core 2",
+     "slug": "core",
+     "settings_json": "{\"worktree\":\"allowed\"}",
+     "rules_text": "r",
+     "discord_category_id": null,
+     "created_at": 1798070495000,
+     "updated_at": 1798070507000,
+     "suspended_at": null,
+     "subsidiary_id": null,
+     "department_id": null,
+     "settings": {
+      "worktree": "allowed"
+     },
+     "repos": [
+      "a",
+      "z"
+     ],
+     "suspended": false
+    }
+   }
+  },
+  {
+   "at": 1798070508000,
+   "method": "POST",
+   "target": "/v1/teams/nope/resume",
+   "status": 404,
+   "response": {
+    "error": "not_found"
+   }
+  },
+  {
+   "at": 1798070509000,
+   "method": "PATCH",
+   "target": "/v1/subsidiaries/n1",
+   "body": {
+    "default_team_id": "team_n10"
+   },
+   "status": 400,
+   "response": {
+    "error": "default_team_not_owned_by_subsidiary"
+   }
+  },
+  {
+   "at": 1798070510000,
+   "method": "PATCH",
+   "target": "/v1/subsidiaries/n1",
+   "body": {
+    "default_team_id": "team_n11"
+   },
+   "status": 200,
+   "response": {
+    "subsidiary": {
+     "id": "n1",
+     "name": "glab",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": "123456789012345678",
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "opus",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070510000,
+     "mode": "subsidiary",
+     "default_team_id": "team_n11",
+     "projects": [
+      "Alpha",
+      "Gamma"
+     ],
+     "deploy_notify_projects": [
+      "A",
+      "b"
+     ],
+     "deploy_notify": [
+      {
+       "subsidiary_id": "n1",
+       "kind": "discord",
+       "target": "9",
+       "enabled": false
+      },
+      {
+       "subsidiary_id": "n1",
+       "kind": "slack",
+       "target": "C1",
+       "enabled": true
+      },
+      {
+       "subsidiary_id": "n1",
+       "kind": "subsidiary-channel",
+       "target": "",
+       "enabled": true
+      }
+     ],
+     "bot_token_set": false,
+     "app_token_set": true,
+     "running": false
+    }
+   }
+  },
+  {
+   "at": 1798070511000,
+   "method": "GET",
+   "target": "/v1/subsidiaries/n1",
+   "status": 200,
+   "response": {
+    "subsidiary": {
+     "id": "n1",
+     "name": "glab",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": "123456789012345678",
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "opus",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070510000,
+     "mode": "subsidiary",
+     "default_team_id": "team_n11",
+     "projects": [
+      "Alpha",
+      "Gamma"
+     ],
+     "deploy_notify_projects": [
+      "A",
+      "b"
+     ],
+     "deploy_notify": [
+      {
+       "subsidiary_id": "n1",
+       "kind": "discord",
+       "target": "9",
+       "enabled": false
+      },
+      {
+       "subsidiary_id": "n1",
+       "kind": "slack",
+       "target": "C1",
+       "enabled": true
+      },
+      {
+       "subsidiary_id": "n1",
+       "kind": "subsidiary-channel",
+       "target": "",
+       "enabled": true
+      }
+     ],
+     "bot_token_set": false,
+     "app_token_set": true,
+     "running": false
+    },
+    "delegations": [],
+    "locks": [
+     {
+      "id": 3,
+      "subsidiary_id": "n1",
+      "platform": "slack",
+      "platform_user_id": "u2",
+      "user_label": "",
+      "reason": "",
+      "locked_at": 1798070434000
+     }
+    ],
+    "requests": [],
+    "teams": [
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9",
+      "settings": {},
+      "repos": [],
+      "suspended": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070512000,
+   "method": "DELETE",
+   "target": "/v1/subsidiaries/n1",
+   "status": 409,
+   "response": {
+    "error": "subsidiary_has_teams"
+   }
+  },
+  {
+   "at": 1798070513000,
+   "method": "DELETE",
+   "target": "/v1/subsidiaries/n2",
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070514000,
+   "method": "DELETE",
+   "target": "/v1/subsidiaries/n2",
+   "status": 404,
+   "response": {
+    "error": "not_found"
+   }
+  },
+  {
+   "at": 1798070515000,
+   "method": "GET",
+   "target": "/v1/subsidiaries",
+   "status": 200,
+   "response": {
+    "subsidiaries": [
+     {
+      "id": "n3",
+      "name": "g-lab-2",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070413000,
+      "updated_at": 1798070413000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n1",
+      "name": "glab",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": "123456789012345678",
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "opus",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070410000,
+      "updated_at": 1798070510000,
+      "mode": "subsidiary",
+      "default_team_id": "team_n11",
+      "projects": [
+       "Alpha",
+       "Gamma"
+      ],
+      "deploy_notify_projects": [
+       "A",
+       "b"
+      ],
+      "deploy_notify": [
+       {
+        "subsidiary_id": "n1",
+        "kind": "discord",
+        "target": "9",
+        "enabled": false
+       },
+       {
+        "subsidiary_id": "n1",
+        "kind": "slack",
+        "target": "C1",
+        "enabled": true
+       },
+       {
+        "subsidiary_id": "n1",
+        "kind": "subsidiary-channel",
+        "target": "",
+        "enabled": true
+       }
+      ],
+      "bot_token_set": false,
+      "app_token_set": true,
+      "running": false,
+      "delegations": [],
+      "lock_count": 1,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n4",
+      "name": "s-123-go",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070414000,
+      "updated_at": 1798070414000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n5",
+      "name": "test-co",
+      "display_name": "Test Co",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070415000,
+      "updated_at": 1798070415000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     },
+     {
+      "id": "n6",
+      "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "display_name": "",
+      "description": "",
+      "platform": "discord",
+      "enabled": false,
+      "guild_id": null,
+      "application_id": null,
+      "channel_id": null,
+      "guard_model": "sonnet",
+      "guard_scope": "",
+      "home_cwd": null,
+      "created_at": 1798070416000,
+      "updated_at": 1798070416000,
+      "mode": "subsidiary",
+      "default_team_id": null,
+      "projects": [],
+      "deploy_notify_projects": [],
+      "deploy_notify": [],
+      "bot_token_set": false,
+      "app_token_set": false,
+      "running": false,
+      "delegations": [],
+      "lock_count": 0,
+      "requests_24h": {
+       "allow": 0,
+       "deny": 0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070516000,
+   "method": "GET",
+   "target": "/v1/requester-profiles",
+   "status": 200,
+   "response": {
+    "profiles": []
+   }
+  },
+  {
+   "at": 1798070517000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "status": 400,
+   "response": {
+    "error": "invalid_profile",
+    "detail": {
+     "formErrors": [
+      "Expected object, received null"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070518000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_profile",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "platform": [
+       "Required"
+      ],
+      "platform_user_id": [
+       "Required"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070519000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "body": {
+    "platform": "line",
+    "platform_user_id": "a b"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_profile",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "platform": [
+       "Invalid enum value. Expected 'discord' | 'slack', received 'line'"
+      ],
+      "platform_user_id": [
+       "Invalid"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070520000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "body": {
+    "platform": "slack",
+    "platform_user_id": "U1",
+    "more": 1
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_profile",
+    "detail": {
+     "formErrors": [
+      "Unrecognized key(s) in object: 'more'"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "at": 1798070521000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "body": {
+    "platform": "slack",
+    "platform_user_id": "U1",
+    "display_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_profile",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "display_name": [
+       "String must contain at most 100 character(s)"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": 1798070522000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "body": {
+    "platform": "slack",
+    "platform_user_id": " U1 ",
+    "display_name": "Aki",
+    "notes": "n"
+   },
+   "status": 200,
+   "response": {
+    "profile": {
+     "id": "rp_n12",
+     "subsidiary_id": null,
+     "platform": "slack",
+     "platform_user_id": "U1",
+     "display_name": "Aki",
+     "skill_level": "",
+     "activities": "",
+     "notes": "n",
+     "created_at": 1798070522000,
+     "updated_at": 1798070522000,
+     "role_title": "",
+     "github_url": "",
+     "portfolio_url": "",
+     "assessed_level": "",
+     "assessment_strengths": "",
+     "assessment_concerns": "",
+     "assessment_ai_assistance": "",
+     "assessment_basis": "",
+     "assessment_source": "",
+     "assessed_at": null
+    }
+   }
+  },
+  {
+   "at": 1798070523000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "body": {
+    "subsidiary_id": null,
+    "platform": "slack",
+    "platform_user_id": "U1",
+    "role_title": "PM",
+    "notes": ""
+   },
+   "status": 200,
+   "response": {
+    "profile": {
+     "id": "rp_n12",
+     "subsidiary_id": null,
+     "platform": "slack",
+     "platform_user_id": "U1",
+     "display_name": "Aki",
+     "skill_level": "",
+     "activities": "",
+     "notes": "",
+     "created_at": 1798070522000,
+     "updated_at": 1798070523000,
+     "role_title": "PM",
+     "github_url": "",
+     "portfolio_url": "",
+     "assessed_level": "",
+     "assessment_strengths": "",
+     "assessment_concerns": "",
+     "assessment_ai_assistance": "",
+     "assessment_basis": "",
+     "assessment_source": "",
+     "assessed_at": null
+    }
+   }
+  },
+  {
+   "at": 1798070524000,
+   "method": "PUT",
+   "target": "/v1/requester-profiles",
+   "body": {
+    "subsidiary_id": "n1",
+    "platform": "discord",
+    "platform_user_id": "9"
+   },
+   "status": 200,
+   "response": {
+    "profile": {
+     "id": "rp_n13",
+     "subsidiary_id": "n1",
+     "platform": "discord",
+     "platform_user_id": "9",
+     "display_name": "",
+     "skill_level": "",
+     "activities": "",
+     "notes": "",
+     "created_at": 1798070524000,
+     "updated_at": 1798070524000,
+     "role_title": "",
+     "github_url": "",
+     "portfolio_url": "",
+     "assessed_level": "",
+     "assessment_strengths": "",
+     "assessment_concerns": "",
+     "assessment_ai_assistance": "",
+     "assessment_basis": "",
+     "assessment_source": "",
+     "assessed_at": null
+    }
+   }
+  },
+  {
+   "at": 1798070525000,
+   "method": "GET",
+   "target": "/v1/requester-profiles",
+   "status": 200,
+   "response": {
+    "profiles": [
+     {
+      "id": "rp_n12",
+      "subsidiary_id": null,
+      "platform": "slack",
+      "platform_user_id": "U1",
+      "display_name": "Aki",
+      "skill_level": "",
+      "activities": "",
+      "notes": "",
+      "created_at": 1798070522000,
+      "updated_at": 1798070523000,
+      "role_title": "PM",
+      "github_url": "",
+      "portfolio_url": "",
+      "assessed_level": "",
+      "assessment_strengths": "",
+      "assessment_concerns": "",
+      "assessment_ai_assistance": "",
+      "assessment_basis": "",
+      "assessment_source": "",
+      "assessed_at": null
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070526000,
+   "method": "GET",
+   "target": "/v1/requester-profiles?subsidiary_id=n1",
+   "status": 200,
+   "response": {
+    "profiles": [
+     {
+      "id": "rp_n13",
+      "subsidiary_id": "n1",
+      "platform": "discord",
+      "platform_user_id": "9",
+      "display_name": "",
+      "skill_level": "",
+      "activities": "",
+      "notes": "",
+      "created_at": 1798070524000,
+      "updated_at": 1798070524000,
+      "role_title": "",
+      "github_url": "",
+      "portfolio_url": "",
+      "assessed_level": "",
+      "assessment_strengths": "",
+      "assessment_concerns": "",
+      "assessment_ai_assistance": "",
+      "assessment_basis": "",
+      "assessment_source": "",
+      "assessed_at": null
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070527000,
+   "method": "DELETE",
+   "target": "/v1/requester-profiles/rp_n12",
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070528000,
+   "method": "DELETE",
+   "target": "/v1/requester-profiles/rp_n12",
+   "status": 404,
+   "response": {
+    "error": "profile_not_found"
+   }
+  },
+  {
+   "at": 1798070529000,
+   "method": "GET",
+   "target": "/v1/project-codes/admin",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "code": "Al",
+      "teams": [],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     },
+     {
+      "code": "Be",
+      "teams": [],
+      "subsidiaries": []
+     },
+     {
+      "code": "Ga",
+      "teams": [],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     }
+    ],
+    "teams": [
+     {
+      "id": "team_n10",
+      "name": "Core 2",
+      "slug": "core",
+      "settings_json": "{\"worktree\":\"allowed\"}",
+      "rules_text": "r",
+      "discord_category_id": null,
+      "created_at": 1798070495000,
+      "updated_at": 1798070507000,
+      "suspended_at": null,
+      "subsidiary_id": null,
+      "department_id": null
+     },
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9"
+     }
+    ],
+    "subsidiaries": [
+     {
+      "id": "n3",
+      "name": "g-lab-2",
+      "enabled": false
+     },
+     {
+      "id": "n1",
+      "name": "glab",
+      "enabled": false
+     },
+     {
+      "id": "n4",
+      "name": "s-123-go",
+      "enabled": false
+     },
+     {
+      "id": "n5",
+      "name": "Test Co",
+      "enabled": false
+     },
+     {
+      "id": "n6",
+      "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "enabled": false
+     }
+    ],
+    "revisor_available": false
+   }
+  },
+  {
+   "at": 1798070530000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "status": 400,
+   "response": {
+    "error": "invalid_team_assignment"
+   }
+  },
+  {
+   "at": 1798070531000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_team_assignment"
+   }
+  },
+  {
+   "at": 1798070532000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "body": {
+    "team_ids": [
+     ""
+    ]
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team_assignment"
+   }
+  },
+  {
+   "at": 1798070533000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "body": {
+    "team_ids": [
+     "team_n10"
+    ],
+    "more": 1
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_team_assignment"
+   }
+  },
+  {
+   "at": 1798070534000,
+   "method": "PUT",
+   "target": "/v1/project-codes/No/team",
+   "body": {
+    "team_ids": []
+   },
+   "status": 404,
+   "response": {
+    "error": "project_code_not_found"
+   }
+  },
+  {
+   "at": 1798070535000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Be/team",
+   "body": {
+    "team_ids": [
+     "team_n10"
+    ]
+   },
+   "status": 400,
+   "response": {
+    "error": "repo_origin_required_for_team"
+   }
+  },
+  {
+   "at": 1798070536000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "body": {
+    "team_ids": [
+     "team_n10",
+     "nope"
+    ]
+   },
+   "status": 404,
+   "response": {
+    "error": "team_not_found"
+   }
+  },
+  {
+   "at": 1798070537000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "body": {
+    "team_ids": [
+     "core"
+    ]
+   },
+   "status": 404,
+   "response": {
+    "error": "team_not_found"
+   }
+  },
+  {
+   "at": 1798070538000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "body": {
+    "team_ids": [
+     "team_n11",
+     " team_n10 ",
+     "team_n11"
+    ]
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "team_ids": [
+     "team_n11",
+     "team_n10"
+    ]
+   }
+  },
+  {
+   "at": 1798070539000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Ga/team",
+   "body": {
+    "team_ids": [
+     "team_n10"
+    ]
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "team_ids": [
+     "team_n10"
+    ]
+   }
+  },
+  {
+   "at": 1798070540000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/subsidiary",
+   "body": {
+    "subsidiary_ids": 1
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_subsidiary_assignment"
+   }
+  },
+  {
+   "at": 1798070541000,
+   "method": "PUT",
+   "target": "/v1/project-codes/No/subsidiary",
+   "body": {
+    "subsidiary_ids": []
+   },
+   "status": 404,
+   "response": {
+    "error": "project_code_not_found"
+   }
+  },
+  {
+   "at": 1798070542000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/subsidiary",
+   "body": {
+    "subsidiary_ids": [
+     "nope"
+    ]
+   },
+   "status": 404,
+   "response": {
+    "error": "subsidiary_not_found"
+   }
+  },
+  {
+   "at": 1798070543000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Be/subsidiary",
+   "body": {
+    "subsidiary_ids": [
+     "n1",
+     "n1"
+    ]
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "subsidiary_ids": [
+     "n1"
+    ]
+   }
+  },
+  {
+   "at": 1798070544000,
+   "method": "GET",
+   "target": "/v1/project-codes/admin",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "code": "Al",
+      "teams": [
+       {
+        "id": "team_n10",
+        "name": "Core 2"
+       },
+       {
+        "id": "team_n11",
+        "name": "Lab"
+       }
+      ],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     },
+     {
+      "code": "Be",
+      "teams": [],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     },
+     {
+      "code": "Ga",
+      "teams": [
+       {
+        "id": "team_n10",
+        "name": "Core 2"
+       }
+      ],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     }
+    ],
+    "teams": [
+     {
+      "id": "team_n10",
+      "name": "Core 2",
+      "slug": "core",
+      "settings_json": "{\"worktree\":\"allowed\"}",
+      "rules_text": "r",
+      "discord_category_id": null,
+      "created_at": 1798070495000,
+      "updated_at": 1798070507000,
+      "suspended_at": null,
+      "subsidiary_id": null,
+      "department_id": null
+     },
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9"
+     }
+    ],
+    "subsidiaries": [
+     {
+      "id": "n3",
+      "name": "g-lab-2",
+      "enabled": false
+     },
+     {
+      "id": "n1",
+      "name": "glab",
+      "enabled": false
+     },
+     {
+      "id": "n4",
+      "name": "s-123-go",
+      "enabled": false
+     },
+     {
+      "id": "n5",
+      "name": "Test Co",
+      "enabled": false
+     },
+     {
+      "id": "n6",
+      "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "enabled": false
+     }
+    ],
+    "revisor_available": false
+   }
+  },
+  {
+   "at": 1798070545000,
+   "method": "PATCH",
+   "target": "/v1/project-codes/Al",
+   "body": {
+    "deploy_notification": {
+     "enabled": true,
+     "hq": false,
+     "subsidiary_scope": "selected",
+     "subsidiary_ids": [
+      "nope"
+     ]
+    }
+   },
+   "status": 404,
+   "response": {
+    "error": "subsidiary_not_found"
+   }
+  },
+  {
+   "at": 1798070546000,
+   "method": "PATCH",
+   "target": "/v1/project-codes/Al",
+   "body": {
+    "release_notification": {
+     "enabled": true,
+     "hq": false,
+     "subsidiary_scope": "selected",
+     "subsidiary_ids": [
+      "n1"
+     ]
+    }
+   },
+   "status": 200,
+   "response": {
+    "project_code": {
+     "code": "Al"
+    },
+    "warnings": []
+   }
+  },
+  {
+   "at": 1798070547000,
+   "method": "PATCH",
+   "target": "/v1/project-codes/Al",
+   "body": {
+    "repo_origin": "https://github.com/a/two",
+    "project": "Alpha2"
+   },
+   "status": 200,
+   "response": {
+    "project_code": {
+     "code": "Al"
+    },
+    "warnings": []
+   }
+  },
+  {
+   "at": 1798070548000,
+   "method": "GET",
+   "target": "/v1/project-codes/admin",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "code": "Al",
+      "teams": [
+       {
+        "id": "team_n10",
+        "name": "Core 2"
+       },
+       {
+        "id": "team_n11",
+        "name": "Lab"
+       }
+      ],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     },
+     {
+      "code": "Be",
+      "teams": [],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     },
+     {
+      "code": "Ga",
+      "teams": [
+       {
+        "id": "team_n10",
+        "name": "Core 2"
+       }
+      ],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     }
+    ],
+    "teams": [
+     {
+      "id": "team_n10",
+      "name": "Core 2",
+      "slug": "core",
+      "settings_json": "{\"worktree\":\"allowed\"}",
+      "rules_text": "r",
+      "discord_category_id": null,
+      "created_at": 1798070495000,
+      "updated_at": 1798070507000,
+      "suspended_at": null,
+      "subsidiary_id": null,
+      "department_id": null
+     },
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9"
+     }
+    ],
+    "subsidiaries": [
+     {
+      "id": "n3",
+      "name": "g-lab-2",
+      "enabled": false
+     },
+     {
+      "id": "n1",
+      "name": "glab",
+      "enabled": false
+     },
+     {
+      "id": "n4",
+      "name": "s-123-go",
+      "enabled": false
+     },
+     {
+      "id": "n5",
+      "name": "Test Co",
+      "enabled": false
+     },
+     {
+      "id": "n6",
+      "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "enabled": false
+     }
+    ],
+    "revisor_available": false
+   }
+  },
+  {
+   "at": 1798070549000,
+   "method": "PATCH",
+   "target": "/v1/project-codes/Al",
+   "body": {
+    "project": "alpha2",
+    "repo_origin": "https://github.com/A/TWO"
+   },
+   "status": 200,
+   "response": {
+    "project_code": {
+     "code": "Al"
+    },
+    "warnings": []
+   }
+  },
+  {
+   "at": 1798070550000,
+   "method": "PATCH",
+   "target": "/v1/project-codes/Al",
+   "body": {
+    "project": "Alpha3",
+    "repo_origin": "https://github.com/a/ga"
+   },
+   "status": 409,
+   "response": {
+    "error": "project_code_conflict",
+    "field": "repo_origin"
+   }
+  },
+  {
+   "at": 1798070551000,
+   "method": "PATCH",
+   "target": "/v1/project-codes/Be",
+   "body": {
+    "project": "Bee"
+   },
+   "status": 200,
+   "response": {
+    "project_code": {
+     "code": "Be"
+    },
+    "warnings": []
+   }
+  },
+  {
+   "at": 1798070552000,
+   "method": "PATCH",
+   "target": "/v1/project-codes/Ga",
+   "body": {
+    "repo_origin": null
+   },
+   "status": 200,
+   "response": {
+    "project_code": {
+     "code": "Ga"
+    },
+    "warnings": []
+   }
+  },
+  {
+   "at": 1798070553000,
+   "method": "GET",
+   "target": "/v1/project-codes/admin",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "code": "Al",
+      "teams": [
+       {
+        "id": "team_n10",
+        "name": "Core 2"
+       },
+       {
+        "id": "team_n11",
+        "name": "Lab"
+       }
+      ],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     },
+     {
+      "code": "Be",
+      "teams": [],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     },
+     {
+      "code": "Ga",
+      "teams": [],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     }
+    ],
+    "teams": [
+     {
+      "id": "team_n10",
+      "name": "Core 2",
+      "slug": "core",
+      "settings_json": "{\"worktree\":\"allowed\"}",
+      "rules_text": "r",
+      "discord_category_id": null,
+      "created_at": 1798070495000,
+      "updated_at": 1798070507000,
+      "suspended_at": null,
+      "subsidiary_id": null,
+      "department_id": null
+     },
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9"
+     }
+    ],
+    "subsidiaries": [
+     {
+      "id": "n3",
+      "name": "g-lab-2",
+      "enabled": false
+     },
+     {
+      "id": "n1",
+      "name": "glab",
+      "enabled": false
+     },
+     {
+      "id": "n4",
+      "name": "s-123-go",
+      "enabled": false
+     },
+     {
+      "id": "n5",
+      "name": "Test Co",
+      "enabled": false
+     },
+     {
+      "id": "n6",
+      "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "enabled": false
+     }
+    ],
+    "revisor_available": false
+   }
+  },
+  {
+   "at": 1798070554000,
+   "method": "DELETE",
+   "target": "/v1/project-codes/Be",
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070555000,
+   "method": "DELETE",
+   "target": "/v1/project-codes/Be",
+   "status": 404,
+   "response": {
+    "error": "project_code_not_found"
+   }
+  },
+  {
+   "at": 1798070556000,
+   "method": "PUT",
+   "target": "/v1/project-codes/Al/team",
+   "body": {
+    "team_ids": [
+     "team_n10"
+    ]
+   },
+   "status": 200,
+   "response": {
+    "ok": true,
+    "team_ids": [
+     "team_n10"
+    ]
+   }
+  },
+  {
+   "at": 1798070557000,
+   "method": "DELETE",
+   "target": "/v1/project-codes/Al",
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "at": 1798070558000,
+   "method": "GET",
+   "target": "/v1/project-codes/admin",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "code": "Ga",
+      "teams": [],
+      "subsidiaries": [
+       {
+        "id": "n1",
+        "name": "glab"
+       }
+      ]
+     }
+    ],
+    "teams": [
+     {
+      "id": "team_n10",
+      "name": "Core 2",
+      "slug": "core",
+      "settings_json": "{\"worktree\":\"allowed\"}",
+      "rules_text": "r",
+      "discord_category_id": null,
+      "created_at": 1798070495000,
+      "updated_at": 1798070507000,
+      "suspended_at": null,
+      "subsidiary_id": null,
+      "department_id": null
+     },
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9"
+     }
+    ],
+    "subsidiaries": [
+     {
+      "id": "n3",
+      "name": "g-lab-2",
+      "enabled": false
+     },
+     {
+      "id": "n1",
+      "name": "glab",
+      "enabled": false
+     },
+     {
+      "id": "n4",
+      "name": "s-123-go",
+      "enabled": false
+     },
+     {
+      "id": "n5",
+      "name": "Test Co",
+      "enabled": false
+     },
+     {
+      "id": "n6",
+      "name": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "enabled": false
+     }
+    ],
+    "revisor_available": false
+   }
+  },
+  {
+   "at": 1798070559000,
+   "method": "GET",
+   "target": "/v1/teams?subsidiary_id=n1",
+   "status": 200,
+   "response": {
+    "teams": [
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9",
+      "settings": {},
+      "repos": [],
+      "suspended": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070560000,
+   "method": "GET",
+   "target": "/v1/teams",
+   "status": 200,
+   "response": {
+    "teams": [
+     {
+      "id": "team_n10",
+      "name": "Core 2",
+      "slug": "core",
+      "settings_json": "{\"worktree\":\"allowed\"}",
+      "rules_text": "r",
+      "discord_category_id": null,
+      "created_at": 1798070495000,
+      "updated_at": 1798070507000,
+      "suspended_at": null,
+      "subsidiary_id": null,
+      "department_id": null,
+      "settings": {
+       "worktree": "allowed"
+      },
+      "repos": [
+       "a",
+       "z"
+      ],
+      "suspended": false
+     }
+    ]
+   }
+  },
+  {
+   "at": 1798070561000,
+   "method": "GET",
+   "target": "/v1/subsidiaries/n1",
+   "status": 200,
+   "response": {
+    "subsidiary": {
+     "id": "n1",
+     "name": "glab",
+     "display_name": "",
+     "description": "",
+     "platform": "discord",
+     "enabled": false,
+     "guild_id": "123456789012345678",
+     "application_id": null,
+     "channel_id": null,
+     "guard_model": "opus",
+     "guard_scope": "",
+     "home_cwd": null,
+     "created_at": 1798070410000,
+     "updated_at": 1798070510000,
+     "mode": "subsidiary",
+     "default_team_id": "team_n11",
+     "projects": [
+      "Gamma"
+     ],
+     "deploy_notify_projects": [
+      "A",
+      "b"
+     ],
+     "deploy_notify": [
+      {
+       "subsidiary_id": "n1",
+       "kind": "discord",
+       "target": "9",
+       "enabled": false
+      },
+      {
+       "subsidiary_id": "n1",
+       "kind": "slack",
+       "target": "C1",
+       "enabled": true
+      },
+      {
+       "subsidiary_id": "n1",
+       "kind": "subsidiary-channel",
+       "target": "",
+       "enabled": true
+      }
+     ],
+     "bot_token_set": false,
+     "app_token_set": true,
+     "running": false
+    },
+    "delegations": [],
+    "locks": [
+     {
+      "id": 3,
+      "subsidiary_id": "n1",
+      "platform": "slack",
+      "platform_user_id": "u2",
+      "user_label": "",
+      "reason": "",
+      "locked_at": 1798070434000
+     }
+    ],
+    "requests": [],
+    "teams": [
+     {
+      "id": "team_n11",
+      "name": "Lab",
+      "slug": "lab",
+      "settings_json": "{}",
+      "rules_text": "",
+      "discord_category_id": null,
+      "created_at": 1798070496000,
+      "updated_at": 1798070496000,
+      "suspended_at": null,
+      "subsidiary_id": "n1",
+      "department_id": "dept_n9",
+      "settings": {},
+      "repos": [],
+      "suspended": false
+     }
+    ]
+   }
+  }
+ ]
+}

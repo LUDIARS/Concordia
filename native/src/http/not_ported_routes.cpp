@@ -11,7 +11,8 @@ namespace concordia::http {
 namespace {
 
 constexpr std::string_view kNoSessions = "Cc (C++) does not launch or manage LLM sessions; delegation and launch requests go through the federation task ledger";
-constexpr std::string_view kSubsidiaries = "subsidiaries, teams and departments are not ported to Cc (C++) yet (plan P9)";
+//登録簿の口は http/org_routes が先に答え、ここに来るのは写していない口だけ
+constexpr std::string_view kSubsidiaries = "this part of the subsidiary, team and department features is not ported to Cc (C++) yet (plan P9)";
 constexpr std::string_view kDevOnly = "the Vite dev server host list is not used by Cc (C++); it serves web/dist from CONCORDIA_WEB_DIST";
 constexpr std::string_view kUndecided = "not ported to Cc (C++); whether to port it is waiting for a decision (plan section 5)";
 

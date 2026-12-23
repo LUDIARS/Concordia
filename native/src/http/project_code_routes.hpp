@@ -6,6 +6,7 @@
 // 書く口と登録テストの口は http/project_code_write_routes が先に答える。ここに届いた GET 以外は 405。
 #pragma once
 #include "http/access.hpp"
+#include "org/registry.hpp"
 #include "pr/revisor_repositories.hpp"
 #include "projects/registry.hpp"
 
@@ -22,6 +23,7 @@ struct ProjectCodeRouteDeps {
 	pr::RepositorySnapshot* revisor = nullptr;	//無ければ「Revisor の状態は分からない」
 	//Revisor の登録と食い違う写し (revisor_workflow) を直す口。書く旗が切なら無く、直さずに見せるだけ
 	std::function<void(const std::string& code, const std::optional<std::string>& workflow)> repair_workflow;
+	org::Store* org = nullptr;	//組織の登録簿。無ければ (ソロなど) チームと関係会社は空
 };
 
 //path が /v1/project-codes か /v1/project-codes/... なら答える。それ以外は nullopt

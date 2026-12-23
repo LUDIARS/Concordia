@@ -46,6 +46,7 @@
 #include "shared/periodic.hpp"
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
+#include "org/registry.hpp"
 #include "projects/registry.hpp"
 #include "pr/channel.hpp"
 #include "pr/commands.hpp"
@@ -178,6 +179,7 @@ int main() {
 	std::unique_ptr<staff::StaffRepository> staff_repo;
 	std::unique_ptr<nexus::AnswerRepository> answer_repo;
 	std::unique_ptr<projects::ProjectCodesRepository> project_codes;
+	std::unique_ptr<org::Store> org_store;	//組織モードのときだけ
 	//後で開く接続 (Discord の台帳) のために、同じ開き方を覚えておく
 	std::optional<std::string> kept_db_path;
 	lapilli::sqlite::OpenOptions kept_db_options;
@@ -202,6 +204,12 @@ int main() {
 			auto project_db = lapilli::sqlite::Database::open(*db_path, db_options);
 			projects::ensure_project_codes_schema(project_db);
 			project_codes = std::make_unique<projects::ProjectCodesRepository>(std::move(project_db));
+			//組織の登録簿 (計画の決定 59、P9)。ソロでは表も作らない
+			if (mode.mode == config::Mode::org) {
+				auto org_db = lapilli::sqlite::Database::open(*db_path, db_options);
+				org::ensure_schema(org_db);
+				org_store = std::make_unique<org::Store>(std::move(org_db));
+			}
 			kept_db_path = *db_path;
 			kept_db_options = db_options;
 		} catch (const std::exception& error) {
@@ -726,6 +734,15 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//組織の登録簿の書き込み (計画の決定 59)。同じ理由で既定で切
+	bool org_write = false;
+	try {
+		org_write = config::read_switch(env, "CONCORDIA_ORG_WRITE");
+		if (org_write && !org_store) throw std::runtime_error("CONCORDIA_ORG_WRITE=1 needs CONCORDIA_MODE=org and CONCORDIA_DB_PATH");
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	pr::RepositoryClientOptions repository_options;
 	repository_options.resolve_port = resolve_revisor_port;
 	repository_options.token = revisor_token;
@@ -868,9 +885,22 @@ int main() {
 	deps.cards = card_repo.get();
 	deps.staff.repo = staff_repo.get();
 	deps.project_codes.repo = project_codes.get();
+	deps.project_codes.org = org_store.get();
 	deps.project_code_write.enabled = project_codes_write;
 	deps.project_code_write.repo = project_codes.get();
 	deps.project_code_write.now_ms = shared::now_ms;
+	deps.project_code_write.org = org_store.get();
+	deps.org.org_mode = mode.mode == config::Mode::org;
+	deps.org.write_enabled = org_write;
+	deps.org.store = org_store.get();
+	if (org_write) std::cerr << "concordia: organization registry writes on (/v1/{departments,teams,requester-profiles,subsidiaries}, admin token required)\n";
+	deps.org.clock = {shared::now_ms, shared::random_uuid};
+	deps.org.secret_box = pr_secret_box.get();
+	deps.org.thinking_messages = [tables = config_tables.get(), &env] {
+		const auto stored = tables ? tables->snapshot().get(settings::SettingStore::Meta, "admin.thinking_messages_enabled") : std::nullopt;
+		const auto value = lapilli::text::js_trim(stored.value_or("")).empty() ? env.get("CONCORDIA_THINKING_MESSAGES_ENABLED").value_or("") : *stored;
+		return lapilli::text::js_trim(value) == "1" || lapilli::text::js_trim(value) == "true";
+	};
 	deps.project_code_write.workspace_roots = workspace_roots;
 	deps.project_code_write.inspect_repo = http::inspect_implementation_repo;
 	deps.project_code_write.revisor = repository_admin;

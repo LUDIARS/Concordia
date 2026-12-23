@@ -142,17 +142,62 @@ std::optional<bool> flag_of(const Json& body, const char* name) {
 	return it != body.end() ? std::optional<bool>(it->get<bool>()) : std::nullopt;
 }
 
+//origin・プロジェクト名が変わったら、チームと関係会社の割り当てを新しい名前へ引き継ぐ
+void follow_rename(org::Store& store, const projects::ProjectCodeRow& before, const projects::ProjectCodeRow& after) {
+	const auto lower = [](const std::string& text) { return lapilli::text::ascii_lower(text); };
+	const auto from = before.repo_origin.value_or("");
+	const auto to = after.repo_origin.value_or("");
+	if (!from.empty() && lower(from) != lower(to)) {
+		if (to.empty()) org::assign_repo_to_teams(store, from, {});
+		else org::move_repo_assignment(store, from, to);
+	}
+	if (lower(before.project) != lower(after.project)) org::move_project_assignment(store, before.project, after.project);
+}
+
+const zod::Type& assignment_schema(bool team) {
+	const auto ids = [](const char* name) { return zod::object({{name, zod::array(zod::string().trim().min(1).max(200), std::nullopt, 200)}}).strict(); };
+	static const zod::Type kTeams = ids("team_ids");
+	static const zod::Type kSubsidiaries = ids("subsidiary_ids");
+	return team ? kTeams : kSubsidiaries;
+}
+
+ServerResponse assign(const ProjectCodeWriteDeps& deps, const std::string& code, const Json& input, bool team) {
+	if (!deps.org) return error_response(503, team ? "team_registry_unavailable" : "subsidiary_registry_unavailable");
+	const auto parsed = assignment_schema(team).parse(input);
+	if (!parsed.ok()) return error_response(400, team ? "invalid_team_assignment" : "invalid_subsidiary_assignment");
+	const auto row = deps.repo->find_by_code(code);
+	if (!row) return error_response(404, "project_code_not_found");
+	//チームの所属は GitHub の URL で持つので、無い登録には付けられない
+	if (team && row->repo_origin.value_or("").empty()) return error_response(400, "repo_origin_required_for_team");
+	const char* key = team ? "team_ids" : "subsidiary_ids";
+	std::vector<std::string> ids;
+	for (const auto& id : parsed.value->at(key)) {
+		if (std::find(ids.begin(), ids.end(), id.get<std::string>()) == ids.end()) ids.push_back(id.get<std::string>());
+	}
+	for (const auto& id : ids) {
+		const auto found = team ? org::find_team(*deps.org, id, false) : org::find_subsidiary(*deps.org, id);
+		if (!found) return error_response(404, team ? "team_not_found" : "subsidiary_not_found");
+	}
+	if (team) org::assign_repo_to_teams(*deps.org, *row->repo_origin, ids);
+	else org::assign_project_to_subsidiaries(*deps.org, row->project, ids);
+	return json_response(200, Json{{"ok", true}, {key, ids}});
+}
+
 ServerResponse update_project(const ProjectCodeWriteDeps& deps, const std::string& code, const Json& input) {
 	const auto parsed = update_schema().parse(input);
 	if (!parsed.ok()) return detailed("invalid_project_code", parsed);
 	const auto& body = *parsed.value;
-	if (!deps.repo->find_by_code(code)) return error_response(404, "project_code_not_found");
+	const auto before = deps.repo->find_by_code(code);
+	if (!before) return error_response(404, "project_code_not_found");
 	projects::ProjectCodePatch patch;
 	for (const auto& [name, target] : {std::pair{"deploy_notification", &patch.deploy_notification}, std::pair{"release_notification", &patch.release_notification}}) {
 		const auto it = body.find(name);
 		if (it == body.end()) continue;
-		//子会社の登録簿は P9。選んだ子会社が在るか確かめられないので受けない (TS 版の登録簿が無いときと同じ)
-		if (!projects::selected_subsidiaries(*it).empty()) return error_response(503, "subsidiary_registry_unavailable");
+		//選んだ子会社が在るかを確かめる。登録簿が無ければ確かめられないので受けない
+		for (const auto& id : projects::selected_subsidiaries(*it)) {
+			if (!deps.org) return error_response(503, "subsidiary_registry_unavailable");
+			if (!org::find_subsidiary(*deps.org, id)) return error_response(404, "subsidiary_not_found");
+		}
 		*target = projects::serialize_notification_preference(*it);
 	}
 	patch.code = text_of(body, "code");
@@ -176,6 +221,7 @@ ServerResponse update_project(const ProjectCodeWriteDeps& deps, const std::strin
 	try {
 		const auto row = deps.repo->update(code, patch, deps.now_ms());
 		if (!row) return error_response(404, "project_code_not_found");
+		if (deps.org) follow_rename(*deps.org, *before, *row);
 		return json_response(200, Json{{"project_code", projects::admin_row_json(*row)}, {"warnings", projects::case_collision_warnings(row->code, deps.repo->list())}});
 	} catch (const projects::ProjectCodeConflict& error) {
 		return conflict(error);
@@ -300,7 +346,12 @@ std::optional<ServerResponse> dispatch(const ProjectCodeWriteDeps& deps, const S
 	if (parts.size() == 1) {
 		if (method == "PATCH") return update_project(deps, code, body());
 		if (method != "DELETE") return std::nullopt;
-		if (!deps.repo->remove(code)) return error_response(404, "project_code_not_found");
+		const auto current = deps.repo->find_by_code(code);
+		if (!current || !deps.repo->remove(current->code)) return error_response(404, "project_code_not_found");
+		if (deps.org) {
+			if (!current->repo_origin.value_or("").empty()) org::assign_repo_to_teams(*deps.org, *current->repo_origin, {});
+			org::assign_project_to_subsidiaries(*deps.org, current->project, {});
+		}
 		return json_response(200, Json{{"ok", true}});
 	}
 	if (parts[1] == "revisor-tests") {
@@ -308,9 +359,7 @@ std::optional<ServerResponse> dispatch(const ProjectCodeWriteDeps& deps, const S
 		return matches ? std::optional(revisor_tests(deps, request, parts)) : std::nullopt;
 	}
 	if (parts.size() != 2 || method != "PUT") return std::nullopt;
-	//割り当て先の登録簿は P9。TS 版の登録簿が無いときと同じ答え
-	if (parts[1] == "team") return error_response(503, "team_registry_unavailable");
-	if (parts[1] == "subsidiary") return error_response(503, "subsidiary_registry_unavailable");
+	if (parts[1] == "team" || parts[1] == "subsidiary") return assign(deps, code, body(), parts[1] == "team");
 	if (parts[1] == "revisor-workflow") return set_workflow(deps, code, body());
 	if (parts[1] == "github-issue-workflow") return set_flag(deps, code, body(), false);
 	if (parts[1] == "public-issues") return set_flag(deps, code, body(), true);

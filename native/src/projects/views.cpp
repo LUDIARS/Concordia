@@ -215,7 +215,7 @@ Json admin_json(const std::vector<ProjectCodeRow>& rows, const std::map<std::str
 			for (const auto& code : found->second) renamed.push_back(code);
 		}
 		e["renamed_from"] = std::move(renamed);
-		//チーム・関係会社は P9 まで空
+		//チーム・関係会社は組織の登録簿があれば org::add_assignments が埋める
 		e["teams"] = Json::array();
 		e["subsidiaries"] = Json::array();
 		e["revisor"] = state ? Json{{"registered", state->registered}, {"workflow", nullable(state->workflow)}} : Json(nullptr);

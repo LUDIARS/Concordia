@@ -73,7 +73,7 @@ std::filesystem::path path_of(const std::string& utf8) { return std::u8string(ut
 } // namespace
 
 HubConfig resolve_config(const Json& section, const config::Env& env, const std::filesystem::path& directory) {
-	Json readable = section;
+	Json readable = section.is_null() ? Json::object() : section;
 	if (section.is_object()) {
 		readable = Json::object();
 		for (const auto& [key, value] : section.items()) {

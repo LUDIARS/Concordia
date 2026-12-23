@@ -39,7 +39,6 @@ CREATE INDEX IF NOT EXISTS glab_unity_spec_drafts_reviewer ON glab_unity_spec_dr
 CREATE INDEX IF NOT EXISTS glab_unity_audit_user ON glab_unity_audit(discord_user_id);
 )";
 
-const std::vector<std::string> kIntegers = {"id", "pr_number", "draft", "user_version"};
 constexpr const char* kErasedUser = "redacted";
 
 void ensure_schema(lapilli::sqlite::Database& db) {
@@ -79,7 +78,7 @@ std::string clipped(const std::string& value, long long size) { return lapilli::
 } // namespace
 
 HubStore::HubStore(lapilli::sqlite::Database db, std::function<std::int64_t()> now_ms, std::function<void(const std::string&)> warn)
-	: store_((ensure_schema(db), std::move(db))), now_ms_(std::move(now_ms)), warn_(std::move(warn)) {}
+	: store_((ensure_schema(db), std::move(db)), {"pr_number", "draft"}), now_ms_(std::move(now_ms)), warn_(std::move(warn)) {}
 
 std::unique_ptr<HubStore> HubStore::open(const std::filesystem::path& path, bool create, std::function<std::int64_t()> now_ms,
 	std::function<void(const std::string&)> warn) {
@@ -161,7 +160,7 @@ bool HubStore::enqueue_job(const PullRequest& pr) {
 std::optional<SpecJob> HubStore::claim_job() {
 	return store_.write([&](org::Tx& tx) -> std::optional<SpecJob> {
 		const auto row = tx.first("SELECT * FROM glab_unity_spec_jobs WHERE done_at IS NULL AND (claimed_at IS NULL OR claimed_at < ?) ORDER BY id LIMIT 1",
-			{shared::format_iso_ms(now_ms_() - kStaleClaimMs)}, kIntegers);
+			{shared::format_iso_ms(now_ms_() - kStaleClaimMs)}, {"id"});
 		if (!row) return std::nullopt;
 		const auto id = row->at("id").get<std::int64_t>();
 		tx.exec("UPDATE glab_unity_spec_jobs SET claimed_at = ? WHERE id = ?", {now(), id});
@@ -185,14 +184,14 @@ void HubStore::save_draft(const SpecDraft& d) {
 std::vector<SpecDraft> HubStore::drafts_of(const std::string& project) {
 	std::vector<SpecDraft> out;
 	const auto rows = store_.read([&](org::Tx& tx) {
-		return tx.query("SELECT * FROM glab_unity_spec_drafts WHERE project = ? ORDER BY updated_at DESC LIMIT 200", {project}, {"pr_number"});
+		return tx.query("SELECT * FROM glab_unity_spec_drafts WHERE project = ? ORDER BY updated_at DESC LIMIT 200", {project});
 	});
 	for (const auto& row : rows) out.push_back(draft_of(row));
 	return out;
 }
 
 std::optional<SpecDraft> HubStore::draft(const std::string& id) {
-	const auto row = store_.read([&](org::Tx& tx) { return tx.first("SELECT * FROM glab_unity_spec_drafts WHERE id = ?", {id}, {"pr_number"}); });
+	const auto row = store_.read([&](org::Tx& tx) { return tx.first("SELECT * FROM glab_unity_spec_drafts WHERE id = ?", {id}); });
 	return row ? std::optional(draft_of(*row)) : std::nullopt;
 }
 
@@ -238,7 +237,7 @@ Json HubStore::export_person(const std::string& user_id) {
 										   "WHERE discord_user_id = ? ORDER BY created_at", {user_id})},
 			{"glab_unity_audit", tx.query("SELECT at, kind, country, ip, operation, result, detail FROM glab_unity_audit WHERE discord_user_id = ? ORDER BY id", {user_id})},
 			{"glab_unity_spec_drafts", tx.query("SELECT id, project, repo, pr_number, status, review_comment, updated_at FROM glab_unity_spec_drafts "
-												"WHERE reviewed_by = ? ORDER BY updated_at", {user_id}, {"pr_number"})},
+												"WHERE reviewed_by = ? ORDER BY updated_at", {user_id})},
 		};
 	});
 }

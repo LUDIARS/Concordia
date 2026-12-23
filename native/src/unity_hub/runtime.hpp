@@ -17,7 +17,7 @@
 namespace concordia::unity_hub {
 
 struct RuntimeDeps {
-	HubConfig config;	//guild_id と port がある物
+	HubConfig config;	//guild_id と port がある物 (port が 0 なら空いているポート)
 	std::unique_ptr<HubStore> store;
 	std::shared_ptr<const notify::DiscordRest> discord;
 	ServiceHttp::Find find_service;
@@ -29,6 +29,7 @@ struct RuntimeDeps {
 	std::function<std::int64_t()> now_ms;
 	std::function<std::string()> new_uuid;
 	std::function<void(const std::string&)> warn;
+	std::chrono::milliseconds auth_timeout = kAuthTimeout;
 };
 
 class Runtime {

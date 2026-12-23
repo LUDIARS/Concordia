@@ -435,6 +435,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		bounty_runtime
 		private_rooms
 		management_mcp
+		unity_hub
+		unity_hub_runtime
 		management
 		management_remote
 		org_notices
@@ -454,4 +456,6 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
 	target_link_libraries(concordia_test_slack PRIVATE lapilli_boost)
+	#GLab-UnityHub のテストは Beast を Unity の側として使う
+	target_link_libraries(concordia_test_unity_hub_runtime PRIVATE lapilli_boost)
 endif()

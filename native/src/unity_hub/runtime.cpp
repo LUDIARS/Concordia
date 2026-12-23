@@ -39,7 +39,7 @@ Runtime::Runtime(RuntimeDeps deps)
 	  delivery_(1, kDeliveryQueue),
 	  token_watch_("glab token watch", kTokenWatch, [this] { close_ended_tokens(); }, deps_.warn),
 	  spec_loop_("glab spec drafts", kSpecLoop, [this] { draft_specs(); }, deps_.warn),
-	  server_({"127.0.0.1", *deps_.config.port},
+	  server_({"127.0.0.1", *deps_.config.port, deps_.auth_timeout},
 		  {[this] {
 			   return Json{{"ok", true}, {"service", "concordia-glab-unity-hub"}, {"connections", registry_.size()}, {"geoPolicy", name_of(deps_.config.geo_policy)}};
 		   },

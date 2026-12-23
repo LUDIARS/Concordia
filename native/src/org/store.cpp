@@ -68,12 +68,7 @@ constexpr std::array<Table, 15> kTables = {{
 								"message_id TEXT,PRIMARY KEY (guild_id, team_id, request_key))"},
 }};
 
-constexpr std::array<std::string_view, 13> kIntegerColumns = {"created_at", "updated_at", "suspended_at", "archived_at", "sort_order", "is_default", "enabled",
-	"locked", "locked_at", "assessed_at", "posted_at", "dry_run", "n"};
-
-bool is_integer(const std::string& column, const std::vector<std::string>& more) {
-	return std::find(kIntegerColumns.begin(), kIntegerColumns.end(), column) != kIntegerColumns.end() || std::find(more.begin(), more.end(), column) != more.end();
-}
+bool contains(const std::vector<std::string>& list, const std::string& value) { return std::find(list.begin(), list.end(), value) != list.end(); }
 
 //DDL の表の名前の後ろから列の名前を拾う (先頭の空き表で作って比べる代わり)
 std::vector<std::string> wanted_columns(const Table& table) {
@@ -97,18 +92,24 @@ lapilli::sqlite::Statement bound(lapilli::sqlite::Database& db, const std::strin
 	return stmt;
 }
 
-Json row_json(const lapilli::sqlite::Statement& stmt, const std::vector<std::string>& integers) {
+Json row_json(const lapilli::sqlite::Statement& stmt, const std::vector<std::string>& integers, const std::vector<std::string>& more) {
 	Json row = Json::object();
 	for (int i = 0; i < stmt.column_count(); ++i) {
 		const auto name = stmt.column_name(i);
 		if (stmt.column_is_null(i)) row[name] = nullptr;
-		else if (is_integer(name, integers)) row[name] = stmt.column_int64(i);
+		else if (contains(integers, name) || contains(more, name)) row[name] = stmt.column_int64(i);
 		else row[name] = stmt.column_text(i);
 	}
 	return row;
 }
 
 } // namespace
+
+const std::vector<std::string>& integer_columns() {
+	static const std::vector<std::string> columns = {"created_at", "updated_at", "suspended_at", "archived_at", "sort_order", "is_default", "enabled",
+	"locked", "locked_at", "assessed_at", "posted_at", "dry_run", "n"};
+	return columns;
+}
 
 bool has_table(lapilli::sqlite::Database& db, const std::string& table) { return !db.table_columns(table).empty(); }
 
@@ -132,13 +133,13 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 std::vector<Json> Tx::query(const std::string& sql, const std::vector<Json>& params, const std::vector<std::string>& integers) {
 	std::vector<Json> rows;
 	auto stmt = bound(db_, sql, params);
-	stmt.for_each([&](const lapilli::sqlite::Statement& row) { rows.push_back(row_json(row, integers)); });
+	stmt.for_each([&](const lapilli::sqlite::Statement& row) { rows.push_back(row_json(row, integers_, integers)); });
 	return rows;
 }
 
 std::optional<Json> Tx::first(const std::string& sql, const std::vector<Json>& params, const std::vector<std::string>& integers) {
 	auto stmt = bound(db_, sql, params);
-	return stmt.first([&](const lapilli::sqlite::Statement& row) { return row_json(row, integers); });
+	return stmt.first([&](const lapilli::sqlite::Statement& row) { return row_json(row, integers_, integers); });
 }
 
 std::int64_t Tx::exec(const std::string& sql, const std::vector<Json>& params) { return bound(db_, sql, params).run().changes; }

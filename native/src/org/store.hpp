@@ -26,8 +26,8 @@ bool has_table(lapilli::sqlite::Database& db, const std::string& table);
 //mutex を持った状態で SQL を流す口。Store::read / write が渡す
 class Tx {
 public:
-	explicit Tx(lapilli::sqlite::Database& db) : db_(db) {}
-	//SELECT。params は文字列・整数・null だけ。行は列の順の JSON (数の列は kIntegerColumns か integers に挙げた物)
+	Tx(lapilli::sqlite::Database& db, const std::vector<std::string>& integers) : db_(db), integers_(integers) {}
+	//SELECT。params は文字列・整数・null だけ。行は列の順の JSON (数の列は Store に渡した物か integers に挙げた物)
 	std::vector<Json> query(const std::string& sql, const std::vector<Json>& params = {}, const std::vector<std::string>& integers = {});
 	std::optional<Json> first(const std::string& sql, const std::vector<Json>& params = {}, const std::vector<std::string>& integers = {});
 	//変えた行数
@@ -36,16 +36,21 @@ public:
 
 private:
 	lapilli::sqlite::Database& db_;
+	const std::vector<std::string>& integers_;
 };
+
+//組織の表で数として読む列 (時刻は epoch ms)
+const std::vector<std::string>& integer_columns();
 
 class Store {
 public:
-	explicit Store(lapilli::sqlite::Database db) : db_(std::move(db)) {}
+	//integers は数として読む列の名前
+	explicit Store(lapilli::sqlite::Database db, std::vector<std::string> integers = integer_columns()) : db_(std::move(db)), integers_(std::move(integers)) {}
 
 	template <class F>
 	auto read(F&& run) {
 		const std::lock_guard lock(mutex_);
-		Tx tx(db_);
+		Tx tx(db_, integers_);
 		return std::forward<F>(run)(tx);
 	}
 	//BEGIN IMMEDIATE の中で行う。run が投げれば戻す
@@ -53,7 +58,7 @@ public:
 	auto write(F&& run) {
 		const std::lock_guard lock(mutex_);
 		lapilli::sqlite::Transaction guard(db_);
-		Tx tx(db_);
+		Tx tx(db_, integers_);
 		auto result = std::forward<F>(run)(tx);
 		guard.commit();
 		return result;
@@ -62,6 +67,7 @@ public:
 private:
 	std::mutex mutex_;
 	lapilli::sqlite::Database db_;
+	std::vector<std::string> integers_;
 };
 
 //行の列を読む小さな口

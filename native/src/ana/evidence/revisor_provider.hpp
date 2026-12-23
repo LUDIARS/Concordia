@@ -45,6 +45,9 @@ public:
 	CallResult<CancelReply> cancel(const CancelRequest& request, const CallAuth& auth) override;
 	[[nodiscard]] bool durable_ledger() const override { return false; }
 
+	//依頼としてではなく、公開の状態を読んで on_evidence に渡す (取消の後に、出した変更の行方を見届けるため)
+	void look(const std::string& work, const std::string& pr, const std::string& review);
+
 private:
 	//受け付けた 1 回の試行
 	struct Entry {

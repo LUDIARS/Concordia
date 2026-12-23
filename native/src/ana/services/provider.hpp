@@ -6,6 +6,7 @@
 #pragma once
 #include "ana/contract/messages.hpp"
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -26,6 +27,7 @@ struct TraceCall {
 	std::optional<std::string> resource;
 	bool observed = false;
 	bool error = false;
+	std::optional<std::uint16_t> code;	//error のときの番号
 	std::string summary;
 	std::optional<std::string> ref;
 	bool redacted = false;

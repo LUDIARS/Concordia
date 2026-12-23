@@ -1,0 +1,46 @@
+{
+  "schema": "1.0.0",
+  "service": "mirage",
+  "revision": 1,
+  "summary": "棚の写しを答える",
+  "answers": [
+    {
+      "subject": "shelf.mirror.read",
+      "version": "1.0.0",
+      "summary": "棚の写しを読む",
+      "needs": {"commit": {"type": "commit", "required": true}, "shelf": {"type": "id", "required": true}},
+      "outcomes": [
+        {"name": "missing", "gives": {}, "touches": []},
+        {
+          "name": "seen",
+          "gives": {
+            "commit": {"type": "commit", "required": true},
+            "digest": {"type": "hash", "required": true},
+            "lot": {"type": "positive", "required": true}
+          },
+          "touches": []
+        }
+      ],
+      "errors": [{"name": "view-broken", "retryable": false, "effect": "none", "recovery": "correct"}],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 300,
+        "timeoutMs": 2000,
+        "retainMs": 604800000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {"actor": "service", "scopes": ["shelf.mirror.read"], "resource": ["project", "shelf"], "approval": "none"},
+      "lifecycle": {"state": "active"}
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [],
+  "machines": []
+}

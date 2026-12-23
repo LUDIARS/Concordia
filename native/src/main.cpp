@@ -4,6 +4,7 @@
 #include "admin/admin_settings.hpp"
 #include "app/bot_switch.hpp"
 #include "app/health.hpp"
+#include "app/management_runtime.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
 #include "config/mode.hpp"
@@ -2042,6 +2043,41 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//CDGD のマネジメント (計画の決定 63)。TS 版と同じ表・チャンネルに書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::ManagementRuntime> management_runtime;
+	try {
+		deps.management.write_enabled = config::read_switch(env, "CONCORDIA_MANAGEMENT");
+		if (deps.management.write_enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_MANAGEMENT=1 needs CONCORDIA_DB_PATH");
+		if (kept_db_path) {
+			app::ManagementRuntimeDeps management;
+			management.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			management.enabled = deps.management.write_enabled;
+			management.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			management.org_store = org_store.get();
+			management.observations = &nexus_observations;
+			management.site_owners = nexus_owners;
+			management.cards = card_repo.get();
+			management.web_url = [base = sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port)](const std::string& path) { return base + path; };
+			management.env = [&env](const char* name) { return env.get(name); };
+			management.log = log;
+			std::optional<app::ManagementDiscordDeps> discord;
+			if (management.enabled && discord_notify && discord_notify->guild_id) {
+				discord.emplace();
+				discord->rest = std::make_shared<const notify::DiscordRest>(discord_notify->rest);
+				discord->guild_id = *discord_notify->guild_id;
+				discord->control_channel_id = discord_notify->control_channel_id;
+				discord->allowed = [authority = staff::bind_input_authority(staff::read_owner_principal(env))](const std::string& user_id) {
+					return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::session_control).allowed;
+				};
+			}
+			management_runtime = std::make_unique<app::ManagementRuntime>(std::move(management), std::move(discord));
+			deps.management.service = &management_runtime->service();
+			if (deps.management.write_enabled) std::cerr << "concordia: " << management_runtime->describe() << "\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	std::unique_ptr<http::SlowLane> interaction_lane;
 	std::unique_ptr<http::SlowLane> team_lane;	//チームのコマンドの仕事
 	//Gateway は管理の口 (/v1/admin/discord/{start|stop|restart}) で止めて繋ぎ直せる (計画の決定 53)。繋ぐたびに新しい物を作る
@@ -2144,6 +2180,9 @@ int main() {
 			on_modal = [input, responder](const sprints::ModalSubmit& submit) {
 				if (const auto answer = sprints::answer_modal(*input, submit)) responder.callback(submit.base, *answer);
 			};
+		}
+		if (management_runtime && management_runtime->discord_cards()) {
+			buttons.push_back([cards = management_runtime->discord_cards()](const notify::ComponentInteraction& c) { return cards->press(c); });
 		}
 		if (test_forum_buttons) buttons.push_back([deps = test_forum_buttons](const notify::ComponentInteraction& c) { return notify::handle_test_forum_component(c, *deps); });
 		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
@@ -2393,6 +2432,7 @@ int main() {
 	if (subsidiary_status_channels) subsidiary_status_channels->start();
 	if (team_discord) team_discord->start();
 	if (sprint_tick) sprint_tick->start();
+	if (management_runtime) management_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
@@ -2417,6 +2457,7 @@ int main() {
 	if (chat_lane) chat_lane->stop();
 	*sprint_stopped = true;
 	if (sprint_tick) sprint_tick->stop();
+	if (management_runtime) management_runtime->stop();
 	if (team_lane) team_lane->stop();
 	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める
 	if (desk_tick) desk_tick->stop();

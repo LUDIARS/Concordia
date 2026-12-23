@@ -24,7 +24,7 @@
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
-| P9 | 組織の機能 | 途中 (12-24、決定 59〜62。6 段に分け、4 段まで済。§7 の引継ぎ) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59〜63。6 段に分け、4 段までと 5 段めの前半 (CDGD) が済。§7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -158,6 +158,14 @@
     - 突き合わせ: `native/parity/tools/sprints.mjs` (TS 版の口・配達・ボタンを Guild の偽物の上で動かす一続きの手順)。応答を失った作成、断られた投稿、閉じたスレッド、作った人の違うスレッド、重なったフォーラムを含む。
     - わざと変えた所: スレッドでの相談 (LLM) は受けないので、カードと知らせの「相談はこのスレッドへ」を書かない。Actio の画面の origin は YAML の catalog ではなく `CONCORDIA_ACTIO_PUBLIC_ORIGIN` で渡す (入れ替えの前に要る設定)。投影の本文の上限は 5 MB ではなくサーバー全体の上限 (1 MB)。
     - 写さない物: 発言の保留 (`conversation-hold`) は Cc のセッションへの発言を止める物で、Cc はセッションを持たない。Cc 自身の API の鍵で動く LLM の予算 (`org-budget`、`/v1/admin/budgets`) は費用の口と一緒の判断待ち (推奨は写さない)。スプリントの相談 (`sprint_dialogue_conversations`) は LLM なので写さない (決定 1)。
+63. P9 の 5 段めの前半: CDGD のマネジメント (dots サイドカー) と自走ループの遮断器を `management/` に写した。組み立ては `app/management_runtime`。TS 版と同じ表とチャンネルに書くので `CONCORDIA_MANAGEMENT=1` (既定は切) のときだけ書く。読む口は DB があればいつでも。
+    - 任務・変更の受付・判断・依頼・処理済み位置・成果・人の操作 (`management/{domain,service}`)、遮断器 (`management/breaker`)、口 (`http/management_routes`: `/v1/admin/management`・`/v1/management`・`/v1/autonomous-loop/circuit-breaker`)。
+    - 払い出し (`management/dispatcher`、2 秒ごと): Cc はセッションを起こさないので、依頼窓口 (決定 44) と同じく連合のタスク台帳へ積む。依頼の文は AI が書いた物なので未信頼の入力として積み、組織の専用ランナーだけが受け取る。`spawn_id` は台帳のタスク ID、`session_id` はランナー ID。ランナーの結果の要約と URL がそのまま成果 (受入待ち) になる。受け取る前の失敗は起動失敗、受け取った後の失敗・人の判断・断りは作業終了 (成果未記録)。台帳が無ければ queued のまま待つ。
+    - 人へ見せるカード (`management/discord`、「cdgd管理」チャンネル) と、人の判断待ちの管制カード (`management-waiting-human`)。押せるのは名簿で `session_control` を持つ人だけ。
+    - dots 専用の入口 (`http/management_remote`、`management/cf_access`): 別のポートで dots の 7 操作だけを通す。設定の名前は TS 版と同じ (`CONCORDIA_MANAGEMENT_LISTEN` ほか)。設定の誤りやポートの取り合いでは本体を止めず記録に出す。
+    - 突き合わせ: `native/parity/tools/management.mjs` (TS 版の口・service・遮断器・カードを動かす 221 手)。払い出し・配達・入口・JWT の検証は C++ のテスト。
+    - わざと変えた所: 起動の期限 (5 分) は置かない (台帳で順番を待つことがある)。費用の上限では遮断しない (Cc は LLM を起こさない)。合流した依頼を担当へ送り込まない (ランナーへ途中で送る道が無い)。走っている数は依頼の状態だけで数える。文脈の `live_sessions` は Nexus の観測から、持ち主のいない拠点の分だけ。管理の書き込みは管理トークンが要る。依頼文の「成果を口へ送る」指示は、ランナーの結果に書く指示に替えた。
+    - 残す物: dots の PC で動かす stdio の MCP (`src/mcp/management-server.ts`) は Cc とは別のプロセスで、同じ口を呼ぶだけ。入れ替えの後も動くが、TS 版を消す前に C++ 版が要る (P10 の前に決める)。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -177,8 +185,9 @@
 | `/v1/cost/*`・`/v1/cost-feed`・`/v1/admin/cost-budget`・`/v1/admin/budgets`・`/v1/model-catalog*` | なし | 判断待ち | C の項目 (費用・予算・モデル) に関わる。C1〜C9 は触らない |
 | `/v1/subsidiaries*`・`/v1/teams*`・`/v1/departments*`・`/v1/requester-profiles*` | あり (決定 59) | — | 登録簿。委託の編集・巡回は理由付き 404。`/v1/teams/:id/{cards,role-assignments}` は決定 61 |
 | `/v1/control/sprints` | あり (決定 62) | — | 読むだけ。正本は Actio |
+| `/v1/admin/management/*` | あり (決定 63) | — | 書くのは管理トークンと `CONCORDIA_MANAGEMENT=1` |
 | `/v1/service-status`・`/v1/service-status/subsidiaries/*` | あり (決定 60) | — | 子会社に見せるサービスの選び |
-| `/v1/rules*`・`/v1/harness-rules*`・`/v1/harness/*`・`/v1/skills*`・`/v1/library*`・`/v1/use-cases*`・`/v1/reports*`・`/v1/director/cases`・`/v1/developer-tools/*`・`/v1/machines`・`/v1/setup`・`/v1/work/repos`・`/v1/github/issue-runs`・`/v1/discord/relay-health`・`/v1/owner-device-keys*`・`/v1/bounty/*`・`/v1/admin/auto-loop`・`/v1/admin/bounty`・`/v1/admin/inject-*`・`/v1/admin/knowledge-channels`・`/v1/admin/management`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/admin/cron-jobs-agent-fallback` | なし | 判断待ち | 決定 28〜36 の一覧の外か C の項目に関わる。どれを移すかは利用者の指示を待つ (推奨を置けない)。決まるまでは理由付き 404 |
+| `/v1/rules*`・`/v1/harness-rules*`・`/v1/harness/*`・`/v1/skills*`・`/v1/library*`・`/v1/use-cases*`・`/v1/reports*`・`/v1/director/cases`・`/v1/developer-tools/*`・`/v1/machines`・`/v1/setup`・`/v1/work/repos`・`/v1/github/issue-runs`・`/v1/discord/relay-health`・`/v1/owner-device-keys*`・`/v1/bounty/*`・`/v1/admin/auto-loop`・`/v1/admin/bounty`・`/v1/admin/inject-*`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/admin/cron-jobs-agent-fallback` | なし | 判断待ち | 決定 28〜36 の一覧の外か C の項目に関わる。どれを移すかは利用者の指示を待つ (推奨を置けない)。決まるまでは理由付き 404 |
 
 ## 6. main との差 (未移植)
 
@@ -200,7 +209,7 @@
 
 作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI の `ana-cc/00-cpp23-ci` を取り込んだ物)。GitHub に push 済み。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
-残り (この順で): P9 の 5・6 段め (決定 59 の分け方)、続けて利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能)。P8 は次のとおり終わった。
+残り (この順で): P9 の 5 段めの後半 (バグバウンティ) と 6 段め (決定 59 の分け方)、続けて利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能)。P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。

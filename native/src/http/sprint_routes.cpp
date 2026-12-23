@@ -2,6 +2,7 @@
 
 #include "federation/transport_policy.hpp"
 #include "http/admin_guard.hpp"
+#include "http/taskflow_routes.hpp"
 #include "http/zod_check.hpp"
 #include "http/zod_schema.hpp"
 
@@ -60,15 +61,8 @@ bool is_local_service(const ServerRequest& request) {
 std::int64_t event_limit(const ServerRequest& request) {
 	const auto text = lapilli::url::query_get(lapilli::url::parse_query(request.query), "limit");
 	if (!text) return 100;
-	const auto trimmed = lapilli::text::js_trim(*text);
-	try {
-		std::size_t used = 0;
-		const double value = trimmed.empty() ? 0 : std::stod(trimmed, &used);
-		if (used != trimmed.size() || std::floor(value) != value) return 100;
-		return static_cast<std::int64_t>(std::clamp(value, 1.0, 100.0));
-	} catch (const std::exception&) {
-		return 100;
-	}
+	const auto value = js_number(*text);
+	return value && std::floor(*value) == *value ? static_cast<std::int64_t>(std::clamp(*value, 1.0, 100.0)) : 100;
 }
 
 ServerResponse board(sprints::Ledger& ledger) {

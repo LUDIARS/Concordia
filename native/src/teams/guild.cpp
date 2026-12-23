@@ -134,6 +134,7 @@ std::optional<Channel> Guild::channel(const std::string& channel_id) const {
 Channel Guild::create_channel(const NewChannel& channel) const {
 	Json body{{"name", channel.name}, {"type", static_cast<int>(channel.type)}};
 	if (channel.parent_id) body["parent_id"] = *channel.parent_id;
+	if (!channel.topic.empty()) body["topic"] = channel.topic;
 	if (!channel.overwrites.empty()) {
 		body["permission_overwrites"] = Json::array();
 		for (const auto& o : channel.overwrites) body["permission_overwrites"].push_back(overwrite_json(o));
@@ -142,6 +143,10 @@ Channel Guild::create_channel(const NewChannel& channel) const {
 }
 
 void Guild::rename_channel(const std::string& channel_id, const std::string& name) const { request("PATCH", "/channels/" + channel_id, Json{{"name", name}}); }
+
+void Guild::move_channel(const std::string& channel_id, const std::optional<std::string>& parent_id, const std::string& reason) const {
+	request("PATCH", "/channels/" + channel_id, Json{{"parent_id", parent_id ? Json(*parent_id) : Json(nullptr)}}, reason);
+}
 
 void Guild::set_overwrite(const std::string& channel_id, const Overwrite& overwrite, const std::string& reason) const {
 	auto body = overwrite_json(overwrite);

@@ -43,7 +43,9 @@ struct InternalEventInput {
 //入力の形が合わない (TS 版 ManagementInputError invalid_input)
 class EventInputError : public std::invalid_argument {
 public:
-	using std::invalid_argument::invalid_argument;
+	explicit EventInputError(const std::string& message, std::string error_code = "invalid_input")
+		: std::invalid_argument(message), code(std::move(error_code)) {}
+	std::string code;	//口の応答の error
 };
 
 class EventLogSchemaError : public std::runtime_error {
@@ -55,7 +57,7 @@ inline constexpr std::size_t kSummaryLimit = 2000;
 
 //TS 版 domain.ts の requireKey / requireKind / requireProject / requireText と同じ検査。前後の空白は落として返す
 std::string require_key(std::string_view value, std::string_view field);
-std::string require_kind(std::string_view value);
+std::string require_kind(std::string_view value, std::string_view field = "kind");
 std::string require_project(std::string_view value);
 std::string require_text(std::string_view value, std::string_view field, std::size_t limit);
 

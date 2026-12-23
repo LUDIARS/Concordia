@@ -74,10 +74,10 @@ std::string require_key(std::string_view value, std::string_view field) {
 	return text;
 }
 
-std::string require_kind(std::string_view value) {
+std::string require_kind(std::string_view value, std::string_view field) {
 	static const std::regex re("[a-z][a-z0-9_-]{1,40}");
-	std::string text = require_text(value, "kind", 41);
-	if (!matches(text, re)) fail("kind は英小文字・数字・_- で指定します");
+	std::string text = require_text(value, field, 41);
+	if (!matches(text, re)) fail(std::string(field) + " は英小文字・数字・_- で指定します");
 	return text;
 }
 

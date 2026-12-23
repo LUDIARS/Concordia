@@ -69,7 +69,13 @@ add_library(concordia_core STATIC
 	src/notify/release_commands.cpp
 	src/control_cards/reminder.cpp
 	src/shared/secret_box.cpp
+	src/management/breaker.cpp
+	src/management/cf_access.cpp
+	src/management/discord.cpp
+	src/management/dispatcher.cpp
+	src/management/domain.cpp
 	src/management/event_log.cpp
+	src/management/service.cpp
 	src/control_cards/schema.cpp
 	src/control_cards/repository.cpp
 	src/hub/hub_status.cpp
@@ -137,6 +143,8 @@ add_library(concordia_core STATIC
 	src/service_status/client.cpp
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
+	src/http/management_remote.cpp
+	src/http/management_routes.cpp
 	src/http/sprint_routes.cpp
 	src/http/access.cpp
 	src/http/actio_chat_routes.cpp
@@ -290,6 +298,7 @@ add_library(concordia_core STATIC
 	src/teams/runtime.cpp
 	src/teams/surfaces.cpp
 	src/app/health.cpp
+	src/app/management_runtime.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
@@ -379,6 +388,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		team_discord
 		actio_chat
 		sprints
+		management
+		management_remote
 		org_notices
 		unicode
 	)

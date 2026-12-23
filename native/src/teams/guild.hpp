@@ -99,6 +99,7 @@ struct NewChannel {
 	ChannelType type = ChannelType::text;
 	std::optional<std::string> parent_id;
 	std::vector<Overwrite> overwrites;
+	std::string topic{};	//空なら付けない
 };
 
 //失敗はすべて DiscordError
@@ -112,6 +113,7 @@ public:
 	[[nodiscard]] std::optional<Channel> channel(const std::string& channel_id) const;	//無い・別のサーバーなら nullopt
 	Channel create_channel(const NewChannel& channel) const;
 	void rename_channel(const std::string& channel_id, const std::string& name) const;
+	void move_channel(const std::string& channel_id, const std::optional<std::string>& parent_id, const std::string& reason) const;	//nullopt はカテゴリの外
 	void set_overwrite(const std::string& channel_id, const Overwrite& overwrite, const std::string& reason) const;
 	void delete_overwrite(const std::string& channel_id, const std::string& target_id, const std::string& reason) const;
 

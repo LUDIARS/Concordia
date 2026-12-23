@@ -23,6 +23,7 @@
 //   GET /v1/sessions・/v1/session-logs・/v1/instructions/history・/v1/stat、/v1/io/…  中身を持たない口を空で返す (http/empty_routes.hpp。P8)
 //   POST /v1/actio-chat/request  Actio のチャット連携の中継 (http/actio_chat_routes.hpp。P9)
 //   GET /v1/control/sprints・/v1/sprint-dialogues …  スプリントの人の判断 (http/sprint_routes.hpp。P9)
+//   /v1/management …・/v1/admin/management …・/v1/autonomous-loop/circuit-breaker …  CDGD のマネジメント (http/management_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
@@ -54,6 +55,7 @@
 #include "http/deploy_routes.hpp"
 #include "http/desk_routes.hpp"
 #include "http/revisor_write_routes.hpp"
+#include "http/management_routes.hpp"
 #include "http/sprint_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
@@ -104,6 +106,7 @@ struct RouteDeps {
 	OrgRouteDeps org;
 	ActioChatRouteDeps actio_chat;
 	SprintRouteDeps sprints;
+	ManagementRouteDeps management;
 	ServiceStatusRouteDeps service_status;
 	//LINE の中継の管理。settings が無ければ /v1/admin/line-webhook は 503
 	LineWebhookAdminDeps line_webhook;

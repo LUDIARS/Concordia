@@ -1,0 +1,309 @@
+{
+  "execute": {
+    "ctx": {
+      "tenant": "org",
+      "project": "demo",
+      "chain": "q1",
+      "call": "c1"
+    },
+    "target": {
+      "pin": {
+        "service": "conflux",
+        "subject": "build.record.register",
+        "version": "1.0.0",
+        "revision": 12,
+        "declRev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "contractVersion": 1
+      },
+      "kick": "k1",
+      "attempt": 1
+    },
+    "origin": {
+      "by": "flow",
+      "root": "root1",
+      "run": "r1",
+      "step": "register-1",
+      "flow": "record-build",
+      "flowRev": 3
+    },
+    "idem": "i1",
+    "inputHash": "1111111111111111111111111111111111111111111111111111111111111111",
+    "args": {
+      "artifact": {
+        "store": "approved-store",
+        "object": "obj-28",
+        "generation": "rev-9",
+        "project": "demo",
+        "variant": "v2",
+        "build": "b7",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sizeBytes": 4096,
+        "platform": "web",
+        "delivery": "download"
+      },
+      "build": "b7",
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "seq": 41,
+      "variant": "v2"
+    },
+    "acceptBy": "2026-12-22T10:00:03.000Z",
+    "deadline": "2026-12-22T10:00:30.000Z",
+    "waitMs": 1000,
+    "approvalId": "a1"
+  },
+  "executeReply": {
+    "snapshot": {
+      "execution": "e1",
+      "status": "accepted",
+      "seq": 1,
+      "observedAt": "2026-12-22T10:00:00.100Z",
+      "effect": "none",
+      "cancelPending": false
+    }
+  },
+  "getStatus": {
+    "ctx": {
+      "tenant": "org",
+      "project": "demo",
+      "chain": "q2",
+      "call": "c2"
+    },
+    "target": {
+      "pin": {
+        "service": "conflux",
+        "subject": "build.record.register",
+        "version": "1.0.0",
+        "revision": 12,
+        "declRev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "contractVersion": 1
+      },
+      "kick": "k1",
+      "attempt": 1
+    }
+  },
+  "getStatusReply": {
+    "snapshot": {
+      "execution": "e1",
+      "status": "accepted",
+      "seq": 1,
+      "observedAt": "2026-12-22T10:00:00.100Z",
+      "effect": "none",
+      "cancelPending": false
+    }
+  },
+  "cancel": {
+    "ctx": {
+      "tenant": "org",
+      "project": "demo",
+      "chain": "qc",
+      "call": "cc1"
+    },
+    "target": {
+      "pin": {
+        "service": "conflux",
+        "subject": "build.record.register",
+        "version": "1.0.0",
+        "revision": 12,
+        "declRev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "contractVersion": 1
+      },
+      "kick": "k1",
+      "attempt": 1
+    },
+    "execution": "e1",
+    "cancelId": "stop1",
+    "expectedSeq": 1,
+    "validUntil": "2026-12-22T10:00:02.000Z",
+    "reason": "operator-stop"
+  },
+  "reportEvent": {
+    "ctx": {
+      "tenant": "org",
+      "project": "demo",
+      "chain": "q3",
+      "call": "c3"
+    },
+    "target": {
+      "pin": {
+        "service": "conflux",
+        "subject": "build.record.register",
+        "version": "1.0.0",
+        "revision": 12,
+        "declRev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "contractVersion": 1
+      },
+      "kick": "k1",
+      "attempt": 1
+    },
+    "origin": {
+      "by": "kick",
+      "kick": "k1"
+    },
+    "eventId": "ev3",
+    "kind": "terminal",
+    "snapshot": {
+      "execution": "e1",
+      "status": "succeeded",
+      "seq": 3,
+      "observedAt": "2026-12-22T10:00:02.100Z",
+      "effect": "committed",
+      "cancelPending": false,
+      "resultId": "z1"
+    },
+    "fact": {
+      "subject": "build.record.registered",
+      "fields": {
+        "seq": 41
+      },
+      "entity": {
+        "of": "record",
+        "entity": "b7",
+        "revision": 1,
+        "state": "registered"
+      }
+    },
+    "result": {
+      "id": "z1",
+      "origin": {
+        "by": "kick",
+        "kick": "k1"
+      },
+      "attempt": 1,
+      "status": "succeeded",
+      "startedAt": "2026-12-22T10:00:00.200Z",
+      "finishedAt": "2026-12-22T10:00:02.100Z",
+      "effect": "committed",
+      "outcome": "recorded",
+      "refs": {
+        "artifact": {
+          "store": "approved-store",
+          "object": "obj-28",
+          "generation": "rev-9",
+          "project": "demo",
+          "variant": "v2",
+          "build": "b7",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sizeBytes": 4096,
+          "platform": "web",
+          "delivery": "download"
+        },
+        "seq": 41
+      },
+      "entities": [
+        {
+          "of": "record",
+          "entity": "b7",
+          "revision": 1,
+          "state": "registered"
+        }
+      ]
+    }
+  },
+  "reportEventReply": {
+    "eventId": "ev3",
+    "receipt": "stored",
+    "throughSeq": 3
+  },
+  "getResult": {
+    "ctx": {
+      "tenant": "org",
+      "project": "demo",
+      "chain": "q4",
+      "call": "c4"
+    },
+    "target": {
+      "pin": {
+        "service": "conflux",
+        "subject": "build.record.register",
+        "version": "1.0.0",
+        "revision": 12,
+        "declRev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "contractVersion": 1
+      },
+      "kick": "k1",
+      "attempt": 1
+    },
+    "execution": "e1",
+    "resultId": "z1"
+  },
+  "getResultReply": {
+    "snapshot": {
+      "execution": "e1",
+      "status": "succeeded",
+      "seq": 3,
+      "observedAt": "2026-12-22T10:00:02.100Z",
+      "effect": "committed",
+      "cancelPending": false,
+      "resultId": "z1"
+    },
+    "result": {
+      "id": "z1",
+      "origin": {
+        "by": "kick",
+        "kick": "k1"
+      },
+      "attempt": 1,
+      "status": "succeeded",
+      "startedAt": "2026-12-22T10:00:00.200Z",
+      "finishedAt": "2026-12-22T10:00:02.100Z",
+      "effect": "committed",
+      "outcome": "recorded",
+      "refs": {
+        "artifact": {
+          "store": "approved-store",
+          "object": "obj-28",
+          "generation": "rev-9",
+          "project": "demo",
+          "variant": "v2",
+          "build": "b7",
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sizeBytes": 4096,
+          "platform": "web",
+          "delivery": "download"
+        },
+        "seq": 41
+      },
+      "entities": [
+        {
+          "of": "record",
+          "entity": "b7",
+          "revision": 1,
+          "state": "registered"
+        }
+      ]
+    }
+  },
+  "cancelledResult": {
+    "id": "r-c",
+    "origin": {
+      "by": "kick",
+      "kick": "k-c"
+    },
+    "attempt": 1,
+    "status": "cancelled",
+    "startedAt": "2026-12-23T01:02:03.000Z",
+    "finishedAt": "2026-12-23T01:02:04.000Z",
+    "effect": "none",
+    "cancelId": "stop-4"
+  },
+  "failedResult": {
+    "id": "r-f",
+    "origin": {
+      "by": "kick",
+      "kick": "k-f"
+    },
+    "attempt": 1,
+    "status": "failed",
+    "startedAt": "2026-12-23T01:02:03.000Z",
+    "finishedAt": "2026-12-23T01:02:04.000Z",
+    "effect": "none",
+    "error": {
+      "kind": "store-busy",
+      "retryable": true,
+      "retryAfterMs": 30000
+    }
+  }
+}

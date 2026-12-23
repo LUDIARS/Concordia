@@ -522,7 +522,7 @@ LAPILLI_TEST("errors are refusals, and unknown numbers are never a success") {
 	Station station;
 	station.handle(Operation::describe, [](const Json&) -> CallResult<Json> {
 		TraceCall call{.call = "c1", .parent_call = std::nullopt, .from = "concordia", .to = "conflux", .operation = "Describe", .subject = std::nullopt, .resource = std::nullopt,
-			.observed = true, .error = false, .summary = "checked", .ref = std::nullopt, .redacted = false};
+			.observed = true, .error = false, .code = std::nullopt, .summary = "checked", .ref = std::nullopt, .redacted = false};
 		return std::unexpected(CallFailure{CallFailure::Kind::refused, ErrorCode::not_ready, true, "later", {call}});
 	});
 	const auto refused = provider(dial_wire(station.open())).describe(describe_request(), {});

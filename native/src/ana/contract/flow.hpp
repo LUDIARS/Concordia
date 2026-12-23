@@ -59,6 +59,8 @@ struct FlowState {
 	std::map<std::string, Binding> with;
 	std::optional<DecisionSpec> decision;
 	std::map<std::string, std::string> result;	//結論か終端種別 → 次の状態
+	//読んだ値が指すべき値 (出力の名前 → 値)。違えば別の物を読んでいるので、進まず人に渡す
+	std::map<std::string, Binding> expect;
 	std::optional<RetrySpec> retry;
 	std::optional<RepollSpec> repoll;
 	FallbackSpec fallback;
@@ -71,6 +73,13 @@ struct CriterionBinding {
 	std::string criterion;	//TaskBasis.criteria の id
 	std::string state;
 	std::string outcome;
+};
+
+//公開の証跡が指すべき、この run の変更。人が許可した版と違う変更の証跡で完了させない
+struct PublicationSpec {
+	Binding change;	//id
+	Binding head;	//commit
+	Binding pr;	//id
 };
 
 struct FlowDefinition {
@@ -86,7 +95,7 @@ struct FlowDefinition {
 	std::vector<FlowState> states;
 	std::vector<CriterionBinding> criteria;
 	//実装ワーク: 搬送受領・審査・正規出版・remote の実測が揃うまで completed にしない (共通 IF 案 §8.5)
-	bool publication = false;
+	std::optional<PublicationSpec> publication;
 	Json raw;
 	std::string digest;
 

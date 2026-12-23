@@ -12,8 +12,8 @@ constexpr std::size_t kMaxTraceCalls = 64;
 Json to_json(const TraceCall& v) {
 	Json out{{"call", v.call}};
 	if (v.parent_call) out["parentCall"] = *v.parent_call;
-	//契約では error の行に番号が要るが TraceCall は番号を持たない。番号を作らず、非開示の形にする
-	if (v.redacted || (v.observed && v.error)) {
+	//契約では error の行に番号が要る。番号が無ければ作らず、非開示の形にする
+	if (v.redacted || (v.observed && v.error && !v.code)) {
 		out["redacted"] = true;
 		out["req"] = {{"operation", "redacted"}};
 		out["res"] = {{"observed", v.observed}};
@@ -27,7 +27,8 @@ Json to_json(const TraceCall& v) {
 	out["req"] = std::move(req);
 	Json res{{"observed", v.observed}};
 	if (v.observed) {
-		res["kind"] = "response";
+		res["kind"] = v.error ? "error" : "response";
+		if (v.error) res["code"] = *v.code;
 		res["summary"] = v.summary;
 		if (v.ref) res["ref"] = *v.ref;
 	}
@@ -63,7 +64,7 @@ void read_response_view(const Json& value, const std::string& path, TraceCall& o
 		out.summary = r.name("summary");
 		out.ref = r.optional_id("ref");
 		if (r.has("code") != out.error) r.fail("code", "error のときだけ必須");
-		(void)r.optional_integer("code", 1, 65535);
+		if (const auto code = r.optional_integer("code", 1, 65535)) out.code = static_cast<std::uint16_t>(*code);	//上の範囲で収まる
 	}
 	if (!r.ok()) parent.adopt(*r.error());
 }

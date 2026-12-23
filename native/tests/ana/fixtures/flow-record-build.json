@@ -99,6 +99,14 @@
         "backoffMs": 1000,
         "budgetMs": 20000,
         "displayMaxAgeMs": 60000
+      },
+      "expect": {
+        "artifact": {
+          "input": "artifact"
+        },
+        "seq": {
+          "input": "seq"
+        }
       }
     },
     {

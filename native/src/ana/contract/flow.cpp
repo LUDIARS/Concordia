@@ -26,6 +26,18 @@ Checked<Binding> read_binding(const Json& value, const std::string& path) {
 	return out;
 }
 
+void read_bindings(ObjectReader& r, std::string_view key, std::map<std::string, Binding>& out) {
+	const Json* map = r.optional_member(key);
+	if (map == nullptr) return;
+	if (!map->is_object()) return r.fail(key, "map が要る");
+	for (const auto& item : map->items()) {
+		if (!is_name(item.key())) return r.fail(key, "名前の形が違う: " + item.key());
+		auto binding = read_binding(item.value(), r.at(key) + "." + item.key());
+		if (!binding) return r.adopt(binding.error());
+		out.emplace(item.key(), std::move(*binding));
+	}
+}
+
 Checked<DecisionSpec> read_decision(const Json& value, const std::string& path) {
 	ObjectReader r(value, path, {"role", "command", "reason", "expiresMs"});
 	DecisionSpec out;
@@ -39,34 +51,22 @@ Checked<DecisionSpec> read_decision(const Json& value, const std::string& path) 
 }
 
 Checked<FlowState> read_state(const Json& value, const std::string& path) {
-	ObjectReader r(value, path, {"id", "summary", "ask", "with", "decision", "result", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs", "end"});
+	ObjectReader r(value, path, {"id", "summary", "ask", "with", "decision", "result", "expect", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs", "end"});
 	FlowState out;
 	out.id = r.name("id");
 	out.summary = r.text("summary");
 	if (r.has("end")) {
 		const auto end = parse_run_status(r.one_of("end", {"completed", "failed", "cancelled", "timed_out"}));
 		out.end = end;
-		for (const char* key : {"ask", "with", "decision", "result", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs"}) {
+		for (const char* key : {"ask", "with", "decision", "result", "expect", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs"}) {
 			if (r.has(key)) r.fail(key, "終端の状態には書けない");
 		}
 		if (!r.ok()) return std::unexpected(*r.error());
 		return out;
 	}
 	if (r.has("ask")) out.ask = r.subject("ask");
-	if (const Json* with = r.optional_member("with")) {
-		if (!with->is_object()) r.fail("with", "map が要る");
-		else {
-			for (const auto& item : with->items()) {
-				if (!is_name(item.key())) {
-					r.fail("with", "入力の名前の形が違う: " + item.key());
-					break;
-				}
-				auto binding = read_binding(item.value(), r.at("with") + "." + item.key());
-				if (binding) out.with.emplace(item.key(), std::move(*binding));
-				else r.adopt(binding.error());
-			}
-		}
-	}
+	read_bindings(r, "with", out.with);
+	read_bindings(r, "expect", out.expect);
 	if (const Json* decision = r.optional_member("decision")) {
 		auto parsed = read_decision(*decision, r.at("decision"));
 		if (parsed) out.decision = std::move(*parsed);
@@ -118,7 +118,7 @@ Checked<FlowState> read_state(const Json& value, const std::string& path) {
 	out.stalled_after_ms = r.optional_integer("stalledAfterMs", 1, kMaxDurationMs).value_or(out.stalled_after_ms);
 	if (r.ok()) {
 		if (!out.ask && !out.decision) r.fail_here("ask・decision・end のどれかが要る");
-		if (!out.ask && (!out.with.empty() || out.retry || out.repoll || r.has("fallback"))) r.fail_here("人の判断だけの状態に with・retry・repoll・fallback は書けない");
+		if (!out.ask && (!out.with.empty() || !out.expect.empty() || out.retry || out.repoll || r.has("fallback"))) r.fail_here("人の判断だけの状態に with・expect・retry・repoll・fallback は書けない");
 	}
 	if (!r.ok()) return std::unexpected(*r.error());
 	return out;
@@ -221,7 +221,19 @@ Checked<FlowDefinition> parse_flow(const Json& value) {
 			out.criteria.push_back(std::move(binding));
 		}
 	}
-	if (r.has("publication")) out.publication = r.boolean("publication");
+	if (const Json* publication = r.optional_member("publication")) {
+		ObjectReader p(*publication, r.at("publication"), {"change", "head", "pr"});
+		PublicationSpec spec;
+		for (const auto& [key, to] : {std::pair{"change", &spec.change}, {"head", &spec.head}, {"pr", &spec.pr}}) {
+			const Json* value_of = p.member(key);
+			if (value_of == nullptr) break;
+			auto binding = read_binding(*value_of, p.at(key));
+			if (binding) *to = std::move(*binding);
+			else p.adopt(binding.error());
+		}
+		if (!p.ok()) r.adopt(*p.error());
+		out.publication = std::move(spec);
+	}
 	if (!r.ok()) return std::unexpected(*r.error());
 	auto digest = cbor::digest(value);
 	if (!digest) return std::unexpected(digest.error());
@@ -308,8 +320,13 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 		const auto found = actions.find(criterion.state);
 		const FlowState* state = flow.state(criterion.state);
 		const bool person = state != nullptr && !state->ask && !state->end && criterion.outcome == "approved";
-		if (!person && (found == actions.end() || found->second->outcome(criterion.outcome) == nullptr)) {
-			fail("flow.criteria." + criterion.criterion, "結び付く工程の結論が無い");
+		const Outcome* outcome = found == actions.end() ? nullptr : found->second->outcome(criterion.outcome);
+		if (!person && outcome == nullptr) fail("flow.criteria." + criterion.criterion, "結び付く工程の結論が無い");
+		//読取の結論を完了条件にするなら、対象の版を指す値を必ず照合する。型が合うだけでは、別の版を読んでも通ってしまう
+		if (outcome == nullptr || found->second->exec.write) continue;
+		for (const auto& [name, field] : outcome->gives) {
+			const bool version = field.type == FieldType::commit || field.type == FieldType::hash || field.type == FieldType::artifact;
+			if (version && !state->expect.contains(name)) fail("flow." + criterion.state + ".expect", "完了条件に使う読取は、読んだ版を照合する: " + name);
 		}
 	}
 	if (!errors.empty()) return errors;
@@ -381,29 +398,46 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 			}
 		}
 	}
+	const auto check_binding = [&](const std::string& at, const std::string& name, const Binding& binding, const Field& need, const std::string& state) {
+		if (binding.source == Binding::Source::constant) {
+			const Json one = {{name, binding.name}};
+			if (need.type != FieldType::id && need.type != FieldType::enumeration) fail(at, "定数は id と enum だけ");
+			else if (check_values(Fields{{name, need}}, one, at)) fail(at, "定数が型に合わない");
+			return;
+		}
+		const Field* give = nullptr;
+		if (binding.source == Binding::Source::input) {
+			const auto found = flow.inputs.find(binding.name);
+			if (found != flow.inputs.end()) give = &found->second;
+		} else if (const auto& available = entry[state]) {
+			const auto found = available->find(binding.name);
+			if (found != available->end()) give = &found->second;
+		}
+		if (give == nullptr) fail(at, "ここまでに必ず揃うとは限らない: " + binding.name);
+		else if (!same_type(*give, need)) fail(at, "型が合わない");
+		else if (need.required && !give->required) fail(at, "省略できる値を必須の入力に繋いでいる");
+	};
 	for (const auto& state : flow.states) {
+		if (flow.publication && state.end == RunStatus::completed) {
+			const Field id{FieldType::id, true, {}, {}};
+			const Field commit{FieldType::commit, true, {}, {}};
+			check_binding("flow.publication.change", "change", flow.publication->change, id, state.id);
+			check_binding("flow.publication.head", "head", flow.publication->head, commit, state.id);
+			check_binding("flow.publication.pr", "pr", flow.publication->pr, id, state.id);
+		}
 		if (!state.ask) continue;
 		const Action* action = actions[state.id];
-		for (const auto& [name, binding] : state.with) {
-			const std::string at = "flow." + state.id + ".with." + name;
-			const Field& need = action->needs.at(name);
-			if (binding.source == Binding::Source::constant) {
-				const Json one = {{name, binding.name}};
-				if (need.type != FieldType::id && need.type != FieldType::enumeration) fail(at, "定数は id と enum だけ");
-				else if (check_values(Fields{{name, need}}, one, at)) fail(at, "定数が型に合わない");
-				continue;
+		for (const auto& [name, binding] : state.with) check_binding("flow." + state.id + ".with." + name, name, binding, action->needs.at(name), state.id);
+		for (const auto& [name, binding] : state.expect) {
+			const auto at = "flow." + state.id + ".expect." + name;
+			bool given = false;
+			for (const auto& outcome : action->outcomes) {
+				const auto field = outcome.gives.find(name);
+				if (field == outcome.gives.end()) continue;
+				given = true;
+				check_binding(at, name, binding, field->second, state.id);
 			}
-			const Field* give = nullptr;
-			if (binding.source == Binding::Source::input) {
-				const auto found = flow.inputs.find(binding.name);
-				if (found != flow.inputs.end()) give = &found->second;
-			} else if (const auto& available = entry[state.id]) {
-				const auto found = available->find(binding.name);
-				if (found != available->end()) give = &found->second;
-			}
-			if (give == nullptr) fail(at, "ここまでに必ず揃うとは限らない: " + binding.name);
-			else if (!same_type(*give, need)) fail(at, "型が合わない");
-			else if (need.required && !give->required) fail(at, "省略できる値を必須の入力に繋いでいる");
+			if (!given) fail(at, "宣言に無い出力");
 		}
 	}
 	return errors;

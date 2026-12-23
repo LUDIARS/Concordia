@@ -145,7 +145,7 @@ LAPILLI_TEST("the dump names the numbers and hides the values") {
 
 LAPILLI_TEST("the reply envelope keeps the trace and refuses loose shapes") {
 	TraceCall seen{.call = "c1", .parent_call = std::nullopt, .from = "conflux", .to = "cernere", .operation = "checkSubject", .subject = std::nullopt, .resource = std::nullopt,
-		.observed = true, .error = false, .summary = "valid", .ref = std::nullopt, .redacted = false};
+		.observed = true, .error = false, .code = std::nullopt, .summary = "valid", .ref = std::nullopt, .redacted = false};
 	TraceCall unseen = seen;
 	unseen.call = "c2";
 	unseen.parent_call = "c1";
@@ -154,11 +154,15 @@ LAPILLI_TEST("the reply envelope keeps the trace and refuses loose shapes") {
 	TraceCall failed = seen;
 	failed.call = "c3";
 	failed.error = true;
-	const auto bytes = encode_reply({Json{{"a", 1}}, "in-progress", {seen, unseen, failed}});
+	TraceCall coded = failed;
+	coded.call = "c4";
+	coded.code = 0x7f02;
+	const auto bytes = encode_reply({Json{{"a", 1}}, "in-progress", {seen, unseen, failed, coded}});
 	const auto reply = decode_reply(*bytes, kMax);
 	LAPILLI_CHECK(reply.has_value());
 	LAPILLI_CHECK_EQ(reply->chain_state, std::string("in-progress"));
-	LAPILLI_CHECK_EQ(reply->trace.size(), std::size_t{3});
+	LAPILLI_CHECK_EQ(reply->trace.size(), std::size_t{4});
+	LAPILLI_CHECK(reply->trace[3].error && reply->trace[3].code == 0x7f02);
 	LAPILLI_CHECK_EQ(reply->trace[0].summary, std::string("valid"));
 	LAPILLI_CHECK(!reply->trace[1].observed && reply->trace[1].parent_call == "c1");
 	LAPILLI_CHECK(reply->trace[2].redacted && reply->trace[2].observed && reply->trace[2].to.empty());

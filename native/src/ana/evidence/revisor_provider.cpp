@@ -17,6 +17,8 @@ constexpr std::int64_t kRetainMs = 3600000;
 constexpr std::int64_t kContractMajor = 1;
 
 Json field(const char* type) { return Json{{"type", type}, {"required", true}}; }
+constexpr std::int64_t kLookMs = 30000;
+
 Json fields(std::initializer_list<std::pair<const char*, const char*>> list) {
 	Json out = Json::object();
 	for (const auto& [name, type] : list) out[name] = field(type);
@@ -227,6 +229,14 @@ CallResult<ExecuteReply> RevisorProvider::get_result(const GetResultRequest& req
 
 CallResult<CancelReply> RevisorProvider::cancel(const CancelRequest&, const CallAuth&) {
 	return std::unexpected(refused(ErrorCode::cancel_unsupported, "その場で終わる読取なので取り消せない"));
+}
+
+void RevisorProvider::look(const std::string& work, const std::string& pr, const std::string& review) {
+	const auto remote = options_.target_of(work);
+	if (!remote) return;
+	const auto state = read_publication_state(*remote, Json{{"work", work}, {"pr", pr}, {"review", review}}, kLookMs);
+	if (!state || state->outcome != "published") return;	//読めた所は渡してある
+	(void)verify_main(*remote, Json{{"work", work}, {"target", remote->target.target_id}, {"merge", state->refs.at("merge")}, {"receipt", state->refs.at("receipt")}}, kLookMs);
 }
 
 RevisorProvider::Answer RevisorProvider::answer(const ExecuteRequest& request, std::int64_t limit_ms) {

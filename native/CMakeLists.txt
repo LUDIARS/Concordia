@@ -27,8 +27,9 @@ add_subdirectory("${CONCORDIA_LAPILLI_DIR}/cpp/sqlite" "${CMAKE_BINARY_DIR}/_lap
 function(concordia_configure_target target)
 	target_compile_features(${target} PUBLIC cxx_std_23)
 	if(MSVC)
+		# 標準の std::getenv を MSVC が非推奨と扱い、/sdl で誤りになるのを止める
 		target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive- /bigobj)
-		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
 	else()
 		target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
 	endif()

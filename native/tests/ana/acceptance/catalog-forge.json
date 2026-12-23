@@ -1,0 +1,42 @@
+{
+  "schema": "1.0.0",
+  "service": "forge",
+  "revision": 2,
+  "summary": "変更を作る",
+  "answers": [
+    {
+      "subject": "change.code.produce",
+      "version": "1.0.0",
+      "summary": "頼まれた変更を作る",
+      "needs": {"order": {"type": "id", "required": true}},
+      "outcomes": [
+        {
+          "name": "produced",
+          "gives": {"change": {"type": "id", "required": true}, "head": {"type": "commit", "required": true}},
+          "touches": []
+        }
+      ],
+      "errors": [{"name": "not-possible", "retryable": false, "effect": "none", "recovery": "manual"}],
+      "events": [],
+      "exec": {
+        "mode": "job",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "cooperative",
+        "waitMs": 500,
+        "timeoutMs": 60000,
+        "retainMs": 604800000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self",
+        "heartbeatMs": 5000
+      },
+      "auth": {"actor": "service", "scopes": ["change.code.produce"], "resource": ["project", "order"], "approval": "none"},
+      "lifecycle": {"state": "active"}
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [],
+  "machines": []
+}

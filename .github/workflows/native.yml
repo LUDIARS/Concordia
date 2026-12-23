@@ -4,7 +4,7 @@ name: native
 
 on:
   push:
-    branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8, claude/cpp-p8-rest]
+    branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8, claude/cpp-p8-rest, "cpp/**"]
     paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   pull_request:
     paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
@@ -55,3 +55,26 @@ jobs:
 
       - name: CTest
         run: ctest --test-dir build/native --output-on-failure --timeout 300 --parallel 4
+
+  windows:
+    # 本番の置き場は Windows。Linux と同じテストを MSVC でも回す
+    name: C++23 build and CTest (Windows, MSVC)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Lapilli (固定した版)
+        run: git submodule update --init --depth 1 lib/lapilli
+
+      - name: Install SQLite and OpenSSL (vcpkg)
+        run: vcpkg install sqlite3:x64-windows openssl:x64-windows
+
+      - name: Configure
+        run: cmake -S native -B build/native -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+
+      - name: Build
+        run: cmake --build build/native --config Release --parallel -- /p:CL_MPCount=4
+
+      - name: CTest
+        run: ctest --test-dir build/native -C Release --output-on-failure --timeout 300 --parallel 4

@@ -27,12 +27,22 @@ add_subdirectory("${CONCORDIA_LAPILLI_DIR}/cpp/sqlite" "${CMAKE_BINARY_DIR}/_lap
 function(concordia_configure_target target)
 	target_compile_features(${target} PUBLIC cxx_std_23)
 	if(MSVC)
-		target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive- /bigobj)
-		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+		# 標準の std::getenv を MSVC が非推奨と扱い、/sdl で誤りになるのを止める
+		target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive- /bigobj /MP)
+		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
 	else()
 		target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
 	endif()
 	lorica_harden_target(${target})
+endfunction()
+
+#移植したテストは POSIX の関数 (mkdtemp・setenv など) を使う。MSVC のときだけ置き換えを先に読み込む
+function(concordia_configure_test target)
+	concordia_configure_target(${target})
+	if(MSVC)
+		target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests/support/msvc")
+		target_compile_options(${target} PRIVATE /FIposix_shim.hpp)
+	endif()
 endfunction()
 
 # 判定 (I/O を持たない) と口 (port) の実装をまとめた本体のライブラリ。実行ファイルとテストが使う。
@@ -448,7 +458,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
 		target_compile_definitions(concordia_test_${name} PRIVATE CONCORDIA_PARITY_DIR="${CONCORDIA_PARITY_DIR}")
-		concordia_configure_target(concordia_test_${name})
+		concordia_configure_test(concordia_test_${name})
 		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
 	endforeach()
 	#連合の口のテストは Beast の WebSocket を拠点の側として使う

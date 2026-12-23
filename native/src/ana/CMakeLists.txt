@@ -19,7 +19,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		target_include_directories(concordia_test_ana_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 		target_compile_definitions(concordia_test_ana_${name} PRIVATE
 			CONCORDIA_ANA_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/ana/fixtures")
-		concordia_configure_target(concordia_test_ana_${name})
+		concordia_configure_test(concordia_test_ana_${name})
 		add_test(NAME concordia.ana.${name} COMMAND concordia_test_ana_${name})
 	endforeach()
 endif()

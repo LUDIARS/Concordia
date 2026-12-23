@@ -120,7 +120,7 @@ LAPILLI_TEST("cancel follows a moving execution with the same id") {
 	b.drive();
 	const auto kick = b.kicks(id).at(0).id;
 	b.provider->progress(kick);	//Cc の知らない間に進んだ
-	b.engine->cancel(id, {"mika", true}, "changed-mind");
+	(void)b.engine->cancel(id, {"mika", true}, "changed-mind");
 	b.provider->cancel_refusals = {ErrorCode::stale_cancel};
 	b.drive();
 	LAPILLI_CHECK_EQ(b.provider->cancels.size(), std::size_t{2});
@@ -141,7 +141,7 @@ LAPILLI_TEST("cancel does not hide a failure or a commit") {
 		b.reply(DecisionChoice::allow);
 		b.drive();
 		const auto kick = b.kicks(id).at(0).id;
-		b.engine->cancel(id, {"mika", true}, "changed-mind");
+		(void)b.engine->cancel(id, {"mika", true}, "changed-mind");
 		b.drive();
 		const auto& request = b.provider->row(kick).request;
 		b.provider->complete(kick, fails ? b.provider->failed(request, "store-busy", true) : b.recorded(request));

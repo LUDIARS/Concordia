@@ -2,12 +2,12 @@
 # 計画: spec/plan/2026-12-14-cpp-rewrite.md。TS 版 (src/) は突き合わせの相手として残す。
 #
 # 依存は Lapilli (lib/lapilli のサブモジュール) が許すものだけ:
-#   C++20 / OS API / Boost 1.87 のヘッダ / nlohmann_json 3.11.3 / OpenSSL 3 / Lorica / システムの SQLite3
+#   C++23 (利用者の指示、2026-12-24) / OS API / Boost 1.87 のヘッダ / nlohmann_json 3.11.3 / OpenSSL 3 / Lorica / システムの SQLite3
 # Cc は LLM を起動しないので Lapilli::one_shot は作らない。
 cmake_minimum_required(VERSION 3.24)
 project(ConcordiaNative VERSION 0.1.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -25,7 +25,7 @@ add_subdirectory("${CONCORDIA_LAPILLI_DIR}/native" "${CMAKE_BINARY_DIR}/_lapilli
 add_subdirectory("${CONCORDIA_LAPILLI_DIR}/cpp/sqlite" "${CMAKE_BINARY_DIR}/_lapilli_sqlite")
 
 function(concordia_configure_target target)
-	target_compile_features(${target} PUBLIC cxx_std_20)
+	target_compile_features(${target} PUBLIC cxx_std_23)
 	if(MSVC)
 		target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive- /bigobj)
 		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)

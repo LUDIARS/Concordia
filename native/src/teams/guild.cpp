@@ -131,7 +131,7 @@ std::optional<Channel> Guild::channel(const std::string& channel_id) const {
 	}
 }
 
-Channel Guild::create_channel(const NewChannel& channel) const {
+Channel Guild::create_channel(const NewChannel& channel, const std::string& reason) const {
 	Json body{{"name", channel.name}, {"type", static_cast<int>(channel.type)}};
 	if (channel.parent_id) body["parent_id"] = *channel.parent_id;
 	if (!channel.topic.empty()) body["topic"] = channel.topic;
@@ -139,7 +139,7 @@ Channel Guild::create_channel(const NewChannel& channel) const {
 		body["permission_overwrites"] = Json::array();
 		for (const auto& o : channel.overwrites) body["permission_overwrites"].push_back(overwrite_json(o));
 	}
-	return to_channel(request("POST", path("/channels"), body), id_);
+	return to_channel(request("POST", path("/channels"), body, reason), id_);
 }
 
 void Guild::rename_channel(const std::string& channel_id, const std::string& name) const { request("PATCH", "/channels/" + channel_id, Json{{"name", name}}); }
@@ -152,6 +152,19 @@ void Guild::set_overwrite(const std::string& channel_id, const Overwrite& overwr
 	auto body = overwrite_json(overwrite);
 	body.erase("id");
 	request("PUT", "/channels/" + channel_id + "/permissions/" + overwrite.id, body, reason);
+}
+
+void Guild::replace_overwrites(const std::string& channel_id, const std::vector<Overwrite>& overwrites, const std::string& reason) const {
+	Json rows = Json::array();
+	for (const auto& o : overwrites) rows.push_back(overwrite_json(o));
+	request("PATCH", "/channels/" + channel_id, Json{{"permission_overwrites", rows}}, reason);
+}
+
+std::vector<Json> Guild::messages(const std::string& channel_id, const std::optional<std::string>& before) const {
+	std::vector<Json> out;
+	const auto page = request("GET", "/channels/" + channel_id + "/messages?limit=100" + (before ? "&before=" + *before : ""));
+	for (const auto& message : page) out.push_back(message);
+	return out;
 }
 
 void Guild::delete_overwrite(const std::string& channel_id, const std::string& target_id, const std::string& reason) const {

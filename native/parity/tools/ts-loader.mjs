@@ -120,6 +120,7 @@ export class OverwriteType { static Role = 0; static Member = 1; }
 export class PermissionFlagsBits {
   static ViewChannel = 1n << 10n; static SendMessages = 1n << 11n; static EmbedLinks = 1n << 14n; static ReadMessageHistory = 1n << 16n;
   static MentionEveryone = 1n << 17n; static ManageRoles = 1n << 28n;
+  static AttachFiles = 1n << 15n; static CreatePublicThreads = 1n << 35n; static CreatePrivateThreads = 1n << 36n; static SendMessagesInThreads = 1n << 38n;
 }
 export class RESTJSONErrorCodes { static UnknownMember = 10007; }
 export class Routes { static guildMembers(id) { return "/guilds/" + id + "/members"; } }

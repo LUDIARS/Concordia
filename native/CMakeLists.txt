@@ -79,6 +79,9 @@ add_library(concordia_core STATIC
 	src/bounty/store.cpp
 	src/bounty/texts.cpp
 	src/bounty/triage.cpp
+	src/private_rooms/channel.cpp
+	src/private_rooms/hideout.cpp
+	src/private_rooms/reports.cpp
 	src/management/breaker.cpp
 	src/management/cf_access.cpp
 	src/management/discord.cpp
@@ -154,6 +157,7 @@ add_library(concordia_core STATIC
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
 	src/http/bounty_routes.cpp
+	src/http/private_channel_routes.cpp
 	src/http/management_remote.cpp
 	src/http/management_routes.cpp
 	src/http/sprint_routes.cpp
@@ -310,6 +314,7 @@ add_library(concordia_core STATIC
 	src/teams/surfaces.cpp
 	src/app/health.cpp
 	src/app/bounty_runtime.cpp
+	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -402,6 +407,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		sprints
 		bounty
 		bounty_runtime
+		private_rooms
 		management
 		management_remote
 		org_notices

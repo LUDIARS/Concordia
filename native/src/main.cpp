@@ -5,6 +5,7 @@
 #include "app/bot_switch.hpp"
 #include "app/health.hpp"
 #include "app/bounty_runtime.hpp"
+#include "app/private_rooms_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -2090,6 +2091,39 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//閉じたチャンネル (個人相談・報告用。計画の決定 65)。TS 版の Bot と同じ表・カテゴリ・コマンドを使うので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::PrivateRooms> private_rooms;
+	try {
+		if (config::read_switch(env, "CONCORDIA_PRIVATE_ROOMS")) {
+			if (!kept_db_path || !staff_repo || !discord_notify || !discord_notify->guild_id) {
+				throw std::runtime_error("CONCORDIA_PRIVATE_ROOMS=1 needs CONCORDIA_DB_PATH, CONCORDIA_DISCORD_ENABLED=1 and CONCORDIA_DISCORD_GATEWAY=1");
+			}
+			app::PrivateRoomsDeps rooms;
+			rooms.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			rooms.guild = std::make_shared<const teams::Guild>(std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id);
+			rooms.clock = {shared::now_ms, shared::random_uuid};
+			rooms.roster = [staff = staff_repo.get(), org = org_store.get()] {
+				const auto role = private_rooms::hideout_approver_role(org ? org::list_departments(*org, {}) : std::vector<lapilli::json::Json>{});
+				std::vector<std::string> out;
+				for (const auto& member : staff->list(staff::Platform::discord)) {
+					if (staff::role_at_least(member.role, role == "executive" ? staff::StaffRole::executive : staff::StaffRole::manager)) out.push_back(member.platform_user_id);
+				}
+				return out;
+			};
+			rooms.default_viewer = [tables = config_tables.get(), &env]() -> std::optional<std::string> {
+				if (!tables) return std::nullopt;
+				const auto stored = tables->snapshot();
+				return admin::AdminSettings(stored, env).mention_user_id();
+			};
+			rooms.log = log;
+			private_rooms = std::make_unique<app::PrivateRooms>(std::move(rooms));
+			deps.private_channels = private_rooms->routes();
+			std::cerr << "concordia: private rooms on (/hideout and report channels)\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//CDGD のマネジメント (計画の決定 63)。TS 版と同じ表・チャンネルに書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::ManagementRuntime> management_runtime;
 	try {
@@ -2234,6 +2268,7 @@ int main() {
 			commands.push_back(bounty::bug_command(*bounty_discord));
 			modals.push_back([deps = *bounty_discord](const notify::ModalSubmit& submit) { return bounty::handle_modal(deps, submit); });
 		}
+		if (private_rooms) commands.push_back(private_rooms->command());
 		if (management_runtime && management_runtime->discord_cards()) {
 			buttons.push_back([cards = management_runtime->discord_cards()](const notify::ComponentInteraction& c) { return cards->press(c); });
 		}
@@ -2320,7 +2355,7 @@ int main() {
 					}};
 		};
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
-			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (private_rooms ? " /hideout" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (desk_discord) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		if (chat_relay_runtime) {
 			chat_relay_runtime->set_bot_user_id([current_gateway]() -> std::optional<std::string> {
@@ -2491,6 +2526,7 @@ int main() {
 	if (team_discord) team_discord->start();
 	if (sprint_tick) sprint_tick->start();
 	if (bounty_runtime) bounty_runtime->start();
+	if (private_rooms) private_rooms->start();
 	if (management_runtime) management_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
@@ -2517,6 +2553,7 @@ int main() {
 	*sprint_stopped = true;
 	if (sprint_tick) sprint_tick->stop();
 	if (bounty_runtime) bounty_runtime->stop();
+	if (private_rooms) private_rooms->stop();
 	if (management_runtime) management_runtime->stop();
 	if (team_lane) team_lane->stop();
 	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める

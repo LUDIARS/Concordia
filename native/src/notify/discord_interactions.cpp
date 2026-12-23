@@ -62,6 +62,7 @@ std::optional<InteractionContext> parse_command_interaction(const Json& data) {
 	if (!name || name->empty()) return std::nullopt;
 	context.command = *name;
 	if (const auto options = body->find("options"); options != body->end() && options->is_array()) context.options = *options;
+	if (const auto resolved = body->find("resolved"); resolved != body->end() && resolved->is_object()) context.resolved = *resolved;
 	return context;
 }
 

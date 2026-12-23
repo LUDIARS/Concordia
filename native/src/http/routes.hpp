@@ -23,6 +23,7 @@
 //   GET /v1/sessions・/v1/session-logs・/v1/instructions/history・/v1/stat、/v1/io/…  中身を持たない口を空で返す (http/empty_routes.hpp。P8)
 //   POST /v1/actio-chat/request  Actio のチャット連携の中継 (http/actio_chat_routes.hpp。P9)
 //   GET /v1/control/sprints・/v1/sprint-dialogues …  スプリントの人の判断 (http/sprint_routes.hpp。P9)
+//   /v1/discord/private-channels[/:id]  報告用のプライベートチャンネル (http/private_channel_routes.hpp。P9)
 //   /v1/bounty …・/v1/admin/bounty …・/v1/projects/public-issues  バグバウンティ (http/bounty_routes.hpp。P9)
 //   /v1/management …・/v1/admin/management …・/v1/autonomous-loop/circuit-breaker …  CDGD のマネジメント (http/management_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
@@ -43,6 +44,7 @@
 #include "http/admin_settings_routes.hpp"
 #include "http/bot_admin_routes.hpp"
 #include "http/bounty_routes.hpp"
+#include "http/private_channel_routes.hpp"
 #include "http/integration_admin_routes.hpp"
 #include "http/discord_chat_relay_routes.hpp"
 #include "http/federation_routes.hpp"
@@ -109,6 +111,7 @@ struct RouteDeps {
 	ActioChatRouteDeps actio_chat;
 	SprintRouteDeps sprints;
 	BountyRouteDeps bounty;	//バグバウンティ (P9)
+	PrivateChannelRouteDeps private_channels;
 	ManagementRouteDeps management;
 	ServiceStatusRouteDeps service_status;
 	//LINE の中継の管理。settings が無ければ /v1/admin/line-webhook は 503

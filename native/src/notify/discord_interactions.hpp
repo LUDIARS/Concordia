@@ -31,6 +31,7 @@ struct InteractionContext {
 	std::string command;
 	bool completing = false;	//入力の候補を聞かれている (type 4)。答えは choices だけ
 	lapilli::Json options = lapilli::Json::array();	//data.options
+	lapilli::Json resolved = lapilli::Json::object();	//data.resolved (選ばれた利用者などの中身)
 	//defer のコマンドで、答えの前に途中の文を出す (元のメッセージを書き換える。TS 版の途中の editReply)
 	std::function<void(const std::string& content)> edit;
 };

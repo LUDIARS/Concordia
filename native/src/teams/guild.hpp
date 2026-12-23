@@ -22,9 +22,13 @@ inline constexpr std::uint64_t administrator = 1ULL << 3;
 inline constexpr std::uint64_t view_channel = 1ULL << 10;
 inline constexpr std::uint64_t send_messages = 1ULL << 11;
 inline constexpr std::uint64_t embed_links = 1ULL << 14;
+inline constexpr std::uint64_t attach_files = 1ULL << 15;
 inline constexpr std::uint64_t read_message_history = 1ULL << 16;
 inline constexpr std::uint64_t mention_everyone = 1ULL << 17;
 inline constexpr std::uint64_t manage_roles = 1ULL << 28;
+inline constexpr std::uint64_t create_public_threads = 1ULL << 35;
+inline constexpr std::uint64_t create_private_threads = 1ULL << 36;
+inline constexpr std::uint64_t send_messages_in_threads = 1ULL << 38;
 inline constexpr std::uint64_t all = ~0ULL;
 } // namespace permission
 
@@ -111,10 +115,11 @@ public:
 	[[nodiscard]] GuildInfo info() const;	//持ち主と役職
 	[[nodiscard]] std::vector<Channel> channels() const;
 	[[nodiscard]] std::optional<Channel> channel(const std::string& channel_id) const;	//無い・別のサーバーなら nullopt
-	Channel create_channel(const NewChannel& channel) const;
+	Channel create_channel(const NewChannel& channel, const std::string& reason = {}) const;
 	void rename_channel(const std::string& channel_id, const std::string& name) const;
 	void move_channel(const std::string& channel_id, const std::optional<std::string>& parent_id, const std::string& reason) const;	//nullopt はカテゴリの外
 	void set_overwrite(const std::string& channel_id, const Overwrite& overwrite, const std::string& reason) const;
+	void replace_overwrites(const std::string& channel_id, const std::vector<Overwrite>& overwrites, const std::string& reason) const;	//全部を置き換える
 	void delete_overwrite(const std::string& channel_id, const std::string& target_id, const std::string& reason) const;
 
 	void create_role(const std::string& name, const std::string& reason) const;	//権限の無い、目立たない役職
@@ -123,6 +128,8 @@ public:
 	[[nodiscard]] std::vector<Member> members() const;	//全員 (1000 人ずつ)
 	[[nodiscard]] std::string bot_user_id() const;
 
+	//新しい順に 100 件まで。before より古い物
+	[[nodiscard]] std::vector<Json> messages(const std::string& channel_id, const std::optional<std::string>& before) const;
 	//送った投稿 (Discord の message)
 	Json send(const std::string& channel_id, const Json& message) const;
 	void edit(const std::string& channel_id, const std::string& message_id, const Json& message) const;

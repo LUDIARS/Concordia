@@ -1,0 +1,20 @@
+{
+  "flow": "release-check",
+  "rev": 1,
+  "summary": "公開の前に人が確かめる",
+  "start": {"by": ["person"], "once": "entity"},
+  "inputs": {"build": {"type": "id", "required": true}},
+  "initial": "confirm",
+  "states": [
+    {
+      "id": "confirm",
+      "summary": "公開してよいかを確かめる",
+      "decision": {"role": "reviewer", "command": "この版の公開を許可する", "reason": "公開は人が確かめてから進める", "expiresMs": 86400000},
+      "result": {"approved": "done", "denied": "stopped", "expired": "late"}
+    },
+    {"id": "done", "summary": "公開してよいと確かめた", "end": "completed"},
+    {"id": "stopped", "summary": "公開しないと決めた", "end": "cancelled"},
+    {"id": "late", "summary": "期限までに決まらなかった", "end": "timed_out"}
+  ],
+  "criteria": [{"id": "confirmed", "state": "confirm", "outcome": "approved"}]
+}

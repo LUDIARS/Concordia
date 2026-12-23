@@ -51,6 +51,10 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `ACTIO_CHAT_SHARED_SECRET`・`CONCORDIA_ACTIO_CHAT_DESTINATIONS` | Actio のチャット連携の中継 (決定 61)。無ければ `EXCUBITOR_SERVICE_CONFIG_JSON` の `actioChatSharedSecret`・`actioChatDestinations`。秘密が空なら口は 503。形が違えば起動しない |
 | `CONCORDIA_SPRINT_DIALOGUES`・`CONCORDIA_ACTIO_PUBLIC_ORIGIN` | `1` でスプリントの人の判断 (P9、決定 62) を開く: Actio からの投影と答えの受け取りを書き、Discord の接続があれば「スプリント」フォーラムに確認カードを出してボタンを受ける。`CONCORDIA_DB_PATH` が要り、Discord があれば Actio の画面の origin (`https://<host>`) も要る。ボタンを受けるには `CONCORDIA_DISCORD_GATEWAY=1`。TS 版と同じフォーラムに書くので、入れ替えまでは本番で点けない |
 | `CONCORDIA_SUBSIDIARY_STATUS` | `1` で子会社ごとのサービスの稼働の表 (P9、決定 60) を、その子会社の Bot とチャンネルに 1 分ごとに出す。`CONCORDIA_MODE=org`・`CONCORDIA_DB_PATH`・鍵が要る。TS 版の子会社の Bot と同じ投稿を書き換えるので、両方を同時に動かさない |
+| `CONCORDIA_ANA` | `1` で運営エンジン (ANA-Cc、`spec/feature/ana-cc.md`) を開く: 画面 `GET /ana` と口 `/v1/ana/...`、管制カードの出所 `ana-decision`・`ana-attention`、2 秒ごとに進める糸。`1`・`0` 以外は起動しない。既定は切で、切なら下の 3 つは読まず、`/ana` も今まで通りの答え |
+| `CONCORDIA_ANA_TENANT` | 開くとき必須。全部の識別子に入る固定の値 (英数字と `._-`、96 文字まで)。後から変えない |
+| `CONCORDIA_ANA_DB_PATH` | 開くとき必須。運営の台帳の SQLite のファイル (Horreum の口ができるまでの暫定)。`CONCORDIA_DB_PATH` と同じファイルなら起動しない。無いファイルは `CONCORDIA_DB_CREATE=1` のときだけ作る。1 つのファイルを使える Cc は 1 つで、後から起動した方が担当になる |
+| `CONCORDIA_ANA_CONFIG` | 任意。役割・提供者・公開の対象・フロー定義・サービス間通信の設定 (JSON のファイル。形は `src/ana/surface/config.hpp`、例は `tests/ana/fixtures/surface-config.json`)。無ければ誰も操作できず、フローも無い。知らないキー・形の違い・資格の入った URL は起動しない。秘密は書けず、env の名前だけを書く (`wire.identity.privateKeyEnv`。読んだ後に環境から消す) |
 | `CONCORDIA_*_RETENTION_DAYS` | 保存期間の日数 (TS 版と同じ 8 つの名前と既定: LOG_ARCHIVE 30・CHANNEL_ARCHIVE 30・HUMAN_MESSAGE_BODY 30・DELIVERED_INPUT_BODY 3・PERSONAL_METADATA 180・ONE_SHOT_PROMPT 30・ONE_SHOT_AUDIT 180・POLICY_VIOLATION_BLOCK 365)。C++ 版が使うのは今は PERSONAL_METADATA だけだが、旗に関わらず全部を確かめ、正の整数でない・監査の期間が本文の期間より短いときは起動しない (TS 版と同じ文) |
 | `CONCORDIA_DESK` | `1` で依頼窓口 (P7h、決定 44) の書く側を点ける: 新しい依頼の受付 (`POST /v1/desk/requests`)・人の操作 (対象を選ぶ・台帳へ積み直す・ランナーの着手の確認)・2 秒ごとの振り分け (本文の先頭の `[略号]`・語か `project` で登録簿 (`project_codes`) のプロジェクトを決め、Actio に `desk:<依頼 ID>` のタスクを作り、連合のタスク台帳に積む。Cc は LLM のセッションを起こさない)・確認の要る依頼の管制カード (`desk-project-selection`・`desk-routing-issue`)。台帳は `CONCORDIA_FEDERATION_LISTEN=1` のときだけで、無ければ Actio への登録で止める。持ち主からの依頼 (管理トークン・同じオリジンの画面からの持ち主の SSO・持ち主の Discord) はどのランナーも受け取れ (個人のランナーは契約 `subscription`)、それ以外は `untrusted_input` で積む (専用の組織ランナーだけ)。`CONCORDIA_DISCORD_GATEWAY=1` で `discord_config` の `chores_channel_id` があれば、そのチャンネルの投稿 1 件を依頼 1 件として受け (セッション操作の権限、つまり持ち主だけ)、投稿からスレッドを作って受付・状態・カードの開閉・催促を出す (intent に GUILD_MESSAGES・MESSAGE_CONTENT が要る。チャンネルは作らない)。表は TS 版と同じ `desk_requests` (移行 156・162) で、DB があれば切でも作るか確かめ、C++ 版の列 `requester_trusted` だけは足す。読む口 (`GET /v1/desk/requests`) は切でも答える。`1`・`0` 以外と、`1` で `CONCORDIA_DB_PATH` が無いときは起動しない。既定は切 (TS 版と同じ表・チャンネルに書くので P10 まで本番で点けない) |
 | `CONCORDIA_WORKSPACE_ROOT` / `CONCORDIA_WORKSPACE_ROOTS` / `LUDIARS_ROOT` | 直指定の提出 (`POST /v1/prs/local/direct`) とチェックアウトの錠が許す作業の根 (TS 版と同じ読み方。`schema_meta` の `admin.workspace_roots` (無ければ `admin.workspace_root`) があればそちらが先、`ROOTS` は `;` 区切り) |
@@ -77,6 +81,15 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (欠ければ起動しない) |
 | `CONCORDIA_ADMIN_TOKEN` | 管理トークン。ヘッダー `x-concordia-admin-token` が一致した要求だけ管理者として見る (owner 付きの要件・タスク台帳)。起動時に env から消す |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
+
+運営エンジンを手元で開く例 (画面は `http://127.0.0.1:11211/ana`。答えるときに `CONCORDIA_ADMIN_TOKEN` の値を画面で入れる):
+
+```sh
+CONCORDIA_MODE=solo CONCORDIA_OWNER_CR_USER_ID=owner-1 CONCORDIA_PORT=11211 CONCORDIA_ADMIN_TOKEN=<手元の値> \
+CONCORDIA_DB_PATH=/tmp/cc.db CONCORDIA_DB_CREATE=1 \
+CONCORDIA_ANA=1 CONCORDIA_ANA_TENANT=local CONCORDIA_ANA_DB_PATH=/tmp/cc-ana.db \
+CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/concordia
+```
 
 本番の Concordia と同じポートを使うので、並べて動かすときは `CONCORDIA_PORT` を変える。本番の入れ替えは人の指示を待つ。
 
@@ -121,6 +134,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `GET /v1/checkouts/lock?repo_path=&branch=&repo_origin=` (チェックアウトの錠。TS 版と同じ形。持ち主はテストの宣言 `service_test_claims` だけで、表が無ければ 503 `claims_unavailable`)・`GET /v1/service-versions?service=...|cwd=...` (サービスの版。Revisor の `GET /v1/service-versions` を写す。TS 版と同じ形)
 - `POST /v1/events/service-deployed`・`POST /v1/events/release-published`・`POST /v1/events/package-updates` (Excubitor からの配備・リリース・パッケージ更新の知らせ。TS 版と同じ本文と答え: 初回 202、同じ知らせは 200 `{duplicate:true}`、鍵が違えば 401、本文が違えば 400。`CONCORDIA_DEPLOY_NOTICES=1` のときだけで、切なら 503。POST 以外は 405)
 - `POST|GET /v1/desk/requests`・`GET /v1/desk/requests/:id`・`POST /v1/desk/requests/:id/{project|retry-launch|claim}` (依頼窓口。TS 版と同じ形・同じ答えで、400 の `detail` は zod の issues の message。受付は `client_request_id` (8〜100 文字の英数字・`-_`) か `request_key` のどちらか 1 つで冪等: 初回 202、同じ中身は 200、違う中身は 409 `request_key_reused`。`retry-launch` は台帳への積み直し、`claim` の `session_id` は台帳の貸出の持ち主のランナー ID。`CONCORDIA_DESK` が切なら新しい依頼と人の操作は 503 `desk_disabled`。詳細の `gen5Stage` は常に null。DB が無ければ生やさない)
+- `GET /ana`・`GET /v1/ana/{runs|runs/:id|decisions|services|flows|metrics}`・`POST /v1/ana/runs`・`POST /v1/ana/runs/:id/{cancel|pause|resume|recheck|reauthenticate}`・`POST /v1/ana/decisions/:id`・`POST /v1/ana/works/:id/{transfer-receipt|rebase}` (運営エンジン。`CONCORDIA_ANA=1` のときだけ。操作できるのは本人と確かめられた人 (ソロは管理トークンを示した持ち主、公開ホストは Cernere の利用者) で、設定の役割を持つ人だけ。公開側は設定の `publicHost` が true でなければ全部 404。書込は `application/json` だけで、別のサイトからの送信は 403。失敗は `{error, message}`)
 - `GET /v1/inbox`・`POST /v1/inbox/:key/read|snooze` (受信箱は写さない (C11、決定 48)。一覧は TS 版と同じ形の空 `{count: 0, active_count: 0, items: []}` (`cache-control: no-store`、`client_id` の形が違えば 400 `invalid client_id (query)`)、既読・スヌーズは 503 `inbox item state is not available`)
 - 計画の §5 の表の写さない口 (セッション・委託・子会社・費用・ルールなど。404 `{"error": "not_ported", "detail": "<理由>"}`。表に無い道は今まで通り 404 `not_found`)
 - GET・HEAD のそれ以外の道 (`CONCORDIA_WEB_DIST` があるとき Web の画面。ファイルが無ければ `/v1`・`/health` 以外は `index.html`)

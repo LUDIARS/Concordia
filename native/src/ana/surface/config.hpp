@@ -9,7 +9,7 @@
 //       "providers": {"revisor": {"projects": [...]}, "nexus": {"projects": [...]}},
 //       "targets": [{"project", "targetId", "repoId", "repo", "remoteId", "remoteRef", "url"}],
 //       "flows": ["フロー定義のファイル"],
-//       "wire": {"registry": {…wire/registry.hpp の形…}, "identity": {"certificateFile", "privateKeyEnv"},
+//       "wire": {"maxFrameBytes": 1024〜16777216, "identity": {"certificateFile", "privateKeyEnv"},
 //                "listen": {"address", "port"},
 //                "peers": [{"service", "host", "port", "keys": [Hash], "subjects": [Subject], "projects": [...], "durableLedger"}]} }
 //   ファイルの道は、この JSON のある所から見た道。知らないキー・形の違い・資格の入った URL は理由を返す (起動しない)。

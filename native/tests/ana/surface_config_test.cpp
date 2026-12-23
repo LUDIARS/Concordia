@@ -1,6 +1,5 @@
 // 運営エンジンの設定: 既定は閉じる・必須と形の検査・秘密を書かせない・別の DB。
 #include "ana/surface_bench.hpp"
-#include "ana/wire_config.hpp"
 #include "ana/wire_peer.hpp"
 
 #include <fstream>
@@ -141,19 +140,38 @@ LAPILLI_TEST("the tls key comes only from the named variable") {
 	const auto identity = make_identity("cc");
 	s.write("cc.pem", identity.certificate_pem);
 	auto document = example();
-	document["wire"] = {{"registry", wire_config()}, {"identity", {{"certificateFile", "cc.pem"}, {"privateKeyEnv", "CONCORDIA_ANA_TLS_KEY"}}},
-		{"peers", Json::array({{{"service", "conflux"}, {"host", "127.0.0.1"}, {"keys", {key_of(identity)}}, {"subjects", {"build.record.read"}}, {"projects", {"demo"}}, {"durableLedger", true}}})}};
+	document["wire"] = {{"maxFrameBytes", 65536}, {"identity", {{"certificateFile", "cc.pem"}, {"privateKeyEnv", "CONCORDIA_ANA_TLS_KEY"}}},
+		{"peers", Json::array({{{"service", "conflux"}, {"host", "127.0.0.1"}, {"port", 45999}, {"keys", {key_of(identity)}}, {"subjects", {"build.record.read"}}, {"projects", {"demo"}}, {"durableLedger", true}}})}};
 	LAPILLI_CHECK(s.refusal(document).contains("CONCORDIA_ANA_TLS_KEY"));
 	s.secrets["CONCORDIA_ANA_TLS_KEY"] = identity.private_key_pem;
 	const auto config = s.read().value().value();
 	LAPILLI_CHECK(config.wire->identity.private_key_pem == identity.private_key_pem);
-	LAPILLI_CHECK_EQ(config.wire->peers.at(0).port, std::uint16_t{45999});	//書かなければ割り当ての port
+	LAPILLI_CHECK_EQ(config.wire->peers.at(0).port, std::uint16_t{45999});
+	LAPILLI_CHECK_EQ(config.wire->registry.alpn, std::string(wire::kAlpn));
+	LAPILLI_CHECK_EQ(config.wire->registry.max_frame_bytes, 65536u);
 	LAPILLI_CHECK(!config.wire->listen);
 	LAPILLI_CHECK(s.secrets.empty());
 
 	auto written = document;
 	written["wire"]["identity"]["privateKeyEnv"] = "-----BEGIN PRIVATE KEY-----";
 	LAPILLI_CHECK(!s.refusal(written).contains("BEGIN"));
+	const auto refused = [&s, &document, &identity](const char* pointer, const Json& value, const std::string& place) {
+		auto changed = document;
+		const nlohmann::ordered_json::json_pointer at(pointer);
+		if (value.is_null()) changed[at.parent_pointer()].erase(at.back());
+		else changed[at] = value;
+		s.secrets["CONCORDIA_ANA_TLS_KEY"] = identity.private_key_pem;
+		return s.refusal(changed).contains(place);
+	};
+	//port はサービスごとに決まるので、書かなければ補わない
+	LAPILLI_CHECK(refused("/wire/peers/0/port", nullptr, "peers[0].port"));
+	LAPILLI_CHECK(refused("/wire/peers/0/port", 65536, "peers[0].port"));
+	LAPILLI_CHECK(refused("/wire/listen", Json{{"address", "127.0.0.1"}}, "wire.listen.port"));
+	LAPILLI_CHECK(refused("/wire/maxFrameBytes", nullptr, "wire.maxFrameBytes"));
+	LAPILLI_CHECK(refused("/wire/maxFrameBytes", 1023, "wire.maxFrameBytes"));
+	LAPILLI_CHECK(refused("/wire/maxFrameBytes", (16 << 20) + 1, "wire.maxFrameBytes"));
+	//番号と ALPN は設定で変えられない
+	LAPILLI_CHECK(refused("/wire/registry", Json{{"alpn", "other/1"}}, "config.wire"));
 	auto inbuilt = document;
 	inbuilt["wire"]["peers"][0]["service"] = "revisor";
 	s.secrets["CONCORDIA_ANA_TLS_KEY"] = identity.private_key_pem;
@@ -164,7 +182,7 @@ LAPILLI_TEST("a wire peer is listed but nothing is sent to it") {
 	const auto identity = make_identity("cc");
 	SurfaceBench b([&identity](surface::Config& config, surface::RuntimeDeps& deps) {
 		deps.providers.clear();
-		config.wire = surface::WireConfig{.registry = wire::parse_registry(wire_config()).value(), .identity = identity, .listen = surface::WireListen{"127.0.0.1", 0},
+		config.wire = surface::WireConfig{.registry = wire::assigned_registry(65536), .identity = identity, .listen = surface::WireListen{"127.0.0.1", 0},
 			.peers = {{"conflux", "127.0.0.1", 1, {key_of(identity)}, {"build.record.read"}, {"p1"}, false}}};
 	});
 	b.runtime->start();

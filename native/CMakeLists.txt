@@ -313,6 +313,21 @@ add_library(concordia_core STATIC
 	src/teams/roles.cpp
 	src/teams/runtime.cpp
 	src/teams/surfaces.cpp
+	src/unity_hub/config.cpp
+	src/unity_hub/contract.cpp
+	src/unity_hub/discord.cpp
+	src/unity_hub/methods.cpp
+	src/unity_hub/origin_policy.cpp
+	src/unity_hub/report.cpp
+	src/unity_hub/runtime.cpp
+	src/unity_hub/server.cpp
+	src/unity_hub/session.cpp
+	src/unity_hub/spec_draft.cpp
+	src/unity_hub/sprint_view.cpp
+	src/unity_hub/store.cpp
+	src/unity_hub/token_command.cpp
+	src/unity_hub/tokens.cpp
+	src/unity_hub/upstreams.cpp
 	src/app/health.cpp
 	src/app/bounty_runtime.cpp
 	src/app/private_rooms_runtime.cpp
@@ -330,6 +345,11 @@ concordia_configure_target(concordia)
 add_executable(concordia-management-mcp src/management_mcp_main.cpp)
 target_link_libraries(concordia-management-mcp PRIVATE concordia_core)
 concordia_configure_target(concordia-management-mcp)
+
+#GLab の Unity 開発から使う Hub (本体とは別のプロセス)
+add_executable(concordia-glab-unity-hub src/glab_unity_hub_main.cpp)
+target_link_libraries(concordia-glab-unity-hub PRIVATE concordia_core)
+concordia_configure_target(concordia-glab-unity-hub)
 
 if(CONCORDIA_NATIVE_TESTS)
 	enable_testing()

@@ -100,7 +100,7 @@ RoleChoice choose_role(const std::string& name, const std::vector<std::string>& 
 }
 
 TagMatch match_member_tag(const Member& member, const MemberTags& tags, const std::string& role_name) {
-	const auto shown = normalize_tag(member.nickname ? *member.nickname : member.global_name ? *member.global_name : member.username);
+	const auto shown = normalize_tag(member.display_name());
 	std::size_t matches = 0;
 	bool wanted = false;
 	for (const auto& [role, markers] : tags) {

@@ -1,0 +1,57 @@
+# Concordia の C++ 版 (native/) をビルドして CTest を回す。
+# Node 版の CI (ci.yml) とは独立。native/ か lib/lapilli の固定が動いたときだけ走る。
+name: native
+
+on:
+  push:
+    branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8]
+    paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+  pull_request:
+    paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: C++23 build and CTest (Linux, GCC)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Lapilli (固定した版)
+        run: git submodule update --init --depth 1 lib/lapilli
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ninja-build libssl-dev libsqlite3-dev
+
+      - name: Configure
+        run: |
+          cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: C++23 で翻訳されることを確かめる
+        # 設計 (README の G0 追加条件) が求める「実効コンパイル設定が C++23」を本体と全ドメインについて見る
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+          units = [u for u in json.load(open("build/native/compile_commands.json")) if "/native/src/" in u["file"] and "/lapilli/" not in u["file"]]
+          bad = [u["file"] for u in units if not re.search(r"-std=c\+\+(23|2b)\b", u["command"])]
+          print(f"{len(units)} translation units, {len(bad)} not C++23")
+          sys.exit(1 if bad or not units else 0)
+          PY
+
+      - name: Build
+        run: cmake --build build/native
+
+      - name: CTest
+        run: ctest --test-dir build/native --output-on-failure --timeout 300 --parallel 4

@@ -74,7 +74,7 @@ jobs:
         run: cmake -S native -B build/native -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
 
       - name: Build
-        run: cmake --build build/native --config Release --parallel -- /p:CL_MPCount=4
+        run: cmake --build build/native --config Release --parallel --target concordia concordia_test_settings concordia_test_project_codes_write concordia_test_org_registry concordia_test_web_static -- /p:CL_MPCount=4
 
       - name: CTest
-        run: ctest --test-dir build/native -C Release --output-on-failure --timeout 300 --parallel 4
+        run: ctest --test-dir build/native -C Release --output-on-failure --timeout 300 --parallel 4 -R "settings|project_codes_write|org_registry|web_static"

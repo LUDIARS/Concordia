@@ -663,6 +663,14 @@ LAPILLI_TEST("偽の Socket Mode: hello → slash の envelope に ack で答え
 		LAPILLI_CHECK(cv.wait_for(lock, 5000ms, [&] { return acks.size() >= 3u; }));
 	}
 	runtime.stop();
+	LAPILLI_CHECK(!runtime.connected());
+	//止めた後にもう一度始められる (管理の口の restart、計画の決定 53)
+	runtime.start();
+	{
+		std::unique_lock lock(mutex);
+		LAPILLI_CHECK(cv.wait_for(lock, 5000ms, [&] { return acks.size() >= 4u; }));
+	}
+	runtime.stop();
 	std::lock_guard lock(mutex);
 	LAPILLI_CHECK(acks.size() >= 3u);
 	LAPILLI_CHECK_EQ(acks.at(0), (Json{{"envelope_id", "ev-1"}}));

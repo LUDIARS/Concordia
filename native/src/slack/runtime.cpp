@@ -25,19 +25,19 @@ Runtime::Runtime(RuntimeOptions options)
 	  api_(api_config(options_.config, std::chrono::milliseconds(10000), std::chrono::milliseconds(15000)), options_.fetch),
 	  quick_api_(api_config(options_.config, std::chrono::milliseconds(1000), std::chrono::milliseconds(1500)), options_.fetch) {
 	if (!options_.log) options_.log = [](const std::string&) {};
-	if (!options_.config.socket_mode) return;
+}
+
+Runtime::~Runtime() { stop(); }
+
+void Runtime::start() {
+	const std::lock_guard lock(socket_mutex_);
+	if (!options_.config.socket_mode || socket_) return;
 	lane_ = std::make_unique<http::SlowLane>(1, 16);
 	SlackSocketOptions socket = options_.socket;
 	socket.open_url = [this](std::string* why) { return api_.open_connection(why); };
 	socket.on_slash = [this](const SlashEnvelope& envelope) { on_slash(envelope); };
 	socket.warn = options_.log;
 	socket_ = std::make_unique<SlackSocket>(std::move(socket));
-}
-
-Runtime::~Runtime() { stop(); }
-
-void Runtime::start() {
-	if (!socket_) return;
 	//ワークスペースを先に知っておく (失敗しても slash のときにもう一度聞く)
 	lane_->post([this] {
 		if (!team_id()) options_.log("slack: auth.test failed; /concordia is refused until the workspace is known");
@@ -46,8 +46,17 @@ void Runtime::start() {
 }
 
 void Runtime::stop() {
+	const std::lock_guard lock(socket_mutex_);
+	//I/O の糸を止めてから列を止める (on_slash は止まるまで両方を使う)
 	if (socket_) socket_->stop();
 	if (lane_) lane_->stop();
+	socket_.reset();
+	lane_.reset();
+}
+
+bool Runtime::connected() const {
+	const std::lock_guard lock(socket_mutex_);
+	return socket_ && socket_->connected();
 }
 
 std::optional<std::string> Runtime::team_id() {

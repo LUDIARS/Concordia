@@ -23,7 +23,7 @@
 | P5 | 人の認証 (Cernere)。それまで `GET /v1/hub/services` の見る人は「誰でもない人」(owner 付きは見えない) | P5a 済 (12-14): 公開ホストの入口 (Cernere SSO)・管理トークン・要求ごとの見る人。手元の偽の Cernere とつないで 401 / 403 / 503 / Cookie の発行と消去を確かめた。P5b 済 (12-14): 社員名簿 (`staff_members`)・役職と操作の表・持ち主の判定 (env だけ)・本社の名簿・`/v1/staff` (更新は管理トークン)。入力の検査の文言は TS 版の zod v3 と同じことを確かめた。設定の管理の口 (`/v1/admin/settings` など) は残す機能が決まってから |
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
-| P8 | Web UI (`web/dist`) をそのまま配る | 途中 (12-22、決定 48〜51。Web の配り方と受信箱 (C11) は済。設定の登録簿・AdminState・`/v1/admin/*` と登録簿の書き込み・Web Push の残り・`/v1/monitor` と `/v1/control/sessions`・§5 の空と理由付き 404 は未。§7 の引継ぎ) |
+| P8 | Web UI (`web/dist`) をそのまま配る | 途中 (12-23、決定 48〜53。Web の配り方・受信箱 (C11)・設定の登録簿・AdminState・接続の設定は済。登録簿の書き込み・Web Push の残り・`/v1/monitor` と `/v1/control/sessions`・§5 の空で返す口は未。§7 の引継ぎ) |
 | P9 | 組織の機能 | 未 |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
@@ -122,6 +122,8 @@
 49. 決定 5 を確かめた: Web の最初の画面 (`/v1/monitor`・`/v1/monitor/metrics`) と管制の画面の `/v1/control/sessions` は、C++ 版の Cc がセッションを持たないので、Nexus の観測 (`/v1/nexus/observations` の元。各機械の Lictor が送るセッションの写し) から作る。形は TS 版と同じにし、TS 版だけが持つ欄 (Cc が起こしたセッションの内部の状態) は null か空にする。作るのは P8 の残り (下の引継ぎ)。判断待ち: Nexus の観測が届かない機械のセッションを「無い」と見せるか「不明」と見せるか (推奨は不明の印を付ける)。
 50. §6 の「移す」の 2 件を片付けた。(1) 0c80000d3 の催促の決まり: 起動の提案を写したカード (出所 `owner-task`・`kaizen-proposal`・`agent-proposal`) は個別に催促しない (TS 版 `isProposalCardSource`・`decideReminder` の `proposal_card`、CC-UL-INV-09)。C++ 版は起動の提案もその毎朝のまとめも持たないが、TS 版と同じ DB のカードを C++ 版が重ねて催促しないよう、`control_cards/reminder` の判定と回し手 (提案のカードは前回の催促を読まない) を TS 版と同じにした。dots の捌き (`card_triage`) は C++ 版に無いので除外の決まりも要らない。毎朝のまとめは起動の提案の系統なので判断待ちのまま。(2) fe73e5501 の Amicii: `src` の変更は試験の直しだけで、中身は `excubitor.catalog.yaml` の `CONCORDIA_GEN5_PROJECTS` に Amicii を足し、`CONCORDIA_MERGE_PLAYTEST_RETURN` の旧略称 `Ai` (agent muse) を `Amicii` (agent ingenium) に替えたこと。C++ 版の読み口はどちらの新しい値もそのまま読める (旧値の muse は C++ 版が ingenium だけを受けるので起動を止めていた。新しい値で解ける)。移すコードは無い。確かめ方: `reminders` (提案の 3 種が `proposal_card`、深夜帯より先)・`gen5_config` (main の 2 件の登録)・`merge_observer` (main の値を読み、旧値は断る) にテストを足した。テストは全部で 65。
 51. §5 の表の口に理由付きの 404 を付けた (`http/not_ported_routes`)。表の「理由付き 404」「判断待ち」の口と、まだ作っていない「空で返す」(`/v1/sessions*`・`/v1/session-logs*`・`/v1/instructions/history`・`/v1/io*`・`/v1/stat`) と「移す」(`/v1/monitor*`・`/v1/control/sessions`・`/v1/admin/settings`) の口は、その道そのものかその下に 404 `{"error": "not_ported", "detail": "<理由>"}` を返す (理由は英語の 1 文: セッションを起こさない・P9・Vite の開発用・判断待ち・Nexus の観測から作る (決定 49)・設定の登録簿は P8)。全部の口の後ろで見るので C++ 版が持つ口は隠さず、表に無い道と名前の先頭が同じだけの道 (`/v1/costs` など) は今まで通り 404 `not_found`。空で返す口・移す口を作ったら表から外す。確かめ方: `web_static` にテストを 1 つ足した (全部で 4)。
+52. P8 の 1 つ目、設定の登録簿と運転の設定 (AdminState) を写した。`settings/` は TS 版 `src/config/settings` の 326 項目の定義・解決 (DB → env → 既定)・更新の検査、`admin/admin_settings` は `src/admin/state.ts`、口は `http/admin_settings_routes` (`/v1/admin/` の settings・state・chat-mute・rules-enabled・cc-workflow・revisor-auto-submit・delegation-watchdog・workspace-root(s)・github-org・workflows・harness-strong-impl-models・mention-user-id・cron-jobs)。入力の検査は zod v3 の形と文言を写した部品 `http/zod_schema` に集め、P9 でも使う。TS 版との違い: (1) 書くのは `CONCORDIA_ADMIN_SETTINGS=1` のときだけで、管理トークンが要る (決定 23・32。Web は `/v1/admin/` への書き込みに管理トークンを付けるよう直した)。(2) 読むときに平文の値を暗号化し直さない。(3) 復号できない値は未設定に見せず 500。(4) delegation-watchdog は 1 件でも駄目なら何も書かない (TS 版は先に書いた分が残る)。(5) 定期の委託を持たないので cron-jobs は空、更新は 404。あわせて、保存した作業の根 (`admin.workspace_roots`) を復号せずに読んでいた不具合を直した。確かめ方: `settings`・`zod_schema` のテスト (期待値は `parity/tools/settings.mjs`・`zod_schema.mjs`。後者は本物の zod 3.25.76 で作る)。
+53. P8 の 2 つ目、Discord・Slack・GitHub・Revisor の接続の設定を写した (`settings/bot_config`・`settings/github_config`・`app/bot_switch`・`http/bot_admin_routes`・`http/integration_admin_routes`)。口は `/v1/admin/{discord|slack}/config`・`/{start|stop|restart}`・`/v1/admin/slack/{member-map|always-invite}`・`/v1/admin/github`・`/v1/admin/github/webhook-secret`・`PUT /v1/admin/revisor/config`。start・stop・restart は Gateway と Socket Mode の接続だけを開け閉めする (REST の投稿は止まらない)。TS 版との違い: (1) 接続の値は起動のときに読むので、保存した後の `restart` は `process_restart_required` を返す。(2) Discord のトークンとギルドは保存した値が env より先 (決定 35 の Slack と同じ)。画面で切った (`conn_enabled=0`) ら起動しないが、画面で点けても env の `CONCORDIA_DISCORD_ENABLED=1` が無ければ繋がない (入れ替えまで TS 版と二重に繋がないため)。(3) GitHub は設定だけで、Issue のワークフローは持たない (C9)。targets の書き込み (決定 33・35 の後回し) は設定の登録簿の口で済んだ。確かめ方: `bot_config`・`slack` のテスト (期待値は `parity/tools/bot_config.mjs`)。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -131,7 +133,7 @@
 |---|---|---|---|
 | `/v1/inbox` | 空 (決定 48) | 空で返す | C11。確認待ちは管制カードに一本化 |
 | `/v1/control/cards`・`/v1/desk/requests`・`/v1/staff`・`/v1/prs`・`/v1/prs/revisor`・`/v1/push/*`・`/v1/testing`・`/v1/federation`・`/v1/federation/sites`・`/v1/taskflow/overview`・`/v1/admin/revisor`・`/v1/admin/taskflow-confirmations`・`/v1/admin/discord-chat-relay`・`/v1/admin/line-webhook`・`/v1/project-codes` (読む) | あり | — | P4〜P7 で写した |
-| `/v1/admin/settings`・`/v1/admin/state`・`/v1/admin/discord` (config・start・stop・restart)・`/v1/admin/slack`・`/v1/admin/workspace-roots`・`/v1/admin/github`・`/v1/admin/github-org`・`/v1/admin/cron-jobs`・`/v1/admin/rules-enabled`・`/v1/admin/chat-mute`・`/v1/admin/revisor` の PUT | なし | 移す | P8 の本体 (設定の登録簿と AdminState) |
+| `/v1/admin/settings`・`/v1/admin/state`・`/v1/admin/discord` (config・start・stop・restart)・`/v1/admin/slack`・`/v1/admin/workspace-roots`・`/v1/admin/github`・`/v1/admin/github-org`・`/v1/admin/cron-jobs`・`/v1/admin/rules-enabled`・`/v1/admin/chat-mute`・`/v1/admin/revisor` の PUT | あり (決定 52・53) | — | P8 の本体 (設定の登録簿と AdminState) |
 | `/v1/project-codes` の書き込み・`/v1/project-codes/admin`・`/:code/revisor-tests` の書き込み | 読むだけ | 移す | P8 の本体。/project-code add も |
 | `/v1/push/*` の残り | 一部 | 移す | 決定 34 の残り |
 | `/v1/monitor`・`/v1/monitor/metrics`・`/v1/control/sessions` | なし | 移す | 決定 5・49。Nexus の観測から作る |
@@ -158,13 +160,13 @@
 | 727948b5d | 持ち主のチケット (個人の契約 stage 1) | 判断待ち |
 | fe73e5501 | Amicii を Gen5 のループに載せ、再試遊を Ingenium で行う | 済 (設定の変更だけで、C++ 版はそのまま読める。決定 50) |
 
-## 7. 引継ぎ (P8 の残り、2026-12-22)
+## 7. 引継ぎ (P8 の残り、2026-12-23)
 
-作業ブランチ feat/cpp-p7i-p8 (worktree `.wt-Concordia-cpp-p7i-p8`)。P7i・P7j・P7k は済、P8 は途中 (決定 48 の Web の配り方と受信箱だけ)。push・Revisor の local PR・main へのマージ・サービスの起動はしていない。
+作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI の `ana-cc/00-cpp23-ci` を取り込んだ物)。GitHub に push 済み。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
 残り (この順で):
-1. `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
-2. `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
+1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
+2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
 4. Web Push の残り (決定 34)。
 5. `/v1/monitor`・`/v1/monitor/metrics`・`/v1/control/sessions` を Nexus の観測から作る (決定 49)。
@@ -172,4 +174,4 @@
 7. (済、決定 50) §6 の「移す」の 2 件。
 8. 各段の後に §2 の行・§4 の決定・`native/README.md` の env と口の表を直し、段ごとにコミット。
 
-手順の覚え: ビルドとテストは WSL (`~/cc-p7i/build`、cmake → build → ctest)。環境由来で落ちるのは `release_confirm` (CRLF) と、ときどき `actio` (閉じたポートの待ち)。worktree は CRLF なので編集は node の小さな台本で改行を合わせる。C++ の規約の検査は `node E:/Document/Ars/AIFormat/cpp/rules/cpp-rules.mjs <worktree> --base <直前のコミット>`。parity の道具は `node --experimental-transform-types --no-warnings native/parity/tools/<名前>.mjs`。
+手順の覚え: ビルドとテストは Linux (GCC 13 で確認。`LC_ALL=C.UTF-8` が無いと Boost の展開で落ちる)。cmake → build → ctest。Web は `web/` で `npm ci` → `npx vitest run`。本社PC で環境由来で落ちるのは `release_confirm` (CRLF) と、ときどき `actio` (閉じたポートの待ち)。クラウドでは全て通る。worktree は CRLF なので編集は node の小さな台本で改行を合わせる。C++ の規約の検査は `node E:/Document/Ars/AIFormat/cpp/rules/cpp-rules.mjs <worktree> --base <直前のコミット>`。parity の道具は `node --experimental-transform-types --no-warnings native/parity/tools/<名前>.mjs`。

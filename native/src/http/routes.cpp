@@ -132,6 +132,8 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto answer = handle_card_answer(deps_.nexus, request, context)) return std::move(*answer);
 	if (auto sites = handle_federation_sites(deps_.federation_sites, request, context)) return std::move(*sites);
 	if (auto staff = handle_staff(deps_.staff, request, context)) return std::move(*staff);
+	if (auto bots = handle_bot_admin(deps_.bot_admin, request, context)) return std::move(*bots);
+	if (auto integration = handle_integration_admin(deps_.integration_admin, request, context)) return std::move(*integration);
 	if (auto privacy = handle_privacy(deps_.privacy, request, context)) return std::move(*privacy);
 	if (auto line = handle_line_webhook_admin(deps_.line_webhook, request, context)) return std::move(*line);
 	if (auto relay = handle_discord_chat_relay_admin(deps_.discord_chat_relay, request, context)) return std::move(*relay);

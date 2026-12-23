@@ -2,6 +2,7 @@
 // 動作モードを確かめ、Hub の設定を読み、HTTP の口と Hub の読み取りを始める。
 // 本番の Concordia と入れ替える作業 (P10) は人の指示を待つ。ここでは起動の形だけを用意する。
 #include "admin/admin_settings.hpp"
+#include "app/bot_switch.hpp"
 #include "app/health.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -38,6 +39,7 @@
 #include "notify/test_surfaces.hpp"
 #include "pr/test_workflow.hpp"
 #include "service_status/client.hpp"
+#include "settings/bot_config.hpp"
 #include "settings/config_tables.hpp"
 #include "service_status/publisher.hpp"
 #include "slack/runtime.hpp"
@@ -876,9 +878,14 @@ int main() {
 	//管制カードの催促 (計画の決定 28、P6a)。Discord の管制チャンネルへ REST で出す。持ち主の付いたカードは出さない
 	std::optional<notify::DiscordNotifyConfig> discord_notify;
 	try {
-		discord_notify = notify::read_discord_notify_env([&env](const char* name) { return env.get(name); });
-	} catch (const std::invalid_argument& error) {
-		std::cerr << "concordia: " << error.what() << "\n";
+		//トークンとギルドは画面で保存した値 (discord_config) を先に見る (計画の決定 53)
+		std::optional<settings::ConfigTables::Snapshot> stored_config;
+		if (config_tables) stored_config = config_tables->snapshot();
+		discord_notify = notify::read_discord_notify_env([&env, &stored_config](const char* name) {
+			return stored_config ? settings::discord_env_with_db(*stored_config, env, name) : env.get(name);
+		});
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: discord: " << error.what() << "\n";
 		return 2;
 	}
 	std::unique_ptr<notify::DiscordRest> discord_rest;
@@ -1830,7 +1837,13 @@ int main() {
 		std::cerr << "concordia: serving the web UI from CONCORDIA_WEB_DIST\n";
 	}
 	std::unique_ptr<http::SlowLane> interaction_lane;
-	std::unique_ptr<notify::DiscordGateway> gateway;
+	//Gateway は管理の口 (/v1/admin/discord/{start|stop|restart}) で止めて繋ぎ直せる (計画の決定 53)。繋ぐたびに新しい物を作る
+	struct CurrentGateway {
+		std::mutex mutex;
+		notify::DiscordGateway* gateway = nullptr;
+	};
+	const auto current_gateway = std::make_shared<CurrentGateway>();
+	app::BotSwitch::Open open_gateway;
 	if (discord_notify && discord_notify->gateway) {
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 		const auto read_projects = notify::project_rows_reader(project_codes.get());
@@ -1938,16 +1951,59 @@ int main() {
 				});
 			};
 		}
-		gateway = std::make_unique<notify::DiscordGateway>(std::move(options));
+		open_gateway = [options = std::move(options), current_gateway]() -> app::BotSwitch::Connection {
+			auto created = std::make_unique<notify::DiscordGateway>(options);
+			created->start();
+			{
+				const std::lock_guard lock(current_gateway->mutex);
+				current_gateway->gateway = created.get();
+			}
+			return {created.release(), [current_gateway](void* raw) {
+						auto* gateway = static_cast<notify::DiscordGateway*>(raw);
+						{
+							const std::lock_guard lock(current_gateway->mutex);
+							current_gateway->gateway = nullptr;
+						}
+						gateway->stop();
+						delete gateway;
+					}};
+		};
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
 			(test_workflow && confirm_service ? " /confirm" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (desk_discord) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		if (chat_relay_runtime) {
-			auto* gw = gateway.get();
-			chat_relay_runtime->set_bot_user_id([gw] { return gw->bot_user_id(); });
+			chat_relay_runtime->set_bot_user_id([current_gateway]() -> std::optional<std::string> {
+				const std::lock_guard lock(current_gateway->mutex);
+				return current_gateway->gateway ? current_gateway->gateway->bot_user_id() : std::nullopt;
+			});
 			std::cerr << "concordia: discord chat relay on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		}
 	}
+	app::BotSwitch discord_switch(std::move(open_gateway));
+	app::BotSwitch::Open open_slack;
+	if (slack_runtime && slack_runtime->config().socket_mode) {
+		open_slack = [runtime = slack_runtime.get()]() -> app::BotSwitch::Connection {
+			runtime->start();
+			return {runtime, [](void* raw) { static_cast<slack::Runtime*>(raw)->stop(); }};
+		};
+	}
+	app::BotSwitch slack_switch(std::move(open_slack));
+	deps.bot_admin.tables = config_tables.get();
+	deps.bot_admin.env = &env;
+	deps.bot_admin.writable = admin_settings_writable;
+	deps.bot_admin.discord = &discord_switch;
+	deps.bot_admin.slack = &slack_switch;
+	deps.bot_admin.log = log;
+	deps.integration_admin.tables = config_tables.get();
+	deps.integration_admin.env = &env;
+	deps.integration_admin.writable = admin_settings_writable;
+	deps.integration_admin.projects = project_codes.get();
+	if (kept_db_path) {
+		deps.integration_admin.open_db = [path = *kept_db_path, db_options = kept_db_options]() -> std::optional<lapilli::sqlite::Database> {
+			return lapilli::sqlite::Database::open(path, db_options);
+		};
+	}
+	deps.integration_admin.log = log;
 	deps.prs = pr_route_deps;
 	if (const auto token = deps.notify_tokens.find("revisor"); token != deps.notify_tokens.end()) revisor_write_deps.notice_token = token->second;
 	deps.revisor_write = std::move(revisor_write_deps);
@@ -2000,6 +2056,7 @@ int main() {
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
+				http::bot_admin_needs_lane(request) ||
 				access.needs_lane(request);
 		},
 		lane);
@@ -2054,14 +2111,13 @@ int main() {
 	if (notice_poll) notice_poll->start();
 	if (self_deployment) self_deployment->start();
 	if (desk_tick) desk_tick->start();
-	if (gateway) gateway->start();
-	if (slack_runtime) {
-		slack_runtime->start();
-		if (slack_runtime->config().socket_mode) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
+	for (auto* bot : {&discord_switch, &slack_switch}) {
+		if (const auto started = bot->start(); !started.ok) std::cerr << "concordia: bot connection failed: " << started.error.value_or(started.status) << "\n";
 	}
+	if (slack_switch.available()) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
 	server.run();
-	if (slack_runtime) slack_runtime->stop();
-	if (gateway) gateway->stop();
+	slack_switch.stop();
+	discord_switch.stop();
 	if (interaction_lane) interaction_lane->stop();
 	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める
 	if (desk_tick) desk_tick->stop();

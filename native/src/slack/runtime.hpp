@@ -43,7 +43,7 @@ public:
 	Runtime(const Runtime&) = delete;
 	Runtime& operator=(const Runtime&) = delete;
 
-	//Socket Mode を点けていれば繋ぎ始める
+	//Socket Mode を点けていれば繋ぎ始める。止めた後にもう一度始められる (start / stop / connected は 1 本の mutex で直列)
 	void start();
 	void stop();
 
@@ -53,7 +53,7 @@ public:
 	std::optional<std::string> team_id();
 
 	[[nodiscard]] const SlackConfig& config() const { return options_.config; }
-	[[nodiscard]] bool connected() const { return socket_ && socket_->connected(); }
+	[[nodiscard]] bool connected() const;
 
 private:
 	void on_slash(const SlashEnvelope& envelope);
@@ -63,6 +63,7 @@ private:
 	SlackWebApi quick_api_;	//slash の答えの中で使う auth.test (短く待つ)
 	std::mutex team_mutex_;
 	std::optional<std::string> team_;
+	mutable std::mutex socket_mutex_;
 	std::unique_ptr<http::SlowLane> lane_;
 	std::unique_ptr<SlackSocket> socket_;
 };

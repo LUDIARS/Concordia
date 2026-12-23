@@ -50,6 +50,9 @@ add_library(concordia_core STATIC
 	src/settings/config_tables.cpp
 	src/settings/resolve.cpp
 	src/settings/apply.cpp
+	src/settings/bot_config.cpp
+	src/settings/github_config.cpp
+	src/app/bot_switch.cpp
 	src/admin/admin_settings.cpp
 	src/shared/iso_time.cpp
 	src/shared/text.cpp
@@ -179,6 +182,8 @@ add_library(concordia_core STATIC
 	src/http/zod_schema.cpp
 	src/http/admin_guard.cpp
 	src/http/admin_settings_routes.cpp
+	src/http/bot_admin_routes.cpp
+	src/http/integration_admin_routes.cpp
 	src/http/testing_routes.cpp
 	src/http/desk_routes.cpp
 	src/desk/policy.cpp
@@ -334,6 +339,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		web_static
 		zod_schema
 		settings
+		bot_config
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

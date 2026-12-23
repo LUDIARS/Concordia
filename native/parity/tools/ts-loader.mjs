@@ -13,14 +13,22 @@ const STUB = "concordia-parity-stub:";
 let workingZod = false;
 // { zodDir: "<node_modules/zod>" } を渡すと本物の zod 3 を読む (口の 400 の本文をそのまま突き合わせるとき)
 let zodDir = null;
+// { mcpDir: "<MCP の SDK を入れた場所>" } を渡すと本物の @modelcontextprotocol/sdk と、その隣の zod を読む (management_mcp.mjs)
+let mcpDir = null;
 
 export async function initialize(data) {
   workingZod = data?.zod === true;
   zodDir = data?.zodDir ?? null;
+  mcpDir = data?.mcpDir ?? null;
 }
 
 export async function resolve(specifier, context, next) {
   if (specifier.startsWith("node:") || specifier.startsWith("data:")) return next(specifier, context);
+  if (mcpDir) {
+    const root = pathToFileURL(`${mcpDir}/`).href;
+    if (context.parentURL?.startsWith(root)) return next(specifier, context);
+    if (specifier === "zod" || specifier.startsWith("@modelcontextprotocol/sdk/")) return next(specifier, { ...context, parentURL: `${root}index.js` });
+  }
   if (specifier === "zod" && zodDir) return { url: pathToFileURL(`${zodDir}/index.js`).href, shortCircuit: true, format: "module" };
   if (zodDir && context.parentURL?.startsWith(pathToFileURL(zodDir).href)) return next(specifier, context);
   if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("file:")) {

@@ -1,0 +1,1868 @@
+{
+ "steps": [
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 0,
+    "method": "initialize",
+    "params": {
+     "protocolVersion": "2025-06-18",
+     "capabilities": {},
+     "clientInfo": {
+      "name": "test",
+      "version": "1"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "protocolVersion": "2025-06-18",
+      "capabilities": {
+       "tools": {
+        "listChanged": true
+       }
+      },
+      "serverInfo": {
+       "name": "concordia-management",
+       "version": "0.1.0"
+      }
+     },
+     "jsonrpc": "2.0",
+     "id": 0
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": []
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+     "protocolVersion": "1999-01-01",
+     "capabilities": {},
+     "clientInfo": {
+      "name": "test",
+      "version": "1"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {
+       "tools": {
+        "listChanged": true
+       }
+      },
+      "serverInfo": {
+       "name": "concordia-management",
+       "version": "0.1.0"
+      }
+     },
+     "jsonrpc": "2.0",
+     "id": 1
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "initialize",
+    "params": {
+     "protocolVersion": "2024-11-05",
+     "capabilities": {},
+     "clientInfo": {
+      "name": "test",
+      "version": "1"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "protocolVersion": "2024-11-05",
+      "capabilities": {
+       "tools": {
+        "listChanged": true
+       }
+      },
+      "serverInfo": {
+       "name": "concordia-management",
+       "version": "0.1.0"
+      }
+     },
+     "jsonrpc": "2.0",
+     "id": 2
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "ping"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {},
+     "jsonrpc": "2.0",
+     "id": 3
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/list"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "tools": [
+       {
+        "name": "read_management_context",
+        "description": "任務・未完了の依頼・直近の判断・処理済み位置・未処理の変更数・対象プロジェクトの稼働セッション・出所ごとの最終受信を返す。再開時は最初にこれを読む。",
+        "inputSchema": {
+         "$schema": "http://json-schema.org/draft-07/schema#",
+         "type": "object",
+         "properties": {}
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "read_management_changes",
+        "description": "処理済み位置 (または after) より後の変更を seq 昇順で返す。sources は出所ごとの最終受信時刻で、受信が無い出所は「変更なし」ではなく未接続の可能性がある。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "after": {
+           "type": "integer",
+           "minimum": 0,
+           "description": "この seq より後を返す。省略時は処理済み位置"
+          },
+          "limit": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 500
+          }
+         },
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "record_management_decision",
+        "description": "依頼しない判断 (wait/skip/investigate/attach) と理由を記録する。処理済み位置は判断か依頼の根拠に含めた変更までしか進められない。decision_key で冪等。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "decision_key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "verdict": {
+           "type": "string",
+           "enum": [
+            "wait",
+            "skip",
+            "investigate",
+            "attach"
+           ]
+          },
+          "evidence_seqs": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+           },
+           "minItems": 1,
+           "maxItems": 200
+          },
+          "rationale": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          }
+         },
+         "required": [
+          "decision_key",
+          "verdict",
+          "evidence_seqs",
+          "rationale"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "submit_management_request",
+        "description": "Cc へ作業を依頼する。Cc が既存担当との照合・上限・人間判断の要否を判定し、受付状態を返す。結果が不明なら同じ request_key で照会または再送する。AI 由来だけの根拠は任務で許可された場合に限る。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "request_key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "kind": {
+           "type": "string",
+           "minLength": 2,
+           "maxLength": 41,
+           "description": "任務で許可された依頼種別"
+          },
+          "project_code": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 64
+          },
+          "target_key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200,
+           "description": "対象の決定的なキー (例: cf:variant/<id>)"
+          },
+          "purpose": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          },
+          "completion_criteria": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          },
+          "evidence_seqs": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+           },
+           "minItems": 1,
+           "maxItems": 200
+          },
+          "rationale": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          }
+         },
+         "required": [
+          "request_key",
+          "kind",
+          "project_code",
+          "target_key",
+          "purpose",
+          "completion_criteria",
+          "evidence_seqs",
+          "rationale"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "get_management_request",
+        "description": "request_key または依頼 ID から受付・実行・成果・受入の状態を返す。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          }
+         },
+         "required": [
+          "key"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "evaluate_management_request",
+        "description": "任務で自律評価を許可された依頼の成果を受け入れるか、効果を確認する。人間判断対象の依頼は評価できない。効果確認には任務から可視な根拠の seq が必要。結果が不明なら同じ key で状態を照会する。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "action": {
+           "type": "string",
+           "enum": [
+            "accept",
+            "effect_confirmed",
+            "effect_not_met"
+           ]
+          },
+          "evidence_seqs": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+           },
+           "minItems": 1,
+           "maxItems": 200
+          },
+          "note": {
+           "type": "string",
+           "maxLength": 1000
+          }
+         },
+         "required": [
+          "key",
+          "action"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "acknowledge_management_changes",
+        "description": "seq までの変更を処理済みにする。範囲内に判断も依頼も記録されていない変更があれば拒否される。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "seq": {
+           "type": "integer",
+           "exclusiveMinimum": 0
+          }
+         },
+         "required": [
+          "seq"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 4
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "tools/list",
+    "params": {
+     "cursor": "x"
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "tools": [
+       {
+        "name": "read_management_context",
+        "description": "任務・未完了の依頼・直近の判断・処理済み位置・未処理の変更数・対象プロジェクトの稼働セッション・出所ごとの最終受信を返す。再開時は最初にこれを読む。",
+        "inputSchema": {
+         "$schema": "http://json-schema.org/draft-07/schema#",
+         "type": "object",
+         "properties": {}
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "read_management_changes",
+        "description": "処理済み位置 (または after) より後の変更を seq 昇順で返す。sources は出所ごとの最終受信時刻で、受信が無い出所は「変更なし」ではなく未接続の可能性がある。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "after": {
+           "type": "integer",
+           "minimum": 0,
+           "description": "この seq より後を返す。省略時は処理済み位置"
+          },
+          "limit": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 500
+          }
+         },
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "record_management_decision",
+        "description": "依頼しない判断 (wait/skip/investigate/attach) と理由を記録する。処理済み位置は判断か依頼の根拠に含めた変更までしか進められない。decision_key で冪等。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "decision_key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "verdict": {
+           "type": "string",
+           "enum": [
+            "wait",
+            "skip",
+            "investigate",
+            "attach"
+           ]
+          },
+          "evidence_seqs": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+           },
+           "minItems": 1,
+           "maxItems": 200
+          },
+          "rationale": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          }
+         },
+         "required": [
+          "decision_key",
+          "verdict",
+          "evidence_seqs",
+          "rationale"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "submit_management_request",
+        "description": "Cc へ作業を依頼する。Cc が既存担当との照合・上限・人間判断の要否を判定し、受付状態を返す。結果が不明なら同じ request_key で照会または再送する。AI 由来だけの根拠は任務で許可された場合に限る。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "request_key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "kind": {
+           "type": "string",
+           "minLength": 2,
+           "maxLength": 41,
+           "description": "任務で許可された依頼種別"
+          },
+          "project_code": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 64
+          },
+          "target_key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200,
+           "description": "対象の決定的なキー (例: cf:variant/<id>)"
+          },
+          "purpose": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          },
+          "completion_criteria": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          },
+          "evidence_seqs": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+           },
+           "minItems": 1,
+           "maxItems": 200
+          },
+          "rationale": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 4000
+          }
+         },
+         "required": [
+          "request_key",
+          "kind",
+          "project_code",
+          "target_key",
+          "purpose",
+          "completion_criteria",
+          "evidence_seqs",
+          "rationale"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "get_management_request",
+        "description": "request_key または依頼 ID から受付・実行・成果・受入の状態を返す。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          }
+         },
+         "required": [
+          "key"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "evaluate_management_request",
+        "description": "任務で自律評価を許可された依頼の成果を受け入れるか、効果を確認する。人間判断対象の依頼は評価できない。効果確認には任務から可視な根拠の seq が必要。結果が不明なら同じ key で状態を照会する。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "key": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "action": {
+           "type": "string",
+           "enum": [
+            "accept",
+            "effect_confirmed",
+            "effect_not_met"
+           ]
+          },
+          "evidence_seqs": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+           },
+           "minItems": 1,
+           "maxItems": 200
+          },
+          "note": {
+           "type": "string",
+           "maxLength": 1000
+          }
+         },
+         "required": [
+          "key",
+          "action"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       },
+       {
+        "name": "acknowledge_management_changes",
+        "description": "seq までの変更を処理済みにする。範囲内に判断も依頼も記録されていない変更があれば拒否される。",
+        "inputSchema": {
+         "type": "object",
+         "properties": {
+          "seq": {
+           "type": "integer",
+           "exclusiveMinimum": 0
+          }
+         },
+         "required": [
+          "seq"
+         ],
+         "additionalProperties": false,
+         "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "execution": {
+         "taskSupport": "forbidden"
+        }
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 5
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 6,
+    "method": "resources/list"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "jsonrpc": "2.0",
+     "id": 6,
+     "error": {
+      "code": -32601,
+      "message": "Method not found"
+     }
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 7,
+    "method": "prompts/list"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "jsonrpc": "2.0",
+     "id": 7,
+     "error": {
+      "code": -32601,
+      "message": "Method not found"
+     }
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 8,
+    "method": "no/such"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "jsonrpc": "2.0",
+     "id": 8,
+     "error": {
+      "code": -32601,
+      "message": "Method not found"
+     }
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "method": "notifications/none"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": []
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 99,
+    "result": {}
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": []
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 9,
+    "method": "tools/call",
+    "params": {
+     "name": "nothing",
+     "arguments": {}
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Tool nothing not found"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 9
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 10,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_context"
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool read_management_context: Invalid input: expected object, received undefined"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 10
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 11,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_context",
+     "arguments": {}
+    }
+   },
+   "response": {
+    "status": 404,
+    "text": "{\"error\":\"mission_not_found\"}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/context",
+     "method": "GET",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": null
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "concordia management call failed (404): {\"error\":\"mission_not_found\"}"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 11
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 12,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_context",
+     "arguments": {}
+    }
+   },
+   "response": {
+    "status": 502,
+    "text": "bad gateway"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/context",
+     "method": "GET",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": null
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "concordia management call failed (502): \"bad gateway\""
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 12
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 13,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_context",
+     "arguments": {}
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "plain"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/context",
+     "method": "GET",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": null
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "\"plain\""
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 13
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 14,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_context",
+     "arguments": {
+      "extra": 1
+     }
+    }
+   },
+   "response": {
+    "lost": true
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/context",
+     "method": "GET",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": null
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "concordia management call failed (0): {\"error\":\"result_unknown\",\"detail\":\"reset\"}"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 14
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 15,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_changes",
+     "arguments": {}
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/changes",
+     "method": "GET",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": null
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 15
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 16,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_changes",
+     "arguments": {
+      "after": 0,
+      "limit": 500
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/changes?after=0&limit=500",
+     "method": "GET",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": null
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 16
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 17,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_changes",
+     "arguments": {
+      "after": -1,
+      "limit": 501
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool read_management_changes: Number must be greater than or equal to 0 at after\nNumber must be less than or equal to 500 at limit"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 17
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 18,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_changes",
+     "arguments": {
+      "after": 1.5
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool read_management_changes: Expected integer, received float at after"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 18
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 19,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_changes",
+     "arguments": {
+      "after": "1"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool read_management_changes: Expected number, received string at after"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 19
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 20,
+    "method": "tools/call",
+    "params": {
+     "name": "read_management_changes"
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool read_management_changes: Required"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 20
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 21,
+    "method": "tools/call",
+    "params": {
+     "name": "record_management_decision",
+     "arguments": {
+      "decision_key": "d1",
+      "verdict": "wait",
+      "evidence_seqs": [
+       1,
+       2
+      ],
+      "rationale": "理由"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/decisions",
+     "method": "POST",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": "{\"decision_key\":\"d1\",\"verdict\":\"wait\",\"evidence_seqs\":[1,2],\"rationale\":\"理由\"}"
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 21
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 22,
+    "method": "tools/call",
+    "params": {
+     "name": "record_management_decision",
+     "arguments": {
+      "decision_key": "d1",
+      "verdict": "wait",
+      "evidence_seqs": [
+       1,
+       2
+      ],
+      "rationale": "理由",
+      "more": true
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/decisions",
+     "method": "POST",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": "{\"decision_key\":\"d1\",\"verdict\":\"wait\",\"evidence_seqs\":[1,2],\"rationale\":\"理由\"}"
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 22
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 23,
+    "method": "tools/call",
+    "params": {
+     "name": "record_management_decision",
+     "arguments": {}
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool record_management_decision: Required at decision_key\nRequired at verdict\nRequired at evidence_seqs\nRequired at rationale"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 23
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 24,
+    "method": "tools/call",
+    "params": {
+     "name": "record_management_decision",
+     "arguments": {
+      "decision_key": "",
+      "verdict": "go",
+      "evidence_seqs": [],
+      "rationale": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool record_management_decision: String must contain at least 1 character(s) at decision_key\nInvalid enum value. Expected 'wait' | 'skip' | 'investigate' | 'attach', received 'go' at verdict\nArray must contain at least 1 element(s) at evidence_seqs\nString must contain at most 4000 character(s) at rationale"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 24
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 25,
+    "method": "tools/call",
+    "params": {
+     "name": "record_management_decision",
+     "arguments": {
+      "decision_key": "d1",
+      "verdict": "wait",
+      "evidence_seqs": [
+       0,
+       1.5,
+       "a"
+      ],
+      "rationale": "理由"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool record_management_decision: Number must be greater than 0 at evidence_seqs[0]\nExpected integer, received float at evidence_seqs[1]\nExpected number, received string at evidence_seqs[2]"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 25
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 26,
+    "method": "tools/call",
+    "params": {
+     "name": "submit_management_request",
+     "arguments": {
+      "request_key": "r1",
+      "kind": "fix",
+      "project_code": "Cf",
+      "target_key": "cf:variant/1",
+      "purpose": "p",
+      "completion_criteria": "c",
+      "evidence_seqs": [
+       3
+      ],
+      "rationale": "r"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/requests",
+     "method": "POST",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": "{\"request_key\":\"r1\",\"kind\":\"fix\",\"project_code\":\"Cf\",\"target_key\":\"cf:variant/1\",\"purpose\":\"p\",\"completion_criteria\":\"c\",\"evidence_seqs\":[3],\"rationale\":\"r\"}"
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 26
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 27,
+    "method": "tools/call",
+    "params": {
+     "name": "submit_management_request",
+     "arguments": {
+      "request_key": "r1",
+      "kind": "k",
+      "project_code": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "target_key": "cf:variant/1",
+      "purpose": "p",
+      "completion_criteria": "c",
+      "evidence_seqs": [
+       3
+      ],
+      "rationale": "r"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool submit_management_request: String must contain at least 2 character(s) at kind\nString must contain at most 64 character(s) at project_code"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 27
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 28,
+    "method": "tools/call",
+    "params": {
+     "name": "get_management_request",
+     "arguments": {
+      "key": "variant/1:#x あ()!'*"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/requests/variant%2F1%3A%23x%20%E3%81%82()!'*",
+     "method": "GET",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": null
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 28
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 29,
+    "method": "tools/call",
+    "params": {
+     "name": "get_management_request",
+     "arguments": {
+      "key": ""
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool get_management_request: String must contain at least 1 character(s) at key"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 29
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 30,
+    "method": "tools/call",
+    "params": {
+     "name": "evaluate_management_request",
+     "arguments": {
+      "key": "variant/1:#x",
+      "action": "effect_confirmed",
+      "evidence_seqs": [
+       7
+      ],
+      "note": "n"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/requests/variant%2F1%3A%23x/evaluate",
+     "method": "POST",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": "{\"action\":\"effect_confirmed\",\"evidence_seqs\":[7],\"note\":\"n\"}"
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 30
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 31,
+    "method": "tools/call",
+    "params": {
+     "name": "evaluate_management_request",
+     "arguments": {
+      "key": "k",
+      "action": "nope",
+      "note": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool evaluate_management_request: Invalid enum value. Expected 'accept' | 'effect_confirmed' | 'effect_not_met', received 'nope' at action\nString must contain at most 1000 character(s) at note"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 31
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 32,
+    "method": "tools/call",
+    "params": {
+     "name": "acknowledge_management_changes",
+     "arguments": {
+      "seq": 4
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/acknowledge",
+     "method": "POST",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": "{\"seq\":4}"
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "{\n  \"a\": [\n    1,\n    \"あ\"\n  ],\n  \"b\": {}\n}"
+       }
+      ]
+     },
+     "jsonrpc": "2.0",
+     "id": 32
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 33,
+    "method": "tools/call",
+    "params": {
+     "name": "acknowledge_management_changes",
+     "arguments": {
+      "seq": 0
+     }
+    }
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "MCP error -32602: Input validation error: Invalid arguments for tool acknowledge_management_changes: Number must be greater than 0 at seq"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 33
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 34,
+    "method": "tools/call",
+    "params": {
+     "name": "acknowledge_management_changes",
+     "arguments": {
+      "seq": 4
+     }
+    }
+   },
+   "response": {
+    "status": 409,
+    "text": "{\"error\":\"undecided_changes\",\"message\":\"未判断\"}"
+   },
+   "asked": [
+    {
+     "url": "http://cc.test/v1/management/acknowledge",
+     "method": "POST",
+     "headers": {
+      "content-type": "application/json",
+      "authorization": "Bearer tok",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret"
+     },
+     "body": "{\"seq\":4}"
+    }
+   ],
+   "answers": [
+    {
+     "result": {
+      "content": [
+       {
+        "type": "text",
+        "text": "concordia management call failed (409): {\"error\":\"undecided_changes\",\"message\":\"未判断\"}"
+       }
+      ],
+      "isError": true
+     },
+     "jsonrpc": "2.0",
+     "id": 34
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 35,
+    "method": "tools/call",
+    "params": {}
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "jsonrpc": "2.0",
+     "id": 35,
+     "error": {
+      "code": -32603,
+      "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+     }
+    }
+   ]
+  },
+  {
+   "message": {
+    "jsonrpc": "2.0",
+    "id": 36,
+    "method": "tools/call"
+   },
+   "response": {
+    "status": 200,
+    "text": "{\"a\":[1,\"あ\"],\"b\":{}}"
+   },
+   "asked": [],
+   "answers": [
+    {
+     "jsonrpc": "2.0",
+     "id": 36,
+     "error": {
+      "code": -32603,
+      "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\"\n    ],\n    \"message\": \"Invalid input: expected object, received undefined\"\n  }\n]"
+     }
+    }
+   ]
+  }
+ ],
+ "bases": [
+  {
+   "env": {},
+   "base": "http://127.0.0.1:11111"
+  },
+  {
+   "env": {
+    "CONCORDIA_BASE_URL": " "
+   },
+   "base": "http://127.0.0.1:11111"
+  },
+  {
+   "env": {
+    "CONCORDIA_BASE_URL": " https://cdgd.example// "
+   },
+   "base": "https://cdgd.example"
+  }
+ ]
+}

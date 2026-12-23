@@ -24,7 +24,7 @@
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
-| P9 | 組織の機能 | 途中 (12-24、決定 59〜65。6 段に分け、5 段までと 6 段めの 1 つめが済。§7 の引継ぎ) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59〜66。6 段に分け、5 段までと 6 段めの 2 つが済。§7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -165,7 +165,7 @@
     - dots 専用の入口 (`http/management_remote`、`management/cf_access`): 別のポートで dots の 7 操作だけを通す。設定の名前は TS 版と同じ (`CONCORDIA_MANAGEMENT_LISTEN` ほか)。設定の誤りやポートの取り合いでは本体を止めず記録に出す。
     - 突き合わせ: `native/parity/tools/management.mjs` (TS 版の口・service・遮断器・カードを動かす 221 手)。払い出し・配達・入口・JWT の検証は C++ のテスト。
     - わざと変えた所: 起動の期限 (5 分) は置かない (台帳で順番を待つことがある)。費用の上限では遮断しない (Cc は LLM を起こさない)。合流した依頼を担当へ送り込まない (ランナーへ途中で送る道が無い)。走っている数は依頼の状態だけで数える。文脈の `live_sessions` はいつも空 (Nexus の拠点には必ず持ち主が付き、個人の走行を dots へ見せないため)。管理の書き込みは管理トークンが要る。依頼文の「成果を口へ送る」指示は、ランナーの結果に書く指示に替えた。
-    - 残す物: dots の PC で動かす stdio の MCP (`src/mcp/management-server.ts`) は Cc とは別のプロセスで、同じ口を呼ぶだけ。入れ替えの後も動くが、TS 版を消す前に C++ 版が要る (P10 の前に決める)。
+    - 残す物: dots の PC で動かす stdio の MCP (`src/mcp/management-server.ts`) は Cc とは別のプロセスで、同じ口を呼ぶだけ。C++ 版は決定 66。
 64. P9 の 5 段めの後半: バグバウンティを `bounty/` に写した。組み立ては `app/bounty_runtime`。TS 版と同じ表・チャンネル・Bot のコマンドを使うので `CONCORDIA_BOUNTY=1` (既定は切。`CONCORDIA_DB_PATH` が要る) のときだけ書く。読む口は DB があればいつでも。
     - 受付・重複の束ね・公開の範囲・報告者の名前 (`bounty/{domain,store,intake_service}`)、期間の催し (`bounty/events`)、仕分け・修正・人の判断・終わりの照合 (`bounty/{triage,fix,judgement}`、`Bounty::tick`)、Actio の課題 (`bounty/actio`)、Discord の `/bug` と「バグ報告」チャンネル (`bounty/discord`)、口 (`http/bounty_routes`)。直した報告は配備の知らせに載る (`deploy/notices` の `resolved`)。
     - 仕分けと hotfix: Cc はセッションを起こさないので、決定 63 と同じく連合のタスク台帳へ未信頼の入力として積み、組織の専用ランナーだけが受け取る。仕分けの答えはランナーの結果の要約に書かれた JSON、hotfix の PR は結果の URL から読む。1 回の走行の失敗を 1 回と数え、3 回で権限者へ回す。台帳が無ければ権限者の判断を待つ。依頼文は 8000 字で切る。
@@ -180,6 +180,9 @@
     - 突き合わせ: `native/parity/tools/private_rooms.mjs` (TS 版のコマンド・台帳・Discord の側・口を、答えの喪失と断りを挟んで動かし、毎回チャンネル・権限・投稿・表の全部を比べる)。
     - わざと変えた所: 報告用の口は書くのに管理トークン、読むのに管理者か公開側でない loopback (TS 版は入口の境界だけ)。本社のサーバーだけ (子会社の Bot は動かさない)。`failed` の理由の文は C++ 版の Discord の口の物。
     - 写さない物: 報告用のチャンネルへの以後の投稿 (`POST /v1/chat` の `discord_channel_id`) はセッションの投稿の口と一緒に無い。`/consult` の相談 (`private_consultations`・`/v1/consultations`・公開・Drive への受け渡し) は相談相手の LLM のセッションを結ぶ物なので写さない (決定 28。チャンネルと閲覧者の管理は `/hideout` が持つ)。`use-cases`・`dialogue` はセッションの起動の前置きを作る物で、口は §5 の判断待ちのまま。
+66. P9 の 6 段めの 2 つめ: dots の PC で動く CDGD の MCP server (stdio) を `management/mcp_server` に写し、別の実行ファイル `concordia-management-mcp` にした。env は TS 版と同じ (`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID`・`_SECRET`)。入れ替えのときは dots の設定の `node dist/mcp/management-server.js` をこれに替える。
+    - 突き合わせ: `native/parity/tools/management_mcp.mjs` (本物の SDK 1.30.0 の server に JSON-RPC を 1 通ずつ渡し、答えと Cc へ出した要求を比べる)。道具の説明・JSON Schema・入力の誤りの文まで同じ。
+    - わざと変えた所: 呼び出しは 1 件ずつ順に行う (SDK は並べて待つ)。`tools/call` の形そのものが誤りのときは同じ番号 (-32603) で文だけが違う。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -224,7 +227,7 @@
 
 作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI の `ana-cc/00-cpp23-ci` を取り込んだ物)。GitHub に push 済み。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
-残り (この順で): P9 の 6 段めの続き (dots の PC で動く CDGD の MCP `src/mcp/management-server.ts`、GLab-UnityHub の別プロセス `src/glab-unity-hub*`)、続けて利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能)。P8 は次のとおり終わった。
+残り (この順で): P9 の 6 段めの続き (GLab-UnityHub の別プロセス `src/glab-unity-hub*`)、続けて利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能)。P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。

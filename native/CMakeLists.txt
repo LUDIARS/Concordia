@@ -88,6 +88,7 @@ add_library(concordia_core STATIC
 	src/management/dispatcher.cpp
 	src/management/domain.cpp
 	src/management/event_log.cpp
+	src/management/mcp_server.cpp
 	src/management/service.cpp
 	src/control_cards/schema.cpp
 	src/control_cards/repository.cpp
@@ -325,6 +326,11 @@ add_executable(concordia src/main.cpp)
 target_link_libraries(concordia PRIVATE concordia_core)
 concordia_configure_target(concordia)
 
+#dots の PC で動く CDGD のマネジメントの MCP server (stdio)
+add_executable(concordia-management-mcp src/management_mcp_main.cpp)
+target_link_libraries(concordia-management-mcp PRIVATE concordia_core)
+concordia_configure_target(concordia-management-mcp)
+
 if(CONCORDIA_NATIVE_TESTS)
 	enable_testing()
 	# 突き合わせの期待値 (Node 版が書き出した JSON) の置き場
@@ -408,6 +414,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		bounty
 		bounty_runtime
 		private_rooms
+		management_mcp
 		management
 		management_remote
 		org_notices

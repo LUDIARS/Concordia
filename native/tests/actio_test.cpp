@@ -514,7 +514,7 @@ LAPILLI_TEST("本物の HTTP: 読み取りは 503 を 1 回だけやり直し、
 LAPILLI_TEST("本物の HTTP: 繋がらないポートは読み取りを 1 回やり直してから失敗にし、catalog が止まっていても live が答えれば使う") {
 	TransportOptions options;
 	options.find = [](std::int64_t) { return std::optional<excubitor::Service>(actio_service(12967)); };
-	options.timeout_ms = 2000;
+	options.timeout_ms = 10000;	//Windows は閉じたポートへの接続を 2 秒ほどやり直してから断る
 	int sleeps = 0;
 	options.sleep = [&](std::int64_t ms) {
 		++sleeps;

@@ -156,7 +156,7 @@ LAPILLI_TEST("#38 a stop that takes hold before the effect is cancelled, not fai
 	Rig rig;
 	const auto id = moving(rig);
 	const auto kick = active(rig, id);
-	rig.engine->cancel(id, kNagi, "stop");
+	(void)rig.engine->cancel(id, kNagi, "stop");
 	rig.drive();
 	LAPILLI_CHECK(rig.run(id).status == R::cancelling);
 	rig.kiln().finish(kick, rig.kiln().stopped(kick));
@@ -176,7 +176,7 @@ LAPILLI_TEST("#39 a stop that is refused or gets no answer does not fail the wor
 		const auto kick = active(rig, id);
 		if (!refused) rig.kiln().cancel_wires = {Wire::request_lost, Wire::reply_lost};
 		else rig.kiln().rows.at(kick).cancel_id = "someone-else";	//同じ実行への別の取消として断られる
-		rig.engine->cancel(id, kNagi, "stop");
+		(void)rig.engine->cancel(id, kNagi, "stop");
 		for (int i = 0; i < 3; ++i) rig.pass(3000);
 		LAPILLI_CHECK(rig.run(id).status == R::cancelling);
 		LAPILLI_CHECK(rig.run(id).cancel.has_value());
@@ -196,7 +196,7 @@ LAPILLI_TEST("#40 #41 while stopping, a failure stays a failure and a commit sta
 		Rig rig;
 		const auto id = moving(rig);
 		const auto kick = active(rig, id);
-		rig.engine->cancel(id, kNagi, "stop");
+		(void)rig.engine->cancel(id, kNagi, "stop");
 		rig.drive();
 		const auto request = rig.kiln().rows.at(kick).request;
 		rig.kiln().finish(kick, fails ? rig.kiln().bad(request, "shelf-busy", true) : rig.placed(request));
@@ -218,7 +218,7 @@ LAPILLI_TEST("#41 a stop that comes too late for the last step completes the run
 	rig.allow(id);
 	rig.drive();
 	const auto look = active(rig, id);
-	rig.engine->cancel(id, kNagi, "stop");
+	(void)rig.engine->cancel(id, kNagi, "stop");
 	rig.drive();
 	rig.atlas().finish(look, rig.seen("atlas", rig.atlas().rows.at(look).request));
 	rig.pass(10000);
@@ -252,7 +252,7 @@ LAPILLI_TEST("#43 #54 a stop follows a moving execution with one id, and never o
 	const auto kick = active(rig, id);
 	rig.kiln().progress(kick);
 	rig.kiln().progress(kick);
-	rig.engine->cancel(id, kNagi, "stop");
+	(void)rig.engine->cancel(id, kNagi, "stop");
 	rig.drive();
 	const auto& tries = rig.kiln().cancels;
 	LAPILLI_CHECK(!tries.empty() && !rig.kiln().rows.at(kick).cancel_id.empty());	//人が操作し直さずに受け付けられた
@@ -270,7 +270,7 @@ LAPILLI_TEST("#43 #54 a stop follows a moving execution with one id, and never o
 	Rig late(input("flow-shelve"), brief);
 	const auto other = moving(late);
 	late.kiln().cancel_wires = std::deque<Wire>(20, Wire::request_lost);
-	late.engine->cancel(other, kNagi, "stop");
+	(void)late.engine->cancel(other, kNagi, "stop");
 	late.drive();
 	const auto until = late.run(other).cancel->valid_until;
 	late.clock = until + 1;

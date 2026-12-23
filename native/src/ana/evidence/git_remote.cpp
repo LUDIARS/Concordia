@@ -3,6 +3,7 @@
 #include "shared/iso_time.hpp"
 
 #include <lapilli/crypto.hpp>
+#include <lapilli/fs.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
 
@@ -63,7 +64,7 @@ private:
 		return lapilli::process::run(spec);
 	}
 	lapilli::process::Result in_store(std::vector<std::string> args, std::optional<std::string> input = std::nullopt) const {
-		args.insert(args.begin(), "--git-dir=" + store_.string());
+		args.insert(args.begin(), "--git-dir=" + lapilli::fs::to_utf8(store_));
 		return git(std::move(args), std::move(input));
 	}
 	static std::string failure(const lapilli::process::Result& result, const char* reason) { return result.timed_out ? "timed-out" : reason; }
@@ -96,7 +97,7 @@ private:
 		std::error_code ec;
 		if (!std::filesystem::exists(store_ / "HEAD", ec)) {
 			std::filesystem::create_directories(store_, ec);
-			const auto created = git({"init", "--quiet", "--bare", "--template=", commit_.size() == 64 ? "--object-format=sha256" : "--object-format=sha1", "--", store_.string()});
+			const auto created = git({"init", "--quiet", "--bare", "--template=", commit_.size() == 64 ? "--object-format=sha256" : "--object-format=sha1", "--", lapilli::fs::to_utf8(store_)});
 			if (!created.ok()) return failure(created, "store-unavailable");
 		}
 		const auto fetched = in_store({"fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", remote_.url,

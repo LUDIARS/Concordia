@@ -1,0 +1,2 @@
+# sh の台本は Windows で取り出しても LF のまま (CR があると sh が読めない)
+*.sh text eol=lf

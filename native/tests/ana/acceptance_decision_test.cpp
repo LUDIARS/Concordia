@@ -98,7 +98,7 @@ LAPILLI_TEST("#20 only an accepted cause starts a run, once per entity") {
 	twisted.inputs["lot"] = 4;
 	refused(twisted, "conflict");
 	LAPILLI_CHECK(rig.begin_run("k3", "b2") != id);	//別の対象は並んで進む
-	rig.engine->cancel(id, kNagi, "stop");
+	(void)rig.engine->cancel(id, kNagi, "stop");
 	LAPILLI_CHECK(rig.begin_run("k4", "b1") != id);	//終われば次を始められる
 	rig.audit();
 }

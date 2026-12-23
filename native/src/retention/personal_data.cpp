@@ -24,6 +24,10 @@ bool has_web_push_users(Database& db, std::string_view platform) {
 	return platform == "cernere" && !db.table_columns("web_push_subscription_users").empty();
 }
 
+bool has_team_discussion(Database& db, std::string_view platform) {
+	return platform == "discord" && !db.table_columns("team_discussion_messages").empty();
+}
+
 bool roster_platform(std::string_view platform) { return platform == "discord" || platform == "slack"; }
 
 } // namespace
@@ -54,6 +58,15 @@ PersonExport export_person(Database& db, const std::string& platform, const std:
 		bound.bind_all(user_id);
 		bound.for_each([&out](const lapilli::sqlite::Statement& row) {
 			out.web_push->push_back(Json{{"client_id", row.column_text(0)}, {"bound_at", row.column_int64(1)}});
+		});
+	}
+	if (has_team_discussion(db, platform)) {
+		out.team_discussion = Json::array();
+		auto posts = db.prepare("SELECT team_id, channel_id, message_id, content, revision FROM team_discussion_messages WHERE author_id = ?");
+		posts.bind_all(user_id);
+		posts.for_each([&out](const lapilli::sqlite::Statement& row) {
+			out.team_discussion->push_back(Json{{"team_id", row.column_text(0)}, {"channel_id", row.column_text(1)}, {"message_id", row.column_text(2)},
+				{"content", row.column_text(3)}, {"revision", row.column_int64(4)}});
 		});
 	}
 	if (!roster_platform(platform)) return out;
@@ -91,6 +104,12 @@ PersonErased erase_person(Database& db, const std::string& platform, const std::
 		counts[kPersonStoreWebPush] = *erased.web_push;
 	} else {
 		counts[kPersonStoreStaffMembers] = erased.staff_members;
+	}
+	if (has_team_discussion(db, platform)) {
+		auto posts = db.prepare("UPDATE team_discussion_messages SET content = '', author_id = 'redacted' WHERE author_id = ?");
+		posts.bind_all(user_id);
+		erased.team_discussion = static_cast<std::int64_t>(posts.run().changes);
+		counts[kPersonStoreTeamDiscussion] = *erased.team_discussion;
 	}
 	//件数は C++ 版が触った保管庫の分だけ (TS 版は全部の保管庫を 0 で並べる)
 	auto record = db.prepare("INSERT INTO privacy_erasure_log (kind, platform, counts_json, created_at) VALUES ('person_erase', ?, ?, ?)");

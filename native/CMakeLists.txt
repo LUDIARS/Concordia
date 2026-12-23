@@ -271,6 +271,21 @@ add_library(concordia_core STATIC
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
+	src/http/discussion_routes.cpp
+	src/discussion/answer.cpp
+	src/discussion/answerer.cpp
+	src/discussion/attachments.cpp
+	src/discussion/document.cpp
+	src/discussion/evidence.cpp
+	src/discussion/facilitator.cpp
+	src/discussion/link_reader.cpp
+	src/discussion/local_search.cpp
+	src/discussion/notice.cpp
+	src/discussion/notion.cpp
+	src/discussion/policy.cpp
+	src/discussion/posts.cpp
+	src/discussion/store.cpp
+	src/app/discussion_runtime.cpp
 	src/http/dictionary_routes.cpp
 	src/http/daily_goal_routes.cpp
 	src/http/proposal_routes.cpp
@@ -466,6 +481,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		ai_budget
 		daily_goals
 		daily_goals_runtime
+		team_discussion
 		dictionary
 		launch_proposals
 		team_discord

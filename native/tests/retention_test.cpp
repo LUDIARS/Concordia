@@ -2,7 +2,9 @@
 // /v1/privacy の口。期待値は TS 版 (src/retention/*.ts・src/db/retention-*.ts・nightly-vacuum.ts・wal-guard.ts・personal-data-*.ts・
 // src/api/privacy.ts) を native/parity/tools/retention.mjs で動かして書き出したもの (native/parity/fixtures/retention.json)。
 // 管理トークンの確認・旗が切のときの 503・incomplete と not_covered の C++ 版の分は C++ 版だけのテスト。
+#include "discussion/store.hpp"
 #include "http/privacy_routes.hpp"
+#include "org/store.hpp"
 #include "retention/personal_data.hpp"
 #include "retention/policy.hpp"
 #include "retention/sweep.hpp"
@@ -335,6 +337,20 @@ LAPILLI_TEST("/v1/privacy の口は TS 版と同じ検査と答え (管理トー
 		LAPILLI_CHECK_EQ(push.list_active().size(), std::size_t{1});
 		LAPILLI_CHECK(push.list_active("user.1").empty());
 		LAPILLI_CHECK_EQ(push.list_active("user.2").size(), std::size_t{1});
+	}
+	//チームの議論の投稿は、表があれば書き出し、消すときは本文を空にして投稿した人を伏せる (TS 版と同じ)
+	{
+		org::ensure_schema(db);
+		discussion::ensure_discussion_schema(db);
+		db.exec("INSERT INTO teams(id,name,slug,created_at,updated_at) VALUES ('t','t','t',1,1)");
+		db.exec("INSERT INTO team_discussion_messages(team_id,channel_id,message_id,author_id,content,revision) VALUES ('t','c','m1','333','本文',7),('t','c','m2','444','別の人',8)");
+		const auto exported = lapilli::json::parse(send("GET", "/people/discord/333", std::nullopt, admin)->body);
+		LAPILLI_CHECK_EQ(exported["stores"]["team_discussion_messages"].dump(), std::string(R"([{"team_id":"t","channel_id":"c","message_id":"m1","content":"本文","revision":7}])"));
+		LAPILLI_CHECK_EQ(exported["incomplete"].size() + 1, retention::ts_only_person_stores().size());
+		const auto erased = lapilli::json::parse(send("DELETE", "/people/discord/333", std::string(R"({"confirm":"333"})"), admin)->body);
+		LAPILLI_CHECK_EQ(erased["counts"]["team_discussion_messages"].get<int>(), 1);
+		const auto rows = rows_of(db, "SELECT author_id, content FROM team_discussion_messages ORDER BY message_id", {});
+		LAPILLI_CHECK_EQ(rows.dump(), std::string(R"([{"author_id":"redacted","content":""},{"author_id":"444","content":"別の人"}])"));
 	}
 	deps.enabled = false;
 	LAPILLI_CHECK_EQ(send("GET", "/people/discord/222222222222222222", std::nullopt, admin)->status, 503);

@@ -139,7 +139,8 @@ export class Routes { static guildMembers(id) { return "/guilds/" + id + "/membe
 export class DiscordAPIError extends Error {
   constructor(status, code) { super("discord " + status); this.name = "DiscordAPIError"; this.status = status; this.code = code; }
   static [Symbol.hasInstance](value) { return value?.name === "DiscordAPIError"; }
-}`,
+}
+${readFileSync(new URL("./discord-escape.mjs", import.meta.url), "utf8")}`,
 };
 
 export async function load(url, context, next) {
@@ -150,7 +151,7 @@ export async function load(url, context, next) {
   }
   const working = WORKING[name] ?? "";
   const exports = importedNames(parent, name)
-    .filter((n) => !new RegExp(`export class ${n}\\b`).test(working))
+    .filter((n) => !new RegExp(`export (?:class|function) ${n}\\b`).test(working))
     .map((n) => `export const ${n} = stub;`).join("\n");
   const source = `const stub = new Proxy(function stub() {}, {
   get: (_t, key) => (key === "then" ? undefined : key === Symbol.toPrimitive ? () => "" : stub),

@@ -9,6 +9,7 @@
 #include "app/private_rooms_runtime.hpp"
 #include "app/ai_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
+#include "app/discussion_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "app/nexus_usage.hpp"
@@ -2180,6 +2181,32 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//チームの議論のまとめと自動の返事 (計画の決定 71)。TS 版の Bot と同じ表・チャンネルに書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::DiscussionRuntime> discussion_runtime;
+	try {
+		app::DiscussionRuntimeDeps discussion;
+		discussion.facilitate = config::read_switch(env, "CONCORDIA_TEAM_DISCUSSION");
+		discussion.reply = config::read_switch(env, "CONCORDIA_TEAM_DISCUSSION_REPLY");
+		discussion.notion_token = config::take_secret_env(discussion::kNotionTokenEnv);
+		const bool guild_ready = discord_notify && discord_notify->guild_id;
+		if ((discussion.facilitate || discussion.reply) && (!org_store || !discord_config || !guild_ready)) {
+			throw std::runtime_error("CONCORDIA_TEAM_DISCUSSION=1 and CONCORDIA_TEAM_DISCUSSION_REPLY=1 need CONCORDIA_MODE=org, CONCORDIA_DB_PATH, CONCORDIA_DISCORD_ENABLED=1 and CONCORDIA_DISCORD_GATEWAY=1");
+		}
+		if (org_store) {
+			discussion.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			if (guild_ready) discussion.guild = std::make_shared<const teams::Guild>(std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id);
+			discussion.caller = &ai_runtime->caller();
+			discussion.config = [repo = discord_config.get()](const std::string& key) { return repo->get(key); };
+			discussion.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
+			discussion.log = log;
+			discussion_runtime = std::make_unique<app::DiscussionRuntime>(std::move(discussion));
+			deps.discussion = discussion_runtime->routes();
+			if (discussion_runtime->active()) std::cerr << "concordia: " << discussion_runtime->describe() << "\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//起動の提案・本人の入口・朝のまとめ (計画の決定 70)。TS 版と同じ表・管制チャンネルに書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::ProposalRuntime> proposal_runtime;
 	try {
@@ -2401,14 +2428,15 @@ int main() {
 		options.token = discord_notify->rest.token;
 		options.warn = warn;
 		//人の発言の本文を読むのはチャット中継を点けたときだけ (MESSAGE_CONTENT は特権 intent)
-		//依頼窓口 (P7h) とデイリーゴールの投稿も本文を読む
-		if (chat_relay_runtime || desk_discord || goal_channel) options.intents = chat_relay::kChatRelayIntents;
+		//依頼窓口 (P7h)・デイリーゴール・チームの議論の投稿も本文を読む
+		auto* talks = discussion_runtime && discussion_runtime->active() ? discussion_runtime.get() : nullptr;
+		if (chat_relay_runtime || desk_discord || goal_channel || talks) options.intents = chat_relay::kChatRelayIntents;
 		auto* router = interactions.get();
 		auto* lane_ptr = interaction_lane.get();
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, talks, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				const auto guarded = [warn](const std::function<void()>& run) {
 					try {
@@ -2448,12 +2476,14 @@ int main() {
 					return;
 				}
 			}
+			if (talks) talks->observe(dispatch.type, dispatch.data);
 			//MESSAGE_CREATE は中継の作業の列へ、チャンネル・スレッドの知らせはスレッドの親を覚えるだけ
 			if (relay) relay->on_dispatch(dispatch);
 		};
-		if (discord_notify->register_commands) {
-			auto registered = std::make_shared<std::atomic<bool>>(false);
-			options.on_ready = [router, lane_ptr, registered](const std::string& application_id) {
+		if (discord_notify->register_commands || talks) {
+			auto registered = std::make_shared<std::atomic<bool>>(!discord_notify->register_commands);
+			options.on_ready = [router, lane_ptr, registered, talks](const std::string& application_id) {
+				if (talks) talks->connected();
 				if (registered->exchange(true)) return;
 				lane_ptr->post([router, application_id, registered] {
 					if (!router->register_commands(application_id)) *registered = false;
@@ -2597,6 +2627,7 @@ int main() {
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
 				http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
 				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) || http::owner_entry_needs_lane(request) ||
+				http::discussion_routes_need_lane(request) ||
 				access.needs_lane(request);
 		},
 		lane);
@@ -2687,6 +2718,7 @@ int main() {
 	if (bounty_runtime) bounty_runtime->start();
 	if (ai_runtime) ai_runtime->start();
 	if (daily_goals) daily_goals->start();
+	if (discussion_runtime) discussion_runtime->start();
 	if (proposal_runtime) proposal_runtime->start();
 	if (private_rooms) private_rooms->start();
 	if (management_runtime) management_runtime->start();
@@ -2717,6 +2749,7 @@ int main() {
 	if (bounty_runtime) bounty_runtime->stop();
 	if (ai_runtime) ai_runtime->stop();
 	if (daily_goals) daily_goals->stop();
+	if (discussion_runtime) discussion_runtime->stop();	//AI の呼び出しを先に止めてから
 	if (proposal_runtime) proposal_runtime->stop();
 	if (private_rooms) private_rooms->stop();
 	if (management_runtime) management_runtime->stop();

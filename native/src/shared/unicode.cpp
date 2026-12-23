@@ -19,14 +19,14 @@ struct MarkRun {
 	char32_t last;
 	std::uint8_t order;	//結合クラスの大小だけを表す番号 (0 は並べ替えない字)
 };
+struct Range {
+	char32_t first;
+	char32_t last;
+};
 struct Composition {
 	char32_t first;
 	char32_t second;
 	char32_t composed;
-};
-struct Range {
-	char32_t first;
-	char32_t last;
 };
 
 #include "shared/unicode_tables.inc"

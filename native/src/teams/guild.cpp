@@ -2,6 +2,8 @@
 
 #include "org/store.hpp"
 
+#include <lapilli/url.hpp>
+
 #include <algorithm>
 #include <charconv>
 
@@ -203,6 +205,29 @@ std::string Guild::bot_user_id() const {
 	const auto id = org::text_of(request("GET", "/users/@me"), "id");
 	if (!id) throw std::runtime_error("Discord bot user is unavailable");
 	return *id;
+}
+
+std::vector<Channel> Guild::active_threads() const {
+	std::vector<Channel> out;
+	for (const auto& row : request("GET", path("/threads/active")).at("threads")) out.push_back(to_channel(row, id_));
+	return out;
+}
+
+Guild::ArchivedThreads Guild::archived_threads(const std::string& channel_id, const std::optional<std::string>& before) const {
+	const auto page = request("GET", "/channels/" + channel_id + "/threads/archived/public?limit=100" + (before ? "&before=" + lapilli::url::encode_uri_component(*before) : ""));
+	ArchivedThreads out;
+	for (const auto& row : page.at("threads")) out.threads.push_back(to_channel(row, id_));
+	if (page.value("has_more", false) && !page.at("threads").empty()) {
+		const auto& last = page.at("threads").back();
+		if (last.contains("thread_metadata")) out.next = org::text_of(last.at("thread_metadata"), "archive_timestamp");
+	}
+	return out;
+}
+
+Json Guild::message(const std::string& channel_id, const std::string& message_id) const { return request("GET", "/channels/" + channel_id + "/messages/" + message_id); }
+
+void Guild::react(const std::string& channel_id, const std::string& message_id, const std::string& emoji) const {
+	request("PUT", "/channels/" + channel_id + "/messages/" + message_id + "/reactions/" + lapilli::url::encode_uri_component(emoji) + "/@me");
 }
 
 Json Guild::send(const std::string& channel_id, const Json& message) const { return request("POST", "/channels/" + channel_id + "/messages", message); }

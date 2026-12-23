@@ -132,6 +132,16 @@ public:
 
 	//新しい順に 100 件まで。before より古い物
 	[[nodiscard]] std::vector<Json> messages(const std::string& channel_id, const std::optional<std::string>& before) const;
+	//動いているスレッド (サーバー全体)
+	[[nodiscard]] std::vector<Channel> active_threads() const;
+	//しまった公開スレッドを新しい順に 100 件まで。before は前の回の next
+	struct ArchivedThreads {
+		std::vector<Channel> threads;
+		std::optional<std::string> next;	//続きがあるとき、最後のスレッドをしまった時刻
+	};
+	[[nodiscard]] ArchivedThreads archived_threads(const std::string& channel_id, const std::optional<std::string>& before) const;
+	[[nodiscard]] Json message(const std::string& channel_id, const std::string& message_id) const;
+	void react(const std::string& channel_id, const std::string& message_id, const std::string& emoji) const;
 	//送った投稿 (Discord の message)
 	Json send(const std::string& channel_id, const Json& message) const;
 	void edit(const std::string& channel_id, const std::string& message_id, const Json& message) const;

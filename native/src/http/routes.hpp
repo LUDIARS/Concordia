@@ -29,6 +29,7 @@
 //   /v1/harness-rules …・/v1/rules …・/v1/skills …  組織の辞書 (http/dictionary_routes.hpp。P9)
 //   /v1/admin/budgets …  Cc 自身の AI の予算 (http/ai_budget_routes.hpp。P9)
 //   GET /v1/cost/{overview|timeseries|limit-timeseries|limits/latest}  費用の画面。全員の Nexus の報告の集計 (http/cost_routes.hpp。P9)
+//   GET /v1/teams/:id/discussion/messages/:messageId/attachments  議論の投稿の添付 (http/discussion_routes.hpp。P9)
 //   /v1/launch-proposals …・/v1/owner-tickets・/v1/owner-device-keys …・POST /v1/instructions/desk-requests  起動の提案 (http/proposal_routes.hpp。P9)
 //   /v1/owner-entry …・/v1/remote-owner-entry …  本人の入口 (http/owner_entry_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
@@ -68,6 +69,7 @@
 #include "http/deploy_routes.hpp"
 #include "http/ai_budget_routes.hpp"
 #include "http/dictionary_routes.hpp"
+#include "http/discussion_routes.hpp"
 #include "http/desk_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/management_routes.hpp"
@@ -125,6 +127,7 @@ struct RouteDeps {
 	BountyRouteDeps bounty;	//バグバウンティ (P9)
 	AiBudgetRouteDeps ai_budget;	//Cc 自身の AI の予算 (P9)
 	DailyGoalRouteDeps daily_goals;	//デイリーゴール (P9)
+	DiscussionRouteDeps discussion;	//チームの議論の添付 (P9)
 	ProposalRouteDeps proposals;	//起動の提案 (P9)
 	OwnerEntryRouteDeps owner_entry;	//本人の入口 (P9)
 	PrivateChannelRouteDeps private_channels;

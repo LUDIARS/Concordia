@@ -4,6 +4,7 @@
 #include "control_cards/reminder.hpp"
 #include "control_cards/schema.hpp"
 #include "shared/secret_box.hpp"
+#include "notify/ws_link.hpp"
 #include "slack/config.hpp"
 #include "slack/runtime.hpp"
 #include "slack/slash.hpp"
@@ -689,6 +690,38 @@ LAPILLI_TEST("偽の Socket Mode: hello → slash の envelope に ack で答え
 		LAPILLI_CHECK(!contains(m, "secret"));
 		LAPILLI_CHECK(!contains(m, "ticket"));
 	}
+}
+
+LAPILLI_TEST("接続の 1 本: 送っている最中に閉じても、送り中の文を壊さず、残りは送らない") {
+	std::mutex mutex;
+	std::vector<std::string> received;
+	{
+		FakeSocketMode fake([&](Ws& ws, int) {
+			for (;;) {
+				auto text = read_text(ws);
+				std::lock_guard lock(mutex);
+				received.push_back(std::move(text));
+			}
+		});
+		const auto port = std::to_string(fake.acceptor.local_endpoint().port());
+		for (int round = 0; round < 20; ++round) {
+			net::io_context ioc;
+			boost::asio::ssl::context tls{boost::asio::ssl::context::tls_client};
+			std::shared_ptr<notify::ws::Link> link;
+			notify::ws::LinkEvents events;
+			events.opened = [&link](bool ok, const std::string&) {
+				if (!ok) return;
+				link->send(std::string(500, 'a'));
+				link->send("never");
+				link->close();
+			};
+			events.text = [](std::string) {};
+			events.closed = [](int) {};
+			link = notify::ws::open_link(ioc, tls, {"127.0.0.1", port, "127.0.0.1:" + port, "/", false}, std::move(events), {}, 2000ms);
+			ioc.run_for(5s);
+		}
+	}
+	for (const auto& text : received) LAPILLI_CHECK_EQ(text, std::string(500, 'a'));
 }
 
 LAPILLI_TEST("偽の Socket Mode: link_disabled では繋ぎ直さない") {

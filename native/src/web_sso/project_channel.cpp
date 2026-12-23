@@ -150,14 +150,15 @@ private:
 		ws_.async_write(net::buffer(outbox_.front()), [self = this->shared_from_this()](beast::error_code ec, std::size_t) {
 			if (ec) return self->closed();
 			self->outbox_.pop_front();
-			if (!self->outbox_.empty()) self->write_next();
+			if (self->open_ && !self->outbox_.empty()) self->write_next();
 		});
 	}
 
 	void closed() {
 		if (!open_) return;
 		open_ = false;
-		outbox_.clear();
+		//先頭は async_write が本文を借りているので、終わりの handler が外すまで残す
+		while (outbox_.size() > 1) outbox_.pop_back();
 		beast::get_lowest_layer(ws_).close();
 		on_closed_(this);
 	}

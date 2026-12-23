@@ -85,7 +85,7 @@ public:
 		if (closing_) return;
 		closing_ = true;
 		open_ = false;
-		outbox_.clear();
+		drop_unsent();
 		resolver_.cancel();
 		beast::error_code ignored;
 		beast::get_lowest_layer(ws_).socket().shutdown(tcp::socket::shutdown_both, ignored);
@@ -144,15 +144,20 @@ private:
 		ws_.async_write(net::buffer(outbox_.front()), [self = this->shared_from_this()](beast::error_code ec, std::size_t) {
 			if (ec) return;	//読み側で閉じたことを知る
 			self->outbox_.pop_front();
-			if (!self->outbox_.empty()) self->write_next();
+			if (self->open_ && !self->outbox_.empty()) self->write_next();
 		});
+	}
+
+	//まだ送り始めていない文を捨てる。先頭は async_write が本文を借りているので、終わりの handler が外すまで残す
+	void drop_unsent() {
+		while (outbox_.size() > 1) outbox_.pop_back();
 	}
 
 	void finish(beast::error_code ec) {
 		if (reported_) return;
 		reported_ = true;
 		open_ = false;
-		outbox_.clear();
+		drop_unsent();
 		int code = 0;
 		if (ec == websocket::error::closed) code = static_cast<int>(ws_.reason().code);
 		beast::error_code ignored;
@@ -166,7 +171,7 @@ private:
 	LinkEvents events_;
 	LinkOptions options_;
 	beast::flat_buffer buffer_;
-	std::deque<std::string> outbox_;
+	std::deque<std::string> outbox_;	//空でなければ先頭を送っている最中
 	bool open_ = false;
 	bool closing_ = false;
 	bool reported_ = false;

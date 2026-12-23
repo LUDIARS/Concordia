@@ -1,6 +1,7 @@
 // Concordia (C++ 版) の入口。
 // 動作モードを確かめ、Hub の設定を読み、HTTP の口と Hub の読み取りを始める。
 // 本番の Concordia と入れ替える作業 (P10) は人の指示を待つ。ここでは起動の形だけを用意する。
+#include "ana/surface/routes.hpp"
 #include "app/health.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -1987,6 +1988,34 @@ int main() {
 			}
 		};
 	}
+	//運営エンジン (ANA-Cc、spec/feature/ana-cc.md §5)。CONCORDIA_ANA=1 のときだけ組み立て、/ana と /v1/ana の要求をここで分ける。
+	//  始めるのは待ち受けの後。設定が壊れていれば起動しない
+	std::unique_ptr<ana::surface::Runtime> ana_runtime;
+	{
+		auto ana_config = ana::surface::read_config(env, config::take_secret_env);
+		if (!ana_config) {
+			std::cerr << "concordia: ana: " << ana_config.error().text() << "\n";
+			return 2;
+		}
+		if (*ana_config) {
+			ana::surface::RuntimeDeps ana_deps;
+			ana_deps.revisor_base_url = [&revisor_reader] { return revisor_reader.base_url(); };
+			ana_deps.tasks = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			ana_deps.observations = &nexus_observations;
+			ana_deps.cards = card_repo.get();
+			ana_deps.basis = [&actio_runtime](const ana::TaskRef& ref) { return ana::ActioBasisReader(actio_runtime->request(), actio_runtime->binding_reader()).read(ref); };
+			ana_deps.web_base = sso_config && (*ana_config)->public_host ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
+			ana_deps.log = log;
+			try {
+				ana_runtime = std::make_unique<ana::surface::Runtime>(std::move(**ana_config), std::move(ana_deps));
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: ana: " << error.what() << "\n";
+				return 2;
+			}
+			handler = ana::surface::wrap(*ana_runtime, mode, access, std::move(handler));
+			std::cerr << "concordia: ana operations on (/ana, /v1/ana)\n";
+		}
+	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
 	lapilli::http::Server server(options, std::move(handler));
 	try {
@@ -2006,6 +2035,14 @@ int main() {
 		}
 	}
 	if (line_runtime) std::cerr << "concordia: line webhook relay on /hooks/line/:channel\n";
+	if (ana_runtime) {
+		try {
+			ana_runtime->start();
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 1;
+		}
+	}
 	server.stop_on_signals();
 	reader.start();
 	if (gen5_driver) gen5_driver->start();
@@ -2062,6 +2099,7 @@ int main() {
 	if (line_runtime) line_runtime->stop();
 	if (gen5_driver) gen5_driver->stop();
 	reader.stop();
+	if (ana_runtime) ana_runtime->stop();
 	lane.stop();
 	//HTTP の糸を止めてから、棚卸しの見回りと一覧の読み直しを止める
 	if (triage_runtime) triage_runtime->stop();

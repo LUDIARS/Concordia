@@ -228,7 +228,7 @@
 
 ## 7. 引継ぎ (P9、2026-12-24)
 
-作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI の `ana-cc/00-cpp23-ci` を取り込んだ物)。GitHub に push 済み。Revisor の local PR・main へのマージ・サービスの起動はしていない。
+作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6c` (積み重ね。どれも 1 つ前の枝の上で、ANA-Cc は入っていない)。Windows (MSVC) の CI は `ana-cc/windows-ci` が足している途中で、`claude/cpp-windows-check` はそれを P8・P9 に重ねて試すだけの枝 (マージしない)。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
 残り: 利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能) だけ。返事があるまで P10 へは進まない。P9 は決定 59〜67、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。

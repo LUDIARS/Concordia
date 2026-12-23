@@ -1,0 +1,142 @@
+{
+  "flow": "record-build",
+  "rev": 3,
+  "summary": "確認済みの成果物を登録し、同じ対象版を読み返す",
+  "start": {
+    "by": [
+      "person"
+    ],
+    "once": "entity"
+  },
+  "inputs": {
+    "artifact": {
+      "type": "artifact",
+      "required": true
+    },
+    "build": {
+      "type": "id",
+      "required": true
+    },
+    "commit": {
+      "type": "commit",
+      "required": true
+    },
+    "seq": {
+      "type": "positive",
+      "required": true
+    },
+    "variant": {
+      "type": "id",
+      "required": true
+    }
+  },
+  "initial": "register",
+  "states": [
+    {
+      "id": "register",
+      "summary": "成果物を登録する",
+      "ask": "build.record.register",
+      "with": {
+        "artifact": {
+          "input": "artifact"
+        },
+        "build": {
+          "input": "build"
+        },
+        "commit": {
+          "input": "commit"
+        },
+        "seq": {
+          "input": "seq"
+        },
+        "variant": {
+          "input": "variant"
+        }
+      },
+      "decision": {
+        "role": "reviewer",
+        "command": "ビルド済みの成果物を台帳へ登録する",
+        "reason": "登録は取り消せない書込なので、対象の版を人が確かめる",
+        "expiresMs": 86400000
+      },
+      "result": {
+        "recorded": "verify",
+        "failed": "register-failed",
+        "cancelled": "stopped",
+        "timed_out": "register-expired",
+        "denied": "stopped",
+        "expired": "register-expired"
+      },
+      "retry": {
+        "maxAttempts": 2,
+        "backoffMs": 30000
+      }
+    },
+    {
+      "id": "verify",
+      "summary": "登録した対象版を読み返す",
+      "ask": "build.record.read",
+      "with": {
+        "build": {
+          "input": "build"
+        },
+        "commit": {
+          "input": "commit"
+        },
+        "variant": {
+          "input": "variant"
+        }
+      },
+      "result": {
+        "ready": "done",
+        "pending": "verify-failed",
+        "failed": "verify-failed",
+        "cancelled": "stopped",
+        "timed_out": "verify-failed"
+      },
+      "fallback": {
+        "maxProbes": 4,
+        "backoffMs": 1000,
+        "budgetMs": 20000,
+        "displayMaxAgeMs": 60000
+      }
+    },
+    {
+      "id": "done",
+      "summary": "登録と読み返しが済んだ",
+      "end": "completed"
+    },
+    {
+      "id": "register-failed",
+      "summary": "登録できなかった",
+      "end": "failed"
+    },
+    {
+      "id": "register-expired",
+      "summary": "期限までに登録できなかった",
+      "end": "timed_out"
+    },
+    {
+      "id": "verify-failed",
+      "summary": "読み返しで確かめられなかった",
+      "end": "failed"
+    },
+    {
+      "id": "stopped",
+      "summary": "登録しないと決めた",
+      "end": "cancelled"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "artifact-registered",
+      "state": "register",
+      "outcome": "recorded"
+    },
+    {
+      "id": "artifact-readable",
+      "state": "verify",
+      "outcome": "ready"
+    }
+  ]
+}

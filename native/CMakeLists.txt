@@ -333,3 +333,6 @@ if(CONCORDIA_NATIVE_TESTS)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
 	target_link_libraries(concordia_test_slack PRIVATE lapilli_boost)
 endif()
+
+# ANA-Cc (運営エンジン)
+add_subdirectory(src/ana)

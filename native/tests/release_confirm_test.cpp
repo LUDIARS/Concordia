@@ -122,7 +122,7 @@ struct GitEnvironment {
 		saved_path = std::getenv("PATH") ? std::getenv("PATH") : "";
 		setenv("PATH", (bin.path.string() + ":" + saved_path).c_str(), 1);
 		npm_log = bin.path / "npm.log";
-		setenv("FAKE_NPM_LOG", npm_log.c_str(), 1);
+		setenv("FAKE_NPM_LOG", npm_log.string().c_str(), 1);
 	}
 	~GitEnvironment() {
 		setenv("PATH", saved_path.c_str(), 1);

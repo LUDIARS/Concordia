@@ -21,11 +21,6 @@ std::string secret_key(const std::optional<std::string>& repo) {
 	return std::string(kSecretKey) + ":" + lapilli::text::ascii_lower(shared::normalize_repo_origin(*repo));
 }
 
-std::optional<std::string> non_blank(std::optional<std::string> value) {
-	if (value && lapilli::text::js_trim(*value).empty()) value.reset();
-	return value;
-}
-
 } // namespace
 
 std::vector<std::string> parse_actor_list(const std::optional<std::string>& raw) {
@@ -71,16 +66,14 @@ double GithubConfig::poll_interval_min() const {
 }
 
 std::optional<std::string> GithubConfig::webhook_secret() const {
-	return non_blank(reader_.get(SettingStore::Github, kSecretKey));
-}
-
-std::optional<std::string> GithubConfig::repo_webhook_secret(const std::string& repo_origin) const {
-	return non_blank(reader_.get(SettingStore::Github, secret_key(repo_origin)));
+	auto secret = reader_.get(SettingStore::Github, kSecretKey);
+	if (!secret || lapilli::text::js_trim(*secret).empty()) return std::nullopt;
+	return secret;
 }
 
 bool GithubConfig::has_repo_webhook_secret(const std::string& repo_origin) const {
 	try {
-		return repo_webhook_secret(repo_origin).has_value();
+		return !lapilli::text::js_trim(reader_.get(SettingStore::Github, secret_key(repo_origin)).value_or("")).empty();
 	} catch (const ConfigTableError&) {
 		//復号できなくても、行があることは分かる
 		return true;

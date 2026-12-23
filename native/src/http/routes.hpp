@@ -24,7 +24,6 @@
 //   POST /v1/actio-chat/request  Actio のチャット連携の中継 (http/actio_chat_routes.hpp。P9)
 //   GET /v1/control/sprints・/v1/sprint-dialogues …  スプリントの人の判断 (http/sprint_routes.hpp。P9)
 //   /v1/discord/private-channels[/:id]  報告用のプライベートチャンネル (http/private_channel_routes.hpp。P9)
-//   POST /v1/github/webhook  GitHub の pull_request の受け口 (http/github_webhook_routes.hpp。P9)
 //   /v1/bounty …・/v1/admin/bounty …・/v1/projects/public-issues  バグバウンティ (http/bounty_routes.hpp。P9)
 //   /v1/management …・/v1/admin/management …・/v1/autonomous-loop/circuit-breaker …  CDGD のマネジメント (http/management_routes.hpp。P9)
 //   /v1/harness-rules …・/v1/rules …・/v1/skills …  組織の辞書 (http/dictionary_routes.hpp。P9)
@@ -46,7 +45,6 @@
 #include "http/admin_settings_routes.hpp"
 #include "http/bot_admin_routes.hpp"
 #include "http/bounty_routes.hpp"
-#include "http/github_webhook_routes.hpp"
 #include "http/private_channel_routes.hpp"
 #include "http/integration_admin_routes.hpp"
 #include "http/discord_chat_relay_routes.hpp"
@@ -115,7 +113,6 @@ struct RouteDeps {
 	DictionaryRouteDeps dictionary;	//ルールとスキルの辞書 (P9)
 	ActioChatRouteDeps actio_chat;
 	SprintRouteDeps sprints;
-	GithubWebhookDeps github_webhook;	//GitHub の pull_request の受け口 (P9)
 	BountyRouteDeps bounty;	//バグバウンティ (P9)
 	PrivateChannelRouteDeps private_channels;
 	ManagementRouteDeps management;

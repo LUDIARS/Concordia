@@ -157,7 +157,6 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto settings = handle_admin_settings(deps_.admin_settings, request, context)) return std::move(*settings);
 	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
 	if (auto chat = handle_actio_chat(deps_.actio_chat, request)) return std::move(*chat);
-	if (auto hook = handle_github_webhook(deps_.github_webhook, request)) return std::move(*hook);
 	if (auto bounty = handle_bounty(deps_.bounty, request, context)) return std::move(*bounty);
 	if (auto channels = handle_private_channels(deps_.private_channels, request, context)) return std::move(*channels);
 	if (auto management = handle_management(deps_.management, request, context)) return std::move(*management);

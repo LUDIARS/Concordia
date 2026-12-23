@@ -31,11 +31,16 @@ Role to_role(const Json& row) {
 Channel to_channel(const Json& row, const std::string& guild_id) {
 	Channel out{org::text_of(row, "id").value_or(""), row.value("type", 0), org::text_of(row, "name").value_or(""), org::text_of(row, "guild_id").value_or(guild_id),
 		org::text_of(row, "parent_id"), {}};
-	if (const auto it = row.find("thread_metadata"); it != row.end() && it->is_object()) out.locked = flag(*it, "locked");
 	if (const auto it = row.find("permission_overwrites"); it != row.end() && it->is_array()) {
 		for (const auto& o : *it) out.overwrites.push_back({org::text_of(o, "id").value_or(""), o.value("type", 0) == 1, bits(o, "allow"), bits(o, "deny")});
 	}
 	return out;
+}
+
+Member to_member(const Json& row) {
+	const Json user = row.value("user", Json::object());
+	return {org::text_of(user, "id").value_or(""), org::text_of(user, "username").value_or(""), org::text_of(user, "global_name"), org::text_of(row, "nick"),
+		row.value("roles", std::vector<std::string>{})};
 }
 
 Json overwrite_json(const Overwrite& o) {
@@ -43,12 +48,6 @@ Json overwrite_json(const Overwrite& o) {
 }
 
 } // namespace
-
-Member parse_member(const Json& row) {
-	const Json user = row.value("user", Json::object());
-	return {org::text_of(user, "id").value_or(""), org::text_of(user, "username").value_or(""), org::text_of(user, "global_name"), org::text_of(row, "nick"),
-		row.value("roles", std::vector<std::string>{}), org::text_of(user, "avatar"), org::text_of(row, "avatar")};
-}
 
 DiscordError::DiscordError(const notify::DiscordCallResult& result)
 	: std::runtime_error(result.error + (result.code ? " code=" + std::to_string(*result.code) : std::string())), status(result.status), code(result.code) {}
@@ -120,13 +119,6 @@ std::vector<Channel> Guild::channels() const {
 	return out;
 }
 
-std::vector<Channel> Guild::active_threads() const {
-	std::vector<Channel> out;
-	const auto answer = request("GET", path("/threads/active"));
-	for (const auto& row : answer.at("threads")) out.push_back(to_channel(row, id_));
-	return out;
-}
-
 std::optional<Channel> Guild::channel(const std::string& channel_id) const {
 	if (!notify::is_snowflake(channel_id)) return std::nullopt;
 	try {
@@ -187,7 +179,7 @@ void Guild::change_member_role(const std::string& user_id, const std::string& ro
 	request(add ? "PUT" : "DELETE", path("/members/" + user_id + "/roles/" + role_id), std::nullopt, reason);
 }
 
-Member Guild::member(const std::string& user_id) const { return parse_member(request("GET", path("/members/" + user_id))); }
+Member Guild::member(const std::string& user_id) const { return to_member(request("GET", path("/members/" + user_id))); }
 
 std::vector<Member> Guild::members() const {
 	std::vector<Member> out;
@@ -196,7 +188,7 @@ std::vector<Member> Guild::members() const {
 		const auto page = request("GET", path("/members?limit=" + std::to_string(kMemberPage) + (cursor.empty() ? "" : "&after=" + cursor)));
 		auto highest = cursor;
 		for (const auto& row : page) {
-			out.push_back(parse_member(row));
+			out.push_back(to_member(row));
 			if (highest.empty() || id_less(highest, out.back().user_id)) highest = out.back().user_id;
 		}
 		if (page.size() < kMemberPage) return out;

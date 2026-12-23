@@ -19,7 +19,6 @@ using lapilli::json::Json;
 
 namespace permission {
 inline constexpr std::uint64_t administrator = 1ULL << 3;
-inline constexpr std::uint64_t add_reactions = 1ULL << 6;
 inline constexpr std::uint64_t view_channel = 1ULL << 10;
 inline constexpr std::uint64_t send_messages = 1ULL << 11;
 inline constexpr std::uint64_t embed_links = 1ULL << 14;
@@ -27,15 +26,13 @@ inline constexpr std::uint64_t attach_files = 1ULL << 15;
 inline constexpr std::uint64_t read_message_history = 1ULL << 16;
 inline constexpr std::uint64_t mention_everyone = 1ULL << 17;
 inline constexpr std::uint64_t manage_roles = 1ULL << 28;
-inline constexpr std::uint64_t manage_webhooks = 1ULL << 29;
-inline constexpr std::uint64_t manage_threads = 1ULL << 34;
 inline constexpr std::uint64_t create_public_threads = 1ULL << 35;
 inline constexpr std::uint64_t create_private_threads = 1ULL << 36;
 inline constexpr std::uint64_t send_messages_in_threads = 1ULL << 38;
 inline constexpr std::uint64_t all = ~0ULL;
 } // namespace permission
 
-enum class ChannelType { text = 0, category = 4, announcement = 5, announcement_thread = 10, public_thread = 11, private_thread = 12, forum = 15 };
+enum class ChannelType { text = 0, category = 4, forum = 15 };
 
 //REST が断った・届かなかった。文言に本文やトークンは含めない
 class DiscordError : public std::runtime_error {
@@ -87,10 +84,8 @@ struct Channel {
 	std::string guild_id;
 	std::optional<std::string> parent_id;
 	std::vector<Overwrite> overwrites;
-	bool locked = false;	//スレッドだけ
 
 	[[nodiscard]] bool is(ChannelType wanted) const { return type == static_cast<int>(wanted); }
-	[[nodiscard]] bool is_thread() const { return is(ChannelType::announcement_thread) || is(ChannelType::public_thread) || is(ChannelType::private_thread); }
 	//このチャンネルでの権限 (base は GuildInfo::permissions_of)
 	[[nodiscard]] std::uint64_t permissions_of(const GuildInfo& guild, const std::string& user_id, const std::vector<std::string>& role_ids) const;
 };
@@ -101,14 +96,7 @@ struct Member {
 	std::optional<std::string> global_name;
 	std::optional<std::string> nickname;
 	std::vector<std::string> roles;
-	std::optional<std::string> avatar{};	//利用者の絵の hash
-	std::optional<std::string> guild_avatar{};	//このサーバーだけの絵の hash
-
-	//このサーバーでの表示名
-	[[nodiscard]] const std::string& display_name() const { return nickname ? *nickname : global_name ? *global_name : username; }
 };
-//GET /guilds/{id}/members の 1 行
-Member parse_member(const Json& row);
 
 struct NewChannel {
 	std::string name;
@@ -126,7 +114,6 @@ public:
 
 	[[nodiscard]] GuildInfo info() const;	//持ち主と役職
 	[[nodiscard]] std::vector<Channel> channels() const;
-	[[nodiscard]] std::vector<Channel> active_threads() const;	//Bot から見える、閉じていないスレッド
 	[[nodiscard]] std::optional<Channel> channel(const std::string& channel_id) const;	//無い・別のサーバーなら nullopt
 	Channel create_channel(const NewChannel& channel, const std::string& reason = {}) const;
 	void rename_channel(const std::string& channel_id, const std::string& name) const;

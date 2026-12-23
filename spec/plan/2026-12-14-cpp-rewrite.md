@@ -242,3 +242,20 @@
 8. 各段の後に §2 の行・§4 の決定・`native/README.md` の env と口の表を直し、段ごとにコミット。
 
 手順の覚え: ビルドとテストは Linux (GCC 13 で確認。`LC_ALL=C.UTF-8` が無いと Boost の展開で落ちる)。cmake → build → ctest。Web は `web/` で `npm ci` → `npx vitest run`。本社PC で環境由来で落ちるのは `release_confirm` (CRLF) と、ときどき `actio` (閉じたポートの待ち)。クラウドでは全て通る。worktree は CRLF なので編集は node の小さな台本で改行を合わせる。C++ の規約の検査は `node E:/Document/Ars/AIFormat/cpp/rules/cpp-rules.mjs <worktree> --base <直前のコミット>`。parity の道具は `node --experimental-transform-types --no-warnings native/parity/tools/<名前>.mjs`。
+
+## 8. P10 本番の入れ替えの案 (人の指示を待つ。まだ何もしていない)
+
+同じ DB・Bot・チャンネルを両方の版が使うので、並べて動かさない。止めてから入れ替える。env の意味は `native/README.md` の表が正本。
+
+1. 前もって確かめる (本番に触れない)
+    - 本番の DB の写しで C++ 版が起動し、画面と読む口が答えること。表の形が古ければ起動を断る。
+    - その写しで、C++ 版が書いた後に TS 版が起動し直せること (戻す道の確認)。
+    - Windows でのビルドとテスト。実行ファイルは `concordia`・`concordia-glab-unity-hub`・`concordia-management-mcp` の 3 つ。
+2. 決めて渡す設定
+    - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
+    - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
+    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_GLAB_UNITY_HUB`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`。
+    - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
+3. 入れ替え: TS 版の本体と GLab-UnityHub を止める → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
+4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。
+5. しばらく動かして問題が無ければ、TS 版の削除 (別に人の指示をもらう)。

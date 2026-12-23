@@ -13,6 +13,7 @@
 #include "release/clones.hpp"
 #include "release/confirm.hpp"
 #include "release/confirm_runs.hpp"
+#include "support/root_text.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -54,13 +55,7 @@ bool same(const Json& actual, const Json& expected, const std::string& what = {}
 	return false;
 }
 
-std::string replace_all(std::string text, const std::string& from, const std::string& to) {
-	if (from.empty()) return text;
-	for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) text.replace(at, from.size(), to);
-	return text;
-}
-
-Json with_root(const Json& value, const std::string& root) { return lapilli::json::parse(replace_all(value.dump(), root, "<ROOT>")); }
+Json with_root(const Json& value, const std::string& root) { return test::mask_root(value, root); }
 
 Database memory_db() {
 	lapilli::sqlite::OpenOptions options;
@@ -74,7 +69,7 @@ struct TempDir {
 	fs::path path;
 	explicit TempDir(const char* tag) {
 		std::string pattern = std::string("/tmp/concordia-p7f-") + tag + "-XXXXXX";
-		path = mkdtemp(pattern.data());
+		path = fs::absolute(mkdtemp(pattern.data()));
 	}
 	~TempDir() { fs::remove_all(path); }
 };
@@ -85,7 +80,12 @@ const std::string& repos_script() {
 }
 
 void run_script(const std::string& op, const fs::path& target, const std::string& extra = {}) {
+#ifdef _WIN32
+	//Git for Windows の sh で動かす
+	const std::string command = "sh \"" + repos_script() + "\" " + op + " \"" + target.string() + "\"" + (extra.empty() ? "" : " " + extra);
+#else
 	const std::string command = "'" + repos_script() + "' " + op + " '" + target.string() + "'" + (extra.empty() ? "" : " " + extra) + " >/dev/null 2>&1";
+#endif
 	LAPILLI_CHECK_EQ(std::system(command.c_str()), 0);
 }
 
@@ -110,6 +110,12 @@ std::vector<std::string> lines_of(const std::string& text) {
 	return out;
 }
 
+#ifdef _WIN32
+constexpr char kPathListSeparator = ';';
+#else
+constexpr char kPathListSeparator = ':';
+#endif
+
 //TS 版と同じ git の設定・偽の npm を PATH の先頭に置く (このテストの間だけ)
 struct GitEnvironment {
 	TempDir bin{"bin"};
@@ -120,7 +126,7 @@ struct GitEnvironment {
 		setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1);
 		run_script("fake-npm", bin.path);
 		saved_path = std::getenv("PATH") ? std::getenv("PATH") : "";
-		setenv("PATH", (bin.path.string() + ":" + saved_path).c_str(), 1);
+		setenv("PATH", (bin.path.string() + kPathListSeparator + saved_path).c_str(), 1);
 		npm_log = bin.path / "npm.log";
 		setenv("FAKE_NPM_LOG", npm_log.string().c_str(), 1);
 	}

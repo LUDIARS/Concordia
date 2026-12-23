@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS web_push_subscriptions (
 CREATE INDEX IF NOT EXISTS idx_web_push_subscriptions_client ON web_push_subscriptions(client_id, disabled_at);
 )SQL";
 
+constexpr const char* kCreateUsers = R"SQL(
+CREATE TABLE IF NOT EXISTS web_push_subscription_users (
+  endpoint TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL, bound_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_web_push_subscription_users_user ON web_push_subscription_users(user_id);
+)SQL";
+
 void require_columns(lapilli::sqlite::Database& db, const std::string& table, const std::vector<std::string>& required) {
 	const auto columns = db.table_columns(table);
 	std::string missing;
@@ -41,6 +48,11 @@ void ensure_web_push_schema(lapilli::sqlite::Database& db) {
 	} else {
 		require_columns(db, "web_push_subscriptions",
 			{"endpoint", "client_id", "p256dh", "auth", "created_at", "updated_at", "fail_count", "disabled_at"});
+	}
+	if (db.table_columns("web_push_subscription_users").empty()) {
+		db.exec(kCreateUsers);
+	} else {
+		require_columns(db, "web_push_subscription_users", {"endpoint", "client_id", "user_id", "bound_at"});
 	}
 	tx.commit();
 }
@@ -93,17 +105,33 @@ WebPushRepository::StoredKeys WebPushRepository::load_or_create_keys_impl(const 
 
 void WebPushRepository::upsert(const SubscriptionInput& input, std::int64_t now_seconds) {
 	const std::lock_guard lock(mutex_);
+	lapilli::sqlite::Transaction tx(db_);
 	auto stmt = db_.prepare(
 		"INSERT INTO web_push_subscriptions(endpoint, client_id, p256dh, auth, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) "
 		"ON CONFLICT(endpoint) DO UPDATE SET client_id=excluded.client_id, p256dh=excluded.p256dh, "
 		"auth=excluded.auth, updated_at=excluded.updated_at, fail_count=0, disabled_at=NULL");
 	stmt.bind_all(input.endpoint, input.client_id, input.p256dh, input.auth, now_seconds, now_seconds);
 	stmt.run();
+	unbind_locked(input.endpoint);
+	if (input.user_id) {
+		auto bind = db_.prepare("INSERT INTO web_push_subscription_users(endpoint, client_id, user_id, bound_at) VALUES (?, ?, ?, ?)");
+		bind.bind_all(input.endpoint, input.client_id, *input.user_id, now_seconds);
+		bind.run();
+	}
+	tx.commit();
 }
 
-std::vector<Subscription> WebPushRepository::list_active() {
+void WebPushRepository::unbind_locked(const std::string& endpoint) {
+	auto stmt = db_.prepare("DELETE FROM web_push_subscription_users WHERE endpoint = ?");
+	stmt.bind_all(endpoint);
+	stmt.run();
+}
+
+std::vector<Subscription> WebPushRepository::list_active(const std::optional<std::string>& user_id) {
 	const std::lock_guard lock(mutex_);
-	auto stmt = db_.prepare("SELECT endpoint, client_id, p256dh, auth, fail_count FROM web_push_subscriptions WHERE disabled_at IS NULL");
+	auto stmt = db_.prepare(std::string("SELECT endpoint, client_id, p256dh, auth, fail_count FROM web_push_subscriptions s WHERE disabled_at IS NULL") +
+		(user_id ? " AND EXISTS (SELECT 1 FROM web_push_subscription_users u WHERE u.endpoint = s.endpoint AND u.client_id = s.client_id AND u.user_id = ?)" : ""));
+	if (user_id) stmt.bind_all(*user_id);
 	std::vector<Subscription> out;
 	stmt.for_each([&out](const Statement& s) {
 		out.push_back(Subscription{s.column_text(0), s.column_text(1), s.column_text(2), s.column_text(3), s.column_int64(4)});
@@ -113,15 +141,12 @@ std::vector<Subscription> WebPushRepository::list_active() {
 
 void WebPushRepository::remove(const std::string& endpoint, const std::optional<std::string>& client_id) {
 	const std::lock_guard lock(mutex_);
-	if (!client_id) {
-		auto stmt = db_.prepare("DELETE FROM web_push_subscriptions WHERE endpoint = ?");
-		stmt.bind_all(endpoint);
-		stmt.run();
-		return;
-	}
-	auto stmt = db_.prepare("DELETE FROM web_push_subscriptions WHERE endpoint = ? AND client_id = ?");
-	stmt.bind_all(endpoint, *client_id);
-	stmt.run();
+	lapilli::sqlite::Transaction tx(db_);
+	auto stmt = db_.prepare(std::string("DELETE FROM web_push_subscriptions WHERE endpoint = ?") + (client_id ? " AND client_id = ?" : ""));
+	stmt.bind_text(1, endpoint);
+	if (client_id) stmt.bind_text(2, *client_id);
+	if (stmt.run().changes > 0) unbind_locked(endpoint);
+	tx.commit();
 }
 
 void WebPushRepository::record_success(const std::string& endpoint) {

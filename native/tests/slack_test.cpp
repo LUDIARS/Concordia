@@ -513,8 +513,10 @@ LAPILLI_TEST("催促の写し: Discord が無ければ Slack が記録を決め 
 	LAPILLI_CHECK_EQ(slack_calls, 2);
 	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(1));
 	const auto owned = card("own", std::string("owner-1"));
-	LAPILLI_CHECK(!deliver(control_cards::ReminderInput{owned, text, std::nullopt}));
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(1));
+	//持ち主のカードは Slack に渡さず、本人の購読 (Web Push) だけに出してその結果で記録する (計画の決定 55)
+	LAPILLI_CHECK(deliver(control_cards::ReminderInput{owned, text, std::nullopt}) == std::optional<std::string>("web-push"));
+	LAPILLI_CHECK_EQ(slack_calls, 2);
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(2));
 }
 
 LAPILLI_TEST("催促の写し: run_reminders で Slack だけのときは送れた回だけ slack で記録する") {

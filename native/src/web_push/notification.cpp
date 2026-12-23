@@ -12,14 +12,10 @@ std::string kind_label(const control_cards::ControlCard& card) {
 	return card.card_kind == control_cards::CardKind::human_action ? "人間のアクション" : "人間の判断";
 }
 
-bool shareable(const control_cards::ControlCard& card) {
-	return card.state == control_cards::CardState::open && !card.owner_user_id;
-}
-
 } // namespace
 
 std::optional<Notification> card_opened_notification(const control_cards::ControlCard& card) {
-	if (!shareable(card)) return std::nullopt;
+	if (card.state != control_cards::CardState::open) return std::nullopt;
 	Notification out;
 	out.title = "管制カード (" + kind_label(card);
 	if (card.project && !card.project->empty()) out.title += "、" + shared::clip_text(*card.project, 60);
@@ -27,17 +23,19 @@ std::optional<Notification> card_opened_notification(const control_cards::Contro
 	out.body = shared::clip_text(card.summary, kNotificationBodyChars);
 	out.tag = "control-card:" + card.id;
 	out.card_id = card.id;
+	out.owner_user_id = card.owner_user_id;
 	return out;
 }
 
 std::optional<Notification> card_reminder_notification(const control_cards::ControlCard& card, const std::string& text) {
-	if (!shareable(card)) return std::nullopt;
+	if (card.state != control_cards::CardState::open) return std::nullopt;
 	Notification out;
 	const auto newline = text.find('\n');
 	out.title = shared::clip_text(text.substr(0, newline), 100);
 	out.body = newline == std::string::npos ? std::string() : shared::clip_text(text.substr(newline + 1), kNotificationBodyChars);
 	out.tag = "control-card:" + card.id;
 	out.card_id = card.id;
+	out.owner_user_id = card.owner_user_id;
 	return out;
 }
 

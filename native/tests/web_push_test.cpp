@@ -350,6 +350,33 @@ LAPILLI_TEST("保存: 5 回続けて失敗した購読は止め、同じ endpoin
 	LAPILLI_CHECK_EQ(repo->list_active().at(0).fail_count, std::int64_t(0));
 }
 
+LAPILLI_TEST("保存: 購読した人を覚え、人の分からない購読し直し・別の人の購読・解除で外れる") {
+	auto repo = fresh_repo();
+	const auto r = new_receiver();
+	auto input = subscription_for(r, "https://push.example.test/s", "c1");
+	input.user_id = "u1";
+	repo->upsert(input, 1);
+	LAPILLI_CHECK_EQ(repo->list_active("u1").size(), std::size_t(1));
+	LAPILLI_CHECK(repo->list_active("u2").empty());
+	input.user_id = "u2";
+	repo->upsert(input, 2);
+	LAPILLI_CHECK(repo->list_active("u1").empty());
+	LAPILLI_CHECK_EQ(repo->list_active("u2").size(), std::size_t(1));
+	input.user_id.reset();
+	repo->upsert(input, 3);
+	LAPILLI_CHECK(repo->list_active("u2").empty());
+	LAPILLI_CHECK_EQ(repo->list_active().size(), std::size_t(1));
+	input.user_id = "u1";
+	repo->upsert(input, 4);
+	//別の client の解除では外れない
+	repo->remove(input.endpoint, std::string("c2"));
+	LAPILLI_CHECK_EQ(repo->list_active("u1").size(), std::size_t(1));
+	repo->remove(input.endpoint, std::string("c1"));
+	input.user_id.reset();
+	repo->upsert(input, 5);
+	LAPILLI_CHECK(repo->list_active("u1").empty());
+}
+
 LAPILLI_TEST("保存: client を付けた解除はその client の購読だけを消す") {
 	auto repo = fresh_repo();
 	repo->upsert(SubscriptionInput{"a", "https://push.example.test/1", "k1k1k1k1", "a1a1a1a1"}, 1);
@@ -520,6 +547,13 @@ LAPILLI_TEST("購読の口: 公開鍵を配り、購読・解除する。他所�
 	LAPILLI_CHECK_EQ(ok.body, std::string(R"({"ok":true})"));
 	LAPILLI_CHECK_EQ(f.repo->list_active().at(0).client_id, std::string("c1"));
 
+	//入口を通った人が購読すると、その人に結び付く
+	LAPILLI_CHECK(f.repo->list_active("cernere-1").empty());
+	f.context.viewer.user_id = "cernere-1";
+	LAPILLI_CHECK_EQ(f.call("POST", "/v1/push/subscriptions", kSubscribeBody).status, 200);
+	LAPILLI_CHECK_EQ(f.repo->list_active("cernere-1").size(), std::size_t(1));
+	f.context.viewer.user_id.reset();
+
 	auto bad = f.call("POST", "/v1/push/subscriptions", "{not json");
 	LAPILLI_CHECK_EQ(bad.status, 400);
 	LAPILLI_CHECK(bad.body.find("Expected object, received null") != std::string::npos);
@@ -643,6 +677,26 @@ LAPILLI_TEST("送り手: 404 / 410 は購読を消し、他の失敗は数えて
 	LAPILLI_CHECK(f.repo->list_active().empty());
 }
 
+LAPILLI_TEST("送り手: 持ち主のある知らせはその人の購読にだけ送る") {
+	SenderFixture f;
+	const auto a = new_receiver();
+	const auto b = new_receiver();
+	const auto c = new_receiver();
+	auto mine = subscription_for(a, "https://push.example.test/mine", "a");
+	mine.user_id = "owner-1";
+	auto other = subscription_for(b, "https://push.example.test/other", "b");
+	other.user_id = "owner-2";
+	f.repo->upsert(mine, 1);
+	f.repo->upsert(other, 1);
+	f.repo->upsert(subscription_for(c, "https://push.example.test/unknown", "c"), 1);
+	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t(2); }, [](const std::string&) {});
+	LAPILLI_CHECK_EQ(service.notify(*card_opened_notification(card("x", std::string("owner-1")))).delivered, std::size_t(1));
+	LAPILLI_CHECK_EQ(f.requests.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(f.requests[0].url, std::string("https://push.example.test/mine"));
+	LAPILLI_CHECK_EQ(service.notify(*card_opened_notification(card())).delivered, std::size_t(3));
+	LAPILLI_CHECK_EQ(service.notify(*card_opened_notification(card("x", std::string("nobody")))).attempted, std::size_t(0));
+}
+
 LAPILLI_TEST("送り手: 判定を通らない押し出し先・読めない鍵の行は送らずに失敗として数える") {
 	SenderFixture f;
 	f.repo->upsert(SubscriptionInput{"x", "http://push.example.test/plain", "BCVxsr7N_eNgVRqvHt", "BTBZMqHH6r4Tts7J"}, 1);
@@ -668,8 +722,9 @@ LAPILLI_TEST("送り手: 試験の口の押し出し先だけは loopback へつ
 
 //---- 知らせの中身ときっかけ ----
 
-LAPILLI_TEST("知らせ: 持ち主の付いたカード・開いていないカードは送らない。催促は 1 行目を題にする") {
-	LAPILLI_CHECK(!card_opened_notification(card("x", std::string("owner-1"))));
+LAPILLI_TEST("知らせ: 開いていないカードは送らず、持ち主のカードは宛先にその人を付ける。催促は 1 行目を題にする") {
+	LAPILLI_CHECK(card_opened_notification(card("x", std::string("owner-1")))->owner_user_id == std::optional<std::string>("owner-1"));
+	LAPILLI_CHECK(!card_opened_notification(card())->owner_user_id);
 	auto closed = card();
 	closed.state = control_cards::CardState::closed;
 	LAPILLI_CHECK(!card_opened_notification(closed));
@@ -678,7 +733,7 @@ LAPILLI_TEST("知らせ: 持ち主の付いたカード・開いていないカ�
 	LAPILLI_CHECK(reminder.has_value());
 	LAPILLI_CHECK_EQ(reminder->title, std::string("⏰ 管制カードの催促 (人間の判断、3 時間経過、actio)"));
 	LAPILLI_CHECK_EQ(reminder->body, std::string("Actio のタスクを確かめてほしい"));
-	LAPILLI_CHECK(!card_reminder_notification(card("x", std::string("owner-1")), text));
+	LAPILLI_CHECK(card_reminder_notification(card("x", std::string("owner-1")), text)->owner_user_id == std::optional<std::string>("owner-1"));
 	const std::string long_summary(400, 'a');
 	auto big = card();
 	big.summary = long_summary;
@@ -713,10 +768,12 @@ LAPILLI_TEST("催促: Discord を点けているときは記録は Discord の�
 	c.remind_at = 2000;
 	deliver(control_cards::ReminderInput{c, text, std::nullopt});
 	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(2));
-	//持ち主の付いたカードは Web Push に出さない
+	//持ち主の付いたカードは Discord に渡さず Web Push だけに出し、その結果で記録する
+	const auto before = discord_calls;
 	const auto owned = card("y", std::string("owner-1"));
-	deliver(control_cards::ReminderInput{owned, text, std::nullopt});
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(2));
+	LAPILLI_CHECK(deliver(control_cards::ReminderInput{owned, text, std::nullopt}) == std::optional<std::string>("web-push"));
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(3));
+	LAPILLI_CHECK_EQ(discord_calls, before);
 }
 
 LAPILLI_TEST("催促: Web Push だけのときは購読があれば web-push で記録し、購読が無ければ記録しない") {

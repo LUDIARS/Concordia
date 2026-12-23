@@ -96,7 +96,7 @@ WebPushService::WebPushService(WebPushRepository& repo, PushSender sender, std::
 DeliveryReport WebPushService::notify(const Notification& notification) {
 	DeliveryReport report;
 	const std::string payload = notification_payload(notification);
-	for (const auto& subscription : repo_.list_active()) {
+	for (const auto& subscription : repo_.list_active(notification.owner_user_id)) {
 		++report.attempted;
 		const auto outcome = sender_.send(subscription, payload);
 		try {

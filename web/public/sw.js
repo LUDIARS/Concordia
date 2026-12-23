@@ -10,7 +10,11 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const sessionId = event.notification.data?.sessionId;
+  const { sessionId, cardId } = event.notification.data ?? {};
+  if (typeof cardId === "string" && cardId) {
+    event.waitUntil(openCard(cardId));
+    return;
+  }
   const path = typeof sessionId === "string" && sessionId ? sessionPath(sessionId) : "/sessions";
   event.waitUntil(openOrFocus(path));
 });
@@ -31,7 +35,7 @@ async function showNotificationUnlessSessionIsVisible(data) {
       body: typeof data.body === "string" ? data.body : "",
       tag: typeof data.tag === "string" ? data.tag : undefined,
       renotify: true,
-      data: { sessionId },
+      data: { sessionId, cardId: typeof data.cardId === "string" ? data.cardId : "" },
     },
   );
 }
@@ -42,6 +46,23 @@ async function openOrFocus(path) {
   if (existing) {
     await existing.focus();
     return;
+  }
+  await clients.openWindow(path);
+}
+
+/** 管制の画面でそのカードを開く。 管制の画面がもう開いていれば、 そのタブを移す。 */
+async function openCard(cardId) {
+  const path = `/control?card=${encodeURIComponent(cardId)}`;
+  const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
+  const existing = windows.find((client) => new URL(client.url).pathname === "/control");
+  if (existing) {
+    try {
+      await existing.navigate(path);
+      await existing.focus();
+      return;
+    } catch {
+      // この Service Worker が受け持たないタブは移せないので、 新しく開く。
+    }
   }
   await clients.openWindow(path);
 }

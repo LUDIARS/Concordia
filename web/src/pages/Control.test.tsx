@@ -60,6 +60,19 @@ async function render(overview?: Response) {
 }
 
 describe("管制画面 (/control、Cc v5)", () => {
+  it("marks the card opened from a notification, and says so when it is already closed", async () => {
+    window.history.replaceState(null, "", "/control?card=card-2");
+    const open = await render();
+    expect(open.container.querySelector('article[aria-current="true"]')?.textContent).toContain("Concordia の設定を確認する");
+    await open.cleanup();
+    window.history.replaceState(null, "", "/control?card=gone");
+    const gone = await render();
+    expect(gone.container.querySelector('article[aria-current="true"]')).toBeNull();
+    expect(gone.container.textContent).toContain("知らせのカードはもう閉じています");
+    await gone.cleanup();
+    window.history.replaceState(null, "", "/");
+  });
+
   it("opens the weekly quota panel on demand and supports refreshing and closing", async () => {
     const view = await render();
     try {

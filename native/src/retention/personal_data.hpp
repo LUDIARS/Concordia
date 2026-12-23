@@ -1,5 +1,6 @@
 // 人ごとの個人データの書き出しと削除 (計画の決定 47、P7k)。TS 版 src/db/personal-data-repo.ts・personal-data-sql.ts のうち、
-// C++ 版が書く表の分: 社員名簿 (staff_members。platform と platform_user_id で引く) と消去の実行記録 (privacy_erasure_log)。
+// C++ 版が書く表の分: 社員名簿 (staff_members。platform と platform_user_id で引く)・Web Push の購読した人 (cernere の利用者) と
+// 消去の実行記録 (privacy_erasure_log)。
 // 削除は 1 トランザクションで名簿の行を消し、実行記録 (種別・platform・件数だけ。ID と本文は持たない) を 1 行足す
 // (消した行が 0 件でも足す。TS 版と同じ)。何度呼んでも同じ結果になる (2 回目は 0 件)。
 // TS 版が書いてほかの表 (発言・相談・子会社・組織の予算など) は C++ 版が書かないので触らず、応答の incomplete に挙げる。
@@ -9,6 +10,7 @@
 #include <lapilli/sqlite.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,6 +22,8 @@ bool is_person_id(std::string_view platform, std::string_view user_id);
 
 //C++ 版が書き出し・削除する保管庫
 inline constexpr const char* kPersonStoreStaffMembers = "staff_members";
+//Cernere の利用者が購読した Web Push (表があるときだけ。購読値は資格情報なので書き出さない)
+inline constexpr const char* kPersonStoreWebPush = "web_push_subscriptions";
 //TS 版が書き出し・削除して C++ 版が触らない保管庫 (TS 版 PERSON_STORES の並び。応答の incomplete に挙げる)
 const std::vector<std::string>& ts_only_person_stores();
 
@@ -28,10 +32,14 @@ struct PersonExport {
 	std::string platform_user_id;
 	std::string exported_at;	//ISO
 	lapilli::Json staff_members = lapilli::Json::array();
+	std::optional<lapilli::Json> web_push;	//{client_id, bound_at} の並び
 };
 PersonExport export_person(lapilli::sqlite::Database& db, const std::string& platform, const std::string& user_id, std::int64_t now_ms);
 
-//名簿の行を消した件数 (github・cernere は名簿に無いので 0)
-std::int64_t erase_person(lapilli::sqlite::Database& db, const std::string& platform, const std::string& user_id, std::int64_t now_ms);
+struct PersonErased {
+	std::int64_t staff_members = 0;	//github・cernere は名簿に無いので 0
+	std::optional<std::int64_t> web_push;	//cernere で表があるときだけ
+};
+PersonErased erase_person(lapilli::sqlite::Database& db, const std::string& platform, const std::string& user_id, std::int64_t now_ms);
 
 } // namespace concordia::retention

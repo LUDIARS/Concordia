@@ -6,7 +6,7 @@ import { useTeamFilter } from "../../lib/TeamFilterContext.js";
 import { ChatInput } from "./ChatInput.js";
 import { parseChatCommand } from "./commands.js";
 import { MessageList } from "./MessageList.js";
-import { clientId, subscribePush } from "./push.js";
+import { clientId, subscribePush } from "../../lib/push.js";
 import { SessionList } from "./SessionList.js";
 import { StatusOverlay } from "./StatusOverlay.js";
 import { loadAttachmentMessages, type AttachmentMessage } from "./Attachments.js";

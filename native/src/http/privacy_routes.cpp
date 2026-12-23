@@ -93,6 +93,7 @@ std::optional<ServerResponse> handle_privacy(const PrivacyRouteDeps& deps, const
 		}
 		Json stores = Json::object();
 		if (platform == "discord" || platform == "slack") stores[retention::kPersonStoreStaffMembers] = exported.staff_members;
+		if (exported.web_push) stores[retention::kPersonStoreWebPush] = *exported.web_push;
 		if (deps.log) deps.log("personal data exported platform=" + platform);
 		return json(200, Json{{"platform", platform}, {"platform_user_id", user_id}, {"exported_at", exported.exported_at}, {"stores", stores},
 							 {"incomplete", incomplete_stores(platform)}});
@@ -101,16 +102,18 @@ std::optional<ServerResponse> handle_privacy(const PrivacyRouteDeps& deps, const
 		return json(400, Json{{"error", "confirm_mismatch"}, {"detail", "body.confirm must repeat the user id"}});
 	}
 	Json counts = Json::object();
-	std::int64_t erased = 0;
-	if (platform != "cernere") {
-		{
-			const std::lock_guard lock(*deps.db_mutex);
-			erased = retention::erase_person(*deps.db, platform, user_id, now);
-		}
-		counts[retention::kPersonStoreStaffMembers] = erased;
-		if (erased > 0 && deps.staff_changed) deps.staff_changed(platform);
+	retention::PersonErased erased;
+	{
+		const std::lock_guard lock(*deps.db_mutex);
+		erased = retention::erase_person(*deps.db, platform, user_id, now);
 	}
-	if (deps.log) deps.log("personal data erased platform=" + platform + " staff_members=" + std::to_string(erased));
+	if (platform != "cernere") counts[retention::kPersonStoreStaffMembers] = erased.staff_members;
+	if (erased.web_push) counts[retention::kPersonStoreWebPush] = *erased.web_push;
+	if (erased.staff_members > 0 && deps.staff_changed) deps.staff_changed(platform);
+	if (deps.log) {
+		deps.log("personal data erased platform=" + platform + " staff_members=" + std::to_string(erased.staff_members) +
+			(erased.web_push ? " web_push_subscriptions=" + std::to_string(*erased.web_push) : ""));
+	}
 	return json(200, Json{{"ok", true}, {"counts", counts}, {"retained", Json::array()}, {"incomplete", incomplete_stores(platform)},
 						 {"not_covered", not_covered()}});
 }

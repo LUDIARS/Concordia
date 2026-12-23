@@ -61,7 +61,7 @@ struct DeliveryReport {
 	std::size_t failed = 0;
 };
 
-//購読の全部へ 1 つの知らせを送り、結果を台帳に残す
+//購読の全部 (持ち主のある知らせは、その人の購読) へ 1 つの知らせを送り、結果を台帳に残す
 class WebPushService {
 public:
 	WebPushService(WebPushRepository& repo, PushSender sender, std::function<std::int64_t()> now_seconds,

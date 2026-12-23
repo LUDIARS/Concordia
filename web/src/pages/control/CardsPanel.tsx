@@ -3,7 +3,7 @@
  * 回答は各カードの回答先 (既存の画面) で行う。「済み」にできるのは人間依頼のカードだけ (CC-V5-INV-02)。
  * 破棄したカード (持ち主のセッションが active でない判断、実装メモ 14) は既定で出さず、「破棄済み n 件」の切替でだけ見る。
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { controlApi, type ControlCardList, type ControlCardView } from "./controlApi.js";
 import { usePolling } from "./usePolling.js";
 import { CardDescription } from "./CardDescription.js";
@@ -54,11 +54,20 @@ function CardEditor({ card, onSaved }: { card: ControlCardView; onSaved: () => v
   </form>;
 }
 
+/** 知らせ (Web Push) から開いたカード (`/control?card=<id>`)。 */
+function linkedCardId(): string | null {
+  return new URLSearchParams(window.location.search).get("card");
+}
+
 export function CardsPanel({ openCards }: { openCards: ReturnType<typeof usePolling<ControlCardList>> }) {
   const [showDiscarded, setShowDiscarded] = useState(false);
   const discarded = usePolling(signal => controlApi.cards("discarded", signal), showDiscarded ? 15_000 : null);
   const { data, error, reconnecting, reload } = showDiscarded ? discarded : openCards;
   const [editing, setEditing] = useState<string | null>(null);
+  const linked = linkedCardId();
+  const linkedCard = useRef<HTMLElement>(null);
+  const linkedShown = data?.cards.some((card) => card.id === linked) ?? false;
+  useEffect(() => { if (linkedShown) linkedCard.current?.scrollIntoView?.({ block: "center" }); }, [linkedShown]);
   const now = Date.now();
   const discardedCount = openCards.data?.discarded_count ?? 0;
   return <section className="space-y-2" aria-label="管制カード">
@@ -70,7 +79,9 @@ export function CardsPanel({ openCards }: { openCards: ReturnType<typeof usePoll
     </div>
     {reconnecting ? <ReconnectingStatus /> : error && <p role="alert" className="text-amber-400">カードを取得できません: {error}</p>}
     {data && data.cards.length === 0 && <p className="text-subtle">{showDiscarded ? "破棄済みのカードはありません。" : "人間のアクション・判断が要るカードはありません。"}</p>}
-    {data?.cards.map((card) => <article key={card.id} className="border border-border rounded p-3 space-y-1">
+    {data && !showDiscarded && linked && !linkedShown && <p className="text-subtle">知らせのカードはもう閉じています。</p>}
+    {data?.cards.map((card) => <article key={card.id} ref={card.id === linked ? linkedCard : undefined} aria-current={card.id === linked ? "true" : undefined}
+      className={`border rounded p-3 space-y-1 ${card.id === linked ? "border-accent" : "border-border"}`}>
       <CardDescription card={card} />
       <div className="flex flex-wrap gap-2 text-sm">
         <strong>{KIND_LABEL[card.card_kind]}</strong>

@@ -7,6 +7,7 @@
 #include "retention/policy.hpp"
 #include "retention/sweep.hpp"
 #include "staff/repository.hpp"
+#include "web_push/repository.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -243,8 +244,8 @@ LAPILLI_TEST("人ごとの書き出しと削除は名簿の分で TS 版と同�
 		const auto exported = retention::export_person(db, platform, id, kNowMs);
 		LAPILLI_CHECK_EQ(exported.exported_at, c["exported_at"].get<std::string>());
 		LAPILLI_CHECK(same(exported.staff_members, c["staff_members"], "export " + platform));
-		LAPILLI_CHECK_EQ(retention::erase_person(db, platform, id, kNowMs + 7), c["erased"].get<std::int64_t>());
-		LAPILLI_CHECK_EQ(retention::erase_person(db, platform, id, kNowMs + 9), c["erased_again"].get<std::int64_t>());
+		LAPILLI_CHECK_EQ(retention::erase_person(db, platform, id, kNowMs + 7).staff_members, c["erased"].get<std::int64_t>());
+		LAPILLI_CHECK_EQ(retention::erase_person(db, platform, id, kNowMs + 9).staff_members, c["erased_again"].get<std::int64_t>());
 		LAPILLI_CHECK(same(rows_of(db, "SELECT kind, platform, created_at FROM privacy_erasure_log ORDER BY id", {"created_at"}), c["log"], "log " + platform));
 		//実行記録の件数は名簿の分が TS 版と同じ (TS 版はほかの保管庫も 0 で並べる)
 		const auto counts = rows_of(db, "SELECT counts_json FROM privacy_erasure_log ORDER BY id", {});
@@ -321,6 +322,20 @@ LAPILLI_TEST("/v1/privacy の口は TS 版と同じ検査と答え (管理トー
 	LAPILLI_CHECK_EQ(cernere->status, 200);
 	LAPILLI_CHECK(lapilli::json::parse(cernere->body)["incomplete"].empty());
 	LAPILLI_CHECK(same(rows_of(db, "SELECT COUNT(*) AS n FROM privacy_erasure_log", {"n"}), before, "cernere log"));
+	//Web Push を点けていれば、その人の購読を書き出し (購読値は出さない)・消す (計画の決定 55)
+	{
+		web_push::ensure_web_push_schema(db);
+		web_push::WebPushRepository push(temp.open());
+		push.upsert({"c1", "https://push.example.test/mine", "p", "a", "user.1"}, 5);
+		push.upsert({"c2", "https://push.example.test/other", "p", "a", "user.2"}, 6);
+		const auto exported = send("GET", "/people/cernere/user.1", std::nullopt, admin);
+		LAPILLI_CHECK_EQ(lapilli::json::parse(exported->body)["stores"].dump(), std::string(R"({"web_push_subscriptions":[{"client_id":"c1","bound_at":5}]})"));
+		const auto erased = send("DELETE", "/people/cernere/user.1", std::string(R"({"confirm":"user.1"})"), admin);
+		LAPILLI_CHECK_EQ(lapilli::json::parse(erased->body)["counts"].dump(), std::string(R"({"web_push_subscriptions":1})"));
+		LAPILLI_CHECK_EQ(push.list_active().size(), std::size_t{1});
+		LAPILLI_CHECK(push.list_active("user.1").empty());
+		LAPILLI_CHECK_EQ(push.list_active("user.2").size(), std::size_t{1});
+	}
 	deps.enabled = false;
 	LAPILLI_CHECK_EQ(send("GET", "/people/discord/222222222222222222", std::nullopt, admin)->status, 503);
 }

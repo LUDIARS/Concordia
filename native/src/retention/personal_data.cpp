@@ -20,6 +20,10 @@ bool all_of(std::string_view text, std::size_t max, bool (*allowed)(char)) {
 	return true;
 }
 
+bool has_web_push_users(Database& db, std::string_view platform) {
+	return platform == "cernere" && !db.table_columns("web_push_subscription_users").empty();
+}
+
 bool roster_platform(std::string_view platform) { return platform == "discord" || platform == "slack"; }
 
 } // namespace
@@ -44,6 +48,14 @@ PersonExport export_person(Database& db, const std::string& platform, const std:
 	out.platform = platform;
 	out.platform_user_id = user_id;
 	out.exported_at = shared::format_iso_ms(now_ms);
+	if (has_web_push_users(db, platform)) {
+		out.web_push = Json::array();
+		auto bound = db.prepare("SELECT client_id, bound_at FROM web_push_subscription_users WHERE user_id = ? ORDER BY bound_at, client_id");
+		bound.bind_all(user_id);
+		bound.for_each([&out](const lapilli::sqlite::Statement& row) {
+			out.web_push->push_back(Json{{"client_id", row.column_text(0)}, {"bound_at", row.column_int64(1)}});
+		});
+	}
 	if (!roster_platform(platform)) return out;
 	auto statement = db.prepare(
 		"SELECT platform, platform_user_id, display_name, profile_name, role, note, first_seen_at, last_seen_at, updated_at FROM staff_members "
@@ -57,17 +69,32 @@ PersonExport export_person(Database& db, const std::string& platform, const std:
 	return out;
 }
 
-std::int64_t erase_person(Database& db, const std::string& platform, const std::string& user_id, std::int64_t now_ms) {
+PersonErased erase_person(Database& db, const std::string& platform, const std::string& user_id, std::int64_t now_ms) {
+	//Cernere の利用者は名簿に無い。購読の表も無ければ消す物が無く、実行記録も残さない (TS 版の Cernere の分も残さない)
+	if (platform == "cernere" && !has_web_push_users(db, platform)) return {};
 	lapilli::sqlite::Transaction transaction(db);
-	std::int64_t erased = 0;
+	PersonErased erased;
+	Json counts = Json::object();
 	if (roster_platform(platform)) {
 		auto remove = db.prepare("DELETE FROM staff_members WHERE platform = ? AND platform_user_id = ?");
 		remove.bind_all(platform, user_id);
-		erased = static_cast<std::int64_t>(remove.run().changes);
+		erased.staff_members = static_cast<std::int64_t>(remove.run().changes);
+	}
+	if (has_web_push_users(db, platform)) {
+		//購読そのものも消す (この人のブラウザへ共有の知らせも送らない)
+		auto subscriptions = db.prepare("DELETE FROM web_push_subscriptions WHERE endpoint IN (SELECT endpoint FROM web_push_subscription_users WHERE user_id = ?)");
+		subscriptions.bind_all(user_id);
+		erased.web_push = static_cast<std::int64_t>(subscriptions.run().changes);
+		auto users = db.prepare("DELETE FROM web_push_subscription_users WHERE user_id = ?");
+		users.bind_all(user_id);
+		users.run();
+		counts[kPersonStoreWebPush] = *erased.web_push;
+	} else {
+		counts[kPersonStoreStaffMembers] = erased.staff_members;
 	}
 	//件数は C++ 版が触った保管庫の分だけ (TS 版は全部の保管庫を 0 で並べる)
 	auto record = db.prepare("INSERT INTO privacy_erasure_log (kind, platform, counts_json, created_at) VALUES ('person_erase', ?, ?, ?)");
-	record.bind_all(platform, lapilli::json::stringify(Json{{kPersonStoreStaffMembers, erased}}), now_ms);
+	record.bind_all(platform, lapilli::json::stringify(counts), now_ms);
 	record.run();
 	transaction.commit();
 	return erased;

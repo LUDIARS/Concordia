@@ -55,9 +55,9 @@ public:
 	//base64url (GET /v1/push/vapid-public-key が配る値)
 	const std::string& public_key() const { return public_key_; }
 
-	//カードが開いた (共有のカードだけ送る)。作業の列に積むだけで待たない
+	//カードが開いた (持ち主のカードはその人の購読にだけ送る)。作業の列に積むだけで待たない
 	void card_opened(const control_cards::ControlCard& card);
-	//購読の全部へ送る (呼んだ糸で待つ)
+	//購読 (持ち主のある知らせはその人の分) へ送る (呼んだ糸で待つ)
 	DeliveryReport notify(const Notification& notification);
 	//待っている送信を済ませてから止める
 	void stop();

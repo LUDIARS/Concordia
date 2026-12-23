@@ -4,8 +4,8 @@
 //   DELETE /v1/push/subscriptions      {client_id, endpoint} → {"ok":true} (その client の購読だけを消す)
 // 購読と解除は TS 版と同じく、Content-Type が application/json でなければ 415 (ブラウザの他所からの要求に事前確認を強いる)、
 // Sec-Fetch-Site があって same-origin でなければ 403。入力の誤りは 400 で、本文の error は ZodError の message。
-// 誰が購読できるかは TS 版と同じ (入口 = 公開側なら Cernere の SSO を通った人)。購読で届くのは共有の管制カード
-// (持ち主の付いていないもの) だけで、これは入口を通った人なら誰でも /v1/control/cards で読める範囲と同じ。
+// 誰が購読できるかは TS 版と同じ (入口 = 公開側なら Cernere の SSO を通った人)。購読したときの人 (Cernere の利用者) を覚え、
+// 持ち主の付いた管制カードはその人の購読にだけ送る (計画の決定 55)。人の分からない購読 (loopback) に届くのは共有のカードだけ。
 // 応答に購読値と秘密鍵は出さない (出してよいのは公開鍵だけ)。CONCORDIA_WEB_PUSH を立てていなければ 503。
 #pragma once
 #include "http/access.hpp"

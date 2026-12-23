@@ -340,7 +340,7 @@ target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapill
 concordia_configure_target(concordia_core)
 
 add_executable(concordia src/main.cpp)
-target_link_libraries(concordia PRIVATE concordia_core)
+target_link_libraries(concordia PRIVATE concordia_core concordia_ana)
 concordia_configure_target(concordia)
 
 #dots の PC で動く CDGD のマネジメントの MCP server (stdio)
@@ -462,3 +462,6 @@ if(CONCORDIA_NATIVE_TESTS)
 	#GLab-UnityHub のテストは Beast を Unity の側として使う
 	target_link_libraries(concordia_test_unity_hub_runtime PRIVATE lapilli_boost)
 endif()
+
+# ANA-Cc (運営エンジン)
+add_subdirectory(src/ana)

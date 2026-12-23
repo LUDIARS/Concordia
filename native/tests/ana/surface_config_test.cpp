@@ -1,0 +1,195 @@
+// 運営エンジンの設定: 既定は閉じる・必須と形の検査・秘密を書かせない・別の DB。
+#include "ana/surface_bench.hpp"
+#include "ana/wire_config.hpp"
+#include "ana/wire_peer.hpp"
+
+#include <fstream>
+
+using namespace concordia;
+using namespace concordia::ana;
+using namespace concordia::ana::test;
+
+namespace {
+
+const std::string kExample = std::string(CONCORDIA_ANA_FIXTURE_DIR) + "/surface-config.json";
+
+struct Setup {
+	TempDir dir;
+	std::map<std::string, std::string> secrets;
+	concordia::config::MapEnv env{{{"CONCORDIA_ANA", "1"}, {"CONCORDIA_ANA_TENANT", "t1"}, {"CONCORDIA_DB_PATH", dir.file("cc.db")}, {"CONCORDIA_ANA_DB_PATH", dir.file("ana.db")}}};
+
+	Checked<std::optional<surface::Config>> read() {
+		return surface::read_config(env, [this](std::string_view name) -> std::optional<std::string> {
+			const auto node = secrets.extract(std::string(name));
+			return node ? std::optional(node.mapped()) : std::nullopt;
+		});
+	}
+	void write(const std::string& name, const std::string& text) const { std::ofstream(dir.file(name), std::ios::binary) << text; }
+	void use(const Json& document) {
+		write("config.json", document.dump());
+		env.set("CONCORDIA_ANA_CONFIG", dir.file("config.json"));
+	}
+	//断られた理由の全文
+	std::string refusal(const Json& document) {
+		use(document);
+		const auto config = read();
+		LAPILLI_CHECK(!config.has_value());
+		return config.error().text();
+	}
+};
+
+Json example() {
+	auto out = fixture("surface-config");
+	out["flows"] = Json::array();	//フローの道は、この JSON のある所から見る
+	return out;
+}
+
+} // namespace
+
+LAPILLI_TEST("closed unless opened by the flag") {
+	concordia::config::MapEnv env;
+	const auto none = [](std::string_view) { return std::optional<std::string>(); };
+	LAPILLI_CHECK(!surface::read_config(env, none).value());
+	env.set("CONCORDIA_ANA_TENANT", "壊れた値でも、閉じていれば見ない");
+	env.set("CONCORDIA_ANA", "0");
+	LAPILLI_CHECK(!surface::read_config(env, none).value());
+	env.set("CONCORDIA_ANA", "true");
+	LAPILLI_CHECK(!surface::read_config(env, none).has_value());
+}
+
+LAPILLI_TEST("the example is read whole") {
+	Setup s;
+	s.env.set("CONCORDIA_ANA_CONFIG", kExample);
+	const auto config = s.read().value().value();
+	LAPILLI_CHECK_EQ(config.tenant, std::string("t1"));
+	LAPILLI_CHECK(!config.public_host && !config.db_create && !config.wire);
+	LAPILLI_CHECK_EQ(config.flows.size(), std::size_t{2});
+	LAPILLI_CHECK(config.revisor_projects == std::set<std::string>{"demo"});
+	LAPILLI_CHECK(config.nexus_projects.empty());
+	LAPILLI_CHECK(config.has_role("owner-1", "operator", "demo"));
+	LAPILLI_CHECK(!config.has_role("owner-1", "operator", "other"));
+	LAPILLI_CHECK(!config.has_role("reviewer-1", "operator", "demo"));
+	LAPILLI_CHECK(config.target("demo", "demo-main") != nullptr);
+	LAPILLI_CHECK(config.target("other", "demo-main") == nullptr);
+}
+
+LAPILLI_TEST("without a document nobody may do anything") {
+	Setup s;
+	const auto config = s.read().value().value();
+	LAPILLI_CHECK(config.roles.empty() && config.flows.empty() && config.targets.empty() && !config.wire);
+}
+
+LAPILLI_TEST("tenant and a separate database are required") {
+	for (const char* missing : {"CONCORDIA_ANA_TENANT", "CONCORDIA_ANA_DB_PATH"}) {
+		Setup s;
+		s.env.set(missing, "");
+		LAPILLI_CHECK_EQ(s.read().error().path, std::string(missing));
+	}
+	Setup s;
+	s.env.set("CONCORDIA_ANA_DB_PATH", s.dir.file("sub/../cc.db"));	//まだ無いファイルでも道で分かる
+	LAPILLI_CHECK_EQ(s.read().error().path, std::string("CONCORDIA_ANA_DB_PATH"));
+	s.write("cc.db", "");
+	std::filesystem::create_hard_link(s.dir.file("cc.db"), s.dir.file("linked.db"));
+	s.env.set("CONCORDIA_ANA_DB_PATH", s.dir.file("linked.db"));
+	LAPILLI_CHECK(!s.read().has_value());
+}
+
+LAPILLI_TEST("unknown keys and wrong shapes are refused with a place") {
+	Setup s;
+	const auto refused = [&s](const char* pointer, Json value, const std::string& place) {
+		auto document = example();
+		document[nlohmann::ordered_json::json_pointer(pointer)] = std::move(value);
+		const auto why = s.refusal(document);
+		if (why.contains(place)) return true;
+		throw lapilli::test::Failure(why);
+	};
+	LAPILLI_CHECK(refused("/extra", 1, "config"));
+	LAPILLI_CHECK(refused("/publicHost", "yes", "config.publicHost"));
+	LAPILLI_CHECK(refused("/roles/0/role", "x", "config.roles[0]"));
+	LAPILLI_CHECK(refused("/roles/1/projects", Json::array(), "config.roles[1].projects"));
+	LAPILLI_CHECK(refused("/providers/actio", Json::object(), "config.providers"));
+	LAPILLI_CHECK(refused("/targets/0/remoteRef", "main", "config.targets[0].remoteRef"));
+	LAPILLI_CHECK(refused("/targets/0/repo", "demo", "config.targets[0].repo"));
+	LAPILLI_CHECK(refused("/targets/1", example()["targets"][0], "config.targets[1].targetId"));
+	LAPILLI_CHECK(refused("/flows/0", "nothing.json", "config.flows[0]"));
+	s.write("broken.json", "{");
+	LAPILLI_CHECK(refused("/flows/0", "broken.json", "config.flows[0]"));
+	s.write("flow.json", fixture("surface-flow-approve").dump());
+	LAPILLI_CHECK(refused("/flows", Json::array({"flow.json", "flow.json"}), "config.flows[1]"));
+}
+
+LAPILLI_TEST("credentials in a url are refused and not repeated") {
+	Setup s;
+	for (const char* url : {"https://user:hunter2@github.example/example/demo.git", "https://hunter2@github.example/example/demo.git", "ssh://git:hunter2@github.example/example/demo.git",
+			 "file:///srv/hunter2/example/demo.git"}) {
+		auto document = example();
+		document["targets"][0]["url"] = url;
+		const auto why = s.refusal(document);
+		LAPILLI_CHECK(why.contains("config.targets[0].url"));
+		LAPILLI_CHECK(!why.contains("hunter2"));
+	}
+	for (const char* url : {"ssh://git@github.example/example/demo.git", "git@github.example:example/demo.git"}) {
+		auto document = example();
+		document["targets"][0]["url"] = url;
+		s.use(document);
+		LAPILLI_CHECK(s.read().has_value());
+	}
+}
+
+LAPILLI_TEST("the tls key comes only from the named variable") {
+	Setup s;
+	const auto identity = make_identity("cc");
+	s.write("cc.pem", identity.certificate_pem);
+	auto document = example();
+	document["wire"] = {{"registry", wire_config()}, {"identity", {{"certificateFile", "cc.pem"}, {"privateKeyEnv", "CONCORDIA_ANA_TLS_KEY"}}},
+		{"peers", Json::array({{{"service", "conflux"}, {"host", "127.0.0.1"}, {"keys", {key_of(identity)}}, {"subjects", {"build.record.read"}}, {"projects", {"demo"}}, {"durableLedger", true}}})}};
+	LAPILLI_CHECK(s.refusal(document).contains("CONCORDIA_ANA_TLS_KEY"));
+	s.secrets["CONCORDIA_ANA_TLS_KEY"] = identity.private_key_pem;
+	const auto config = s.read().value().value();
+	LAPILLI_CHECK(config.wire->identity.private_key_pem == identity.private_key_pem);
+	LAPILLI_CHECK_EQ(config.wire->peers.at(0).port, std::uint16_t{45999});	//書かなければ割り当ての port
+	LAPILLI_CHECK(!config.wire->listen);
+	LAPILLI_CHECK(s.secrets.empty());
+
+	auto written = document;
+	written["wire"]["identity"]["privateKeyEnv"] = "-----BEGIN PRIVATE KEY-----";
+	LAPILLI_CHECK(!s.refusal(written).contains("BEGIN"));
+	auto inbuilt = document;
+	inbuilt["wire"]["peers"][0]["service"] = "revisor";
+	s.secrets["CONCORDIA_ANA_TLS_KEY"] = identity.private_key_pem;
+	LAPILLI_CHECK(s.refusal(inbuilt).contains("peers[0].service"));
+}
+
+LAPILLI_TEST("a wire peer is listed but nothing is sent to it") {
+	const auto identity = make_identity("cc");
+	SurfaceBench b([&identity](surface::Config& config, surface::RuntimeDeps& deps) {
+		deps.providers.clear();
+		config.wire = surface::WireConfig{.registry = wire::parse_registry(wire_config()).value(), .identity = identity, .listen = surface::WireListen{"127.0.0.1", 0},
+			.peers = {{"conflux", "127.0.0.1", 1, {key_of(identity)}, {"build.record.read"}, {"p1"}, false}}};
+	});
+	b.runtime->start();
+	b.runtime->stop();
+	b.runtime->stop();	//重ねて呼べる
+	const auto services = b.runtime->services();
+	LAPILLI_CHECK_EQ(services.size(), std::size_t{1});
+	LAPILLI_CHECK(services[0].note.contains("資格を発行する口が無い"));
+	LAPILLI_CHECK(!services[0].view.catalog && !services[0].approved_writes);
+}
+
+LAPILLI_TEST("a second process does not take the ledger before it starts") {
+	SurfaceBench b;
+	{
+		const surface::Runtime waiting(surface_config(b.dir.file("ana.db")), {});	//待ち受けに失敗した 2 つ目の Cc
+	}
+	LAPILLI_CHECK_EQ(b.start("release-check").status == RunStatus::waiting_person, true);
+}
+
+LAPILLI_TEST("agent runs need the task ledger") {
+	bool refused = false;
+	try {
+		const SurfaceBench b([](surface::Config& config, surface::RuntimeDeps&) { config.nexus_projects = {"p1"}; });
+	} catch (const std::runtime_error& e) {
+		refused = std::string(e.what()).contains("CONCORDIA_FEDERATION_LISTEN");
+	}
+	LAPILLI_CHECK(refused);
+}

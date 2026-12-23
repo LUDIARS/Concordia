@@ -81,6 +81,9 @@ public:
 	//PUT /applications/{app}/guilds/{guild}/commands の本文
 	[[nodiscard]] lapilli::Json definitions() const;
 	bool register_commands(const std::string& application_id) const;
+	//1 件ずつ足す (POST)。そのサーバーにあるほかのコマンドは消さない
+	bool add_commands(const std::string& application_id) const;
+	[[nodiscard]] const std::string& guild_id() const { return guild_id_; }
 
 private:
 	[[nodiscard]] const SlashCommand* find(const InteractionContext& context) const;

@@ -207,4 +207,15 @@ bool InteractionRouter::register_commands(const std::string& application_id) con
 	return sent.ok;
 }
 
+bool InteractionRouter::add_commands(const std::string& application_id) const {
+	if (!is_snowflake(application_id) || !is_snowflake(guild_id_)) return false;
+	for (const auto& definition : definitions()) {
+		const auto sent = rest_.call("POST", "/applications/" + application_id + "/guilds/" + guild_id_ + "/commands", definition);
+		if (sent.ok) continue;
+		warn_("discord command registration failed: " + sent.error);
+		return false;
+	}
+	return true;
+}
+
 } // namespace concordia::notify

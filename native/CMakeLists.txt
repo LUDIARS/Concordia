@@ -158,6 +158,7 @@ add_library(concordia_core STATIC
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
 	src/http/bounty_routes.cpp
+	src/http/github_webhook_routes.cpp
 	src/http/private_channel_routes.cpp
 	src/http/management_remote.cpp
 	src/http/management_routes.cpp
@@ -330,6 +331,7 @@ add_library(concordia_core STATIC
 	src/unity_hub/upstreams.cpp
 	src/app/health.cpp
 	src/app/bounty_runtime.cpp
+	src/app/glab_hub.cpp
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
 )
@@ -435,6 +437,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		bounty_runtime
 		private_rooms
 		management_mcp
+		glab_hub
 		unity_hub
 		unity_hub_runtime
 		management

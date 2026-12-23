@@ -24,7 +24,7 @@
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
-| P9 | 組織の機能 | 途中 (12-24、決定 59〜66。6 段に分け、5 段までと 6 段めの 2 つが済。§7 の引継ぎ) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59〜67。6 段とも済。残るのは利用者の返事を待つ 4 点。§7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -181,6 +181,9 @@
     - わざと変えた所: 報告用の口は書くのに管理トークン、読むのに管理者か公開側でない loopback (TS 版は入口の境界だけ)。本社のサーバーだけ (子会社の Bot は動かさない)。`failed` の理由の文は C++ 版の Discord の口の物。
     - 写さない物: 報告用のチャンネルへの以後の投稿 (`POST /v1/chat` の `discord_channel_id`) はセッションの投稿の口と一緒に無い。`/consult` の相談 (`private_consultations`・`/v1/consultations`・公開・Drive への受け渡し) は相談相手の LLM のセッションを結ぶ物なので写さない (決定 28。チャンネルと閲覧者の管理は `/hideout` が持つ)。`use-cases`・`dialogue` はセッションの起動の前置きを作る物で、口は §5 の判断待ちのまま。
 66. P9 の 6 段めの 2 つめ: dots の PC で動く CDGD の MCP server (stdio) を `management/mcp_server` に写し、別の実行ファイル `concordia-management-mcp` にした。env は TS 版と同じ (`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID`・`_SECRET`)。入れ替えのときは dots の設定の `node dist/mcp/management-server.js` をこれに替える。
+67. P9 の 6 段めの 3 つめ、GLab-UnityHub (Unity エディタからの受け口) を `unity_hub/` に写し、別の実行ファイル `concordia-glab-unity-hub` にした。TS 版の別プロセス (`src/glab-unity-hub-worker.ts`・`src/glab-unity-hub/*`) と同じ設定 (`concordia.config.json` の `glabUnityHub` 節と `GLAB_UNITY_HUB_*`)・同じ SQLite のファイル・同じ契約 (WebSocket `/v1/glab-unity/ws` と `POST /v1/glab-unity/melpomene/reports`)。待つのは 127.0.0.1 だけで、外へ出すのは TS 版と同じく Cloudflare Tunnel。チャンネルとスレッドは、Discord でその人に見える物だけを見せる。Concordia 本体の側は `app/glab_hub` が受け持ち、`CONCORDIA_GLAB_UNITY_HUB=1` (既定は切) で `/glab-unity-token` と `POST /v1/github/webhook` を開く。GLab が本社と別のサーバーなら、そこにはこのコマンドだけを 1 件ずつ足す (丸ごと置き換えない)。webhook は署名だけで認め、リポジトリごとの secret で通った `pull_request` から仕様の下書きの仕事を積む。Issue から作業を始める流れは持たず (C9)、`issues` には `ignored: issue_workflow_unavailable` を返す。チームへの「GitHub 更新」の知らせと作業のマージの印も付けない (決定 36)。保管庫は旗によらず、ファイルがあれば保存期間の掃除 (`CONCORDIA_RETENTION=1`) と `/v1/privacy` の書き出し・削除の対象にする。
+    TS 版との違い: (1) カリオペの文書は作らない。TS 版は LLM のセッションを起動して作るので `calliope.refresh` はいつも `upstream_unavailable`、`hub.capabilities` の一覧にも載せない。保存済みの文書は読める。(2) 接続の確認中に届いた要求は捨てずに、済んでから答える。(3) Discord に確かめられないときは待たせず、WebSocket は 1013 で閉じ、HTTP は 502 を返す。監査にも残す。(4) 1 接続の要求は 8 件まで並べて動かす。(5) 失効の見回りは 10 秒重ねて見る (別のプロセスが書き終える前の行を見落とさない)。(6) 読めない絵文字は `invalid_request`。(7) 仕様の組み立ての失敗のログに理由の文を出さない。(8) 待ち受けは Portus を使わず自前 (`GLAB_UNITY_HUB_PORTUS_ROOT` は読まない)。404・405・413 も契約の誤りの形で返し、同時の接続は 256 まで。(9) webhook の再送は `duplicate` と答えず、同じ PR の同じ head を 1 度だけ積む。
+    確かめ方: 段ごとの答え・上流への問い合わせ・DB の中身は `parity/tools/unity_hub.mjs` の期待値と一致。本物の HTTP と WebSocket・Discord の REST の形・権限・切り方は `unity_hub_runtime`、本体の側は `glab_hub` のテスト。本物の Discord・Notion・Unity と Cloudflare Tunnel は試していない。
     - 突き合わせ: `native/parity/tools/management_mcp.mjs` (本物の SDK 1.30.0 の server に JSON-RPC を 1 通ずつ渡し、答えと Cc へ出した要求を比べる)。道具の説明・JSON Schema・入力の誤りの文まで同じ。
     - わざと変えた所: 呼び出しは 1 件ずつ順に行う (SDK は並べて待つ)。`tools/call` の形そのものが誤りのときは同じ番号 (-32603) で文だけが違う。
 
@@ -227,7 +230,7 @@
 
 作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI の `ana-cc/00-cpp23-ci` を取り込んだ物)。GitHub に push 済み。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
-残り (この順で): P9 の 6 段めの続き (GLab-UnityHub の別プロセス `src/glab-unity-hub*`)、続けて利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能)。P8 は次のとおり終わった。
+残り: 利用者の返事を待っている 4 点 (§5 と §6 の判断待ち・報告の無い拠点の見せ方・LLM を使う組織の機能) だけ。返事があるまで P10 へは進まない。P9 は決定 59〜67、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。

@@ -238,6 +238,10 @@ add_library(concordia_core STATIC
 	src/proposals/domain.cpp
 	src/proposals/service.cpp
 	src/proposals/store.cpp
+	src/ai/budget.cpp
+	src/ai/caller.cpp
+	src/ai/messages.cpp
+	src/ai/price.cpp
 	src/dictionary/rules.cpp
 	src/dictionary/skill_catalog.cpp
 	src/dictionary/skills.cpp
@@ -249,6 +253,7 @@ add_library(concordia_core STATIC
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/org_routes.cpp
+	src/http/ai_budget_routes.cpp
 	src/http/dictionary_routes.cpp
 	src/http/proposal_routes.cpp
 	src/http/owner_entry_routes.cpp
@@ -337,6 +342,7 @@ add_library(concordia_core STATIC
 	src/teams/surfaces.cpp
 	src/app/health.cpp
 	src/app/bounty_runtime.cpp
+	src/app/ai_runtime.cpp
 	src/app/proposal_runtime.cpp
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
@@ -432,6 +438,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		bot_config
 		project_codes_write
 		org_registry
+		ai_budget
 		dictionary
 		launch_proposals
 		team_discord

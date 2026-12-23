@@ -53,6 +53,9 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_MANAGEMENT` | `1` で CDGD のマネジメント (P9、決定 63) の書く側を開く: 任務・変更の受付・依頼・遮断器の書き込み、連合のタスク台帳への払い出し、Discord の「cdgd管理」のカード。`CONCORDIA_DB_PATH` が要る。払い出しには連合の待ち受け (`CONCORDIA_FEDERATION_LISTEN=1`) も要る。TS 版と同じ表とチャンネルに書くので、入れ替えまでは本番で点けない |
 | `CONCORDIA_MANAGEMENT_LISTEN` ほか | dots 専用の入口 (決定 63)。`1` で点け、`_LISTEN_PORT` が必須、`_LISTEN_HOST` は既定 127.0.0.1 (`tailscale` なら 100.64.0.0/10 を探す)。公開するときは `CONCORDIA_MANAGEMENT_PUBLIC_HOST` と `CONCORDIA_MANAGEMENT_CF_ACCESS_TEAM_DOMAIN`・`_AUD` (無ければ Excubitor の注入の `cloudflareAccess`)。`CONCORDIA_MANAGEMENT=1` のときだけ立つ |
 | `CONCORDIA_BOUNTY` | `1` でバグバウンティ (P9、決定 64) の書く側を開く: 報告の受付・仕分け・修正・催し、Actio の課題、Discord の `/bug` と「バグ報告」。`CONCORDIA_DB_PATH` が要る。仕分けと hotfix の払い出しには連合の待ち受け (`CONCORDIA_FEDERATION_LISTEN=1`) も要り、無ければ人の判断を待つ。TS 版と同じ表・チャンネル・コマンドを使うので、入れ替えまでは本番で点けない |
+| `CONCORDIA_AI` | `1` で Cc 自身の AI の呼び出しを開く (P9、決定 71)。全部 `ai/caller` を通り、組織の API キーと予算 (`/v1/admin/budgets`) が要る。組織の月の上限を決めるまでは呼ばない。`CONCORDIA_DB_PATH` が要る。切のときは、使う機能は「使えない」と理由を見せ、予算を書く口は 503 `ai_disabled` |
+| `CONCORDIA_ANTHROPIC_API_KEY` | 組織名義の API キー。起動時に読み取って環境から外し、ログ・応答に出さない。個人契約の CLI ログインは使わない |
+| `CONCORDIA_AI_MODEL_OPUS` / `_SONNET` / `_HAIKU` / `_FABLE` | 役割ごとのモデル ID を替えるとき。単価表に無いモデルは呼ばない |
 | `CONCORDIA_LAUNCH_PROPOSALS` | `1` で起動の提案と持ち主の窓口 (P9、決定 70) の書く側を開く: 提案の受付・答え・実行 (連合のタスク台帳へ積む)・期限切れ・朝のまとめ、持ち主の端末の鍵とチケット。`CONCORDIA_DB_PATH` が要る。切のときは 503 `launch_proposals_disabled` |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |
 | `CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID` / `_SECRET` | 別の実行ファイル `concordia-management-mcp` (dots の PC で動く CDGD の MCP server、stdio、決定 66) だけが読む。任務のトークンが要り、Cloudflare Access のサービストークンは両方か無し |
@@ -125,6 +128,7 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `/v1/admin/management/{missions,requests,deliveries}` (人間の管理面)・`POST /v1/management/{events,requests/:id/outcome}` (公開側でない loopback)・`/v1/management/{context,changes,decisions,requests,acknowledge}` (dots。任務の Bearer トークン)・`/v1/autonomous-loop/circuit-breaker[/{check,failure,success,trip,reset,config}]` (公開側でない loopback)。書くのは `CONCORDIA_MANAGEMENT=1` のとき、切なら 503 `management_disabled`。計画の決定 63
 - `POST /v1/discord/private-channels`・`GET /v1/discord/private-channels/:id` (報告用のプライベートチャンネルの受付と状態。書くのは管理トークン。`CONCORDIA_PRIVATE_ROOMS=1` でなければ 503 `private_channels_disabled`。計画の決定 65)
 - `GET /v1/bounty/{public-reports,events}`・`GET|POST /v1/bounty/reports`・`/v1/admin/bounty/*` (催し・Cocoiru の鍵)・`GET /v1/projects/public-issues` (バグバウンティ。書くのは `CONCORDIA_BOUNTY=1` のとき、切なら 503 `bounty_disabled`。計画の決定 64)
+- `/v1/admin/budgets/{org,self,stop,ledger,refusals,log}` (Cc 自身の AI の予算と記録。読むのも管理トークン。計画の決定 71)。会社・人ごとの配分は持たないので `companies`・`people`・`hmac-keys` は空
 - `/v1/launch-proposals*`・`/v1/owner-tickets`・`/v1/owner-device-keys*`・`/v1/owner-entry/*`・`/v1/remote-owner-entry/*`・`POST /v1/instructions/desk-requests` (起動の提案と持ち主の窓口。計画の決定 70)
 - `GET /v1/control/sprints` (スプリントの今の様子。読むだけ)・`GET|PUT /v1/sprint-dialogues/:key`・`GET /v1/sprint-dialogues/events`・`POST /v1/sprint-dialogues/events/:id/ack` (同じ機械の Actio だけ。書くのは `CONCORDIA_SPRINT_DIALOGUES=1` のとき、切なら 503 `sprint_dialogues_disabled`。計画の決定 62)
 - `GET /v1/service-status`・`GET|PUT /v1/service-status/subsidiaries/:id/settings`・`GET …/{candidates|status}` (サービスの稼働と、子会社に見せる選び。組織モードだけ。計画の決定 60)

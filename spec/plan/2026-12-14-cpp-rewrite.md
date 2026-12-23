@@ -24,7 +24,7 @@
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
-| P9 | 組織の機能 | 途中 (12-24、決定 59〜71。1〜8 段が済。残りは §7 の引継ぎ) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59〜72。1〜9 段が済。残りは §7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -211,6 +211,12 @@
     - 「RWFは残し。ただ使い道あるか不明」 → 今の割り当てと入口を写し、実行は台帳へ積む。「ディレクター今使ってないけどステートチェッカーとして機能は残す。」 → 案件と工程の記録・表示・状態の判定だけ。「定時ジョブはリトライで」 → 代役は立てず、返事が無ければ同じ宛先へ送り直す。「Discord点検残し」 → Cc 自身が Discord へ送る物の点検。
     - 「2のオートループはNexusに移行。」 → Cc には作らない。「報告とポエムはセッション分けるようになった今不要で捨てる」 → 写さない。
     - 移す: 手引き (inject-manuals)・ユースケース・機械の一覧・GitHub の Issue から作業を始める流れ。
+72. P9 の 9 段め: Cc 自身の AI の口と予算を `ai/`・`app/ai_runtime`・`http/ai_budget_routes` に作った。`CONCORDIA_AI=1` (既定は切) と `CONCORDIA_ANTHROPIC_API_KEY` が要る。
+    - 呼び出し (`ai/caller`): Messages API を直接呼ぶ。1 回ごとに最大の費用を予約し、応答の usage で精算する。送り直しはしない。決まった形の答えは `output_config.format` で受ける。道具はサーバー側の Web 検索と Web 取得だけ。安全上の拒否に備えて `fallbacks: "default"` を付け、切り替えが起きた応答は見積もり額で確定する。
+    - 予算 (`ai/budget`): 組織 (ベンダーごと) と Cc 自身の 2 段。日と月は日本時間。組織の月の上限が無い間は呼ばない。表は TS 版と同じ `org_budget_*`。80% と 100% に達したら管制チャンネルへ金額を入れずに知らせる (TS 版は持ち主の DM)。
+    - TS 版との違い: (1) `claude -p --bare` をやめたので、CLI の分の見積もり (4 万トークン) が要らない。(2) 会社・人・セッションの段は見ない。TS 版で入れた会社の上限も C++ 版では効かず、組織と Cc 自身の上限だけが効く。`/companies`・`/people`・`/hmac-keys` は空を返し、書く口は理由付き 404。(3) 台帳の `session_id` に `ai:<機能>` を入れ、何が使ったかを見せる。(4) 夜の照合 (集計の作り直し) は無い。集計を書くのが 1 つのプロセスだけなので要らない。
+    - 突き合わせ: `native/parity/tools/ai-budget.mjs` (TS 版の予算に 61 手順、単価・見積もり・精算・期間・表の形)。テストは `ai_budget`。呼び出しは偽の応答だけで試し、本物の API は呼んでいない。
+    - 気づいた点: 単価表は TS 版のまま写した。今の公式の単価より高い行 (Sonnet 5 系) があり、費用は多めに出る。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -228,7 +234,7 @@
 | `/v1/sessions*`・`/v1/session-logs*`・`/v1/instructions/history`・`/v1/io`・`/v1/io/events`・`/v1/stat` | 空 (決定 58) | 空で返す | Cc がセッションを持たない (決定 5)。セッションの写しは Nexus 側 |
 | `/v1/admin/spawn-session`・`/v1/admin/stop-session`・`/v1/admin/lictor`・`/v1/admin/ws-cleanup`・`/v1/chores*`・`/v1/delegation/*` | なし | 理由付き 404 | Cc は道具を使うセッションを起こさない (計画の前提)。委託は連合のタスク台帳 (P9)。テンプレートの配布は辞書で足す (決定 71) |
 | `/v1/launch-proposals*`・`/v1/owner-tickets`・`/v1/owner-device-keys*`・`/v1/owner-entry/*` | あり (決定 70) | — | 書くのは `CONCORDIA_LAUNCH_PROPOSALS=1` |
-| `/v1/cost/*`・`/v1/cost-feed`・`/v1/admin/cost-budget`・`/v1/admin/budgets`・`/v1/model-catalog*` | なし | 作り直す・写さない | 費用は Nexus の結果の集計 (§9) と Cc 自身の AI の予算 (決定 71)。モデルの候補は Nexus |
+| `/v1/cost/*`・`/v1/cost-feed`・`/v1/admin/cost-budget`・`/v1/admin/budgets`・`/v1/model-catalog*` | なし | 作り直す・写さない | 費用は Nexus の結果の集計 (§9) と Cc 自身の AI の予算 (決定 72。`/v1/admin/budgets` は移した)。モデルの候補は Nexus |
 | `/v1/subsidiaries*`・`/v1/teams*`・`/v1/departments*`・`/v1/requester-profiles*` | あり (決定 59) | — | 登録簿。委託の編集・巡回は理由付き 404。`/v1/teams/:id/{cards,role-assignments}` は決定 61 |
 | `/v1/control/sprints` | あり (決定 62) | — | 読むだけ。正本は Actio |
 | `/v1/admin/management/*` | あり (決定 63) | — | 書くのは管理トークンと `CONCORDIA_MANAGEMENT=1` |
@@ -257,16 +263,15 @@
 
 ## 7. 引継ぎ (P9、2026-12-24)
 
-作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6b`・`cpp/p9-7`・`cpp/p9-8` (`cpp/p9-6c` は出さない。決定 67)。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。作業ブランチの先頭は最後の段の枝と同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
+作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6b`・`cpp/p9-7`・`cpp/p9-8`・`cpp/p9-9` (`cpp/p9-6c` は出さない。決定 67)。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。作業ブランチの先頭は最後の段の枝と同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
 残り (段の順):
-- P9-9 報告の無い機械の「不明」と機械の一覧
-- P9-10 AI の口と予算 (`ai/`)、費用の集計 (§9)
+- P9-10 報告の無い機械の「不明」と機械の一覧、費用の集計 (§9)
 - P9-11 日々の目標、議論、ナレッジフローと検索
 - P9-12 辞書を広げる (Inject・Hook・道具・設定・委託テンプレート・ユースケース。版とハッシュ、取りに来る口)
 - P9-13 リアクション操作・Director の状態・定時ジョブの送り直し・Discord の配達の点検・GitHub の Issue からの作業開始
 - P9-14 Nexus から受ける物 (フックの記録・作業の一覧・整理の提案)
-P10 は人の指示を待つ。P9 は決定 59〜71、P8 は次のとおり終わった。
+P10 は人の指示を待つ。P9 は決定 59〜72、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
@@ -289,7 +294,7 @@ P10 は人の指示を待つ。P9 は決定 59〜71、P8 は次のとおり終�
 2. 決めて渡す設定
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
-    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`。
+    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`CONCORDIA_AI`。
     - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
 3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
 4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。

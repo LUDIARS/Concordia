@@ -1,0 +1,3347 @@
+{
+ "priceVersion": "7407b9c139ba81ac",
+ "prices": [
+  {
+   "model": "claude-opus-5-5",
+   "price": {
+    "inputPerMtok": 4,
+    "outputPerMtok": 20,
+    "cacheReadPerMtok": 0.4,
+    "cacheWrite5mPerMtok": 5,
+    "cacheWrite1hPerMtok": 8,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-opus-5-6",
+   "price": {
+    "inputPerMtok": 5,
+    "outputPerMtok": 25,
+    "cacheReadPerMtok": 0.5,
+    "cacheWrite5mPerMtok": 6.25,
+    "cacheWrite1hPerMtok": 10,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-opus-5",
+   "price": {
+    "inputPerMtok": 5,
+    "outputPerMtok": 25,
+    "cacheReadPerMtok": 0.5,
+    "cacheWrite5mPerMtok": 6.25,
+    "cacheWrite1hPerMtok": 10,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-opus-4-8",
+   "price": {
+    "inputPerMtok": 5,
+    "outputPerMtok": 25,
+    "cacheReadPerMtok": 0.5,
+    "cacheWrite5mPerMtok": 6.25,
+    "cacheWrite1hPerMtok": 10,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-opus-4-1",
+   "price": {
+    "inputPerMtok": 15,
+    "outputPerMtok": 75,
+    "cacheReadPerMtok": 1.5,
+    "cacheWrite5mPerMtok": 18.75,
+    "cacheWrite1hPerMtok": 30,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-opus-4",
+   "price": {
+    "inputPerMtok": 15,
+    "outputPerMtok": 75,
+    "cacheReadPerMtok": 1.5,
+    "cacheWrite5mPerMtok": 18.75,
+    "cacheWrite1hPerMtok": 30,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-opus-4x",
+   "price": null
+  },
+  {
+   "model": "Claude-Sonnet-5-5",
+   "price": {
+    "inputPerMtok": 3,
+    "outputPerMtok": 15,
+    "cacheReadPerMtok": 0.30000000000000004,
+    "cacheWrite5mPerMtok": 3.75,
+    "cacheWrite1hPerMtok": 6,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-sonnet-4-6",
+   "price": {
+    "inputPerMtok": 3,
+    "outputPerMtok": 15,
+    "cacheReadPerMtok": 0.30000000000000004,
+    "cacheWrite5mPerMtok": 3.75,
+    "cacheWrite1hPerMtok": 6,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-3-5-sonnet",
+   "price": {
+    "inputPerMtok": 3,
+    "outputPerMtok": 15,
+    "cacheReadPerMtok": 0.30000000000000004,
+    "cacheWrite5mPerMtok": 3.75,
+    "cacheWrite1hPerMtok": 6,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "price": {
+    "inputPerMtok": 0.5,
+    "outputPerMtok": 2.5,
+    "cacheReadPerMtok": 0.05,
+    "cacheWrite5mPerMtok": 0.625,
+    "cacheWrite1hPerMtok": 1,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-haiku-4-5",
+   "price": {
+    "inputPerMtok": 1,
+    "outputPerMtok": 5,
+    "cacheReadPerMtok": 0.1,
+    "cacheWrite5mPerMtok": 1.25,
+    "cacheWrite1hPerMtok": 2,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-3-5-haiku",
+   "price": {
+    "inputPerMtok": 0.8,
+    "outputPerMtok": 4,
+    "cacheReadPerMtok": 0.08000000000000002,
+    "cacheWrite5mPerMtok": 1,
+    "cacheWrite1hPerMtok": 1.6,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-3-haiku",
+   "price": {
+    "inputPerMtok": 0.25,
+    "outputPerMtok": 1.25,
+    "cacheReadPerMtok": 0.025,
+    "cacheWrite5mPerMtok": 0.3125,
+    "cacheWrite1hPerMtok": 0.5,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-fable-5-2",
+   "price": {
+    "inputPerMtok": 10,
+    "outputPerMtok": 50,
+    "cacheReadPerMtok": 1,
+    "cacheWrite5mPerMtok": 12.5,
+    "cacheWrite1hPerMtok": 20,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "claude-mythos-preview",
+   "price": {
+    "inputPerMtok": 10,
+    "outputPerMtok": 50,
+    "cacheReadPerMtok": 1,
+    "cacheWrite5mPerMtok": 12.5,
+    "cacheWrite1hPerMtok": 20,
+    "webSearchUsdPerCall": 0.01
+   }
+  },
+  {
+   "model": "opus",
+   "price": null
+  },
+  {
+   "model": "gpt-6.2-sol",
+   "price": null
+  },
+  {
+   "model": "",
+   "price": null
+  }
+ ],
+ "texts": [
+  {
+   "text": "",
+   "tokens": 0
+  },
+  {
+   "text": "a",
+   "tokens": 2
+  },
+  {
+   "text": "abcd",
+   "tokens": 2
+  },
+  {
+   "text": "abcde",
+   "tokens": 4
+  },
+  {
+   "text": "日本語",
+   "tokens": 6
+  },
+  {
+   "text": "mix 日本 語!",
+   "tokens": 10
+  },
+  {
+   "text": "😀 emoji",
+   "tokens": 6
+  },
+  {
+   "text": "line\nbreak\t",
+   "tokens": 6
+  }
+ ],
+ "estimates": [
+  {
+   "model": "claude-sonnet-5-5",
+   "inputTokens": 0,
+   "maxOutputTokens": 0,
+   "webSearchUses": 0,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": {
+    "microUsd": 0,
+    "turns": 1
+   }
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "inputTokens": 1234,
+   "maxOutputTokens": 16000,
+   "webSearchUses": 0,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": {
+    "microUsd": 247404,
+    "turns": 1
+   }
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "inputTokens": 1234,
+   "maxOutputTokens": 16000,
+   "webSearchUses": 3,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": false,
+   "result": {
+    "microUsd": 1127616,
+    "turns": 0
+   }
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "inputTokens": 999,
+   "maxOutputTokens": 4000,
+   "webSearchUses": 2,
+   "fetchUses": 5,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": {
+    "microUsd": 5335952,
+    "turns": 1
+   }
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "inputTokens": 0,
+   "maxOutputTokens": 0,
+   "webSearchUses": 0,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": {
+    "microUsd": 0,
+    "turns": 1
+   }
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "inputTokens": 1234,
+   "maxOutputTokens": 16000,
+   "webSearchUses": 0,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": {
+    "microUsd": 41234,
+    "turns": 1
+   }
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "inputTokens": 1234,
+   "maxOutputTokens": 16000,
+   "webSearchUses": 3,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": false,
+   "result": {
+    "microUsd": 212936,
+    "turns": 0
+   }
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "inputTokens": 999,
+   "maxOutputTokens": 4000,
+   "webSearchUses": 2,
+   "fetchUses": 5,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": {
+    "microUsd": 905992,
+    "turns": 1
+   }
+  },
+  {
+   "model": "unknown",
+   "inputTokens": 0,
+   "maxOutputTokens": 0,
+   "webSearchUses": 0,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": null
+  },
+  {
+   "model": "unknown",
+   "inputTokens": 1234,
+   "maxOutputTokens": 16000,
+   "webSearchUses": 0,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": null
+  },
+  {
+   "model": "unknown",
+   "inputTokens": 1234,
+   "maxOutputTokens": 16000,
+   "webSearchUses": 3,
+   "fetchUses": 0,
+   "maxContentTokens": 20000,
+   "countsTurn": false,
+   "result": null
+  },
+  {
+   "model": "unknown",
+   "inputTokens": 999,
+   "maxOutputTokens": 4000,
+   "webSearchUses": 2,
+   "fetchUses": 5,
+   "maxContentTokens": 20000,
+   "countsTurn": true,
+   "result": null
+  }
+ ],
+ "costs": [
+  {
+   "model": "claude-sonnet-5-5",
+   "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": 0
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "usage": {
+    "inputTokens": 1001,
+    "outputTokens": 333,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": 7998
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "usage": {
+    "inputTokens": 7,
+    "outputTokens": 3,
+    "cacheReadTokens": 11,
+    "cacheWrite5mTokens": 13,
+    "cacheWrite1hTokens": 17,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": 221
+  },
+  {
+   "model": "claude-sonnet-5-5",
+   "usage": {
+    "inputTokens": 1,
+    "outputTokens": 1,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 3,
+    "webFetchRequests": 2
+   },
+   "microUsd": 30018
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": 0
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "usage": {
+    "inputTokens": 1001,
+    "outputTokens": 333,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": 1333
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "usage": {
+    "inputTokens": 7,
+    "outputTokens": 3,
+    "cacheReadTokens": 11,
+    "cacheWrite5mTokens": 13,
+    "cacheWrite1hTokens": 17,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": 37
+  },
+  {
+   "model": "claude-haiku-5-5",
+   "usage": {
+    "inputTokens": 1,
+    "outputTokens": 1,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 3,
+    "webFetchRequests": 2
+   },
+   "microUsd": 30003
+  },
+  {
+   "model": "unknown",
+   "usage": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": null
+  },
+  {
+   "model": "unknown",
+   "usage": {
+    "inputTokens": 1001,
+    "outputTokens": 333,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": null
+  },
+  {
+   "model": "unknown",
+   "usage": {
+    "inputTokens": 7,
+    "outputTokens": 3,
+    "cacheReadTokens": 11,
+    "cacheWrite5mTokens": 13,
+    "cacheWrite1hTokens": 17,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "microUsd": null
+  },
+  {
+   "model": "unknown",
+   "usage": {
+    "inputTokens": 1,
+    "outputTokens": 1,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 3,
+    "webFetchRequests": 2
+   },
+   "microUsd": null
+  }
+ ],
+ "periods": [
+  {
+   "at": 1798729199999,
+   "keys": {
+    "day": "2026-12-31",
+    "month": "2026-12"
+   }
+  },
+  {
+   "at": 1798729200000,
+   "keys": {
+    "day": "2027-01-01",
+    "month": "2027-01"
+   }
+  },
+  {
+   "at": 1803826800000,
+   "keys": {
+    "day": "2027-03-01",
+    "month": "2027-03"
+   }
+  },
+  {
+   "at": 0,
+   "keys": {
+    "day": "1970-01-01",
+    "month": "1970-01"
+   }
+  }
+ ],
+ "thresholds": [
+  {
+   "limitMicroUsd": null,
+   "afterMicroUsd": 5,
+   "reached": []
+  },
+  {
+   "limitMicroUsd": 0,
+   "afterMicroUsd": 5,
+   "reached": []
+  },
+  {
+   "limitMicroUsd": 100,
+   "afterMicroUsd": 79,
+   "reached": []
+  },
+  {
+   "limitMicroUsd": 100,
+   "afterMicroUsd": 80,
+   "reached": [
+    0.8
+   ]
+  },
+  {
+   "limitMicroUsd": 100,
+   "afterMicroUsd": 100,
+   "reached": [
+    0.8,
+    1
+   ]
+  },
+  {
+   "limitMicroUsd": 100,
+   "afterMicroUsd": 250,
+   "reached": [
+    0.8,
+    1
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "kind": "http",
+   "at": 1798727401000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/org",
+   "status": 200,
+   "response": {
+    "orgs": [
+     {
+      "vendor": "anthropic",
+      "config": null,
+      "usage": {
+       "day": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       },
+       "month": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       }
+      },
+      "reserve_ok": true
+     },
+     {
+      "vendor": "openai",
+      "config": null,
+      "usage": {
+       "day": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       },
+       "month": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       }
+      },
+      "reserve_ok": true
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727402000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "status": 200,
+   "response": {
+    "vendor": "anthropic",
+    "config": null,
+    "usage": {
+     "day": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0,
+       "turns": 0
+      }
+     },
+     "month": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0,
+       "turns": 0
+      }
+     }
+    },
+    "reserve_ok": true
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727403000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/self",
+   "status": 200,
+   "response": {
+    "config": null,
+    "usage": {
+     "day": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0,
+       "turns": 0
+      }
+     },
+     "month": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0,
+       "turns": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727404000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger",
+   "status": 200,
+   "response": {
+    "entries": [],
+    "total": 0,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727405000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/refusals",
+   "status": 200,
+   "response": {
+    "refusals": [],
+    "total": 0,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727406000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 1000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "required_limit_missing",
+    "tierKey": null
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727407000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [
+      "Expected object, received null"
+     ],
+     "fieldErrors": {}
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727408000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "body": {},
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "day": [
+       "Required"
+      ],
+      "month": [
+       "Required"
+      ],
+      "reserve_usd": [
+       "Required"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727409000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "body": {
+    "day": {
+     "usd": 1,
+     "turns": null
+    },
+    "month": {
+     "usd": null,
+     "turns": null
+    },
+    "reserve_usd": 0
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_config",
+    "issues": [
+     {
+      "code": "org_month_missing",
+      "vendor": "anthropic"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727410000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "body": {
+    "day": {
+     "usd": -1,
+     "turns": null
+    },
+    "month": {
+     "usd": 1,
+     "turns": 1.5
+    },
+    "reserve_usd": "1",
+    "more": 1
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [
+      "Unrecognized key(s) in object: 'more'"
+     ],
+     "fieldErrors": {
+      "day": [
+       "Number must be greater than or equal to 0"
+      ],
+      "month": [
+       "Expected integer, received float"
+      ],
+      "reserve_usd": [
+       "Expected number, received string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727411000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "body": {
+    "day": {
+     "usd": 1,
+     "turns": null
+    },
+    "month": {
+     "usd": 2,
+     "turns": null
+    },
+    "reserve_usd": 3,
+    "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "reason": [
+       "String must contain at most 500 character(s)"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727412000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "body": {
+    "day": {
+     "usd": 1,
+     "turns": null
+    },
+    "month": {
+     "usd": 2,
+     "turns": null
+    },
+    "reserve_usd": 3
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_config",
+    "issues": [
+     {
+      "code": "reserve_exceeded",
+      "vendor": "anthropic",
+      "subsidiaryMonthMicroUsd": 0,
+      "reserveMicroUsd": 3000000,
+      "orgMonthMicroUsd": 2000000
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727413000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/other",
+   "body": {
+    "day": {
+     "usd": 1,
+     "turns": null
+    },
+    "month": {
+     "usd": 2,
+     "turns": null
+    },
+    "reserve_usd": 0
+   },
+   "status": 404,
+   "response": {
+    "error": "vendor_not_found"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727414000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/org/other",
+   "status": 404,
+   "response": {
+    "error": "vendor_not_found"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727415000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "body": {
+    "day": {
+     "usd": 0.5,
+     "turns": 5
+    },
+    "month": {
+     "usd": 1.234567,
+     "turns": null
+    },
+    "reserve_usd": 0.1,
+    "reason": "はじめの上限"
+   },
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727416000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 300000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": true,
+    "reservationId": "00000000-0000-4000-8000-000000000001",
+    "expiresAtMs": 1798727476000
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727417000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": null,
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "uncountable",
+    "tierKey": null
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727418000,
+   "vendor": "openai",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 1000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "required_limit_missing",
+    "tierKey": null
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727419000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 250000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "org_tier",
+    "tierKey": "org:anthropic"
+   }
+  },
+  {
+   "kind": "settle",
+   "at": 1798727420000,
+   "id": "00000000-0000-4000-8000-000000000001",
+   "model": "claude-sonnet-5-5",
+   "usage": {
+    "inputTokens": 1001,
+    "outputTokens": 333,
+    "cacheReadTokens": 10,
+    "cacheWrite5mTokens": 3,
+    "cacheWrite1hTokens": 4,
+    "webSearchRequests": 1,
+    "webFetchRequests": 2
+   },
+   "result": {
+    "ok": true,
+    "ledgerId": "00000000-0000-4000-8000-000000000001",
+    "microUsd": 18037,
+    "estimated": false
+   }
+  },
+  {
+   "kind": "settle",
+   "at": 1798727421000,
+   "id": "00000000-0000-4000-8000-000000000001",
+   "model": "claude-sonnet-5-5",
+   "usage": {
+    "inputTokens": 1,
+    "outputTokens": 1,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "result": {
+    "ok": false,
+    "reason": "not_found"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727422000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/self",
+   "body": {
+    "day": {
+     "usd": 0.2,
+     "turns": null
+    },
+    "month": {
+     "usd": null,
+     "turns": 3
+    }
+   },
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727423000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/self",
+   "body": {
+    "day": {
+     "usd": null,
+     "turns": null
+    },
+    "month": {
+     "usd": 2000000,
+     "turns": null
+    }
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "month": [
+       "Number must be less than or equal to 1000000"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727424000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 150000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": true,
+    "reservationId": "00000000-0000-4000-8000-000000000002",
+    "expiresAtMs": 1798727484000
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727425000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 60000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "self_tier",
+    "tierKey": "self"
+   }
+  },
+  {
+   "kind": "settle",
+   "at": 1798727426000,
+   "id": "00000000-0000-4000-8000-000000000002",
+   "model": "unknown-model",
+   "usage": {
+    "inputTokens": 10,
+    "outputTokens": 10,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "result": {
+    "ok": true,
+    "ledgerId": "00000000-0000-4000-8000-000000000002",
+    "microUsd": 150000,
+    "estimated": true
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727427000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 1000,
+    "turns": 1
+   },
+   "ttlMs": 5000,
+   "result": {
+    "ok": true,
+    "reservationId": "00000000-0000-4000-8000-000000000003",
+    "expiresAtMs": 1798727432000
+   }
+  },
+  {
+   "kind": "settle",
+   "at": 1798727428000,
+   "id": "nope",
+   "model": "claude-sonnet-5-5",
+   "usage": null,
+   "result": {
+    "ok": false,
+    "reason": "not_found"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727429000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/org",
+   "status": 200,
+   "response": {
+    "orgs": [
+     {
+      "vendor": "anthropic",
+      "config": {
+       "day": {
+        "usd": 0.5,
+        "turns": 5
+       },
+       "month": {
+        "usd": 1.234567,
+        "turns": null
+       },
+       "reserve_usd": 0.1
+      },
+      "usage": {
+       "day": {
+        "settled": {
+         "usd": 0.168037,
+         "turns": 2
+        },
+        "reserved": {
+         "usd": 0.001,
+         "turns": 1
+        }
+       },
+       "month": {
+        "settled": {
+         "usd": 0.168037,
+         "turns": 2
+        },
+        "reserved": {
+         "usd": 0.001,
+         "turns": 1
+        }
+       }
+      },
+      "reserve_ok": true
+     },
+     {
+      "vendor": "openai",
+      "config": null,
+      "usage": {
+       "day": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       },
+       "month": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       }
+      },
+      "reserve_ok": true
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727430000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "status": 200,
+   "response": {
+    "vendor": "anthropic",
+    "config": {
+     "day": {
+      "usd": 0.5,
+      "turns": 5
+     },
+     "month": {
+      "usd": 1.234567,
+      "turns": null
+     },
+     "reserve_usd": 0.1
+    },
+    "usage": {
+     "day": {
+      "settled": {
+       "usd": 0.168037,
+       "turns": 2
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     },
+     "month": {
+      "settled": {
+       "usd": 0.168037,
+       "turns": 2
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     }
+    },
+    "reserve_ok": true
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727431000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/self",
+   "status": 200,
+   "response": {
+    "config": {
+     "day": {
+      "usd": 0.2,
+      "turns": null
+     },
+     "month": {
+      "usd": null,
+      "turns": 3
+     }
+    },
+    "usage": {
+     "day": {
+      "settled": {
+       "usd": 0.168037,
+       "turns": 2
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     },
+     "month": {
+      "settled": {
+       "usd": 0.168037,
+       "turns": 2
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727432000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 2,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727433000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/refusals",
+   "status": 200,
+   "response": {
+    "refusals": [
+     {
+      "id": 5,
+      "reason": "self_tier",
+      "stage": "call",
+      "tier_key": "self",
+      "company_id": "hq",
+      "session_id": null,
+      "count": 1,
+      "first_at": 1798727425000,
+      "last_at": 1798727425000
+     },
+     {
+      "id": 4,
+      "reason": "org_tier",
+      "stage": "call",
+      "tier_key": "org:anthropic",
+      "company_id": "hq",
+      "session_id": null,
+      "count": 1,
+      "first_at": 1798727419000,
+      "last_at": 1798727419000
+     },
+     {
+      "id": 1,
+      "reason": "required_limit_missing",
+      "stage": "call",
+      "tier_key": null,
+      "company_id": "hq",
+      "session_id": null,
+      "count": 2,
+      "first_at": 1798727406000,
+      "last_at": 1798727418000
+     },
+     {
+      "id": 2,
+      "reason": "uncountable",
+      "stage": "call",
+      "tier_key": null,
+      "company_id": "hq",
+      "session_id": null,
+      "count": 1,
+      "first_at": 1798727417000,
+      "last_at": 1798727417000
+     }
+    ],
+    "total": 4,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "expire",
+   "at": 1798727444000,
+   "result": {
+    "expired": 1
+   }
+  },
+  {
+   "kind": "expire",
+   "at": 1798727445000,
+   "result": {
+    "expired": 0
+   }
+  },
+  {
+   "kind": "settle",
+   "at": 1798727446000,
+   "id": "00000000-0000-4000-8000-000000000003",
+   "model": "claude-sonnet-5-5",
+   "usage": {
+    "inputTokens": 1,
+    "outputTokens": 1,
+    "cacheReadTokens": 0,
+    "cacheWrite5mTokens": 0,
+    "cacheWrite1hTokens": 0,
+    "webSearchRequests": 0,
+    "webFetchRequests": 0
+   },
+   "result": {
+    "ok": false,
+    "reason": "not_found"
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727447000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 1000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "self_tier",
+    "tierKey": "self"
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727448000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/stop",
+   "body": {
+    "stopped": "yes"
+   },
+   "status": 400,
+   "response": {
+    "error": "invalid_body",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "stopped": [
+       "Expected boolean, received string"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727449000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/stop",
+   "body": {
+    "stopped": true,
+    "reason": "止める"
+   },
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727450000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 1,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "stopped",
+    "tierKey": null
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798727451000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 1,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": false,
+    "reason": "stopped",
+    "tierKey": null
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727452000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/stop",
+   "status": 200,
+   "response": {
+    "stopped": true,
+    "reason": "止める",
+    "updated_at": 1798727449000
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798727453000,
+   "method": "PUT",
+   "target": "/v1/admin/budgets/stop",
+   "body": {
+    "stopped": false
+   },
+   "status": 200,
+   "response": {
+    "ok": true
+   }
+  },
+  {
+   "kind": "reserve",
+   "at": 1798731054000,
+   "vendor": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "estimate": {
+    "microUsd": 1000,
+    "turns": 1
+   },
+   "ttlMs": 60000,
+   "result": {
+    "ok": true,
+    "reservationId": "00000000-0000-4000-8000-000000000004",
+    "expiresAtMs": 1798731114000
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731055000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/org",
+   "status": 200,
+   "response": {
+    "orgs": [
+     {
+      "vendor": "anthropic",
+      "config": {
+       "day": {
+        "usd": 0.5,
+        "turns": 5
+       },
+       "month": {
+        "usd": 1.234567,
+        "turns": null
+       },
+       "reserve_usd": 0.1
+      },
+      "usage": {
+       "day": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0.001,
+         "turns": 1
+        }
+       },
+       "month": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0.001,
+         "turns": 1
+        }
+       }
+      },
+      "reserve_ok": true
+     },
+     {
+      "vendor": "openai",
+      "config": null,
+      "usage": {
+       "day": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       },
+       "month": {
+        "settled": {
+         "usd": 0,
+         "turns": 0
+        },
+        "reserved": {
+         "usd": 0,
+         "turns": 0
+        }
+       }
+      },
+      "reserve_ok": true
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731056000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/org/anthropic",
+   "status": 200,
+   "response": {
+    "vendor": "anthropic",
+    "config": {
+     "day": {
+      "usd": 0.5,
+      "turns": 5
+     },
+     "month": {
+      "usd": 1.234567,
+      "turns": null
+     },
+     "reserve_usd": 0.1
+    },
+    "usage": {
+     "day": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     },
+     "month": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     }
+    },
+    "reserve_ok": true
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731057000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/self",
+   "status": 200,
+   "response": {
+    "config": {
+     "day": {
+      "usd": 0.2,
+      "turns": null
+     },
+     "month": {
+      "usd": null,
+      "turns": 3
+     }
+    },
+    "usage": {
+     "day": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     },
+     "month": {
+      "settled": {
+       "usd": 0,
+       "turns": 0
+      },
+      "reserved": {
+       "usd": 0.001,
+       "turns": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731058000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": 1798727444000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.001,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731059000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/refusals",
+   "status": 200,
+   "response": {
+    "refusals": [
+     {
+      "id": 7,
+      "reason": "stopped",
+      "stage": "call",
+      "tier_key": null,
+      "company_id": "hq",
+      "session_id": null,
+      "count": 2,
+      "first_at": 1798727450000,
+      "last_at": 1798727451000
+     },
+     {
+      "id": 5,
+      "reason": "self_tier",
+      "stage": "call",
+      "tier_key": "self",
+      "company_id": "hq",
+      "session_id": null,
+      "count": 2,
+      "first_at": 1798727425000,
+      "last_at": 1798727447000
+     },
+     {
+      "id": 4,
+      "reason": "org_tier",
+      "stage": "call",
+      "tier_key": "org:anthropic",
+      "company_id": "hq",
+      "session_id": null,
+      "count": 1,
+      "first_at": 1798727419000,
+      "last_at": 1798727419000
+     },
+     {
+      "id": 1,
+      "reason": "required_limit_missing",
+      "stage": "call",
+      "tier_key": null,
+      "company_id": "hq",
+      "session_id": null,
+      "count": 2,
+      "first_at": 1798727406000,
+      "last_at": 1798727418000
+     },
+     {
+      "id": 2,
+      "reason": "uncountable",
+      "stage": "call",
+      "tier_key": null,
+      "company_id": "hq",
+      "session_id": null,
+      "count": 1,
+      "first_at": 1798727417000,
+      "last_at": 1798727417000
+     }
+    ],
+    "total": 5,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731060000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?limit=2",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": 1798727444000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.001,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 2,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731061000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?limit=2&offset=1",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 2,
+    "offset": 1
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731062000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?limit=0&offset=-1",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": 1798727444000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.001,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731063000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?limit=1.5&offset=x",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": 1798727444000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.001,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731064000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?limit=999",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": 1798727444000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.001,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731065000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?since=1798730059000",
+   "status": 200,
+   "response": {
+    "entries": [],
+    "total": 0,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731066000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?since=abc",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": 1798727444000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.001,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731067000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?company_id=hq",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": 1798727444000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.001,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "at": 1798727426000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "unknown-model",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 10,
+      "output_tokens": 10,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "web_search_requests": 0,
+      "web_fetch_requests": 0,
+      "usd": 0.15,
+      "turns": 1,
+      "estimated": true,
+      "price_version": "7407b9c139ba81ac"
+     },
+     {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "at": 1798727420000,
+      "session_id": null,
+      "launch_kind": "self",
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "company_tier": "company:hq",
+      "subject_tier": "self",
+      "input_tokens": 1001,
+      "output_tokens": 333,
+      "cache_read_tokens": 10,
+      "cache_write_tokens": 7,
+      "web_search_requests": 1,
+      "web_fetch_requests": 2,
+      "usd": 0.018037,
+      "turns": 1,
+      "estimated": false,
+      "price_version": "7407b9c139ba81ac"
+     }
+    ],
+    "total": 3,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731068000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/ledger?company_id=other",
+   "status": 200,
+   "response": {
+    "entries": [],
+    "total": 0,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731069000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/refusals?limit=1&offset=1",
+   "status": 200,
+   "response": {
+    "refusals": [
+     {
+      "id": 5,
+      "reason": "self_tier",
+      "stage": "call",
+      "tier_key": "self",
+      "company_id": "hq",
+      "session_id": null,
+      "count": 2,
+      "first_at": 1798727425000,
+      "last_at": 1798727447000
+     }
+    ],
+    "total": 5,
+    "limit": 1,
+    "offset": 1
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731070000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/log",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": 4,
+      "at": 1798727453000,
+      "action": "stop.put",
+      "target": "stop",
+      "before": {
+       "stopped": true
+      },
+      "after": {
+       "stopped": false
+      },
+      "reason": ""
+     },
+     {
+      "id": 3,
+      "at": 1798727449000,
+      "action": "stop.put",
+      "target": "stop",
+      "before": {
+       "stopped": false
+      },
+      "after": {
+       "stopped": true
+      },
+      "reason": "止める"
+     },
+     {
+      "id": 2,
+      "at": 1798727422000,
+      "action": "self.put",
+      "target": "self",
+      "before": null,
+      "after": {
+       "day": {
+        "microUsd": 200000,
+        "turns": null
+       },
+       "month": {
+        "microUsd": null,
+        "turns": 3
+       }
+      },
+      "reason": ""
+     },
+     {
+      "id": 1,
+      "at": 1798727415000,
+      "action": "org.put",
+      "target": "org:anthropic",
+      "before": null,
+      "after": {
+       "vendor": "anthropic",
+       "day": {
+        "microUsd": 500000,
+        "turns": 5
+       },
+       "month": {
+        "microUsd": 1234567,
+        "turns": null
+       },
+       "reserveMicroUsd": 100000
+      },
+      "reason": "はじめの上限"
+     }
+    ],
+    "total": 4,
+    "limit": 50,
+    "offset": 0
+   }
+  },
+  {
+   "kind": "http",
+   "at": 1798731071000,
+   "method": "GET",
+   "target": "/v1/admin/budgets/log?limit=2&offset=2",
+   "status": 200,
+   "response": {
+    "entries": [
+     {
+      "id": 2,
+      "at": 1798727422000,
+      "action": "self.put",
+      "target": "self",
+      "before": null,
+      "after": {
+       "day": {
+        "microUsd": 200000,
+        "turns": null
+       },
+       "month": {
+        "microUsd": null,
+        "turns": 3
+       }
+      },
+      "reason": ""
+     },
+     {
+      "id": 1,
+      "at": 1798727415000,
+      "action": "org.put",
+      "target": "org:anthropic",
+      "before": null,
+      "after": {
+       "vendor": "anthropic",
+       "day": {
+        "microUsd": 500000,
+        "turns": 5
+       },
+       "month": {
+        "microUsd": 1234567,
+        "turns": null
+       },
+       "reserveMicroUsd": 100000
+      },
+      "reason": "はじめの上限"
+     }
+    ],
+    "total": 4,
+    "limit": 2,
+    "offset": 2
+   }
+  }
+ ],
+ "tables": {
+  "org_budget_limits": [
+   {
+    "name": "tier_key",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "day_set",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "day_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "day_turns",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "month_set",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "month_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "month_turns",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "session_set",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "session_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "session_turns",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "reserve_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "verified_set",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "verified_day_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "verified_day_turns",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "verified_month_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "verified_month_turns",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "newcomer_set",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "newcomer_day_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "newcomer_day_turns",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "newcomer_month_micro_usd",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "newcomer_month_turns",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "max_sessions",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "max_sessions_per_person",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "max_new_requesters_per_day",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "org_budget_reservations": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "expires_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "session_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "launch_kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "vendor",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "model",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "org_tier",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "company_tier",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "subject_tier",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "day_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "month_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "micro_usd",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "turns",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "price_version",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "requester_hmac",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "requester_key_version",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "org_budget_ledger": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "reserved_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "session_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "launch_kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "vendor",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "model",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "org_tier",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "company_tier",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "subject_tier",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "day_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "month_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "input_tokens",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "cache_read_tokens",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "cache_write_5m_tokens",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "cache_write_1h_tokens",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "output_tokens",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "web_search_requests",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "web_fetch_requests",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "micro_usd",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "turns",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "reserved_micro_usd",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "price_version",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "estimated",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "requester_hmac",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "requester_key_version",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "org_budget_usage": [
+   {
+    "name": "tier_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "period_kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 2
+   },
+   {
+    "name": "period_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 3
+   },
+   {
+    "name": "settled_micro_usd",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "settled_turns",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "reserved_micro_usd",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "reserved_turns",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "org_budget_refusals": [
+   {
+    "name": "id",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "bucket_start",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "reason",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "stage",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "tier_key",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "company_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "requester_hmac",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "session_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "count",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "1",
+    "pk": 0
+   },
+   {
+    "name": "first_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "last_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "org_budget_notices": [
+   {
+    "name": "tier_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "period_kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 2
+   },
+   {
+    "name": "period_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 3
+   },
+   {
+    "name": "threshold",
+    "type": "REAL",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 4
+   },
+   {
+    "name": "notified_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "org_budget_admin_log": [
+   {
+    "name": "id",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "action",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "target",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "before_json",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "after_json",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "reason",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   }
+  ],
+  "org_budget_switches": [
+   {
+    "name": "name",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "enabled",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "reason",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "''",
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ]
+ }
+}

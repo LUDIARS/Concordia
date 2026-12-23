@@ -7,6 +7,7 @@
 #include "app/health.hpp"
 #include "app/bounty_runtime.hpp"
 #include "app/private_rooms_runtime.hpp"
+#include "app/ai_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "chat_relay/runtime.hpp"
@@ -2108,6 +2109,31 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//Cc 自身の AI の口と予算 (計画の決定 71)。TS 版と同じ予算の表に書き、同じ鍵で費用が出るので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::AiRuntime> ai_runtime;
+	try {
+		app::AiRuntimeDeps ai;
+		ai.enabled = config::read_switch(env, "CONCORDIA_AI");
+		ai.api_key = config::take_secret_env("CONCORDIA_ANTHROPIC_API_KEY");
+		if (ai.enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_AI=1 needs CONCORDIA_DB_PATH");
+		if (kept_db_path) ai.db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+		for (auto& [role, model] : ai.models) {
+			const auto chosen = lapilli::text::js_trim(env.get("CONCORDIA_AI_MODEL_" + lapilli::text::ascii_upper(role)).value_or(""));
+			if (!chosen.empty()) model = chosen;
+		}
+		ai.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
+		if (ai.enabled && discord_notify) {
+			ai.notify = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
+		}
+		ai.log = log;
+		const bool enabled = ai.enabled;
+		ai_runtime = std::make_unique<app::AiRuntime>(std::move(ai));
+		deps.ai_budget = ai_runtime->routes();
+		if (enabled) std::cerr << "concordia: " << ai_runtime->describe() << "\n";
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//起動の提案・本人の入口・朝のまとめ (計画の決定 70)。TS 版と同じ表・管制チャンネルに書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::ProposalRuntime> proposal_runtime;
 	try {
@@ -2610,6 +2636,7 @@ int main() {
 	if (team_discord) team_discord->start();
 	if (sprint_tick) sprint_tick->start();
 	if (bounty_runtime) bounty_runtime->start();
+	if (ai_runtime) ai_runtime->start();
 	if (proposal_runtime) proposal_runtime->start();
 	if (private_rooms) private_rooms->start();
 	if (management_runtime) management_runtime->start();
@@ -2638,6 +2665,7 @@ int main() {
 	*sprint_stopped = true;
 	if (sprint_tick) sprint_tick->stop();
 	if (bounty_runtime) bounty_runtime->stop();
+	if (ai_runtime) ai_runtime->stop();
 	if (proposal_runtime) proposal_runtime->stop();
 	if (private_rooms) private_rooms->stop();
 	if (management_runtime) management_runtime->stop();

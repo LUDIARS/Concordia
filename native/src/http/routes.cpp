@@ -163,6 +163,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto sprints = handle_sprints(deps_.sprints, request)) return std::move(*sprints);
 	if (auto org = handle_org(deps_.org, request, context)) return std::move(*org);
 	if (auto dictionary = handle_dictionary(deps_.dictionary, request, context)) return std::move(*dictionary);
+	if (auto budget = handle_ai_budget(deps_.ai_budget, request, context)) return std::move(*budget);
 	if (auto proposals = handle_proposals(deps_.proposals, request, context)) return std::move(*proposals);
 	if (auto entry = handle_owner_entry(deps_.owner_entry, request, context)) return std::move(*entry);
 	if (auto status = handle_service_status(deps_.service_status, request, context)) return std::move(*status);

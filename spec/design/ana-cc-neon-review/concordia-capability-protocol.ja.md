@@ -1,12 +1,21 @@
 # Concordia 運営エンジンの機能カタログと共通通信契約
 
-**設計提案・レビュー用**　対象はサービスの提供者、Concordia（Cc）のフロー設計者、運用・認可担当者。採番、実装、移行、実機検証は行っていない。§1 が照合結果、§2 以降が提案。§8.5 は追加のユーザー決定と具体化案を含む。既定を引用する箇所は出所を示す。資料の版と検証範囲は末尾にまとめた。
+**設計提案・レビュー用**　対象はサービスの提供者、Concordia（Cc）のフロー設計者、運用・認可担当者。採番、実装、移行、実機検証は行っていない。§1 が照合結果、§2 以降が提案。§8.5 は追加のユーザー決定と具体化案を含む。ただし「追加決定」に対応する発言と決定番号の記録は、本書にも中継案 §1 にも無い。D1〜D19 と同列の決定としては扱わず、本人の追認待ちとする (§10.2 の U4)。既定を引用する箇所は出所を示す。資料の版と検証範囲は末尾にまとめた。
 
 **設計の中心**　各サービスが「何を頼めるか、どの状態で何が起こるか、結果をどう確かめるか」を一つの宣言で公開する。Cc は宣言と許可を照合し、フロー開始時に版を固定する。実行中に追加された機能や緩められた条件は、その run に流入しない。機能を追加する通常の作業は、提供側での宣言・実装・適合試験、運用側での許可、フロー定義の更新で完結する。
 
 **具体例**　既存ビルドの対象版と成果物参照を Conflux に登録し、同じ対象版を読み返す。受付、登録の成功、試遊可能になったこと、タスクの完了条件を満たしたことを別々に判定する。この例はビルドや配布を起動しない。
 
 **読み方**　差分は §1・§10、機能宣言は §3・§4、通信は §5〜§7、具体例とトレースは §8・§9、受入判定は §11。Cloud 実装ワークの完了条件は §8.5 にまとめた。
+
+**変更記録**
+
+- 2026-12-23 レビュー反映。追加・変更した契約はすべて提案 (LLM 作成の draft、本人未承認) で、実装も試験もしていない。[サービス中継の改訂案](service-relay.md) と同じ名前「提案 C1〜C10」で揃えた。
+- §2.1: 開始キーに project を入れて中継案と揃えた。並列 (C9) と tenant (C10) が未定義であることを書いた。
+- §5.2、§5.2.1 (新設): 承認の束縛項目の並びを中継案と揃え、承認消費の束 (C1)、decision 記録 (C2)、選択肢の分類 (C3)、通知経由の回答 (C6) を足した。
+- §6.2、§7.1〜7.3、§8.1: 未受付確定の kick と再発行 (C5)、Cancel の expectedSeq と throughSeq (C7)、復旧時の本人再認証 (C4) を足した。§7.3.1〜7.3.2 は中継案 §6.10〜6.11 を正本とする写しとした。
+- §8.5.1〜8.5.4: 既存のマージ認可・自動提出との不整合を未決として書き、出版の再照合・語彙・absent・空差分・時刻の注記 (C8、§8.5.4 新設) を足した。
+- §10.1、§10.2、§11: 判断待ち U1〜U18 (選択肢の正本は中継案 §13.1) と、対応するチェック項目を足した。
 
 ## 1. 現物との照合
 
@@ -35,10 +44,15 @@
 
 ### 2.1 タスクから run まで
 
-1. Cc は認証済みの人の操作、認可した予定、許可した事実通知のいずれかを起点にする。`(tenant, flow, startKey)` を一意に予約する。同じ開始要求は同じ run を返す。`once=entity` なら対象別に進行中の run も一つに絞る。通知から任意のフロー名を受け取らない。
+1. Cc は認証済みの人の操作、認可した予定、許可した事実通知のいずれかを起点にする。`(tenant, project, flow, startKey)` を一意に予約する (中継案 §6.4 と揃えた。従来の本書は project を欠いていた)。同じ開始要求は同じ run を返す。`once=entity` なら対象別に進行中の run も一つに絞る。通知から任意のフロー名を受け取らない。
 2. `TaskBasis = {tenant,project,taskId,revision,goalRef,preconditions[],criteria[]}` を取得。各条件は `{id,definitionRef}`。各 Ref は版付き、閲覧制御付きの参照。これは論理ビューの提案で、Actio に同名列があるという意味ではない。安定した revision がなければ対象項目の正規化ダイジェストを使う。固定版を後で参照できない場合は保護された条件スナップショットを Cc に保つか開始を止める。曖昧な自由文は人が条件と証跡の対応を確定するまで待つ。
-3. フロー所有者の定義は `flow, rev, start, initial, states[], criteriaBindings` を持つ。非終端状態は `id, enter?, result, on, stalledAfterMs, retry?, fallback?`。enter は一つの主題と型付き入力の名前対応だけ。定数は検証済みの ID・列挙値に限る。result は outcome または終端種別から次状態への表、on は発信者と対象を照合した事実からの表。終端は `completed / failed / cancelled / timed_out`。条件には結論・証跡参照・人の判定のいずれを要求するかを定義する。任意式、スクリプト、動的な宛先、無制限ループは許さない。
+3. フロー所有者の定義は `flow, rev, start, initial, states[], criteriaBindings` を持つ。非終端状態は `id, enter?, result, on, stalledAfterMs, retry?, fallback?`。enter は一つの主題と型付き入力の名前対応だけ。定数は検証済みの ID・列挙値に限る。result は outcome または終端種別から次状態への表、on は発信者と対象を照合した事実からの表。終端は `completed / failed / cancelled / timed_out`。条件には結論・証跡参照・人の判定のいずれを要求するかを定義する。任意式、スクリプト、動的な宛先、無制限ループは許さない。人の判断を待つ状態は、拒否と期限切れの遷移先を必ず持つ (提案 C2・C3、§5.2.1。キー名は G0 で決める)。
 4. Cc は事前条件を検査し、全ステップを固定して開始。副作用前と完了判定前にタスク改訂を再確認する。取得不能・改訂差は blocked とし、既発生の効果を照合してから人が旧 run 継続可否か新 run を判断する。最終判定は読取時点の版を明記し、Actio と Cc の分散トランザクションを仮定しない。すべての必須条件に対象版の証跡がそろったときだけ completed。新経路から Actio に run 状態を書き戻さない。
+
+**未定義の範囲 (2026-12-23 レビュー反映)**
+
+- **並列（提案 C9）**　本契約は、状態ごとに一つの enter と、run ごとに一つの activeKick を前提にしている。複数の進行中 kick、合流条件、片方が失敗したときの終端、取消対象の一覧は定義していない。推奨案は、P0 を逐次だけにし、並列と合流をこれらの契約が決まるまで P0 の合格条件と QA ケースから外すこと。決めるのは本人 (§10.2 の U7)。
+- **tenant（提案 C10）**　tenant は Context、一意キー、承認の束縛に入るが、正本と取得元を定めていない。§3.1 の「認証済みの操作境界から取得」は、取得元の資格に該当する項目が決まっておらず、そのままでは実行できない。Cc の基準版 82e293a1 のコードと仕様に tenant という語は無い (§10.2 の U8)。
 
 ### 2.2 できることの上限
 
@@ -202,7 +216,43 @@ kind      = 1 request / 2 response / 3 error / 4 ping / 5 pong
 |資源ごとの認可|本人とサービスの両方について各受信者が現在の scope、tenant、project、対象、主題、操作、データ区分、停止・失効を照合。Describe、状態、結果、取消、通知、成果物の読取に独立の権限。report は登録済みの報告者と kick の組を照合する。Cc が認可しても提供者が再度判断する|
 |人間の許可|提供側、フロー、組織方針のどれかが要求すれば待機。承認者本人の認証、対象ロール、職務分離、意思表示、失効、期限を別に検証。本人資格を持つことだけで承認済みにしない。AI の出力、Li の回答、Discord の表示だけでは成立しない|
 
-承認記録は `approvalId, approverRef, role, tenant, project, taskRevision, run, step, kick, attempt, pin, inputHash, effect, policyRev, expiresAt, decision` に束縛する。decision は allow/deny。Cc は提示した内容と決定を監査し、提供者は認可済みの検証経路で同一の許可を独立確認する。確認用 ID は権限を運ばない。初回受付時に一つの kick に限り予約し、同じ kick の照会に再消費しない。効果確定直前にも失効・期限・対象の不変を確認する。変更、別試行、却下、期限切れ、重複消費では実行しない。拒否はフローの明示分岐か blocked。既発生の効果は失効で巻き戻さない。
+承認記録は `approvalId, approverRef, decision, policyRev` と、次の束縛項目を持つ。対象 (`tenant, project, run`)、固定版 (`taskRevision, pin`)、`inputHash`、工程 (`stepInstanceId`)、試行 (`attempt`)、効果 (`idem`)、役割 (`role`)、期限 (`expiresAt`)、`kick`。項目と並びは中継案 §4.2 と同じ (提案 C1)。従来の列挙にあった `step` は stepInstanceId (Origin.step と同じ値)、`effect` は論理効果の idem を指すものとして揃えた。decision は allow/deny で、回答の値を表す。§5.2.1 の decision 記録 (判断そのもの) とは別のもの。Cc は提示した内容と決定を監査し、提供者は認可済みの検証経路で同一の許可を独立確認する。確認用 ID は権限を運ばない。提供者は初回受付時に approvalId を一つの kick に限り予約し、同じ kick の照会に再消費しない。この提供者側の「予約」と、Cc 側の「判断の消費」(§5.2.1) は別の出来事で、Cc の消費が先に起こる。効果確定直前にも失効・期限・対象の不変を確認する。変更、別試行、却下、期限切れ、重複消費では実行しない。拒否の遷移先はフロー定義に必須とする (提案 C3。従来は「フローの明示分岐か blocked」)。既発生の効果は失効で巻き戻さない。
+
+#### 5.2.1 判断 (decision) の記録と回答（提案 C1〜C3・C6、LLM 作成の draft、本人未承認）
+
+人の判断を待つ工程ごとに、Cc が decision 記録を一つ持つ。G0 で凍結する型に入れる。型は本節を正本とし、遷移にかかわる規則は中継案 §6.8 にも同じ内容を書いた。
+
+|項目|意味|
+|---|---|
+|`decisionId, decisionRev`|判断の ID と版。版は拘束項目が変わるたびに進む|
+|`work, run, stepInstanceId, stateRevision`|判断が属する work、run、工程の発生、状態の版|
+|`role`|回答できる役割|
+|`taskRevision, pin, inputHash, policyRev`|判断の対象を固定する版と入力|
+|`expiresAt`|期限。Cc が回答を受領した時刻で判定する。押下の時刻や通知の表示時刻は使わない|
+|`status`|open (未回答) / consumed (消費) / denied (拒否) / expired (期限切れ) / superseded (置換)。英字の列挙名は候補|
+|`approvalId?, kick?`|consumed のときだけ必須。その消費で採番した承認と kick|
+
+- **採番の時点**　idem は工程の発生時 (判断待ちに入る時) に採番し、工程の記録に持つ。kick と approvalId は回答の取引の中で採番する。
+- **回答の条件付き更新**　run が waiting_person で、`(decisionId, decisionRev, stepInstanceId, stateRevision)` が現在値と一致し、status が open で、取消意図が無いときだけ確定する。§7.1 の通常進行の組は activeKick を含み、判断待ちの間は使えない。
+- **承認消費の束 (C1)**　許可の回答では、decision を consumed にする・approvalId を採番する・kick(prepared) を作る・送信予定を置く、の四つを run の遷移と同じ一つの束 (同一取引) で保存する。片方だけが保存された停止点を作らない。
+- **置換**　待機中に拘束項目 (taskRevision、pin、inputHash、役割、policyRev など) のどれかが変わったら、同じ取引で旧版を superseded にし、decisionRev を進めた新版を open で出す。カードは常に一枚。
+- **通知経由の回答 (C6)**　判断を消費できるのは、Cc 宛ての本人認証が成立し、役割・対象版・期限の検査を通った回答だけ。Discord などの通知のボタンは、認証付きの Web 回答への誘導か、消費しない意思の記録に限る。認証の足りない回答は消費もロックもせず、拒否の理由を監査に残す。
+
+選択肢ごとの扱い (C3)。
+
+|現在の status|入力|次の status と副作用|
+|---|---|---|
+|open|許可 (検査を通過)|consumed。承認消費の束を保存する|
+|open|拒否|denied。kick を作らない。フロー定義の拒否の遷移先へ進む|
+|open|保留|open のまま。カードを残す。失敗も取消も作らない|
+|open|期限の到達、または期限後に受領した回答|expired。フロー定義の期限切れの遷移先へ進む|
+|open|拘束項目の変化|superseded。同じ取引で新版を open にする|
+|consumed / denied|同じ人の同じ選択|変更なし。保存済みの結果を冪等に返す|
+|consumed / denied|別の選択、または別の人の回答|変更なし。競合として拒否する (理由名は未採番)|
+|expired / superseded|許可・拒否・保留|変更なし。拒否する。kick を作らない|
+|どの status でも|取消要求|decision は変えない。§7.3.1 の取消意図の経路で、取消の権限検査を通れば常に受理する|
+
+承認消費の直後に Cc が止まった場合の復旧は §7.3.2 の提案 C4、送った kick が受け付けられていなかった場合は §7.3.1 の提案 C5 に従う。
 
 Cr のないソロ loopback を許す Cc 草案 D7 は既存の独立したローカル経路の論点とする。この新 transport では資格省略や自動降格を許さない。D7 を新経路にも適用するには AIFormat との別途合意が要る。
 
@@ -229,9 +279,9 @@ Cr のないソロ loopback を許す Cc 草案 D7 は既存の独立したロ�
 |GetStatus　Cc → サービス|`execution?:Id, minSeq?:U`|`{snapshot}`。受付応答消失時にも Target で検索できる。execution 指定時は一致必須。minSeq 未満の写しは使わず、正本が追いついていなければ NOT_READY。業務状態そのものを新規に読むには read 主題で別の Execute を出す|
 |GetResult　Cc → サービス|`execution?:Id, resultId?:Id`|`{snapshot,result}`。確定した同一結果だけ。未終端は NOT_READY、保持終了は GONE。現在の閲覧権限を再検証する|
 |Cancel　Cc → サービス|`execution:Id, cancelId:Id, expectedSeq:P, validUntil:Time, reason:Name, approvalId?:Id`|`{disposition,snapshot}`。disposition は requested/already-requested/already-terminal。停止依頼の受理と停止完了を区別。取消固有の権限・必要な許可を検査|
-|ReportEvent　サービス → Cc|`origin:{by:"kick",kick}, eventId:Id, snapshot, kind, fact?:Fact, result?:Result`|`{eventId,receipt,throughSeq:U}`。receipt は stored/duplicate/buffered/stale。Cc が永続保存してから返す。throughSeq は連続して照合済みの版。結果処理や次工程の完了を保証しない|
+|ReportEvent　サービス → Cc|`origin:{by:"kick",kick}, eventId:Id, snapshot, kind, fact?:Fact, result?:Result`|`{eventId,receipt,throughSeq:U}`。receipt は stored/duplicate/buffered/stale。Cc が永続保存してから返す。throughSeq は連続して照合済みの版。不変の終端を検証できたら終端の seq まで進める (提案 C7、§7.3 の 2)。結果処理や次工程の完了を保証しない|
 
-各要求の pin.contractVersion は外側の契約版に一致させる。pin.service は宣言の Service、pin.subject は Subject。初回 Execute は attempt=1 で previousKick を付けず、再試行は previousKick 必須。waitMs は宣言以下。approvalId はその操作に承認が必要なときだけ必須。args に業務本文や任意メタデータを隠さない。GetResult の resultId 不一致は PRECONDITION_FAILED。
+各要求の pin.contractVersion は外側の契約版に一致させる。pin.service は宣言の Service、pin.subject は Subject。初回 Execute は attempt=1 で previousKick を付けず、再試行 (attempt を増やす) と、未受付確定の後の再発行 (attempt を変えない。§7.3.1 の提案 C5) は previousKick 必須。Cancel の expectedSeq は、同一性に含めない条件値とする (§7.3.1 の提案 C7)。waitMs は宣言以下。approvalId はその操作に承認が必要なときだけ必須。args に業務本文や任意メタデータを隠さない。GetResult の resultId 不一致は PRECONDITION_FAILED。
 
 ReportEvent.kind は accepted/running/cancel-requested/terminal。accepted と running は同名 status、cancel-requested は非終端かつ cancelPending=true、terminal は終端 status かつ cancelPending=false とする。result は terminal だけに必須。snapshot と result の status、effect、resultId と id、依頼との attempt、kick、対象を照合する。`Fact={subject:Subject,fields:map,entity?:EntityState}` は該当 action の events と Event.fields を検証し、of 指定時は entity 必須。通知に起因する進行を二重にしないよう、同じ kick の成功に伴う事実は終端に同梱し、そのステップでは Result の分岐を優先する。GetResult でも必要な業務状態と参照を復元できるようにする。
 
@@ -245,8 +295,8 @@ ReportEvent.kind は accepted/running/cancel-requested/terminal。accepted と r
 |層|状態と根拠|
 |---|---|
 |提供側の実行|未受付 → accepted（永続予約）→ running（着手）→ succeeded / failed / cancelled / timed_out。accepted から直接終端も可。succeeded は宣言された結論を確定、failed は提供者が失敗を確定、cancelled は停止を確認、timed_out は提供者が実行上限で打ち切り、今後その試行の効果が増えないことを確認。終端は不変|
-|Cc の kick 観測|prepared（未送信）、sent（送信開始）、accepted、running、unknown（現状未確認）、terminal（証明済み結果あり）。cancel は独立の intent として保持。unknown は提供側終端ではない|
-|Cc の run|running（進行）、waiting_person（本人・承認待ち）、blocked（照合・修復待ち）、paused（人が停止）、cancelling（取消確認中）、completed / failed / cancelled / timed_out（終端）。現在のステップは別に持つ。待機・停止中も通知の保存と照合を続ける|
+|Cc の kick 観測|prepared（未送信）、sent（送信開始）、accepted、running、unknown（現状未確認）、terminal（証明済み結果あり）。cancel は独立の intent として保持。unknown は提供側終端ではない。送らなかった kick と受け付けられなかった kick は、観測とは別の「処分」として withdrawn-before-send (送信前の撤回) と not-accepted (未受付確定、効果なし。提案 C5) を記録する。どちらも提供側の Result を作らない|
+|Cc の run|running（進行）、waiting_person（本人・承認待ち。本人再認証待ち (提案 C4) と出版待ち (提案 C8) も、待ちの理由を付けてここに置く）、blocked（照合・修復待ち）、paused（人が停止）、cancelling（取消確認中）、completed / failed / cancelled / timed_out（終端）。現在のステップは別に持つ。待機・停止中も通知の保存と照合を続ける|
 |業務対象|サービスの machines と改訂が正本。Cc の写しは不一致・断線・期限切れで unknown。終端の履歴と現在の可用性は分離する。個々の execution.seq と業務対象の revision やビルドの eventSeq は別系列|
 
 以下は認証・認可を通った後の操作表。`A` は accepted/running、`T` は四つの終端、Ø は該当受付記録なし。取得不能と Ø を区別する。どの操作も表にない遷移を許さない。
@@ -258,35 +308,37 @@ ReportEvent.kind は accepted/running/cancel-requested/terminal。accepted と r
 |A/T で同じ Execute|同一内容なら変更なし。異なる内容では拒否|現状態または IDEM_CONFLICT。並行重複は一意制約の勝者を読取|
 |A で着手・進捗・終端確定|状態・seq と送信待ちを同時更新。終端時は結果も保存|進捗は稼働の観測。部分反映や不明な効果は再実行不可、照合へ|
 |A/T で GetStatus、GetResult|変更なし|Status は現状態。Result は A で NOT_READY、T で不変結果。現在の権限で読取を再試行可|
-|Ø で状態・結果・取消、または記録の保持終了|変更なし|NOT_FOUND または GONE。失われた応答を未実行の証拠にしない。受付期限経過後に権威ある台帳と業務対象を照合|
+|Ø で状態・結果・取消、または記録の保持終了|変更なし|NOT_FOUND または GONE。失われた応答を未実行の証拠にしない。受付期限経過後に権威ある台帳と業務対象を照合。未受付と確かめた後の処分と再発行は §7.3.1 の提案 C5|
 |A で Cancel、協調取消可かつ照合成功|cancelPending を立て seq を進める。停止が確認できれば cancelled。不可逆点を先に越えたら実際の終端を保持|requested。停止確認まで GetStatus。再受信は同一 cancelId を照合。取消不可は CANCEL_UNSUPPORTED|
 |T で有効な Cancel|変更なし|already-terminal。GetResult で結論確認。別試行を止めない|
-|全状態で無効・期限切れの Cancel|変更なし|STALE_CANCEL または FORBIDDEN。最新状態を読み、新たな意思と許可を確認。期限だけ延長しない|
+|全状態で無効・期限切れの Cancel|変更なし|STALE_CANCEL または FORBIDDEN。最新状態を読む。seq の不一致だけなら、同じ取消意図・許可・validUntil の範囲で Cc が同じ cancelId で出し直せる (提案 C7)。それ以外は新たな意思と許可を確認。期限だけ延長しない|
 |Cc の現行 kick に ReportEvent|永続 inbox と観測を更新。有効な最初の終端のみ遷移候補|保存後 ACK。欠番・重複・旧試行は §7.3。出所不一致なら拒否|
 |Cc の未登録 kick、取り違えた版・対象|run は進めない|ORIGIN_REJECTED。呼出者には他の run の存在を示さない|
 
-Cc は `running → waiting_person / blocked / paused`、解決後に running へ戻る。blocked は人の判断を要する。復帰時には最新権限、固定版、期限、対象の前提を再評価する。停止中の確認済み結果は再開時に一度だけ消費する。通常の進行は run が running で取消意図がない場合だけ、`(stepInstanceId, stateRevision, activeKick, attempt)` を条件に更新する。stepInstanceId は Origin.step に対応し、再入場時は別 ID。書込中の通知は保留し、結果と照合してから再評価する。Ho 経由の PostgreSQL で受領、条件付き遷移、次の送信予定を一括確定する。KVS は再構築できる写しだけに用いる。終端 run は再開しない。
+Cc は `running → waiting_person / blocked / paused`、解決後に running へ戻る。blocked は人の判断を要する。復帰時には最新権限、固定版、期限、対象の前提を再評価する。停止中の確認済み結果は再開時に一度だけ消費する。通常の進行は run が running で取消意図がない場合だけ、`(stepInstanceId, stateRevision, activeKick, attempt)` を条件に更新する。stepInstanceId は Origin.step に対応し、再入場時は別 ID。書込中の通知は保留し、結果と照合してから再評価する。Ho 経由の PostgreSQL で受領、条件付き遷移、次の送信予定を一括確定する。人の判断の回答では、decision の消費、approvalId の採番、kick(prepared) の作成、送信予定を同じ束に含め、判断待ちからの復帰には §5.2.1 の組を使う (提案 C1・C2)。KVS は再構築できる写しだけに用いる。終端 run は再開しない。
 
 ### 7.2 同一要求と別試行
 
-- Cc は送信前に run、step の発生番号、kick、root、parent、attempt、idem、入力参照、pin、期限、承認参照、送信予定を永続化する。`prepared → sent` を送信開始前に記録する。以降で障害があれば、未送信の可能性を含め unknown として照会する。送信済み Execute の無条件な outbox 再送は禁止。
+- Cc は送信前に run、step の発生番号、kick、root、parent、attempt、idem、入力参照、pin、期限、承認参照、送信予定を永続化する。`prepared → sent` を送信開始前に記録する。以降で障害があれば、未送信の可能性を含め unknown として照会する。送信済み Execute の無条件な outbox 再送は禁止。未受付確定の後の再発行は §7.3.1 の提案 C5 の規則 (新しい kick、previousKick 参照) だけで行い、同じ kick は再送しない。prepared の kick の acceptBy と deadline は送信権を取る時点で計算し直す。同じ時点で取消意図、権限、承認の期限、固定版を再検査し、承認の期限は延ばさない。
 - 提供側の論理キーは `(tenant,project,認証済み依頼サービス,idem)`。一つの論理効果に一つの idem。`inputHash` は tenant、project、依頼者と実行主体の安定 ID、run、step の発生 ID、pin、args を §3.2 の規則で再計算した Hash。kick、試行番号、時刻、通信 ID、資格値は含めない。主体、入力、版が変われば同じ idem は拒否。`(論理キー,attempt)` と kick もそれぞれ一意にする。
 - 提供側は対象版と受付行を直列化し、同じ試行の重複なら記録済み結果を返す。書込例では `(tenant,project,variant,commit,build,業務seq)` でも一意制約を掛け、同一内容を再登録しない。既存 hook と併用する場合にも同じ記録と照合する。既存 Cf の「古い seq を無視」は、要求どおりの成果物が保存済みという証明にはならない。
 - 受付台帳、業務変更、確定結果、通知 outbox を可能な範囲で同じトランザクションに置く。外部の効果を跨ぐ場合は同じ論理キーで相手に照会できることを前提にし、確認不能なら処理を止める。予約後の作業者交代には永続化した世代を用い、旧作業者の遅いコミットを拒否。ネットワーク全体で exactly-once は主張しない。
-- 新試行は直前の **failed、retryable=true、effect=none** を提供者と Cc が確認し、宣言とフロー双方で明示許可され、期限内の場合だけ。前の kick を previousKick に指定し、同じ idem・inputHash で attempt を 1 増やし、新しい kick を発行する。人の許可を再取得する。上限は宣言とフローと運用設定の最小値。待機はフローの backoff と retryAfterMs の長い方。条件不足、取消意図、期限超過は再試行せず失敗分岐か blocked。既存 Cf のビルド再実行をこの規則で自動化しない。
+- 新試行は直前の **failed、retryable=true、effect=none** を提供者と Cc が確認し、宣言とフロー双方で明示許可され、期限内の場合だけ。前の kick を previousKick に指定し、同じ idem・inputHash で attempt を 1 増やし、新しい kick を発行する。人の許可を再取得する。上限は宣言とフローと運用設定の最小値。待機はフローの backoff と retryAfterMs の長い方。条件不足、取消意図、期限超過は再試行せず失敗分岐か blocked。既存 Cf のビルド再実行をこの規則で自動化しない。受付に至らなかった kick の再発行はこの規則ではなく、attempt を増やさない §7.3.1 の提案 C5 に従う。
 - retainMs は終端後に結果・冪等記録・照会用の対応を保持する下限。実行中は削除しない。再試行可能期間、通知の再送期間、許容切断期間、時計誤差の合計を上回ることを採用条件とする。期限後のキーは再利用せず、期限切れ要求を拒否し、消去済みを識別する最小記録を残す。上限を超える停止では blocked、監査と業務対象から人が照合する。
 
 ### 7.3 通知、再接続、取消の鮮度
 
 1. ReportEvent は提供者の永続 outbox から同じ eventId・同じ内容で ACK まで再送する。Cc の一意キーは `(tenant,認証済み報告者,eventId)` と `(kick,attempt,execution,seq)`。同一内容なら duplicate。別内容の使い回しは EVENT_CONFLICT として隔離する。再送で変わる ctx や資格は比較から除く。
-2. 受付応答より先に通知が着いても、保存済みの宛先・pin・kick・attempt を照合してから execution を一度だけ結び付ける。旧試行、古い seq、古い結果は記録のみ。欠番は buffered とし GetStatus と GetResult で穴を照合。権威ある snapshot で実行状態を前進できても、欠けた事実を作らない。必要な事実を版付き読取で復元できなければ blocked。後から異なる終端を受けたら最初の有効終端を維持し、競合を監査して後続の未実行処理を止める。
+2. 受付応答より先に通知が着いても、保存済みの宛先・pin・kick・attempt を照合してから execution を一度だけ結び付ける。旧試行、古い seq、古い結果は記録のみ。欠番は buffered とし GetStatus と GetResult で穴を照合。権威ある snapshot で実行状態を前進できても、欠けた事実を作らない。必要な事実を版付き読取で復元できなければ blocked。後から異なる終端を受けたら最初の有効終端を維持し、競合を監査して後続の未実行処理を止める。不変の終端を検証できたら、それより小さい欠番は終端で解消済みとし、throughSeq を終端の seq まで進める。以後に届く小さい seq は receipt=stale で記録だけし、遷移にも refs にも使わない (提案 C7)。Cc から提供者への照会が不通の間、終端の ReportEvent を GetResult なしで遷移候補にしてよいかは未決 (§10.2 の U14)。
 3. Cc の inbox、受領済み位置、結果、run 遷移、次の送信予定を一括保存する。順序待ちは inbox 保存の ACK であって処理済みの ACK ではない。提供者は保存 ACK 後に outbox 再送を止め、照合に必要な履歴を保持する。ACK 消失時も重複排除する。進捗だけではフローを進めない。
 4. waitMs は応答観測の上限。acceptBy は遅延 Execute を**初回受付**できる最終時刻。deadline は処理の上限で `acceptBy ≤ deadline`、初回受付からの timeoutMs との早い方を適用。Cc は時刻差の許容値を差し引き、信頼できる時計がないときは新規の効果と取消を止める。観測上限、heartbeat 途絶、切断、Cc の deadline 経過では実行を失敗・停止と決めず unknown にして照会する。進捗で期限を自動延長しない。
-5. 再接続は再認証、Describe で固定版の確認、未決 kick ごとの GetStatus、終端なら GetResult、対象版の再照合、通知の重複排除の順。再開前に revocation と権限を再検査。読取・通知の再送は遅延を増やし、上限回数と保持期限で打ち切って運用者へ通知する。自動再送の打切り後も、未達通知は明示して照合対象に残す。NOT_FOUND、台帳喪失、照会不能は元の Execute を出し直す理由にならない。
-6. Cancel は `target + execution + cancelId + expectedSeq + validUntil` に束縛する。初回適用は現在の試行・世代・seq と一致し、有効期間内で、取消権限が生きている場合だけ。人の許可が要るときは対象、理由、有効期限、cancelId に束縛した取消専用許可を取る。同じ cancelId の異なる内容は IDEM_CONFLICT で拒否。同一内容の再受信では再認可後に既存の受理事実と現状のみ返す。期限切れでは新たな停止動作をしない。受付後の処理は期限切れで撤回しない。進捗が先着した場合は読み直して再判断する。対象 execution 未確認時に一括停止しない。
+5. 再接続は再認証、Describe で固定版の確認、未決 kick ごとの GetStatus、終端なら GetResult、対象版の再照合、通知の重複排除の順。再開前に revocation と権限を再検査。読取・通知の再送は遅延を増やし、上限回数と保持期限で打ち切って運用者へ通知する。自動再送の打切り後も、未達通知は明示して照合対象に残す。NOT_FOUND、台帳喪失、照会不能は元の Execute を出し直す理由にならない。acceptBy と時計の許容差を過ぎた NOT_FOUND を未受付確定とする条件と、その後の再発行は §7.3.1 の提案 C5。
+6. Cancel は `target + execution + cancelId + expectedSeq + validUntil` に束縛する。初回適用は現在の試行・世代・seq と一致し、有効期間内で、取消権限が生きている場合だけ。人の許可が要るときは対象、理由、有効期限、cancelId に束縛した取消専用許可を取る。同じ cancelId の異なる内容は IDEM_CONFLICT で拒否。「異なる内容」は cancelId・対象・理由で判定し、expectedSeq は含めない (提案 C7、§7.3.1)。同一内容の再受信では再認可後に既存の受理事実と現状のみ返す。期限切れでは新たな停止動作をしない。受付後の処理は期限切れで撤回しない。進捗が先着した場合は読み直して再判断する。対象 execution 未確認時に一括停止しない。
 7. 提供側は取消要求の保存と不可逆な業務確定を直列化する。先に確定した登録は succeeded、先に有効な取消が確定して効果を防げた場合は cancelled。効果の有無が不明なら終端を早まらず照合する。部分反映は partial として示し、補償は別の明示機能と別の許可を要する。
 
 #### 7.3.1 キャンセル、失敗、期限切れ、未確認を分ける
+
+> **写しの指定 (提案)**　本書の §7.3.1 と §7.3.2 は、[サービス中継の改訂案](service-relay.md) §6.10〜6.11 の写しで、正本は中継案とする。直すときは中継案を先に直し、同じ変更をここに入れる。2026-12-23 の時点で、見出しとこの注記を除き両者は同一。
 
 **キャンセルは「やめる」という決定に従って処理を止めた結果。失敗は、実行した処理が目的を達成できなかった結果。** Cc はキャンセルの意図、サービスが確定した実行結果、Cc がどこまで観測できたかを別々に保存する。
 
@@ -308,6 +360,25 @@ Cc は `running → waiting_person / blocked / paused`、解決後に running �
 3. 実行中なら `Cancel(target, execution, cancelId, expectedSeq, validUntil, reason)` を出す。提供者は同じ試行・対象・権限・期限・最新 seq を照合し、取消の受付と不可逆な処理を直列化する。同じ ID で別内容は拒否。同一要求の再受信では再認可後に保存済みの受付事実と現状だけを返す。古い取消を後続の試行に引き継がない。
 4. `CANCEL_UNSUPPORTED`、`STALE_CANCEL`、取消の認可拒否は Cancel への応答。元の処理に `failed` を付けない。実行の現状を照会し、必要なら新しい意思と許可を確認する。取消受付後に有効期限を過ぎても、受付済みの取消は撤回しない。長期未確認は `blocked` に移して取消意図を保持し、人に照合を引き継ぐ。
 5. 終端は提供者の確定順で決める。登録済みなら `succeeded`、取消と独立に登録が失敗したら `failed`、取消が原因で止まったら `cancelled`。取消による作業者の終了例外だけを業務失敗としない。効果は `none / committed / partial / unknown` で別記し、取消で既存の登録が消えたとはみなさない。補償が必要なら別の明示機能と許可を要する。
+
+**取消要求と人の判断の関係（提案 C3、LLM 作成の draft、本人未承認）**　判断カードの「取消要求」は判断 (decision) の消費ではなく、上の取消手順 1 の経路で受ける。decision が未回答・消費・拒否・期限切れ・置換のどれであっても、取消の権限検査を通れば常に受理し、取消意図を保存する。「回答済み」を理由に取消要求を落とさない。許可済みでまだ送っていない kick は取消で `withdrawn-before-send` とし、消費済みの承認は「未使用で失効」と記録する。送信済みなら取消手順 2〜3 に進む。取消意図の保存後に届いた許可は確定しない。期待値は、許可→取消と取消→許可では Execute 0 件、許可→送信済み→取消では Cancel の経路に入り、どの順でも取消意図が残ること。
+
+**Cancel の出し直し（提案 C7、LLM 作成の draft、本人未承認）**　Cancel の同一性は `cancelId`、対象 (target と execution)、理由で判定する。`expectedSeq` は同一性に含めない条件値とする。進捗で seq が進んで `STALE_CANCEL` になったときは、取消意図・取消専用の許可・`validUntil` が同じで有効な間に限り、Cc が最新の seq を読み直して同じ `cancelId` で出し直せる。人の再操作は求めない。`validUntil` は出し直しで延ばさない。提供者は seq の不一致で拒否した要求を取消の受付として記録せず、状態も変えない。出し直しには回数の上限を置く (値は未決)。上限到達、期限切れ、別試行、権限の失効では出し直さず、新しい意思と許可を確認する。`expectedSeq` を必須から外す案もある。本提案は条件値として残す形で、どちらにするかは共通契約の採番時に決める。
+
+**未受付確定の kick（提案 C5、LLM 作成の draft、本人未承認）**　送信を記録した kick が提供者に受け付けられていなかったと確かめられた場合、Cc 側の kick の処分として `not-accepted` (未受付確定、効果なし) を記録する。`withdrawn-before-send` と同じく Cc 側の処分で、サービス側の Result を作らず、失敗件数にも数えない。成立するのは次のどちらかだけ。
+
+- `acceptBy` に時計の許容差を足した時刻を過ぎた後で、同じ永続台帳を持つ提供者が `kick + attempt` の GetStatus に NOT_FOUND を返した。`acceptBy` より前の NOT_FOUND、台帳の共有を確かめられない個体の応答、GONE、照会不能では成立せず、観測は unknown のまま。
+- 提供者が受付前に `EXPIRED` または `APPROVAL_REQUIRED` で拒否し、それが同じ kick への認証済みの応答だと確かめられた。
+
+取消中の run では、未受付確定の kick に Cancel を出す対象が無い。処分を記録して run の終端判定に進み、ほかに未決が無ければ `cancelled` (効果なし) にしてよい。取消中でない run の再発行は、次の規則だけで行う。
+
+- 同じ kick は再送しない。同じ attempt・同じ idem・同じ inputHash で新しい kick を採番し、`previousKick` に処分済みの kick を指す。
+- 新しい `acceptBy` と `deadline` は送信権を取る時点で計算し直す。処分、新しい kick、送信予定は一つの束で保存する。
+- 提供者は `previousKick` に受付記録があれば新しい kick を受け付けず、その記録の現状を返す。遅れて届いた元の Execute には効果を足さない (`EXPIRED` か重複として拒否する。どの code で返すかは未採番の code と併せて未決)。
+- 承認が要る工程で人に承認を取り直すかは、提案 C4 に従う。承認の kick への束縛は、処分と同じ束で新しい kick に付け替える。approvalId を引き継ぐか採番し直すかは、提供者による承認の独立検証方式と併せて決める (未決)。`APPROVAL_REQUIRED` での拒否は、C4 の再検査 (役割・対象版・inputHash・期限) を通してからでなければ再発行しない。
+- 同じ attempt での再発行には回数の上限を置く (値は未決)。上限到達は `blocked`。
+
+これは「failed・retryable=true・effect=none」のときの新試行 (attempt を増やす) とは別の規則で、試行回数には数えない。ほかの受付前の拒否 (認可の拒否、版の不一致など) は同じ内容の再発行では解消しないので、この規則を使わず、権限と版の再確認か人の判断へ回す。
 
 **集計**　失敗・キャンセル・期限停止は確定結果 ID ごとに別の件数として集計する。要求の拒否、取消受付、観測不能、代替経路の利用は運用イベントとして別に記録する。進行中の不明件数は照合後に解消する。
 
@@ -334,6 +405,16 @@ Cc は `running → waiting_person / blocked / paused`、解決後に running �
 |Ho の KVS のみ喪失|写しを unknown とし、永続記録と提供者の版付き状態から再構築|古い写しで遷移しない。再構築済みの対象から復帰|
 |Ho または PostgreSQL の書込不能|提供者が通知を保持。Cc は未保存の ACK、状態遷移、起動、新規実行を停止|DB 直結や KVS への正本切替はしない。取消の保存結果が不明なら受付未確認、未保存が確実なら未受付と表示し、復旧後に同じ取消 ID の有無を照合|
 |Cr・権限・承認の確認不能|該当操作を停止。Cr 常時接続断では本人セッションを双方で即時失効|本人の再認証、再認可、必要な再承認を経る。サービス単独の権限、ソロモード、旧共有鍵への降格は禁止|
+
+**復旧時の本人再認証（提案 C4、LLM 作成の draft、本人未承認）**　人の承認記録と、区間ごとの本人委譲を別のものとして扱う。承認記録は Cc の台帳に残る事実 (decision の消費と approvalId)。本人委譲は揮発する資格で、Cc は保存しない。
+
+- Cr 断や Cc の再起動の後、委譲の無い `prepared` の kick は送らない。Cc のサービス資格で代わりに送ることもしない。
+- その kick は、同じ decisionId の「本人再認証待ち」として同じカードで再表示する。カードは一枚のまま、run は `waiting_person`。承認は再消費せず、新しい decision も作らない。
+- 再認証を求める相手は、Execute に付ける区間委譲の本人。ほかの人の再認証では送らない。
+- 再認証の時点で、役割・対象版 (taskRevision と pin)・inputHash・期限を再検査する。一つでも合わなければ kick を未送信のまま処分し (`withdrawn-before-send`)、decision を置換または期限切れにして新しい判断へ回す。
+- すべて合えば新しい区間委譲を受け、送信権を取る時点の検査を通してから一度だけ送る。
+
+期待値は、承認消費の直後に Cc を止めて再起動したとき、再認証前は Execute 0 件・カード 1 枚、再認証後は Execute 1 件・効果 1 回。この提案は、承認記録が Cr 断の後も有効であることを前提にしている。上の表の「本人セッションを双方で即時失効」に消費済みの承認記録が含まれるか、承認者が操作者と別人のとき承認者の再認証も要るかは、Cr 所有者との合意が要る未決。有効でないと決まった場合は、再認証に加えて同じカードで承認を取り直す (旧 decision は置換)。既存 kick の GetStatus / GetResult を、本人の証明なしに Cc のサービス資格だけで出せるかも未決で、現行の文面は「サービス単独の権限への降格は禁止」の側に寄っている。
 
 **切替の例**　ビルド b7 の登録応答が消失したら、同じ kick で状態と確定結果を照会する。参照用の写しに b7 があっても、今回の登録の結果だとは断定しない。反対に、状態照会だけが目的なら、許可した代替読取が同じ対象版の鮮度要件を満たす限り、観測元を明記して表示できる。
 
@@ -420,7 +501,7 @@ GetResult.params = {ctx:{tenant:"org",project:"demo",chain:"q4",call:"c4"},
 GetResult.response.data = {snapshot:S3,result:R}
 ```
 
-throughSeq=3 は 1・2 も確認済みの場合。`recorded` で verify に進めても run は未完了。Cc は別 kick k2 の `build.record.read` に同じ build、variant、commit を渡す。`ready` と同じ artifact の世代・ダイジェスト・seq が一致することを、定義済みの等値照合と証跡で確認する。pending または別世代なら前提を再確認し、登録を反復しない。本人確認が失効した場合は再認証まで待つ。
+throughSeq=3 は 1・2 も確認済みの場合、または終端の seq=3 を検証して欠番を解消済みとした場合 (提案 C7)。`recorded` で verify に進めても run は未完了。Cc は別 kick k2 の `build.record.read` に同じ build、variant、commit を渡す。`ready` と同じ artifact の世代・ダイジェスト・seq が一致することを、定義済みの等値照合と証跡で確認する。pending または別世代なら前提を再確認し、登録を反復しない。本人確認が失効した場合は再認証まで待つ。
 
 ### 8.2 同期読取
 
@@ -508,9 +589,15 @@ sequenceDiagram
 |submit → review|Cc が認証済み作業元と既存の提出規則を照合し、Rv ローカル PR の受付 ID と審査版を対応付ける。PR は提出済みの中間状態|受付不明なら既存 PR を照合し、重複提出しない。Cloud から正規の登録環境に到達できない場合は待機|
 |review → correct → review|Rv が採用した検査計画、必須テスト、レビュー、指摘、残存ブロッカーを取得。修正が必要なら同じ work で修正し、更新した head と新しい審査版を記録して合格まで再審査|旧審査結果の流用は禁止。差分同一の rebase など Rv が規定上同等と認めた場合だけ、その根拠を保存して継承可能。資源上限で paused、判断不足は waiting_person。無限の自動再試行をしない|
 |eligible → merge-publish|Rv の規定する全必須検査・リスク条件・権限・保護を満たした場合に限り、Rv 本来の自動マージと正規 push を追跡。必要なら人の許可を待つ。審査時と統合時の base、head、生成した squash SHA、最終検査、公開先と時刻を保存|Cc で独自に合格へ変換しない。Rv の reasons、必須確認・許可の不足、内容の変化、競合、公開保留・失敗を解消するまで未完了|
-|verify-remote → completed|認可済みの読取で登録済み origin の `refs/heads/main` を push 後に新たに取得。下記の包含関係と全証跡を確認し、Cc で一度だけ完了を記録|読取不能、古い観測、別 repo・ref、包含不明、証跡不足は blocked。遅延なら上限内で再読取し、同じ push は再発行しない|
+|verify-remote → completed|認可済みの読取で登録済み origin の `refs/heads/main` を push 後に新たに取得。下記の包含関係と全証跡を確認し、Cc で一度だけ完了を記録|読取不能、古い観測、別 repo・ref、包含不明、証跡不足は blocked。遅延なら上限内で再読取し、同じ push は再発行しない。absent と出版待ちの扱いは §8.5.4|
 
 Rv の通常の自動判定と、Cc から人の権限で行う既存の merge 操作を区別する。後者は実在セッション由来の直近人間指示者、`merge_pr`、管理対象リポジトリなどの既存条件をすべて保持する。自動の基準外なら必ず必要な判断を待ち、Cc の許可やカタログ登録だけで Rv の審査、push 保護、最終検査、必要な人の判断を解除できない。Rv が自動で進める段で Cc が重ねてマージ操作を出さない。
+
+**既存経路との不整合と移行 (未決。2026-12-23 レビュー反映)**　上の「既存条件をすべて保持」は、P0② の承認条件 (§5.2 の対象と版への束縛、期限、一回消費) と整合していない。移行の方針は決めていない。
+
+- **人の権限によるマージ**　基準版 82e293a1 の `src/api/prs.ts` のマージ口は、申告された session_id について、session 行の実在、その session の inject 全期間から引いた直近の人間指示者、その人の `merge_pr`、対象 PR が管理下のプロジェクトであることを確かめる。判断カードは出ない。PR の審査版・審査済み HEAD・期限への束縛と一回消費は、この口には見当たらない。既存仕様 `spec/feature/local-pr-merge-authorization.md` は、API 全体が loopback 信頼境界で認証を持たないと書く。審査の後で HEAD や入力が変わったとき古い指示を拒めるかは、この口だけでは決まらない (Rv 側の判定は未確認)。選択肢は §10.2 の U9。
+- **セッション終了時の自動提出**　82e293a1 の `src/bootstrap/core.ts` は `session.ended` で local PR を提出し、止めるのは設定 `admin.revisor_auto_submit_enabled` (既定 true) だけ。手動口 `POST /v1/prs/local` もある。どちらも搬送受領証の照合を通らない。「受領証が無ければ提出・審査を止める」(上の表、§11.3) は、これらの口の扱いを決めるまで成立しない。先にできた PR は work にも受領証にも結び付かない。選択肢は §10.2 の U10。
+- **セッション由来の ask**　誰の権限で出すかが未定義 (中継案 §6.5、§10.2 の U11)。
 
 #### 8.5.2 共通 IF への載せ方
 
@@ -520,7 +607,7 @@ Rv の通常の自動判定と、Cc から人の権限で行う既存の merge �
 |---|---|---|
 |`review.change.submit`、Execute job|`work:id, change:id, base:commit, head:commit, transfer-receipt:id`。change は登録済み repo とローカル変更の不変参照|`submitted` で `pr:id, review:id`。完了するのは提出処理のみ。提出権限・本人条件は既存規則に従う|
 |`review.evidence.read`、Execute reply|`work:id, pr:id, review:id`|`checking / changes-required / waiting-person / eligible / blocked` と `evidence:id, head:commit`。evidence は下記の版付き要約を指す|
-|`publication.state.read`、Execute reply|`work:id, pr:id, review:id`|`pending / blocked / published`。published のみ `merge:commit, pushed-at:time, receipt:id` 必須。公開済みの照会でマージや push を誘発しない|
+|`publication.state.read`、Execute reply|`work:id, pr:id, review:id`|`pending / published / failed / unknown`（提案 C8 で台帳の pushState と揃えた。従来案は `pending / blocked / published`。対応は §8.5.4）。published のみ `merge:commit, pushed:commit, pushed-at:time, receipt:id` 必須（`pushed` は追加案）。公開済みの照会でマージや push を誘発しない|
 |`publication.main.verify`、Execute reply|`work:id, change:id, pr:id, review:id, merge:commit, receipt:id, target:id`|`exact / contains / absent / unknown`。exact・contains・absent は `observed:commit, observed-at:time, proof:id` を返す。unknown は確認不能理由への参照。target は work に固定した repo・remote・完全な ref の登録 ID。receipt は Rv の公開受領証で、搬送受領証と区別する。対象は登録済み main の読取だけ|
 
 ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審査済みを知らせる独立の既存通知は再照会の契機にする。GetStatus / GetResult で追うのはその操作自体。`submitted` の確定後に PR の現在状態を調べるときは別 kick で `review.evidence.read` を使う。レビューの修正は新しい変更版への業務工程であり、同じ Execute を通信再送するものではない。修正回数の上限を持つ遷移として定義し、上限に達しても未達の work は完了させない。
@@ -537,7 +624,7 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 |変更|`repoId:Id, repo:owner/name, baseRef, baseSha:Commit, headRef, headSha:Commit, integrationBaseSha:Commit`。ref は登録済みの値。提出、修正、統合で変化した SHA は各時点で保存|
 |正規搬送|`transferReceiptId:Id, workId:Id, changeId:Id, artifactHash:Hash, routeId:Id, receiverId:Id, repoId:Id, localRef, cloudHeadSha:Commit, localHeadSha:Commit, clean:bool, receivedAt:Time`。受入側が確認した登録先の完全な ref と SHA を保存。受領証は不変とし、別の変更版に転用しない|
 |審査|`prId:Id, reviewRevision:Id, reviewJobId:Id, reviewedHeadSha:Commit, planRef:Id, checks[], reviews[], approvals[], blockers[], logRefs:Id[]`。check/review は名前・対象版・結果・判定時刻・証跡 ID、approval は種類・権限根拠・対象版・決定・時刻・必要なら期限、blocker は理由・発生工程・解消状態・参照を持つ。適用外は Rv の計画根拠が必要。未実施を pass にしない|
-|公開|`mergeCommitSha:Commit, mergedAt:Time, publicationId:Id, pushState, pushedAt:Time, pushedSha:Commit, targetId:Id, remoteId:Id, remoteRef`。pushState は pending/published/failed/unknown。時刻は Rv の確定記録。通知受信時刻・commit 日時で代用しない|
+|公開|`mergeCommitSha:Commit, mergedAt:Time, publicationId:Id, pushState, pushedAt:Time, pushedSha:Commit, targetId:Id, remoteId:Id, remoteRef`。pushState は pending/published/failed/unknown。時刻は Rv の確定記録。通知受信時刻・commit 日時で代用しない。pushedAt は push を実行した時刻ではなく、Rv が公開記録を更新した時刻である (§8.5.4)|
 |実測と判定|`observedRepoId:Id, observedRemoteId:Id, observedRef, remoteHeadSha:Commit, verifiedAt:Time, relation, proofRef:Id, status, completedAt?:Time, decisionRef:Id`。relation は exact/contains/absent/unknown、status は §7 の run 状態に準じる。完了時だけ completedAt 必須。判定に使ったポリシー版と証跡一式の参照を保存|
 
 詳細ログ、検査の生出力、認証情報は Cc に複製しない。Cc が持つのは進行判断に必要な要約と参照。Rv は審査・マージ・公開の事実、リモートは実測時の ref の根拠を所有する。Cc は版付き要約を検証して台帳に取り込む。Rv が提供していない必須証跡には提供側の追加契約が必要で、取得できるまで未確認にする。
@@ -551,6 +638,50 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 再開時は Cc 台帳 → 搬送受領証と提出時の記録 → Rv の local PR・最新審査版・承認・マージ・公開記録 → リモート main の順に照合する。push 後に応答を失った場合もまず現状を読む。リモートに変更があっても正規公開の証跡が欠けていれば未確認。未確定のマージ・push は自動で重ねない。競合・テスト失敗なら修正工程へ戻す。未確認なら blocked、確定失敗による打切りなら failed。中止を依頼した場合は §7.3.1 に従い、未決の公開を必ず照合する。
 
 **今回の Anatomia だけの例外**　合意済み GitHub フローで統合先を `feat/cpp-native` とする。対象 work に例外の根拠・repo・対象 ref を固定し、GitHub PR ID、当該経路の審査・承認・保護、統合 SHA と当該リモート ref の実測を記録する。この例外は本設計の Revisor 合格実績に算入しない。例外の統合完了と main 反映を別表示する。別 work、新たな Anatomia 作業、通常経路が使えない場合の代替には継承しない。
+
+#### 8.5.4 出版の再照合、語彙、空差分（提案 C8、LLM 作成の draft、本人未承認）
+
+**再照合の契機**　merged の通知は照合の契機に限り、公開の事実としては使わない (§8.5.2 の既存方針)。保留から公開済みへの遷移を Cc が知る手段を次のとおり提案する。
+
+- Cc は、公開が pending の work ごとに次回の照会時刻を永続化し、`publication.state.read` を上限つきで定期的に読み直す。間隔と上限は未決。
+- Cc の起動時に、未終端の work を台帳から全件照合する。
+- 上限に達しても pending のままなら、blocked にしない。`waiting_person` の「出版待ち」として表示し、人の再照合操作を受ける。再照合は読取だけで、マージも push も誘発しない。
+- 既存の通知巡回は照会の契機としてだけ使い、完了証跡の入力にしない。
+- Rv が公開確定を通知するかは Rv 所有者の未決 (§10.2 の U6)。
+
+根拠。レビューでの読取りでは、Rv 5def65e3 の `src/publish-pending.mjs` は保留を公開済みに引き上げるときに通知を送らない (本改訂では Rv のリポジトリを開いておらず、再確認していない)。Cc の draft PR #11 (49b432d9) の `native/src/pr/notices.cpp` の巡回は、種別を PR の status だけで決め、初回は種を作るだけで、種別が同じなら知らせない (本改訂で確認した)。merged のまま公開状態だけが変わっても、この巡回は差分を出さない。
+
+**語彙の対応**
+
+|Rv の事実|`publication.state.read` の結論|台帳の pushState|Cc の扱い|
+|---|---|---|---|
+|公開を保留している (Rv 現物の deferred)|pending|pending|出版待ち。上の定期再読取|
+|正規 push と公開記録の更新が確定した|published|published|`publication.main.verify` へ進む|
+|push が確定的に失敗した (保護違反など)|failed と理由|failed|修正工程へ戻すか人の判断。自動で push を重ねない|
+|Rv が状態を答えられない、または照会できない|unknown、または要求のエラー|unknown|照会を続ける。上限の後は blocked|
+
+従来案の結論 `blocked` には、台帳に対応する値が無かった。Rv 側で人の判断や保護条件の解消を待っていて push に進めない場合は、pending に理由を付けて返す案とする。`blocked` を残して意味を定義する案もあり、Rv 所有者と決める。レビューでの読取りでは Rv の現物は published と deferred の 2 値で、failed と unknown を返すには Rv 側の追加契約が要る。
+
+**absent の遷移先**
+
+|公開状態と `publication.main.verify` の結論|扱い|
+|---|---|
+|published で exact または contains|完了条件 3 を満たす|
+|published で absent、再読取の上限内|反映の遅れとして再読取する。同じ push は再発行しない|
+|published で absent、上限の後|「公開記録と実測の矛盾」として blocked。自動の再 push を禁止し、人の判断カードに上げる|
+|published で unknown|blocked。確認不能の理由を残す|
+|pending で absent|矛盾ではない。出版待ちを続ける|
+|completed の後で、履歴の置換などにより absent を検出|完了は取り消さない。別の出来事として記録し、人に知らせる|
+
+**空差分**　レビューでの読取りでは、Rv 5def65e3 は残りの差分がゼロのとき squash を作らずに base の SHA を返し、push を経ずに published と時刻を記録する (本改訂では再確認していない)。この場合、mergeCommitSha はこの PR の正規 squash を指さない。
+
+- 通常経路の完了条件に、mergeCommitSha が integrationBaseSha と異なること、その親が integrationBaseSha であること、公開受領証がその squash を指すことを加える。
+- 空差分は別の結論 (例: `already-landed`) として Rv が返す追加契約を求める。そのときは、内容が載っている commit と、その commit の公開記録を別に要求する。取れるまでは未確認とし、完了にしない。
+- 審査を迂回したマージに由来するものは、通常経路の完了に数えない。
+
+**時刻と順序**　台帳の pushedAt は、push を実行した時刻ではなく、Rv が公開記録を更新した時刻である (レビューでの読取り。空差分では push が無くても付く)。「push の後に観測した」ことは時刻の大小では示さず、因果で示す。verify は公開受領証の ID を入力に取り、その呼出しの後に新しく取得した結果であることを proof に含める (観測した ref の値、remote の登録 ID、祖先判定に使った二つの SHA と結果)。時刻は補助の記録にとどめる。
+
+**証跡の取得元**　§8.5.3 の `mergedAt, publicationId, remoteId, remoteRef` を返す主題が §8.5.2 に無い。§8.5.3 は推定で補うことを禁じているので、書かれたとおりでは完了条件 2 を満たせない。案は、`publication.state.read` の published の出力に `merged-at:time, publication:id` を加え、remoteId と remoteRef は work に固定した target の登録から Cc が引くこと。`receipt` と publicationId が同じものかも含め、Rv 所有者と決める (§10.2 の U18)。
 
 ## 9. 一要求に由来する全呼出しの実行トレース
 
@@ -623,10 +754,11 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 |参照点|今回の提案|移行に必要な判断|
 |---|---|---|
 |Cc relay D1〜D19、§5〜6|主題、run・kick、由来、機能の提供者管理を維持。会話の型をサービス自身が Describe で公開し Cc が収集。Ex は起動・監視・観測事実の受渡しに限定|草案の `relay:` と二重管理しない。停止中の事前検査用に同じ宣言をリリース成果物として配るか|
+|Cc relay D7・D19|改訂案は、D7 のトークン省略を既存の loopback 経路に限り、D19 の blocked 時に人が選べる操作から出し直しと行き先の選択を外した。決定の原文ではなく、草案の具体化の変更|本人の追認 (§10.2 の U4)|
 |Cc relay §7|`ask → Execute`、`answer → response`、`result → ReportEvent / GetResult`、`ack → 保存済みの response`、`cancel → Cancel`。`identify.declRev` は Describe に移す。接続時トークンと JSON/WS の案を AIFormat の毎要求検証・非圧縮バイナリへ改める|256 KiB など草案の値は transport の正式上限にしない。tell・全体 state/resync は個別実行照会と別に定義する|
 |Cc relay §6.4、§6.8〜9|取消の送信と確定を分離。unknown の再送禁止を維持。失敗後の再試行には「効果なし」を追加。Ex の終了コードだけでは登録や業務完了を判定しない|旧版の照会寿命と Ex による代理報告・権限・証跡を合意する|
 |Actio と Cc v3|従来のタスク状態・履歴は旧経路の記録として維持。新経路で Actio が担うのはゴール・前提・完了条件。新 run の正本は Cc だけ|既存 run を旧経路で完走させる境界、条件の版付き読取、重複起動防止を決める|
-|Rv のローカル PR と通常公開|Cc が提出以降の work を追い、必須の承認・検査、正規 push、リモート main の実測を一組にして判定する。Rv の詳細ログは参照する|審査版・公開時刻・包含証拠の取得契約と、今回の Anatomia だけの例外記録を合意する|
+|Rv のローカル PR と通常公開|Cc が提出以降の work を追い、必須の承認・検査、正規 push、リモート main の実測を一組にして判定する。Rv の詳細ログは参照する|審査版・公開時刻・包含証拠の取得契約と、今回の Anatomia だけの例外記録を合意する。既存の自動提出・手動口・人の権限によるマージの扱いを決める (§8.5.1、U9・U10)|
 |Nx、Li|貸出、セッションの親子、在席、既存の結果 ACK を共通契約とは別に維持。将来は提供者側が許可済みの狭い機能だけ対応付ける|Nx ルートの Ex 定義は確認できず、サービスコードを推定しない。Cc 側貸出契約と両端試験の確認まで有効化しない|
 |Cf、既存の共通契約|登録は既存ビルドの確認済み成功に限定。Cf の URI と新参照の対応は Cf 側。Anatomia/Praeforma の UX 読取など既存の固有契約はそのまま参照する|既存番号とエラーを流用しない。旧 hook と新経路が同一効果を二重適用しない切替単位を決める|
 
@@ -639,6 +771,29 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 |Cc と各提供者|下位未応答時の全呼出し観測、最大呼出し数、結果上限、保存先、保持と削除、切断・時計ずれ・再送の上限、複製間の一意性|全 trace と重複防止を保証できる範囲だけ試験する|
 |Cc・Actio・業務責任者|条件の版管理、担当 role と職務分離、待機解除手順、旧フローの移行境界|不明な条件は人の判断待ち。並行書込をしない|
 |提供者・Ex|宣言のリリース証跡、旧版提供期間、代理報告の検証、成果物の世代・ダイジェスト、既存 API との対応|未登録の対象・公開元・機能・保管先は拒否|
+
+以下は 2026-12-23 のレビュー反映で足した判断待ち。どれも決めていない。選択肢と帰結の本文は [中継案](service-relay.md) §13.1 の同じ U 番号を正本とし、ここには要約を置く。「決まるまでの扱い」は安全側の暫定案 (提案)。
+
+|判断者|決めること|決まるまでの扱い|
+|---|---|---|
+|本人|U1 実装基点と C++23 の方針。(A) main の Node / TS で P0 を通す、(B) C++ 枝を承認し C++23 にして基点にする、(C) 契約と fixture だけ先行する|基点に依存する本体実装を始めない。契約と fixture は進められる|
+|本人|U2 台帳の保存先と D18 の範囲。(A) 既存 Cc ストアに直結、(B) Horreum 経由、(C) 永続化ポートを切り既存ストアを暫定アダプタにする|直結禁止は D18 の原文ではなく草案の具体化として扱う。保存先を仮に固定しない|
+|本人|U3 run の正本。(A) Cc、(B) Nexus|本書は Cc を前提にした提案のまま。Nexus 案なら §2 と §7.1 を書き直す|
+|本人|U4 D7・D19 の狭め方と、§8.5 の「追加決定」の追認|D1〜D19 と同列の決定として扱わない|
+|Cr 所有者、本人|U5 承認記録が Cr 断の後も有効か (C4)。(A) 有効、(B) 無効で承認を取り直す|承認つきの書込の復旧を実サービスで有効にしない|
+|Rv 所有者|U6 公開確定を Rv が通知するか (C8)。(A) 通知する、(B) Cc の定期再読取と人の再照合だけ|出版待ちは定期再読取と人の再照合で拾う|
+|本人|U7 並列の範囲 (C9)。(A) 推奨案: P0 は逐次だけ、(B) P0 に含め G0 で契約を先に決める|並列と合流を P0 の合格条件と QA ケースに入れない|
+|本人、Cr 所有者|U8 tenant の正本と取得元 (C10)。(A) Cernere の組織、(B) Cc の既存の組織範囲、(C) P0 は単一の固定値|各担当が別々の値を仮置きしない|
+|本人、Rv 所有者|U9 人の権限によるマージ。(A) 既存条件を下限に判断カードの承認を足す、(B) P0 の対象外と明記、(C) 現状のまま|P0② の承認を満たしたマージとして数えない|
+|本人、Rv 所有者|U10 セッション終了時の自動提出。(A) work 所属を自動提出の対象外にする、(B) work が既存 PR を受領証と突き合わせて採否を決める、(C) 現状のまま|受領証と結び付かない PR を work の証跡に採用しない|
+|本人|U11 セッション由来の ask の権限主体。(A) セッション主体の型と主題の上限を定める、(B) 人由来として本人証明を求める、(C) P0 では扱わない|新しい共通経路で有効にしない|
+|本人、Cr 所有者|U12 通知経由の回答 (C6) とソロ運用での承認。通知は Web への誘導だけか、消費しない意思の記録か。ソロでは不可のままか、別の合意か|通知だけの回答で判断を消費しない|
+|本人、Cr 所有者、各提供者|U13 既存 kick の照会の権限。(A) Cc のサービス資格と kick の束縛だけで可、(B) 本人の証明を要する|現行の文面 (降格の禁止) に従い、本人の証明なしに照会しない|
+|Cc と各提供者|U14 終端の ReportEvent を単独で遷移候補にできるか。(A) 検証が通れば単独で可、(B) GetResult を必須にする|GetResult で確かめてから遷移する|
+|各提供者、Cc|U15 後継 run による確定済み登録の引継ぎ。業務キーの一意制約の必須化、同値同内容の応答の形、読取での引継ぎ手順|後継 run は登録を出し直さず、読取で確かめる|
+|Cr 所有者と各サービス|U16 承認の独立検証方式。条件案: Cc 再起動後も成立、検証の呼出しがトレースに載る、受付前の期限切れの後始末が決まっている|承認つきの書込を実サービスで有効にしない。判断カードの試験は合成提供者と試験用の検証器に限る|
+|本人、Actio 所有者|U17 新旧経路の切替境界。単一書込者、旧 run の完走、Actio への書込の停止点、注入文言の更新を (A) G0 で決める、(B) P1 に回す|同じ対象に新旧二つの書込者を置かない|
+|Rv 所有者、Cc|U18 出版の証跡の取得元 (§8.5.4)|取得元の無い項目は未確認のまま残す|
 
 **採用順の提案**　まず人工データで宣言とフローだけを検査する。次に読取専用の結果を旧経路と比較し、登録については保存済みイベントをオフラインで再生して判断を比較する。一対象一書込者を守り、未決 kick が解消した境界で切り替える。不一致時は新規受付を止め、既存 pin で照合し、旧経路の再開前に適用済み効果を突き合わせる。これは将来の手順であり、今回の作業で実施したのは文書の検査まで。
 
@@ -657,6 +812,8 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 |旧版で成功、対象版で成果物なし|過去の成功を表示|対象版と世代を読取で一致確認。別版での代替禁止|
 |下位が別サービスを呼んだ後に切断|起点の trace から呼出しが欠落|子の送信観測を集約側へ反映できることを採用条件に追加|
 |Cr 切断後に再接続し、古い許可を提示|失効した本人を復活|双方で即失効、本人の再認証と許可の再検証。権限の自動降格禁止|
+|承認を消費した直後に Cc が落ちる|承認だけ残って再開できない、または同時回答で二重に発行|承認消費の束 (提案 C1) と、同じ decision での本人再認証待ち (提案 C4)|
+|送信を記録した kick が実際には届いていない|永久に blocked、または同じ kick を再送|未受付確定の処分と、新しい kick での再発行 (提案 C5)|
 
 ### 11.2 レビュー用チェックリスト
 
@@ -668,7 +825,8 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 - [ ] **版固定**　更新・廃止・失効の各場合に新規受付と旧結果照会を区別する。実行中の版差し替えを拒否する。
 - [ ] **通信**　未採番の値を送らない。未認証の CBOR 解析、重複キー、余剰 bytes、圧縮、不正な長さ、接続世代混同をテストする。
 - [ ] **権限**　サービス認証、本人委譲、対象別認可、人間承認を一つずつ欠落させ、各段で拒否を確認する。Cr 切断、承認再利用、取消の古い許可、別 tenant の参照を含む。
-- [ ] **実行**　受付前後・業務確定前後・ACK 前後で停止し、二重効果ゼロ、終端の単一性、照合不能時の停止を確認する。
+- [ ] **判断と承認**　承認消費の直後の停止、同時回答 (同じ選択と別の選択)、待機中の版の変更、通知だけの回答、許可と取消要求の三つの順序を試し、kick が一つ以下で、取消意図が失われないことを確認する (提案 C1〜C4・C6)。
+- [ ] **実行**　承認消費の直後・受付前後・業務確定前後・ACK 前後で停止し、二重効果ゼロ、終端の単一性、照合不能時の停止を確認する。
 - [ ] **順序**　逆順・欠番・同一通知の再送・同一 ID の内容違い・旧試行・競合終端を区別する。取消の前後で成功と停止の双方を確認する。
 - [ ] **取消と障害の分離**　未送信の撤回、取消成立、業務失敗、実行期限、応答消失を別々に検査し、失敗件数と再試行の可否を照合する。
 - [ ] **フォールバック**　通知欠落、読取先の障害、Ho 断、復旧時の遅着を試す。書込の再発行なし、期限切れの参考値による完了なし、復帰後の二重遷移なしを確認する。
@@ -687,6 +845,9 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 |GitHub の未マージ PR に試行 merge SHA がある|未完了。Rv の local PR に対応する正規 squash の公開証跡として採用しない|
 |notice-only の CI が緑で、Rv では未公開|未完了。通知の成功で審査・公開・反映の記録を補わない|
 |正規 squash の公開後に対象ブランチが進み、その squash が実測した tip の祖先|contains と包含証拠を保存して完了。逆向きの祖先関係や比較不能は不合格|
+|公開が保留のまま再読取の上限に達し、その後で人が公開した|blocked にせず出版待ちで残る。再照合で published を読み、verify に進む。push は重ねない (提案 C8)|
+|Rv は published と答え、実測は上限の後も absent|公開記録と実測の矛盾として blocked。自動の再 push なし (提案 C8)|
+|残りの差分がゼロで base の SHA が返った|通常経路の完了にしない。内容が載った commit とその公開記録が取れるまで未確認 (提案 C8)|
 
 - [ ] 審査前に reviewScratchRoot の実効先と空き容量を確認し、不足または未確認を環境上の保留として記録する。設定と審査並列数には変更を加えない。
 - [ ] 一つの work で実装、ローカルブランチの確定、Rv 提出、修正と再審査、規定を満たしたマージ・正規 push、リモート main の実測まで追える。PR 番号だけでは完了できない。
@@ -703,7 +864,7 @@ ReportEvent は該当 kick の審査進捗や結果の到着を伝える。審�
 
 - **Concordia** `0cbb1d3306f4`　[spec/feature/local-pr-merge-authorization.md](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/spec/feature/local-pr-merge-authorization.md)、[spec/feature/revisor-local-pr-submission.md](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/spec/feature/revisor-local-pr-submission.md)、[spec/design/service-relay.md](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/spec/design/service-relay.md)、[spec/design/hub-status.md](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/spec/design/hub-status.md)、[spec/feature/task-workflow-v3.md](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/spec/feature/task-workflow-v3.md)、[spec/plan/2026-12-14-nexus-split.md](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/spec/plan/2026-12-14-nexus-split.md)、[src/gen5-flow/domain/steps.ts](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/src/gen5-flow/domain/steps.ts)、[src/gen5-flow/application/driver.ts](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/src/gen5-flow/application/driver.ts)、[src/federation/protocol.ts](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/src/federation/protocol.ts)、[excubitor.catalog.yaml](https://github.com/LUDIARS/Concordia/blob/0cbb1d3306f41298d135f1f0eeb9d8c982e25bed/excubitor.catalog.yaml)
 
-- **追加照合**　[Concordia の D1〜D19](https://github.com/LUDIARS/Concordia/blob/82e293a143497388c091a13be050e479002a5fff/spec/design/service-relay.md)。[サービス中継の改訂案](service-relay.md) §6.10〜11 と本書 §7.3.1〜2 は同じ判定規則を示す。
+- **追加照合**　[Concordia の D1〜D19](https://github.com/LUDIARS/Concordia/blob/82e293a143497388c091a13be050e479002a5fff/spec/design/service-relay.md)。[サービス中継の改訂案](service-relay.md) §6.10〜11 と本書 §7.3.1〜2 は同じ判定規則を示す。正本は中継案 §6.10〜11 で、本書の §7.3.1〜2 はその写し (提案)。
 
 - **Nexus**　提供側の実装参照は公開版では省略。対向試験の対象版は要確認。
 

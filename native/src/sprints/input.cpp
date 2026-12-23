@@ -92,25 +92,6 @@ Json press(const InputDeps& deps, const notify::ComponentInteraction& interactio
 
 } // namespace
 
-std::optional<ModalSubmit> parse_modal_submit(const Json& data) {
-	if (!data.is_object() || data.value("type", Json(0)) != 5 || !data.contains("data") || !data.at("data").is_object()) return std::nullopt;
-	//本人・サーバー・トークンの読み方は部品と同じ
-	auto as_component = data;
-	as_component["type"] = 3;
-	auto base = notify::parse_component_interaction(as_component);
-	if (!base) return std::nullopt;
-	ModalSubmit out{std::move(*base), {}};
-	const auto rows = data.at("data").value("components", Json::array());
-	if (!rows.is_array()) return std::nullopt;
-	for (const auto& row : rows) {
-		if (!row.is_object()) continue;
-		for (const auto& field : row.value("components", Json::array())) {
-			if (const auto id = org::text_of(field, "custom_id")) out.fields[*id] = org::text_of(field, "value").value_or("");
-		}
-	}
-	return out;
-}
-
 std::optional<Json> answer_button(const InputDeps& deps, const notify::ComponentInteraction& interaction) {
 	if (!interaction.custom_id.starts_with("sd:")) return std::nullopt;
 	if (!may_answer(deps, interaction)) return message(kDenied);
@@ -121,7 +102,7 @@ std::optional<Json> answer_button(const InputDeps& deps, const notify::Component
 	}
 }
 
-std::optional<Json> answer_modal(const InputDeps& deps, const ModalSubmit& submit) {
+std::optional<Json> answer_modal(const InputDeps& deps, const notify::ModalSubmit& submit) {
 	const auto& interaction = submit.base;
 	if (!interaction.custom_id.starts_with("sdm:")) return std::nullopt;
 	if (!may_answer(deps, interaction)) return message(kDenied);

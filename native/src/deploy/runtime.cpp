@@ -53,7 +53,11 @@ std::optional<RevisorChanges> parse_revisor_changes(const Json& body) {
 	const auto prs = body.find("pullRequests");
 	const auto notice = body.find("notice");
 	if (prs == body.end() || !prs->is_array() || notice == body.end() || !notice->is_string()) return std::nullopt;
-	return RevisorChanges{prs->size(), notice->get<std::string>()};
+	RevisorChanges out{prs->size(), notice->get<std::string>()};
+	for (const auto& pr : *prs) {
+		if (pr.is_object() && pr.contains("number") && pr.at("number").is_number_integer()) out.numbers.push_back(std::to_string(pr.at("number").get<std::int64_t>()));
+	}
+	return out;
 }
 
 std::optional<RevisorChanges> fetch_revisor_changes(const HttpFetch& fetch, const std::string& base_url, const std::string& repository,
@@ -230,8 +234,9 @@ DeploymentLookup DeployNoticeRuntime::deployment_lookup() const {
 		}
 		if (!row) return std::nullopt;
 		return DeployProject{row->repo_origin,
-			deploy_targets(row->project, row->deploy_notify, row->deploy_notification, row->revisor_workflow, hq_deploy_targets(), options_.subsidiaries)};
+			deploy_targets(row->project, row->deploy_notify, row->deploy_notification, row->revisor_workflow, hq_deploy_targets(), options_.subsidiaries), row->code};
 	};
+	lookup.resolved_reports = resolved_reports_;
 	lookup.changes = [this](const std::string& repository, const std::string& from, const std::string& to) -> std::optional<RevisorChanges> {
 		if (!options_.revisor_base_url) return std::nullopt;
 		std::string base;

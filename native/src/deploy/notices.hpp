@@ -9,7 +9,7 @@
 //   - src/deploy/service-deployed-runtime.ts の parseTargets・sanitizeSlackMentions
 //   - src/api/service-deployed.ts・release-published.ts・package-updates.ts の本文の検査 (zod の形)
 // 子会社への送り分け (P9、計画の決定 60) の候補は呼ぶ側が渡す。ソロや組織の登録簿が無いときは空。
-// 配備の知らせの「解決したバグ報告」の節はバグバウンティ (P9) と一緒に足す。
+// 配備の知らせの「解決したバグ報告」の節は、バグバウンティ (決定 64) が閉じた報告から作って渡す。
 #pragma once
 #include <lapilli/json.hpp>
 
@@ -109,10 +109,11 @@ struct ServiceDeployedEvent {
 struct RevisorChanges {
 	std::size_t pull_requests = 0;
 	std::string notice;
+	std::vector<std::string> numbers{};	//PR の番号
 };
 
-//TS 版 composeDeploymentNotice (差分が取れなければ「反映のみ」)
-std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes);
+//TS 版 composeDeploymentNotice (差分が取れなければ「反映のみ」)。resolved は「解決したバグ報告」の節 (無ければ空)
+std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes, const std::string& resolved = "");
 
 struct ReleasePublishedEvent {
 	std::string repository;
@@ -188,6 +189,7 @@ DeliveryOutcome deliver_notice(const std::vector<NotifyTarget>& targets, const s
 struct DeployProject {
 	std::optional<std::string> repo_origin;
 	std::vector<NotifyTarget> targets;
+	std::string code{};	//登録簿のコード
 };
 
 struct DeploymentLookup {
@@ -197,6 +199,8 @@ struct DeploymentLookup {
 	std::function<std::optional<RevisorChanges>(const std::string& repository, const std::string& from, const std::string& to)> changes;
 	//本社の無条件の宛先
 	std::function<std::vector<NotifyTarget>()> hq_targets;
+	//このデプロイで直ったバグ報告を閉じ、知らせに載せる節を返す。差分が取れたときだけ呼ぶ。失敗しても知らせは止めない
+	std::function<std::string(const std::string& project, const ServiceDeployedEvent& event, const std::vector<std::string>& pull_requests)> resolved_reports;
 };
 
 struct DeploymentOutcome {

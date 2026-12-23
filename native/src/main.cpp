@@ -4,6 +4,7 @@
 #include "admin/admin_settings.hpp"
 #include "app/bot_switch.hpp"
 #include "app/health.hpp"
+#include "app/bounty_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -2043,6 +2044,52 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//バグバウンティ (計画の決定 64)。TS 版と同じ表・チャンネルに書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::BountyRuntime> bounty_runtime;
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_BOUNTY");
+		if (enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_BOUNTY=1 needs CONCORDIA_DB_PATH");
+		if (kept_db_path) {
+			app::BountyRuntimeDeps bounty;
+			bounty.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			bounty.enabled = enabled;
+			bounty.projects = project_codes.get();
+			bounty.org_store = org_store.get();
+			bounty.config = config_tables.get();
+			bounty.box = pr_secret_box.get();
+			bounty.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			bounty.observations = &nexus_observations;
+			bounty.site_owners = nexus_owners;
+			bounty.pull_requests = pr_records.get();
+			bounty.actio.bindings = actio_runtime->binding_reader();
+			bounty.actio.request = actio_runtime->request();
+			bounty.log = log;
+			std::optional<app::BountyDiscordDeps> discord;
+			if (enabled && discord_notify && discord_notify->guild_id) {
+				discord.emplace();
+				discord->rest = std::make_shared<const notify::DiscordRest>(discord_notify->rest);
+				discord->guild_id = *discord_notify->guild_id;
+				discord->rest_for_token = [api_base = discord_notify->rest.api_base](const std::string& token) { return notify::DiscordRest({api_base, token}); };
+				discord->is_authority = [roster = staff_repo.get(), authority = staff::bind_input_authority(staff::read_owner_principal(env))](const std::string& user_id) {
+					const auto role = roster ? roster->role_of(staff::Platform::discord, user_id) : std::nullopt;
+					return staff::role_at_least(role, staff::StaffRole::manager) ||
+						staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::session_control).allowed;
+				};
+			}
+			bounty_runtime = std::make_unique<app::BountyRuntime>(std::move(bounty), std::move(discord));
+			deps.bounty = bounty_runtime->routes();
+			if (deploy_runtime && enabled) {
+				deploy_runtime->set_resolved_reports([runtime = bounty_runtime.get()](const std::string& project, const deploy::ServiceDeployedEvent& event,
+														 const std::vector<std::string>& pull_requests) {
+					return runtime->resolved_section(project, event.code, event.current_hash, pull_requests);
+				});
+			}
+			if (enabled) std::cerr << "concordia: " << bounty_runtime->describe() << "\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//CDGD のマネジメント (計画の決定 63)。TS 版と同じ表・チャンネルに書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::ManagementRuntime> management_runtime;
 	try {
@@ -2054,8 +2101,6 @@ int main() {
 			management.enabled = deps.management.write_enabled;
 			management.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
 			management.org_store = org_store.get();
-			management.observations = &nexus_observations;
-			management.site_owners = nexus_owners;
 			management.cards = card_repo.get();
 			management.web_url = [base = sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port)](const std::string& path) { return base + path; };
 			management.env = [&env](const char* name) { return env.get(name); };
@@ -2164,7 +2209,8 @@ int main() {
 				notify::rest_component_responder(*discord_rest)});
 			buttons.push_back([panel](const notify::ComponentInteraction& c) { return teams::handle_panel_component(c, *panel); });
 		}
-		std::function<void(const sprints::ModalSubmit&)> on_modal;
+		//窓の送信の受け手。自分の物なら答えて true
+		std::vector<std::function<bool(const notify::ModalSubmit&)>> modals;
 		if (sprint_delivery) {
 			const auto input = std::make_shared<sprints::InputDeps>(sprints::InputDeps{sprint_ledger.get(), *discord_notify->guild_id,
 				[authority](const std::string& user_id) {
@@ -2177,9 +2223,16 @@ int main() {
 				if (answer) responder.callback(c, *answer);
 				return answer.has_value();
 			});
-			on_modal = [input, responder](const sprints::ModalSubmit& submit) {
-				if (const auto answer = sprints::answer_modal(*input, submit)) responder.callback(submit.base, *answer);
-			};
+			modals.push_back([input, responder](const notify::ModalSubmit& submit) {
+				const auto answer = sprints::answer_modal(*input, submit);
+				if (answer) responder.callback(submit.base, *answer);
+				return answer.has_value();
+			});
+		}
+		const auto bounty_discord = bounty_runtime ? bounty_runtime->discord_deps() : std::nullopt;
+		if (bounty_discord) {
+			commands.push_back(bounty::bug_command(*bounty_discord));
+			modals.push_back([deps = *bounty_discord](const notify::ModalSubmit& submit) { return bounty::handle_modal(deps, submit); });
 		}
 		if (management_runtime && management_runtime->discord_cards()) {
 			buttons.push_back([cards = management_runtime->discord_cards()](const notify::ComponentInteraction& c) { return cards->press(c); });
@@ -2199,7 +2252,7 @@ int main() {
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn, buttons, on_modal](const notify::GatewayDispatch& dispatch) {
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				const auto guarded = [warn](const std::function<void()>& run) {
 					try {
@@ -2217,8 +2270,13 @@ int main() {
 					}
 					return;
 				}
-				if (auto modal = on_modal ? sprints::parse_modal_submit(dispatch.data) : std::nullopt) {
-					if (!lane_ptr->post([on_modal, guarded, m = std::move(*modal)] { guarded([&] { on_modal(m); }); })) warn("discord modal dropped (busy)");
+				if (auto modal = notify::parse_modal_submit(dispatch.data)) {
+					if (modals.empty()) return;
+					if (!lane_ptr->post([modals, guarded, m = std::move(*modal)] {
+							guarded([&] { (void)std::any_of(modals.begin(), modals.end(), [&](const auto& handle) { return handle(m); }); });
+						})) {
+						warn("discord modal dropped (busy)");
+					}
 					return;
 				}
 				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
@@ -2262,7 +2320,7 @@ int main() {
 					}};
 		};
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
-			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (desk_discord) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		if (chat_relay_runtime) {
 			chat_relay_runtime->set_bot_user_id([current_gateway]() -> std::optional<std::string> {
@@ -2432,6 +2490,7 @@ int main() {
 	if (subsidiary_status_channels) subsidiary_status_channels->start();
 	if (team_discord) team_discord->start();
 	if (sprint_tick) sprint_tick->start();
+	if (bounty_runtime) bounty_runtime->start();
 	if (management_runtime) management_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
@@ -2457,6 +2516,7 @@ int main() {
 	if (chat_lane) chat_lane->stop();
 	*sprint_stopped = true;
 	if (sprint_tick) sprint_tick->stop();
+	if (bounty_runtime) bounty_runtime->stop();
 	if (management_runtime) management_runtime->stop();
 	if (team_lane) team_lane->stop();
 	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める

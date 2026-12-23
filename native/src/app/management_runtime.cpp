@@ -32,17 +32,6 @@ Json fetch_keys(const std::string& url) {
 	return lapilli::json::parse(response.body);
 }
 
-//名乗っている物だけ。持ち主のある拠点の走行は個人の物なので dots に見せない
-Json live_sessions(nexus::ObservationStore& store, const std::map<std::string, std::string>& owners, const std::vector<std::string>& projects) {
-	Json out = Json::array();
-	for (const auto& session : nexus::visible_sessions(store, owners, hub::Viewer{}, shared::now_ms())) {
-		const auto& project = session.observation.project_key;
-		if (session.monitor_status() != "active" || !project || std::find(projects.begin(), projects.end(), *project) == projects.end()) continue;
-		out.push_back(Json{{"id", session.observation.native_session_id}, {"project", *project}, {"branch", nullptr}, {"current_task", nullptr}});
-	}
-	return out;
-}
-
 } // namespace
 
 ManagementRuntime::ManagementRuntime(ManagementRuntimeDeps deps, std::optional<ManagementDiscordDeps> discord) : deps_(std::move(deps)) {
@@ -53,9 +42,6 @@ ManagementRuntime::ManagementRuntime(ManagementRuntimeDeps deps, std::optional<M
 	ports.now = shared::now_ms;
 	ports.new_id = shared::random_uuid;
 	ports.new_token = management::new_token;
-	if (deps_.observations) {
-		ports.live_sessions = [store = deps_.observations, owners = deps_.site_owners](const std::vector<std::string>& projects) { return live_sessions(*store, owners, projects); };
-	}
 	if (deps_.org_store) ports.department_exists = [store = deps_.org_store](const std::string& id) { return org::find_department(*store, id).has_value(); };
 	service_ = std::make_unique<management::Service>(std::move(db), std::move(ports));
 	if (!deps_.enabled) return;

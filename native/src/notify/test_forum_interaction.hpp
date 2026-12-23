@@ -12,6 +12,7 @@
 #include <lapilli/json.hpp>
 
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 
@@ -30,6 +31,13 @@ struct ComponentInteraction {
 };
 //INTERACTION_CREATE の d が部品 (type 3) なら読む。形が違えば nullopt
 std::optional<ComponentInteraction> parse_component_interaction(const lapilli::Json& data);
+
+//INTERACTION_CREATE の窓の送信 (type 5)
+struct ModalSubmit {
+	ComponentInteraction base;	//custom_id は窓の物。component_type と message_id は使わない
+	std::map<std::string, std::string> fields;
+};
+std::optional<ModalSubmit> parse_modal_submit(const lapilli::Json& data);
 
 //答え方の口 (REST か、試験の偽物)。失敗は投げる
 struct ComponentResponder {

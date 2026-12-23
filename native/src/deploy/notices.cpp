@@ -269,14 +269,14 @@ std::optional<std::size_t> match_project_row(const std::vector<ProjectRowLike>& 
 
 // ---- 本文 ----
 
-std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes) {
+std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes, const std::string& resolved) {
 	const auto head = "[" + event.code + "] デプロイ反映 " + lapilli::text::js_slice(event.previous_hash, 0, 7) + "→" +
 		lapilli::text::js_slice(event.current_hash, 0, 7) + " / " + event.version;
 	if (!changes) return head + "\n反映のみ（Revisor の差分情報を取得できませんでした）";
 	auto lines = split_lines(lapilli::text::js_trim(changes->notice));
 	if (lines.size() > 10) lines.resize(10);
 	const auto notice = join(lines, "\n");
-	return join_present({head, "merged PR " + std::to_string(changes->pull_requests) + " 本", notice.empty() ? "" : "> " + replace_all(notice, "\n", "\n> ")});
+	return join_present({head, "merged PR " + std::to_string(changes->pull_requests) + " 本", notice.empty() ? "" : "> " + replace_all(notice, "\n", "\n> "), resolved});
 }
 
 std::string compose_release_notice(const ReleasePublishedEvent& event) {
@@ -524,7 +524,15 @@ DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, c
 			changes.reset();
 		}
 	}
-	out.results = deliver_notice(project->targets, compose_deployment_notice(event, changes), ports);
+	std::string resolved;
+	if (changes && lookup.resolved_reports) {
+		try {
+			resolved = lookup.resolved_reports(project->code, event, changes->numbers);
+		} catch (const std::exception&) {
+			resolved.clear();
+		}
+	}
+	out.results = deliver_notice(project->targets, compose_deployment_notice(event, changes, resolved), ports);
 	out.fallback = !changes.has_value();
 	return out;
 }

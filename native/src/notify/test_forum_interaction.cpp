@@ -72,6 +72,26 @@ std::optional<ComponentInteraction> parse_component_interaction(const Json& data
 	return out;
 }
 
+std::optional<ModalSubmit> parse_modal_submit(const Json& data) {
+	if (!data.is_object() || data.value("type", Json(0)) != 5 || !data.contains("data") || !data.at("data").is_object()) return std::nullopt;
+	//本人・サーバー・トークンの読み方は部品と同じ
+	auto as_component = data;
+	as_component["type"] = 3;
+	auto base = parse_component_interaction(as_component);
+	if (!base) return std::nullopt;
+	ModalSubmit out{std::move(*base), {}};
+	const auto rows = data.at("data").value("components", Json::array());
+	if (!rows.is_array()) return std::nullopt;
+	for (const auto& row : rows) {
+		if (!row.is_object()) continue;
+		const auto fields = row.value("components", Json::array());
+		for (const auto& field : fields) {
+			if (const auto id = text_at(field, "custom_id"); !id.empty()) out.fields[id] = text_at(field, "value");
+		}
+	}
+	return out;
+}
+
 ComponentResponder rest_component_responder(const DiscordRest& rest) {
 	ComponentResponder responder;
 	const DiscordRest* r = &rest;

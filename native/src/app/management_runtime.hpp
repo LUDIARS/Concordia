@@ -7,14 +7,12 @@
 #include "http/management_remote.hpp"
 #include "management/discord.hpp"
 #include "management/dispatcher.hpp"
-#include "nexus/session_view.hpp"
 #include "org/store.hpp"
 #include "shared/periodic.hpp"
 
 #include <lapilli/http/server.hpp>
 
 #include <functional>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -26,8 +24,6 @@ struct ManagementRuntimeDeps {
 	bool enabled = false;
 	federation::TaskLedger* ledger = nullptr;	//無ければ払い出さず queued のまま
 	org::Store* org_store = nullptr;	//部署の確認。無ければ部署付きの任務は断る
-	nexus::ObservationStore* observations = nullptr;
-	std::map<std::string, std::string> site_owners;
 	control_cards::ControlCardRepository* cards = nullptr;	//管制カード (人の判断待ちの依頼)
 	std::function<std::string(const std::string& path)> web_url;
 	http::EnvRead env;	//dots 専用の入口の設定

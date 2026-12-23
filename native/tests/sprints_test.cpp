@@ -235,7 +235,7 @@ Json interact(World& world, Tickets& tickets, const Json& step) {
 	const auto data = interaction_json(step, custom, modal);
 	std::optional<Json> answer;
 	if (modal) {
-		const auto submit = sprints::parse_modal_submit(data);
+		const auto submit = notify::parse_modal_submit(data);
 		LAPILLI_CHECK(submit.has_value());
 		answer = sprints::answer_modal(world.input, *submit);
 	} else {
@@ -326,5 +326,5 @@ LAPILLI_TEST("ほかの部品には答えない") {
 	press.custom_id = "test-forum:x";
 	LAPILLI_CHECK(!sprints::answer_button(world.input, press).has_value());
 	LAPILLI_CHECK(!sprints::answer_modal(world.input, {press, {}}).has_value());
-	LAPILLI_CHECK(!sprints::parse_modal_submit(Json{{"type", 3}}).has_value());
+	LAPILLI_CHECK(!notify::parse_modal_submit(Json{{"type", 3}}).has_value());
 }

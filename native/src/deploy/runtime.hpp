@@ -79,6 +79,9 @@ class DeployNoticeRuntime {
 public:
 	explicit DeployNoticeRuntime(DeployRuntimeOptions options);
 
+	//配備で直ったバグ報告の節 (バグバウンティが組み上がってから、起動の前に 1 回だけ)
+	void set_resolved_reports(decltype(DeploymentLookup::resolved_reports) resolve) { resolved_reports_ = std::move(resolve); }
+
 	//x-excubitor-token の照合に使う鍵
 	std::optional<std::string> dispatch_token() const;
 
@@ -114,6 +117,7 @@ private:
 	void warn(const std::string& message) const;
 
 	DeployRuntimeOptions options_;
+	decltype(DeploymentLookup::resolved_reports) resolved_reports_;
 };
 
 //package.json の version (無ければ "dev"。TS 版の npm_package_version ?? "dev" の代わり)

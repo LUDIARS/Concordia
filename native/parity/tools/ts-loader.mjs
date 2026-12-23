@@ -110,6 +110,8 @@ export class TextInputBuilder {
   setStyle(style) { this.data.style = style; return this; }
   setRequired(required) { this.data.required = required; return this; }
   setMaxLength(length) { this.data.max_length = length; return this; }
+  setPlaceholder(text) { this.data.placeholder = text; return this; }
+  setValue(text) { this.data.value = text; return this; }
   toJSON() { return { ...this.data }; }
 }
 export class TextInputStyle { static Short = 1; static Paragraph = 2; }

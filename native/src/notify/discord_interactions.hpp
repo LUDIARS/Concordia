@@ -29,6 +29,7 @@ struct InteractionContext {
 	std::string user_id;
 	std::uint64_t member_permissions = 0;	//このチャンネルでの利用者の権限 (member.permissions)
 	std::string command;
+	bool completing = false;	//入力の候補を聞かれている (type 4)。答えは choices だけ
 	lapilli::Json options = lapilli::Json::array();	//data.options
 	//defer のコマンドで、答えの前に途中の文を出す (元のメッセージを書き換える。TS 版の途中の editReply)
 	std::function<void(const std::string& content)> edit;
@@ -55,9 +56,16 @@ struct SlashCommand {
 	std::function<bool(const InteractionContext&, std::function<void()> job)> post;
 	//考え中を返す前の門 (TS 版の特権コマンドの判定)。答えを返せば defer せずに本人にだけ見せてそれで終える
 	std::function<std::optional<InteractionReply>(const InteractionContext&)> guard;
+	//窓を開くコマンド: 最初の応答として出す窓 (type 9 の data)。null なら run で答える。defer とは一緒に使えない
+	std::function<lapilli::Json(const InteractionContext&)> modal;
+	//入力の候補 ({name, value} の配列、25 件まで)
+	std::function<lapilli::Json(const InteractionContext&)> choices;
 };
 
-//INTERACTION_CREATE の d が slash コマンド (type 2) なら読む。形が違えば nullopt
+//今打っている欄 (focused) の文字。副コマンドの中も見る。無ければ空
+std::string focused_value(const lapilli::Json& options);
+
+//INTERACTION_CREATE の d が slash コマンド (type 2) か、その入力の候補 (type 4) なら読む。形が違えば nullopt
 std::optional<InteractionContext> parse_command_interaction(const lapilli::Json& data);
 
 class InteractionRouter {
@@ -75,6 +83,9 @@ public:
 
 private:
 	[[nodiscard]] const SlashCommand* find(const InteractionContext& context) const;
+	void complete(const InteractionContext& context, const SlashCommand* command) const;
+	//最初の応答。失敗は記録する
+	void callback(const InteractionContext& context, int type, lapilli::Json data) const;
 	void send_original(const InteractionContext& context, const InteractionReply& reply) const;
 
 	std::vector<SlashCommand> commands_;

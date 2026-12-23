@@ -69,6 +69,16 @@ add_library(concordia_core STATIC
 	src/notify/release_commands.cpp
 	src/control_cards/reminder.cpp
 	src/shared/secret_box.cpp
+	src/bounty/actio.cpp
+	src/bounty/discord.cpp
+	src/bounty/domain.cpp
+	src/bounty/events.cpp
+	src/bounty/fix.cpp
+	src/bounty/intake_service.cpp
+	src/bounty/judgement.cpp
+	src/bounty/store.cpp
+	src/bounty/texts.cpp
+	src/bounty/triage.cpp
 	src/management/breaker.cpp
 	src/management/cf_access.cpp
 	src/management/discord.cpp
@@ -143,6 +153,7 @@ add_library(concordia_core STATIC
 	src/service_status/client.cpp
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
+	src/http/bounty_routes.cpp
 	src/http/management_remote.cpp
 	src/http/management_routes.cpp
 	src/http/sprint_routes.cpp
@@ -298,6 +309,7 @@ add_library(concordia_core STATIC
 	src/teams/runtime.cpp
 	src/teams/surfaces.cpp
 	src/app/health.cpp
+	src/app/bounty_runtime.cpp
 	src/app/management_runtime.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -388,6 +400,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		team_discord
 		actio_chat
 		sprints
+		bounty
+		bounty_runtime
 		management
 		management_remote
 		org_notices

@@ -393,7 +393,7 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** 書き込みに管理トークンを付ける口。 C++ 版の Cc が求める (TS 版は付いていても無視する)。 */
-const ADMIN_WRITE_PREFIXES = ["/v1/admin/", "/v1/project-codes", "/v1/departments", "/v1/teams", "/v1/requester-profiles", "/v1/subsidiaries"];
+const ADMIN_WRITE_PREFIXES = ["/v1/admin/", "/v1/project-codes", "/v1/departments", "/v1/teams", "/v1/requester-profiles", "/v1/subsidiaries", "/v1/service-status/"];
 
 /** 上の口への書き込みは管理トークンを付け、 それ以外は今まで通り素で送る。 */
 function sendWrite(path: string, init: { method: string; headers?: Record<string, string>; body?: string }): Promise<Response> {

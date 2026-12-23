@@ -189,7 +189,7 @@ LAPILLI_TEST("明示の設定・宛先の決め方・登録簿の引き当ては
 	}
 	for (const auto& c : fixture().at("targets")) {
 		const auto resolution =
-			resolve_deployment_targets(targets_of(c.at("hq")), targets_of(c.at("projectTargets")), opt_text(c.at("workflow")), parse_notification_policy(opt_text(c.at("policy"))));
+			resolve_deployment_targets({"Revisor", targets_of(c.at("hq")), targets_of(c.at("projectTargets")), opt_text(c.at("workflow")), {}, parse_notification_policy(opt_text(c.at("policy")))});
 		LAPILLI_CHECK(same(resolution_json(resolution), c.at("resolution"), c.dump()));
 	}
 	std::vector<ProjectRowLike> rows;

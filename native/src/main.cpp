@@ -22,6 +22,7 @@
 #include "control_cards/reminder.hpp"
 #include "deploy/checkout_deploy.hpp"
 #include "deploy/runtime.hpp"
+#include "deploy/subsidiary_targets.hpp"
 #include "notify/discord_config.hpp"
 #include "notify/discord_commands.hpp"
 #include "notify/release_commands.hpp"
@@ -1020,6 +1021,7 @@ int main() {
 		return 2;
 	}
 	if (discord_notify) discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
+	deps.org.headquarters_rest = discord_rest.get();
 	//依頼窓口 (計画の決定 44、P7h)。DB があれば desk_requests を TS 版の移行と同じ形で作るか確かめ、読む口を立てる。
 	//  受付 (新しい依頼)・人の操作・振り分け (Actio への登録と連合のタスク台帳への積み)・Discord の窓口は CONCORDIA_DESK=1 のときだけ。
 	//  TS 版と同じ desk_requests・discord_config に書くので、入れ替え (P10) までは既定で止める。Cc は LLM のセッションを起こさない
@@ -1290,7 +1292,21 @@ int main() {
 	std::unique_ptr<service_status::StatusClient> status_client;
 	std::unique_ptr<service_status::StatusPublisher> status_publisher;
 	std::unique_ptr<shared::Periodic> status_channel;
-	if (discord_notify && discord_notify->status_channel_id) {
+	std::unique_ptr<notify::SubsidiaryStatusChannels> subsidiary_status;
+	std::unique_ptr<shared::Periodic> subsidiary_status_channels;
+	//子会社の稼働の表 (計画の決定 60)。TS 版の子会社の Bot と同じ台帳とチャンネルを使うので、入れ替え (P10) までは既定で切
+	bool subsidiary_status_enabled = false;
+	try {
+		subsidiary_status_enabled = config::read_switch(env, "CONCORDIA_SUBSIDIARY_STATUS");
+		if (subsidiary_status_enabled && (!org_store || !pr_secret_box)) {
+			throw std::runtime_error("CONCORDIA_SUBSIDIARY_STATUS=1 needs CONCORDIA_MODE=org, CONCORDIA_DB_PATH and the secret key");
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	const bool headquarters_status = discord_notify && discord_notify->status_channel_id;
+	if (headquarters_status || org_store) {
 		try {
 			auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
 			notify::ensure_discord_config_schema(config_db);
@@ -1306,21 +1322,52 @@ int main() {
 					[](const lapilli::http::ClientRequest& r) { return lapilli::http::fetch(r); });
 			},
 			shared::now_ms);
+	}
+	const auto status_nonce = [] {
+		auto id = shared::random_uuid();
+		id.erase(std::remove(id.begin(), id.end(), '-'), id.end());
+		return id.substr(0, 24);
+	};
+	if (org_store) {
+		deps.service_status.org_mode = true;
+		deps.service_status.write_enabled = org_write;
+		deps.service_status.store = org_store.get();
+		deps.service_status.config = notify::discord_status_store(*discord_config);
+		deps.service_status.read = [client = status_client.get()] { return client->get(); };
+		deps.service_status.now = [] { return static_cast<double>(shared::now_ms()); };
+	}
+	if (subsidiary_status_enabled) {
+		notify::SubsidiaryStatusChannels::Deps channels;
+		channels.targets = [store = org_store.get(), box = pr_secret_box.get()] {
+			std::vector<notify::SubsidiaryStatusTarget> out;
+			for (const auto& row : org::list_subsidiaries(*store)) {
+				if (row.at("enabled") != 1 || row.at("platform") != "discord") continue;
+				const auto token = deploy::read_discord_setting(org::text_of(row, "bot_token_enc"), box);
+				if (token) out.push_back({row.at("id").get<std::string>(), *token});
+			}
+			return out;
+		};
+		channels.rest = [](const std::string& token) { return notify::DiscordRest({std::string(notify::kDiscordApiBase), token}); };
+		channels.config = notify::discord_status_store(*discord_config);
+		channels.read = [client = status_client.get()] { return client->get(); };
+		channels.new_nonce = status_nonce;
+		channels.now = [] { return static_cast<double>(shared::now_ms()); };
+		channels.warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		subsidiary_status = std::make_unique<notify::SubsidiaryStatusChannels>(std::move(channels));
+		subsidiary_status_channels = std::make_unique<shared::Periodic>("subsidiary service status", std::chrono::milliseconds(60000),
+			[status = subsidiary_status.get()] { status->refresh(); }, [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; }, true);
+		std::cerr << "concordia: service status goes to the subsidiaries' Discord status channels\n";
+	}
+	if (headquarters_status) {
 		status_publisher = std::make_unique<service_status::StatusPublisher>(notify::discord_status_store(*discord_config),
-			notify::discord_status_port(*discord_rest, *discord_notify->status_channel_id),
-			[] {
-				auto id = shared::random_uuid();
-				id.erase(std::remove(id.begin(), id.end(), '-'), id.end());
-				return id.substr(0, 24);
-			});
+			notify::discord_status_port(*discord_rest, *discord_notify->status_channel_id), status_nonce);
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 		auto* client = status_client.get();
 		auto* publisher = status_publisher.get();
-		auto* config = discord_config.get();
 		status_channel = std::make_unique<shared::Periodic>("service status channel", std::chrono::milliseconds(60000),
-			[client, publisher, config, warn] {
+			[client, publisher, store = notify::discord_status_store(*discord_config), warn] {
 				notify::refresh_status_channel(notify::StatusChannelPorts{
-					[client] { return client->get(); }, *publisher, *config,
+					[client] { return client->get(); }, *publisher, store,
 					[] { return static_cast<double>(shared::now_ms()); }, warn});
 			},
 			warn, true);
@@ -1704,6 +1751,9 @@ int main() {
 		deploy_options.rest = discord_rest.get();
 		deploy_options.projects = project_codes.get();
 		deploy_options.ledgers = deploy_ledgers.get();
+		if (org_store) deploy_options.subsidiaries = [store = org_store.get()](bool include_intake) { return deploy::subsidiary_candidates(*store, include_intake); };
+		//子会社の Bot で送るのも、本社の Discord の旗が入っているときだけ
+		if (discord_rest) deploy_options.rest_for_token = [api_base = discord_notify->rest.api_base](const std::string& token) { return notify::DiscordRest({api_base, token}); };
 		//新しい登録を控える (TS 版と同じ台帳。知らせるのは最初の push のときで、その口はセッションの側なので C++ 版に無い)
 		deps.project_code_write.arm_project_notice = [ledgers = deploy_ledgers.get()](const deploy::ProjectCreatedEvent& event) { ledgers->arm_project_notice(event); };
 		deploy_options.revisor_base_url = [&revisor_reader] { return revisor_reader.base_url(); };
@@ -2138,6 +2188,7 @@ int main() {
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
 				http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
+				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) ||
 				access.needs_lane(request);
 		},
 		lane);
@@ -2179,6 +2230,7 @@ int main() {
 	if (reminders) reminders->start();
 	if (triage_runtime) triage_runtime->start();
 	if (status_channel) status_channel->start();
+	if (subsidiary_status_channels) subsidiary_status_channels->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
@@ -2210,6 +2262,7 @@ int main() {
 	if (release_cards) release_cards->stop();
 	if (chat_relay_runtime) chat_relay_runtime->stop();
 	if (status_channel) status_channel->stop();
+	if (subsidiary_status_channels) subsidiary_status_channels->stop();
 	//取り込み・同期はキューのチャンネルを書き直させるので先に止める
 	if (pr_full_sync) pr_full_sync->stop();
 	if (pr_reconcile) pr_reconcile->stop();

@@ -17,7 +17,7 @@ constexpr std::string_view kDevOnly = "the Vite dev server host list is not used
 constexpr std::string_view kUndecided = "not ported to Cc (C++); whether to port it is waiting for a decision (plan section 5)";
 
 //計画の §5 の表の「理由付き 404」と「判断待ち」。/v1/sessions から /v1/stat までは、読む口を http/empty_routes が先に答え、ここに来るのは書き込みだけ
-constexpr std::array<std::pair<std::string_view, std::string_view>, 50> kRoutes = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 49> kRoutes = {{
 	{"/v1/admin/web-hosts", kDevOnly},
 	{"/v1/admin/spawn-session", kNoSessions},
 	{"/v1/admin/stop-session", kNoSessions},
@@ -27,7 +27,6 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 50> kRoutes 
 	{"/v1/delegation", kNoSessions},
 	{"/v1/launch-proposals", kNoSessions},
 	{"/v1/subsidiaries", kSubsidiaries},
-	{"/v1/service-status/subsidiaries", kSubsidiaries},
 	{"/v1/teams", kSubsidiaries},
 	{"/v1/departments", kSubsidiaries},
 	{"/v1/requester-profiles", kSubsidiaries},

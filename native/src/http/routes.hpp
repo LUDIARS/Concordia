@@ -44,6 +44,7 @@
 #include "http/monitor_routes.hpp"
 #include "http/nexus_routes.hpp"
 #include "http/org_routes.hpp"
+#include "http/service_status_routes.hpp"
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
 #include "http/project_code_write_routes.hpp"
@@ -97,6 +98,7 @@ struct RouteDeps {
 	NexusRouteDeps nexus;
 	MonitorRouteDeps monitor;
 	OrgRouteDeps org;
+	ServiceStatusRouteDeps service_status;
 	//LINE の中継の管理。settings が無ければ /v1/admin/line-webhook は 503
 	LineWebhookAdminDeps line_webhook;
 	//Discord チャット中継の管理。settings が無ければ /v1/admin/discord-chat-relay は 503

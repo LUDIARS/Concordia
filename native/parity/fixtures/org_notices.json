@@ -1,0 +1,2491 @@
+{
+ "seed": [
+  "INSERT INTO subsidiaries(id, name, display_name, description, platform, enabled, channel_id, bot_token_enc, created_at, updated_at) VALUES ('s-bot', 's-bot', '', '', 'discord', 1, '100000000000000000', 'enc:bot-1', 1, 1), ('s-nobot', 's-nobot', '', '', 'discord', 1, '200000000000000000', NULL, 1, 1), ('s-off', 's-off', '', '', 'discord', 0, '300000000000000000', 'enc:bot-3', 1, 1), ('s-bare', 's-bare', '', '', 'discord', 1, NULL, 'enc:bot-4', 1, 1), ('s-bad', 's-bad', '', '', 'discord', 1, '500000000000000000', 'broken', 1, 1)",
+  "INSERT INTO subsidiary_deploy_projects(subsidiary_id, project) VALUES ('s-bot', 'Alpha'), ('s-bot', ' alphag '), ('s-nobot', 'ALPHA'), ('s-off', 'Alpha'), ('s-bare', 'Alpha'), ('s-bare', 'Beta'), ('s-bad', 'Alpha')",
+  "INSERT INTO subsidiary_deploy_notify(subsidiary_id, kind, target, enabled) VALUES ('s-bot', 'subsidiary-channel', '', 1), ('s-bot', 'subsidiary-channel', '101000000000000000', 1), ('s-bot', 'discord', 'discord', 1), ('s-bot', 'slack', 'gone', 0),\n   ('s-nobot', 'subsidiary-channel', '', 1), ('s-nobot', 'slack', 'slack', 1), ('s-off', 'subsidiary-channel', '', 1), ('s-bare', 'subsidiary-channel', '', 1), ('s-bare', 'subsidiary-channel', '401000000000000000', 1), ('s-bad', 'subsidiary-channel', '', 1)",
+  "INSERT INTO project_codes(code, project, repo_path, repo_origin, added_by, created_at, updated_at, deploy_notify, deploy_notification, release_notification, revisor_workflow) VALUES ('Al', 'Alpha', '/r/Al', 'https://github.com/o/Alpha', 'me', 1, 1, '[{\"kind\":\"discord\",\"target\":\"discord\"}]', NULL, NULL, 'revisor'), ('Ag', 'AlphaG', '/r/Ag', 'https://github.com/o/AlphaG', 'me', 1, 1, '[]', NULL, '{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]}', 'github'), ('Be', 'Beta', '/r/Be', 'https://github.com/o/Beta', 'me', 1, 1, '[]', '{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[]}', NULL, 'revisor'), ('Ga', 'Gamma', '/r/Ga', 'https://github.com/o/Gamma', 'me', 1, 1, '[]', '{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":[\"s-nobot\",\"s-off\",\"s-bad\"]}', '{\"enabled\":false,\"hq\":true,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[]}', NULL), ('De', 'Delta', '/r/De', 'https://github.com/o/Delta', 'me', 1, 1, '[]', '{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]}', '{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":[\"s-bot\",\"s-gone\"]}', 'revisor')"
+ ],
+ "notices": [
+  {
+   "kind": "deploy",
+   "code": "Ag",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "Al",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel rejected request (403)"
+    }
+   ],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/500000000000000000/messages",
+     "auth": "Bot hq",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "Be",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "200000000000000000",
+     "subsidiaryId": "s-nobot",
+     "botTokenEnc": null
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "200000000000000000",
+      "subsidiaryId": "s-nobot"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel rejected request (403)"
+    }
+   ],
+   "sent": [
+    {
+     "url": "https://discord.com/api/v10/channels/500000000000000000/messages",
+     "auth": "Bot hq",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/200000000000000000/messages",
+     "auth": "Bot hq",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "De",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "Ga",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "200000000000000000",
+     "subsidiaryId": "s-nobot",
+     "botTokenEnc": null
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "200000000000000000",
+      "subsidiaryId": "s-nobot"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel rejected request (403)"
+    }
+   ],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/500000000000000000/messages",
+     "auth": "Bot hq",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/200000000000000000/messages",
+     "auth": "Bot hq",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Ag",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Al",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel rejected request (403)"
+    }
+   ],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/500000000000000000/messages",
+     "auth": "Bot hq",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Be",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "De",
+   "hq_token": "hq",
+   "targets": [
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Ga",
+   "hq_token": "hq",
+   "targets": [],
+   "delivered": [],
+   "failed": [],
+   "sent": []
+  },
+  {
+   "kind": "deploy",
+   "code": "Ag",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "Al",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel has no bot credential (subsidiary token unset and HQ bot token unavailable)"
+    }
+   ],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "Be",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "200000000000000000",
+     "subsidiaryId": "s-nobot",
+     "botTokenEnc": null
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel has no bot credential (subsidiary token unset and HQ bot token unavailable)"
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "200000000000000000",
+      "subsidiaryId": "s-nobot"
+     },
+     "error": "subsidiary deployment channel has no bot credential (subsidiary token unset and HQ bot token unavailable)"
+    }
+   ],
+   "sent": [
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "De",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "deploy",
+   "code": "Ga",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "200000000000000000",
+     "subsidiaryId": "s-nobot",
+     "botTokenEnc": null
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel has no bot credential (subsidiary token unset and HQ bot token unavailable)"
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "200000000000000000",
+      "subsidiaryId": "s-nobot"
+     },
+     "error": "subsidiary deployment channel has no bot credential (subsidiary token unset and HQ bot token unavailable)"
+    }
+   ],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Ag",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Al",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "500000000000000000",
+     "subsidiaryId": "s-bad",
+     "botTokenEnc": "broken"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    },
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "slack",
+     "target": "slack"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    },
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "slack",
+      "target": "slack"
+     }
+    }
+   ],
+   "failed": [
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "500000000000000000",
+      "subsidiaryId": "s-bad"
+     },
+     "error": "subsidiary deployment channel has no bot credential (subsidiary token unset and HQ bot token unavailable)"
+    }
+   ],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://hooks.example/slack",
+     "auth": null,
+     "body": {
+      "text": "本文 <​!channel>"
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Be",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "cc-channel",
+     "target": ""
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "401000000000000000",
+     "subsidiaryId": "s-bare",
+     "botTokenEnc": "enc:bot-4"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "cc-channel",
+      "target": ""
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "401000000000000000",
+      "subsidiaryId": "s-bare"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "cc": "本文 <!channel>"
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/401000000000000000/messages",
+     "auth": "Bot bot-4",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "De",
+   "hq_token": null,
+   "targets": [
+    {
+     "kind": "discord",
+     "target": "discord"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "100000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    },
+    {
+     "kind": "subsidiary-channel",
+     "target": "101000000000000000",
+     "subsidiaryId": "s-bot",
+     "botTokenEnc": "enc:bot-1"
+    }
+   ],
+   "delivered": [
+    {
+     "target": {
+      "kind": "discord",
+      "target": "discord"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "100000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    },
+    {
+     "target": {
+      "kind": "subsidiary-channel",
+      "target": "101000000000000000",
+      "subsidiaryId": "s-bot"
+     }
+    }
+   ],
+   "failed": [],
+   "sent": [
+    {
+     "url": "https://hooks.example/discord",
+     "auth": null,
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/100000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/101000000000000000/messages",
+     "auth": "Bot bot-1",
+     "body": {
+      "content": "本文 <!channel>",
+      "allowed_mentions": {
+       "parse": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "kind": "release",
+   "code": "Ga",
+   "hq_token": null,
+   "targets": [],
+   "delivered": [],
+   "failed": [],
+   "sent": []
+  }
+ ],
+ "mesh": {
+  "registered_peers": [
+   {
+    "id": "p1",
+    "name": "Branch",
+    "enabled": true
+   },
+   {
+    "id": "p2",
+    "name": "Lab",
+    "enabled": true
+   }
+  ],
+  "generated_at": 1798070399900,
+  "stale_after_ms": 60000,
+  "nodes": [
+   {
+    "node": "host-a",
+    "peer_id": null,
+    "is_self": true,
+    "status": "up",
+    "stale": false,
+    "scan_completed_at": 1798070399000
+   },
+   {
+    "node": "host-b",
+    "peer_id": "p1",
+    "is_self": false,
+    "status": "up",
+    "stale": false,
+    "scan_completed_at": 1798070399000
+   },
+   {
+    "node": "host-c",
+    "peer_id": "p2",
+    "is_self": false,
+    "status": "down",
+    "stale": false,
+    "scan_completed_at": 1798070399000
+   }
+  ],
+  "coverage": [
+   {
+    "code": "cc",
+    "name": "Concordia",
+    "project_code": "Cc",
+    "repository": "https://github.com/o/Concordia",
+    "nodes": [
+     {
+      "node": "host-a",
+      "covered": true,
+      "health": "up",
+      "checked_at": 1798070399500,
+      "stale": false
+     },
+     {
+      "node": "host-b",
+      "covered": true,
+      "health": "down",
+      "checked_at": 1798070399500,
+      "stale": false
+     }
+    ]
+   },
+   {
+    "code": "memoria",
+    "name": "Memoria",
+    "project_code": null,
+    "nodes": [
+     {
+      "node": "host-b",
+      "covered": true,
+      "health": "up",
+      "checked_at": 1798070399500,
+      "stale": false
+     },
+     {
+      "node": "host-c",
+      "covered": true,
+      "health": "up",
+      "checked_at": 1798070399500,
+      "stale": false
+     }
+    ]
+   },
+   {
+    "code": "a/b c",
+    "name": "Odd",
+    "project_code": null,
+    "nodes": [
+     {
+      "node": "host-a",
+      "covered": true,
+      "health": "up",
+      "checked_at": null,
+      "stale": false
+     }
+    ]
+   }
+  ]
+ },
+ "steps": [
+  {
+   "method": "GET",
+   "target": "",
+   "down": false,
+   "status": 200,
+   "response": {
+    "sites": [
+     {
+      "id": "self",
+      "name": "host-a",
+      "self": true,
+      "connected": true,
+      "stale": false
+     },
+     {
+      "id": "peer:p1",
+      "name": "Branch",
+      "self": false,
+      "connected": true,
+      "stale": false
+     },
+     {
+      "id": "peer:p2",
+      "name": "Lab",
+      "self": false,
+      "connected": false,
+      "stale": false
+     }
+    ],
+    "services": [
+     {
+      "siteId": "self",
+      "code": "cc",
+      "name": "Concordia",
+      "project": null,
+      "repository": null,
+      "state": "up",
+      "checkedAt": 1798070399500
+     },
+     {
+      "siteId": "peer:p1",
+      "code": "cc",
+      "name": "Concordia",
+      "project": null,
+      "repository": null,
+      "state": "down",
+      "checkedAt": 1798070399500
+     },
+     {
+      "siteId": "peer:p1",
+      "code": "memoria",
+      "name": "Memoria",
+      "project": null,
+      "repository": null,
+      "state": "up",
+      "checkedAt": 1798070399500
+     },
+     {
+      "siteId": "peer:p2",
+      "code": "memoria",
+      "name": "Memoria",
+      "project": null,
+      "repository": null,
+      "state": "unknown",
+      "checkedAt": 1798070399500
+     },
+     {
+      "siteId": "self",
+      "code": "a/b c",
+      "name": "Odd",
+      "project": null,
+      "repository": null,
+      "state": "unknown",
+      "checkedAt": null
+     }
+    ],
+    "running": [
+     {
+      "siteId": "self",
+      "code": "cc",
+      "name": "Concordia",
+      "project": null,
+      "repository": null,
+      "state": "up",
+      "checkedAt": 1798070399500
+     },
+     {
+      "siteId": "peer:p1",
+      "code": "memoria",
+      "name": "Memoria",
+      "project": null,
+      "repository": null,
+      "state": "up",
+      "checkedAt": 1798070399500
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/settings",
+   "down": false,
+   "status": 200,
+   "response": {
+    "selection": {
+     "sites": [],
+     "services": []
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/status",
+   "down": false,
+   "status": 200,
+   "response": {
+    "sites": [],
+    "services": [],
+    "running": []
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates",
+   "down": false,
+   "status": 200,
+   "response": {
+    "sites": [
+     {
+      "id": "self",
+      "name": "host-a"
+     },
+     {
+      "id": "peer:p1",
+      "name": "Branch"
+     },
+     {
+      "id": "peer:p2",
+      "name": "Lab"
+     }
+    ],
+    "services": []
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates?selection=explicit",
+   "down": false,
+   "status": 200,
+   "response": {
+    "sites": [
+     {
+      "id": "self",
+      "name": "host-a"
+     },
+     {
+      "id": "peer:p1",
+      "name": "Branch"
+     },
+     {
+      "id": "peer:p2",
+      "name": "Lab"
+     }
+    ],
+    "services": []
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": [
+     "self"
+    ],
+    "services": []
+   },
+   "down": false,
+   "status": 200,
+   "response": {
+    "selection": {
+     "sites": [
+      "self"
+     ],
+     "services": []
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "target": "",
+   "down": true,
+   "status": 503,
+   "response": {
+    "error": "service_status_unavailable"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/settings",
+   "down": true,
+   "status": 200,
+   "response": {
+    "selection": {
+     "sites": [
+      "self"
+     ],
+     "services": []
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/status",
+   "down": true,
+   "status": 503,
+   "response": {
+    "error": "service_status_unavailable"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates",
+   "down": true,
+   "status": 503,
+   "response": {
+    "error": "service_status_unavailable"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates?selection=explicit",
+   "down": true,
+   "status": 503,
+   "response": {
+    "error": "service_status_unavailable"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": [
+     "self"
+    ],
+    "services": []
+   },
+   "down": true,
+   "status": 503,
+   "response": {
+    "error": "service_status_unavailable"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates?site=self&site=peer%3Ap1",
+   "down": false,
+   "status": 200,
+   "response": {
+    "sites": [
+     {
+      "id": "self",
+      "name": "host-a"
+     },
+     {
+      "id": "peer:p1",
+      "name": "Branch"
+     },
+     {
+      "id": "peer:p2",
+      "name": "Lab"
+     }
+    ],
+    "services": [
+     {
+      "key": "self/cc",
+      "siteId": "self",
+      "siteName": "host-a",
+      "code": "cc",
+      "name": "Concordia"
+     },
+     {
+      "key": "peer%3Ap1/cc",
+      "siteId": "peer:p1",
+      "siteName": "Branch",
+      "code": "cc",
+      "name": "Concordia"
+     },
+     {
+      "key": "peer%3Ap1/memoria",
+      "siteId": "peer:p1",
+      "siteName": "Branch",
+      "code": "memoria",
+      "name": "Memoria"
+     },
+     {
+      "key": "self/a%2Fb%20c",
+      "siteId": "self",
+      "siteName": "host-a",
+      "code": "a/b c",
+      "name": "Odd"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates?site=peer%3Azz",
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates?site=",
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates?site=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {},
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": [
+     "self"
+    ],
+    "services": [],
+    "more": 1
+   },
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": "self",
+    "services": []
+   },
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": [
+     ""
+    ],
+    "services": []
+   },
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": [
+     "self"
+    ],
+    "services": [
+     "peer%3Ap1/cc"
+    ]
+   },
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": [
+     "peer:zz"
+    ],
+    "services": []
+   },
+   "down": false,
+   "status": 400,
+   "response": {
+    "error": "invalid_status_selection"
+   }
+  },
+  {
+   "method": "PUT",
+   "target": "/subsidiaries/s-bot/settings",
+   "body": {
+    "sites": [
+     "self",
+     "peer:p2",
+     "self",
+     "peer:p1"
+    ],
+    "services": [
+     "self/cc",
+     "peer%3Ap2/memoria",
+     "self/a%2Fb%20c",
+     "self/cc"
+    ]
+   },
+   "down": false,
+   "status": 200,
+   "response": {
+    "selection": {
+     "sites": [
+      "peer:p1",
+      "peer:p2",
+      "self"
+     ],
+     "services": [
+      "peer%3Ap2/memoria",
+      "self/a%2Fb%20c",
+      "self/cc"
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/settings",
+   "down": false,
+   "status": 200,
+   "response": {
+    "selection": {
+     "sites": [
+      "peer:p1",
+      "peer:p2",
+      "self"
+     ],
+     "services": [
+      "peer%3Ap2/memoria",
+      "self/a%2Fb%20c",
+      "self/cc"
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/candidates",
+   "down": false,
+   "status": 200,
+   "response": {
+    "sites": [
+     {
+      "id": "self",
+      "name": "host-a"
+     },
+     {
+      "id": "peer:p1",
+      "name": "Branch"
+     },
+     {
+      "id": "peer:p2",
+      "name": "Lab"
+     }
+    ],
+    "services": [
+     {
+      "key": "self/cc",
+      "siteId": "self",
+      "siteName": "host-a",
+      "code": "cc",
+      "name": "Concordia"
+     },
+     {
+      "key": "peer%3Ap1/cc",
+      "siteId": "peer:p1",
+      "siteName": "Branch",
+      "code": "cc",
+      "name": "Concordia"
+     },
+     {
+      "key": "peer%3Ap1/memoria",
+      "siteId": "peer:p1",
+      "siteName": "Branch",
+      "code": "memoria",
+      "name": "Memoria"
+     },
+     {
+      "key": "peer%3Ap2/memoria",
+      "siteId": "peer:p2",
+      "siteName": "Lab",
+      "code": "memoria",
+      "name": "Memoria"
+     },
+     {
+      "key": "self/a%2Fb%20c",
+      "siteId": "self",
+      "siteName": "host-a",
+      "code": "a/b c",
+      "name": "Odd"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-bot/status",
+   "down": false,
+   "status": 200,
+   "response": {
+    "sites": [
+     {
+      "id": "self",
+      "name": "host-a",
+      "self": true,
+      "connected": true,
+      "stale": false
+     },
+     {
+      "id": "peer:p1",
+      "name": "Branch",
+      "self": false,
+      "connected": true,
+      "stale": false
+     },
+     {
+      "id": "peer:p2",
+      "name": "Lab",
+      "self": false,
+      "connected": false,
+      "stale": false
+     }
+    ],
+    "services": [
+     {
+      "siteId": "self",
+      "code": "cc",
+      "name": "Concordia",
+      "project": null,
+      "repository": null,
+      "state": "up",
+      "checkedAt": 1798070399500
+     },
+     {
+      "siteId": "peer:p2",
+      "code": "memoria",
+      "name": "Memoria",
+      "project": null,
+      "repository": null,
+      "state": "unknown",
+      "checkedAt": 1798070399500
+     },
+     {
+      "siteId": "self",
+      "code": "a/b c",
+      "name": "Odd",
+      "project": null,
+      "repository": null,
+      "state": "unknown",
+      "checkedAt": null
+     }
+    ],
+    "running": [
+     {
+      "siteId": "self",
+      "code": "cc",
+      "name": "Concordia",
+      "project": null,
+      "repository": null,
+      "state": "up",
+      "checkedAt": 1798070399500
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/subsidiaries/s-nobot/settings",
+   "down": false,
+   "status": 200,
+   "response": {
+    "selection": {
+     "sites": [],
+     "services": []
+    }
+   }
+  }
+ ],
+ "stored": [
+  {
+   "key": "sub:s-bot::service_status_selection",
+   "value": "{\"sites\":[\"peer:p1\",\"peer:p2\",\"self\"],\"services\":[\"peer%3Ap2/memoria\",\"self/a%2Fb%20c\",\"self/cc\"]}"
+  }
+ ]
+}

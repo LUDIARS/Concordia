@@ -1,5 +1,7 @@
 #include "notify/status_channel.hpp"
 
+#include "service_status/selection.hpp"
+
 #include <lapilli/json.hpp>
 #include <lapilli/text.hpp>
 
@@ -55,10 +57,10 @@ ss::StatusStore discord_status_store(DiscordConfigRepository& config) {
 	};
 }
 
-std::string headquarters_status_scope(const std::optional<ss::StatusProjection>& projection) {
+std::string status_scope(const std::optional<ss::StatusProjection>& projection, const std::optional<ss::StatusSelection>& selection) {
 	Json scope = Json::object();
 	scope["policy"] = 1;
-	scope["selection"] = nullptr;
+	scope["selection"] = selection ? ss::selection_json(*selection) : Json(nullptr);
 	if (projection) {
 		std::vector<std::string> sites;
 		for (const auto& site : projection->sites) sites.push_back(site.id + "/" + site.name);
@@ -85,16 +87,33 @@ void refresh_status_channel(const StatusChannelPorts& ports) {
 		ports.warn("service status observations unavailable");
 	}
 	std::optional<ss::StatusProjection> projection;
-	if (snapshot) projection = ss::project_status(*snapshot, std::nullopt, ports.now());
-	const auto scope = headquarters_status_scope(projection);
+	if (snapshot) projection = ss::project_status(*snapshot, ports.selection, ports.now());
+	const auto scope = status_scope(projection, ports.selection);
 	//観測が読めないときに、見せる範囲の記録を消したり履歴を何度も消し直したりしない
 	const auto previous = ports.config.get("service_status_effective_scope");
-	const std::string effective = snapshot ? scope : previous.value_or(scope);
+	const std::string effective = snapshot			? scope
+		: ports.selection ? lapilli::json::stringify(Json{{"selection", ss::selection_json(*ports.selection)}, {"unavailable", true}})
+						  : previous.value_or(scope);
 	try {
 		ports.publisher.refresh(projection, effective);
 		if (snapshot) ports.config.set("service_status_effective_scope", scope);
 	} catch (const std::exception& error) {
 		ports.warn(std::string("service status publish failed; inspect pending delivery/configuration (") + error.what() + ")");
+	}
+}
+
+void SubsidiaryStatusChannels::refresh() {
+	for (const auto& target : deps_.targets()) {
+		const auto store = ss::subsidiary_store(deps_.config, target.subsidiary_id);
+		const auto channel_id = store.get("service_status_channel_id");
+		if (!channel_id || !is_snowflake(*channel_id)) continue;
+		try {
+			const auto rest = deps_.rest(target.bot_token);
+			ss::StatusPublisher publisher(store, discord_status_port(rest, *channel_id), deps_.new_nonce);
+			refresh_status_channel({deps_.read, publisher, store, deps_.now, deps_.warn, ss::read_selection(store)});
+		} catch (const std::exception& error) {
+			deps_.warn("subsidiary service status failed: " + std::string(error.what()));
+		}
 	}
 }
 

@@ -157,6 +157,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto settings = handle_admin_settings(deps_.admin_settings, request, context)) return std::move(*settings);
 	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
 	if (auto org = handle_org(deps_.org, request, context)) return std::move(*org);
+	if (auto status = handle_service_status(deps_.service_status, request, context)) return std::move(*status);
 	if (auto empty = handle_empty(request, context)) return std::move(*empty);
 	if (auto not_ported = handle_not_ported(request)) return std::move(*not_ported);
 	if (deps_.web != nullptr) {

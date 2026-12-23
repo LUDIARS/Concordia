@@ -185,7 +185,7 @@ LAPILLI_TEST("ソロでは無い口、書くのは旗と管理者だけ、写し
 	//同じ slug は TS 版では 500 になる。C++ 版は 409 で返す
 	LAPILLI_CHECK(f.error("POST", "/v1/teams", team) == Answer(409, "team_slug_taken"));
 	//写していない口は答えず、理由付きの 404 (http/not_ported_routes) に渡す
-	for (const char* path : {"/v1/teamsters", "/v1/teams/a/cards", "/v1/subsidiaries/x/delegations", "/v1/subsidiaries/x/discord/guild"}) LAPILLI_CHECK(!f.call("GET", path));
+	for (const char* path : {"/v1/teamsters", "/v1/teams/a/cards", "/v1/subsidiaries/x/delegations", "/v1/subsidiaries/x/discord/guild", "/v1/subsidiaries/x/patrol-defaults"}) LAPILLI_CHECK(!f.call("GET", path));
 	LAPILLI_CHECK(f.error("GET", "/v1/teams/a/cost") == Answer(503, "metrics_unavailable"));
 	f.deps.write_enabled = false;
 	LAPILLI_CHECK(f.call("POST", "/v1/teams", team)->status == 503);
@@ -237,4 +237,45 @@ LAPILLI_TEST("登録簿が無ければ割り当ては 503") {
 	LAPILLI_CHECK(f.error("PUT", "/v1/project-codes/Al/team", R"({"team_ids":[]})").second == "team_registry_unavailable");
 	LAPILLI_CHECK(f.error("PUT", "/v1/project-codes/Al/subsidiary", R"({"subsidiary_ids":[]})").second == "subsidiary_registry_unavailable");
 	LAPILLI_CHECK(lapilli::json::parse(f.call("GET", "/v1/project-codes/admin")->body).at("teams").empty());
+}
+
+LAPILLI_TEST("子会社の Discord: 本社の Bot で、その子会社のサーバーの物だけを読む") {
+	Fixture f;
+	const std::string guild = "123456789012345678";
+	const auto create = [&](const std::string& name, const std::string& guild_json) {
+		const auto made = f.call("POST", "/v1/subsidiaries", R"({"name":")" + name + R"(","guild_id":)" + guild_json + "}").value();
+		return "/v1/subsidiaries/" + lapilli::json::parse(made.body).at("subsidiary").at("id").get<std::string>() + "/discord/channels";
+	};
+	const auto lab = create("lab", "\"" + guild + "\"");
+	LAPILLI_CHECK(f.error("GET", lab) == Answer(503, "discord_read_unavailable"));
+	std::vector<std::string> paths;
+	int status = 200;
+	const notify::DiscordRest rest({"https://d", "t"}, [&](const lapilli::http::ClientRequest& request) {
+		LAPILLI_CHECK_EQ(request.method, std::string("GET"));
+		paths.push_back(request.url.substr(9));
+		lapilli::http::ClientResponse response;
+		response.status = status;
+		if (paths.back() == "/guilds/" + guild + "/channels") response.body = R"([{"id":"1","name":"a","type":0,"parent_id":"9"},{"id":"2","type":4}])";
+		else if (paths.back() == "/channels/222222222222222222") response.body = R"({"id":"222222222222222222","guild_id":"999999999999999999"})";
+		else if (paths.back() == "/channels/111111111111111111") response.body = R"({"id":"111111111111111111","guild_id":")" + guild + "\"}";
+		else response.body = R"([{"id":"5","author":{"id":"u","username":"n","global_name":"N","bot":true},"timestamp":"t2","content":"new","attachments":[{}]},{"id":"4","author":{"id":"v","username":"m"},"timestamp":"t1"}])";
+		return response;
+	});
+	f.deps.headquarters_rest = &rest;
+	LAPILLI_CHECK(same(lapilli::json::parse(f.call("GET", lab)->body),
+		lapilli::json::parse(R"({"channels":[{"id":"1","name":"a","type":0,"parent_id":"9"},{"id":"2","name":"","type":4,"parent_id":null}]})"), "channels"));
+	LAPILLI_CHECK(same(lapilli::json::parse(f.call("GET", lab + "/111111111111111111/messages?limit=500&before=333333333333333333")->body),
+		lapilli::json::parse(R"({"messages":[{"id":"4","author_id":"v","author_name":"m","bot":false,"ts":"t1","content":"","attachment_count":0},
+			{"id":"5","author_id":"u","author_name":"N","bot":true,"ts":"t2","content":"new","attachment_count":1}]})"), "messages"));
+	LAPILLI_CHECK_EQ(paths.back(), std::string("/channels/111111111111111111/messages?limit=100&before=333333333333333333"));
+	LAPILLI_CHECK(f.error("GET", lab + "/222222222222222222/messages") == Answer(403, "channel_not_in_subsidiary_guild"));
+	const auto asked = paths.size();
+	LAPILLI_CHECK(f.error("GET", lab + "/1/messages") == Answer(400, "invalid_discord_id"));
+	LAPILLI_CHECK(f.error("GET", lab + "/111111111111111111/messages?before=x") == Answer(400, "invalid_discord_id"));
+	LAPILLI_CHECK(f.error("GET", create("none", "null")) == Answer(400, "guild_id_not_set"));
+	LAPILLI_CHECK(f.error("GET", create("odd", "\"12\"")) == Answer(400, "invalid_guild_id"));
+	LAPILLI_CHECK(f.error("GET", "/v1/subsidiaries/none/discord/channels") == Answer(404, "not_found"));
+	LAPILLI_CHECK_EQ(paths.size(), asked);
+	status = 500;
+	LAPILLI_CHECK(f.error("GET", lab) == Answer(502, "discord_api_error"));
 }

@@ -5,7 +5,7 @@
 //   - src/deploy/release-published-runtime.ts の createReleaseNoticeLookup
 //   - src/discord/conn-config.ts の readDiscordSetting (暗号文なら復号、読めなければ未設定)
 //   - src/deploy/self-deployment.ts (Cc 自身の版が変わっていれば配備の知らせを 1 回)
-// 子会社の宛先 (subsidiaryChannel) は P9 なので持たない。バウンティの節も P9。
+// 子会社の宛先 (subsidiaryChannel) は組織の登録簿から候補を引く (P9、計画の決定 60)。バウンティの節は P9。
 // Bot でのチャンネル投稿は TS 版の DB の Bot のトークンではなく、env で決めた notify::DiscordRest を使う (決定 30 と同じ)。
 // 名前付き webhook の URL は TS 版と同じく discord_config / slack_config の deploy_webhook_url_enc を送るときにだけ復号する。
 #pragma once
@@ -65,6 +65,10 @@ struct DeployRuntimeOptions {
 	//登録簿 (無ければ登録の行が無いものとして本社だけへ)
 	const projects::ProjectCodesRepository* projects = nullptr;
 	DeployLedgers* ledgers = nullptr;
+	//子会社の通知先 (組織の登録簿。無ければ子会社へは配らない)
+	SubsidiaryCandidates subsidiaries;
+	//子会社の Bot のトークンで送る REST。無ければ子会社のチャンネルへは送れない
+	std::function<notify::DiscordRest(const std::string& token)> rest_for_token;
 	//Revisor の http://127.0.0.1:<port> (引けなければ throw)
 	std::function<std::string()> revisor_base_url;
 	HttpFetch fetch;
@@ -103,6 +107,8 @@ public:
 private:
 	std::optional<std::string> discord_setting(const std::string& key) const;
 	std::optional<std::string> webhook_url(const std::string& name) const;
+	//子会社の Bot で送る。Bot が無い・復号できなければ本社の Bot (TS 版 resolveSubsidiaryBotToken)
+	void post_subsidiary_channel(const std::string& channel_id, const std::optional<std::string>& bot_token_enc, const std::string& content) const;
 	void post_channel(const std::string& key, const std::string& label, const std::string& content) const;
 	DeploymentLookup deployment_lookup() const;
 	void warn(const std::string& message) const;

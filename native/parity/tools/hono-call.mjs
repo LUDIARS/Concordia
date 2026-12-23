@@ -32,7 +32,7 @@ export async function callRoute(router, method, target, body, { headers = {}, va
       url: `http://127.0.0.1${target}`,
       param: (name) => (name === undefined ? found.params : found.params[name]),
       query: (name) => (name === undefined ? Object.fromEntries(query) : query.get(name) ?? undefined),
-      queries: (name) => query.getAll(name),
+      queries: (name) => (query.has(name) ? query.getAll(name) : undefined),
       header: (name) => (name === undefined ? lower : lower[name.toLowerCase()]),
       json: async () => JSON.parse(text),
       text: async () => text,

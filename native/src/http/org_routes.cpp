@@ -506,18 +506,18 @@ ServerResponse update_subsidiary(const OrgRouteDeps& deps, const ServerRequest& 
 
 Json locks_json(org::Store& store, const std::string& id) { return Json(org::subsidiary_locks(store, id)); }
 
-//?limit= (既定 100、1〜500。数でなければ 100)
-std::int64_t request_limit(const ServerRequest& request) {
-	const auto raw = query_value(request, "limit");
-	if (!raw) return 100;
+//数の query (1〜max。無い・数でなければ fallback)
+std::int64_t clamped_query(const ServerRequest& request, std::string_view name, std::int64_t fallback, std::int64_t max) {
+	const auto raw = query_value(request, name);
+	if (!raw) return fallback;
 	try {
 		std::size_t used = 0;
 		const double value = std::stod(*raw, &used);
-		if (used == raw->size() && std::isfinite(value)) return static_cast<std::int64_t>(std::clamp(value, 1.0, 500.0));
+		if (used == raw->size() && std::isfinite(value)) return static_cast<std::int64_t>(std::clamp(value, 1.0, static_cast<double>(max)));
 	} catch (const std::exception&) {
 		//数でない
 	}
-	return 100;
+	return fallback;
 }
 
 ServerResponse subsidiary_detail(org::Store& store, const Json& row) {
@@ -554,6 +554,58 @@ ServerResponse subsidiary_list(const OrgRouteDeps& deps) {
 	return json_response(200, Json{{"subsidiaries", std::move(rows)}});
 }
 
+// ---- 子会社の Discord (本社の Bot で読むだけ) ----
+
+ServerResponse discord_channels(const notify::DiscordRest& rest, const std::string& guild_id) {
+	const auto listed = rest.call("GET", "/guilds/" + guild_id + "/channels", std::nullopt);
+	if (!listed.ok || !listed.body || !listed.body->is_array()) return error_response(502, "discord_api_error");
+	Json channels = Json::array();
+	for (const auto& channel : *listed.body) {
+		channels.push_back(Json{{"id", channel.value("id", Json(""))}, {"name", channel.value("name", Json(""))}, {"type", channel.value("type", Json(0))},
+			{"parent_id", channel.value("parent_id", Json(nullptr))}});
+	}
+	return json_response(200, Json{{"channels", std::move(channels)}});
+}
+
+Json discord_message(const Json& message) {
+	const Json author = message.contains("author") && message.at("author").is_object() ? message.at("author") : Json::object();
+	const auto shown = org::text_of(author, "global_name").value_or("");
+	const Json attachments = message.value("attachments", Json::array());
+	return Json{{"id", message.value("id", Json(""))}, {"author_id", org::text_of(author, "id").value_or("")},
+		{"author_name", shown.empty() ? org::text_of(author, "username").value_or("") : shown}, {"bot", author.value("bot", Json(false)) == true},
+		{"ts", message.value("timestamp", Json(""))}, {"content", org::text_of(message, "content").value_or("")},
+		{"attachment_count", attachments.is_array() ? attachments.size() : 0}};
+}
+
+ServerResponse discord_messages(const notify::DiscordRest& rest, const ServerRequest& request, const std::string& guild_id, const std::string& channel_id) {
+	const auto before = lapilli::text::js_trim(query_value(request, "before").value_or(""));
+	if (!notify::is_snowflake(channel_id) || (!before.empty() && !notify::is_snowflake(before))) return error_response(400, "invalid_discord_id");
+	//チャンネルがその子会社のサーバーの物かを必ず確かめる (ID の直指定で本社など別のサーバーを読ませない)
+	const auto channel = rest.call("GET", "/channels/" + channel_id, std::nullopt);
+	if (!channel.ok || !channel.body || !channel.body->is_object()) return error_response(502, "discord_api_error");
+	if (org::text_of(*channel.body, "guild_id") != guild_id) return error_response(403, "channel_not_in_subsidiary_guild");
+	const auto limit = clamped_query(request, "limit", 50, 100);
+	const auto read = rest.call("GET", "/channels/" + channel_id + "/messages?limit=" + std::to_string(limit) + (before.empty() ? "" : "&before=" + before), std::nullopt);
+	if (!read.ok || !read.body || !read.body->is_array()) return error_response(502, "discord_api_error");
+	//Discord は新しい順で返す。読み物としては古い順が扱いやすい
+	Json messages = Json::array();
+	for (auto it = read.body->rbegin(); it != read.body->rend(); ++it) messages.push_back(discord_message(*it));
+	return json_response(200, Json{{"messages", std::move(messages)}});
+}
+
+ServerResponse subsidiary_discord(const OrgRouteDeps& deps, const ServerRequest& request, const Json& row, const std::optional<std::string>& channel_id) {
+	if (!deps.headquarters_rest) return error_response(503, "discord_read_unavailable");
+	const auto guild_id = org::text_of(row, "guild_id").value_or("");
+	if (guild_id.empty()) return error_response(400, "guild_id_not_set");
+	if (!notify::is_snowflake(guild_id)) return error_response(400, channel_id ? "invalid_discord_id" : "invalid_guild_id");
+	return channel_id ? discord_messages(*deps.headquarters_rest, request, guild_id, *channel_id) : discord_channels(*deps.headquarters_rest, guild_id);
+}
+
+//GET /:id/discord/channels か GET /:id/discord/channels/:channelId/messages
+bool is_discord_read(const std::vector<std::string>& parts) {
+	return parts.size() >= 3 && parts[1] == "discord" && parts[2] == "channels" && (parts.size() == 3 || (parts.size() == 5 && parts[4] == "messages"));
+}
+
 std::optional<ServerResponse> subsidiaries(const OrgRouteDeps& deps, const ServerRequest& request, const std::vector<std::string>& parts) {
 	auto& store = *deps.store;
 	const auto& method = request.method;
@@ -562,6 +614,10 @@ std::optional<ServerResponse> subsidiaries(const OrgRouteDeps& deps, const Serve
 		return method == "POST" ? std::optional(create_subsidiary(deps, request)) : std::nullopt;
 	}
 	const auto& id = parts[0];
+	if (is_discord_read(parts) && is_read(request)) {
+		const auto row = org::find_subsidiary(store, id);
+		return row ? subsidiary_discord(deps, request, *row, parts.size() == 5 ? std::optional(parts[3]) : std::nullopt) : error_response(404, "not_found");
+	}
 	const auto action = parts.size() > 1 ? parts[1] : std::string();
 	const bool known = (parts.size() == 1 && (is_read(request) || method == "PATCH" || method == "DELETE")) ||
 		(parts.size() == 2 && ((method == "PUT" && (action == "deploy-notify" || action == "deploy-notify-projects")) || (action == "requests" && is_read(request)) ||
@@ -582,7 +638,7 @@ std::optional<ServerResponse> subsidiaries(const OrgRouteDeps& deps, const Serve
 		if (!org::list_teams(store, id).empty()) return error_response(409, "subsidiary_has_teams");
 		return org::delete_subsidiary(store, id) ? json_response(200, Json{{"ok", true}}) : error_response(404, "not_found");
 	}
-	if (action == "requests") return json_response(200, Json{{"requests", org::subsidiary_requests(store, id, request_limit(request))}});
+	if (action == "requests") return json_response(200, Json{{"requests", org::subsidiary_requests(store, id, clamped_query(request, "limit", 100, 500))}});
 	if (action == "locks" && is_read(request)) return json_response(200, Json{{"locks", locks_json(store, id)}});
 	const auto body = zod::read_body(request, kBodyLimit);
 	if (action == "locks") {
@@ -624,6 +680,11 @@ std::optional<ServerResponse> handle_org(const OrgRouteDeps& deps, const ServerR
 		}
 	}
 	return std::nullopt;
+}
+
+bool org_routes_need_lane(const ServerRequest& request) {
+	const auto rest = path_below(request.path, "/v1/subsidiaries");
+	return rest && is_discord_read(path_segments(*rest));
 }
 
 } // namespace concordia::http

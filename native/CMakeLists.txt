@@ -130,6 +130,7 @@ add_library(concordia_core STATIC
 	src/service_status/visibility.cpp
 	src/service_status/projection.cpp
 	src/service_status/render.cpp
+	src/service_status/selection.cpp
 	src/service_status/publisher.cpp
 	src/service_status/client.cpp
 	src/http/routes.cpp
@@ -177,6 +178,7 @@ add_library(concordia_core STATIC
 	src/deploy/ledgers.cpp
 	src/deploy/checkout_deploy.cpp
 	src/deploy/runtime.cpp
+	src/deploy/subsidiary_targets.cpp
 	src/http/deploy_routes.cpp
 	src/checkouts/lock.cpp
 	src/http/pr_routes.cpp
@@ -200,6 +202,7 @@ add_library(concordia_core STATIC
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/org_routes.cpp
+	src/http/service_status_routes.cpp
 	src/http/line_webhook_routes.cpp
 	src/line_webhook/targets.cpp
 	src/line_webhook/routing.cpp
@@ -355,6 +358,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		bot_config
 		project_codes_write
 		org_registry
+		org_notices
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

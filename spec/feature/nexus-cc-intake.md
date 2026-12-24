@@ -109,7 +109,7 @@ Nexus が動かした仕事 1 本ごとのトークン数を Cc に集める (�
 - `runId`・`assignmentId`・`provider`・`model` は英数字と `._:/@[]-` だけ。
 - 知らない鍵は 400 で断る。契約プランの名前・残量・使用率・リセット時刻・会話の本文・題名・ホスト名は送らない。欄が無いので、送ると報告ごと断られる。
 - 1 件でも形が違えば、その報告は 1 件も残さない。400 の `detail` に場所と理由が入る。
-- 数は差分ではなく合計。同じ走行は `revision` が大きい報告で置き換え、同じか小さければ捨てる。だから同じ本文を何度送っても増えない。
+- 数は差分ではなく合計。同じ走行は `revision` が大きい報告で置き換え、同じか小さければ捨てる。だから同じ本文を何度送っても増えない。ただし `outcome` が `running` の走行は、同じ `revision` でも受けた時刻だけは新しくする (数の変わらない長い走行が「動いている走行」から外れないように)。
 - 応答: `{"ok":true,"accepted":N,"ignored":M}` (`ignored` は再送と古い報告)。
 - 送る時機: 走行が終わったら 1 分以内。動いている走行は 5〜15 分ごと (15 分途絶えた走行は「動いている走行」の一覧から外れる)。使った分が無くても 1 時間に 1 度は `"runs": []` を送る (2 時間を超えて報告が無い拠点は「不明」に戻る)。
 - 送り直し: 接続の失敗・429・5xx は、間を空けて (1 分から倍に、30 分まで) 同じ本文か、より新しい合計で送り直す。400 は同じ本文で送り直さず、`detail` の走行を直すか除く。401・403 は止めて持ち主に見せる。受け取られるまで、走行ごとの最後の合計を手元に残す。
@@ -278,9 +278,129 @@ Nexus が動かした仕事 1 本ごとのトークン数を Cc に集める (�
 - 本人がメモリを取り下げるときは、管理者に頼む (`DELETE /v1/shared-memories/:key`、管理トークン)。古い版も全部消える。
 - 決まった提案は 180 日 (既定) で消す。メモリの提案の中身は、決まった時に提案の側から消す。
 
-## 9. まだ無いもの
+## 9. セッションの会話 (連合リンクの `chat-*` フレーム)
+
+Web の画面から、本人が自分の動いているセッションと話すための通信 (計画の決定 83)。作業の一覧 (第 7 章) とは別の口で、第 7 章の「会話の本文は集めない」は変わらない。
+
+### 9.1 決まり
+
+- **本人だけ。** 見るのも書くのも、その拠点の持ち主 (`CONCORDIA_NEXUS_OWNERS` で拠点と結んだ Cernere の利用者) だけ。管理者でも、他人のセッションは見えない。管理トークンとクライアントの鍵では使えない。Cc と Nexus の両方で確かめる (Nexus は `user_id` が自分の持ち主かを見る)。
+- **Cc に残さない。** 本文は DB にもログにも書かない。画面を開いている間だけ Cc のメモリに置き、見る人がいなくなって 30 秒で捨てる。だから、画面を開いていない間は Nexus から本文を送らない。
+- **見ているときだけ流れる。** Cc が `chat-watch` を送った走行の文だけを、`chat-unwatch` か切断まで送る。
+- 正本は Nexus の側の記録。Cc は中継だけをする。
+- 誰に見せるか・Cc に残すかは、9.6 の案から人が決める。決まるまでは上の形で作る。
+
+通信は `/federation/ws` (名乗りは `hello` のまま)。1 フレームは 64KB まで。時刻は epoch ms。知らない鍵は無視する。会話を扱えない Nexus は何も答えなくてよく、Cc は 10 秒で「この Nexus は会話に対応していません」と見せる。
+
+### 9.2 Cc → Nexus
+
+```json
+{ "type": "chat-watch", "request_id": "cw-…", "run_id": "<走行 ID>", "user_id": "<見る人>", "limit": 100 }
+{ "type": "chat-unwatch", "run_id": "<走行 ID>" }
+{ "type": "chat-send", "request_id": "cs-…", "run_id": "<走行 ID>", "user_id": "<書いた人>", "text": "テストも足して", "sent_at": 1798765432000 }
+{ "type": "chat-reply", "request_id": "cr-…", "run_id": "<走行 ID>", "user_id": "<答えた人>", "prompt_id": "<質問か許可の ID>", "choices": [0], "text": null, "sent_at": 1798765432000 }
+{ "type": "chat-control", "request_id": "cc-…", "run_id": "<走行 ID>", "user_id": "<押した人>", "action": "interrupt", "sent_at": 1798765432000 }
+```
+
+| フレーム | 働き |
+|---|---|
+| `chat-watch` | 流し始める。答えは `chat-snapshot` 1 組と、その後の `chat-messages`。同じ走行にもう一度届いたら、初めから送り直す。`limit` は 1〜200 |
+| `chat-unwatch` | 止める。切れたときも同じ扱いにする |
+| `chat-send` | セッションへ文を送る。`text` は 1〜8000 文字 |
+| `chat-reply` | 質問 (`question`) か許可 (`permission`) に答える。`choices` は選んだ番号 (0 から)、`text` は自由な答え。どちらか一方は必ずある |
+| `chat-control` | `interrupt` (今の応答を止める) か `end` (セッションを終える)。`end` は画面で一度確かめてから送る |
+
+- 同じ `request_id` は 1 度だけ行う。もう一度届いたら、前と同じ `chat-ack` を返す (10 分は覚えておく)。Cc は切れて結果が分からないとき、勝手に送り直さず「届いたか分かりません」と見せる。
+- `text` は本人の指示として扱ってよい。ただし Nexus の枠・上限・フックの遮断は、いつもどおり効かせる。
+
+### 9.3 Nexus → Cc
+
+```json
+{ "type": "chat-snapshot", "request_id": "cw-…", "run_id": "<走行 ID>", "state": "active", "messages": [ … ], "more": false, "truncated": true }
+{ "type": "chat-messages", "run_id": "<走行 ID>", "state": "waiting", "messages": [ … ] }
+{ "type": "chat-ack", "request_id": "cs-…", "result": "accepted", "reason": null }
+{ "type": "chat-closed", "run_id": "<走行 ID>", "reason": "ended" }
+```
+
+- `chat-snapshot`: 今までの文を古い順に。64KB を超えるなら分け、最後の 1 つだけ `more: false`。`truncated` は、`limit` より前の文がまだある印。
+- `chat-messages`: 新しい文と、直した文。1 度に 50 件まで。続けて出る文は 0.5 秒ほどまとめて送る。
+- `state` は第 2 章と同じ語 (`active` / `idle` / `waiting` / `ended` / `archived` / `unknown`)。
+- `chat-ack` の `result` は `accepted` (セッションへ渡した)・`rejected` (断った)・`unknown` (渡せたか分からない)。`reason` は `not_owner`・`not_found`・`ended`・`busy`・`already_answered`・`not_supported`・`too_long` のどれか。`chat-send`・`chat-reply`・`chat-control` に必ず返す。
+- `chat-closed` の `reason` は `ended`・`not_found`・`not_owner`・`not_supported`。`chat-watch` を断るときもこれで返す。
+
+文 (`messages[]`):
+
+```json
+{
+  "id": "m-…", "rev": 1, "seq": 42, "role": "assistant", "text": "テストを 3 本足しました。",
+  "created_at": 1798765432000,
+  "tool": { "name": "Bash", "ok": false, "summary": "ctest", "error": "1 failed" },
+  "prompt": { "id": "q-…", "options": ["はい", "いいえ"], "multiple": false, "answered": false }
+}
+```
+
+| 欄 | 要否 | 中身 |
+|---|---|---|
+| `id` | 必須 | 走行の中で 1 つ。100 文字まで |
+| `rev` | 必須 | 0 以上。同じ `id` を直したら増やす (続きが伸びた・答えが済んだ)。小さい物は Cc が捨てる |
+| `seq` | 必須 | 走行の中の順。直しても変えない |
+| `role` | 必須 | `user`・`assistant`・`thinking`・`tool`・`task`・`question`・`permission`・`system` |
+| `text` | 必須 | 16,000 文字まで。超える分は切って、終わりに「…(省略)」を付ける |
+| `created_at` | 必須 | 出た時刻 |
+| `tool` | `tool` だけ | 道具の名前 (64 文字)・成否・短い要約 (200 文字)・失敗の文 (1,000 文字)。成功した道具の出力は送らない |
+| `prompt` | `question`・`permission` だけ | 答えるための ID と選択肢 (12 個、1 つ 200 文字まで) |
+
+- 送る前に、鍵の形 (第 8 章) を伏せる。Cc も受けたときに同じ検査をし、見つけたら「(鍵の形があるので隠しました)」に置き換える。
+- 添付のファイルと画像は、この版では送らない。「画像 (送っていません)」のように文で示す。
+
+### 9.4 画面が呼ぶ口
+
+| 口 | 働き |
+|---|---|
+| `GET /v1/chat/sessions` | 自分の拠点の走行のうち、終わっていない物 |
+| `GET /v1/chat/sessions/:site/:run?after=<印>` | 文を読む。呼んでいる間だけ流れる (呼ばなくなって 30 秒で `chat-unwatch`) |
+| `POST /v1/chat/sessions/:site/:run/messages` | `{"request_id","text"}` |
+| `POST /v1/chat/sessions/:site/:run/replies` | `{"request_id","prompt_id","choices"?,"text"?}` |
+| `POST /v1/chat/sessions/:site/:run/control` | `{"request_id","action"}` |
+| `GET /v1/chat/requests/:request_id` | 送った物の結果 (`pending`・`accepted`・`rejected`・`unknown`) |
+
+どれも Cernere の SSO で名乗った本人だけ。書く口は `content-type: application/json` と、同じオリジンの画面からの要求だけを受ける。旗は `CONCORDIA_SESSION_CHAT=1` (既定は切。切の間は 503 `session_chat_disabled`)。
+
+### 9.5 つながらないとき
+
+- 拠点がつながっていない: 503 `site_offline`。画面は「Nexus とつながっていません」と出す。
+- 途中で切れた: つながり直したら Cc が `chat-watch` を送り直す。`id` と `rev` で重なりを除く。
+- Cc の再起動: メモリの文は消える。画面が次に読んだときに、また `chat-watch` から始める。
+
+### 9.6 人が決めること (案)
+
+| | 見られる人 | Cc に残すか | 消す時 |
+|---|---|---|---|
+| A (今) | 本人だけ | 残さない | 画面を閉じて 30 秒 |
+| B | 本人だけ | 残す (Nexus を切っていても読める) | 7 日。本人はいつでも消せる |
+| C | 本人と、本人が会話ごとに選んだ人。書けるのは本人だけ | 残さない | 見せるのをやめたとき、すぐ |
+
+おすすめは A で始め、要るようになったら C を足す形。B は、会話に入った秘密や他人の情報が組織の機械に残るので勧めない。
+
+## 10. 承認された作業の印 (`task-assign` の `approval`)
+
+人の権限が要る作業は、Cc が判断カードを出して返事を待ち、承認されてから台帳に載せる (計画の決定 82)。Nexus に届くのは承認の済んだ作業だけで、`assignment` に任意の欄 `approval` が付く。
+
+```json
+"approval": {
+  "card_id": "<Cc の判断カードの ID>", "scope": "irreversible", "answer": "<人の返事の文。2000 文字まで>",
+  "approved_by": "<返事をした人の ID。管理トークンの操作なら admin-token>", "approved_at": 1798765432000
+}
+```
+
+- `scope` は `irreversible` (元に戻せない操作)・`data` (データの削除や移行)・`cost` (費用)・`public` (外への公開)・`secret` (秘密の扱い)・`product` (製品の判断)・`other`。知らない値は `other` と同じに扱う。
+- `approval` が無い作業は、人の権限が要らないと見た作業。Nexus は On なら、どちらも聞き直さずに受ける。Off の間は `task-claim` を送らない (つないだままなら `capacity` を 0 にする)。
+- `answer` には人の条件が入ることがある。作業する AI への指示に、そのまま添える。承認はその作業のその範囲だけに効き、Nexus の枠・時間切れ・使用量の上限と、フックの遮断は緩めない。
+- 作業の途中で、承認に無い人の権限が要ると分かったら、走行を待ちにして第 3 章のカードを出す。
+
+## 11. まだ無いもの
 
 - 管理者が見る残量 (Nexus の `GET /v1/quotas` を Cc が読む)。Nexus の口ができてから。
-- 管制モニターの画面で答える操作 (UI は P6 以降)。今は API だけ。
+- 管制モニターの画面で答える操作。今は API だけ (Web の口と一緒に作る)。
 - メモリの取り下げを Nexus から送る口。今は管理者が消す。
 - 作業の一覧と提案を見せる新しい画面 (「自分だけ」と「組織全体」の切り替え・差分・採用のボタン)。今は API だけ。

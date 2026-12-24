@@ -3,7 +3,7 @@
  */
 
 import { getTaskflowOverview } from './lib/taskflow-failure.js';
-import { sendWithAdminToken } from './lib/admin-token.js';
+import { sendWithAdminToken, sendWrite } from './lib/admin-token.js';
 import { ownerClaudeHeaders } from './lib/owner-claude-view.js';
 
 const BASE = "";
@@ -382,7 +382,7 @@ async function revisorTestsRequest<T>(
   const path = `/v1/project-codes/${encodeURIComponent(code)}/revisor-tests`
     + (name === undefined ? "" : `/${encodeURIComponent(name)}`);
   const init = { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) };
-  const r = await (method === "GET" ? fetch(`${BASE}${path}`, init) : sendWrite(path, init));
+  const r = await (method === "GET" ? fetch(`${BASE}${path}`, init) : sendWrite(`${BASE}${path}`, init));
   const json = await r.json().catch(() => null) as { error?: unknown } | null;
   if (!r.ok) throw new RevisorTestsError(r.status, typeof json?.error === "string" ? json.error : "unknown");
   return json as T;
@@ -394,17 +394,8 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
   return (await r.json()) as T;
 }
 
-/** 書き込みに管理トークンを付ける口。 C++ 版の Cc が求める (TS 版は付いていても無視する)。 */
-const ADMIN_WRITE_PREFIXES = ["/v1/admin/", "/v1/project-codes", "/v1/departments", "/v1/teams", "/v1/requester-profiles", "/v1/subsidiaries", "/v1/service-status/"];
-
-/** 上の口への書き込みは管理トークンを付け、 それ以外は今まで通り素で送る。 */
-function sendWrite(path: string, init: { method: string; headers?: Record<string, string>; body?: string }): Promise<Response> {
-  if (!ADMIN_WRITE_PREFIXES.some((prefix) => path.startsWith(prefix))) return fetch(`${BASE}${path}`, init);
-  return sendWithAdminToken((adminHeaders) => fetch(`${BASE}${path}`, { ...init, headers: { ...init.headers, ...adminHeaders } }));
-}
-
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const r = await sendWrite(path, {
+  const r = await sendWrite(`${BASE}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -414,7 +405,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function put<T>(path: string, body: unknown): Promise<T> {
-  const r = await sendWrite(path, {
+  const r = await sendWrite(`${BASE}${path}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -424,7 +415,7 @@ async function put<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function patch<T>(path: string, body: unknown): Promise<T> {
-  const r = await sendWrite(path, {
+  const r = await sendWrite(`${BASE}${path}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -434,7 +425,7 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function del<T>(path: string): Promise<T> {
-  const r = await sendWrite(path, { method: "DELETE" });
+  const r = await sendWrite(`${BASE}${path}`, { method: "DELETE" });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return (await r.json()) as T;
 }
@@ -1908,7 +1899,7 @@ export interface RequesterProfileWrite {
 
 /** 企画の書き込み。 拒否の理由 (error の code) をそのまま投げ、画面が文に直す。 */
 async function sendBountyEvent(method: "POST" | "PATCH", path: string, body: unknown): Promise<{ event: BountyEvent }> {
-  const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const r = await sendWrite(`${BASE}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const json = await r.json().catch(() => null) as { error?: unknown; event?: BountyEvent } | null;
   if (!r.ok || !json?.event) throw new Error(typeof json?.error === "string" ? json.error : `${r.status} ${path}`);
   return { event: json.event };

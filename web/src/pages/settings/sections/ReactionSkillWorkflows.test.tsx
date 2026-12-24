@@ -22,7 +22,7 @@ it("displays missing skills and only installs declarative presets after a click"
   expect(fetcher).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "初期定義を追加（既存を保持）" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
-  expect(fetcher.mock.calls[1]).toEqual(["/v1/admin/reaction-skill-workflows/presets", { method: "POST" }]);
+  expect(fetcher.mock.calls[1]).toEqual(["/v1/admin/reaction-skill-workflows/presets", { method: "POST", headers: {} }]);
   expect(fetcher.mock.calls[2][0]).toBe("/v1/admin/reaction-skill-workflows");
   expect(screen.getByText("my-existing-skill")).toBeTruthy();
 });

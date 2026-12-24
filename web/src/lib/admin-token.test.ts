@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ADMIN_TOKEN_HEADER, readAdminToken, sendWithAdminToken, storeAdminToken } from "./admin-token.js";
+import { ADMIN_TOKEN_HEADER, readAdminToken, sendWithAdminToken, sendWrite, storeAdminToken } from "./admin-token.js";
 
 function reply(status: number, error?: string): Response {
   return new Response(JSON.stringify(error ? { error } : { ok: true }), { status });
@@ -42,5 +42,17 @@ describe("sendWithAdminToken", () => {
     const ask = vi.fn(() => "typed");
     expect((await sendWithAdminToken(send, ask)).status).toBe(403);
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe("sendWrite", () => {
+  it("覚えている管理トークンを付けて送り、本文と見出しはそのまま渡す", async () => {
+    storeAdminToken("saved");
+    const fetched = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    await sendWrite("/v1/use-cases", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect(fetched).toHaveBeenCalledWith("/v1/use-cases", {
+      method: "POST", body: "{}", headers: { "content-type": "application/json", [ADMIN_TOKEN_HEADER]: "saved" },
+    });
+    fetched.mockRestore();
   });
 });

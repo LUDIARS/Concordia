@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { sendWrite } from "../lib/admin-token.js";
 
 /** CDGD マネジメント層の人間の管理面 (spec/feature/cdgd-management.md CC-MGMT-06)。 */
 
@@ -31,9 +32,9 @@ const AUTONOMY_SETTINGS = {
 const autonomyFields = Object.keys(AUTONOMY_SETTINGS) as Array<keyof typeof AUTONOMY_SETTINGS>;
 
 async function call<T>(path: string, method: "GET" | "POST" | "PATCH" = "GET", body?: unknown): Promise<T> {
-  const response = await fetch(`/v1/admin/management${path}`, {
-    method, headers: { "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
+  const url = `/v1/admin/management${path}`;
+  const init = { method, headers: { "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) };
+  const response = await (method === "GET" ? fetch(url, init) : sendWrite(url, init));
   const result = await response.json() as T & { error?: string; message?: string };
   if (!response.ok) throw new Error(result.message ?? result.error ?? `HTTP ${response.status}`);
   return result;

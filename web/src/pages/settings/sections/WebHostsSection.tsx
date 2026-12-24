@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../../api.js";
+import { sendWrite } from "../../../lib/admin-token.js";
 
 import { ToggleRow, TextSettingRow, MultiRootSettingRow } from "./common.js";
 
@@ -32,7 +33,7 @@ export function WebHostsSection() {
     const parsed = draft.split("\n").map((s) => s.trim()).filter((s) => s.length > 0);
     setBusy(true); setError(null); setNote(null);
     try {
-      const r = await fetch("/v1/admin/web-hosts", {
+      const r = await sendWrite("/v1/admin/web-hosts", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ allowed_hosts: parsed }),

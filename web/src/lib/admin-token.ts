@@ -74,3 +74,11 @@ export async function sendWithAdminToken(
   storeAdminToken(token);
   return send(adminTokenHeaders());
 }
+
+/**
+ * Cc への書き込み。 どの口が管理トークンを求めるかを画面の側では持たず、 覚えていれば付け、
+ * 求められたら入力してもらって 1 度だけ送り直す (断られた要求は何も変えていない)。
+ */
+export function sendWrite(path: string, init: { method: string; headers?: Record<string, string>; body?: string }): Promise<Response> {
+  return sendWithAdminToken((adminHeaders) => fetch(path, { ...init, headers: { ...init.headers, ...adminHeaders } }));
+}

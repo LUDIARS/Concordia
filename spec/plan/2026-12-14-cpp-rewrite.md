@@ -273,10 +273,28 @@
     - 点検の AI は Cc の API キーで、予算を通す (決定 71)。使えない間は「人の権限が要るか分からない」と見て、その作業を判断カードへ回す。
     - 写さない物: 回帰の保守 (N7)、停滞した子の打ち切り (時間切れは Nexus の役目)。
     - 旗は `CONCORDIA_AUTO_LOOP` (既定は切)。作っても動かさない。動かす前に人に聞く。
+    - P9 の 21 段めで `native/src/auto_loop/` に作った。形と、TS 版の不変条件 18 個の扱いは `spec/feature/auto-loop-cc.md`。突き合わせは `native/parity/tools/auto-loop.mjs`。
+    - 点検は「言葉の規則 → AI」。要る・迷う・読めない・AI が使えない作業は判断カード (`auto-loop:<code>`、同時に 5 件まで) に回し、ほかは回し続ける。
+    - 答えられるのは管理トークンか `CONCORDIA_AUTO_LOOP_OWNER` の本人だけ。クライアントの鍵 (AI) は答えられない。承認は、聞いたときの中身のその作業を 1 度渡すことだけに効く。
+    - 連合の台帳は再起動で消えるので、渡した作業は自動で渡し直さず、10 分待ってから人に聞く。
+    - 起動の提案と GitHub Issue の承認にも `approval` を付ける (`scope` は `other`)。依頼窓口などには付けない。
+    - 実装済みかの点検は Nexus の `already-done` に任せる。人の返事は Actio に書き戻さない。
+    - 旗を入れる前に人が決めること (今は安全な側で作ってある): 再起動で結果が分からなくなった作業を自動で渡し直すか、答えられる人に管理者を含めるか、承認に期限を付けるか。
 83. Web で話せる相手は、Cc の AI と、動いているセッションの両方にする。利用者の返事 (2026-12-24、原文。どちらを先に作るかを聞いて):「両方同時に」。TS 版の Web で話せたのは、動いているセッションだけだった。
     - セッションとの会話: 連合リンクに `chat-*` のフレームを足す。約束は `spec/feature/nexus-cc-intake.md` の第 9 章。本人が自分のセッションだけを見て書き、Cc には残さない (画面を開いている間だけメモリに置く)。誰に見せるか・残すかは人が決める (同じ章の案)。旗は `CONCORDIA_SESSION_CHAT`。
     - Cc の AI との会話: 組織の API キーで、予算を通す (決定 71)。使える操作は `spec/feature/cc-interfaces.md` の一覧の `read` と `write` だけで、人の権限が要る物は提案か判断カードにする。形は `spec/feature/cc-assistant-chat.md`。旗は `CONCORDIA_ASSISTANT_CHAT`。
     - 決定 80 の「会話の本文は集めない」は、作業の一覧についてはそのまま。
+84. P9 の 19 段め: 動いているセッションとの会話の中継 (決定 83) を `federation/chat_frames`・`nexus/session_chat{,_log,_requests}`・`http/session_chat_routes`・`app/session_chat_runtime` に作った。TS 版からの写しではない。約束は `spec/feature/nexus-cc-intake.md` の第 9 章 (数と形は 9.7)。旗は `CONCORDIA_SESSION_CHAT` (既定は切)。
+    - 使えるのは、SSO で名乗った拠点の持ち主本人だけ。管理者・管理トークン・手元の loopback・クライアントの鍵では使えず、他人の走行は有る無しも明かさない。操作の一覧 (CLI・MCP) には載せない。
+    - 本文はメモリだけに置き、DB・記録・例外の文に出さない。30 秒読まれなければ流れを止めて捨てる。鍵の形は受けたときに伏せる。
+    - 同じ `request_id` は 1 度だけ送る。切断と 30 秒の無応答は `unknown` にし、勝手に送り直さない。
+    - 公開ホストの入口は組織の owner / admin だけを通すので、それ以外の持ち主はまだ使えない。
+    - TS 版に同じ口が無いので、偽の時計のテストと、本物の口に WebSocket でつないだ通しのテストで確かめた。
+85. P9 の 20 段め: Cc の AI との会話のサーバー側を `chat/`・`http/assistant_chat_routes`・`app/assistant_chat_runtime` に作った (決定 83)。旗は `CONCORDIA_ASSISTANT_CHAT` (既定は切。`CONCORDIA_AI=1` と `CONCORDIA_DB_PATH` が要る)。
+    - `ai::Caller` に、Cc の側で動かす道具と会話の履歴を足した。応答の content はそのまま付け直し、`tool_use` で止まったときだけ動かす。予算は 1 回の要求ごとに通し、途中で尽きたら理由を知らせの文にして終える。
+    - 道具は `cc_read` と `cc_write` の 2 つ。操作の一覧の `read` と `write` を説明に並べ、入力は動かす前に一覧の型で確かめる。`desk.submit` は人の承認を待たずに台帳へ進むので渡さず、作業は `work.propose` だけで受ける。必ず断られる `goals.*` と `cases` の書く側も渡さない。
+    - AI の操作は HTTP の外へ出ずに同じ口をたどる。引き継ぐのは本人の利用者 ID と読める範囲だけで、管理者の印・管理トークン・loopback の信用は引き継がない。書いた物の記録は `cc-ai` の名前で残す。
+    - 表は `assistant_chat_threads`・`assistant_chat_messages` (C++ 版だけの表)。発言と答えの文、使った操作の名前と成否だけを、最後の発言から 30 日残す。`/v1/privacy` (Discord・Slack の ID) には入れていない。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -301,7 +319,8 @@
 | `/v1/bounty/*`・`/v1/admin/bounty/*`・`/v1/projects/public-issues` | あり (決定 64) | — | 書くのは `CONCORDIA_BOUNTY=1`。走行を名乗る送り元か管理トークン |
 | `/v1/service-status`・`/v1/service-status/subsidiaries/*` | あり (決定 60) | — | 子会社に見せるサービスの選び |
 | `/v1/rules*`・`/v1/harness-rules*`・`/v1/skills*` | `http/dictionary_routes` | 移した (P9、決定 69) | 組織の辞書。巡回と LLM の補完は写さない |
-| `/v1/admin/auto-loop`・`/v1/reports*` | なし | 理由付き 404 | オートループは Nexus、報告書とポエムは捨てる (決定 71) |
+| `/v1/admin/auto-loop` | あり | 移した (P9 の 21 段め) | 決定 82 |
+| `/v1/reports*` | なし | 理由付き 404 | 報告書とポエムは捨てる (決定 71) |
 | `/v1/admin/inject-*`・`/v1/use-cases*`・`/v1/developer-tools/*`・`/v1/setup`・`/v1/machines`・`/v1/github/issue-runs`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/director/cases`・`/v1/admin/cron-jobs-agent-fallback`・`/v1/discord/relay-health`・`/v1/harness/*`・`/v1/library*`・`/v1/work/repos` | あり | 移した・形を変えた | 決定 73・76〜80。個人の PC の物を動かす口 (整理・道具の実行) とセッションの判定・会話は理由付き 404 |
 
 ## 6. main との差 (未移植)

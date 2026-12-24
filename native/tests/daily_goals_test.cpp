@@ -25,8 +25,13 @@ const std::string kBoss = "100000000000000052";
 
 const Json& fixture() {
 	static const Json kData = [] {
-		setenv("TZ", "Asia/Tokyo", 1);
+		//日本時間。Windows の CRT は地名の TZ を読まないので、両方で通る書き方にする
+		setenv("TZ", "JST-9", 1);
+#ifdef _WIN32
+		_tzset();
+#else
 		tzset();
+#endif
 		return load_fixture("daily-goals.json");
 	}();
 	return kData;

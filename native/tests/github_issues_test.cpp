@@ -504,6 +504,7 @@ LAPILLI_TEST("枝は Revisor の道具で送り、場所が分からなければ
 		cwd = where;
 	};
 	issues::push_branch(exec, "/srv/revisor", "/w/Wd", "cc-issue-7", "concordia-github-issue:r");
+	argv.at(1) = std::filesystem::path(argv.at(1)).generic_string();	//Windows の区切り
 	LAPILLI_CHECK_EQ(Json(argv).dump(), std::string(R"(["node","/srv/revisor/src/cli.mjs","push","--repo","/w/Wd","--branch","cc-issue-7","--actor","concordia-github-issue:r"])"));
 	LAPILLI_CHECK_EQ(cwd, std::string("/w/Wd"));
 	argv.clear();

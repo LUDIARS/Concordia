@@ -46,7 +46,11 @@ std::vector<Json> skill_history(org::Store& store, const std::string& repo_path,
 struct SkillDocument {
 	std::string name;
 	std::string description;
+	Json rwf = Json::array();	//metadata.rwf (リアクションへの割り当て)
 };
+//metadata.rwf を [{emoji, action, args, mode, model, cwd}] に揃える。読めない書き方なら空 (skill_bindings.cpp)
+Json parse_skill_bindings(const std::string& frontmatter);
+bool is_safe_skill_name(const std::string& name);	//フォルダの名前に使ってよいか
 //frontmatter の name と description。無いか読めなければファイルの名前と先頭の見出し
 SkillDocument parse_skill_document(std::string_view text, const std::string& fallback_name);
 
@@ -61,6 +65,9 @@ public:
 	//{skills, scanned_at, notes}。current は直近の結果 (走査しない)
 	[[nodiscard]] Json current() const;
 	Json refresh();
+	[[nodiscard]] std::optional<Json> find(const std::string& name) const;	//skills の 1 件
+	//find が返した 1 件の本文 (frontmatter を除き、24,000 字まで)。読めなければ nullopt
+	[[nodiscard]] static std::optional<std::string> read_body(const Json& entry);
 
 private:
 	std::function<SkillRoots()> roots_;

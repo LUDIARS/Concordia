@@ -1,0 +1,4955 @@
+{
+ "jobs": [
+  {
+   "name": "ludiars-status-daily",
+   "cron": "0 3 * * *",
+   "kind": "要約",
+   "title": "LUDIARS ダッシュボード日報 (毎日)",
+   "body": "LUDIARS 公開サービスの稼働状況の日報の要約を作る回です。\n\nparams.data.services (code・名前・状態・本社の観測か) と前回の要約 (previous_summary) を見比べ、\n止まっているサービス・状態の変わったサービス・確認できなかったサービスを先に挙げてください。\n状態が unknown のものは「取得できず」と書き、 稼働しているとみなさないでください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。"
+  },
+  {
+   "name": "ludiars-review-weekly",
+   "cron": "40 4 * * 1",
+   "kind": "提案",
+   "title": "週次レビュー",
+   "body": "LUDIARS Tier 1 リポの週次レビューで、 どこを重点的に見るべきかを提案する回です。\n\nparams.data.repos は、 リポごとの前回レビューの HEAD から今回の HEAD までの差分の統計とファイル一覧です\n(コード本文は含みません)。 変更の大きいファイル・設計の境界 (API・DB・認証・設定) に触れていそうな変更を挙げ、\nリポごとに「見るべきファイルと理由」を detail.items に返してください。 status が unknown のリポは ref が取れていません。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。"
+  },
+  {
+   "name": "ai-note-biweekly-review",
+   "cron": "10 6 1,15 * *",
+   "kind": "下書き",
+   "title": "AIノート記事 隔週レビュー",
+   "body": "「AIノート」記事の隔週レビューで、 現行化の下書きを作る回です。\n\nparams.data.articles は今回の対象 (流行やツール更新の影響を受けうる記事のうち、 最終レビューが 14 日以上前のもの) です。\n記事ごとに、 古くなっていそうな事実主張 (ポート・API・コマンド・料金・仕様・数値) と、 内容・文体・構成を変えない最小の直し方の案を\ndetail.items に返してください。 本文が読めない記事は「本文を確認できず」とし、 推測で直し案を作らないでください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。"
+  },
+  {
+   "name": "deps-sweep-daily",
+   "cron": "10 7 * * *",
+   "kind": "提案",
+   "title": "日次依存関係点検",
+   "body": "LUDIARS の公開リポの依存関係を点検し、報告と修正提案を返してください。実装は Cc が Codex Cloud に割り当てます。\n\nparams.data.repos の各リポの declarations (main の package.json の依存の名前と版指定) を見て、 既知の脆弱性・大きく遅れた版・非互換の恐れがある更新候補と、既存挙動への影響の見立てを挙げてください。\nmanifests は所在の参考です (URL を読みに行く必要はありません)。 declarations の無いマニフェスト (Cargo.toml など) は所在だけの報告で構いません。\ndata は上限のため日替わりで一部のリポだけが入ります (truncated は今回入らなかった件数)。\n前回の要約 (previous_summary) から変わった点を先に書き、\n件数の合計より「どのパッケージが問題か」が分かる形を優先してください。\n提案の個別承認は不要です (neco の指示)。cloud_fix の提案は Cc が Codex Cloud へ自動で割り当て、Revisor の審査を通ったものだけがマージされます。審査が安全側の関門なので、承認待ちを理由に提案を控えないでください。\ndots は detail.proposals に提案を最大 20 件、優先順で返してください。detail.items の報告用の文字列も残してください。\n各提案の形式は {title, reason, target_repo, kind, instruction?} です。title は120文字、根拠を含む reason は500文字までです。\n実装できる修正は kind=cloud_fix とし、instruction に具体的な実装指示を3000文字以内で入れてください。\n人間の判断が要るものは kind=human_judgment とし、判断点を reason に入れてください。\ntarget_repo は params.data.repos の code を使用してください。code がない対象は detail.items に記してください。\nパッケージ名・現在版→目標版、脆弱性や非互換の根拠、lockfile の更新と検証の指示を含めてください。\nkind=cloud_fix はリポ内の依存更新と最小限の互換修正・回帰テストに限定します。major 更新は既存挙動を維持できる根拠と回帰テストの手順を示せる場合だけ提案してください。\n安全に更新できる根拠がない候補は detail.items へ記載してください。更新案がない日も点検結果を返してください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。"
+  },
+  {
+   "name": "quaestor-mail-sweep",
+   "cron": "40 9,12,18 * * *",
+   "kind": "報告",
+   "title": "メール監視",
+   "body": "本社 Cc による Quaestor メール取り込みの結果を報告してください。\n実行枠・日付、取り込み状態と分類別件数、確定・要確認・通知件数をまとめてください。\n要確認 ID は一覧取得時点の既存分を含みます。失敗・結果不明・無効化・取得できなかった ID はその旨を示してください。\nエラーはメッセージ ID と種別だけにし、rate_limit / auth は次回に回す旨を示してください。\nsweep_status が crawler のときは、取り込みは Quaestor の常駐巡回が行っています (手動の取り込みは断られます)。crawler の ready・pending・processed・failures・last_failure・backfill を報告してください。\nlast_failure.category が認証系 (auth を含むもの) で failures が増えているなら、人間の再認証が要る点として summary の先頭に書いてください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。"
+  },
+  {
+   "name": "kaizen-daily",
+   "cron": "0 9 * * *",
+   "kind": "提案",
+   "title": "カイゼン (毎朝)",
+   "body": "前日 JST の失敗・停滞の集計を読み、根拠の件数と改善の提案を返してください。\n根拠が足りない場合は不足を示してください。実装、委託、タスク作成は行わないでください。\n提案の個別承認は不要です (neco の指示)。cloud_fix の提案は Cc が Codex Cloud へ自動で割り当て、Revisor の審査を通ったものだけがマージされます。審査が安全側の関門なので、承認待ちを理由に提案を控えないでください。\ndots は detail.proposals に提案を最大 20 件、優先順で返してください。detail.items の報告用の文字列も残してください。\n各提案の形式は {title, reason, target_repo, kind, instruction?} です。title は120文字、根拠を含む reason は500文字までです。\n実装できる修正は kind=cloud_fix とし、instruction に具体的な実装指示を3000文字以内で入れてください。\n人間の判断が要るものは kind=human_judgment とし、判断点を reason に入れてください。\ntarget_repo は材料にある project_codes のプロジェクトコードを指定してください。根拠から対象を決められなければ detail.items に不足を記してください。\nkind=cloud_fix は既存リポ内で完結する保守・修正に限り、方針や権限の判断は kind=human_judgment としてください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。"
+  }
+ ],
+ "allJobs": [
+  "ludiars-status-daily",
+  "ludiars-review-weekly",
+  "vulnerability-response-daily",
+  "ai-note-biweekly-review",
+  "genius-ingest-daily",
+  "deps-sweep-daily",
+  "steam-persona-daily",
+  "vultus-catalog-refresh-daily",
+  "quaestor-invoice-monthly",
+  "quaestor-mail-sweep",
+  "quaestor-mail-watch-renew",
+  "kaizen-daily"
+ ],
+ "window": [
+  1803049200000,
+  1805468400000
+ ],
+ "fires": {
+  "ludiars-status-daily": [
+   "2027-02-19T18:00:00.000Z",
+   "2027-02-20T18:00:00.000Z",
+   "2027-02-21T18:00:00.000Z",
+   "2027-02-22T18:00:00.000Z",
+   "2027-02-23T18:00:00.000Z",
+   "2027-02-24T18:00:00.000Z",
+   "2027-02-25T18:00:00.000Z",
+   "2027-02-26T18:00:00.000Z",
+   "2027-02-27T18:00:00.000Z",
+   "2027-02-28T18:00:00.000Z",
+   "2027-03-01T18:00:00.000Z",
+   "2027-03-02T18:00:00.000Z",
+   "2027-03-03T18:00:00.000Z",
+   "2027-03-04T18:00:00.000Z",
+   "2027-03-05T18:00:00.000Z",
+   "2027-03-06T18:00:00.000Z",
+   "2027-03-07T18:00:00.000Z",
+   "2027-03-08T18:00:00.000Z",
+   "2027-03-09T18:00:00.000Z",
+   "2027-03-10T18:00:00.000Z",
+   "2027-03-11T18:00:00.000Z",
+   "2027-03-12T18:00:00.000Z",
+   "2027-03-13T18:00:00.000Z",
+   "2027-03-14T18:00:00.000Z",
+   "2027-03-15T18:00:00.000Z",
+   "2027-03-16T18:00:00.000Z",
+   "2027-03-17T18:00:00.000Z",
+   "2027-03-18T18:00:00.000Z"
+  ],
+  "ludiars-review-weekly": [
+   "2027-02-21T19:40:00.000Z",
+   "2027-02-28T19:40:00.000Z",
+   "2027-03-07T19:40:00.000Z",
+   "2027-03-14T19:40:00.000Z"
+  ],
+  "ai-note-biweekly-review": [
+   "2027-02-28T21:10:00.000Z",
+   "2027-03-14T21:10:00.000Z"
+  ],
+  "deps-sweep-daily": [
+   "2027-02-19T22:10:00.000Z",
+   "2027-02-20T22:10:00.000Z",
+   "2027-02-21T22:10:00.000Z",
+   "2027-02-22T22:10:00.000Z",
+   "2027-02-23T22:10:00.000Z",
+   "2027-02-24T22:10:00.000Z",
+   "2027-02-25T22:10:00.000Z",
+   "2027-02-26T22:10:00.000Z",
+   "2027-02-27T22:10:00.000Z",
+   "2027-02-28T22:10:00.000Z",
+   "2027-03-01T22:10:00.000Z",
+   "2027-03-02T22:10:00.000Z",
+   "2027-03-03T22:10:00.000Z",
+   "2027-03-04T22:10:00.000Z",
+   "2027-03-05T22:10:00.000Z",
+   "2027-03-06T22:10:00.000Z",
+   "2027-03-07T22:10:00.000Z",
+   "2027-03-08T22:10:00.000Z",
+   "2027-03-09T22:10:00.000Z",
+   "2027-03-10T22:10:00.000Z",
+   "2027-03-11T22:10:00.000Z",
+   "2027-03-12T22:10:00.000Z",
+   "2027-03-13T22:10:00.000Z",
+   "2027-03-14T22:10:00.000Z",
+   "2027-03-15T22:10:00.000Z",
+   "2027-03-16T22:10:00.000Z",
+   "2027-03-17T22:10:00.000Z",
+   "2027-03-18T22:10:00.000Z"
+  ],
+  "quaestor-mail-sweep": [
+   "2027-02-20T00:40:00.000Z",
+   "2027-02-20T03:40:00.000Z",
+   "2027-02-20T09:40:00.000Z",
+   "2027-02-21T00:40:00.000Z",
+   "2027-02-21T03:40:00.000Z",
+   "2027-02-21T09:40:00.000Z",
+   "2027-02-22T00:40:00.000Z",
+   "2027-02-22T03:40:00.000Z",
+   "2027-02-22T09:40:00.000Z",
+   "2027-02-23T00:40:00.000Z",
+   "2027-02-23T03:40:00.000Z",
+   "2027-02-23T09:40:00.000Z",
+   "2027-02-24T00:40:00.000Z",
+   "2027-02-24T03:40:00.000Z",
+   "2027-02-24T09:40:00.000Z",
+   "2027-02-25T00:40:00.000Z",
+   "2027-02-25T03:40:00.000Z",
+   "2027-02-25T09:40:00.000Z",
+   "2027-02-26T00:40:00.000Z",
+   "2027-02-26T03:40:00.000Z",
+   "2027-02-26T09:40:00.000Z",
+   "2027-02-27T00:40:00.000Z",
+   "2027-02-27T03:40:00.000Z",
+   "2027-02-27T09:40:00.000Z",
+   "2027-02-28T00:40:00.000Z",
+   "2027-02-28T03:40:00.000Z",
+   "2027-02-28T09:40:00.000Z",
+   "2027-03-01T00:40:00.000Z",
+   "2027-03-01T03:40:00.000Z",
+   "2027-03-01T09:40:00.000Z",
+   "2027-03-02T00:40:00.000Z",
+   "2027-03-02T03:40:00.000Z",
+   "2027-03-02T09:40:00.000Z",
+   "2027-03-03T00:40:00.000Z",
+   "2027-03-03T03:40:00.000Z",
+   "2027-03-03T09:40:00.000Z",
+   "2027-03-04T00:40:00.000Z",
+   "2027-03-04T03:40:00.000Z",
+   "2027-03-04T09:40:00.000Z",
+   "2027-03-05T00:40:00.000Z",
+   "2027-03-05T03:40:00.000Z",
+   "2027-03-05T09:40:00.000Z",
+   "2027-03-06T00:40:00.000Z",
+   "2027-03-06T03:40:00.000Z",
+   "2027-03-06T09:40:00.000Z",
+   "2027-03-07T00:40:00.000Z",
+   "2027-03-07T03:40:00.000Z",
+   "2027-03-07T09:40:00.000Z",
+   "2027-03-08T00:40:00.000Z",
+   "2027-03-08T03:40:00.000Z",
+   "2027-03-08T09:40:00.000Z",
+   "2027-03-09T00:40:00.000Z",
+   "2027-03-09T03:40:00.000Z",
+   "2027-03-09T09:40:00.000Z",
+   "2027-03-10T00:40:00.000Z",
+   "2027-03-10T03:40:00.000Z",
+   "2027-03-10T09:40:00.000Z",
+   "2027-03-11T00:40:00.000Z",
+   "2027-03-11T03:40:00.000Z",
+   "2027-03-11T09:40:00.000Z",
+   "2027-03-12T00:40:00.000Z",
+   "2027-03-12T03:40:00.000Z",
+   "2027-03-12T09:40:00.000Z",
+   "2027-03-13T00:40:00.000Z",
+   "2027-03-13T03:40:00.000Z",
+   "2027-03-13T09:40:00.000Z",
+   "2027-03-14T00:40:00.000Z",
+   "2027-03-14T03:40:00.000Z",
+   "2027-03-14T09:40:00.000Z",
+   "2027-03-15T00:40:00.000Z",
+   "2027-03-15T03:40:00.000Z",
+   "2027-03-15T09:40:00.000Z",
+   "2027-03-16T00:40:00.000Z",
+   "2027-03-16T03:40:00.000Z",
+   "2027-03-16T09:40:00.000Z",
+   "2027-03-17T00:40:00.000Z",
+   "2027-03-17T03:40:00.000Z",
+   "2027-03-17T09:40:00.000Z",
+   "2027-03-18T00:40:00.000Z",
+   "2027-03-18T03:40:00.000Z",
+   "2027-03-18T09:40:00.000Z",
+   "2027-03-19T00:40:00.000Z",
+   "2027-03-19T03:40:00.000Z",
+   "2027-03-19T09:40:00.000Z"
+  ],
+  "kaizen-daily": [
+   "2027-02-20T00:00:00.000Z",
+   "2027-02-21T00:00:00.000Z",
+   "2027-02-22T00:00:00.000Z",
+   "2027-02-23T00:00:00.000Z",
+   "2027-02-24T00:00:00.000Z",
+   "2027-02-25T00:00:00.000Z",
+   "2027-02-26T00:00:00.000Z",
+   "2027-02-27T00:00:00.000Z",
+   "2027-02-28T00:00:00.000Z",
+   "2027-03-01T00:00:00.000Z",
+   "2027-03-02T00:00:00.000Z",
+   "2027-03-03T00:00:00.000Z",
+   "2027-03-04T00:00:00.000Z",
+   "2027-03-05T00:00:00.000Z",
+   "2027-03-06T00:00:00.000Z",
+   "2027-03-07T00:00:00.000Z",
+   "2027-03-08T00:00:00.000Z",
+   "2027-03-09T00:00:00.000Z",
+   "2027-03-10T00:00:00.000Z",
+   "2027-03-11T00:00:00.000Z",
+   "2027-03-12T00:00:00.000Z",
+   "2027-03-13T00:00:00.000Z",
+   "2027-03-14T00:00:00.000Z",
+   "2027-03-15T00:00:00.000Z",
+   "2027-03-16T00:00:00.000Z",
+   "2027-03-17T00:00:00.000Z",
+   "2027-03-18T00:00:00.000Z",
+   "2027-03-19T00:00:00.000Z"
+  ]
+ },
+ "scrub": [
+  [
+   "a@b.co と x.y+z%w@mail.example.com. です",
+   "[redacted] と [redacted]. です"
+  ],
+  [
+   "@example.com foo@bar x@y.c",
+   "@example.com foo@bar x@y.c"
+  ],
+  [
+   "ghp_abcdefgh1234 xghp_abcdefgh github_pat_ABCDEFGH-_1 sk-short sk-longenough1 AKIAABCDEFGH xoxb-12345678",
+   "[redacted] xghp_abcdefgh [redacted] sk-short [redacted] [redacted] [redacted]"
+  ],
+  [
+   "Authorization: Bearer abc.def　次 bearer x BEARER  y Bearer",
+   "Authorization: [redacted]　次 [redacted] [redacted] Bearer"
+  ],
+  [
+   "https://h/x?token=abc&key=%20z&other=1&Signature=q s ?sig= ?access_token=あい&secret=;x",
+   "https://h/x?token=[redacted]&key=[redacted]&other=1&Signature=[redacted] s ?sig= ?access_token=[redacted]&secret=[redacted]"
+  ],
+  [
+   "https://user:pa:ss@host/x http://user@host HTTPS://a:b@c https://a:@c https://u:p/x@y",
+   "https://[redacted]@host/x http://user@host HTTPS://[redacted]@c https://a:@c https://u:p/x@y"
+  ],
+  [
+   "Mail:ＡＢ@x.jp,日本a.b@c.d-e.jpn1",
+   "Mail:ＡＢ@x.jp,日本[redacted]1"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "plain 日本語 🧪",
+   "plain 日本語 🧪"
+  ]
+ ],
+ "lines": [
+  [
+   "  a\n\tb　c  ",
+   20,
+   "a b c"
+  ],
+  [
+   "@everyone <@1> <#2> <:x:1> <a> <!x <&r>",
+   200,
+   "@​everyone <​@​1> <​#2> <​:x:1> <a> <​!x <​&r>"
+  ],
+  [
+   "see HTTPS://x.y http://z",
+   200,
+   "see HTTPS:​//x.y http:​//z"
+  ],
+  [
+   "あいうえお🧪かき",
+   6,
+   "あいうえお…"
+  ],
+  [
+   "",
+   5,
+   ""
+  ],
+  [
+   "12345",
+   5,
+   "12345"
+  ]
+ ],
+ "labels": [
+  [
+   "dots",
+   "dots"
+  ],
+  [
+   "duet",
+   "Duet"
+  ],
+  [
+   "muse",
+   "Muse"
+  ],
+  [
+   "grok",
+   "Grok"
+  ],
+  [
+   "gemini",
+   "Gemini"
+  ],
+  [
+   "@x",
+   "@​x"
+  ]
+ ],
+ "agents": [
+  [
+   null,
+   {
+    "ok": true,
+    "agent": null
+   }
+  ],
+  [
+   "",
+   {
+    "ok": true,
+    "agent": null
+   }
+  ],
+  [
+   "  ",
+   {
+    "ok": true,
+    "agent": null
+   }
+  ],
+  [
+   "dots",
+   {
+    "ok": true,
+    "agent": "dots"
+   }
+  ],
+  [
+   " muse ",
+   {
+    "ok": true,
+    "agent": "muse"
+   }
+  ],
+  [
+   "Dots",
+   {
+    "ok": false,
+    "error": "agent must be one of \"\", dots, duet, muse, grok, gemini"
+   }
+  ],
+  [
+   "claude",
+   {
+    "ok": false,
+    "error": "agent must be one of \"\", dots, duet, muse, grok, gemini"
+   }
+  ],
+  [
+   3,
+   {
+    "ok": false,
+    "error": "agent must be a string"
+   }
+  ],
+  [
+   [
+    "dots"
+   ],
+   {
+    "ok": false,
+    "error": "agent must be a string"
+   }
+  ],
+  [
+   "duet",
+   {
+    "ok": true,
+    "agent": "duet"
+   }
+  ],
+  [
+   "grok",
+   {
+    "ok": true,
+    "agent": "grok"
+   }
+  ],
+  [
+   "gemini",
+   {
+    "ok": true,
+    "agent": "gemini"
+   }
+  ]
+ ],
+ "canonical": [
+  [
+   {
+    "b": 1,
+    "a": {
+     "d": [
+      1,
+      {
+       "z": null,
+       "y": "x"
+      }
+     ],
+     "c": true
+    }
+   },
+   "{\"a\":{\"c\":true,\"d\":[1,{\"y\":\"x\",\"z\":null}]},\"b\":1}"
+  ],
+  [
+   [],
+   "[]"
+  ],
+  [
+   null,
+   "null"
+  ],
+  [
+   "s",
+   "\"s\""
+  ],
+  [
+   {
+    "9": 5,
+    "10": 4,
+    "あ": 1,
+    "a": 2,
+    "Z": 3
+   },
+   "{\"10\":4,\"9\":5,\"Z\":3,\"a\":2,\"あ\":1}"
+  ]
+ ],
+ "fit": [
+  {
+   "envelope": {
+    "job": "x"
+   },
+   "data": {
+    "a": [
+     "行 0",
+     "行 1",
+     "行 2",
+     "行 3",
+     "行 4",
+     "行 5",
+     "行 6",
+     "行 7",
+     "行 8",
+     "行 9",
+     "行 10",
+     "行 11",
+     "行 12",
+     "行 13",
+     "行 14",
+     "行 15",
+     "行 16",
+     "行 17",
+     "行 18",
+     "行 19",
+     "行 20",
+     "行 21",
+     "行 22",
+     "行 23",
+     "行 24",
+     "行 25",
+     "行 26",
+     "行 27",
+     "行 28",
+     "行 29",
+     "行 30",
+     "行 31",
+     "行 32",
+     "行 33",
+     "行 34",
+     "行 35",
+     "行 36",
+     "行 37",
+     "行 38",
+     "行 39"
+    ],
+    "b": [
+     {
+      "i": 0
+     },
+     {
+      "i": 1
+     },
+     {
+      "i": 2
+     },
+     {
+      "i": 3
+     },
+     {
+      "i": 4
+     },
+     {
+      "i": 5
+     },
+     {
+      "i": 6
+     },
+     {
+      "i": 7
+     },
+     {
+      "i": 8
+     },
+     {
+      "i": 9
+     }
+    ],
+    "c": "残る"
+   },
+   "limit": 300,
+   "result": {
+    "job": "x",
+    "data": {
+     "a": [
+      "行 0",
+      "行 1",
+      "行 2",
+      "行 3",
+      "行 4",
+      "行 5",
+      "行 6",
+      "行 7",
+      "行 8",
+      "行 9",
+      "行 10",
+      "行 11",
+      "行 12",
+      "行 13",
+      "行 14",
+      "行 15",
+      "行 16",
+      "行 17"
+     ],
+     "b": [
+      {
+       "i": 0
+      },
+      {
+       "i": 1
+      },
+      {
+       "i": 2
+      },
+      {
+       "i": 3
+      },
+      {
+       "i": 4
+      },
+      {
+       "i": 5
+      },
+      {
+       "i": 6
+      },
+      {
+       "i": 7
+      },
+      {
+       "i": 8
+      },
+      {
+       "i": 9
+      }
+     ],
+     "c": "残る",
+     "truncated": 22
+    }
+   }
+  },
+  {
+   "envelope": {
+    "job": "x"
+   },
+   "data": {
+    "a": [
+     1,
+     2
+    ]
+   },
+   "limit": 8000,
+   "result": {
+    "job": "x",
+    "data": {
+     "a": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "envelope": {
+    "job": "x"
+   },
+   "data": {
+    "a": [
+     "y"
+    ],
+    "c": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+   },
+   "limit": 300,
+   "error": "instruction params exceed 300 bytes even after truncation"
+  }
+ ],
+ "files": {
+  "LUDIARS/service-map.json": "{\"repos\":[{\"name\":\"alpha\",\"code\":\"Al\",\"daily_review\":true},{\"name\":\"beta\",\"daily_review\":true},{\"name\":\"gamma\",\"code\":\"Ga\",\"daily_review\":\"yes\"},{\"name\":\"../x\",\"code\":\"X\"},null,{\"name\":\"delta\",\"code\":\"De\",\"daily_review\":true},{\"name\":\"eps\",\"code\":3}]}",
+  "fable/ai-note-review/cache.json": "{\"articles\":[{\"title\":\" 新しい \",\"last_reviewed\":\"2026-12-20\",\"universality\":\"mutable\",\"page_id\":\"0123456789abcdef0123456789abcdef\"},{\"title\":\"古い\",\"section\":\"A\",\"universality\":\"mutable\",\"last_reviewed\":\"2026-11-01\",\"note\":\" 前回 \",\"page_id\":\"01234567-89ab-cdef-0123-456789abcdef\"},{\"title\":\"変わらない\",\"universality\":\"evergreen\"},{\"title\":\"まだ\",\"last_reviewed\":\"昔\",\"page_id\":\"zz\"},{\"title\":\"境目\",\"last_reviewed\":\"2026-12-10\"},{\"title\":\"\"},null,{\"title\":\"境目の次\",\"last_reviewed\":\"2026-12-11\"}]}",
+  "Review/alpha/latest.json": "{\"head\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"reviewed_at\":\"2026-12-14\"}",
+  "Review/beta/latest.json": "{\"head\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+  "Review/delta/latest.json": "{",
+  "alpha/package.json": "{}",
+  "alpha/web/package.json": "{}",
+  "alpha/Cargo.toml": "",
+  "beta/package.json": "{}",
+  "gamma/requirements.txt": "",
+  "delta/README.md": ""
+ },
+ "git": {
+  "alpha rev-parse --verify refs/heads/main": "cccccccccccccccccccccccccccccccccccccccc",
+  "beta rev-parse --verify refs/heads/main": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "delta rev-parse --verify refs/heads/main": "dddddddddddddddddddddddddddddddddddddddd",
+  "alpha rev-list --count aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..cccccccccccccccccccccccccccccccccccccccc": "12",
+  "alpha diff --numstat --no-renames aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..cccccccccccccccccccccccccccccccccccccccc": "0\t1\tsrc/f0.ts\n1\t1\tsrc/f1.ts\n2\t1\tsrc/f2.ts\n3\t1\tsrc/f3.ts\n4\t1\tsrc/f4.ts\n5\t1\tsrc/f5.ts\n6\t1\tsrc/f6.ts\n7\t1\tsrc/f7.ts\n8\t1\tsrc/f8.ts\n9\t1\tsrc/f9.ts\n10\t1\tsrc/f10.ts\n11\t1\tsrc/f11.ts\n12\t1\tsrc/f12.ts\n13\t1\tsrc/f13.ts\n14\t1\tsrc/f14.ts\n15\t1\tsrc/f15.ts\n16\t1\tsrc/f16.ts\n17\t1\tsrc/f17.ts\n18\t1\tsrc/f18.ts\n19\t1\tsrc/f19.ts\n20\t1\tsrc/f20.ts\n21\t1\tsrc/f21.ts\n22\t1\tsrc/f22.ts\n23\t1\tsrc/f23.ts\n24\t1\tsrc/f24.ts\n25\t1\tsrc/f25.ts\n26\t1\tsrc/f26.ts\n27\t1\tsrc/f27.ts\n28\t1\tsrc/f28.ts\n29\t1\tsrc/f29.ts\n30\t1\tsrc/f30.ts\n31\t1\tsrc/f31.ts\n32\t1\tsrc/f32.ts\r\n-\t-\timg.png\nbad line\n5\t0\twith space.md",
+  "alpha remote get-url origin": "git@github.com:Ludiars/alpha.git",
+  "beta remote get-url origin": "https://github.com/LUDIARS/beta/",
+  "gamma remote get-url origin": "ssh://git@github.com/LUDIARS/gam.ma",
+  "delta remote get-url origin": "https://github.com/other/delta",
+  "alpha show main:package.json": "{\"dependencies\":{\"@a/b\":\"^1.0.0\",\"bad name\":\"1\",\"zod\":\"3.22.0\",\"local\":\"file:../x\",\"g\":\"git+ssh://git@h/x\",\"web\":\"https://u:p@h/x\",\"long\":\"999999999999999999999999999999999999999999999999999999999999999999999999999999999\",\"n\":3},\"devDependencies\":{\"vitest\":\"~2\"},\"scripts\":{\"x\":\"y\"}}",
+  "alpha show main:web/package.json": "not json",
+  "beta show main:package.json": "[]"
+ },
+ "snapshot": {
+  "generatedAt": 0,
+  "staleAfterMs": 0,
+  "sites": [
+   {
+    "id": "hq",
+    "name": "本社",
+    "self": true
+   },
+   {
+    "id": "s2",
+    "name": "拠点",
+    "self": false
+   }
+  ],
+  "services": [
+   {
+    "siteId": "hq",
+    "code": "zeta",
+    "name": "Z",
+    "project": null,
+    "state": "up"
+   },
+   {
+    "siteId": "s2",
+    "code": "Beta",
+    "name": "B",
+    "project": "P",
+    "state": "down"
+   },
+   {
+    "siteId": "hq",
+    "code": "alpha",
+    "name": "A mail a@b.co",
+    "project": "P",
+    "state": "down"
+   },
+   {
+    "siteId": "hq",
+    "code": "m",
+    "name": "M",
+    "project": null,
+    "state": "unmonitored"
+   },
+   {
+    "siteId": "hq",
+    "code": "u",
+    "name": "U",
+    "project": null,
+    "state": "unknown"
+   }
+  ]
+ },
+ "facts": {
+  "failed_runs": [
+   {
+    "call_name": "other",
+    "reason": "auth",
+    "count": 2
+   }
+  ],
+  "failed_cron_jobs": [],
+  "human_waiting": 3,
+  "instruction_requeues": null,
+  "hook_denials": []
+ },
+ "sweep": {
+  "sweep_status": "failed",
+  "failure_kind": "endpoint_unavailable"
+ },
+ "instructions": [
+  {
+   "name": "ludiars-status-daily",
+   "firedAt": "2026-12-23T18:00:00.000Z",
+   "title": "LUDIARS ダッシュボード日報 (毎日)",
+   "body": "LUDIARS 公開サービスの稼働状況の日報の要約を作る回です。\n\nparams.data.services (code・名前・状態・本社の観測か) と前回の要約 (previous_summary) を見比べ、\n止まっているサービス・状態の変わったサービス・確認できなかったサービスを先に挙げてください。\n状態が unknown のものは「取得できず」と書き、 稼働しているとみなさないでください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "ludiars-status-daily",
+    "fired_at": "2026-12-23T18:00:00.000Z",
+    "dedupe_key": "cron:ludiars-status-daily:-:2026-12-24T03:00",
+    "call_name": "ludiars-status-daily",
+    "args": {
+     "date": "2026-12-24"
+    },
+    "data": {
+     "date": "2026-12-24",
+     "previous_summary": "前回 ludiars-status-daily",
+     "services": [
+      {
+       "code": "alpha",
+       "name": "A mail [redacted]",
+       "project": "P",
+       "state": "down",
+       "self": true
+      },
+      {
+       "code": "Beta",
+       "name": "B",
+       "project": "P",
+       "state": "down",
+       "self": false
+      },
+      {
+       "code": "u",
+       "name": "U",
+       "project": null,
+       "state": "unknown",
+       "self": true
+      },
+      {
+       "code": "zeta",
+       "name": "Z",
+       "project": null,
+       "state": "up",
+       "self": true
+      },
+      {
+       "code": "m",
+       "name": "M",
+       "project": null,
+       "state": "unmonitored",
+       "self": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "ludiars-review-weekly",
+   "firedAt": "2026-12-27T19:40:00.000Z",
+   "title": "週次レビュー",
+   "body": "LUDIARS Tier 1 リポの週次レビューで、 どこを重点的に見るべきかを提案する回です。\n\nparams.data.repos は、 リポごとの前回レビューの HEAD から今回の HEAD までの差分の統計とファイル一覧です\n(コード本文は含みません)。 変更の大きいファイル・設計の境界 (API・DB・認証・設定) に触れていそうな変更を挙げ、\nリポごとに「見るべきファイルと理由」を detail.items に返してください。 status が unknown のリポは ref が取れていません。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "ludiars-review-weekly",
+    "fired_at": "2026-12-27T19:40:00.000Z",
+    "dedupe_key": "cron:ludiars-review-weekly:-:2026-12-28T04:40",
+    "call_name": "ludiars-review-weekly",
+    "args": {
+     "date": "2026-12-28"
+    },
+    "data": {
+     "date": "2026-12-28",
+     "repos": [
+      {
+       "repo": "alpha",
+       "code": "Al",
+       "status": "changed",
+       "head": "cccccccccccccccccccccccccccccccccccccccc",
+       "previous_head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "reviewed_at": "2026-12-14",
+       "commits": 12,
+       "files_total": 35,
+       "files": [
+        {
+         "path": "src/f32.ts",
+         "added": 32,
+         "deleted": 1
+        },
+        {
+         "path": "src/f31.ts",
+         "added": 31,
+         "deleted": 1
+        },
+        {
+         "path": "src/f30.ts",
+         "added": 30,
+         "deleted": 1
+        },
+        {
+         "path": "src/f29.ts",
+         "added": 29,
+         "deleted": 1
+        },
+        {
+         "path": "src/f28.ts",
+         "added": 28,
+         "deleted": 1
+        },
+        {
+         "path": "src/f27.ts",
+         "added": 27,
+         "deleted": 1
+        },
+        {
+         "path": "src/f26.ts",
+         "added": 26,
+         "deleted": 1
+        },
+        {
+         "path": "src/f25.ts",
+         "added": 25,
+         "deleted": 1
+        },
+        {
+         "path": "src/f24.ts",
+         "added": 24,
+         "deleted": 1
+        },
+        {
+         "path": "src/f23.ts",
+         "added": 23,
+         "deleted": 1
+        },
+        {
+         "path": "src/f22.ts",
+         "added": 22,
+         "deleted": 1
+        },
+        {
+         "path": "src/f21.ts",
+         "added": 21,
+         "deleted": 1
+        },
+        {
+         "path": "src/f20.ts",
+         "added": 20,
+         "deleted": 1
+        },
+        {
+         "path": "src/f19.ts",
+         "added": 19,
+         "deleted": 1
+        },
+        {
+         "path": "src/f18.ts",
+         "added": 18,
+         "deleted": 1
+        },
+        {
+         "path": "src/f17.ts",
+         "added": 17,
+         "deleted": 1
+        },
+        {
+         "path": "src/f16.ts",
+         "added": 16,
+         "deleted": 1
+        },
+        {
+         "path": "src/f15.ts",
+         "added": 15,
+         "deleted": 1
+        },
+        {
+         "path": "src/f14.ts",
+         "added": 14,
+         "deleted": 1
+        },
+        {
+         "path": "src/f13.ts",
+         "added": 13,
+         "deleted": 1
+        },
+        {
+         "path": "src/f12.ts",
+         "added": 12,
+         "deleted": 1
+        },
+        {
+         "path": "src/f11.ts",
+         "added": 11,
+         "deleted": 1
+        },
+        {
+         "path": "src/f10.ts",
+         "added": 10,
+         "deleted": 1
+        },
+        {
+         "path": "src/f9.ts",
+         "added": 9,
+         "deleted": 1
+        },
+        {
+         "path": "src/f8.ts",
+         "added": 8,
+         "deleted": 1
+        },
+        {
+         "path": "src/f7.ts",
+         "added": 7,
+         "deleted": 1
+        },
+        {
+         "path": "src/f6.ts",
+         "added": 6,
+         "deleted": 1
+        },
+        {
+         "path": "src/f5.ts",
+         "added": 5,
+         "deleted": 1
+        },
+        {
+         "path": "src/f4.ts",
+         "added": 4,
+         "deleted": 1
+        },
+        {
+         "path": "with space.md",
+         "added": 5,
+         "deleted": 0
+        }
+       ]
+      },
+      {
+       "repo": "delta",
+       "code": "De",
+       "status": "unknown",
+       "head": "dddddddddddddddddddddddddddddddddddddddd",
+       "previous_head": null,
+       "reviewed_at": null,
+       "commits": null,
+       "files_total": 0,
+       "files": []
+      },
+      {
+       "repo": "beta",
+       "code": null,
+       "status": "unchanged",
+       "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "previous_head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "reviewed_at": null,
+       "commits": 0,
+       "files_total": 0,
+       "files": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "ai-note-biweekly-review",
+   "firedAt": "2026-12-23T21:10:00.000Z",
+   "title": "AIノート記事 隔週レビュー",
+   "body": "「AIノート」記事の隔週レビューで、 現行化の下書きを作る回です。\n\nparams.data.articles は今回の対象 (流行やツール更新の影響を受けうる記事のうち、 最終レビューが 14 日以上前のもの) です。\n記事ごとに、 古くなっていそうな事実主張 (ポート・API・コマンド・料金・仕様・数値) と、 内容・文体・構成を変えない最小の直し方の案を\ndetail.items に返してください。 本文が読めない記事は「本文を確認できず」とし、 推測で直し案を作らないでください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "ai-note-biweekly-review",
+    "fired_at": "2026-12-23T21:10:00.000Z",
+    "dedupe_key": "cron:ai-note-biweekly-review:-:2026-12-24T06:10",
+    "call_name": "ai-note-biweekly-review",
+    "args": {
+     "date": "2026-12-24"
+    },
+    "data": {
+     "date": "2026-12-24",
+     "previous_summary": "前回 ai-note-biweekly-review",
+     "articles": [
+      {
+       "title": "まだ",
+       "section": null,
+       "last_reviewed": null,
+       "note": null,
+       "url": null
+      },
+      {
+       "title": "古い",
+       "section": "A",
+       "last_reviewed": "2026-11-01",
+       "note": "前回",
+       "url": "https://www.notion.so/0123456789abcdef0123456789abcdef"
+      },
+      {
+       "title": "境目",
+       "section": null,
+       "last_reviewed": "2026-12-10",
+       "note": null,
+       "url": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deps-sweep-daily",
+   "firedAt": "2026-12-23T22:10:00.000Z",
+   "title": "日次依存関係点検",
+   "body": "LUDIARS の公開リポの依存関係を点検し、報告と修正提案を返してください。実装は Cc が Codex Cloud に割り当てます。\n\nparams.data.repos の各リポの declarations (main の package.json の依存の名前と版指定) を見て、 既知の脆弱性・大きく遅れた版・非互換の恐れがある更新候補と、既存挙動への影響の見立てを挙げてください。\nmanifests は所在の参考です (URL を読みに行く必要はありません)。 declarations の無いマニフェスト (Cargo.toml など) は所在だけの報告で構いません。\ndata は上限のため日替わりで一部のリポだけが入ります (truncated は今回入らなかった件数)。\n前回の要約 (previous_summary) から変わった点を先に書き、\n件数の合計より「どのパッケージが問題か」が分かる形を優先してください。\n提案の個別承認は不要です (neco の指示)。cloud_fix の提案は Cc が Codex Cloud へ自動で割り当て、Revisor の審査を通ったものだけがマージされます。審査が安全側の関門なので、承認待ちを理由に提案を控えないでください。\ndots は detail.proposals に提案を最大 20 件、優先順で返してください。detail.items の報告用の文字列も残してください。\n各提案の形式は {title, reason, target_repo, kind, instruction?} です。title は120文字、根拠を含む reason は500文字までです。\n実装できる修正は kind=cloud_fix とし、instruction に具体的な実装指示を3000文字以内で入れてください。\n人間の判断が要るものは kind=human_judgment とし、判断点を reason に入れてください。\ntarget_repo は params.data.repos の code を使用してください。code がない対象は detail.items に記してください。\nパッケージ名・現在版→目標版、脆弱性や非互換の根拠、lockfile の更新と検証の指示を含めてください。\nkind=cloud_fix はリポ内の依存更新と最小限の互換修正・回帰テストに限定します。major 更新は既存挙動を維持できる根拠と回帰テストの手順を示せる場合だけ提案してください。\n安全に更新できる根拠がない候補は detail.items へ記載してください。更新案がない日も点検結果を返してください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "deps-sweep-daily",
+    "fired_at": "2026-12-23T22:10:00.000Z",
+    "dedupe_key": "cron:deps-sweep-daily:-:2026-12-24T07:10",
+    "call_name": "deps-sweep-daily",
+    "args": {},
+    "data": {
+     "previous_summary": null,
+     "repos": [
+      {
+       "name": "gamma",
+       "code": "Ga",
+       "url": "https://github.com/LUDIARS/gam.ma",
+       "manifests": [
+        "https://github.com/LUDIARS/gam.ma/blob/main/requirements.txt"
+       ],
+       "declarations": []
+      },
+      {
+       "name": "alpha",
+       "code": "Al",
+       "url": "https://github.com/Ludiars/alpha",
+       "manifests": [
+        "https://github.com/Ludiars/alpha/blob/main/package.json",
+        "https://github.com/Ludiars/alpha/blob/main/web/package.json",
+        "https://github.com/Ludiars/alpha/blob/main/Cargo.toml"
+       ],
+       "declarations": [
+        {
+         "manifest": "package.json",
+         "dependencies": {
+          "@a/b": "^1.0.0",
+          "zod": "3.22.0",
+          "local": "file:",
+          "g": "git+ssh:",
+          "web": "https:"
+         },
+         "dev_dependencies": {
+          "vitest": "~2"
+         }
+        }
+       ]
+      },
+      {
+       "name": "beta",
+       "code": null,
+       "url": "https://github.com/LUDIARS/beta",
+       "manifests": [
+        "https://github.com/LUDIARS/beta/blob/main/package.json"
+       ],
+       "declarations": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "deps-sweep-daily",
+   "firedAt": "2026-12-24T22:10:00.000Z",
+   "title": "日次依存関係点検",
+   "body": "LUDIARS の公開リポの依存関係を点検し、報告と修正提案を返してください。実装は Cc が Codex Cloud に割り当てます。\n\nparams.data.repos の各リポの declarations (main の package.json の依存の名前と版指定) を見て、 既知の脆弱性・大きく遅れた版・非互換の恐れがある更新候補と、既存挙動への影響の見立てを挙げてください。\nmanifests は所在の参考です (URL を読みに行く必要はありません)。 declarations の無いマニフェスト (Cargo.toml など) は所在だけの報告で構いません。\ndata は上限のため日替わりで一部のリポだけが入ります (truncated は今回入らなかった件数)。\n前回の要約 (previous_summary) から変わった点を先に書き、\n件数の合計より「どのパッケージが問題か」が分かる形を優先してください。\n提案の個別承認は不要です (neco の指示)。cloud_fix の提案は Cc が Codex Cloud へ自動で割り当て、Revisor の審査を通ったものだけがマージされます。審査が安全側の関門なので、承認待ちを理由に提案を控えないでください。\ndots は detail.proposals に提案を最大 20 件、優先順で返してください。detail.items の報告用の文字列も残してください。\n各提案の形式は {title, reason, target_repo, kind, instruction?} です。title は120文字、根拠を含む reason は500文字までです。\n実装できる修正は kind=cloud_fix とし、instruction に具体的な実装指示を3000文字以内で入れてください。\n人間の判断が要るものは kind=human_judgment とし、判断点を reason に入れてください。\ntarget_repo は params.data.repos の code を使用してください。code がない対象は detail.items に記してください。\nパッケージ名・現在版→目標版、脆弱性や非互換の根拠、lockfile の更新と検証の指示を含めてください。\nkind=cloud_fix はリポ内の依存更新と最小限の互換修正・回帰テストに限定します。major 更新は既存挙動を維持できる根拠と回帰テストの手順を示せる場合だけ提案してください。\n安全に更新できる根拠がない候補は detail.items へ記載してください。更新案がない日も点検結果を返してください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "deps-sweep-daily",
+    "fired_at": "2026-12-24T22:10:00.000Z",
+    "dedupe_key": "cron:deps-sweep-daily:-:2026-12-25T07:10",
+    "call_name": "deps-sweep-daily",
+    "args": {},
+    "data": {
+     "previous_summary": null,
+     "repos": [
+      {
+       "name": "alpha",
+       "code": "Al",
+       "url": "https://github.com/Ludiars/alpha",
+       "manifests": [
+        "https://github.com/Ludiars/alpha/blob/main/package.json",
+        "https://github.com/Ludiars/alpha/blob/main/web/package.json",
+        "https://github.com/Ludiars/alpha/blob/main/Cargo.toml"
+       ],
+       "declarations": [
+        {
+         "manifest": "package.json",
+         "dependencies": {
+          "@a/b": "^1.0.0",
+          "zod": "3.22.0",
+          "local": "file:",
+          "g": "git+ssh:",
+          "web": "https:"
+         },
+         "dev_dependencies": {
+          "vitest": "~2"
+         }
+        }
+       ]
+      },
+      {
+       "name": "beta",
+       "code": null,
+       "url": "https://github.com/LUDIARS/beta",
+       "manifests": [
+        "https://github.com/LUDIARS/beta/blob/main/package.json"
+       ],
+       "declarations": []
+      },
+      {
+       "name": "gamma",
+       "code": "Ga",
+       "url": "https://github.com/LUDIARS/gam.ma",
+       "manifests": [
+        "https://github.com/LUDIARS/gam.ma/blob/main/requirements.txt"
+       ],
+       "declarations": []
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "quaestor-mail-sweep",
+   "firedAt": "2026-12-24T00:40:00.000Z",
+   "title": "メール監視",
+   "body": "本社 Cc による Quaestor メール取り込みの結果を報告してください。\n実行枠・日付、取り込み状態と分類別件数、確定・要確認・通知件数をまとめてください。\n要確認 ID は一覧取得時点の既存分を含みます。失敗・結果不明・無効化・取得できなかった ID はその旨を示してください。\nエラーはメッセージ ID と種別だけにし、rate_limit / auth は次回に回す旨を示してください。\nsweep_status が crawler のときは、取り込みは Quaestor の常駐巡回が行っています (手動の取り込みは断られます)。crawler の ready・pending・processed・failures・last_failure・backfill を報告してください。\nlast_failure.category が認証系 (auth を含むもの) で failures が増えているなら、人間の再認証が要る点として summary の先頭に書いてください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "quaestor-mail-sweep",
+    "fired_at": "2026-12-24T00:40:00.000Z",
+    "dedupe_key": "cron:quaestor-mail-sweep:-:2026-12-24T09:40",
+    "data": {
+     "slot": "morning",
+     "date": "2026-12-24",
+     "sweep_status": "failed",
+     "failure_kind": "endpoint_unavailable"
+    }
+   }
+  },
+  {
+   "name": "quaestor-mail-sweep",
+   "firedAt": "2026-12-24T03:40:00.000Z",
+   "title": "メール監視",
+   "body": "本社 Cc による Quaestor メール取り込みの結果を報告してください。\n実行枠・日付、取り込み状態と分類別件数、確定・要確認・通知件数をまとめてください。\n要確認 ID は一覧取得時点の既存分を含みます。失敗・結果不明・無効化・取得できなかった ID はその旨を示してください。\nエラーはメッセージ ID と種別だけにし、rate_limit / auth は次回に回す旨を示してください。\nsweep_status が crawler のときは、取り込みは Quaestor の常駐巡回が行っています (手動の取り込みは断られます)。crawler の ready・pending・processed・failures・last_failure・backfill を報告してください。\nlast_failure.category が認証系 (auth を含むもの) で failures が増えているなら、人間の再認証が要る点として summary の先頭に書いてください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "quaestor-mail-sweep",
+    "fired_at": "2026-12-24T03:40:00.000Z",
+    "dedupe_key": "cron:quaestor-mail-sweep:-:2026-12-24T12:40",
+    "data": {
+     "slot": "noon",
+     "date": "2026-12-24",
+     "sweep_status": "failed",
+     "failure_kind": "endpoint_unavailable"
+    }
+   }
+  },
+  {
+   "name": "quaestor-mail-sweep",
+   "firedAt": "2026-12-24T09:40:00.000Z",
+   "title": "メール監視",
+   "body": "本社 Cc による Quaestor メール取り込みの結果を報告してください。\n実行枠・日付、取り込み状態と分類別件数、確定・要確認・通知件数をまとめてください。\n要確認 ID は一覧取得時点の既存分を含みます。失敗・結果不明・無効化・取得できなかった ID はその旨を示してください。\nエラーはメッセージ ID と種別だけにし、rate_limit / auth は次回に回す旨を示してください。\nsweep_status が crawler のときは、取り込みは Quaestor の常駐巡回が行っています (手動の取り込みは断られます)。crawler の ready・pending・processed・failures・last_failure・backfill を報告してください。\nlast_failure.category が認証系 (auth を含むもの) で failures が増えているなら、人間の再認証が要る点として summary の先頭に書いてください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "quaestor-mail-sweep",
+    "fired_at": "2026-12-24T09:40:00.000Z",
+    "dedupe_key": "cron:quaestor-mail-sweep:-:2026-12-24T18:40",
+    "data": {
+     "slot": "evening",
+     "date": "2026-12-24",
+     "sweep_status": "failed",
+     "failure_kind": "endpoint_unavailable"
+    }
+   }
+  },
+  {
+   "name": "kaizen-daily",
+   "firedAt": "2026-12-24T00:00:00.000Z",
+   "title": "カイゼン (毎朝)",
+   "body": "前日 JST の失敗・停滞の集計を読み、根拠の件数と改善の提案を返してください。\n根拠が足りない場合は不足を示してください。実装、委託、タスク作成は行わないでください。\n提案の個別承認は不要です (neco の指示)。cloud_fix の提案は Cc が Codex Cloud へ自動で割り当て、Revisor の審査を通ったものだけがマージされます。審査が安全側の関門なので、承認待ちを理由に提案を控えないでください。\ndots は detail.proposals に提案を最大 20 件、優先順で返してください。detail.items の報告用の文字列も残してください。\n各提案の形式は {title, reason, target_repo, kind, instruction?} です。title は120文字、根拠を含む reason は500文字までです。\n実装できる修正は kind=cloud_fix とし、instruction に具体的な実装指示を3000文字以内で入れてください。\n人間の判断が要るものは kind=human_judgment とし、判断点を reason に入れてください。\ntarget_repo は材料にある project_codes のプロジェクトコードを指定してください。根拠から対象を決められなければ detail.items に不足を記してください。\nkind=cloud_fix は既存リポ内で完結する保守・修正に限り、方針や権限の判断は kind=human_judgment としてください。\n\n### 返し方\n\n- 材料は params.data だけです。 Cc・Memoria・Actio のローカル API やファイルには届かない前提で判断してください。\n- data.truncated があれば、 その件数分の材料が上限のため省かれています。 省かれた分は推測しないでください。\n- result の summary (400 文字以内) に結論を、 detail.items に項目ごとの所見 (文字列の配列) を入れて返してください。\n\n### やらないこと\n\n書き込み・通知・PR 作成・Issue 作成・外部への投稿。 反映は Cc が result を読んで行います。",
+   "params": {
+    "job": "kaizen-daily",
+    "fired_at": "2026-12-24T00:00:00.000Z",
+    "dedupe_key": "cron:kaizen-daily:-:2026-12-24T09:00",
+    "data": {
+     "date": "2026-12-23",
+     "failed_runs": [
+      {
+       "call_name": "other",
+       "reason": "auth",
+       "count": 2
+      }
+     ],
+     "failed_cron_jobs": [],
+     "human_waiting": 3,
+     "instruction_requeues": null,
+     "hook_denials": [],
+     "days": [
+      "2026-12-22T15:00:00.000Z",
+      "2026-12-23T15:00:00.000Z"
+     ],
+     "project_codes": [
+      "Al",
+      "Cc",
+      "Ge"
+     ]
+    }
+   }
+  }
+ ],
+ "mailScenes": [
+  {
+   "name": "口が無い",
+   "port": null,
+   "replies": [],
+   "result": {
+    "sweep_status": "failed",
+    "failure_kind": "endpoint_unavailable"
+   },
+   "calls": []
+  },
+  {
+   "name": "済み",
+   "port": 4000,
+   "replies": [
+    [
+     200,
+     {
+      "fetched": 3,
+      "processed": {
+       "invoice": 1,
+       "cloud_notice": 0,
+       "ci_failure": 1,
+       "dependabot": 0,
+       "ignore": 1,
+       "more": 9
+      },
+      "committed": 1,
+      "needs_review": 1,
+      "notified": 0,
+      "errors": [
+       {
+        "message_id": "ABC123",
+        "error": "mail_rate_limit",
+        "text": "secret"
+       },
+       {
+        "message_id": "bad id",
+        "error": "x"
+       },
+       null
+      ]
+     }
+    ],
+    [
+     200,
+     [
+      {
+       "id": "12345678-1234-1234-1234-123456789abc"
+      },
+      {
+       "id": "12345678-1234-1234-1234-123456789abc"
+      },
+      {
+       "id": "x"
+      },
+      null
+     ]
+    ]
+   ],
+   "result": {
+    "fetched": 3,
+    "processed": {
+     "invoice": 1,
+     "cloud_notice": 0,
+     "ci_failure": 1,
+     "dependabot": 0,
+     "ignore": 1
+    },
+    "committed": 1,
+    "needs_review": 1,
+    "notified": 0,
+    "disabled": false,
+    "errors": [
+     {
+      "message_id": "ABC123",
+      "kind": "rate_limit"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     }
+    ],
+    "sweep_status": "completed",
+    "needs_review_ids": [
+     "12345678-1234-1234-1234-123456789abc"
+    ]
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep",
+    "GET http://127.0.0.1:4000/v1/mail/documents?status=needs_review"
+   ]
+  },
+  {
+   "name": "要確認が読めない",
+   "port": 4000,
+   "replies": [
+    [
+     200,
+     {
+      "fetched": 3,
+      "processed": {
+       "invoice": 1,
+       "cloud_notice": 0,
+       "ci_failure": 1,
+       "dependabot": 0,
+       "ignore": 1,
+       "more": 9
+      },
+      "committed": 1,
+      "needs_review": 1,
+      "notified": 0,
+      "errors": [
+       {
+        "message_id": "ABC123",
+        "error": "mail_rate_limit",
+        "text": "secret"
+       },
+       {
+        "message_id": "bad id",
+        "error": "x"
+       },
+       null
+      ]
+     }
+    ],
+    [
+     500,
+     {}
+    ]
+   ],
+   "result": {
+    "fetched": 3,
+    "processed": {
+     "invoice": 1,
+     "cloud_notice": 0,
+     "ci_failure": 1,
+     "dependabot": 0,
+     "ignore": 1
+    },
+    "committed": 1,
+    "needs_review": 1,
+    "notified": 0,
+    "disabled": false,
+    "errors": [
+     {
+      "message_id": "ABC123",
+      "kind": "rate_limit"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     }
+    ],
+    "sweep_status": "completed",
+    "needs_review_ids": [],
+    "needs_review_ids_unavailable": true
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep",
+    "GET http://127.0.0.1:4000/v1/mail/documents?status=needs_review"
+   ]
+  },
+  {
+   "name": "要確認が無い",
+   "port": 4000,
+   "replies": [
+    [
+     200,
+     {
+      "fetched": 3,
+      "processed": {
+       "invoice": 1,
+       "cloud_notice": 0,
+       "ci_failure": 1,
+       "dependabot": 0,
+       "ignore": 1,
+       "more": 9
+      },
+      "committed": 1,
+      "needs_review": 0,
+      "notified": 0,
+      "errors": [
+       {
+        "message_id": "ABC123",
+        "error": "mail_rate_limit",
+        "text": "secret"
+       },
+       {
+        "message_id": "bad id",
+        "error": "x"
+       },
+       null
+      ]
+     }
+    ]
+   ],
+   "result": {
+    "fetched": 3,
+    "processed": {
+     "invoice": 1,
+     "cloud_notice": 0,
+     "ci_failure": 1,
+     "dependabot": 0,
+     "ignore": 1
+    },
+    "committed": 1,
+    "needs_review": 0,
+    "notified": 0,
+    "disabled": false,
+    "errors": [
+     {
+      "message_id": "ABC123",
+      "kind": "rate_limit"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     }
+    ],
+    "sweep_status": "completed",
+    "needs_review_ids": []
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep"
+   ]
+  },
+  {
+   "name": "無効",
+   "port": 4000,
+   "replies": [
+    [
+     200,
+     {
+      "fetched": 3,
+      "processed": {
+       "invoice": 1,
+       "cloud_notice": 0,
+       "ci_failure": 1,
+       "dependabot": 0,
+       "ignore": 1,
+       "more": 9
+      },
+      "committed": 1,
+      "needs_review": 1,
+      "notified": 0,
+      "errors": [
+       {
+        "message_id": "ABC123",
+        "error": "mail_rate_limit",
+        "text": "secret"
+       },
+       {
+        "message_id": "bad id",
+        "error": "x"
+       },
+       null
+      ],
+      "disabled": true
+     }
+    ]
+   ],
+   "result": {
+    "fetched": 3,
+    "processed": {
+     "invoice": 1,
+     "cloud_notice": 0,
+     "ci_failure": 1,
+     "dependabot": 0,
+     "ignore": 1
+    },
+    "committed": 1,
+    "needs_review": 1,
+    "notified": 0,
+    "disabled": true,
+    "errors": [
+     {
+      "message_id": "ABC123",
+      "kind": "rate_limit"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     },
+     {
+      "message_id": "*",
+      "kind": "processing_error"
+     }
+    ],
+    "sweep_status": "disabled",
+    "needs_review_ids": []
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep"
+   ]
+  },
+  {
+   "name": "形が違う",
+   "port": 4000,
+   "replies": [
+    [
+     200,
+     {
+      "fetched": -1,
+      "processed": {
+       "invoice": 1,
+       "cloud_notice": 0,
+       "ci_failure": 1,
+       "dependabot": 0,
+       "ignore": 1,
+       "more": 9
+      },
+      "committed": 1,
+      "needs_review": 1,
+      "notified": 0,
+      "errors": [
+       {
+        "message_id": "ABC123",
+        "error": "mail_rate_limit",
+        "text": "secret"
+       },
+       {
+        "message_id": "bad id",
+        "error": "x"
+       },
+       null
+      ]
+     }
+    ]
+   ],
+   "result": {
+    "sweep_status": "unknown",
+    "failure_kind": "invalid_response"
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep"
+   ]
+  },
+  {
+   "name": "断られた",
+   "port": 4000,
+   "replies": [
+    [
+     403,
+     {}
+    ]
+   ],
+   "result": {
+    "sweep_status": "failed",
+    "failure_kind": "http_error",
+    "http_status": 403
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep"
+   ]
+  },
+  {
+   "name": "サーバーの失敗",
+   "port": 4000,
+   "replies": [
+    [
+     502,
+     {}
+    ]
+   ],
+   "result": {
+    "sweep_status": "unknown",
+    "failure_kind": "http_error",
+    "http_status": 502
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep"
+   ]
+  },
+  {
+   "name": "届かない",
+   "port": 4000,
+   "replies": [
+    null
+   ],
+   "result": {
+    "sweep_status": "unknown",
+    "failure_kind": "transport"
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep"
+   ]
+  },
+  {
+   "name": "巡回",
+   "port": 4000,
+   "replies": [
+    [
+     409,
+     {
+      "error": "crawler owns ingestion; x"
+     }
+    ],
+    [
+     200,
+     {
+      "ready": true,
+      "running": false,
+      "pending": 2,
+      "processed": 5.5,
+      "failures": 1,
+      "nextAt": 1800000000000,
+      "lastFailure": {
+       "stage": "fetch",
+       "category": "auth Error",
+       "status": 401,
+       "at": 1700000000000
+      },
+      "backfill": {
+       "status": "running",
+       "processed": 7,
+       "requestId": "r"
+      }
+     }
+    ],
+    [
+     200,
+     []
+    ]
+   ],
+   "result": {
+    "sweep_status": "crawler",
+    "crawler": {
+     "ready": true,
+     "running": false,
+     "pending": 2,
+     "processed": null,
+     "failures": 1,
+     "next_at": "2027-01-15T08:00:00.000Z",
+     "last_failure": {
+      "stage": "fetch",
+      "category": null,
+      "http_status": 401,
+      "at": "2023-11-14T22:13:20.000Z"
+     },
+     "backfill": {
+      "status": "running",
+      "processed": 7
+     }
+    },
+    "needs_review_ids": []
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep",
+    "GET http://127.0.0.1:4000/v1/mail/crawler",
+    "GET http://127.0.0.1:4000/v1/mail/documents?status=needs_review"
+   ]
+  },
+  {
+   "name": "巡回が読めない",
+   "port": 4000,
+   "replies": [
+    [
+     409,
+     {
+      "error": "crawler owns ingestion"
+     }
+    ],
+    [
+     200,
+     {
+      "ready": 1
+     }
+    ]
+   ],
+   "result": {
+    "sweep_status": "failed",
+    "failure_kind": "crawler_unavailable"
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep",
+    "GET http://127.0.0.1:4000/v1/mail/crawler"
+   ]
+  },
+  {
+   "name": "別の衝突",
+   "port": 4000,
+   "replies": [
+    [
+     409,
+     {
+      "error": "busy"
+     }
+    ]
+   ],
+   "result": {
+    "sweep_status": "failed",
+    "failure_kind": "http_error",
+    "http_status": 409
+   },
+   "calls": [
+    "POST http://127.0.0.1:4000/v1/mail/sweep"
+   ]
+  }
+ ],
+ "views": [
+  {
+   "view": {
+    "title": "題 @here",
+    "agent": "dots",
+    "status": "done",
+    "summary": "まとめ\n2 行",
+    "detail": {
+     "items": [
+      "a",
+      "",
+      3,
+      null,
+      {
+       "k": "<@1>"
+      },
+      "項目 0",
+      "項目 1",
+      "項目 2",
+      "項目 3",
+      "項目 4",
+      "項目 5",
+      "項目 6",
+      "項目 7",
+      "項目 8"
+     ]
+    },
+    "instructionId": "inst:dots:x"
+   },
+   "kind": "報告",
+   "post": "🤖 **題 @​here** — dots の報告 `inst:dots:x`\n> まとめ 2 行\n- a\n- 3\n- null\n- {\"k\":\"<​@​1>\"}\n- 項目 0\n- 項目 1\n- 項目 2\n- 項目 3\n- 項目 4\n- 項目 5\n- …ほか 3 件\n書き込み・PR はしていません (提案の投稿まで)。"
+  },
+  {
+   "view": {
+    "title": "t",
+    "agent": "muse",
+    "status": "failed",
+    "summary": "だめ https://x.y",
+    "detail": null,
+    "instructionId": "i`d"
+   },
+   "kind": "報告",
+   "post": "❌ **t** — Muse が失敗: だめ https:​//x.y `id`"
+  },
+  {
+   "view": {
+    "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+    "agent": "x@y",
+    "status": "done",
+    "summary": "要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要",
+    "detail": {
+     "items": [
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項",
+      "項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項"
+     ]
+    },
+    "instructionId": "i"
+   },
+   "kind": "報告",
+   "post": "🤖 **長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…** — x@​y の報告 `i`\n> 要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要要…\n- 項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項…\n- 項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項…\n- 項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項…\n- 項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項…\n- 項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項…\n- 項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項…\n- 項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項項…"
+  },
+  {
+   "view": {
+    "title": "t",
+    "agent": "gemini",
+    "status": "done",
+    "summary": "s",
+    "detail": [],
+    "instructionId": "i",
+    "application": true
+   },
+   "kind": "報告",
+   "post": "🤖 **t** — Gemini の報告 `i`\n> s"
+  }
+ ],
+ "applications": [
+  {
+   "job": "kaizen-daily",
+   "detail": {
+    "proposals": [
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Zz",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "決める",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "human_judgment"
+     },
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": ""
+     },
+     {
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     null,
+     3,
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "other",
+      "instruction": " 手順 "
+     }
+    ],
+    "items": [
+     "所見"
+    ]
+   },
+   "params": {
+    "job": "kaizen-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": false,
+   "proposed": [
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-1",
+     "project": "Cc",
+     "title": "直す",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-2",
+     "project": "Cc",
+     "title": "直す",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    }
+   ],
+   "cards": [
+    {
+     "key": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-4",
+     "project": "Cc",
+     "summary": "人間の判断が必要 ／ 決める ／ 理由 [redacted]"
+    }
+   ],
+   "report": "日次カイゼン inst:dots:20261224T000000Z:abcdef — 実装提案 2 件・判断カード 1 件・登録失敗 0 件・不正または件数超過 6 件\n- 提案 #1 直す\n- 提案 #2 直す\n- カード #4 人間の判断が必要\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ\n- 所見"
+  },
+  {
+   "job": "kaizen-daily",
+   "detail": {
+    "proposals": [
+     {
+      "title": "案 0",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 1",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 2",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 3",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 4",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 5",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 6",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 7",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 8",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 9",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 10",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 11",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 12",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 13",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 14",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 15",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 16",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 17",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 18",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 19",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 20",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 21",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "案 22",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     }
+    ]
+   },
+   "params": {
+    "job": "kaizen-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": false,
+   "proposed": [
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-1",
+     "project": "Cc",
+     "title": "案 0",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-2",
+     "project": "Cc",
+     "title": "案 1",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-3",
+     "project": "Cc",
+     "title": "案 2",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-4",
+     "project": "Cc",
+     "title": "案 3",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-5",
+     "project": "Cc",
+     "title": "案 4",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-6",
+     "project": "Cc",
+     "title": "案 5",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-7",
+     "project": "Cc",
+     "title": "案 6",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-8",
+     "project": "Cc",
+     "title": "案 7",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-9",
+     "project": "Cc",
+     "title": "案 8",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-10",
+     "project": "Cc",
+     "title": "案 9",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-11",
+     "project": "Cc",
+     "title": "案 10",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-12",
+     "project": "Cc",
+     "title": "案 11",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-13",
+     "project": "Cc",
+     "title": "案 12",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-14",
+     "project": "Cc",
+     "title": "案 13",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-15",
+     "project": "Cc",
+     "title": "案 14",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-16",
+     "project": "Cc",
+     "title": "案 15",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-17",
+     "project": "Cc",
+     "title": "案 16",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-18",
+     "project": "Cc",
+     "title": "案 17",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-19",
+     "project": "Cc",
+     "title": "案 18",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-20",
+     "project": "Cc",
+     "title": "案 19",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    }
+   ],
+   "cards": [],
+   "report": "日次カイゼン inst:dots:20261224T000000Z:abcdef — 実装提案 20 件・判断カード 0 件・登録失敗 0 件・不正または件数超過 3 件\n- 提案 #1 案 0\n- 提案 #2 案 1\n- 提案 #3 案 2\n- 提案 #4 案 3\n- 提案 #5 案 4\n- 提案 #6 案 5\n- 提案 #7 案 6\n- 提案 #8 案 7\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ"
+  },
+  {
+   "job": "kaizen-daily",
+   "detail": {
+    "proposals": "x"
+   },
+   "params": {
+    "job": "kaizen-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": false,
+   "proposed": [],
+   "cards": [],
+   "report": "日次カイゼン inst:dots:20261224T000000Z:abcdef — 実装提案 0 件・判断カード 0 件・登録失敗 0 件・不正または件数超過 1 件\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ"
+  },
+  {
+   "job": "kaizen-daily",
+   "detail": {
+    "proposals": null
+   },
+   "params": {
+    "job": "kaizen-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": false,
+   "proposed": [],
+   "cards": [],
+   "report": "日次カイゼン inst:dots:20261224T000000Z:abcdef — 実装提案 0 件・判断カード 0 件・登録失敗 0 件・不正または件数超過 1 件\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ"
+  },
+  {
+   "job": "kaizen-daily",
+   "detail": {
+    "items": []
+   },
+   "params": {
+    "job": "kaizen-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": false,
+   "proposed": [],
+   "cards": [],
+   "report": "日次カイゼン inst:dots:20261224T000000Z:abcdef — 実装提案 0 件・判断カード 0 件・登録失敗 0 件・不正または件数超過 0 件\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ"
+  },
+  {
+   "job": "kaizen-daily",
+   "detail": null,
+   "params": {
+    "job": "kaizen-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": false,
+   "proposed": [],
+   "cards": [],
+   "report": "日次カイゼン inst:dots:20261224T000000Z:abcdef — 実装提案 0 件・判断カード 0 件・登録失敗 0 件・不正または件数超過 0 件\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ"
+  },
+  {
+   "job": "kaizen-daily",
+   "detail": {
+    "proposals": [
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     }
+    ]
+   },
+   "params": {
+    "job": "kaizen-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": true,
+   "proposed": [],
+   "cards": [
+    {
+     "key": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-1",
+     "project": "Cc",
+     "summary": "提案を登録できません ／ 直す ／ 理由 [redacted]"
+    }
+   ],
+   "report": "日次カイゼン inst:dots:20261224T000000Z:abcdef — 実装提案 0 件・判断カード 1 件・登録失敗 1 件・不正または件数超過 0 件\n- カード #1 提案を登録できません\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ"
+  },
+  {
+   "job": "deps-sweep-daily",
+   "detail": {
+    "proposals": [
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Cc",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Al",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     },
+     {
+      "title": "直す",
+      "reason": "理由 a@b.co",
+      "target_repo": "Ge",
+      "kind": "cloud_fix",
+      "instruction": " 手順 "
+     }
+    ]
+   },
+   "params": {
+    "job": "deps-sweep-daily",
+    "data": {
+     "repos": [
+      {
+       "code": "Cc"
+      },
+      {
+       "code": "Ge"
+      },
+      {
+       "code": null
+      },
+      null
+     ]
+    }
+   },
+   "broken": false,
+   "proposed": [
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-1",
+     "project": "Cc",
+     "title": "直す",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    },
+    {
+     "kind": "kaizen-fix",
+     "sourceKey": "kaizen-a8a413d0537e09dcad49ffbdc3bfd24c7fbbc24bf87ca22729dba37de8c8cc02-4",
+     "project": "Ge",
+     "title": "直す",
+     "body": "手順",
+     "originRef": "inst:dots:20261224T000000Z:abcdef",
+     "issuer": "dots"
+    }
+   ],
+   "cards": [],
+   "report": "日次依存関係点検 inst:dots:20261224T000000Z:abcdef — 実装提案 2 件・判断カード 0 件・登録失敗 0 件・不正または件数超過 1 件\n- 提案 #1 直す\n- 提案 #4 直す\n🤖 **題** — dots の提案 `inst:dots:20261224T000000Z:abcdef`\n> まとめ"
+  }
+ ],
+ "flow": [
+  {
+   "add": {
+    "agent": "dots",
+    "params": {
+     "job": "kaizen-daily",
+     "dedupe_key": "cron:kaizen-daily:-:2026-12-24T09:00"
+    }
+   },
+   "after": 1,
+   "made": {
+    "kind": "registered",
+    "id": "inst:dots:20261224T000001Z:000001"
+   }
+  },
+  {
+   "add": {
+    "agent": "dots",
+    "params": {
+     "job": "kaizen-daily",
+     "dedupe_key": "cron:kaizen-daily:-:2026-12-24T09:00",
+     "other": 1
+    }
+   },
+   "after": 1,
+   "made": {
+    "kind": "duplicate",
+    "id": "inst:dots:20261224T000001Z:000001"
+   }
+  },
+  {
+   "add": {
+    "agent": "dots",
+    "params": {
+     "job": "deps-sweep-daily",
+     "dedupe_key": "cron:deps-sweep-daily:-:2026-12-24T07:10"
+    }
+   },
+   "after": 1,
+   "made": {
+    "kind": "registered",
+    "id": "inst:dots:20261224T000003Z:000002"
+   }
+  },
+  {
+   "add": {
+    "agent": "muse",
+    "params": {
+     "job": "ludiars-status-daily",
+     "dedupe_key": "k3"
+    }
+   },
+   "after": 1,
+   "made": {
+    "kind": "registered",
+    "id": "inst:muse:20261224T000004Z:000003"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=dots",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:dots:20261224T000001Z:000001",
+       "type": "run_task",
+       "title": "題 kaizen-daily",
+       "body": "本文",
+       "params": {
+        "job": "kaizen-daily",
+        "dedupe_key": "cron:kaizen-daily:-:2026-12-24T09:00"
+       },
+       "createdAt": "2026-12-24T00:00:01Z"
+      },
+      {
+       "id": "inst:dots:20261224T000003Z:000002",
+       "type": "run_task",
+       "title": "題 deps-sweep-daily",
+       "body": "本文",
+       "params": {
+        "job": "deps-sweep-daily",
+        "dedupe_key": "cron:deps-sweep-daily:-:2026-12-24T07:10"
+       },
+       "createdAt": "2026-12-24T00:00:03Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse&status=pending&limit=1",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:muse:20261224T000004Z:000003",
+       "type": "run_task",
+       "title": "題 ludiars-status-daily",
+       "body": "本文",
+       "params": {
+        "job": "ludiars-status-daily",
+        "dedupe_key": "k3"
+       },
+       "createdAt": "2026-12-24T00:00:04Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "missing_field",
+     "message": "agent を query に付けてください (例: ?agent=muse)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "missing_field",
+     "message": "agent を query に付けてください (例: ?agent=muse)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=claude",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "agent は dots / duet / muse / grok / gemini のどれかにしてください"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=dots&status=x",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "status は pending / acked / done / failed のどれかにしてください (省略時は pending)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=dots&status=",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "status は pending / acked / done / failed のどれかにしてください (省略時は pending)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=dots&limit=0",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "limit は 1〜20 の整数にしてください (省略時は 10)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=dots&limit=21",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "limit は 1〜20 の整数にしてください (省略時は 10)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=dots&limit=1.5",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "limit は 1〜20 の整数にしてください (省略時は 10)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=dots&limit=",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "limit は 1〜20 の整数にしてください (省略時は 10)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/inst:dots:20261224T000001Z:000001",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instruction": {
+      "id": "inst:dots:20261224T000001Z:000001",
+      "agent": "dots",
+      "type": "run_task",
+      "title": "題 kaizen-daily",
+      "status": "pending",
+      "createdAt": "2026-12-24T00:00:01Z",
+      "ackedAt": null,
+      "finishedAt": null,
+      "resultSummary": null
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/inst:dots:nope",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 404,
+   "answer": {
+    "error": {
+     "code": "not_found",
+     "message": "その指令はありません。 id と agent を確かめてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": "muse"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 404,
+   "answer": {
+    "error": {
+     "code": "not_found",
+     "message": "その指令はありません。 id と agent を確かめてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": "dots",
+    "x": 1,
+    "y": 2
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "unknown_field",
+     "message": "決められていない項目 x, y を外してください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {},
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "missing_field",
+     "message": "agent は必須です"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": [],
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_body",
+     "message": "本文は JSON のオブジェクトで送ってください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": "null",
+   "raw": true,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_body",
+     "message": "本文は JSON のオブジェクトで送ってください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": "{",
+   "raw": true,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_body",
+     "message": "本文は Content-Type: application/json の JSON オブジェクトで送ってください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": 3
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "agent: agent は dots / duet / muse / grok / gemini のどれかにしてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": "claude"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "agent: agent は dots / duet / muse / grok / gemini のどれかにしてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": "dots"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 202,
+   "answer": {
+    "duplicate": false,
+    "data": {
+     "instruction": {
+      "id": "inst:dots:20261224T000001Z:000001",
+      "status": "acked",
+      "ackedAt": "2026-12-24T00:00:26Z"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": "dots"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 200,
+   "answer": {
+    "duplicate": true,
+    "data": {
+     "instruction": {
+      "id": "inst:dots:20261224T000001Z:000001",
+      "status": "acked",
+      "ackedAt": "2026-12-24T00:00:26Z"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": "dots"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "text/plain"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_body",
+     "message": "本文は Content-Type: application/json の JSON オブジェクトで送ってください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/xx/ack",
+   "body": {
+    "agent": "dots"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 404,
+   "answer": {
+    "error": {
+     "code": "not_found",
+     "message": "その指令はありません。 id と agent を確かめてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "ok",
+    "summary": " 終わり ",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "status: status は done か failed にしてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": 1,
+    "summary": " 終わり ",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "status: status は done か failed にしてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": "",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "summary: summary を 1 文字以上入れてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": 3,
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "summary: summary は文字列で送ってください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "missing_field",
+     "message": "summary は必須です"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "summary: summary は 400 文字以内にしてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": "x"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "detail: Expected object, received string"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": null
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "detail: Expected object, received null"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": []
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "detail: Expected object, received array"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": {
+     "x": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "detail: detail は JSON にして 16000 バイト以内にしてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "muse",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 404,
+   "answer": {
+    "error": {
+     "code": "not_found",
+     "message": "その指令はありません。 id と agent を確かめてください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    },
+    "zz": 1
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "unknown_field",
+     "message": "決められていない項目 zz を外してください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 202,
+   "answer": {
+    "delivered": true,
+    "failed": false,
+    "duplicate": false,
+    "data": {
+     "instruction": {
+      "id": "inst:dots:20261224T000001Z:000001",
+      "status": "done",
+      "finishedAt": "2026-12-24T00:00:42Z"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": " 終わり ",
+    "detail": {
+     "a": [
+      "x"
+     ],
+     "b": 1
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 200,
+   "answer": {
+    "delivered": true,
+    "failed": false,
+    "duplicate": true,
+    "data": {
+     "instruction": {
+      "id": "inst:dots:20261224T000001Z:000001",
+      "status": "done",
+      "finishedAt": "2026-12-24T00:00:42Z"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "done",
+    "summary": "別",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 409,
+   "answer": {
+    "error": {
+     "code": "result_conflict",
+     "message": "この指令には別の結果 (done) が記録済みです。 同じ結果の再送だけが受け付けられます"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/result",
+   "body": {
+    "agent": "dots",
+    "status": "failed",
+    "summary": " 終わり ",
+    "detail": {
+     "b": 1,
+     "a": [
+      "x"
+     ]
+    }
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 409,
+   "answer": {
+    "error": {
+     "code": "result_conflict",
+     "message": "この指令には別の結果 (done) が記録済みです。 同じ結果の再送だけが受け付けられます"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000001Z:000001/ack",
+   "body": {
+    "agent": "dots"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 409,
+   "answer": {
+    "error": {
+     "code": "already_finished",
+     "message": "この指令は done で終わっています。 ack は送り直さず次の指令へ進んでください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:dots:20261224T000003Z:000002/result",
+   "body": {
+    "agent": "dots",
+    "status": "failed",
+    "summary": "だめ"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "content-type": "application/json"
+   },
+   "status": 202,
+   "answer": {
+    "delivered": true,
+    "failed": false,
+    "duplicate": false,
+    "data": {
+     "instruction": {
+      "id": "inst:dots:20261224T000003Z:000002",
+      "status": "failed",
+      "finishedAt": "2026-12-24T00:00:47Z"
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/inst:dots:20261224T000003Z:000002",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instruction": {
+      "id": "inst:dots:20261224T000003Z:000002",
+      "agent": "dots",
+      "type": "run_task",
+      "title": "題 deps-sweep-daily",
+      "status": "failed",
+      "createdAt": "2026-12-24T00:00:03Z",
+      "ackedAt": "2026-12-24T00:00:47Z",
+      "finishedAt": "2026-12-24T00:00:47Z",
+      "resultSummary": "だめ"
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:muse:20261224T000004Z:000003",
+       "agent": "muse",
+       "type": "run_task",
+       "title": "題 ludiars-status-daily",
+       "status": "pending",
+       "createdAt": "2026-12-24T00:00:04Z",
+       "ackedAt": null,
+       "finishedAt": null,
+       "resultSummary": null,
+       "body": "本文",
+       "params": {
+        "job": "ludiars-status-daily",
+        "dedupe_key": "k3"
+       },
+       "resultDetail": null
+      },
+      {
+       "id": "inst:dots:20261224T000003Z:000002",
+       "agent": "dots",
+       "type": "run_task",
+       "title": "題 deps-sweep-daily",
+       "status": "failed",
+       "createdAt": "2026-12-24T00:00:03Z",
+       "ackedAt": "2026-12-24T00:00:47Z",
+       "finishedAt": "2026-12-24T00:00:47Z",
+       "resultSummary": "だめ",
+       "body": "本文",
+       "params": {
+        "job": "deps-sweep-daily",
+        "dedupe_key": "cron:deps-sweep-daily:-:2026-12-24T07:10"
+       },
+       "resultDetail": null
+      },
+      {
+       "id": "inst:dots:20261224T000001Z:000001",
+       "agent": "dots",
+       "type": "run_task",
+       "title": "題 kaizen-daily",
+       "status": "done",
+       "createdAt": "2026-12-24T00:00:01Z",
+       "ackedAt": "2026-12-24T00:00:26Z",
+       "finishedAt": "2026-12-24T00:00:42Z",
+       "resultSummary": "終わり",
+       "body": "本文",
+       "params": {
+        "job": "kaizen-daily",
+        "dedupe_key": "cron:kaizen-daily:-:2026-12-24T09:00"
+       },
+       "resultDetail": {
+        "a": [
+         "x"
+        ],
+        "b": 1
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history?agent=dots&status=done",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:dots:20261224T000001Z:000001",
+       "agent": "dots",
+       "type": "run_task",
+       "title": "題 kaizen-daily",
+       "status": "done",
+       "createdAt": "2026-12-24T00:00:01Z",
+       "ackedAt": "2026-12-24T00:00:26Z",
+       "finishedAt": "2026-12-24T00:00:42Z",
+       "resultSummary": "終わり",
+       "body": "本文",
+       "params": {
+        "job": "kaizen-daily",
+        "dedupe_key": "cron:kaizen-daily:-:2026-12-24T09:00"
+       },
+       "resultDetail": {
+        "a": [
+         "x"
+        ],
+        "b": 1
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history?agent=&status=&limit=",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:muse:20261224T000004Z:000003",
+       "agent": "muse",
+       "type": "run_task",
+       "title": "題 ludiars-status-daily",
+       "status": "pending",
+       "createdAt": "2026-12-24T00:00:04Z",
+       "ackedAt": null,
+       "finishedAt": null,
+       "resultSummary": null,
+       "body": "本文",
+       "params": {
+        "job": "ludiars-status-daily",
+        "dedupe_key": "k3"
+       },
+       "resultDetail": null
+      },
+      {
+       "id": "inst:dots:20261224T000003Z:000002",
+       "agent": "dots",
+       "type": "run_task",
+       "title": "題 deps-sweep-daily",
+       "status": "failed",
+       "createdAt": "2026-12-24T00:00:03Z",
+       "ackedAt": "2026-12-24T00:00:47Z",
+       "finishedAt": "2026-12-24T00:00:47Z",
+       "resultSummary": "だめ",
+       "body": "本文",
+       "params": {
+        "job": "deps-sweep-daily",
+        "dedupe_key": "cron:deps-sweep-daily:-:2026-12-24T07:10"
+       },
+       "resultDetail": null
+      },
+      {
+       "id": "inst:dots:20261224T000001Z:000001",
+       "agent": "dots",
+       "type": "run_task",
+       "title": "題 kaizen-daily",
+       "status": "done",
+       "createdAt": "2026-12-24T00:00:01Z",
+       "ackedAt": "2026-12-24T00:00:26Z",
+       "finishedAt": "2026-12-24T00:00:42Z",
+       "resultSummary": "終わり",
+       "body": "本文",
+       "params": {
+        "job": "kaizen-daily",
+        "dedupe_key": "cron:kaizen-daily:-:2026-12-24T09:00"
+       },
+       "resultDetail": {
+        "a": [
+         "x"
+        ],
+        "b": 1
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history?limit=101",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "limit は 1〜100 の整数にしてください (省略時は 50)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history?limit=2",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:muse:20261224T000004Z:000003",
+       "agent": "muse",
+       "type": "run_task",
+       "title": "題 ludiars-status-daily",
+       "status": "pending",
+       "createdAt": "2026-12-24T00:00:04Z",
+       "ackedAt": null,
+       "finishedAt": null,
+       "resultSummary": null,
+       "body": "本文",
+       "params": {
+        "job": "ludiars-status-daily",
+        "dedupe_key": "k3"
+       },
+       "resultDetail": null
+      },
+      {
+       "id": "inst:dots:20261224T000003Z:000002",
+       "agent": "dots",
+       "type": "run_task",
+       "title": "題 deps-sweep-daily",
+       "status": "failed",
+       "createdAt": "2026-12-24T00:00:03Z",
+       "ackedAt": "2026-12-24T00:00:47Z",
+       "finishedAt": "2026-12-24T00:00:47Z",
+       "resultSummary": "だめ",
+       "body": "本文",
+       "params": {
+        "job": "deps-sweep-daily",
+        "dedupe_key": "cron:deps-sweep-daily:-:2026-12-24T07:10"
+       },
+       "resultDetail": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history?agent=x",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "agent は dots / duet / muse / grok / gemini のどれかにしてください (省略時は全部)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history?status=x",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 400,
+   "answer": {
+    "error": {
+     "code": "invalid_field",
+     "message": "status は pending / acked / done / failed のどれかにしてください (省略時は全部)"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/a/b",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {},
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "cf-ray": "1"
+   },
+   "status": 401,
+   "answer": {
+    "error": {
+     "code": "token_required",
+     "message": "公開経由はヘッダー x-excubitor-token (または Authorization) に指令ブリッジ専用の鍵を付けて呼んでください。 鍵が違うときは Concordia の設定で入れ直した値を使ってください"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "host": "cc.example.com"
+   },
+   "status": 401,
+   "answer": {
+    "error": {
+     "code": "token_required",
+     "message": "公開経由はヘッダー x-excubitor-token (または Authorization) に指令ブリッジ専用の鍵を付けて呼んでください。 鍵が違うときは Concordia の設定で入れ直した値を使ってください"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "host": "cc.example.com",
+    "x-excubitor-token": "key-1"
+   },
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:muse:20261224T000004Z:000003",
+       "type": "run_task",
+       "title": "題 ludiars-status-daily",
+       "body": "本文",
+       "params": {
+        "job": "ludiars-status-daily",
+        "dedupe_key": "k3"
+       },
+       "createdAt": "2026-12-24T00:00:04Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "host": "cc.example.com",
+    "x-excubitor-token": " key-1 "
+   },
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:muse:20261224T000004Z:000003",
+       "type": "run_task",
+       "title": "題 ludiars-status-daily",
+       "body": "本文",
+       "params": {
+        "job": "ludiars-status-daily",
+        "dedupe_key": "k3"
+       },
+       "createdAt": "2026-12-24T00:00:04Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "host": "cc.example.com",
+    "authorization": "key-1"
+   },
+   "status": 200,
+   "answer": {
+    "data": {
+     "instructions": [
+      {
+       "id": "inst:muse:20261224T000004Z:000003",
+       "type": "run_task",
+       "title": "題 ludiars-status-daily",
+       "body": "本文",
+       "params": {
+        "job": "ludiars-status-daily",
+        "dedupe_key": "k3"
+       },
+       "createdAt": "2026-12-24T00:00:04Z"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "host": "cc.example.com",
+    "authorization": "Bearer key-1"
+   },
+   "status": 401,
+   "answer": {
+    "error": {
+     "code": "token_required",
+     "message": "公開経由はヘッダー x-excubitor-token (または Authorization) に指令ブリッジ専用の鍵を付けて呼んでください。 鍵が違うときは Concordia の設定で入れ直した値を使ってください"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/?agent=muse",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "host": "cc.example.com",
+    "x-excubitor-token": "bad",
+    "authorization": "key-1"
+   },
+   "status": 401,
+   "answer": {
+    "error": {
+     "code": "token_required",
+     "message": "公開経由はヘッダー x-excubitor-token (または Authorization) に指令ブリッジ専用の鍵を付けて呼んでください。 鍵が違うときは Concordia の設定で入れ直した値を使ってください"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:muse:20261224T000004Z:000003/ack",
+   "body": "{",
+   "raw": true,
+   "after": 1,
+   "headers": {
+    "cf-ray": "1",
+    "content-type": "application/json"
+   },
+   "status": 401,
+   "answer": {
+    "error": {
+     "code": "token_required",
+     "message": "公開経由はヘッダー x-excubitor-token (または Authorization) に指令ブリッジ専用の鍵を付けて呼んでください。 鍵が違うときは Concordia の設定で入れ直した値を使ってください"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/inst:muse:20261224T000004Z:000003",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "cf-ray": "1",
+    "x-excubitor-token": "key-1"
+   },
+   "status": 403,
+   "answer": {
+    "error": {
+     "code": "local_only",
+     "message": "この操作は Concordia の自宅側 (loopback) からだけ使えます"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/history",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "cf-ray": "1",
+    "x-excubitor-token": "key-1"
+   },
+   "status": 403,
+   "answer": {
+    "error": {
+     "code": "local_only",
+     "message": "この操作は Concordia の自宅側 (loopback) からだけ使えます"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/inst:muse:20261224T000004Z:000003/ack",
+   "body": {
+    "agent": "muse"
+   },
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "cf-ray": "1",
+    "x-excubitor-token": "key-1",
+    "content-type": "application/json"
+   },
+   "status": 202,
+   "answer": {
+    "duplicate": false,
+    "data": {
+     "instruction": {
+      "id": "inst:muse:20261224T000004Z:000003",
+      "status": "acked",
+      "ackedAt": "2026-12-24T00:01:07Z"
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/x/y",
+   "body": null,
+   "raw": false,
+   "after": 1,
+   "headers": {
+    "cf-ray": "1",
+    "x-excubitor-token": "key-1"
+   },
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   }
+  }
+ ],
+ "start": 1798070400500,
+ "lastSummaries": {
+  "kaizen-daily": "終わり",
+  "deps-sweep-daily": null
+ },
+ "factSql": [
+  [
+   "delegation_runs",
+   {
+    "id": "r0",
+    "call_name": "ludiars-review-weekly",
+    "status": "failed",
+    "error": "Timed out",
+    "finished_at": 1797951600000,
+    "triggered_by": "cron:ludiars-review-weekly"
+   }
+  ],
+  [
+   "delegation_runs",
+   {
+    "id": "r1",
+    "call_name": "mystery",
+    "status": "failed",
+    "error": "RATE LIMIT",
+    "finished_at": 1797951600001,
+    "triggered_by": "cron:kaizen-daily:t1"
+   }
+  ],
+  [
+   "delegation_runs",
+   {
+    "id": "r2",
+    "call_name": "mystery",
+    "status": "spawn_failed",
+    "error": null,
+    "finished_at": 1797951600002,
+    "triggered_by": "cron:unknown"
+   }
+  ],
+  [
+   "delegation_runs",
+   {
+    "id": "r3",
+    "call_name": "mystery",
+    "status": "failed",
+    "error": " ",
+    "finished_at": 1797951600003,
+    "triggered_by": "x"
+   }
+  ],
+  [
+   "delegation_runs",
+   {
+    "id": "r4",
+    "call_name": "mystery",
+    "status": "failed",
+    "error": "Unauthorized",
+    "finished_at": 1798037999999,
+    "triggered_by": null
+   }
+  ],
+  [
+   "delegation_runs",
+   {
+    "id": "r5",
+    "call_name": "mystery",
+    "status": "failed",
+    "error": "boom",
+    "finished_at": 1798038000000,
+    "triggered_by": "cron:kaizen-daily"
+   }
+  ],
+  [
+   "delegation_runs",
+   {
+    "id": "r6",
+    "call_name": "mystery",
+    "status": "done",
+    "error": null,
+    "finished_at": 1797951600000,
+    "triggered_by": "cron:kaizen-daily"
+   }
+  ],
+  [
+   "session_events",
+   {
+    "kind": "harness.task_branch.repeated_denial",
+    "ts": 1797951600,
+    "payload": "{}"
+   }
+  ],
+  [
+   "session_events",
+   {
+    "kind": "push_hook_decision",
+    "ts": 1797951601,
+    "payload": "{\"allowed\":false}"
+   }
+  ],
+  [
+   "session_events",
+   {
+    "kind": "push_hook_decision",
+    "ts": 1797951602,
+    "payload": "{\"allowed\":true}"
+   }
+  ],
+  [
+   "session_events",
+   {
+    "kind": "push_hook_decision",
+    "ts": 1798038000,
+    "payload": "{\"allowed\":false}"
+   }
+  ],
+  [
+   "control_cards",
+   {
+    "id": "c1",
+    "source_key": "c1",
+    "raised_at": 1797951600000,
+    "closed_at": null,
+    "discarded_at": null
+   }
+  ],
+  [
+   "control_cards",
+   {
+    "id": "c2",
+    "source_key": "c2",
+    "raised_at": 1797951600000,
+    "closed_at": 1798038000000,
+    "discarded_at": null
+   }
+  ],
+  [
+   "control_cards",
+   {
+    "id": "c3",
+    "source_key": "c3",
+    "raised_at": 1797951600000,
+    "closed_at": 1797951600001,
+    "discarded_at": null
+   }
+  ],
+  [
+   "control_cards",
+   {
+    "id": "c4",
+    "source_key": "c4",
+    "raised_at": 1797951600000,
+    "closed_at": null,
+    "discarded_at": 1797951600001
+   }
+  ],
+  [
+   "agent_instructions",
+   {
+    "id": "f1",
+    "agent": "dots",
+    "type": "run_task",
+    "title": "t",
+    "body": "b",
+    "params": "{\"job\":\"kaizen-daily\",\"dedupe_key\":\"cron:kaizen-daily:-:x\"}",
+    "status": "failed",
+    "created_at": "x",
+    "finished_at": "2026-12-22T15:00:00Z"
+   }
+  ],
+  [
+   "agent_instructions",
+   {
+    "id": "f2",
+    "agent": "dots",
+    "type": "run_task",
+    "title": "t",
+    "body": "b",
+    "params": "{\"job\":\"kaizen-daily\",\"dedupe_key\":\"other\"}",
+    "status": "failed",
+    "created_at": "x",
+    "finished_at": "2026-12-22T15:00:00Z"
+   }
+  ],
+  [
+   "agent_instruction_requeue_counts",
+   {
+    "jst_date": "2026-12-23",
+    "count": 4
+   }
+  ]
+ ],
+ "day": {
+  "date": "2026-12-23",
+  "start": 1797951600000,
+  "end": 1798038000000
+ },
+ "factsNew": {
+  "failed_runs": [
+   {
+    "call_name": "ludiars-review-weekly",
+    "reason": "timeout",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "auth",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "rate_limit",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "spawn_failed",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "unspecified",
+    "count": 1
+   }
+  ],
+  "failed_cron_jobs": [
+   {
+    "job": "kaizen-daily",
+    "count": 2
+   },
+   {
+    "job": "ludiars-review-weekly",
+    "count": 1
+   }
+  ],
+  "human_waiting": 2,
+  "instruction_requeues": null,
+  "hook_denials": [
+   {
+    "kind": "harness.task_branch.repeated_denial",
+    "count": 1
+   },
+   {
+    "kind": "push_hook_decision",
+    "count": 1
+   }
+  ]
+ },
+ "factsOld": {
+  "failed_runs": [
+   {
+    "call_name": "ludiars-review-weekly",
+    "reason": "timeout",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "auth",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "rate_limit",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "spawn_failed",
+    "count": 1
+   },
+   {
+    "call_name": "other",
+    "reason": "unspecified",
+    "count": 1
+   }
+  ],
+  "failed_cron_jobs": [
+   {
+    "job": "kaizen-daily",
+    "count": 2
+   },
+   {
+    "job": "ludiars-review-weekly",
+    "count": 1
+   }
+  ],
+  "human_waiting": 2,
+  "instruction_requeues": 4,
+  "hook_denials": [
+   {
+    "kind": "harness.task_branch.repeated_denial",
+    "count": 1
+   },
+   {
+    "kind": "push_hook_decision",
+    "count": 1
+   }
+  ]
+ },
+ "adminFlow": [
+  {
+   "method": "GET",
+   "path": "/v1/admin/cron-jobs",
+   "body": null,
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "jobs": [
+     {
+      "name": "ludiars-status-daily",
+      "cron": "0 3 * * *",
+      "default_call_name": "ludiars-status-daily",
+      "call_name": "ludiars-status-daily",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "ludiars-review-weekly",
+      "cron": "40 4 * * 1",
+      "default_call_name": "ludiars-review-weekly",
+      "call_name": "ludiars-review-weekly",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "ai-note-biweekly-review",
+      "cron": "10 6 1,15 * *",
+      "default_call_name": "ai-note-biweekly-review",
+      "call_name": "ai-note-biweekly-review",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "deps-sweep-daily",
+      "cron": "10 7 * * *",
+      "default_call_name": "deps-sweep-daily",
+      "call_name": "deps-sweep-daily",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "quaestor-mail-sweep",
+      "cron": "40 9,12,18 * * *",
+      "default_call_name": "quaestor-mail-sweep",
+      "call_name": "quaestor-mail-sweep",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "kaizen-daily",
+      "cron": "0 9 * * *",
+      "default_call_name": "kaizen-daily",
+      "call_name": "kaizen-daily",
+      "agent": "",
+      "agent_supported": true
+     }
+    ]
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/kaizen-daily/agent",
+   "body": {
+    "agent": "dots"
+   },
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "job": {
+     "name": "kaizen-daily",
+     "agent": "dots",
+     "agent_supported": true
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/kaizen-daily/agent",
+   "body": {
+    "agent": " muse "
+   },
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "job": {
+     "name": "kaizen-daily",
+     "agent": "muse",
+     "agent_supported": true
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/kaizen-daily/agent",
+   "body": {
+    "agent": "claude"
+   },
+   "raw": false,
+   "status": 400,
+   "answer": {
+    "error": "agent must be one of \"\", dots, duet, muse, grok, gemini"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/kaizen-daily/agent",
+   "body": {
+    "agent": 1
+   },
+   "raw": false,
+   "status": 400,
+   "answer": {
+    "error": "agent must be a string"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/kaizen-daily/agent",
+   "body": {},
+   "raw": false,
+   "status": 400,
+   "answer": {
+    "error": "body.agent (\"\", \"dots\", \"duet\", \"muse\", \"grok\", \"gemini\" or null) required"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/kaizen-daily/agent",
+   "body": "x",
+   "raw": true,
+   "status": 400,
+   "answer": {
+    "error": "body.agent (\"\", \"dots\", \"duet\", \"muse\", \"grok\", \"gemini\" or null) required"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/nope/agent",
+   "body": {
+    "agent": "dots"
+   },
+   "raw": false,
+   "status": 404,
+   "answer": {
+    "error": "unknown cron job: nope"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1/admin/cron-jobs",
+   "body": null,
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "jobs": [
+     {
+      "name": "ludiars-status-daily",
+      "cron": "0 3 * * *",
+      "default_call_name": "ludiars-status-daily",
+      "call_name": "ludiars-status-daily",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "ludiars-review-weekly",
+      "cron": "40 4 * * 1",
+      "default_call_name": "ludiars-review-weekly",
+      "call_name": "ludiars-review-weekly",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "ai-note-biweekly-review",
+      "cron": "10 6 1,15 * *",
+      "default_call_name": "ai-note-biweekly-review",
+      "call_name": "ai-note-biweekly-review",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "deps-sweep-daily",
+      "cron": "10 7 * * *",
+      "default_call_name": "deps-sweep-daily",
+      "call_name": "deps-sweep-daily",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "quaestor-mail-sweep",
+      "cron": "40 9,12,18 * * *",
+      "default_call_name": "quaestor-mail-sweep",
+      "call_name": "quaestor-mail-sweep",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "kaizen-daily",
+      "cron": "0 9 * * *",
+      "default_call_name": "kaizen-daily",
+      "call_name": "kaizen-daily",
+      "agent": "muse",
+      "agent_supported": true
+     }
+    ]
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs/kaizen-daily/agent",
+   "body": {
+    "agent": null
+   },
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "job": {
+     "name": "kaizen-daily",
+     "agent": "",
+     "agent_supported": true
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1/admin/cron-jobs",
+   "body": null,
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "jobs": [
+     {
+      "name": "ludiars-status-daily",
+      "cron": "0 3 * * *",
+      "default_call_name": "ludiars-status-daily",
+      "call_name": "ludiars-status-daily",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "ludiars-review-weekly",
+      "cron": "40 4 * * 1",
+      "default_call_name": "ludiars-review-weekly",
+      "call_name": "ludiars-review-weekly",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "ai-note-biweekly-review",
+      "cron": "10 6 1,15 * *",
+      "default_call_name": "ai-note-biweekly-review",
+      "call_name": "ai-note-biweekly-review",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "deps-sweep-daily",
+      "cron": "10 7 * * *",
+      "default_call_name": "deps-sweep-daily",
+      "call_name": "deps-sweep-daily",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "quaestor-mail-sweep",
+      "cron": "40 9,12,18 * * *",
+      "default_call_name": "quaestor-mail-sweep",
+      "call_name": "quaestor-mail-sweep",
+      "agent": "",
+      "agent_supported": true
+     },
+     {
+      "name": "kaizen-daily",
+      "cron": "0 9 * * *",
+      "default_call_name": "kaizen-daily",
+      "call_name": "kaizen-daily",
+      "agent": "",
+      "agent_supported": true
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1/admin/cron-jobs-agent-fallback",
+   "body": null,
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "minutes": 180
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs-agent-fallback",
+   "body": {
+    "minutes": 0
+   },
+   "raw": false,
+   "status": 400,
+   "answer": {
+    "error": "fallback_minutes must be an integer between 1 and 10080"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs-agent-fallback",
+   "body": {
+    "minutes": 1.5
+   },
+   "raw": false,
+   "status": 400,
+   "answer": {
+    "error": "fallback_minutes must be an integer between 1 and 10080"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs-agent-fallback",
+   "body": {
+    "minutes": "9"
+   },
+   "raw": false,
+   "status": 400,
+   "answer": {
+    "error": "body.minutes (integer) required"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs-agent-fallback",
+   "body": {
+    "minutes": 10081
+   },
+   "raw": false,
+   "status": 400,
+   "answer": {
+    "error": "fallback_minutes must be an integer between 1 and 10080"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/v1/admin/cron-jobs-agent-fallback",
+   "body": {
+    "minutes": 60
+   },
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "minutes": 60
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/v1/admin/cron-jobs-agent-fallback",
+   "body": null,
+   "raw": false,
+   "status": 200,
+   "answer": {
+    "minutes": 60
+   }
+  }
+ ],
+ "numstat": [
+  "1\t2\ta b\n-\t-\tx\n\n1\t2\t\nq\t1\ty",
+  [
+   {
+    "added": 1,
+    "deleted": 2,
+    "path": "a b"
+   },
+   {
+    "added": null,
+    "deleted": null,
+    "path": "x"
+   }
+  ]
+ ],
+ "origins": [
+  [
+   "https://github.com/LUDIARS/a",
+   "https://github.com/LUDIARS/a"
+  ],
+  [
+   " https://github.com/ludiars/a.git/ ",
+   "https://github.com/ludiars/a"
+  ],
+  [
+   "git@github.com:LUDIARS/a.b",
+   "https://github.com/LUDIARS/a.b"
+  ],
+  [
+   "ssh://git@github.com/LUDIARS/a",
+   "https://github.com/LUDIARS/a"
+  ],
+  [
+   "https://u:p@github.com/LUDIARS/a",
+   null
+  ],
+  [
+   "https://github.com/LUDIARS/a/b",
+   null
+  ],
+  [
+   "https://gitlab.com/LUDIARS/a",
+   null
+  ],
+  [
+   "https://github.com/x/a",
+   null
+  ]
+ ],
+ "columns": {
+  "agent_instructions": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "agent",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "type",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "title",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "body",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "params",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": "'{}'",
+    "pk": 0
+   },
+   {
+    "name": "status",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "acked_at",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "finished_at",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "result_summary",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "result_detail",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "agent_instruction_requeue_counts": [
+   {
+    "name": "jst_date",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "count",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "cron_mail_sweeps": [
+   {
+    "name": "dedupe_key",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "started_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "result",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ]
+ }
+}

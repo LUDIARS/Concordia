@@ -13,6 +13,9 @@
 #include "app/knowledge_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/sharing_runtime.hpp"
+#include "app/cron_runtime.hpp"
+#include "app/director_runtime.hpp"
+#include "app/reaction_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "app/nexus_usage.hpp"
 #include "chat_relay/runtime.hpp"
@@ -33,6 +36,7 @@
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
 #include "control_cards/reminder.hpp"
+#include "cron/sources.hpp"
 #include "deploy/checkout_deploy.hpp"
 #include "deploy/runtime.hpp"
 #include "deploy/subsidiary_targets.hpp"
@@ -115,6 +119,7 @@
 #include "web_push/reminder_fanout.hpp"
 #include "web_push/runtime.hpp"
 
+#include <lapilli/crypto.hpp>
 #include <lapilli/http/server.hpp>
 #include <lapilli/json.hpp>
 #include <lapilli/text.hpp>
@@ -2291,6 +2296,120 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//リアクション操作 (計画の決定 71)。TS 版の Bot と同じリアクションに答えるので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::ReactionRuntime> reaction_runtime;
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_REACTIONS");
+		if (enabled && !(kept_db_path && config_tables && project_codes)) throw std::runtime_error("CONCORDIA_REACTIONS=1 needs CONCORDIA_DB_PATH and the settings key");
+		if (kept_db_path && config_tables && project_codes) {
+			app::ReactionRuntimeDeps reaction;
+			reaction.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			reaction.enabled = enabled;
+			reaction.config = config_tables.get();
+			reaction.env = &env;
+			reaction.workspace_root = [workspace_roots] {
+				const auto roots = workspace_roots();
+				return roots.empty() ? std::string() : roots.front();
+			};
+			reaction.catalog = &skill_catalog;
+			reaction.projects = project_codes.get();
+			reaction.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			reaction.local_prs = [&revisor_reader] { return revisor_reader.list_local_prs(); };
+			reaction.staff = staff_repo.get();
+			reaction.allowed = [authority = staff::bind_input_authority(staff::read_owner_principal(env))](const std::string& user_id, staff::StaffCapability capability) {
+				return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, capability).allowed;
+			};
+			if (discord_notify && discord_notify->gateway && discord_notify->guild_id) {
+				reaction.guild.emplace(std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id);
+			}
+			reaction.log = log;
+			reaction_runtime = std::make_unique<app::ReactionRuntime>(std::move(reaction));
+			deps.reactions = reaction_runtime->routes();
+			if (enabled) std::cerr << "concordia: reaction workflows on (runs go to the federation task ledger" << (reaction_runtime->listening() ? "" : "; no Discord gateway, settings only") << ")\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	//Director (計画の決定 71)。状態の記録と判定だけ。TS 版の巡回と同じ案件を見るので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::DirectorRuntime> director_runtime;
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_DIRECTOR");
+		if (enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_DIRECTOR=1 needs CONCORDIA_DB_PATH");
+		if (kept_db_path) {
+			app::DirectorRuntimeDeps director;
+			director.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			director.enabled = enabled;
+			director.config = config_tables.get();
+			director.env = &env;
+			if (federation_runtime) director.ledger_task = [ledger = &federation_runtime->ledger()](const std::string& id) { return ledger->get(id); };
+			if (discord_notify) {
+				auto rest = std::make_shared<const notify::DiscordRest>(discord_notify->rest);
+				if (discord_notify->guild_id) director.guild.emplace(rest, *discord_notify->guild_id);
+				director.notify = [rest, channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
+			}
+			director.clock = {shared::now_ms, shared::random_uuid};
+			director.log = log;
+			director_runtime = std::make_unique<app::DirectorRuntime>(std::move(director));
+			deps.director = director_runtime->routes();
+			if (enabled) std::cerr << "concordia: director state checks on (records and judgements only; no sessions are started)\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	//定時ジョブ (計画の決定 71)。TS 版の cron と同じ時刻に動くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::CronRuntime> cron_runtime;
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_CRON_AGENTS");
+		if (enabled && !(kept_db_path && config_tables && config_tables->can_encrypt())) throw std::runtime_error("CONCORDIA_CRON_AGENTS=1 needs CONCORDIA_DB_PATH and the settings key");
+		if (kept_db_path && config_tables) {
+			app::CronRuntimeDeps cron_deps;
+			cron_deps.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			cron_deps.enabled = enabled;
+			cron_deps.config = config_tables.get();
+			cron_deps.env = &env;
+			const auto root = [workspace_roots] {
+				const auto roots = workspace_roots();
+				if (roots.empty()) throw std::runtime_error("no workspace root is configured");
+				return roots.front();
+			};
+			cron_deps.sources.services = [client = status_client.get()] {
+				if (!client) throw std::runtime_error("service status is not available");
+				return client->get();
+			};
+			cron_deps.sources.review_targets = [root] { return cron::read_review_targets(root(), cron::read_service_map(root()), cron::git_read); };
+			cron_deps.sources.articles = [root] { return cron::read_articles(root()); };
+			cron_deps.sources.dependency_repos = [root, tables = config_tables.get(), &env] {
+				return cron::read_dependency_repos(root(), cron::read_service_map(root()), admin::AdminSettings(tables->snapshot(), env).github_org(), cron::git_read);
+			};
+			cron_deps.sources.project_codes = [projects = project_codes.get()] {
+				std::vector<std::string> codes;
+				if (projects) {
+					for (const auto& row : projects->list()) codes.push_back(row.code);
+				}
+				return codes;
+			};
+			cron_deps.sweep_mail = [url = excubitor_base] {
+				const excubitor::ExcubitorClient client(url);
+				return cron::sweep_mail([&client] { return excubitor::resolve_service_port(client.find_service("quaestor", 5000)); }, [](const lapilli::http::ClientRequest& r) { return lapilli::http::fetch(r); });
+			};
+			cron_deps.cards = card_repo.get();
+			if (proposal_runtime && deps.proposals.write_enabled) cron_deps.propose = [runtime = proposal_runtime.get()](const proposals::Draft& draft) { runtime->propose(draft); };
+			if (discord_notify) {
+				cron_deps.post = [rest = std::make_shared<const notify::DiscordRest>(discord_notify->rest), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
+			}
+			cron_deps.now = shared::now_ms;
+			cron_deps.random = [] { return lapilli::crypto::random_hex(3); };
+			cron_deps.log = log;
+			cron_runtime = std::make_unique<app::CronRuntime>(std::move(cron_deps));
+			deps.cron_jobs = cron_runtime->routes();
+			if (enabled) std::cerr << "concordia: cron jobs on (external agents only; jobs without an agent do not run)\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//閉じたチャンネル (個人相談・報告用。計画の決定 65)。TS 版の Bot と同じ表・カテゴリ・コマンドを使うので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::PrivateRooms> private_rooms;
 	try {
@@ -2486,12 +2605,14 @@ int main() {
 		auto* articles = knowledge_runtime && knowledge_runtime->on_discord() ? knowledge_runtime.get() : nullptr;
 		if (chat_relay_runtime || desk_discord || goal_channel || talks || articles) options.intents = chat_relay::kChatRelayIntents;
 		if (articles) options.intents |= 1 << 10;	//📚 を受ける (GUILD_MESSAGE_REACTIONS)
+		auto* reactions = reaction_runtime && reaction_runtime->listening() ? reaction_runtime.get() : nullptr;
+		if (reactions) options.intents |= app::kReactionIntents;
 		auto* router = interactions.get();
 		auto* lane_ptr = interaction_lane.get();
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, talks, articles, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, talks, articles, reactions, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				const auto guarded = [warn](const std::function<void()>& run) {
 					try {
@@ -2521,6 +2642,7 @@ int main() {
 				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
 				return;
 			}
+			if (reactions) reactions->on_dispatch(dispatch);
 			//ナレッジフローの監視チャンネルの投稿と 📚 はほかへ回さない
 			if (articles && articles->on_dispatch(dispatch)) return;
 			//デイリーゴールのチャンネルの投稿はほかへ回さない
@@ -2737,6 +2859,7 @@ int main() {
 		}
 	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
+	if (cron_runtime) handler = cron_runtime->wrap(std::move(handler));	//外部エージェントは専用の鍵で来るので、SSO より前
 	lapilli::http::Server server(options, std::move(handler));
 	try {
 		const auto bound = server.listen();
@@ -2779,6 +2902,8 @@ int main() {
 	if (knowledge_runtime) knowledge_runtime->start();
 	if (proposal_runtime) proposal_runtime->start();
 	if (private_rooms) private_rooms->start();
+	if (director_runtime) director_runtime->start();
+	if (cron_runtime) cron_runtime->start();
 	if (management_runtime) management_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
@@ -2808,8 +2933,11 @@ int main() {
 	if (ai_runtime) ai_runtime->stop();
 	if (daily_goals) daily_goals->stop();
 	if (discussion_runtime) discussion_runtime->stop();	//AI の呼び出しを先に止めてから
+	if (cron_runtime) cron_runtime->stop();	//提案より先に
 	if (knowledge_runtime) knowledge_runtime->stop();
 	if (proposal_runtime) proposal_runtime->stop();
+	if (reaction_runtime) reaction_runtime->stop();
+	if (director_runtime) director_runtime->stop();
 	if (private_rooms) private_rooms->stop();
 	if (management_runtime) management_runtime->stop();
 	if (team_lane) team_lane->stop();

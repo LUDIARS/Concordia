@@ -156,6 +156,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		lapilli::http::set_header(response.headers, "cache-control", "no-store");
 		return response;
 	}
+	if (auto cron = handle_cron_jobs(deps_.cron_jobs, request, context)) return std::move(*cron);	//設定の口の「無いジョブ」の答えより先に
 	if (auto settings = handle_admin_settings(deps_.admin_settings, request, context)) return std::move(*settings);
 	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
 	if (auto chat = handle_actio_chat(deps_.actio_chat, request)) return std::move(*chat);
@@ -171,6 +172,8 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto budget = handle_ai_budget(deps_.ai_budget, request, context)) return std::move(*budget);
 	if (auto goals = handle_daily_goals(deps_.daily_goals, request, context)) return std::move(*goals);
 	if (auto proposals = handle_proposals(deps_.proposals, request, context)) return std::move(*proposals);
+	if (auto reactions = handle_reactions(deps_.reactions, request, context)) return std::move(*reactions);
+	if (auto director = handle_director(deps_.director, request, context)) return std::move(*director);
 	if (auto entry = handle_owner_entry(deps_.owner_entry, request, context)) return std::move(*entry);
 	if (auto status = handle_service_status(deps_.service_status, request, context)) return std::move(*status);
 	if (auto empty = handle_empty(request, context)) return std::move(*empty);

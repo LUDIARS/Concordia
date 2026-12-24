@@ -86,6 +86,17 @@ struct TempDb {
 	}
 };
 
+//表の形 (parity/tools/ts-db.mjs の tableColumns と同じ)
+inline Json table_shape(lapilli::sqlite::Database& db, const std::string& table) {
+	Json out = Json::array();
+	auto info = db.prepare("PRAGMA table_info(" + table + ")");
+	info.for_each([&](const lapilli::sqlite::Statement& row) {
+		out.push_back(Json{{"name", row.column_text(1)}, {"type", row.column_text(2)}, {"notnull", row.column_int64(3)},
+			{"dflt_value", row.column_is_null(4) ? Json(nullptr) : Json(row.column_text(4))}, {"pk", row.column_int64(5)}});
+	});
+	return out;
+}
+
 inline shared::SecretBox box() { return shared::SecretBox(lapilli::crypto::sha256_raw("test-key")); }
 
 } // namespace concordia::test

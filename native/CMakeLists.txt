@@ -267,6 +267,20 @@ add_library(concordia_core STATIC
 	src/dictionary/skill_catalog.cpp
 	src/dictionary/skills.cpp
 	src/dictionary/use_cases.cpp
+	src/dictionary/skill_bindings.cpp
+	src/cron/instructions.cpp
+	src/cron/jobs.cpp
+	src/cron/mail_sweep.cpp
+	src/cron/policy.cpp
+	src/cron/schedule.cpp
+	src/cron/sources.cpp
+	src/director/patrol.cpp
+	src/director/service.cpp
+	src/director/store.cpp
+	src/reactions/entries.cpp
+	src/reactions/policy.cpp
+	src/reactions/runner.cpp
+	src/reactions/vocabulary.cpp
 	src/desk/router.cpp
 	src/desk/cards.cpp
 	src/desk/discord.cpp
@@ -319,6 +333,10 @@ add_library(concordia_core STATIC
 	src/http/use_case_routes.cpp
 	src/http/daily_goal_routes.cpp
 	src/http/proposal_routes.cpp
+	src/http/cron_job_routes.cpp
+	src/http/director_routes.cpp
+	src/http/instruction_routes.cpp
+	src/http/reaction_routes.cpp
 	src/http/owner_entry_routes.cpp
 	src/http/service_status_routes.cpp
 	src/http/team_discord_routes.cpp
@@ -414,6 +432,9 @@ add_library(concordia_core STATIC
 	src/app/sharing_runtime.cpp
 	src/app/daily_goal_runtime.cpp
 	src/app/proposal_runtime.cpp
+	src/app/cron_runtime.cpp
+	src/app/director_runtime.cpp
+	src/app/reaction_runtime.cpp
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
 )
@@ -518,6 +539,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		dictionary_more
 		dictionary_sharing
 		launch_proposals
+		reactions
+		director
+		cron_agents
+		cron_retry
 		team_discord
 		actio_chat
 		sprints

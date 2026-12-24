@@ -28,6 +28,8 @@ bool is_local_service(const lapilli::http::ServerRequest& request);
 lapilli::http::ServerResponse json_response(int status, const lapilli::Json& body);
 //{"error": <message>}
 lapilli::http::ServerResponse error_response(int status, std::string_view message);
+//設定で切られたワークフローの 409 (TS 版 workflow/api-gate の本文)。label は設定の画面の名前
+lapilli::http::ServerResponse workflow_disabled_response(const std::string& key, const std::string& label);
 
 //prefix の下の道 (prefix 自身は "")。下でなければ nullopt
 std::optional<std::string> path_below(std::string_view path, std::string_view prefix);

@@ -1,5 +1,7 @@
 #include "http/admin_guard.hpp"
 
+#include <lapilli/text.hpp>
+
 #include "federation/transport_policy.hpp"
 #include "http/staff_routes.hpp"
 
@@ -31,6 +33,14 @@ bool is_local_service(const ServerRequest& request) {
 }
 
 ServerResponse json_response(int status, const Json& body) { return ServerResponse::json(status, lapilli::json::stringify(body)); }
+
+lapilli::http::ServerResponse workflow_disabled_response(const std::string& key, const std::string& label) {
+	const auto setting = "admin.workflow." + key + ".enabled";
+	const auto env = "CONCORDIA_WORKFLOW_" + lapilli::text::ascii_upper(key) + "_ENABLED";
+	return json_response(409, lapilli::Json{{"error", "workflow_disabled"}, {"workflow", key},
+		{"reason", "ワークフロー \"" + label + "\" は設定で無効です。 有効化するには " + setting + " (または env " + env + ") を有効にしてください。"},
+		{"setting_key", setting}, {"env_name", env}});
+}
 
 ServerResponse error_response(int status, std::string_view message) { return json_response(status, Json{{"error", std::string(message)}}); }
 

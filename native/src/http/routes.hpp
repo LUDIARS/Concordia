@@ -34,6 +34,9 @@
 //   GET /v1/teams/:id/discussion/messages/:messageId/attachments  議論の投稿の添付 (http/discussion_routes.hpp。P9)
 //   /v1/launch-proposals …・/v1/owner-tickets・/v1/owner-device-keys …・POST /v1/instructions/desk-requests  起動の提案 (http/proposal_routes.hpp。P9)
 //   /v1/owner-entry …・/v1/remote-owner-entry …  本人の入口 (http/owner_entry_routes.hpp。P9)
+//   /v1/admin/reaction-{workflow|mappings|action-policies|skill-workflows} …・/v1/reaction-workflow/migrate-builtin  リアクション操作 (http/reaction_routes.hpp。P9)
+//   /v1/director/{cases|issue-signals} …  Director の案件・工程の状態 (http/director_routes.hpp。P9)
+//   /v1/admin/cron-jobs …・/v1/admin/cron-jobs-agent-fallback  定時ジョブの一覧と宛先 (http/cron_job_routes.hpp。指令の口は http/instruction_routes.hpp が入口の確認より前で答える)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
@@ -60,9 +63,12 @@
 #include "http/line_webhook_routes.hpp"
 #include "http/monitor_routes.hpp"
 #include "http/nexus_routes.hpp"
+#include "http/cron_job_routes.hpp"
+#include "http/director_routes.hpp"
 #include "http/org_routes.hpp"
 #include "http/owner_entry_routes.hpp"
 #include "http/proposal_routes.hpp"
+#include "http/reaction_routes.hpp"
 #include "http/service_status_routes.hpp"
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
@@ -135,6 +141,9 @@ struct RouteDeps {
 	DiscussionRouteDeps discussion;	//チームの議論の添付 (P9)
 	KnowledgeRouteDeps knowledge;	//ナレッジフロー (計画の決定 71)
 	ProposalRouteDeps proposals;	//起動の提案 (P9)
+	ReactionRouteDeps reactions;	//リアクション操作の設定。CONCORDIA_REACTIONS=1 で書ける
+	CronJobRouteDeps cron_jobs;	//定時ジョブの宛先。CONCORDIA_CRON_AGENTS=1 で書ける
+	DirectorRouteDeps director;	//Director の記録と判定。CONCORDIA_DIRECTOR=1 で書ける
 	OwnerEntryRouteDeps owner_entry;	//本人の入口 (P9)
 	PrivateChannelRouteDeps private_channels;
 	ManagementRouteDeps management;

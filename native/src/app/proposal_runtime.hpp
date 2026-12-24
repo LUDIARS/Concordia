@@ -36,6 +36,7 @@ public:
 	[[nodiscard]] http::ProposalRouteDeps routes();
 	[[nodiscard]] http::OwnerEntryRouteDeps owner_entry();
 	[[nodiscard]] bool has_proposal(const std::string& source_key) { return proposals::has_source_key(store_, source_key); }
+	proposals::Created propose(const proposals::Draft& draft) { return service_.create(draft); }	//source_key で 1 件。定時ジョブの結果から
 	[[nodiscard]] std::string describe() const;
 
 	void start();

@@ -21,6 +21,7 @@ namespace text = lapilli::text;
 
 constexpr std::size_t kMaxName = 64;
 constexpr std::size_t kMaxDescription = 400;
+constexpr std::size_t kMaxBody = 24000;
 
 std::string clip(const std::string& value, std::size_t max) {
 	return text::js_length(value) > max ? text::js_slice(value, 0, static_cast<long long>(max) - 1) + "…" : value;
@@ -122,8 +123,8 @@ bool is_plain_string(const std::string& value) {
 	return value.find_first_not_of("0123456789+-._:eETtZz ") != std::string::npos || value.find_first_of("0123456789") == std::string::npos;
 }
 
-//一番上の段の、文字列の値だけ。正しくなければ空
-std::vector<std::pair<std::string, std::string>> top_strings(const std::string& source) {
+//一番上の段の、文字列の値だけ。正しくなければ nullopt
+std::optional<std::vector<std::pair<std::string, std::string>>> top_strings(const std::string& source) {
 	std::vector<std::pair<std::string, std::string>> out;
 	std::set<std::string> seen;
 	Reader reader;
@@ -157,7 +158,7 @@ std::vector<std::pair<std::string, std::string>> top_strings(const std::string& 
 			}
 		}
 	} catch (const Broken&) {
-		return {};
+		return std::nullopt;
 	}
 	return out;
 }
@@ -211,10 +212,6 @@ std::string first_heading(const std::string& body) {
 	return first;
 }
 
-bool is_safe_name(const std::string& name) {
-	return !name.empty() && text::js_length(name) <= kMaxName && name[0] != '.' && name.find("..") == std::string::npos && name.find_first_of("/\\") == std::string::npos;
-}
-
 std::string utf8(const fs::path& path) {
 	const auto name = path.u8string();
 	return {name.begin(), name.end()};
@@ -245,7 +242,7 @@ struct Scan {
 			if (entry.is_symlink(ignored) || !(command ? entry.is_regular_file(ignored) : entry.is_directory(ignored))) continue;
 			if (command && !text::ascii_lower(file_name).ends_with(".md")) continue;
 			const auto name = command ? file_name.substr(0, file_name.size() - 3) : file_name;
-			if (!is_safe_name(name)) {
+			if (!is_safe_skill_name(name)) {
 				notes.push_back("unsafe skill name skipped: " + source + "/" + file_name);
 				continue;
 			}
@@ -263,8 +260,7 @@ struct Scan {
 			if (!in || !(content << in.rdbuf())) continue;
 			const auto parsed = parse_skill_document(text::sanitize_utf8(content.str()), name);
 			if (!seen.emplace(parsed.name, source).second) continue;
-			//rwf (絵文字への割り当て) は、それを使うリアクションの作業を写していないので常に空
-			entries.push_back(Json{{"name", parsed.name}, {"description", parsed.description}, {"path", utf8(path)}, {"source", source}, {"rwf", Json::array()}});
+			entries.push_back(Json{{"name", parsed.name}, {"description", parsed.description}, {"path", utf8(path)}, {"source", source}, {"rwf", parsed.rwf}});
 		}
 	}
 };
@@ -276,14 +272,37 @@ int source_order(const Json& entry) { return entry.at("source") == "skills" ? 0 
 SkillDocument parse_skill_document(std::string_view raw, const std::string& fallback_name) {
 	const auto document = split_document(raw);
 	SkillDocument out{fallback_name, {}};
-	if (document.front) {
-		for (const auto& [key, value] : top_strings(*document.front)) {
+	if (const auto strings = document.front ? top_strings(*document.front) : std::nullopt) {
+		out.rwf = parse_skill_bindings(*document.front);
+		for (const auto& [key, value] : *strings) {
 			if (key == "name" && !is_blank(value)) out.name = text::js_trim(value);
 			if (key == "description") out.description = first_sentence(value);
 		}
 	}
 	if (out.description.empty()) out.description = first_heading(document.body);
-	return {clip(out.name, kMaxName), clip(out.description, kMaxDescription)};
+	return {clip(out.name, kMaxName), clip(out.description, kMaxDescription), std::move(out.rwf)};
+}
+
+bool is_safe_skill_name(const std::string& name) {
+	return !name.empty() && text::js_length(name) <= kMaxName && name[0] != '.' && name.find("..") == std::string::npos && name.find_first_of("/\\") == std::string::npos;
+}
+
+std::optional<Json> SkillCatalog::find(const std::string& name) const {
+	const auto skills = current().at("skills");
+	const auto it = std::find_if(skills.begin(), skills.end(), [&name](const Json& entry) { return entry.at("name") == Json(name); });
+	return it == skills.end() ? std::nullopt : std::optional(*it);
+}
+
+std::optional<std::string> SkillCatalog::read_body(const Json& entry) {
+	const auto name = entry.at("path").get<std::string>();
+	const fs::path path(std::u8string(name.begin(), name.end()));
+	std::error_code error;
+	//走査の後で外を指すリンクに差し替わっていたら読まない
+	if (const auto real = fs::canonical(path, error); error || real != path) return std::nullopt;
+	std::ifstream in(path, std::ios::binary);
+	std::stringstream content;
+	if (!in || !(content << in.rdbuf())) return std::nullopt;
+	return clip(text::js_trim(split_document(text::sanitize_utf8(content.str())).body), kMaxBody);
 }
 
 Json SkillCatalog::current() const {

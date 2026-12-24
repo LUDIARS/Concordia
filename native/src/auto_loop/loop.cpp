@@ -1,5 +1,6 @@
 #include "auto_loop/loop.hpp"
 
+#include "shared/redact.hpp"
 #include "shared/text.hpp"
 #include "taskflow/policy.hpp"
 
@@ -12,6 +13,8 @@ namespace {
 constexpr const char* kLostReason =
 	"渡した作業の結果が、Cc の再起動などで分からなくなりました。済んでいないか (Revisor の審査や枝) を確かめて、もう一度渡してよいかを決めてください。";
 constexpr const char* kClosedInActio = "Actio で閉じられました。";
+constexpr const char* kGone = "作業が Actio に見つかりません (消された・プロジェクトのつながりが外れた)。";
+constexpr const char* kChanged = "人の返事の後に、作業の中身が変わりました。今の中身で進めてよいかを決めてください。";
 
 //渡したことのある作業は、中身が変わっても自動では渡し直さない
 bool was_handed_over(const Ask& ask) { return ask.basis == name_of(Basis::Runner) || ask.basis == name_of(Basis::Lost); }
@@ -22,6 +25,14 @@ std::string human_action(const Ask& ask) {
 }
 
 } // namespace
+
+std::optional<TaskDetail> Loop::find(const std::string& project, const std::string& reference) const {
+	try {
+		return ports_.read(project, reference);
+	} catch (const MissingTask&) {
+		return std::nullopt;
+	}
+}
 
 bool is_available(const Candidate& task) { return task.status == "pending" && !task.assigned && !taskflow::is_human_confirmation(task.title); }
 
@@ -67,6 +78,7 @@ void Loop::settle_one(const LoopTask& row) {
 	if (!state) return lost(row);
 	lost_since_.erase(row.reference);
 	using Kind = RunState::Kind;
+	const auto detail = shared::redact_secrets(state->detail);	//受け手の文は、カードと日報に出る
 	switch (state->kind) {
 	case Kind::Leased: return;
 	case Kind::Queued:
@@ -80,21 +92,28 @@ void Loop::settle_one(const LoopTask& row) {
 		if (state->declined) paused_until_[row.reference] = now() + kDeclinedPauseMs;
 		if (ports_.log) ports_.log("auto-loop: took back " + row.reference + (state->declined ? " (declined)" : " (no runner)"));
 		return;
-	case Kind::Completed: store_.advance(row, "completed", state->detail); return;
-	case Kind::AlreadyDone: store_.advance(row, "implemented", state->detail); return;
-	case Kind::Failed: store_.advance(row, "failed", state->detail); return;
-	case Kind::NeedsHuman: ask_again(row, ports_.read(row.project, row.reference), {true, ApprovalScope::Other, Basis::Runner, "受け手が人の判断を求めました。" + state->detail, false}); return;
+	case Kind::Completed: store_.advance(row, "completed", detail); return;
+	case Kind::AlreadyDone: store_.advance(row, "implemented", detail); return;
+	case Kind::Failed: store_.advance(row, "failed", detail); return;
+	case Kind::NeedsHuman: ask_again(row, {true, ApprovalScope::Other, Basis::Runner, "受け手が人の判断を求めました。" + detail, false}); return;
 	}
 }
 
 void Loop::lost(const LoopTask& row) {
 	const auto [since, first] = lost_since_.emplace(row.reference, now());
 	if (first || now() - since->second < kLostGraceMs) return;
-	ask_again(row, ports_.read(row.project, row.reference), {true, ApprovalScope::Other, Basis::Lost, kLostReason, false});
+	ask_again(row, {true, ApprovalScope::Other, Basis::Lost, kLostReason, false});
 	lost_since_.erase(row.reference);
 }
 
-void Loop::ask_again(const LoopTask& row, const TaskDetail& task, Verdict verdict) {
+void Loop::ask_again(const LoopTask& row, Verdict verdict) {
+	const auto found = find(row.project, row.reference);
+	if (!found) {
+		//聞く相手の作業が無い。枠を返す
+		store_.advance(row, "failed", kGone);
+		return;
+	}
+	const auto& task = *found;
 	if (task.status == "done" || task.status == "cancelled") {
 		store_.advance(row, "completed", kClosedInActio);
 		return;
@@ -113,7 +132,7 @@ void Loop::open_card(const Ask& ask) {
 	item.source_kind = std::string(kCardSourcePrefix) + ask.project;
 	item.source_key = ask.id;
 	item.card_kind = control_cards::CardKind::human_judgment;
-	item.summary = shared::clip_text("オートループ [" + ask.project + "] " + ask.title + " (" + scope_label(ask.scope) + ")", control_cards::kSummaryMaxChars);
+	item.summary = shared::clip_text("オートループ [" + ask.project + "] " + shared::redact_secrets(ask.title) + " (" + scope_label(ask.scope) + ")", control_cards::kSummaryMaxChars);
 	item.human_action = human_action(ask);
 	item.raised_at = ask.created_at;
 	item.project = ask.project;
@@ -124,7 +143,12 @@ void Loop::open_card(const Ask& ask) {
 
 //まだ聞く意味があるか。無ければ聞くのをやめる
 bool Loop::still_asking(const Ask& ask, const Store::Scope& scope) {
-	const auto task = ports_.read(ask.project, ask.reference);
+	const auto found = find(ask.project, ask.reference);
+	if (!found) {
+		store_.withdraw(ask, "", "");
+		return false;
+	}
+	const auto& task = *found;
 	const auto version = task_revision(task.title, task.body, task.priority);
 	const bool closed = task.status == "done" || task.status == "cancelled";
 	if (was_handed_over(ask) && !closed) {
@@ -210,6 +234,8 @@ void Loop::select(const std::function<bool()>& owns) {
 			for (auto& task : ports_.list(project)) found.push_back(std::move(task));
 		});
 	}
+	if (!owns()) return;
+	resume(takers, round, owns);
 	if (found.empty() || !owns()) return;
 	const auto ordered = scope.stampede ? order_stampede(found) : order_candidates(found, scope.projects, scope.categories);
 	for (const auto& candidate : ordered) {
@@ -218,6 +244,32 @@ void Loop::select(const std::function<bool()>& owns) {
 		if (!can_reserve(round.limit, store_.slots_used()) && (!round.stampede || round.inspections <= 0)) return;
 		(void)guarded("handling " + candidate.reference, [&] { handle(candidate, takers.at(candidate.project), round, owns); });
 	}
+}
+
+//渡したことのある作業は、受け手が Actio に着手の印を付けていて、普段の並びには出てこない。人が承認したら、印に関わらず渡す
+void Loop::resume(const std::map<std::string, std::string>& takers, Round& round, const std::function<bool()>& owns) {
+	for (const auto& ask : store_.ready_again()) {
+		if (!owns() || !can_reserve(round.limit, store_.slots_used())) return;
+		const auto taker = takers.find(ask.project);
+		if (taker == takers.end() || paused_until_.contains(ask.reference)) continue;
+		(void)guarded("handing over " + ask.reference, [&] {
+			const auto task = find(ask.project, ask.reference);
+			if (!task || task->status == "done" || task->status == "cancelled") {
+				store_.forget(ask.reference);
+				return;
+			}
+			const auto version = task_revision(task->title, task->body, task->priority);
+			if (version != ask.version) return ask_about_change(*task, version, ask);
+			hand_over(*task, version, taker->second, ask, round.limit);
+		});
+	}
+}
+
+//人の返事の後に中身が変わった作業は、AI が要らないと見ても人に聞く
+void Loop::ask_about_change(const TaskDetail& task, const std::string& version, const Ask& before) {
+	std::string reason = was_handed_over(before) ? before.reason + "\n" + kChanged : std::string(kChanged);
+	if (before.answer) reason += "\n前の返事: " + shared::clip_text(shared::redact_secrets(*before.answer), 300);
+	store_.ask(task, version, {true, before.scope, before.basis == name_of(Basis::Lost) ? Basis::Lost : before.basis == name_of(Basis::Runner) ? Basis::Runner : Basis::Unsure, reason, false});
 }
 
 void Loop::handle(const Candidate& candidate, const std::string& provider, Round& round, const std::function<bool()>& owns) {
@@ -229,6 +281,9 @@ void Loop::handle(const Candidate& candidate, const std::string& provider, Round
 	const auto version = task_revision(task.title, task.body, task.priority);
 	const auto phase = row && row->version == version ? row->phase : std::string();
 	if (phase == "implemented" || phase == "declined") return;
+	if (phase.empty()) {
+		if (const auto before = store_.earlier_say(task.reference); before && before->version != version) return ask_about_change(task, version, *before);
+	}
 	const auto approval = phase == "preflight_confirmed" ? store_.approval(task.reference, version) : std::nullopt;
 	if (!approval && phase != "preflight_ready") {
 		if (round.inspections <= 0) return;
@@ -242,6 +297,11 @@ void Loop::handle(const Candidate& candidate, const std::string& provider, Round
 			return;
 		}
 		store_.record(task, version, "preflight_ready", verdict->reason);
+	}
+	//TS 版が残した点検済みの印は、言葉の規則を通っていない
+	if (const auto rule = approval ? std::nullopt : match_rules(task.title, task.body)) {
+		store_.ask(task, version, *rule);
+		return;
 	}
 	if (can_reserve(round.limit, store_.slots_used())) hand_over(task, version, provider, approval, round.limit);
 }

@@ -276,6 +276,22 @@ std::optional<Ask> Store::approval(const std::string& reference, const std::stri
 	return row ? std::optional(ask_from(*row)) : std::nullopt;
 }
 
+std::optional<Ask> Store::earlier_say(const std::string& reference) {
+	const auto row = store_.read([&](org::Tx& tx) {
+		return tx.first(std::string(kAskColumns) + "WHERE reference=? AND (basis IN ('runner','lost') OR (state='approved' AND used_run_id IS NULL)) ORDER BY created_at DESC, rowid DESC", {reference});
+	});
+	return row ? std::optional(ask_from(*row)) : std::nullopt;
+}
+
+std::vector<Ask> Store::ready_again() {
+	std::vector<Ask> out;
+	for (const auto& row : store_.read([](org::Tx& tx) {
+			 return tx.query("SELECT a.* FROM auto_loop_asks a JOIN auto_loop_tasks t ON t.reference=a.reference AND t.version=a.version "
+							 "WHERE a.state='approved' AND a.used_run_id IS NULL AND a.basis IN ('runner','lost') AND t.phase='preflight_confirmed' AND t.runId IS NULL ORDER BY a.answered_at, a.rowid");
+		 })) out.push_back(ask_from(row));
+	return out;
+}
+
 std::optional<Ask> Store::used_approval(const std::string& run_id) {
 	const auto row = store_.read([&](org::Tx& tx) { return tx.first(std::string(kAskColumns) + "WHERE used_run_id=?", {run_id}); });
 	return row ? std::optional(ask_from(*row)) : std::nullopt;

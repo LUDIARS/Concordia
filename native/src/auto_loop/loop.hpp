@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,12 @@ inline constexpr std::int64_t kDeclinedPauseMs = 15 * 60'000;
 //カードが埋まっている間、使えなかった AI をもう一度試すまで
 inline constexpr std::int64_t kJudgePauseMs = 5 * 60'000;
 
+//作業がもう無い (Actio で消した・プロジェクトの登録やつながりを外した)。一時の失敗と分け、待っても戻らない物として扱う
+class MissingTask : public std::runtime_error {
+public:
+	using std::runtime_error::runtime_error;
+};
+
 struct TaskDetail : Candidate {
 	std::string body;
 };
@@ -31,7 +38,7 @@ struct TaskDetail : Candidate {
 struct Ports {
 	std::function<std::vector<std::string>()> linked_projects;	//Actio とつながっているプロジェクトのコード
 	std::function<std::vector<Candidate>(const std::string& project)> list;
-	std::function<TaskDetail(const std::string& project, const std::string& reference)> read;
+	std::function<TaskDetail(const std::string& project, const std::string& reference)> read;	//無ければ MissingTask を投げる
 	std::function<Verdict(const std::string& title, const std::string& body)> inspect;
 	std::function<std::optional<std::string>(const std::string& project)> taker;	//受け手がいれば提供元
 	std::function<std::string(const TaskDetail& task, const std::string& provider, const std::optional<federation::TaskApproval>& approval)> submit;	//積んで、タスク ID を返す
@@ -66,12 +73,15 @@ private:
 	void settle(const std::function<bool()>& owns);
 	void settle_one(const LoopTask& row);
 	void lost(const LoopTask& row);
-	void ask_again(const LoopTask& row, const TaskDetail& task, Verdict verdict);
+	void ask_again(const LoopTask& row, Verdict verdict);
 	void sync_cards(const std::function<bool()>& owns);	//出しているカードを、聞く意味と合わせる
 	void open_queued(const std::function<bool()>& owns);	//空いた分だけカードを出す
 	bool still_asking(const Ask& ask, const Store::Scope& scope);
 	void open_card(const Ask& ask);
 	void select(const std::function<bool()>& owns);
+	void resume(const std::map<std::string, std::string>& takers, Round& round, const std::function<bool()>& owns);
+	void ask_about_change(const TaskDetail& task, const std::string& version, const Ask& before);
+	[[nodiscard]] std::optional<TaskDetail> find(const std::string& project, const std::string& reference) const;	//無ければ nullopt
 	void handle(const Candidate& candidate, const std::string& provider, Round& round, const std::function<bool()>& owns);
 	std::optional<Verdict> judge(const TaskDetail& task, Round& round);
 	void hand_over(const TaskDetail& task, const std::string& version, const std::string& provider, const std::optional<Ask>& approval, std::int64_t limit);

@@ -122,6 +122,10 @@ public:
 	std::optional<Ask> live_ask(const std::string& reference);	//Queued か Waiting
 	//使う前の承認
 	std::optional<Ask> approval(const std::string& reference, const std::string& version);
+	//中身が変わっても人に聞き直す元になる件: まだ使っていない承認か、渡したことのある作業について聞いた件
+	std::optional<Ask> earlier_say(const std::string& reference);
+	//渡したことのある作業の、まだ使っていない承認 (古い順)。受け手が着手の印を付けていても渡す
+	std::vector<Ask> ready_again();
 	//渡した作業に使った承認
 	std::optional<Ask> used_approval(const std::string& run_id);
 	//待ちが limit 件より少なければ、カードを出す番にする

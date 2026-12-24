@@ -21,8 +21,8 @@ constexpr long long kResultLength = 20'000;
 
 //一覧では read か write でも、Cc の AI には渡さない操作
 //  goals は同じ機械のサービスだけ、cases の書く側は管理トークンだけの口で、必ず断られる
-//  desk.submit は人の承認を待たずに台帳へ進む。AI が頼まれた作業は、必ず提案 (work.propose) にする
-constexpr std::array<std::string_view, 5> kWithheld = {"goals.list", "goals.get", "cases.create", "cases.update-step", "desk.submit"};
+//  desk.submit は人の承認を待たずに台帳へ、prs.submit は審査へ進む。AI が頼まれた作業は、必ず提案 (work.propose) にする
+constexpr std::array<std::string_view, 6> kWithheld = {"goals.list", "goals.get", "cases.create", "cases.update-step", "desk.submit", "prs.submit"};
 
 //AI に書かせず、ここで入れる欄
 bool is_request_id(const Operation& operation, const std::string& name) { return operation.level == Level::Write && name == "request_id"; }

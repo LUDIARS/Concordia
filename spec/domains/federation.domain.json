@@ -15,7 +15,8 @@
       "pathPattern": "src/api/federation"
     },
     {
-      "namePattern": "[Ff]ederation"
+      "namePattern": "[Ff]ederation",
+      "pathPattern": "(^|/)(?:src|web|tests)/.*\\.(?:ts|tsx|mts)$"
     },
     {
       "pathPattern": "(^|/)tools/federation-check.mjs$"

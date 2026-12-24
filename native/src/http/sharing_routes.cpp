@@ -1,4 +1,5 @@
 // Domain: http-interface
+// @spec Cc の組織の辞書を Nexus が受け取る約束 (v1) / 6. Cc の側 (管理)
 #include "http/sharing_routes.hpp"
 
 #include "dictionary/secret_scan.hpp"

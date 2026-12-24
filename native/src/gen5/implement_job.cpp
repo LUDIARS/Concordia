@@ -1,4 +1,5 @@
 // Domain: gen5-flow
+// @spec Gen5 ループの送り手 (段階・周回・振り分け・中継・再試遊) / Actio のタスクを Cc が実装させる (CC-GEN5-DRIVE-09)
 #include "gen5/implement_job.hpp"
 
 #include "gen5/keys.hpp"

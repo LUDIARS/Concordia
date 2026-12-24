@@ -1,4 +1,5 @@
 // Domain: taskflow
+// @spec Concordia の C++ 化 (新しい役割に合わせて) / 3. 突き合わせ
 // localeCompare と Date.parse の近似。説明は collation.hpp。
 #include "taskflow/collation.hpp"
 

@@ -1,4 +1,5 @@
 // Domain: org-key-budget
+// @spec 組織キー予算 — 組織名義の API キーの使用量を人ごとに配分する / 6. 判定の場所と順番 / 6.2 API を呼ぶたび (予約と精算)
 #include "ai/caller.hpp"
 
 #include <lapilli/text.hpp>

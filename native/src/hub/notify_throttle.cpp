@@ -1,4 +1,5 @@
 // Domain: service-hub
+// @spec Hub の状態の口 (`GET /v1/hub/status`) / 5. 読み方
 #include "hub/notify_throttle.hpp"
 
 namespace concordia::hub {

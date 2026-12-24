@@ -1,4 +1,5 @@
 // Domain: ana-engine
+// @spec ANA-Cc (運営エンジン) の実装の決めごと / 5. 組み込みと設定 / 5.4 カード・画面・計測
 #include "ana/services/trace.hpp"
 
 #include <set>

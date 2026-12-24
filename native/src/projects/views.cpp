@@ -1,4 +1,5 @@
 // Domain: project-code-registry
+// @spec Project code registry / 操作面
 #include "projects/views.hpp"
 
 #include <lapilli/text.hpp>

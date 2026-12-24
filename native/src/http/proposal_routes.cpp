@@ -1,4 +1,5 @@
 // Domain: http-interface
+// @spec 無人起動の定義と本人の券
 #include "http/proposal_routes.hpp"
 
 #include "http/admin_guard.hpp"

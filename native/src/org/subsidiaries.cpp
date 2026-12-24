@@ -1,4 +1,5 @@
 // Domain: governance
+// @spec 子会社 Delegation — 設計
 // 子会社 (TS 版 src/db/subsidiary-repo.ts・src/subsidiary/name-slug.ts の決定的な部分の写し)。Bot と起動は写さない
 #include "org/registry.hpp"
 

@@ -1,4 +1,5 @@
 // Domain: gen5-flow
+// @spec Gen5 ループの送り手 (段階・周回・振り分け・中継・再試遊) / 採用から Actio のタスク (CC-GEN5-DRIVE-05)
 // 採用のジョブ (TS 版 adoption-job.ts の写し)。説明は adoption_job.hpp。
 #include "gen5/adoption_job.hpp"
 

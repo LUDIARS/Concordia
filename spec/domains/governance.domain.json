@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "^lib/memory/"
+    },
+    {
       "pathPattern": "(^|/)scripts/bootstrap(\\.test)?\\.mjs$"
     },
     {

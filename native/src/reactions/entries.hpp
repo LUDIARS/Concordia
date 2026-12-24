@@ -1,4 +1,5 @@
 // Domain: chat-platforms
+// @spec Reaction Workflow — リアクション駆動の処理ディスパッチ / 1. 絵文字 → スキル 写像 / 1-a. 解決順と保存先
 // 絵文字への割り当ての表 `<workspaceRoot>/.claude/custom-reaction-workflows.json`
 // (TS 版 src/platform/reaction-workflow-{store,skill,presets}.ts の写し。計画の決定 71)。
 //   スキルの割り当て   {kind: "skill", emoji, skill, mode, args?, model?, cwd?, action?, label?}

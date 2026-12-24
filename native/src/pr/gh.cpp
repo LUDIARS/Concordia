@@ -1,4 +1,5 @@
 // Domain: governance
+// @spec PR キュー (PR Queue) / 3. 取り込み (ingestion) — A + C ハイブリッド / C. GitHub reconcile（状態確定）
 // gh CLI を呼ぶ最小の口 (TS 版 src/github/gh-cli.ts の写し)。説明は gh.hpp。
 #include "pr/gh.hpp"
 

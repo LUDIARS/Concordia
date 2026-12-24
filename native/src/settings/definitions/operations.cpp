@@ -1,4 +1,5 @@
 // Domain: configuration
+// @spec Concordia 設定キー正本 (config-reference)
 // 設定の登録簿の項目: ワークフロー・PR キュー・GitHub Issue・連合・マネジメント・運転スイッチ (TS 版 src/config/settings/definitions/operations.ts の写し)。
 // 項目を足す・変えるときはここを直し、ほかの矛盾は registry.cpp の validate が起動時に弾く。
 #include "settings/definitions/definitions.hpp"

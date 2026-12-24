@@ -1,4 +1,5 @@
 // Domain: org-dictionary
+// @spec Cc の組織の辞書を Nexus が受け取る約束 (v1)
 // 組織の辞書のうち、各自の Nexus へ配る分 (計画の決定 69・71、spec/feature/nexus-cc-dictionary.md)。
 // 種類 (kind) と名前ごとに版を積む表 org_dictionary_versions を 1 つ持つ (C++ 版だけの表)。行は足すだけで、消すのも「消した」という版になる。
 //   辞書が持つ物   hook・skill・tool・setting と、一覧に無い inject。/v1/dictionary から書く

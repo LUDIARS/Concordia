@@ -1,4 +1,5 @@
 // Domain: nexus-intake
+// @spec Nexus → Cc の観測とカードの受け口 (v1) / 2. 観測 `POST /v1/nexus/observations`
 #include "nexus/machine_view.hpp"
 
 #include <algorithm>

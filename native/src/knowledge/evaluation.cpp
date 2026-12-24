@@ -1,4 +1,5 @@
 // Domain: knowledge-flow
+// @spec Slack の記事レビューとローカルナレッジ
 #include "knowledge/article.hpp"
 
 #include "desk/policy.hpp"

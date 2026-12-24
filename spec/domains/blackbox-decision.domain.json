@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "^lib/blackbox/"
+    },
+    {
       "pathPattern": "(^|/)src/harness/blackbox-engine(\\.test|\\.contract)?\\.ts$"
     },
     {

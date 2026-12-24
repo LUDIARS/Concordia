@@ -1,4 +1,5 @@
 // Domain: persistence
+// @spec Concordia の C++ 化 (新しい役割に合わせて) / 3. 突き合わせ
 // 資格情報らしき文字列を伏せる (P7i)。説明は redact.hpp。
 #include "shared/redact.hpp"
 

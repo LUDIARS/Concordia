@@ -1,4 +1,5 @@
 // Domain: nexus-intake
+// @spec Nexus → Cc の観測とカードの受け口 (v1) / 4. カードへの持ち主の回答 (Cc → Nexus)
 #include "nexus/answers.hpp"
 
 #include <stdexcept>

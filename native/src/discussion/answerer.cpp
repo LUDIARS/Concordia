@@ -1,4 +1,5 @@
 // Domain: team-discussion-conversation
+// @spec チーム相談のファシリテーション / Notion の資料を参照する返信
 #include "discussion/answerer.hpp"
 
 #include <lapilli/text.hpp>

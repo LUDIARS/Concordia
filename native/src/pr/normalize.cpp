@@ -1,4 +1,5 @@
 // Domain: governance
+// @spec PR キュー (PR Queue) / 2. データモデル — `pr_records` (schema v16)
 // PR の一覧の入力の正規化 (TS 版 src/pr/normalize.ts の写し)。説明は normalize.hpp。
 #include "pr/normalize.hpp"
 

@@ -1,4 +1,5 @@
 // Domain: gen5-flow
+// @spec Gen5 ループの送り手 (段階・周回・振り分け・中継・再試遊) / 段階の切り替わりと周回 (CC-GEN5-DRIVE-02)
 #include "gen5/cycle.hpp"
 #include "shared/number_text.hpp"
 

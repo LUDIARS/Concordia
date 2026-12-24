@@ -1,4 +1,5 @@
 // Domain: session-message-webui
+// @spec セッションメッセージ層 — 後続フェーズ設計 / 1. WebUI / 1.4 通知 (Web Push・確定)
 #include "web_push/sender.hpp"
 
 #include "web_push/encryption.hpp"

@@ -1,4 +1,5 @@
 // Domain: auto-loop
+// @spec オートループモード
 #include "auto_loop/runners.hpp"
 
 #include <algorithm>

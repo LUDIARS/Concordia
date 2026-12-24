@@ -1,4 +1,5 @@
 // Domain: bug-bounty
+// @spec バグバウンティ — 報告の受付・AI の仕分け・hotfix・反映通知・個人への AI 予算 / 7. 反映確認・通知 (報奨は B10 で外した)
 #include "bounty/texts.hpp"
 
 #include "shared/text.hpp"

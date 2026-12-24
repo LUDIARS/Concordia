@@ -1,4 +1,5 @@
 // Domain: org-dictionary
+// @spec 部署 — 会社の下でセッショングループと処理を分ける / 9. 部署ごとに「やること」と出力を分ける (v2、2026-09-30 neco 指示) / 9.1 ユースケース
 #include "dictionary/use_cases.hpp"
 
 #include <lapilli/text.hpp>

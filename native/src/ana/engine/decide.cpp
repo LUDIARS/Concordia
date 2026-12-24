@@ -1,4 +1,5 @@
 // Domain: ana-engine
+// @spec ANA-Cc (運営エンジン) の実装の決めごと / 5. 組み込みと設定 / 5.2 誰が何をできるか
 //人の判断: 開く・答える・置き換える・期限切れ、許可の消費 (共通 IF 案 §5.2.1、提案 C1〜C6)
 #include "ana/engine/engine.hpp"
 

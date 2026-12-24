@@ -1,4 +1,5 @@
 // Domain: org-key-budget
+// @spec 組織キー予算 — 組織名義の API キーの使用量を人ごとに配分する / 5. 予算の単位と持ち主 / 5.4 期間・通貨・単価・初期値
 #include "ai/price.hpp"
 
 #include <lapilli/crypto.hpp>

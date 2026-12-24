@@ -1,4 +1,5 @@
 // Domain: daily-goal-run
+// @spec デイリーゴール (WM-2) / Memoria との契約
 #include "daily_goals/journal.hpp"
 
 #include "org/store.hpp"

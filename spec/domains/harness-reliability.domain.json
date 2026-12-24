@@ -14,7 +14,7 @@
       "pathPattern": "(^|/)tests/harness-reliability/.*\\.ts$"
     },
     {
-      "pathPattern": "(^|/)tools/concordia-hook(?:-resolver)?.mjs$"
+      "pathPattern": "(^|/)tools/concordia-hook-resolver\\.mjs$"
     },
     {
       "pathPattern": "(^|/)tools/harness-gate.mjs$"

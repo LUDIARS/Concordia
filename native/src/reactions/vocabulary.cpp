@@ -1,4 +1,5 @@
 // Domain: chat-platforms
+// @spec Reaction Workflow — リアクション駆動の処理ディスパッチ / 1. 絵文字 → スキル 写像
 // リアクション操作の語彙。説明は vocabulary.hpp。
 #include "reactions/vocabulary.hpp"
 

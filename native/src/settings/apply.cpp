@@ -1,4 +1,5 @@
 // Domain: configuration
+// @spec Cc 設定の MCP 操作
 #include "settings/apply.hpp"
 
 #include "settings/registry.hpp"

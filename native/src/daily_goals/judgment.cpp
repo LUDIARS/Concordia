@@ -1,4 +1,5 @@
 // Domain: daily-goal-run
+// @spec デイリーゴール (WM-2) / 流れ / 4. 1 時間ごとのワンショット確認
 #include "daily_goals/judgment.hpp"
 
 #include "desk/policy.hpp"

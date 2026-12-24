@@ -1,4 +1,5 @@
 // Domain: http-interface
+// @spec Concordia の C++ 化 (新しい役割に合わせて) / 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 // 写さない口の理由付きの 404 (P8)。説明は not_ported_routes.hpp。
 #include "http/not_ported_routes.hpp"
 

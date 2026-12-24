@@ -1,4 +1,5 @@
 // Domain: persistence
+// @spec Concordia の C++ 化 (新しい役割に合わせて) / 3. 突き合わせ
 #include "shared/unicode.hpp"
 
 #include <algorithm>

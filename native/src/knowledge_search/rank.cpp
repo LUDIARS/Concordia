@@ -1,4 +1,5 @@
 // Domain: knowledge-search
+// @spec Slack のナレッジ検索
 #include "knowledge_search/rank.hpp"
 
 #include "desk/policy.hpp"

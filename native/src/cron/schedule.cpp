@@ -1,4 +1,5 @@
 // Domain: parttimer-review-scheduling
+// @spec 定時ジョブの外部エージェント委託
 #include "cron/schedule.hpp"
 
 #include "shared/iso_time.hpp"

@@ -1,4 +1,5 @@
 // Domain: service-status
+// @spec 子会社別のサービス稼働チャンネル
 #include "service_status/mesh.hpp"
 
 #include <lapilli/text.hpp>

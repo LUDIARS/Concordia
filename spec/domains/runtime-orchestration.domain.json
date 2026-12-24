@@ -11,7 +11,7 @@
       "pathPattern": "(^|/)src/bootstrap(?:/.*)?$"
     },
     {
-      "pathPattern": "(^|/)src/(app|server|events|errors|sweeper|chat-worker|cost-worker|discord-worker)\\.ts$"
+      "pathPattern": "(^|/)src/(app|server|events|events-async-listener\\.test|errors|sweeper|chat-worker|cost-worker|discord-worker)\\.ts$"
     },
     {
       "pathPattern": "(^|/)src/workflow/[^/]+$"

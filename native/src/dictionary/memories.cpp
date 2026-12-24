@@ -1,4 +1,5 @@
 // Domain: org-dictionary
+// @spec Nexus → Cc の観測とカードの受け口 (v1) / 8. 辞書の更新の提案 `POST /v1/nexus/proposals`
 #include "dictionary/memories.hpp"
 
 #include <lapilli/crypto.hpp>

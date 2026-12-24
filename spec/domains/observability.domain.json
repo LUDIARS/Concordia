@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "^lib/aop-metrics/"
+    },
+    {
       "pathPattern": "src/instrumentation.ts"
     },
     {
@@ -38,7 +41,8 @@
       "pathPattern": "(^|/)src/morning/[^/]+$"
     },
     {
-      "namePattern": "([Mm]etric|[Ii]nstrument|vg[A-Z]|rotateLogFileIfOversize|resolveRotationPolicy|warnOnce|isMainClone)"
+      "namePattern": "([Mm]etric|[Ii]nstrument|vg[A-Z]|rotateLogFileIfOversize|resolveRotationPolicy|warnOnce|isMainClone)",
+      "pathPattern": "(^|/)(?:src|web|tests)/.*\\.(?:ts|tsx|mts)$"
     },
     {
       "pathPattern": "(^|/)src/shared/inflight-requests(\\.test)?\\.ts$"
@@ -47,7 +51,7 @@
       "pathPattern": "(^|/)tools/cost-one-shot-client.mjs$"
     },
     {
-      "pathPattern": "(^|/)tools/widget-bridge(-data)?\\.mjs$"
+      "pathPattern": "(^|/)tools/(?:widget-bridge(?:-data|\\.test)?|claude-owner-statusline)\\.mjs$"
     },
     {
       "pathPattern": "(^|/)tests/repo-change-watcher\\.test\\.ts$"

@@ -1,4 +1,5 @@
 // Domain: org-dictionary
+// @spec Cc の組織の辞書を Nexus が受け取る約束 (v1) / 4. 種類ごとの中身
 #include "dictionary/sharing_sources.hpp"
 
 #include "dictionary/inject_editor.hpp"

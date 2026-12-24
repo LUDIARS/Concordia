@@ -1,4 +1,5 @@
 // Domain: daily-goal-run
+// @spec デイリーゴール (WM-2) / 流れ / 8. 4:00 の締切と日のまとめ
 #include "daily_goals/texts.hpp"
 
 #include "daily_goals/day.hpp"

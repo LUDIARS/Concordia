@@ -1,4 +1,5 @@
 // Domain: bug-bounty
+// @spec バグバウンティ — 報告の受付・AI の仕分け・hotfix・反映通知・個人への AI 予算 / 5. AI の仕分け
 #include "bounty/flow.hpp"
 
 #include <lapilli/text.hpp>

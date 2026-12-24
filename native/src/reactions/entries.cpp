@@ -1,4 +1,5 @@
 // Domain: chat-platforms
+// @spec Reaction Workflow — リアクション駆動の処理ディスパッチ / 1. 絵文字 → スキル 写像 / 1-a. 解決順と保存先
 // 絵文字への割り当ての検査・引き当て・移行。説明は entries.hpp。
 #include "reactions/entries.hpp"
 

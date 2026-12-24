@@ -1,4 +1,5 @@
 // Domain: discord-relay-health
+// @spec Discord 配達の停止判定
 #include "relay_health/ledgers.hpp"
 
 #include <algorithm>

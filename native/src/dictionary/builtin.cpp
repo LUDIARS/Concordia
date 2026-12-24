@@ -1,4 +1,5 @@
 // Domain: org-dictionary
+// @spec 主要 Inject 文面の編集と適用
 #include "dictionary/builtin.hpp"
 
 #include <algorithm>

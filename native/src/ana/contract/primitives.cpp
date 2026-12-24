@@ -1,4 +1,5 @@
 // Domain: ana-engine
+// @spec ANA-Cc (運営エンジン) の実装の決めごと / 4. 契約の版
 #include "ana/contract/primitives.hpp"
 
 #include "shared/iso_time.hpp"

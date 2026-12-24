@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "^lib/test-db/"
+    },
+    {
       "pathPattern": "(^|/)tools/qs-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
     },
     {

@@ -1,4 +1,5 @@
 // Domain: daily-goal-run
+// @spec デイリーゴール (WM-2) / 流れ / 2. ゴール・受入条件を読み取り、欠けていれば定義してもらう
 #include "daily_goals/reading.hpp"
 
 #include "desk/policy.hpp"

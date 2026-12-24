@@ -1,4 +1,5 @@
 // Domain: github-issue-workflow
+// @spec GitHub Issue ワークフロー
 #include "github_issues/texts.hpp"
 
 #include "desk/policy.hpp"

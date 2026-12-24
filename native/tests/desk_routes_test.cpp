@@ -231,7 +231,10 @@ LAPILLI_TEST("/v1/desk の口は TS 版と同じ (台本)") {
 			rig.repo->transition(current, failed, rig.now);
 		}
 		const auto target = "/v1/desk" + step.at("target").get<std::string>();
-		const auto response = rig.call(request(step.at("method").get<std::string>(), target, wire(step.at("body"))));
+		//C++ 版の積み直しは管理トークンが要る (TS 版は誰でも押せた)
+		http::RequestContext context;
+		if (target.ends_with("/retry-launch")) context.admin_actor = web_sso::AdminActor::Allowed;
+		const auto response = rig.call(request(step.at("method").get<std::string>(), target, wire(step.at("body"))), context);
 		LAPILLI_CHECK_EQ(response.status, step.at("status").get<int>());
 		auto expected = step.at("response");
 		//C++ 版の積み直しは台帳のタスク ID (spawn_id) を空にする (決定 44)
@@ -327,7 +330,14 @@ LAPILLI_TEST("止めているときの 503・claim・見えないカード") {
 	rig.enabled = false;
 	//止めているとき: 人の操作の口は 503、読む口は答える
 	LAPILLI_CHECK_EQ(rig.call(request("POST", "/v1/desk/requests/req-1/project", R"({"project":"cc"})")).status, 503);
-	LAPILLI_CHECK_EQ(rig.call(request("POST", "/v1/desk/requests/req-1/retry-launch")).status, 503);
+	http::RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
+	LAPILLI_CHECK_EQ(rig.call(request("POST", "/v1/desk/requests/req-1/retry-launch"), manager).status, 503);
+	http::RequestContext tokenless;
+	tokenless.admin_actor = web_sso::AdminActor::Missing;
+	LAPILLI_CHECK_EQ(rig.call(request("POST", "/v1/desk/requests/req-1/retry-launch"), tokenless).status, 401);
+	manager.client = "tool-1";
+	LAPILLI_CHECK_EQ(rig.call(request("POST", "/v1/desk/requests/req-1/retry-launch"), manager).status, 403);
 	LAPILLI_CHECK_EQ(rig.call(request("POST", "/v1/desk/requests/req-1/claim", R"({"session_id":"runner-1"})")).status, 503);
 	//形の誤りは止めていても 400
 	LAPILLI_CHECK_EQ(rig.call(request("POST", "/v1/desk/requests/req-1/claim", R"({"session_id":""})")).status, 400);

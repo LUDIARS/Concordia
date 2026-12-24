@@ -3,6 +3,7 @@
 #include "http/desk_routes.hpp"
 
 #include "desk/cards.hpp"
+#include "http/admin_guard.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/routes.hpp"
 #include "http/zod_check.hpp"
@@ -298,7 +299,7 @@ std::optional<std::string> single_field(const ServerRequest& request, const std:
 	return field.value;
 }
 
-ServerResponse request_action(const DeskRouteDeps& deps, const ServerRequest& request, const std::string& id, const std::string& action) {
+ServerResponse request_action(const DeskRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& id, const std::string& action) {
 	if (action == "project") {
 		const auto code = single_field(request, "project", 100);
 		if (!code) return error(400, "invalid_project");
@@ -309,6 +310,7 @@ ServerResponse request_action(const DeskRouteDeps& deps, const ServerRequest& re
 		return json(200, Json{{"request", view(deps, *updated)}});
 	}
 	if (action == "retry-launch") {
+		if (auto rejected = human_proof(context).rejection) return std::move(*rejected);
 		if (!deps.service->enabled()) return error(503, "desk_disabled");
 		const auto updated = deps.service->retry_launch(id);
 		if (!updated) return error(409, "launch_retry_unavailable");
@@ -345,7 +347,7 @@ std::optional<ServerResponse> desk(const DeskRouteDeps& deps, const ServerReques
 	const std::string action(rest.substr(slash + 1));
 	if (action != "project" && action != "retry-launch" && action != "claim") return error(404, "not_found");
 	if (request.method != "POST") return error(405, "method_not_allowed");
-	return request_action(deps, request, id, action);
+	return request_action(deps, request, context, id, action);
 }
 
 // ---- 管制カードの人の捌き ----

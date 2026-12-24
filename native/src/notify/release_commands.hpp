@@ -27,6 +27,8 @@ using LocalCall = std::pair<int, lapilli::Json>;
 struct ConfirmCommandPorts {
 	std::function<LocalCall()> list;
 	std::function<LocalCall(const std::string& action, const lapilli::Json& body)> action;
+	//start / ok / ng を使ってよい人か。無ければ誰も使えない (一覧は誰でも読める)
+	std::function<bool(const std::string& user_id)> allowed;
 	//start / ok / ng の仕事を積む (積めなければ false)
 	std::function<bool(std::function<void()>)> post;
 };

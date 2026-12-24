@@ -17,6 +17,7 @@ lapilli::Json pending_reasons_json(const std::vector<PendingReason>& reasons);
 
 struct SubmitParse {
 	std::optional<SubmitTaskInput> input;
+	std::optional<std::string> approval;	//個人情報を渡してよいという人の返事の文。だれの返事かは、口が証明から決める
 	lapilli::Json detail;	//{ formErrors: [...], fieldErrors: { field: [...] } }
 };
 

@@ -230,7 +230,7 @@ export const controlApi = {
   selectDeskProject: (id: string, project: string) =>
     call(`/v1/desk/requests/${encodeURIComponent(id)}/project`, { method: "POST", body: { project } }),
   retryDeskLaunch: (id: string) =>
-    call(`/v1/desk/requests/${encodeURIComponent(id)}/retry-launch`, { method: "POST" }),
+    call(`/v1/desk/requests/${encodeURIComponent(id)}/retry-launch`, { method: "POST", adminToken: true }),
   submitDesk: (input: { client_request_id: string; body: string; provider: "claude" | "codex"; project?: string }) =>
     call<{ request: DeskRequestView; existing: boolean }>("/v1/desk/requests", { method: "POST", body: input }),
   cards: (state: "open" | "closed" | "all" | "discarded", signal?: AbortSignal) => call<ControlCardList>(`/v1/control/cards?state=${state}`, { signal }),

@@ -2468,8 +2468,14 @@ int main() {
 				return notify::LocalCall{answer.status, answer.body};
 			};
 			confirm_ports.action = [testing](const std::string& action, const lapilli::Json& body) {
-				const auto answer = http::confirm_action_local(*testing, action, body);
+				//Discord の利用者 ID は Gateway が確かめている
+				const auto answer = http::confirm_action_local(*testing, action, body, body.at("session_id").get<std::string>());
 				return notify::LocalCall{answer.status, answer.body};
+			};
+			//ok は main への反映なので、押せる人はマージのボタンと同じ (社員名簿の管理職以上と持ち主)
+			confirm_ports.allowed = [roster = staff_repo.get(), authority](const std::string& user_id) {
+				const auto role = roster ? roster->role_of(staff::Platform::discord, user_id) : std::nullopt;
+				return staff::authorize_staff_capability(role, authority, staff::Platform::discord, user_id, staff::StaffCapability::merge_pr).allowed;
 			};
 			confirm_ports.post = [lane = release_lane.get()](std::function<void()> job) { return lane->post(std::move(job)); };
 			commands.push_back(notify::confirm_command(std::move(confirm_ports)));
@@ -2746,9 +2752,10 @@ int main() {
 	//30 秒で答えられなければ server が 503 handler_timeout を返すが、操作は列で最後まで続く (結果は GET /v1/confirm で見る)
 	if (release_lane) {
 		auto confirm_handler = http::lane_handler(answer_request, [](const lapilli::http::ServerRequest&) { return true; }, *release_lane);
-		handler = [general = std::move(handler), confirm_handler = std::move(confirm_handler)](lapilli::http::ServerRequest&& request,
+		handler = [&access, general = std::move(handler), confirm_handler = std::move(confirm_handler)](lapilli::http::ServerRequest&& request,
 					  lapilli::http::Responder responder) {
-			if (http::is_confirm_action(request)) {
+			//トークンの無い要求は列に入れず、すぐ断る
+			if (http::is_confirm_action(request) && access.admin_actor(request) == web_sso::AdminActor::Allowed) {
 				confirm_handler(std::move(request), std::move(responder));
 			} else {
 				general(std::move(request), std::move(responder));

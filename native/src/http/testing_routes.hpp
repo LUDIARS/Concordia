@@ -6,6 +6,7 @@
 //   GET  /v1/confirm                     src/api/confirm.ts ({confirms: 未決着の確認})
 //   POST /v1/confirm/{start|ok|ng}       {service, session_id?, reason?} → ConfirmActionResult (ok なら 200、違えば 409)
 //                                        起動・停止を伴うので、前後で試験の占有を開け閉めする (宣言者は session_id か confirm:<service>)
+//                                        管理トークンが要る。始めた人と OK を出す人は、session_id でなくその証明で見分ける (http/admin_guard.hpp の human_proof)
 // 書く口 (POST) は TestWorkflow の旗 (CONCORDIA_WORKFLOW_TEST_ENABLED=1) が無ければ TS 版のゲートと同じ 409 workflow_disabled。
 // 読む口 (GET) は旗によらず答える (計画の決定 42)。
 // TS 版は宣言がぶつかったとき両方のセッションへ警告を inject した。C++ 版の Cc にはセッションが無いので、
@@ -14,6 +15,7 @@
 // 起動・ビルドは分単位で掛かるので、確認の操作は専用の作業の列 (1 本) で答える (is_confirm_action)。
 #pragma once
 #include "checkouts/claims.hpp"
+#include "http/access.hpp"
 #include "release/confirm.hpp"
 
 #include <lapilli/http/server.hpp>
@@ -49,7 +51,7 @@ struct TestingRouteDeps {
 //TS 版 workflowDisabledBody("test")
 lapilli::Json workflow_disabled_body_test();
 
-std::optional<lapilli::http::ServerResponse> handle_testing(const TestingRouteDeps& deps, const lapilli::http::ServerRequest& request);
+std::optional<lapilli::http::ServerResponse> handle_testing(const TestingRouteDeps& deps, const lapilli::http::ServerRequest& request, const RequestContext& context);
 
 //DB を読む口 (作業の列で答える)
 bool testing_needs_lane(const lapilli::http::ServerRequest& request);
@@ -60,8 +62,8 @@ struct LocalAnswer {
 	int status = 200;
 	lapilli::Json body;
 };
-//Discord の /confirm が使う手元の呼び出し (TS 版は自分の HTTP を叩いた。同じ status と本文を返す)
+//Discord の /confirm が使う手元の呼び出し (TS 版は自分の HTTP を叩いた。同じ status と本文を返す)。principal は、呼ぶ側が確かめた操作者
 LocalAnswer confirm_list_local(const TestingRouteDeps& deps);
-LocalAnswer confirm_action_local(const TestingRouteDeps& deps, const std::string& action, const lapilli::Json& body);
+LocalAnswer confirm_action_local(const TestingRouteDeps& deps, const std::string& action, const lapilli::Json& body, const std::string& principal);
 
 } // namespace concordia::http

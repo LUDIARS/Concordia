@@ -64,8 +64,9 @@ export const ANSWER_ERRORS: Record<string, string> = {
   answers_unavailable: "この Cc では、カードの答えを受けられません。",
 };
 
-/** 管理トークンは覚えていれば付ける (持ち主の確かめには使われない)。持ち主の無いオートループのカードは管理トークンが要るので、無ければ入力を求める。 */
+/** 管理トークンは覚えていれば付ける (持ち主の確かめには使われない)。棚卸しと、持ち主の無いオートループのカードは管理トークンが要るので、無ければ入力を求める。 */
 export function postCardAnswer(card: ControlCardView, answer: string): Promise<{ ok: boolean }> {
-  const admin = card.source_kind.startsWith(AUTO_LOOP_PREFIX) && !card.owner_user_id ? "ask" : "saved";
+  const needsToken = card.source_kind.startsWith(TRIAGE_PREFIX) || (card.source_kind.startsWith(AUTO_LOOP_PREFIX) && !card.owner_user_id);
+  const admin = needsToken ? "ask" : "saved";
   return ccRequest(`/v1/control/cards/${encodeURIComponent(card.id)}/answer`, { method: "POST", body: { answer }, admin });
 }

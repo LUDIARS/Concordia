@@ -2,6 +2,9 @@
 #include "http/taskflow_routes.hpp"
 
 #include "actio/failure.hpp"
+#include "federation/protocol.hpp"
+#include "http/admin_guard.hpp"
+#include "http/staff_routes.hpp"
 #include "http/zod_check.hpp"
 #include "web_sso/policy.hpp"
 
@@ -136,7 +139,7 @@ std::optional<std::vector<taskflow::ConfirmationSelection>> parse_submit(const J
 	return out;
 }
 
-std::optional<ServerResponse> handle_triage(const TaskflowRouteDeps& deps, const ServerRequest& request) {
+std::optional<ServerResponse> handle_triage(const TaskflowRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	if (request.path == kTriageRoot && request.method == "GET") {
 		const auto date = query(request, "date");
 		if (date && !date->empty() && !is_date(*date)) return error(400, "日付は YYYY-MM-DD で指定してください。");
@@ -144,6 +147,7 @@ std::optional<ServerResponse> handle_triage(const TaskflowRouteDeps& deps, const
 		return report ? json(200, *report) : error(404, "棚卸しの記録がありません。");
 	}
 	if (request.path == std::string(kTriageRoot) + "/run" && request.method == "POST") {
+		if (auto rejected = human_proof(context).rejection) return rejected;
 		const auto date = deps.triage.run();
 		if (!date) return error(409, "この拠点では棚卸しを実行できません。", false);
 		Json body = Json::object();
@@ -244,18 +248,19 @@ std::optional<ServerResponse> handle_triage_answer(const TaskflowRouteDeps& deps
 	if (card_id.find('/') != std::string::npos || request.method != "POST") return std::nullopt;
 	const auto card = deps.cards->find(card_id);
 	if (!card || card->source_kind.rfind(taskflow::kTriageCardSourcePrefix, 0) != 0) return std::nullopt;
-	const bool local = is_local_admin(request, context);
-	if (!context.viewer.is_admin && !local) return error(403, "管理者のみ回答できます。");
+	if (!context.viewer.is_admin) {
+		//手元の画面からも、管理トークンを付けて答える
+		if (is_local_admin(request, context)) return admin_actor_rejection(context.admin_actor);
+		return error(403, "管理者のみ回答できます。");
+	}
 	if (!is_json_content(request)) return error(415, "application/json が必要です。");
 	const auto parsed = lapilli::json::try_parse(request.body);
 	if (!parsed || !parsed->is_object() || !parsed->contains("answer") || !parsed->at("answer").is_string()) {
 		return error(400, "カードの選択肢から回答してください。");
 	}
-	std::string actor = "local-admin";
+	std::string actor = federation::kAdminTokenActor;
 	if (context.web_identity && web_sso::role_allowed(context.web_identity->organization_role)) {
 		actor = "web:" + context.web_identity->organization_id + ":" + context.web_identity->user_id;
-	} else if (context.admin_actor == web_sso::AdminActor::Allowed) {
-		actor = "admin-token";
 	}
 	const auto text = lapilli::text::js_trim(parsed->at("answer").get<std::string>());
 	switch (deps.runtime->answer(*card, text, actor)) {
@@ -354,7 +359,7 @@ bool is_local_admin(const ServerRequest& request, const RequestContext& context)
 
 std::optional<ServerResponse> handle_taskflow(const TaskflowRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const std::string_view path = request.path;
-	if (path == kTriageRoot || path.rfind(std::string(kTriageRoot) + "/", 0) == 0) return handle_triage(deps, request);
+	if (path == kTriageRoot || path.rfind(std::string(kTriageRoot) + "/", 0) == 0) return handle_triage(deps, request, context);
 	if (path == kConfirmationsRoot || path.rfind(std::string(kConfirmationsRoot) + "/", 0) == 0) {
 		return handle_confirmations(deps, request, context);
 	}

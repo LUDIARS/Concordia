@@ -55,7 +55,8 @@ void add_work(std::vector<Operation>& out) {
 	out.push_back(read("tasks", "get", "/v1/federation/tasks/:id", "台帳の作業 1 件と、配れない理由", {in_path("id")}));
 	out.push_back(human("tasks", "submit", "POST", "/v1/federation/tasks", "提案と承認を通さずに、台帳へ作業を直に載せる",
 		{body(text("project", 1, 100)), body(text("provider", 1, 100)), body(text("brief", 1, 8000)), body(choice("data_class", {"public", "internal", "confidential", "customer-data", "personal-data"})),
-			body(described(flag("untrusted_input"), "外の人の文が混ざるか。true なら専用ランナーだけが受ける"))}));
+			body(described(flag("untrusted_input"), "外の人の文が混ざるか。true なら専用ランナーだけが受ける")),
+			body_optional(described(text("approval", 1, 2000), "個人情報 (personal-data) を渡してよいという返事の文。無ければ専用ランナーだけが受ける"))}));
 }
 
 void add_desk(std::vector<Operation>& out) {

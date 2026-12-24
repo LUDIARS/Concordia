@@ -118,6 +118,7 @@ std::string confirm_reply(const ConfirmCommandPorts& ports, const std::string& s
 		if (call.first < 200 || call.first > 299) return "確認一覧の取得に失敗: " + local_call_error(call);
 		return render_confirm_list(call.second.is_object() && call.second.contains("confirms") ? call.second.at("confirms") : Json::array());
 	}
+	if (!ports.allowed || !ports.allowed(user_id)) return "/confirm " + sub + " は、PR をマージできる人だけが使えます。";
 	Json body = Json::object();
 	body["service"] = option_value(sub_options, "service").value_or("");
 	body["session_id"] = "discord:" + user_id;
@@ -152,7 +153,7 @@ SlashCommand confirm_command(ConfirmCommandPorts ports) {
 	};
 	command.post = [shared_ports](const InteractionContext& context, std::function<void()> job) {
 		//一覧はすぐ答える。起動・停止を伴う操作は確認の列に積む
-		if (subcommand_of(context.options).first == "list" || !shared_ports->post) {
+		if (subcommand_of(context.options).first == "list" || !shared_ports->allowed || !shared_ports->allowed(context.user_id) || !shared_ports->post) {
 			job();
 			return true;
 		}

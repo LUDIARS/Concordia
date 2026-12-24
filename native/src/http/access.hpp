@@ -63,6 +63,8 @@ class Access {
 public:
 	explicit Access(AccessOptions options);
 	[[nodiscard]] AccessResult resolve(const lapilli::http::ServerRequest& request, bool allow_login = true) const;
+	//管理トークンの見出しだけを見る (通信もセッションの確かめもしない)
+	[[nodiscard]] web_sso::AdminActor admin_actor(const lapilli::http::ServerRequest& request) const;
 	//Cernere に問い合わせうる要求 (作業の列で答える)
 	[[nodiscard]] bool needs_lane(const lapilli::http::ServerRequest& request) const;
 

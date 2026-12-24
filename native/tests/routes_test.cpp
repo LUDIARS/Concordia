@@ -217,8 +217,10 @@ LAPILLI_TEST("タスク台帳: 投入は 201、一覧と 1 件の取得、待ち
 		r.remote_address = "127.0.0.1";
 		return r;
 	};
+	http::RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
 	const auto post = [&](const http::Routes& target, const Json& body) {
-		return target.handle(local(request("POST", "/v1/federation/tasks", lapilli::json::stringify(body))));
+		return target.handle(local(request("POST", "/v1/federation/tasks", lapilli::json::stringify(body))), manager);
 	};
 	const Json base{{"project", "demo"}, {"provider", "claude"}, {"data_class", "internal"}, {"untrusted_input", false}, {"brief", "直して"}};
 
@@ -249,7 +251,29 @@ LAPILLI_TEST("タスク台帳: 投入は 201、一覧と 1 件の取得、待ち
 	bad = base;
 	bad["brief"] = "   ";
 	LAPILLI_CHECK_EQ(post(routes, bad).status, 400);
-	LAPILLI_CHECK_EQ(routes.handle(local(request("POST", "/v1/federation/tasks", "{broken"))).status, 400);
+	LAPILLI_CHECK_EQ(routes.handle(local(request("POST", "/v1/federation/tasks", "{broken")), manager).status, 400);
+	//手元からでも、管理トークンが無ければ積めない。読むのは今までどおり
+	http::RequestContext tokenless;
+	tokenless.admin_actor = web_sso::AdminActor::Missing;
+	LAPILLI_CHECK_EQ(routes.handle(local(request("POST", "/v1/federation/tasks", lapilli::json::stringify(base))), tokenless).status, 401);
+	LAPILLI_CHECK_EQ(ledger.list().size(), std::size_t{1});
+	//個人情報は、渡してよいという返事を付けて積める。だれの返事かは証明から決める。ほかの区分には付けられない
+	bad = base;
+	bad["approval"] = "渡してよい";
+	LAPILLI_CHECK_EQ(post(routes, bad).status, 400);
+	bad["data_class"] = "personal-data";
+	bad["approved_by"] = "someone";
+	LAPILLI_CHECK_EQ(post(routes, bad).status, 400);
+	bad.erase("approved_by");
+	federation::TaskLedger fresh(federation::TaskLedgerDeps{
+		[](const std::string&, const federation::Frame&) { return false; }, {}, [] { return std::int64_t{1000}; },
+		[](std::string_view) { return std::string("t-2"); }, federation::kTaskLeaseMs});
+	auto fresh_deps = f.make_deps();
+	fresh_deps.tasks = &fresh;
+	const auto approved = post(http::Routes(std::move(fresh_deps)), bad);
+	LAPILLI_CHECK_EQ(approved.status, 201);
+	LAPILLI_CHECK(body_of(approved)["task"]["approval"]["scope"] == "data");
+	LAPILLI_CHECK(body_of(approved)["task"]["approval"]["cardId"].get<std::string>().starts_with("task-submit:"));
 	LAPILLI_CHECK_EQ(post(f.routes, base).status, 503);
 	LAPILLI_CHECK(sent.empty());
 }
@@ -268,7 +292,9 @@ LAPILLI_TEST("タスク台帳: loopback 以外は 403、作業の段での投入
 	auto mapped = request("POST", "/v1/federation/tasks",
 		R"({"project":" demo ","provider":"claude","data_class":"public","untrusted_input":true,"brief":"b","stage":"work"})");
 	mapped.remote_address = "::ffff:127.0.0.1";
-	const auto created = routes.handle(mapped);
+	http::RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
+	const auto created = routes.handle(mapped, manager);
 	LAPILLI_CHECK_EQ(created.status, 201);
 	LAPILLI_CHECK(body_of(created)["task"]["stage"] == "work" && body_of(created)["task"]["project"] == "demo" && body_of(created)["task"]["untrustedInput"] == true);
 	auto del = request("DELETE", "/v1/federation/tasks/t-1");

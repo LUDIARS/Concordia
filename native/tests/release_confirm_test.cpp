@@ -452,6 +452,54 @@ LAPILLI_TEST("確認の OK と NG: 途中で失敗しても、済んだ事と残
 	}
 }
 
+LAPILLI_TEST("/v1/confirm の操作: 管理トークンが要り、名前を変えても同じ証明の人は OK を出せない") {
+	FlakyBench bench;
+	http::TestingRouteDeps route;
+	route.workflow_enabled = true;
+	route.confirm = bench.service.get();
+	route.now_ms = [&] { return bench.now_ms; };
+	const auto call = [&](const std::string& action, const std::string& name, const http::RequestContext& context) {
+		lapilli::http::ServerRequest request;
+		request.method = "POST";
+		request.path = "/v1/confirm/" + action;
+		request.body = Json{{"service", "concordia"}, {"session_id", name}}.dump();
+		request.remote_address = "127.0.0.1";
+		return *http::handle_testing(route, request, context);
+	};
+	http::RequestContext tokenless;
+	tokenless.admin_actor = web_sso::AdminActor::Missing;
+	for (const char* action : {"start", "ok", "ng"}) LAPILLI_CHECK_EQ(call(action, "a", tokenless).status, 401);
+	LAPILLI_CHECK(bench.excubitor.calls.empty());
+	http::RequestContext tool;
+	tool.admin_actor = web_sso::AdminActor::Allowed;
+	tool.client = "tool-1";
+	LAPILLI_CHECK_EQ(call("start", "a", tool).status, 403);
+	http::RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
+	LAPILLI_CHECK_EQ(call("start", "a", manager).status, 200);
+	LAPILLI_CHECK_EQ(call("ok", "b", manager).status, 409);
+	LAPILLI_CHECK_EQ(bench.status(), std::string("confirming"));
+	http::RequestContext other = manager;
+	other.viewer.user_id = "user-2";
+	LAPILLI_CHECK_EQ(call("ok", "a", other).status, 200);
+
+	//Discord では、マージできる人だけが操作できる。一覧は誰でも読める
+	notify::ConfirmCommandPorts ports;
+	int acted = 0;
+	ports.list = [] { return notify::LocalCall{200, Json{{"confirms", Json::array()}}}; };
+	ports.action = [&](const std::string&, const Json&) {
+		++acted;
+		return notify::LocalCall{200, Json{{"message", "済み"}}};
+	};
+	const Json options = Json::array({Json{{"type", 3}, {"name", "service"}, {"value", "concordia"}}});
+	LAPILLI_CHECK(notify::confirm_reply(ports, "ok", "1", options).find("マージできる人だけ") != std::string::npos);
+	ports.allowed = [](const std::string& user) { return user == "2"; };
+	LAPILLI_CHECK(notify::confirm_reply(ports, "ok", "1", options).find("マージできる人だけ") != std::string::npos);
+	LAPILLI_CHECK_EQ(acted, 0);
+	LAPILLI_CHECK_EQ(notify::confirm_reply(ports, "ok", "2", options), std::string("済み"));
+	LAPILLI_CHECK_EQ(notify::confirm_reply(ports, "list", "1", Json::array()), std::string("確認待ちの変更はありません。"));
+}
+
 LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答え (作業の占有を通す)") {
 	GitEnvironment env;
 	TempDir scratch("route");
@@ -524,7 +572,13 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 		request.path = step.at("action").is_string() ? "/v1/confirm/" + step.at("action").get<std::string>() : "/v1/confirm";
 		request.target = request.path;
 		if (!step.at("body").is_null()) request.body = step.at("body") == "<invalid>" ? "{not json" : step.at("body").dump();
-		const auto response = http::handle_testing(route, request);
+		//TS 版は session_id を操作者とした。C++ 版は証明から決めるので、名乗った名前を SSO の人の ID に写して比べる
+		http::RequestContext context;
+		context.admin_actor = web_sso::AdminActor::Allowed;
+		if (step.at("body").is_object() && step.at("body").contains("session_id") && step.at("body").at("session_id").is_string()) {
+			context.viewer.user_id = step.at("body").at("session_id").get<std::string>();
+		}
+		const auto response = http::handle_testing(route, request, context);
 		const std::string what = request.method + " " + request.path + " " + request.body.substr(0, 60);
 		LAPILLI_CHECK(response.has_value());
 		LAPILLI_CHECK_EQ(response->status, step.at("status").get<int>());
@@ -554,9 +608,10 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 		return notify::LocalCall{local.status, local.body};
 	};
 	ports.action = [&](const std::string& action, const Json& body) {
-		const auto local = http::confirm_action_local(route, action, body);
+		const auto local = http::confirm_action_local(route, action, body, body.at("session_id").get<std::string>());
 		return notify::LocalCall{local.status, local.body};
 	};
+	ports.allowed = [](const std::string&) { return true; };
 	const auto command = notify::confirm_command(ports);
 	LAPILLI_CHECK(command.defer && command.defer_public);
 	for (const auto& step : fixture().at("confirm_command")) {
@@ -582,6 +637,7 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 	}
 	for (const auto& item : fixture().at("confirm_action_errors")) {
 		notify::ConfirmCommandPorts p;
+		p.allowed = [](const std::string&) { return true; };
 		p.action = [&](const std::string&, const Json&) { return notify::LocalCall{item.at("status").get<int>(), item.at("body")}; };
 		const Json options = Json::array({Json{{"type", 3}, {"name", "service"}, {"value", "x"}}});
 		LAPILLI_CHECK(same(Json(notify::confirm_reply(p, "ng", "u", options)), item.at("reply").at("content"), "action error"));
@@ -635,36 +691,38 @@ LAPILLI_TEST("/v1/confirm の口: 設定で切ってあれば操作は 409、一
 	request.method = "POST";
 	request.path = "/v1/confirm/start";
 	request.body = R"({"service":"concordia"})";
-	auto response = http::handle_testing(route, request);
+	http::RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
+	auto response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 409);
 	LAPILLI_CHECK(lapilli::json::parse(response->body).at("error") == "workflow_disabled");
 	request.method = "GET";
 	request.path = "/v1/confirm";
 	request.body.clear();
-	response = http::handle_testing(route, request);
+	response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 200);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(response->body).at("confirms").size(), 1u);
 	request.method = "POST";
-	response = http::handle_testing(route, request);
+	response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 405);
 	//Excubitor が答えない: TS 版は投げたまま (Hono の 500) で、行は pending のまま残った。C++ 版は確認の失敗として理由を残す
 	route.workflow_enabled = true;
 	request.path = "/v1/confirm/start";
 	request.body = R"({"service":"concordia","session_id":"discord:u"})";
-	response = http::handle_testing(route, request);
+	response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 409);
 	LAPILLI_CHECK(lapilli::json::parse(response->body).at("ok") == false);
 	LAPILLI_CHECK_EQ(repo.find(run_id)->status, std::string("pending"));
 	LAPILLI_CHECK(repo.find(run_id)->error.value_or("").find("Excubitor で確かめてください") != std::string::npos);
 	//400 の詳細
 	request.body = R"({"service":"","session_id":1})";
-	response = http::handle_testing(route, request);
+	response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 400);
 	LAPILLI_CHECK(same(lapilli::json::parse(response->body).at("detail").at("fieldErrors"),
 		Json{{"service", Json::array({"String must contain at least 1 character(s)"})}, {"session_id", Json::array({"Expected string, received number"})}},
 		"confirm 400"));
 	request.path = "/v1/confirm/list";
-	LAPILLI_CHECK(!http::handle_testing(route, request));
+	LAPILLI_CHECK(!http::handle_testing(route, request, manager));
 }
 
 LAPILLI_TEST("develop マージの取り込みは TS 版と同じ (Actio の確認タスクを sourceRef で 1 つだけ作る)") {

@@ -235,7 +235,7 @@ LAPILLI_TEST("/v1/testing の口は TS 版と同じ答え (交通整備の文面
 		const auto path = "/v1/testing" + (step.at("path") == "/" ? std::string() : step.at("path").get<std::string>());
 		std::string body;
 		if (!step.at("body").is_null()) body = step.at("body") == "<invalid>" ? "{not json" : step.at("body").dump();
-		const auto response = http::handle_testing(deps, request(method, path, body));
+		const auto response = http::handle_testing(deps, request(method, path, body), {});
 		const std::string what = method + " " + path + " " + body.substr(0, 80);
 		LAPILLI_CHECK(response.has_value());
 		LAPILLI_CHECK_EQ(response->status, step.at("status").get<int>());
@@ -260,21 +260,21 @@ LAPILLI_TEST("/v1/testing の口: 400 の詳細 (zod の flatten の形・文字
 	deps.claims = &repo;
 	deps.now_ms = [] { return std::int64_t{1765681200000}; };
 	const auto& moji = fixture().at("mojibake");
-	auto response = http::handle_testing(deps, request("POST", "/v1/testing/claim", Json{{"session_id", "s"}, {"service", "x"}, {"note", moji.at("value")}}.dump()));
+	auto response = http::handle_testing(deps, request("POST", "/v1/testing/claim", Json{{"session_id", "s"}, {"service", "x"}, {"note", moji.at("value")}}.dump()), {});
 	auto body = lapilli::json::parse(response->body);
 	LAPILLI_CHECK_EQ(response->status, 400);
 	LAPILLI_CHECK(same(body.at("detail").at("fieldErrors").at("note"), Json::array({moji.at("message")}), "mojibake"));
 	LAPILLI_CHECK(moji.at("message").get<std::string>().find("--data-binary") != std::string::npos);
 	//拒んだ宣言は残さない
 	LAPILLI_CHECK(repo.list_active(1765681200)->empty());
-	response = http::handle_testing(deps, request("POST", "/v1/testing/claim", "[]"));
+	response = http::handle_testing(deps, request("POST", "/v1/testing/claim", "[]"), {});
 	body = lapilli::json::parse(response->body);
 	LAPILLI_CHECK(same(body.at("detail"), Json{{"formErrors", Json::array({"Expected object, received array"})}, {"fieldErrors", Json::object()}}, "array"));
-	response = http::handle_testing(deps, request("POST", "/v1/testing/claim", Json{{"service", ""}}.dump()));
+	response = http::handle_testing(deps, request("POST", "/v1/testing/claim", Json{{"service", ""}}.dump()), {});
 	body = lapilli::json::parse(response->body);
 	LAPILLI_CHECK(same(body.at("detail").at("fieldErrors"),
 		Json{{"session_id", Json::array({"Required"})}, {"service", Json::array({"String must contain at least 1 character(s)"})}}, "required"));
-	response = http::handle_testing(deps, request("POST", "/v1/testing/release", Json{{"session_id", "s"}, {"service", std::string(65, 'a')}}.dump()));
+	response = http::handle_testing(deps, request("POST", "/v1/testing/release", Json{{"session_id", "s"}, {"service", std::string(65, 'a')}}.dump()), {});
 	body = lapilli::json::parse(response->body);
 	LAPILLI_CHECK(same(body.at("detail").at("fieldErrors"), Json{{"service", Json::array({"String must contain at most 64 character(s)"})}}, "max"));
 }
@@ -286,24 +286,24 @@ LAPILLI_TEST("/v1/testing の口: 設定で切ってあれば書き込みは 409
 	http::TestingRouteDeps deps;
 	deps.claims = &repo;
 	deps.now_ms = [] { return std::int64_t{1765681200000}; };
-	auto response = http::handle_testing(deps, request("POST", "/v1/testing/claim", R"({"session_id":"s","service":"x"})"));
+	auto response = http::handle_testing(deps, request("POST", "/v1/testing/claim", R"({"session_id":"s","service":"x"})"), {});
 	LAPILLI_CHECK_EQ(response->status, 409);
 	LAPILLI_CHECK(same(lapilli::json::parse(response->body), http::workflow_disabled_body_test(), "disabled"));
 	LAPILLI_CHECK(lapilli::json::parse(response->body).at("env_name") == "CONCORDIA_WORKFLOW_TEST_ENABLED");
 	LAPILLI_CHECK(repo.list_active(1765681200)->empty());
-	response = http::handle_testing(deps, request("POST", "/v1/testing/release", R"({"session_id":"s"})"));
+	response = http::handle_testing(deps, request("POST", "/v1/testing/release", R"({"session_id":"s"})"), {});
 	LAPILLI_CHECK_EQ(response->status, 409);
-	response = http::handle_testing(deps, request("GET", "/v1/testing"));
+	response = http::handle_testing(deps, request("GET", "/v1/testing"), {});
 	LAPILLI_CHECK_EQ(response->status, 200);
-	response = http::handle_testing(deps, request("DELETE", "/v1/testing"));
+	response = http::handle_testing(deps, request("DELETE", "/v1/testing"), {});
 	LAPILLI_CHECK_EQ(response->status, 405);
-	response = http::handle_testing(deps, request("GET", "/v1/testing/claim"));
+	response = http::handle_testing(deps, request("GET", "/v1/testing/claim"), {});
 	LAPILLI_CHECK_EQ(response->status, 405);
 	//確認の口は確認の仕組みが無ければ載せない (ほかの口へ回す)
-	LAPILLI_CHECK(!http::handle_testing(deps, request("GET", "/v1/confirm")));
-	LAPILLI_CHECK(!http::handle_testing(deps, request("GET", "/v1/testingx")));
+	LAPILLI_CHECK(!http::handle_testing(deps, request("GET", "/v1/confirm"), {}));
+	LAPILLI_CHECK(!http::handle_testing(deps, request("GET", "/v1/testingx"), {}));
 	http::TestingRouteDeps none;
-	LAPILLI_CHECK(!http::handle_testing(none, request("GET", "/v1/testing")));
+	LAPILLI_CHECK(!http::handle_testing(none, request("GET", "/v1/testing"), {}));
 	//I/O の糸から外す口・確認の列へ回す口
 	LAPILLI_CHECK(http::testing_needs_lane(request("GET", "/v1/testing")));
 	LAPILLI_CHECK(http::testing_needs_lane(request("POST", "/v1/testing/claim")));

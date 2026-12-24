@@ -2,6 +2,7 @@
 // 試験の占有と確認の口 (P7f)。説明は testing_routes.hpp。
 #include "http/testing_routes.hpp"
 
+#include "http/admin_guard.hpp"
 #include "http/zod_check.hpp"
 
 #include <lapilli/text.hpp>
@@ -31,8 +32,6 @@ ServerResponse json(int status, const Json& body) {
 ServerResponse error(int status, const char* code) { return json(status, Json{{"error", code}}); }
 
 ServerResponse answer(const LocalAnswer& local) { return json(local.status, local.body); }
-
-bool is_read(const ServerRequest& request) { return request.method == "GET" || request.method == "HEAD"; }
 
 std::optional<std::string> confirm_action_of(std::string_view path) {
 	if (path.rfind(kConfirmPrefix, 0) != 0) return std::nullopt;
@@ -171,7 +170,7 @@ LocalAnswer confirm_list_local(const TestingRouteDeps& deps) {
 	return {200, Json{{"confirms", std::move(confirms)}}};
 }
 
-LocalAnswer confirm_action_local(const TestingRouteDeps& deps, const std::string& action, const Json& body) {
+LocalAnswer confirm_action_local(const TestingRouteDeps& deps, const std::string& action, const Json& body, const std::string& principal) {
 	if (!deps.workflow_enabled) return {409, workflow_disabled_body_test()};
 	zod::Issues issues;
 	std::optional<std::string> service;
@@ -188,7 +187,6 @@ LocalAnswer confirm_action_local(const TestingRouteDeps& deps, const std::string
 	}
 	//起動・停止を伴うので作業を宣言する。宣言は一報なので、ぶつかっても止めない
 	const std::string claimant = session_id ? *session_id : "confirm:" + *service;
-	const std::string principal = session_id ? *session_id : "web-admin";
 	if (deps.claims) {
 		deps.claims->claim(*service, claimant, std::nullopt, "confirm " + action, now_sec(deps));
 		changed(deps);
@@ -225,7 +223,7 @@ LocalAnswer confirm_action_local(const TestingRouteDeps& deps, const std::string
 	return {result.ok ? 200 : 409, release::confirm_action_json(result)};
 }
 
-std::optional<ServerResponse> handle_testing(const TestingRouteDeps& deps, const ServerRequest& request) {
+std::optional<ServerResponse> handle_testing(const TestingRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const auto& path = request.path;
 	const bool testing = path == kTestingPath || path == kClaimPath || path == kReleasePath;
 	const auto action = confirm_action_of(path);
@@ -244,7 +242,9 @@ std::optional<ServerResponse> handle_testing(const TestingRouteDeps& deps, const
 		if (!deps.workflow_enabled) return json(409, workflow_disabled_body_test());
 		if (path == kClaimPath) return claim(deps, request);
 		if (path == kReleasePath) return release(deps, request);
-		return answer(confirm_action_local(deps, *action, zod::read_body(request, kBodyLimit)));
+		const auto proof = human_proof(context);
+		if (proof.rejection) return proof.rejection;
+		return answer(confirm_action_local(deps, *action, zod::read_body(request, kBodyLimit), proof.principal));
 	} catch (const std::exception& e) {
 		log(deps, "testing route " + request.method + " " + path + " failed: " + e.what());
 		return error(500, "internal_error");

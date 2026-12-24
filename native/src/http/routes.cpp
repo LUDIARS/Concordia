@@ -6,8 +6,12 @@
 #include "federation/task_json.hpp"
 #include "federation/transport_policy.hpp"
 #include "gen5/status_json.hpp"
+#include "http/admin_guard.hpp"
+#include "shared/iso_time.hpp"
+#include "shared/text.hpp"
 
 #include <lapilli/crypto.hpp>
+#include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
 
 #include <algorithm>
@@ -178,7 +182,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (auto written = handle_project_code_write(deps_.project_code_write, request, context)) return std::move(*written);
 	if (auto codes = handle_project_codes(deps_.project_codes, request, context)) return std::move(*codes);
 	if (auto written = handle_revisor_write(deps_.revisor_write, request, context)) return std::move(*written);
-	if (auto testing = handle_testing(deps_.testing, request)) return std::move(*testing);
+	if (auto testing = handle_testing(deps_.testing, request, context)) return std::move(*testing);
 	if (auto events = handle_deploy_events(deps_.deploy, request, context)) return std::move(*events);
 	if (auto forum = handle_test_forum_admin(deps_.test_forum, request, context)) return std::move(*forum);
 	if (auto prs = handle_prs(deps_.prs, request, context)) return std::move(*prs);
@@ -237,10 +241,17 @@ ServerResponse Routes::federation_tasks(const ServerRequest& request, const Requ
 	if (deps_.tasks == nullptr) return error(503, "task ledger is unavailable");
 	ServerResponse response;
 	if (collection && request.method == "POST") {
+		//提案と承認を通さないので、人だけが積む
+		const auto proof = human_proof(context);
+		if (proof.rejection) return *proof.rejection;
 		auto parsed = federation::parse_submit_task(request.body);
 		if (!parsed.input) {
 			response = ServerResponse::json(400, lapilli::json::stringify(Json{{"error", "invalid_body"}, {"detail", parsed.detail}}));
 		} else {
+			if (parsed.approval) {
+				parsed.input->approval = federation::TaskApproval{"task-submit:" + shared::random_uuid(), federation::ApprovalScope::Data, *parsed.approval,
+					lapilli::text::js_slice(proof.principal, 0, 200), shared::now_ms()};
+			}
 			const auto task = deps_.tasks->submit(*parsed.input);
 			response = ServerResponse::json(201, lapilli::json::stringify(Json{{"ok", true}, {"task", federation::task_view_json(task)}}));
 		}

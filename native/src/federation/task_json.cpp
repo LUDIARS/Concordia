@@ -94,7 +94,7 @@ SubmitParse parse_submit_task(std::string_view body) {
 	std::vector<std::string> unknown;
 	for (auto it = obj.begin(); it != obj.end(); ++it) {
 		const auto& key = it.key();
-		if (key != "project" && key != "provider" && key != "data_class" && key != "untrusted_input" && key != "brief" && key != "stage") {
+		if (key != "project" && key != "provider" && key != "data_class" && key != "untrusted_input" && key != "brief" && key != "stage" && key != "approval") {
 			unknown.push_back(key);
 		}
 	}
@@ -131,6 +131,11 @@ SubmitParse parse_submit_task(std::string_view body) {
 			fail("stage", "Invalid enum value. Expected 'review' | 'work'");
 		}
 	}
+	std::optional<std::string> approval;
+	if (obj.contains("approval")) {
+		approval = text("approval", kApprovalAnswerMax);
+		if (data_class && *data_class != TaskDataClass::PersonalData) fail("approval", "only for data_class 'personal-data'");
+	}
 	out.detail = Json{{"formErrors", form}, {"fieldErrors", fields}};
 	if (!form.empty() || !fields.empty() || !project || !provider || !data_class || !untrusted || !brief || !stage) return out;
 	input.project = std::move(*project);
@@ -140,6 +145,7 @@ SubmitParse parse_submit_task(std::string_view body) {
 	input.brief = std::move(*brief);
 	input.stage = *stage;
 	out.input = std::move(input);
+	out.approval = std::move(approval);
 	return out;
 }
 

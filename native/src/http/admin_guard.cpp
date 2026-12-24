@@ -3,6 +3,7 @@
 
 #include <lapilli/text.hpp>
 
+#include "federation/protocol.hpp"
 #include "federation/transport_policy.hpp"
 #include "http/staff_routes.hpp"
 
@@ -26,6 +27,13 @@ std::optional<ServerResponse> viewer_rejection(const ServerRequest& request, con
 	if (context.viewer.is_admin || context.client || local) return std::nullopt;
 	if (context.assistant && context.assistant->reads_pages && is_read(request)) return std::nullopt;
 	return error_response(403, "loopback_only");
+}
+
+HumanProof human_proof(const RequestContext& context) {
+	//鍵を持つ道具と画面の会話の AI は、トークンが一緒に付いていても人として扱わない
+	if (context.client || context.assistant) return {error_response(403, "human_only"), {}};
+	if (auto rejected = admin_actor_rejection(context.admin_actor)) return {std::move(rejected), {}};
+	return {std::nullopt, context.viewer.user_id.value_or(federation::kAdminTokenActor)};
 }
 
 bool is_local_service(const ServerRequest& request) {

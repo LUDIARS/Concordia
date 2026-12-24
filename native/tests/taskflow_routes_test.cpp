@@ -115,6 +115,8 @@ void check_routes(const char* section, const std::string& root) {
 		deps.triage = fake.api();
 		RequestContext context;
 		const auto request = request_of(root, request_json, context);
+		//C++ 版で棚卸しを始めるには管理トークンが要る
+		if (request.path.ends_with("/run")) context.admin_actor = web_sso::AdminActor::Allowed;
 		const auto response = handle_taskflow(deps, request, context);
 		const std::string what = request_json.dump();
 		LAPILLI_CHECK(response.has_value());
@@ -199,7 +201,9 @@ LAPILLI_TEST("棚卸しが動かない拠点: 読み取りは 404、実行は 40
 	auto get = plain_request("GET", "/v1/admin/taskflow-triage");
 	LAPILLI_CHECK_EQ(handle_taskflow(deps, get, context)->status, 404);
 	auto run = plain_request("POST", "/v1/admin/taskflow-triage/run");
-	LAPILLI_CHECK_EQ(handle_taskflow(deps, run, context)->status, 409);
+	RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
+	LAPILLI_CHECK_EQ(handle_taskflow(deps, run, manager)->status, 409);
 	auto sheet = plain_request("GET", "/v1/admin/taskflow-confirmations");
 	const auto sheet_response = handle_taskflow(deps, sheet, context);
 	LAPILLI_CHECK_EQ(sheet_response->status, 200);
@@ -287,12 +291,18 @@ LAPILLI_TEST("棚卸しのカードへの答え: 管理者・loopback だけ、�
 		request.headers.emplace_back("content-type", "application/json");
 		return routes.handle(request, context);
 	};
-	RequestContext local;
+	RequestContext local;	//手元で、管理トークンを付けた人
+	local.admin_actor = web_sso::AdminActor::Allowed;
+	local.viewer.is_admin = true;
+	RequestContext tokenless;
+	tokenless.admin_actor = web_sso::AdminActor::Missing;
 	RequestContext stranger;
 	stranger.public_side = true;
 	stranger.viewer.user_id = "user-9";
 	const auto& card = open_cards.front();
 	LAPILLI_CHECK_EQ(answer(card.id, R"({"answer":"保留する"})", "192.0.2.1", stranger).status, 403);
+	LAPILLI_CHECK_EQ(answer(card.id, R"({"answer":"保留する"})", "127.0.0.1", tokenless).status, 401);
+	LAPILLI_CHECK_EQ(routes.handle(plain_request("POST", "/v1/admin/taskflow-triage/run"), tokenless).status, 401);
 	LAPILLI_CHECK_EQ(answer(card.id, R"({"answer":"はい"})", "127.0.0.1", local).status, 400);
 	LAPILLI_CHECK_EQ(answer(card.id, R"({"other":1})", "127.0.0.1", local).status, 400);
 	RequestContext admin;

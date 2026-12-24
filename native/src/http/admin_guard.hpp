@@ -23,6 +23,13 @@ std::optional<lapilli::http::ServerResponse> admin_rejection(const lapilli::http
 //読む側の守りだけ (管理者か公開側でない loopback、または操作の一覧を通ったクライアントの鍵)。手元の道具が投げる口にも使う
 std::optional<lapilli::http::ServerResponse> viewer_rejection(const lapilli::http::ServerRequest& request, const RequestContext& context);
 
+//人の判断が要る操作の守り。管理トークンが一致したときだけ通し、だれの操作かは本文でなくその証明から決める
+struct HumanProof {
+	std::optional<lapilli::http::ServerResponse> rejection;	//断るときの応答。通すなら nullopt
+	std::string principal;	//SSO の人ならその ID、トークンだけなら admin-token
+};
+HumanProof human_proof(const RequestContext& context);
+
 //この機械の中のサービスからの直の要求か (ブラウザ・中継・トンネルを通った物は違う)
 bool is_local_service(const lapilli::http::ServerRequest& request);
 

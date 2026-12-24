@@ -1691,6 +1691,7 @@ int main() {
 	std::unique_ptr<deploy::CheckoutDeployer> checkout_deployer;
 	std::unique_ptr<deploy::CheckoutNoticeWatch> checkout_watch;
 	std::unique_ptr<http::SlowLane> checkout_lane;
+	const auto checkout_stopping = std::make_shared<std::atomic<bool>>(false);
 	if (deploy_notices || checkout_deploy) {
 		try {
 			auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
@@ -1788,24 +1789,49 @@ int main() {
 		auto* lane_ptr = checkout_lane.get();
 		auto* runtime = deploy_runtime.get();
 		auto changed = &release_changed;
-		revisor_write_deps.on_checkout_published = [watch, deployer_ptr, lane_ptr, runtime, changed](const std::string& text) {
-			const auto input = watch->accept(text);
-			if (!input) return;
-			const bool queued = lane_ptr->post([deployer_ptr, runtime, changed, input = *input] {
-				const auto outcome = deployer_ptr->deploy(input);
-				const auto line = deploy::describe_deploy_outcome(outcome);
+		const auto record = [runtime](const std::string& line) {
+			try {
+				if (!runtime->post_system_channel(line)) std::cerr << "concordia: checkout deploy record not posted (discord_config system_channel_id is not set)\n";
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: checkout deploy record failed: " << error.what() << "\n";
+			}
+		};
+		//待ちは DB に置き、列は「待ちを空にする」だけを積む。列が満ちていれば、先に積んだ物がまとめて片付ける
+		const std::function<void()> drain = [queue = deploy_ledgers.get(), deployer_ptr, changed, record, stopping = checkout_stopping] {
+			//止めるときは、残りを DB に置いたまま終わる
+			while (!stopping->load()) {
+				const auto job = queue->start_checkout();
+				if (!job) return;
+				const auto outcome = deployer_ptr->deploy({job->repository, job->sha});
+				queue->finish_checkout(job->id);
 				std::cerr << "concordia: checkout deploy " << deploy::deploy_outcome_json(outcome).dump() << "\n";
 				if (*changed) (*changed)();
 				//サービスの無いリポ・リポ不明はログだけ (TS 版 record.ts)
-				if (deploy::is_quiet_outcome(outcome)) return;
-				try {
-					if (!runtime->post_system_channel(line)) std::cerr << "concordia: checkout deploy record not posted (discord_config system_channel_id is not set)\n";
-				} catch (const std::exception& error) {
-					std::cerr << "concordia: checkout deploy record failed: " << error.what() << "\n";
-				}
-			});
-			if (!queued) std::cerr << "concordia: checkout deploy dropped (busy)\n";
+				if (!deploy::is_quiet_outcome(outcome)) record(deploy::describe_deploy_outcome(outcome));
+			}
 		};
+		revisor_write_deps.on_checkout_published = [watch, lane_ptr, queue = deploy_ledgers.get(), drain](const std::string& text) {
+			const auto input = watch->accept(text);
+			if (!input) return;
+			if (!input->repository) {
+				std::cerr << "concordia: checkout deploy skipped (no repository in the notice)\n";
+				return;
+			}
+			queue->queue_checkout(*input->repository, input->sha);
+			(void)lane_ptr->post(drain);
+		};
+		//前の回が残した待ちを続ける。途中だった物はやり直さず、人に確かめてもらう
+		(void)lane_ptr->post([queue = deploy_ledgers.get(), drain, record] {
+			for (const auto& job : queue->take_interrupted_checkouts()) {
+				const auto name = release::repo_name_from_origin(job.repository);
+				std::cerr << "concordia: checkout deploy interrupted repository=" << name << "\n";
+				//自分の配備は、自分の再起動で終わる (結果は「Cc 自身の配備」の知らせに出る)
+				if (lapilli::text::ascii_lower(name) != "concordia") {
+					record("checkout 前進 (" + name + "): 配備の途中で Concordia が再起動しました。動いている版を Excubitor で確かめてください。");
+				}
+			}
+			drain();
+		});
 		std::cerr << "concordia: checkout deploy on (checkout_published → build → Excubitor restart)\n";
 	}
 	//  /ex-run・/ex-reboot の仕事は TS 版の discordCommandQueue と同じく 1 本の列で順に
@@ -2902,6 +2928,7 @@ int main() {
 	if (desk_runtime) desk_runtime->stop();
 	if (ex_lane) ex_lane->stop();
 	if (release_lane) release_lane->stop();
+	checkout_stopping->store(true);
 	if (checkout_lane) checkout_lane->stop();
 	if (self_deployment) self_deployment->stop();
 	if (release_cards) release_cards->stop();

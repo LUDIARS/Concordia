@@ -254,8 +254,7 @@ DeploymentLookup DeployNoticeRuntime::deployment_lookup() const {
 
 DeploymentOutcome DeployNoticeRuntime::service_deployed(const ServiceDeployedEvent& event) {
 	auto* ledgers = options_.ledgers;
-	return handle_service_deployment(event, [ledgers](const std::string& code, const std::string& hash) { return ledgers->claim_deployment(code, hash); },
-		deployment_lookup(), deploy_ports());
+	return handle_service_deployment(event, ledgers->deployment(event.code, event.current_hash), deployment_lookup(), deploy_ports());
 }
 
 ReleaseOutcome DeployNoticeRuntime::release_published(const ReleasePublishedEvent& event) {
@@ -267,8 +266,7 @@ ReleaseOutcome DeployNoticeRuntime::release_published(const ReleasePublishedEven
 		}
 		return release_targets(project, hq_release_targets(), options_.subsidiaries);
 	};
-	return handle_release_published(event, [ledgers](const std::string& repository, const std::string& tag) { return ledgers->claim_release(repository, tag); },
-		targets, release_ports());
+	return handle_release_published(event, ledgers->release(event.repository, event.tag), targets, release_ports());
 }
 
 bool DeployNoticeRuntime::deploy_channel_configured() const { return discord_setting(kDeployChannelKey).has_value(); }

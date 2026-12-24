@@ -470,6 +470,36 @@ Json delivery_results_json(const std::vector<DeliveryResult>& results) {
 	return out;
 }
 
+std::string target_key(const NotifyTarget& target) { return target.kind + ":" + target.target; }
+
+namespace {
+
+std::vector<std::string> keys_of(const std::vector<NotifyTarget>& targets) {
+	std::vector<std::string> out;
+	for (const auto& target : targets) out.push_back(target_key(target));
+	return out;
+}
+
+struct NoticeTurn {
+	const NoticeLedger& ledger;
+	~NoticeTurn() {
+		if (ledger.end) ledger.end();
+	}
+};
+
+DeliveryOutcome deliver_due(const std::vector<NotifyTarget>& targets, const std::vector<std::string>& due, const NoticeLedger& ledger, const std::string& content,
+	const DeliveryPorts& ports) {
+	std::vector<NotifyTarget> now;
+	for (const auto& target : targets) {
+		if (std::find(due.begin(), due.end(), target_key(target)) != due.end()) now.push_back(target);
+	}
+	auto out = deliver_notice(now, content, ports);
+	for (const auto& result : out.delivered) ledger.delivered(target_key(result.target));
+	return out;
+}
+
+} // namespace
+
 DeliveryOutcome deliver_notice(const std::vector<NotifyTarget>& targets, const std::string& content, const DeliveryPorts& ports) {
 	DeliveryOutcome out;
 	for (const auto& target : targets) {
@@ -502,18 +532,20 @@ Json deployment_outcome_json(const DeploymentOutcome& outcome) {
 		{"failed", delivery_results_json(outcome.results.failed)}, {"fallback", outcome.fallback}};
 }
 
-DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const NoticeLedger& ledger,
 	const DeploymentLookup& lookup, const DeliveryPorts& ports) {
 	DeploymentOutcome out;
-	if (!claim(event.code, event.current_hash)) {
+	const auto project = lookup.find_project(event.code);
+	//登録の無いサービスでも本社には「反映のみ」で知らせる
+	const auto targets = project ? project->targets : lookup.hq_targets ? lookup.hq_targets() : std::vector<NotifyTarget>{};
+	const auto due = ledger.begin(keys_of(targets));
+	if (!due) {
 		out.duplicate = true;
 		return out;
 	}
-	const auto project = lookup.find_project(event.code);
+	const NoticeTurn turn{ledger};
 	if (!project) {
-		//登録の無いサービスでも本社には「反映のみ」で知らせる
-		const auto hq = lookup.hq_targets ? lookup.hq_targets() : std::vector<NotifyTarget>{};
-		out.results = deliver_notice(hq, compose_deployment_notice(event, std::nullopt), ports);
+		out.results = deliver_due(targets, *due, ledger, compose_deployment_notice(event, std::nullopt), ports);
 		out.fallback = true;
 		return out;
 	}
@@ -533,7 +565,7 @@ DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, c
 			resolved.clear();
 		}
 	}
-	out.results = deliver_notice(project->targets, compose_deployment_notice(event, changes, resolved), ports);
+	out.results = deliver_due(targets, *due, ledger, compose_deployment_notice(event, changes, resolved), ports);
 	out.fallback = !changes.has_value();
 	return out;
 }
@@ -545,19 +577,21 @@ Json release_outcome_json(const ReleaseOutcome& outcome) {
 		{"failed", delivery_results_json(outcome.results.failed)}};
 }
 
-ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const NoticeLedger& ledger,
 	const std::function<std::vector<NotifyTarget>(const std::string& repository)>& targets, const DeliveryPorts& ports) {
 	ReleaseOutcome out;
-	if (!claim(event.repository, event.tag)) {
+	const auto resolved = targets(event.repository);
+	const auto due = ledger.begin(keys_of(resolved));
+	if (!due) {
 		out.duplicate = true;
 		return out;
 	}
-	const auto resolved = targets(event.repository);
+	const NoticeTurn turn{ledger};
 	if (resolved.empty()) {
 		out.unconfigured = true;
 		return out;
 	}
-	out.results = deliver_notice(resolved, compose_release_notice(event), ports);
+	out.results = deliver_due(resolved, *due, ledger, compose_release_notice(event), ports);
 	return out;
 }
 

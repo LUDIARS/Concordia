@@ -319,6 +319,7 @@ LAPILLI_TEST("3 つの口は TS 版と同じ答えと同じ送信 (台本: 401�
 	deps.enabled = true;
 	deps.runtime = stage.runtime.get();
 	const auto& settings = fixture().at("route_settings");
+	bool left = false;	//前の知らせに、届かなかった宛先がある
 	for (const auto& step : fixture().at("routes")) {
 		const auto& opts = step.at("opts");
 		stage.sent = Json::array();
@@ -329,7 +330,17 @@ LAPILLI_TEST("3 つの口は TS 版と同じ答えと同じ送信 (台本: 401�
 		if (opts.contains("no_release_channel")) stage.config->set(kReleaseChannelKey, "");
 		g_now += 1000;
 		const auto route = step.at("route").get<std::string>();
-		const auto response = http::handle_deploy_events(deps, post("/v1/events/" + route, step.at("header"), step.at("body")), http::RequestContext{});
+		const auto send = [&] { return http::handle_deploy_events(deps, post("/v1/events/" + route, step.at("header"), step.at("body")), http::RequestContext{}); };
+		const auto response = send();
+		if (route == "service-deployed" && step.at("response").value("duplicate", false) && left) {
+			//C++ 版だけの違い: 同じ知らせがもう一度来たら、届かなかった宛先にだけ出す (TS 版は何も出さない)
+			LAPILLI_CHECK_EQ(response->status, 202);
+			LAPILLI_CHECK_EQ(lapilli::json::parse(response->body).at("delivered").dump(), R"([{"target":{"kind":"slack","target":"slack"}}])");
+			LAPILLI_CHECK_EQ(stage.sent.back().at("url").get<std::string>(), settings.at("slack_webhook").get<std::string>());
+			left = false;
+			continue;
+		}
+		left = step.at("response").contains("failed") && !step.at("response").at("failed").empty();
 		stage.config->set(kDeployChannelKey, settings.at("deploy_channel").get<std::string>());
 		stage.config->set(kReleaseChannelKey, stage.box.encrypt(settings.at("release_channel").get<std::string>()));
 		const auto what = route + " " + step.at("body").dump().substr(0, 120);
@@ -443,6 +454,70 @@ LAPILLI_TEST("Cc 自身の配備: 版の比べ方と台帳の最後の版は TS 
 			LAPILLI_CHECK(same(latest ? Json(*latest) : Json(nullptr), step.at("latest"), "latest ghost"));
 		}
 	}
+}
+
+LAPILLI_TEST("知らせの台帳: 届かなかった宛先だけを、送り直しで届ける。送っている途中の同じ知らせは重ねない") {
+	TempDb temp;
+	auto db = temp.open();
+	ensure_deploy_ledger_schema(db);
+	DeployLedgers ledgers(std::move(db), [] { return g_now; });
+	const std::vector<NotifyTarget> targets{{"discord", "discord"}, {"slack", "slack"}, {"cc-channel", ""}};
+	std::set<std::string> down{"slack"};
+	std::vector<std::string> sent;
+	DeliveryPorts ports;
+	const auto send = [&](const std::string& name) {
+		if (down.contains(name)) throw std::runtime_error("down");
+		sent.push_back(name);
+	};
+	ports.discord = [&](const std::string&, const std::string&) { send("discord"); };
+	ports.slack = [&](const std::string&, const std::string&) { send("slack"); };
+	ports.cc_channel = [&](const std::string&) { send("channel"); };
+	auto configured = targets;
+	const auto publish = [&] {
+		sent.clear();
+		ReleasePublishedEvent event;
+		event.repository = "LUDIARS/Revisor";
+		event.tag = "v1";
+		return handle_release_published(event, ledgers.release(event.repository, event.tag), [&](const std::string&) { return configured; }, ports);
+	};
+	auto outcome = publish();
+	LAPILLI_CHECK_EQ(outcome.results.failed.size(), std::size_t{1});
+	LAPILLI_CHECK(sent == (std::vector<std::string>{"discord", "channel"}));
+	//まだ落ちている
+	outcome = publish();
+	LAPILLI_CHECK(!outcome.duplicate && outcome.results.failed.size() == 1 && sent.empty());
+	{
+		//送っている途中に同じ知らせが来ても、二重に送らない
+		const auto busy = ledgers.release("LUDIARS/Revisor", "v1");
+		LAPILLI_CHECK(busy.begin({"slack:slack"}).has_value());
+		LAPILLI_CHECK(publish().duplicate);
+		busy.end();
+	}
+	down.clear();
+	outcome = publish();
+	LAPILLI_CHECK(!outcome.duplicate && outcome.results.failed.empty());
+	LAPILLI_CHECK(sent == (std::vector<std::string>{"slack"}));
+	LAPILLI_CHECK(publish().duplicate && sent.empty());
+}
+
+LAPILLI_TEST("checkout の配備の待ち: 再起動の後も続き、途中だった物はやり直さない") {
+	TempDb temp;
+	{
+		auto db = temp.open();
+		ensure_deploy_ledger_schema(db);
+		DeployLedgers ledgers(std::move(db), [] { return g_now; });
+		ledgers.queue_checkout("LUDIARS/Revisor", std::string("aaa"));
+		ledgers.queue_checkout("LUDIARS/Revisor", std::string("aaa"));
+		ledgers.queue_checkout("LUDIARS/Actio", std::nullopt);
+		LAPILLI_CHECK_EQ(ledgers.start_checkout()->repository, std::string("LUDIARS/Revisor"));
+	}
+	DeployLedgers again(temp.open(), [] { return g_now; });
+	const auto interrupted = again.take_interrupted_checkouts();
+	LAPILLI_CHECK(interrupted.size() == 1 && interrupted[0].sha == std::optional<std::string>("aaa"));
+	const auto next = again.start_checkout();
+	LAPILLI_CHECK(next && next->repository == "LUDIARS/Actio" && !next->sha);
+	again.finish_checkout(next->id);
+	LAPILLI_CHECK(!again.start_checkout() && again.take_interrupted_checkouts().empty());
 }
 
 LAPILLI_TEST("Cc 自身の配備の知らせは台帳の前の版と比べ、同じ道で 1 回だけ配る (C++ 版の組み立て)") {

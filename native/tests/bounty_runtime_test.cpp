@@ -146,7 +146,8 @@ LAPILLI_TEST("報告を専用ランナーが仕分け、修正の PR が配備�
 	std::string posted;
 	deploy::DeliveryPorts ports;
 	ports.cc_channel = [&](const std::string& content) { posted = content; };
-	deploy::handle_service_deployment(event, [](const std::string&, const std::string&) { return true; }, lookup, ports);
+	const deploy::NoticeLedger ledger{[](const std::vector<std::string>& targets) { return std::optional(targets); }, [](const std::string&) {}, {}};
+	deploy::handle_service_deployment(event, ledger, lookup, ports);
 	LAPILLI_CHECK_EQ(posted, "[conflux] デプロイ反映 1111111→2222222 / 1.0\nmerged PR 2 本\n> 直した\n解決したバグ報告:\n- `" + id + "` 落ちる (報告: AI セッション (依頼者: 匿名))");
 	LAPILLI_CHECK_EQ(t.row(id).at("status"), "deployed");
 	LAPILLI_CHECK_EQ(t.call("GET", "/v1/projects/public-issues", nullptr, 200).at("projects").size(), 1u);

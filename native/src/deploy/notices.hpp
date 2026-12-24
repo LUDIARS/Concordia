@@ -182,6 +182,15 @@ struct DeliveryOutcome {
 };
 lapilli::Json delivery_results_json(const std::vector<DeliveryResult>& results);
 
+//宛先ごとの記録 (C++ 版で足した)。送る前に宛先を控え、届いた宛先だけを消す。届かなかった宛先は、同じ知らせの送り直しで届ける
+struct NoticeLedger {
+	//今送る宛先の鍵。初めての知らせなら targets の全部、送り直しなら残っている宛先だけ。送る物が無い・同じ知らせを送っている途中なら nullopt
+	std::function<std::optional<std::vector<std::string>>(const std::vector<std::string>& targets)> begin;
+	std::function<void(const std::string& target)> delivered;
+	std::function<void()> end;	//begin が値を返したときに 1 回
+};
+std::string target_key(const NotifyTarget& target);
+
 //宛先を順に送る。1 つの失敗で残りを止めない (TS 版 deliverDeploymentNotice)
 DeliveryOutcome deliver_notice(const std::vector<NotifyTarget>& targets, const std::string& content, const DeliveryPorts& ports);
 
@@ -211,8 +220,8 @@ struct DeploymentOutcome {
 };
 lapilli::Json deployment_outcome_json(const DeploymentOutcome& outcome);
 
-//台帳 (code, 版) を先に取ってから配る。取れなければ duplicate (TS 版 handleServiceDeployment)
-DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+//台帳 (code, 版) に宛先を控えてから配る。もう全部届いていれば duplicate (TS 版 handleServiceDeployment は、届かなかった宛先も duplicate にした)
+DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const NoticeLedger& ledger,
 	const DeploymentLookup& lookup, const DeliveryPorts& ports);
 
 // ---- リリースの知らせ 1 件 ----
@@ -224,8 +233,8 @@ struct ReleaseOutcome {
 };
 lapilli::Json release_outcome_json(const ReleaseOutcome& outcome);
 
-//台帳 (repository, tag) を先に取ってから配る。宛先が 1 つも無ければ unconfigured (TS 版 handleReleasePublished)
-ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+//台帳 (repository, tag) に宛先を控えてから配る。宛先が 1 つも無ければ unconfigured (TS 版 handleReleasePublished)
+ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const NoticeLedger& ledger,
 	const std::function<std::vector<NotifyTarget>(const std::string& repository)>& targets, const DeliveryPorts& ports);
 
 //リリースの宛先 (TS 版 createReleaseNoticeLookup の targets)。登録の行が無ければ本社だけ (重複を落として)。

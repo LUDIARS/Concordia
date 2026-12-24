@@ -78,3 +78,37 @@ jobs:
 
       - name: CTest
         run: ctest --test-dir build/native -C Release --output-on-failure --timeout 300 --parallel 4
+
+  windows-clang:
+    # 規約 (RULE_CODE_CPP §C4.11) が想定するもう 1 つのコンパイラ。標準ライブラリは MSVC の物を使う
+    name: C++23 build and CTest (Windows, clang-cl)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Lapilli (固定した版)
+        run: git submodule update --init --depth 1 lib/lapilli
+
+      - name: Install SQLite and OpenSSL (vcpkg)
+        run: vcpkg install sqlite3:x64-windows openssl:x64-windows
+
+      - name: Visual Studio の環境変数
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^(PATH|INCLUDE|LIB|LIBPATH|VCToolsInstallDir|WindowsSdkDir|WindowsSDKVersion)=') { $_ | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
+
+      - name: Configure
+        run: |
+          clang-cl --version
+          cmake -S native -B build/clang -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+
+      - name: Build
+        # -k 0: 翻訳できないファイルを 1 回で全部出す
+        run: cmake --build build/clang -- -k 0
+
+      - name: CTest
+        run: ctest --test-dir build/clang --output-on-failure --timeout 300 --parallel 4

@@ -157,6 +157,7 @@ add_library(concordia_core STATIC
 	src/gen5/driver_adapters.cpp
 	src/gen5/driver_runtime.cpp
 	src/federation/task_policy.cpp
+	src/federation/chat_frames.cpp
 	src/federation/protocol.cpp
 	src/federation/task_ledger.cpp
 	src/federation/transport_policy.cpp
@@ -301,6 +302,7 @@ add_library(concordia_core STATIC
 	src/http/nexus_routes.cpp
 	src/http/nexus_caller.cpp
 	src/http/hook_log_routes.cpp
+	src/http/session_chat_routes.cpp
 	src/http/work_routes.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
@@ -425,6 +427,9 @@ add_library(concordia_core STATIC
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
 	src/nexus/hook_log.cpp
+	src/nexus/session_chat.cpp
+	src/nexus/session_chat_log.cpp
+	src/nexus/session_chat_requests.cpp
 	src/nexus/secret_shapes.cpp
 	src/nexus/work.cpp
 	src/nexus/change_proposals.cpp
@@ -461,6 +466,7 @@ add_library(concordia_core STATIC
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
 	src/app/nexus_inbound.cpp
+	src/app/session_chat_runtime.cpp
 	src/app/proposal_dictionary.cpp
 	src/app/daily_goal_runtime.cpp
 	src/app/proposal_runtime.cpp
@@ -539,6 +545,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		nexus_usage
 		nexus_hook_log
 		nexus_work
+		session_chat
+		session_chat_link
 		nexus_proposals
 		reminders
 		status_channel
@@ -615,6 +623,7 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_compile_definitions(concordia_test_pr PRIVATE CONCORDIA_FAKE_GH="$<TARGET_FILE:concordia_fake_gh>")
 	#連合の口のテストは Beast の WebSocket を拠点の側として使う
 	target_link_libraries(concordia_test_federation_listener PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_session_chat_link PRIVATE lapilli_boost)
 	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う
 	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
 	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う

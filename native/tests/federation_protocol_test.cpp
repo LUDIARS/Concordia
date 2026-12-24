@@ -122,3 +122,62 @@ LAPILLI_TEST("結果の URL・使用量の形を確かめる") {
 	LAPILLI_CHECK(!ok(Json::parse(R"({"v":1,"type":"task-verdict","assignment_id":"a","verdict":"maybe","reason":""})")));
 	LAPILLI_CHECK(!ok(Json::parse(R"({"v":1,"type":"task-claim","request_id":"q","capacity":33,"capabilities":{"runner_kind":"personal","providers":[],"projects":[],"contracts":[],"data_class_max":"public"}})")));
 }
+
+// ---- セッションの会話 (nexus-cc-intake.md 第 9 章、決定 83) ----
+
+LAPILLI_TEST("会話: Cc から出すフレームは約束の形のまま") {
+	LAPILLI_CHECK_EQ(serialize_frame(ChatWatchFrame{"cw-1", "run-1", "user-a", 100}),
+		std::string(R"({"v":1,"type":"chat-watch","request_id":"cw-1","run_id":"run-1","user_id":"user-a","limit":100})"));
+	LAPILLI_CHECK_EQ(serialize_frame(ChatUnwatchFrame{"run-1"}), std::string(R"({"v":1,"type":"chat-unwatch","run_id":"run-1"})"));
+	LAPILLI_CHECK_EQ(serialize_frame(ChatSendFrame{"cs-1", "run-1", "user-a", "テストも足して", 1798765432000}),
+		std::string(R"({"v":1,"type":"chat-send","request_id":"cs-1","run_id":"run-1","user_id":"user-a","text":"テストも足して","sent_at":1798765432000})"));
+	LAPILLI_CHECK_EQ(serialize_frame(ChatReplyFrame{"cr-1", "run-1", "user-a", "q-1", {0, 2}, std::nullopt, 5}),
+		std::string(R"({"v":1,"type":"chat-reply","request_id":"cr-1","run_id":"run-1","user_id":"user-a","prompt_id":"q-1","choices":[0,2],"text":null,"sent_at":5})"));
+	LAPILLI_CHECK_EQ(serialize_frame(ChatControlFrame{"cc-1", "run-1", "user-a", "interrupt", 5}),
+		std::string(R"({"v":1,"type":"chat-control","request_id":"cc-1","run_id":"run-1","user_id":"user-a","action":"interrupt","sent_at":5})"));
+}
+
+LAPILLI_TEST("会話: 約束の例を読める。v が無くても、知らない鍵があってもよい") {
+	const auto parsed = parse_frame(R"({"type":"chat-snapshot","request_id":"cw-1","run_id":"run-1","state":"active","more":false,"truncated":true,"new_key":{"a":1},
+		"messages":[{"id":"m-1","rev":1,"seq":42,"role":"tool","text":"x","created_at":1798765432000,"later":true,
+			"tool":{"name":"Bash","ok":false,"summary":"ctest","error":"1 failed"},"prompt":{"id":"q-1","options":["はい"]}},
+			{"id":"m-2","rev":0,"seq":43,"role":"question","text":"どちら","created_at":1,"prompt":{"id":"q-1","options":["はい","いいえ"],"multiple":false,"answered":false}}]})");
+	LAPILLI_CHECK(parsed.frame.has_value());
+	const auto& f = std::get<ChatSnapshotFrame>(*parsed.frame);
+	LAPILLI_CHECK(f.truncated && !f.more && f.state == "active" && f.messages.size() == 2);
+	//tool は tool だけ、prompt は question と permission だけ
+	LAPILLI_CHECK(f.messages[0].tool && f.messages[0].tool->ok == false && !f.messages[0].prompt);
+	LAPILLI_CHECK_EQ(lapilli::json::stringify(chat_message_json(f.messages[0])),
+		std::string(R"({"id":"m-1","rev":1,"seq":42,"role":"tool","text":"x","created_at":1798765432000,"tool":{"name":"Bash","ok":false,"summary":"ctest","error":"1 failed"}})"));
+	LAPILLI_CHECK(f.messages[1].prompt && f.messages[1].prompt->options.size() == 2);
+	const auto closed = parse_frame(R"({"v":1,"type":"chat-closed","run_id":"run-1","reason":"ended"})");
+	LAPILLI_CHECK_EQ(std::get<ChatClosedFrame>(*closed.frame).reason, std::string("ended"));
+	const auto ack = parse_frame(R"({"type":"chat-ack","request_id":"cs-1","result":"rejected","reason":"busy"})");
+	LAPILLI_CHECK_EQ(std::get<ChatAckFrame>(*ack.frame).reason.value_or("?"), std::string("busy"));
+	LAPILLI_CHECK(parse_frame(R"({"v":2,"type":"chat-ack","request_id":"cs-1","result":"accepted"})").reason == ParseFailure::UnsupportedVersion);
+}
+
+LAPILLI_TEST("会話: 形の違う文は 1 件だけ除いて数え、誤りの文に本文を入れない") {
+	const auto parsed = parse_frame(R"({"type":"chat-messages","run_id":"r","state":"dreaming","messages":[
+		{"id":"ok","rev":0,"seq":1,"role":"assistant","text":"a","created_at":1},
+		{"id":"no-seq","rev":0,"role":"assistant","text":"a","created_at":1},
+		{"id":"","rev":0,"seq":1,"role":"assistant","text":"a","created_at":1},
+		{"id":"minus","rev":-1,"seq":1,"role":"assistant","text":"a","created_at":1},
+		{"id":"new-role","rev":0,"seq":2,"role":"narrator","text":"b","created_at":1}, 7]})");
+	const auto& f = std::get<ChatMessagesFrame>(*parsed.frame);
+	LAPILLI_CHECK_EQ(f.messages.size(), std::size_t{2});
+	LAPILLI_CHECK_EQ(f.skipped, std::size_t{4});
+	LAPILLI_CHECK_EQ(f.messages[1].role, std::string("system"));
+	LAPILLI_CHECK(f.state == "unknown");
+	Json many = Json::parse(R"({"type":"chat-messages","run_id":"r","messages":[]})");
+	for (int i = 0; i < 201; ++i) many["messages"].push_back(Json{{"id", std::to_string(i)}, {"rev", 0}, {"seq", i}, {"role", "user"}, {"text", "ひみつの話"}, {"created_at", 1}});
+	const auto refused = parse_frame(lapilli::json::stringify(many));
+	LAPILLI_CHECK(!refused.frame && refused.reason == ParseFailure::InvalidFrame && refused.type == "chat-messages");
+	LAPILLI_CHECK_EQ(refused.detail, std::string("messages: array size out of range"));
+	LAPILLI_CHECK(!parse_frame(R"({"type":"chat-ack","request_id":"x","result":"ひみつの話"})").frame);
+	//決まった語でない理由は流さない
+	const auto closed = parse_frame(R"({"type":"chat-closed","run_id":"r","reason":"ひみつの話"})");
+	LAPILLI_CHECK_EQ(std::get<ChatClosedFrame>(*closed.frame).reason, std::string("unknown"));
+	//Cc から出す種類は、拠点からは受けない
+	LAPILLI_CHECK(parse_frame(R"({"v":1,"type":"chat-send","text":"x"})").reason == ParseFailure::UnknownType);
+}

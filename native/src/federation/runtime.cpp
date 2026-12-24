@@ -64,7 +64,10 @@ FederationRuntime::FederationRuntime(FederationEnv env, std::unique_ptr<SitesRep
 	options.hq_version = std::move(hq_version);
 	ListenerDeps deps;
 	deps.verify_token = [this](const std::string& id, std::string_view token) { return sites_->verify_token(id, token); };
-	deps.on_connected = [this](const HelloFrame& hello) { sites_->touch_connected(hello.site_id, hello.site_version, hello.platform); };
+	deps.on_connected = [this](const HelloFrame& hello) {
+		sites_->touch_connected(hello.site_id, hello.site_version, hello.platform);
+		if (chat_.on_connected) chat_.on_connected(hello.site_id);
+	};
 	deps.on_seen = [this](const std::string& id) { sites_->touch_seen(id); };
 	deps.on_task_frame = [this](const std::string& id, const Frame& frame) {
 		//失効した拠点からのタスクのフレームは台帳へ入れない
@@ -74,12 +77,23 @@ FederationRuntime::FederationRuntime(FederationEnv env, std::unique_ptr<SitesRep
 		}
 		ledger_->handle_frame(id, frame);
 	};
-	deps.on_detached = [this](const std::string& id) { ledger_->detach(id); };
+	deps.on_detached = [this](const std::string& id) {
+		ledger_->detach(id);
+		if (chat_.on_disconnected) chat_.on_disconnected(id);
+	};
 	deps.log = log_;
 	listener_ = std::make_unique<FederationListener>(std::move(options), std::move(deps));
 }
 
 FederationRuntime::~FederationRuntime() { stop(); }
+
+void FederationRuntime::set_chat_port(ChatPort port) {
+	//口が動いていれば、ここで投げる (つなぎを差し替えない)
+	listener_->set_chat_handler([this](const std::string& id, const Frame& frame) {
+		if (chat_.on_frame && sites_->is_active(id)) chat_.on_frame(id, frame);
+	});
+	chat_ = std::move(port);
+}
 
 std::uint16_t FederationRuntime::start() {
 	const auto port = listener_->start();

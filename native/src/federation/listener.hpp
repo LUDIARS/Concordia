@@ -5,6 +5,7 @@
 // - 認証前のフレームは 8KB まで、認証後は 64KB まで。hello 待ちの接続は全体 64・接続元ごとに 4 まで
 // - 同じ拠点の新しい接続は古い接続を置き換える (replaced)
 // - 認証後はタスクのフレームを on_task_frame へ渡す。退いたフレーム (usage-report) は本文を読まず、接続ごとに 1 回だけ記録する
+// - 会話のフレーム (chat-*、決定 83) は on_chat_frame へ渡す。渡し先が無ければ (旗が切)、記録もせずに捨てる
 // - 拠点への配信 (event / outbox)・設定の配布・調査・発言の中継は Nexus 側の役割なので、ここには無い (計画の決定 19)
 // 糸: 口は自分の糸 1 本で動く。deps はその糸から呼ぶ (口の鍵は持たない)。send / disconnect はどの糸からでもよい
 #pragma once
@@ -35,6 +36,8 @@ struct ListenerDeps {
 	std::function<void(const HelloFrame& hello)> on_connected;
 	std::function<void(const std::string& site_id)> on_seen;
 	std::function<void(const std::string& site_id, const Frame& frame)> on_task_frame;
+	//会話のフレーム (Nexus → Cc の 4 種)。本文が入るので、失敗しても中身は記録しない
+	std::function<void(const std::string& site_id, const Frame& frame)> on_chat_frame;
 	std::function<void(const std::string& site_id)> on_detached;
 	std::function<void(const std::string& message)> log;
 };
@@ -46,6 +49,8 @@ public:
 	FederationListener(const FederationListener&) = delete;
 	FederationListener& operator=(const FederationListener&) = delete;
 
+	//会話の渡し先を足す。start の前にだけ呼べる
+	void set_chat_handler(std::function<void(const std::string& site_id, const Frame& frame)> handler);
 	//待ち受けを始め、実際のポートを返す。開けなければ std::runtime_error
 	std::uint16_t start();
 	//拠点へフレームを送る (送る順は呼んだ順)。つながっていなければ false

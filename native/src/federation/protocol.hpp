@@ -1,9 +1,11 @@
 // 連合リンク wire protocol v1 のうち、C++ 版の管制が扱うフレーム (TS 版 protocol.ts の写し)。
 // 扱うもの: hello / welcome / error と、タスクの配布 (SPEC-FED-TASK-ASSIGN) の 7 種。
+// セッションの会話の chat-* (決定 83) は C++ 版で足したもの。形と読み方は chat_frames.hpp。
 // 拠点のセッション・Discord の中継・調査の中継 (event / ingress / egress / inquiry / mirror / config / activity-report) は
 // Nexus へ移す側 (計画の第 1 章) なので作らない。届いたら未知の type として unknown_type で弾く (計画の決定 19)。
 // 廃止フレーム usage-report は TS 版と同じく本文を読まずに捨てる。
 #pragma once
+#include "federation/chat_frames.hpp"
 #include "federation/task_policy.hpp"
 
 #include <cstdint>
@@ -103,7 +105,8 @@ struct RetiredFrame {
 };
 
 using Frame = std::variant<HelloFrame, WelcomeFrame, ErrorFrame, TaskClaimFrame, TaskAssignFrame, TaskHeartbeatFrame, TaskLeaseFrame,
-	TaskVerdictFrame, TaskResultFrame, TaskResultAckFrame, RetiredFrame>;
+	TaskVerdictFrame, TaskResultFrame, TaskResultAckFrame, RetiredFrame, ChatWatchFrame, ChatUnwatchFrame, ChatSendFrame, ChatReplyFrame,
+	ChatControlFrame, ChatSnapshotFrame, ChatMessagesFrame, ChatAckFrame, ChatClosedFrame>;
 
 enum class ParseFailure { InvalidFrame, UnsupportedVersion, UnknownType };
 std::string_view name_of(ParseFailure reason);
@@ -112,6 +115,7 @@ struct ParseResult {
 	std::optional<Frame> frame;
 	ParseFailure reason = ParseFailure::InvalidFrame;
 	std::string detail;	//200 字まで
+	std::string type;	//読めなかったときも、種類が分かれば入る
 };
 
 ParseResult parse_frame(std::string_view text);

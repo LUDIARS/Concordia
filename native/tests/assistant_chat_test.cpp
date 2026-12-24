@@ -92,7 +92,7 @@ struct Fixture {
 		proposals::ensure_schema(proposal_db);
 		proposal_store = std::make_unique<org::Store>(std::move(proposal_db), proposals::integer_columns());
 		proposals::ServicePorts ports;
-		ports.submit = [](const std::string&, const std::string&, const std::string&) -> std::string { throw std::runtime_error("the AI must not start work"); };
+		ports.submit = [](const std::string&, const std::string&, const std::string&, const federation::TaskApproval&) -> std::string { throw std::runtime_error("the AI must not start work"); };
 		ports.project_code = [](const std::string&) { return std::nullopt; };
 		ports.changed = [] {};
 		proposal_service = std::make_unique<proposals::Service>(*proposal_store, clock, std::move(ports));

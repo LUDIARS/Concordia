@@ -4,6 +4,7 @@
 #include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace concordia::excubitor {
@@ -100,6 +101,7 @@ Json ExcubitorClient::get_json(const std::string& path, std::int64_t timeout_ms,
 	request.user_agent = "concordia";
 	request.headers.emplace_back("content-type", "application/json");
 	request.headers.emplace_back("x-concordia-actor", "concordia");
+	request.headers.emplace_back("x-excubitor-actor", "concordia");
 	ClientResponse response;
 	try {
 		response = fetch_(request);
@@ -130,7 +132,7 @@ std::optional<Service> ExcubitorClient::find_service(const std::string& code, st
 	return parse_service(body);
 }
 
-std::optional<bool> ExcubitorClient::is_alive(const std::string& code, int window_min) const {
+std::optional<LivenessSample> ExcubitorClient::last_liveness(const std::string& code, int window_min) const {
 	const Json body = get_json("/api/v1/services/" + lapilli::url::encode_uri_component(code) + "/liveness?window_min=" +
 		std::to_string(window_min), timeout_ms_, nullptr);
 	if (!body.is_object()) throw ExcubitorError("excubitor liveness: not an object");
@@ -141,7 +143,15 @@ std::optional<bool> ExcubitorClient::is_alive(const std::string& code, int windo
 	const Json& last = series->back();
 	if (!last.is_object()) throw ExcubitorError("excubitor liveness: entry is not an object");
 	const auto ok = last.find("ok");
-	return ok != last.end() && is_one(*ok);
+	LivenessSample sample;
+	sample.ok = ok != last.end() && is_one(*ok);
+	if (const auto at = last.find("t"); at != last.end() && at->is_number_integer()) sample.at_ms = at->get<std::int64_t>();
+	return sample;
+}
+
+std::optional<bool> ExcubitorClient::is_alive(const std::string& code, int window_min) const {
+	const auto last = last_liveness(code, window_min);
+	return last ? std::optional<bool>(last->ok) : std::nullopt;
 }
 
 std::optional<std::string> ExcubitorClient::topology_value(const std::string& key, std::int64_t timeout_ms) const {
@@ -222,36 +232,54 @@ ClientResponse ExcubitorClient::send(const std::string& method, const std::strin
 	request.method = method;
 	request.url = base_url_ + path;
 	request.redirect = lapilli::http::RedirectMode::error;
-	request.connect_timeout = std::chrono::milliseconds(timeout_ms);
+	request.connect_timeout = std::chrono::milliseconds(std::min(timeout_ms, kDefaultTimeoutMs));
 	request.timeout = std::chrono::milliseconds(timeout_ms);
 	request.max_body = kMaxBody;
 	request.user_agent = "concordia";
 	request.headers.emplace_back("content-type", "application/json");
 	request.headers.emplace_back("x-concordia-actor", actor);
+	request.headers.emplace_back("x-excubitor-actor", actor);
 	if (body) request.body = lapilli::json::stringify(*body);
 	return fetch_(request);
 }
 
-ControlResult ExcubitorClient::control(const std::string& code, ServiceAction action) const {
+ControlResult ExcubitorClient::control(const std::string& code, ServiceAction action, std::int64_t timeout_ms) const {
 	const std::string path = "/api/v1/services/" + lapilli::url::encode_uri_component(code) + "/control";
 	ClientResponse response;
 	try {
-		response = send("POST", path, Json{{"action", service_action_name(action)}}, "concordia", timeout_ms_);
+		response = send("POST", path, Json{{"action", service_action_name(action)}}, "concordia", timeout_ms);
 	} catch (const lapilli::http::FetchError&) {
 		throw ExcubitorError("excubitor POST " + path + " failed: unreachable");
 	}
 	if (response.status == 404) throw ExcubitorError("excubitor: not found (" + path + ")");
-	if (response.status < 200 || response.status > 299) {
+	const auto parsed = lapilli::json::try_parse(response.body);
+	const bool http_ok = response.status >= 200 && response.status <= 299;
+	//Excubitor は、頼まれた事ができなかったときも 502 (監督役につながらなければ 503) に結果を載せて返す
+	const bool reported = (response.status == 502 || response.status == 503) && parsed && parsed->is_object() &&
+		parsed->contains("ok") && parsed->at("ok") == false;
+	if (!http_ok && !reported) {
 		//TS 版と同じく本文の先頭 300 文字を付ける (確認のエラー文言に出る)
 		throw ExcubitorError("excubitor POST " + path + " failed: " + std::to_string(response.status) + " " +
 			lapilli::text::js_slice(response.body, 0, 300));
 	}
-	auto parsed = lapilli::json::try_parse(response.body);
 	if (!parsed) throw ExcubitorError("excubitor POST " + path + " failed: invalid json");
 	ControlResult result;
 	result.body = parsed->is_object() ? *parsed : Json::object();
 	if (const auto ok = result.body.find("ok"); ok != result.body.end() && ok->is_boolean()) result.ok = ok->get<bool>();
-	if (const auto err = result.body.find("stderr"); err != result.body.end() && err->is_string()) result.stderr_text = err->get<std::string>();
+	const auto text = [&result](const char* key) {
+		const auto it = result.body.find(key);
+		return it != result.body.end() && it->is_string() ? std::optional<std::string>(it->get<std::string>()) : std::nullopt;
+	};
+	result.stderr_text = text("stderr");
+	//監督役につながらないときは stderr が無く、理由は message か error にある
+	if (!result.ok && result.stderr_text.value_or("").empty()) {
+		for (const char* key : {"message", "error"}) {
+			const auto reason = text(key);
+			if (!reason || reason->empty()) continue;
+			result.stderr_text = reason;
+			break;
+		}
+	}
 	return result;
 }
 

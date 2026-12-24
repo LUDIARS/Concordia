@@ -100,14 +100,18 @@ std::string build_task_details(const std::string& repo_name, const std::optional
 // ---- 状態機械 ----
 
 inline constexpr int kLivenessTries = 10;
-inline constexpr std::chrono::milliseconds kLivenessInterval{3000};
+//Excubitor の死活の確認は 60 秒おき。2 回は通るだけ待つ (10 回で 150 秒)
+inline constexpr std::chrono::milliseconds kLivenessInterval{15000};
 
 struct ConfirmServiceDeps {
 	ConfirmRunsRepository* repo = nullptr;
-	//Excubitor の起動・停止 (失敗は throw。TS 版と同じく呼んだ側の失敗になる)
+	//Excubitor の起動・停止。できなかったら ok:false、結果が分からなければ throw。どちらも確認の失敗として扱い、main 版を戻す
 	std::function<excubitor::ControlResult(const std::string& code, excubitor::ServiceAction action)> control;
-	//liveness (throw は判定不能として扱う)
-	std::function<std::optional<bool>(const std::string& code)> is_alive;
+	//liveness。since_ms より前の「生きている」は、起動し直す前の記録なので nullopt にする (throw は判定不能として扱う)
+	std::function<std::optional<bool>(const std::string& code, std::int64_t since_ms)> is_alive;
+	//今動いているか。起動・停止の結果が分からないときに読む。分からなければ nullopt (無い・throw も同じ)
+	std::function<std::optional<bool>(const std::string& code)> is_running;
+	std::function<std::int64_t()> now_ms;
 	GitCommand git;
 	NpmCommand npm;
 	std::function<std::vector<std::string>()> workspace_roots;
@@ -138,11 +142,25 @@ public:
 	std::vector<ConfirmRun> list();
 
 private:
-	void rollback_to_main(const std::string& service_code);
+	//1 回の起動か停止。投げない
+	struct Step {
+		bool ok = false;
+		bool unknown = false;	//頼みが届いたかも分からない
+		std::string error;
+	};
+	Step stop(const std::string& code);
+	Step start_up(const std::string& code);
+	std::optional<bool> running(const std::string& code);
+	//main 版を起動し直す。戻せたら true
+	bool rollback_to_main(const std::string& service_code);
+	//失敗の文に付ける、main 版の今の状態
+	static std::string restored_text(bool restored);
 	std::optional<bool> wait_for_liveness(const std::string& code);
 	void complete_task(const ConfirmRun& run);
 	ConfirmActionResult fail(const std::vector<ConfirmRun>& runs, const std::string& message);
 	ConfirmActionResult retryable_failure(const std::vector<ConfirmRun>& runs, const std::string& message);
+	//確認中のまま理由を残す (ok・ng をもう一度出せる)
+	ConfirmActionResult keep_confirming(const std::vector<ConfirmRun>& runs, const std::string& message);
 	void log(const std::string& message) const;
 
 	ConfirmServiceDeps deps_;

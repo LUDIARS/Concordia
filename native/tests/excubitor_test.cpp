@@ -103,6 +103,7 @@ LAPILLI_TEST("ExcubitorClient: 一覧・1 件 (404 は無し)・code の符号�
 	LAPILLI_CHECK_EQ(first.method, std::string("GET"));
 	LAPILLI_CHECK(header(first, "content-type") == std::optional<std::string>("application/json"));
 	LAPILLI_CHECK(header(first, "x-concordia-actor") == std::optional<std::string>("concordia"));
+	LAPILLI_CHECK(header(first, "x-excubitor-actor") == std::optional<std::string>("concordia"));
 	LAPILLI_CHECK(first.redirect == lapilli::http::RedirectMode::error);
 	LAPILLI_CHECK(first.timeout == std::chrono::milliseconds(1500));
 }
@@ -127,6 +128,33 @@ LAPILLI_TEST("ExcubitorClient: 2xx 以外・届かない・JSON でないは Exc
 	}
 }
 
+LAPILLI_TEST("ExcubitorClient: 起動・停止の失敗は、502 と 503 でも結果として読む。読めない答えだけを投げる") {
+	FakeExcubitor fake;
+	const ExcubitorClient client("http://x", 1000, fake.fetch());
+	const auto answer = [&fake](int status, const char* body) {
+		ClientResponse response;
+		response.status = status;
+		response.body = body;
+		fake.answers["http://x/api/v1/services/rv/control"] = response;
+	};
+	answer(200, R"({"ok":true,"stderr":""})");
+	LAPILLI_CHECK(client.control("rv", ServiceAction::start).ok);
+	//ビルドの上限 (30 分) より長く待つ
+	LAPILLI_CHECK(fake.seen.back().timeout > std::chrono::minutes(30));
+	answer(502, R"({"ok":false,"stderr":"port in use","exit_code":-1})");
+	auto result = client.control("rv", ServiceAction::start);
+	LAPILLI_CHECK(!result.ok);
+	LAPILLI_CHECK_EQ(result.stderr_text.value_or(""), std::string("port in use"));
+	answer(503, R"({"ok":false,"error":"local_control_unavailable","message":"no supervisor"})");
+	result = client.control("rv", ServiceAction::stop);
+	LAPILLI_CHECK(!result.ok);
+	LAPILLI_CHECK_EQ(result.stderr_text.value_or(""), std::string("no supervisor"));
+	for (const auto& [status, body] : {std::pair{502, "<html>"}, std::pair{500, R"({"ok":false})"}, std::pair{404, "{}"}, std::pair{200, "?"}}) {
+		answer(status, body);
+		LAPILLI_CHECK_THROWS_AS(client.control("rv", ServiceAction::start), ExcubitorError);
+	}
+}
+
 LAPILLI_TEST("ExcubitorClient: liveness の最後の ok と topology の env") {
 	FakeExcubitor fake;
 	fake.answers["http://x/api/v1/services/rv/liveness?window_min=5"] = ok(R"({"series":[{"ok":0},{"ok":1}]})");
@@ -137,6 +165,8 @@ LAPILLI_TEST("ExcubitorClient: liveness の最後の ok と topology の env") {
 	LAPILLI_CHECK(client.is_alive("rv") == std::optional<bool>(true));
 	LAPILLI_CHECK(client.is_alive("dead", 3) == std::optional<bool>(false));
 	LAPILLI_CHECK(!client.is_alive("none").has_value());
+	fake.answers["http://x/api/v1/services/at/liveness?window_min=5"] = ok(R"({"series":[{"t":1,"ok":0},{"t":1797217200000,"ok":1}]})");
+	LAPILLI_CHECK_EQ(client.last_liveness("at")->at_ms, std::int64_t{1797217200000});
 	LAPILLI_CHECK(client.topology_value("REVISOR_URL", 500) == std::optional<std::string>("http://h:1"));
 	LAPILLI_CHECK(!client.topology_value("N", 500).has_value());
 	LAPILLI_CHECK(!client.topology_value("MISSING", 500).has_value());

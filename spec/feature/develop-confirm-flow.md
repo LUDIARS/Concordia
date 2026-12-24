@@ -120,6 +120,10 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 5. Excubitor: `POST /api/v1/services/<code>-develop/control {action:"start"}`
 6. liveness 確認 (`GET /api/v1/services/<code>-develop/liveness`)。 **起動できなければ**
    develop を stop → main を start → `confirm_runs.status = failed` + Discord に理由を返す
+   - 停止と起動の答えは最長 40 分待つ (起動はビルドを含む)。答えが切れたら送り直さず、今の状態を読んで決める。
+   - main 版が止まったと確かめられなければ、develop 版を起動しない。main 版に戻せなかったときは、その旨を返す。
+   - Excubitor の答えが分からないときの確認は `pending` のまま残し、もう一度 `/confirm start` を出せる。
+   - liveness は起動の後の記録だけを見る (Excubitor の確かめは 60 秒おき)。150 秒待っても無ければ「起動した」とみなす。
 7. testing release
 
 `/confirm ok <service>`:
@@ -131,6 +135,8 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
    並行更新されていればCAS不一致で中止する
 5. Excubitor: develop 版を stop → main 版を start
 6. `confirm_runs.status = confirmed`、 Memoria の確認タスクを done に
+   - Actio のタスクを閉じられなくても、確認は全部閉じ、閉じられなかった PR を返す。
+   - develop 版を止められない・main 版の起動の答えが分からないときは `confirming` のまま残し、もう一度 `/confirm ok` を出せる。
 7. testing release
 
 ## 8. 実装スコープ

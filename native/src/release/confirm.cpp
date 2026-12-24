@@ -1,6 +1,8 @@
 // Domain: governance
 #include "release/confirm.hpp"
 
+#include "shared/iso_time.hpp"
+
 #include <lapilli/fs.hpp>
 #include <lapilli/text.hpp>
 
@@ -167,18 +169,22 @@ ConfirmActionResult ConfirmService::start(const std::string& service_code, const
 	if (!built.ok) return retryable_failure(runs, "ビルドに失敗: " + built.error.value_or(""));
 
 	//排他の切り替え: main 版を止めてから develop 版を起動する
-	deps_.control(service_code, excubitor::ServiceAction::stop);
-	const auto started = deps_.control(develop_service_code(service_code), excubitor::ServiceAction::start);
+	if (const auto stopped = stop(service_code); !stopped.ok) {
+		//止まったと確かめられないまま、同じポートの develop 版は起動しない。動いているなら、起動は何も変えずに終わる
+		const bool restored = start_up(service_code).ok;
+		return retryable_failure(runs, "main 版を止められませんでした (" + std::string(restored ? "main 版は動いています" : "main 版が動いているか分かりません。Excubitor で確かめてください") +
+			"): " + stopped.error);
+	}
+	const auto started = start_up(develop_service_code(service_code));
 	if (!started.ok) {
-		rollback_to_main(service_code);
-		return fail(runs, "develop 版の起動に失敗しました (main 版に戻しました): " +
-			(started.stderr_text ? lapilli::text::js_slice(*started.stderr_text, 0, 300) : std::string("起動エラー")));
+		const auto message = "develop 版の起動に失敗しました (" + restored_text(rollback_to_main(service_code)) + "): " + started.error;
+		//答えが切れただけなら、develop の側が悪いとは言えない。待ちのまま残し、もう一度始められるようにする
+		return started.unknown ? retryable_failure(runs, message) : fail(runs, message);
 	}
 
 	const auto alive = wait_for_liveness(develop_service_code(service_code));
 	if (alive && !*alive) {
-		rollback_to_main(service_code);
-		return fail(runs, "develop 版が起動しませんでした (main 版に戻しました)");
+		return fail(runs, "develop 版が起動しませんでした (" + restored_text(rollback_to_main(service_code)) + ")");
 	}
 
 	for (const auto& run : runs) deps_.repo->set_status(run.id, "confirming", ErrorUpdate::set(std::nullopt));
@@ -221,18 +227,30 @@ ConfirmActionResult ConfirmService::ok(const std::string& service_code, const st
 		const auto main_sync = sync_main_clone(deps_.git, *paths.main);
 		if (!main_sync.ok) warn = "\n⚠️ main クローンの同期は見送りました: " + main_sync.error.value_or("");
 	}
-	deps_.control(develop_service_code(service_code), excubitor::ServiceAction::stop);
-	const auto started = deps_.control(service_code, excubitor::ServiceAction::start);
+	if (const auto stopped = stop(develop_service_code(service_code)); !stopped.ok) {
+		return keep_confirming(runs, "main 反映は済みましたが develop 版を止められませんでした (main 版は起動していません): " + stopped.error);
+	}
+	const auto started = start_up(service_code);
 	if (!started.ok) {
-		return fail(runs, "main 反映は済みましたが main 版の起動に失敗しました: " +
-			(started.stderr_text ? lapilli::text::js_slice(*started.stderr_text, 0, 300) : std::string("起動エラー")));
+		const auto message = "main 反映は済みましたが main 版の起動に失敗しました: " + started.error;
+		return started.unknown ? keep_confirming(runs, message) : fail(runs, message);
 	}
 
+	//反映も起動も済んでいる。確認の行を全部閉じてから、Actio のタスクを閉じる (1 件の失敗で、残りを確認中のままにしない)
 	for (const auto& run : runs) {
 		deps_.repo->set_promotion_approval(run.id, approved_by);
 		deps_.repo->set_status(run.id, "confirmed", ErrorUpdate::set(std::nullopt));
-		complete_task(run);
 	}
+	std::vector<std::string> open_tasks;
+	for (const auto& run : runs) {
+		try {
+			complete_task(run);
+		} catch (const std::exception& error) {
+			log("confirm task was not completed run=" + run.id + ": " + error.what());
+			open_tasks.push_back("#" + std::to_string(run.pr_number));
+		}
+	}
+	if (!open_tasks.empty()) warn += "\n⚠️ Actio の確認タスクを完了にできませんでした: " + lapilli::text::js_join(open_tasks, "、");
 	log("confirm ok -> main service=" + service_code + " runs=" + std::to_string(runs.size()) + " main_sha=" + promoted.stdout_text);
 	return {true,
 		service_code + ": develop を main に反映し、 main 版で起動しました (" + std::to_string(runs.size()) + " 件の確認を完了)" + warn, {}};
@@ -244,7 +262,11 @@ ConfirmActionResult ConfirmService::ng(const std::string& service_code, const st
 		if (run.status == "confirming") runs.push_back(std::move(run));
 	}
 	if (runs.empty()) return {false, "確認中の変更がありません (" + service_code + ")", {}};
-	rollback_to_main(service_code);
+	if (!rollback_to_main(service_code)) {
+		//確認中のままにする。もう一度 ng を出せば、続きから戻せる
+		const std::string message = "main 版に戻せませんでした。もう一度 `/confirm ng " + service_code + "` を試すか、Excubitor で起動してください";
+		return keep_confirming(runs, service_code + ": " + message);
+	}
 	for (const auto& run : runs) deps_.repo->set_status(run.id, "pending", ErrorUpdate::set(reason ? *reason : std::string("確認中止")));
 	//TS 版の `${reason ? ...}` は空文字を「理由なし」とみなす
 	const bool has_reason = reason && !reason->empty();
@@ -255,18 +277,63 @@ ConfirmActionResult ConfirmService::ng(const std::string& service_code, const st
 
 std::vector<ConfirmRun> ConfirmService::list() { return deps_.repo->list_open(); }
 
-void ConfirmService::rollback_to_main(const std::string& service_code) {
-	deps_.control(develop_service_code(service_code), excubitor::ServiceAction::stop);
-	const auto started = deps_.control(service_code, excubitor::ServiceAction::start);
-	if (!started.ok) log("main 版への切り戻しに失敗した (手動で起動が要る) service=" + service_code);
+std::optional<bool> ConfirmService::running(const std::string& code) {
+	try {
+		return deps_.is_running ? deps_.is_running(code) : std::nullopt;
+	} catch (const std::exception&) {
+		return std::nullopt;
+	}
+}
+
+ConfirmService::Step ConfirmService::stop(const std::string& code) {
+	std::string error;
+	try {
+		const auto result = deps_.control(code, excubitor::ServiceAction::stop);
+		if (result.ok) return {true, false, {}};
+		error = lapilli::text::js_slice(result.stderr_text.value_or("停止エラー"), 0, 300);
+	} catch (const std::exception& e) {
+		log("stop outcome unknown service=" + code + ": " + e.what());
+		error = "Excubitor の応答が分かりません";
+	}
+	//止まっているサービスの停止も失敗で返る。止まっていれば、目的は果たしている
+	if (running(code) == std::optional<bool>(false)) return {true, false, {}};
+	return {false, true, error};
+}
+
+ConfirmService::Step ConfirmService::start_up(const std::string& code) {
+	try {
+		const auto result = deps_.control(code, excubitor::ServiceAction::start);
+		if (result.ok) return {true, false, {}};
+		return {false, false, result.stderr_text ? lapilli::text::js_slice(*result.stderr_text, 0, 300) : std::string("起動エラー")};
+	} catch (const std::exception& e) {
+		log("start outcome unknown service=" + code + ": " + e.what());
+	}
+	//頼みは届いているかもしれない。送り直さずに、今の状態を読む
+	if (running(code) == std::optional<bool>(true)) return {true, false, {}};
+	return {false, true, "Excubitor の応答が分かりません"};
+}
+
+std::string ConfirmService::restored_text(bool restored) {
+	return restored ? "main 版に戻しました" : "main 版にも戻せませんでした。Excubitor で起動してください";
+}
+
+bool ConfirmService::rollback_to_main(const std::string& service_code) {
+	//develop 版を止められなくても、main 版の起動は試す (ポートが空いていなければ Excubitor が断る)
+	if (const auto stopped = stop(develop_service_code(service_code)); !stopped.ok) {
+		log("develop 版を止められない service=" + service_code + ": " + stopped.error);
+	}
+	const auto started = start_up(service_code);
+	if (!started.ok) log("main 版への切り戻しに失敗した (手動で起動が要る) service=" + service_code + ": " + started.error);
+	return started.ok;
 }
 
 std::optional<bool> ConfirmService::wait_for_liveness(const std::string& code) {
+	const auto since = deps_.now_ms ? deps_.now_ms() : shared::now_ms();
 	std::optional<bool> last;
 	for (int i = 0; i < kLivenessTries; ++i) {
 		deps_.sleep(kLivenessInterval);
 		try {
-			last = deps_.is_alive ? deps_.is_alive(code) : std::nullopt;
+			last = deps_.is_alive ? deps_.is_alive(code, since) : std::nullopt;
 		} catch (const std::exception&) {
 			last = std::nullopt;
 		}
@@ -285,6 +352,12 @@ void ConfirmService::complete_task(const ConfirmRun& run) {
 ConfirmActionResult ConfirmService::fail(const std::vector<ConfirmRun>& runs, const std::string& message) {
 	for (const auto& run : runs) deps_.repo->set_status(run.id, "failed", ErrorUpdate::set(message));
 	log("confirm failed runs=" + std::to_string(runs.size()) + " message=" + message);
+	return {false, "⚠️ " + message, runs};
+}
+
+ConfirmActionResult ConfirmService::keep_confirming(const std::vector<ConfirmRun>& runs, const std::string& message) {
+	for (const auto& run : runs) deps_.repo->set_status(run.id, "confirming", ErrorUpdate::set(message));
+	log("confirm step failed; still confirming runs=" + std::to_string(runs.size()) + " message=" + message);
 	return {false, "⚠️ " + message, runs};
 }
 

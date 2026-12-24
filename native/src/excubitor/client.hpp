@@ -4,7 +4,7 @@
 // プロセスの写しは写していない (使うデプロイと一緒に P7g で足す)。
 // Cc は自分でサービスを起動しない。起動・停止・再起動は必ず Excubitor 経由で、catalog に登録済みのサービスだけを対象にする。
 // Gen5 の源 (gen5/excubitor_services) もこの読み取りを使う。死活の表 (service_status/client) は別の口 (mesh・peers) を読む。
-// 要求には TS 版と同じく x-concordia-actor: concordia を付ける (Excubitor の audit_log に誰が読んだかを残す)。リダイレクトは失敗にする。
+// 要求には x-excubitor-actor (Excubitor が audit_log に残す名前) と、TS 版と同じ x-concordia-actor を付ける。リダイレクトは失敗にする。
 #pragma once
 #include <lapilli/http/client.hpp>
 #include <lapilli/json.hpp>
@@ -44,7 +44,7 @@ public:
 enum class ServiceAction { start, stop, restart };
 const char* service_action_name(ServiceAction action);
 
-//TS 版 ControlResult (POST /api/v1/services/:code/control の答え。Excubitor が ok:false を返しても投げない)
+//POST /api/v1/services/:code/control の答え。Excubitor が ok:false を返しても投げない (502・503 で返る失敗も、本文が読めれば結果として返す)
 struct ControlResult {
 	bool ok = false;	//ok が true のときだけ
 	std::optional<std::string> stderr_text;	//文字列のときだけ
@@ -82,6 +82,14 @@ std::vector<Service> parse_services(const lapilli::Json& body);
 using Fetch = std::function<lapilli::http::ClientResponse(const lapilli::http::ClientRequest&)>;
 
 inline constexpr std::int64_t kDefaultTimeoutMs = 120000;
+//起動と再起動は、Excubitor の側のビルド (上限 30 分) が終わるまで答えない。それより先に諦めない
+inline constexpr std::int64_t kControlTimeoutMs = 2400000;
+
+//liveness の履歴の 1 点
+struct LivenessSample {
+	std::int64_t at_ms = 0;	//読めなければ 0
+	bool ok = false;
+};
 
 class ExcubitorClient {
 public:
@@ -91,12 +99,14 @@ public:
 	std::vector<Service> list_services() const;
 	//404 は nullopt (TS 版 ExcubitorNotFound → null)。それ以外の失敗は ExcubitorError
 	std::optional<Service> find_service(const std::string& code, std::optional<std::int64_t> timeout_ms = std::nullopt) const;
-	//直近の liveness (series の最後の ok == 1)。履歴が空なら nullopt。失敗は ExcubitorError
+	//直近の liveness (series の最後)。履歴が空なら nullopt。失敗は ExcubitorError
+	std::optional<LivenessSample> last_liveness(const std::string& code, int window_min = 5) const;
+	//last_liveness の ok だけ
 	std::optional<bool> is_alive(const std::string& code, int window_min = 5) const;
 	//GET /api/v1/topology の env[key] (無ければ nullopt)。失敗は ExcubitorError
 	std::optional<std::string> topology_value(const std::string& key, std::int64_t timeout_ms) const;
-	//起動・停止・再起動 (TS 版 control)。届かない・2xx 以外 (404 を含む)・JSON でなければ ExcubitorError
-	ControlResult control(const std::string& code, ServiceAction action) const;
+	//起動・停止・再起動。Excubitor が失敗と答えたら ok:false。答えが読めない (届かない・時間切れ・404・ほかの status・JSON でない) なら ExcubitorError
+	ControlResult control(const std::string& code, ServiceAction action, std::int64_t timeout_ms = kControlTimeoutMs) const;
 	//1 回の HTTP をそのまま返す (/ex-run・/ex-reboot は TS 版で自前の fetch と actor を使うので同じ形で送る)。
 	//届かなければ lapilli::http::FetchError
 	lapilli::http::ClientResponse send(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body,

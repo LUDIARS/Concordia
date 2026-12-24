@@ -1595,7 +1595,18 @@ int main() {
 			std::cerr << "concordia: release/confirm: excubitor control service=" << code << " action=" << excubitor::service_action_name(action) << "\n";
 			return actio_excubitor.control(code, action);
 		};
-		confirm_deps.is_alive = [&actio_excubitor](const std::string& code) { return actio_excubitor.is_alive(code); };
+		confirm_deps.is_alive = [&actio_excubitor](const std::string& code, std::int64_t since_ms) -> std::optional<bool> {
+			const auto last = actio_excubitor.last_liveness(code);
+			if (!last || (last->ok && last->at_ms < since_ms)) return std::nullopt;
+			return last->ok;
+		};
+		confirm_deps.is_running = [&actio_excubitor](const std::string& code) -> std::optional<bool> {
+			const auto service = actio_excubitor.find_service(code, 10000);
+			if (!service) return std::nullopt;
+			if (service->state == "running" || service->state == "healthy") return true;
+			if (service->state == "stopped" || service->state == "crashed") return false;
+			return std::nullopt;
+		};
 		confirm_deps.workspace_roots = workspace_roots;
 		confirm_deps.complete_task = [release_actio, release_bindings](const std::string& repo_name, const std::string& reference) {
 			static const std::regex kReference("^actio:([A-Za-z0-9-]+)$");
@@ -2435,7 +2446,7 @@ int main() {
 		ex_ports.control = [&actio_excubitor](const std::string& code, excubitor::ServiceAction action) {
 			try {
 				const auto response = actio_excubitor.send("POST", "/api/v1/services/" + lapilli::url::encode_uri_component(code) + "/control",
-					lapilli::Json{{"action", excubitor::service_action_name(action)}}, "discord-command", excubitor::kDefaultTimeoutMs);
+					lapilli::Json{{"action", excubitor::service_action_name(action)}}, "discord-command", excubitor::kControlTimeoutMs);
 				return notify::parse_ex_control(response.status, response.body);
 			} catch (const std::exception& error) {
 				notify::ExControlResult failed;

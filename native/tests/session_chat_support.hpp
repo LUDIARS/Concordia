@@ -13,11 +13,12 @@ namespace concordia::test {
 inline Json chat_message(const std::string& id, std::int64_t rev, std::int64_t seq, const std::string& text, const std::string& role = "assistant") {
 	return Json{{"id", id}, {"rev", rev}, {"seq", seq}, {"role", role}, {"text", text}, {"created_at", 1'798'765'432'000 + seq}};
 }
-inline Json snapshot_frame(const std::string& run, Json messages, bool more = false, bool truncated = false) {
-	return Json{{"type", "chat-snapshot"}, {"request_id", "cw"}, {"run_id", run}, {"state", "active"}, {"messages", std::move(messages)}, {"more", more}, {"truncated", truncated}};
+//messages は Json で受けない。{要素 1 つ} を、GCC は 1 要素の配列、MSVC はその要素そのものと読む
+inline Json snapshot_frame(const std::string& run, const std::vector<Json>& messages, bool more = false, bool truncated = false) {
+	return Json{{"type", "chat-snapshot"}, {"request_id", "cw"}, {"run_id", run}, {"state", "active"}, {"messages", Json(messages)}, {"more", more}, {"truncated", truncated}};
 }
-inline Json messages_frame(const std::string& run, Json messages, const std::string& state = "active") {
-	return Json{{"type", "chat-messages"}, {"run_id", run}, {"state", state}, {"messages", std::move(messages)}};
+inline Json messages_frame(const std::string& run, const std::vector<Json>& messages, const std::string& state = "active") {
+	return Json{{"type", "chat-messages"}, {"run_id", run}, {"state", state}, {"messages", Json(messages)}};
 }
 inline Json ack_frame(const std::string& id, const std::string& result, Json reason = nullptr) {
 	return Json{{"type", "chat-ack"}, {"request_id", id}, {"result", result}, {"reason", std::move(reason)}};

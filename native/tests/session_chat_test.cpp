@@ -382,7 +382,7 @@ LAPILLI_TEST("上限: 文の数・量・同時に見る走行・待っている�
 	Bench t(limits);
 	t.observations.apply("site-a", observed({{"run-1", "active"}, {"run-2", "active"}, {"run-3", "active"}}), t.wall);
 	t.read();
-	Json five = Json::array();
+	std::vector<Json> five;
 	for (int i = 1; i <= 5; ++i) five.push_back(chat_message("m" + std::to_string(i), 0, i, std::to_string(i)));
 	t.receive("site-a", snapshot_frame("run-1", five));
 	auto got = t.read();

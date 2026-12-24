@@ -53,9 +53,11 @@ RunState run_state(const federation::TaskView& task, const std::vector<federatio
 		out.kind = Kind::Completed;
 		if (task.result) out.detail = task.result->result_url ? *task.result->result_url + "\n" + task.result->summary : task.result->summary;
 		return out;
-	case State::Failed: return {Kind::Failed, task.result ? task.result->summary : "受け手の応答が途切れ、やり直しの回数を超えました。", true, false};
+	case State::Failed: return {Kind::Failed, task.result ? task.result->summary : "受け手へ渡せないまま、やり直しの回数を超えました。", true, false};
 	case State::Rejected: return {Kind::Failed, "精査で断られました: " + reason, true, false};
-	case State::NeedsHuman: return {Kind::NeedsHuman, reason, true, false};
+	case State::NeedsHuman:
+		if (task.result_unknown && task.result) return {Kind::Unknown, task.result->summary, true, false};
+		return {Kind::NeedsHuman, reason, true, false};
 	}
 	return out;
 }

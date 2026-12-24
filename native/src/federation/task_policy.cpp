@@ -94,6 +94,7 @@ AssignmentRecord requeue_or_fail(AssignmentRecord record) {
 
 AssignmentRecord apply_result(AssignmentRecord record, const ResultInput& result, std::string_view assignment_id, std::string_view runner_id) {
 	record.lease_expires_at.reset();
+	record.result_unknown = false;
 	record.settled = SettledLease{std::string(assignment_id), std::string(runner_id)};
 	if (result.verdict) {
 		switch (*result.verdict) {
@@ -207,7 +208,8 @@ ResultDecision decide_result(const AssignmentRecord& record, std::string_view as
 		decision.reason = ResultRejectReason::NotHolder;
 		return decision;
 	}
-	if (!holds_live_lease(record, assignment_id, runner_id, now)) {
+	const bool late = result.outcome && *result.outcome != TaskOutcome::Declined && (record.state == AssignmentState::Leased || record.result_unknown);
+	if (!holds_live_lease(record, assignment_id, runner_id, now) && !late) {
 		decision.reason = ResultRejectReason::Expired;
 		return decision;
 	}
@@ -218,7 +220,13 @@ ResultDecision decide_result(const AssignmentRecord& record, std::string_view as
 
 AssignmentRecord expire_lease(const AssignmentRecord& record, std::int64_t now) {
 	if (record.state != AssignmentState::Leased || !record.lease_expires_at || now < *record.lease_expires_at) return record;
-	return requeue_or_fail(record);
+	AssignmentRecord next = record;
+	next.lease_expires_at.reset();
+	next.state = AssignmentState::NeedsHuman;
+	next.result_unknown = true;
+	return next;
 }
+
+AssignmentRecord return_undelivered(const AssignmentRecord& record) { return record.state == AssignmentState::Leased ? requeue_or_fail(record) : record; }
 
 } // namespace concordia::federation

@@ -53,6 +53,7 @@ struct TaskView {
 	std::int64_t created_at = 0;
 	std::optional<TaskVerdictView> verdict;
 	std::optional<TaskResultView> result;
+	bool result_unknown = false;	//渡した後に返事が途絶えた (state は needs-human、result の outcome は unknown)
 	std::vector<std::string> declined_by;	//昇順
 	std::optional<TaskApproval> approval;	//JSON にはカードの ID と範囲だけを出す
 };
@@ -117,7 +118,7 @@ public:
 	void handle_frame(const std::string& runner_id, const Frame& frame);
 	//接続が切れた。貸出は期限まで残す (再接続して延長できる)
 	void detach(const std::string& runner_id);
-	//期限切れの貸出を待ち行列へ戻し、配れるものを配る
+	//期限切れの貸出を人へ返し、配れるものを配る
 	void tick();
 
 	static bool is_runner_frame(const Frame& frame);
@@ -158,6 +159,8 @@ private:
 	RunnerView runner_view_of(const RunnerRow& runner) const;
 	void dispatch();
 	TaskRow* find_by_assignment(const std::string& assignment_id);
+	//今の貸出が、expected と違う段のものか (受け付け済みの再送は含めない)
+	bool wrong_stage(const std::string& assignment_id, TaskStage expected);
 	void ack(const std::string& runner_id, const std::string& assignment_id, bool accepted, std::optional<std::string> reason);
 	void settle(const std::string& runner_id, const std::string& assignment_id, const ResultInput& result, const std::function<void(TaskRow&)>& apply);
 	void on_claim(const std::string& runner_id, const TaskClaimFrame& frame);

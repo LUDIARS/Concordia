@@ -73,6 +73,11 @@ TaskView TaskLedger::view_of(const TaskRow& row) {
 	view.created_at = row.created_at;
 	view.verdict = row.verdict;
 	view.result = row.result;
+	view.result_unknown = row.record.result_unknown;
+	if (view.result_unknown) {
+		const std::string part = row.stage == TaskStage::Review ? "精査" : "作業";
+		view.result = TaskResultView{"unknown", part + "の途中で、受け手 (" + row.record.runner_id.value_or("") + ") の返事が途絶えました。終わったのか途中なのか分からないので、自動では渡し直しません。ブランチと PR を確かめてから、やり直すかを決めてください。", std::nullopt, std::nullopt};
+	}
 	view.declined_by.assign(row.declined_by.begin(), row.declined_by.end());
 	view.approval = row.approval;
 	return view;
@@ -121,7 +126,7 @@ void TaskLedger::dispatch() {
 		//送れなかった貸出は期限切れを待たずに戻す (回数は数えたまま)
 		if (!deps_.send(runner_id, frame)) {
 			runner.connected = false;
-			for (TaskRow* row : batch) row->record = expire_lease(row->record, std::numeric_limits<std::int64_t>::max());
+			for (TaskRow* row : batch) row->record = return_undelivered(row->record);
 		}
 	}
 }
@@ -192,7 +197,17 @@ void TaskLedger::on_heartbeat(const std::string& runner_id, const TaskHeartbeatF
 	deps_.send(runner_id, reply);
 }
 
+bool TaskLedger::wrong_stage(const std::string& assignment_id, TaskStage expected) {
+	const TaskRow* row = find_by_assignment(assignment_id);
+	return row && row->stage != expected && row->record.assignment_id == assignment_id && !(row->record.settled && row->record.settled->assignment_id == assignment_id);
+}
+
 void TaskLedger::on_verdict(const std::string& runner_id, const TaskVerdictFrame& frame) {
+	//作業の段への精査の判定は受けない (受けると、渡した回数が 0 に戻り、同じ作業をもう一度配る)
+	if (wrong_stage(frame.assignment_id, TaskStage::Review)) {
+		ack(runner_id, frame.assignment_id, false, std::string(name_of(ResultRejectReason::UnknownAssignment)));
+		return;
+	}
 	settle(runner_id, frame.assignment_id, ResultInput::of(frame.verdict), [&frame](TaskRow& row) {
 		row.verdict = TaskVerdictView{std::string(name_of(frame.verdict)), frame.reason};
 		if (frame.verdict == TaskVerdict::Proceed) row.stage = TaskStage::Work;	//作業の段として配り直す

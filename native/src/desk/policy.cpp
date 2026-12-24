@@ -364,6 +364,7 @@ std::optional<DeskRequestPatch> decide_ledger_step(const DeskRequest& request, c
 		return patch;
 	}
 	case S::failed: return give_up("ランナーの作業が失敗しました: " + reason);
+	case S::result_unknown: return give_up("作業の結果が分かりません: " + reason);
 	case S::needs_human: return give_up("ランナーが人の判断を求めました。判断を Actio タスクに書いてから再投入してください: " + reason);
 	case S::rejected: return give_up("ランナーが依頼を断りました: " + reason);
 	}

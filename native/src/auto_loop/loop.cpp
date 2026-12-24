@@ -95,6 +95,7 @@ void Loop::settle_one(const LoopTask& row) {
 	case Kind::Completed: store_.advance(row, "completed", detail); return;
 	case Kind::AlreadyDone: store_.advance(row, "implemented", detail); return;
 	case Kind::Failed: store_.advance(row, "failed", detail); return;
+	case Kind::Unknown: ask_again(row, {true, ApprovalScope::Other, Basis::Lost, detail, false}); return;
 	case Kind::NeedsHuman: ask_again(row, {true, ApprovalScope::Other, Basis::Runner, "受け手が人の判断を求めました。" + detail, false}); return;
 	}
 }

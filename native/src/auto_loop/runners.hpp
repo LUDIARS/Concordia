@@ -19,7 +19,7 @@ std::optional<std::string> taker(const std::vector<federation::RunnerView>& runn
 bool any_taker(const std::vector<federation::RunnerView>& runners);
 
 struct RunState {
-	enum class Kind { Queued, Leased, Completed, AlreadyDone, Failed, NeedsHuman };
+	enum class Kind { Queued, Leased, Completed, AlreadyDone, Failed, NeedsHuman, Unknown };	//Unknown は、渡した後に返事が途絶えた
 	Kind kind = Kind::Queued;
 	std::string detail;	//結果の要約や理由
 	bool has_taker = true;	//Queued のとき、受け取れる受け手がいるか

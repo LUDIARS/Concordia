@@ -46,6 +46,7 @@ Json task_view_json(const TaskView& view) {
 		{"createdAt", view.created_at},
 		{"verdict", verdict},
 		{"result", result},
+		{"resultUnknown", view.result_unknown},
 		{"declinedBy", strings(view.declined_by)},
 	};
 	//人の返事の文と名前は出さない

@@ -174,7 +174,7 @@ DeskRuntime::DeskRuntime(DeskRuntimeDeps deps) {
 				case federation::AssignmentState::Leased: snapshot.state = S::leased; break;
 				case federation::AssignmentState::Done: snapshot.state = S::done; break;
 				case federation::AssignmentState::Failed: snapshot.state = S::failed; break;
-				case federation::AssignmentState::NeedsHuman: snapshot.state = S::needs_human; break;
+				case federation::AssignmentState::NeedsHuman: snapshot.state = task->result_unknown ? S::result_unknown : S::needs_human; break;
 				case federation::AssignmentState::Rejected: snapshot.state = S::rejected; break;
 				}
 				snapshot.runner_id = task->runner_id;

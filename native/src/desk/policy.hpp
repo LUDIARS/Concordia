@@ -133,7 +133,7 @@ std::string desk_ledger_brief(const DeskRequest& request, const DeskProject& pro
 
 //台帳で見えた行 (federation::TaskView の要る分)
 struct LedgerSnapshot {
-	enum class State { queued, leased, done, failed, needs_human, rejected };
+	enum class State { queued, leased, done, failed, needs_human, rejected, result_unknown };
 	State state = State::queued;
 	std::optional<std::string> runner_id;
 	std::string summary;	//結果の要約、無ければ精査の理由

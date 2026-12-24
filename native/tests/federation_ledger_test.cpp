@@ -157,7 +157,7 @@ LAPILLI_TEST("持ち主でないランナーの結果は受け付けない (CC-T
 		R"({"v":1,"type":"task-result-ack","assignment_id":")" + work.assignment_id + R"(","accepted":false,"reason":"not-holder"})");
 }
 
-LAPILLI_TEST("延長は持ち主・期限内だけ。期限切れは待ち行列へ戻り、古い貸出の延長は null (CC-TASK-S3 / INV-05)") {
+LAPILLI_TEST("延長は持ち主・期限内だけ。期限切れは結果不明で人へ返り、古い貸出の延長は null (CC-TASK-S3 / INV-05)") {
 	Setup t;
 	const auto view = t.ledger.submit(task(TaskStage::Work));
 	t.ledger.handle_frame("runner-a", claim());
@@ -169,7 +169,7 @@ LAPILLI_TEST("延長は持ち主・期限内だけ。期限切れは待ち行列
 	t.advance(kTaskLeaseMs);
 	t.ledger.detach("runner-a");
 	t.ledger.tick();
-	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::Queued);
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::NeedsHuman);
 	t.ledger.handle_frame("runner-a", TaskHeartbeatFrame{{work.assignment_id}});
 	bool found = false;
 	for (const auto& s : t.take()) {
@@ -215,13 +215,54 @@ LAPILLI_TEST("台帳から下げられるのは、誰も手を付けていない
 	t.advance(kTaskLeaseMs);
 	t.ledger.detach("runner-a");
 	t.ledger.tick();
-	LAPILLI_CHECK(t.ledger.get(id)->state == AssignmentState::Queued);
+	LAPILLI_CHECK(t.ledger.get(id)->state == AssignmentState::NeedsHuman);
 	LAPILLI_CHECK(!t.ledger.withdraw(id));	//期限が切れただけでは、止まったと分からない
+	LAPILLI_CHECK(first.task_id == id);
+	const auto next = t.ledger.submit(task(TaskStage::Work)).task_id;
 	t.ledger.handle_frame("runner-b", claim({}, 1, "c-b"));
 	const auto second = assignments(t.take()).at(0).assignment;
 	t.ledger.handle_frame("runner-b", result(second.assignment_id, TaskOutcome::Declined, "枠なし"));
-	LAPILLI_CHECK(t.ledger.withdraw(id));	//最後に受けた相手が断った
-	LAPILLI_CHECK(first.task_id == id && t.ledger.list().empty());
+	LAPILLI_CHECK(t.ledger.withdraw(next));	//最後に受けた相手が断った
+	LAPILLI_CHECK_EQ(t.ledger.list().size(), std::size_t{1});
+}
+
+LAPILLI_TEST("期限が切れた作業を、別のランナーへ渡さない。後から届いた結果は記録する") {
+	for (const auto stage : {TaskStage::Review, TaskStage::Work}) {
+		Setup t;
+		const auto id = t.ledger.submit(task(stage)).task_id;
+		t.ledger.handle_frame("runner-a", claim());
+		const auto first = assignments(t.take()).at(0).assignment;
+		t.ledger.handle_frame("runner-b", claim({}, 1, "c-b"));
+		t.take();
+		t.advance(kTaskLeaseMs);
+		t.ledger.detach("runner-a");
+		t.ledger.tick();
+		t.ledger.handle_frame("runner-b", claim({}, 1, "c-b2"));
+		LAPILLI_CHECK(assignments(t.take()).empty());
+		const auto view = *t.ledger.get(id);
+		LAPILLI_CHECK(view.state == AssignmentState::NeedsHuman && view.result_unknown);
+		LAPILLI_CHECK_EQ(view.result->outcome, std::string("unknown"));
+		LAPILLI_CHECK(view.result->summary.find("自動では渡し直しません") != std::string::npos);
+		if (stage == TaskStage::Review) continue;
+		t.ledger.handle_frame("runner-a", result(first.assignment_id, TaskOutcome::Done, "終わっていた"));
+		LAPILLI_CHECK(ack_of(t.take())->accepted);
+		const auto settled = *t.ledger.get(id);
+		LAPILLI_CHECK(settled.state == AssignmentState::Done && !settled.result_unknown);
+		LAPILLI_CHECK_EQ(settled.result->summary, std::string("終わっていた"));
+	}
+}
+
+LAPILLI_TEST("作業の段への精査の判定は受けない。渡した回数も段も変わらない") {
+	Setup t;
+	const auto id = t.ledger.submit(task(TaskStage::Work)).task_id;
+	t.ledger.handle_frame("runner-a", claim());
+	const auto work = assignments(t.take()).at(0).assignment;
+	t.ledger.handle_frame("runner-a", TaskVerdictFrame{work.assignment_id, TaskVerdict::Proceed, "段が違う"});
+	auto sent = t.take();
+	LAPILLI_CHECK(!ack_of(sent)->accepted && assignments(sent).empty());
+	LAPILLI_CHECK(t.ledger.get(id)->state == AssignmentState::Leased && t.ledger.get(id)->attempts == 1);
+	t.ledger.handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Done, "済み"));
+	LAPILLI_CHECK(ack_of(t.take())->accepted);
 }
 
 LAPILLI_TEST("断ったランナーには渡し直さず、別のランナーへ回す") {
@@ -239,7 +280,7 @@ LAPILLI_TEST("断ったランナーには渡し直さず、別のランナーへ
 	LAPILLI_CHECK(t.ledger.get(view.task_id)->declined_by == declined);
 }
 
-LAPILLI_TEST("配った回数が上限に達したら失敗にする") {
+LAPILLI_TEST("期限が切れた作業は、何度申告が来ても配り直さない") {
 	Setup t;
 	const auto view = t.ledger.submit(task(TaskStage::Work));
 	for (int i = 0; i < kTaskMaxAttempts; ++i) {
@@ -248,7 +289,8 @@ LAPILLI_TEST("配った回数が上限に達したら失敗にする") {
 		t.advance(kTaskLeaseMs + 1);
 		t.ledger.tick();
 	}
-	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::Failed);
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::NeedsHuman);
+	LAPILLI_CHECK_EQ(t.ledger.get(view.task_id)->attempts, 1);
 }
 
 LAPILLI_TEST("未信頼の入力は管制が専用と登録したランナーだけに渡す (CC-TASK-INV-06)") {

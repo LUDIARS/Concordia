@@ -132,14 +132,20 @@ LAPILLI_TEST("持ち主の結果を受け付け、再送は重複、別人は no
 	LAPILLI_CHECK(!impostor.accepted && impostor.reason == ResultRejectReason::NotHolder);
 }
 
-LAPILLI_TEST("別のランナー・別の貸出・期限切れの結果は受け付けない") {
+LAPILLI_TEST("別のランナー・別の貸出の結果は受け付けない。期限の後は、渡し直していなければ、終わったか失敗したかだけを受け付ける") {
 	const auto record = leased();
 	const auto done = ResultInput::of(TaskOutcome::Done);
 	LAPILLI_CHECK(decide_result(record, "as-1", "r-b", kNow, done).reason == ResultRejectReason::NotHolder);
 	LAPILLI_CHECK(decide_result(record, "as-9", "r-a", kNow, done).reason == ResultRejectReason::UnknownAssignment);
-	LAPILLI_CHECK(decide_result(record, "as-1", "r-a", kNow + kTaskLeaseMs, done).reason == ResultRejectReason::Expired);
 	const auto expired = expire_lease(record, kNow + kTaskLeaseMs);
-	LAPILLI_CHECK(decide_result(expired, "as-1", "r-a", kNow + kTaskLeaseMs, done).reason == ResultRejectReason::Expired);
+	for (const auto& late : {record, expired}) {
+		const auto decision = decide_result(late, "as-1", "r-a", kNow + kTaskLeaseMs, done);
+		LAPILLI_CHECK(decision.accepted && decision.next->state == AssignmentState::Done && !decision.next->result_unknown);
+		LAPILLI_CHECK(decide_result(late, "as-1", "r-b", kNow + kTaskLeaseMs, done).reason == ResultRejectReason::NotHolder);
+		//続きの作業が始まる答えは、期限の後には受けない
+		LAPILLI_CHECK(decide_result(late, "as-1", "r-a", kNow + kTaskLeaseMs, ResultInput::of(TaskVerdict::Proceed)).reason == ResultRejectReason::Expired);
+		LAPILLI_CHECK(decide_result(late, "as-1", "r-a", kNow + kTaskLeaseMs, ResultInput::of(TaskOutcome::Declined)).reason == ResultRejectReason::Expired);
+	}
 }
 
 LAPILLI_TEST("精査の結果を規則で次の状態にする") {
@@ -156,12 +162,20 @@ LAPILLI_TEST("精査の結果を規則で次の状態にする") {
 	LAPILLI_CHECK_EQ(decide_result(leased(), "as-1", "r-a", kNow, ResultInput::of(TaskVerdict::Proceed)).next->attempts, 0);
 }
 
-LAPILLI_TEST("期限切れ・断りは待ち行列へ戻し、上限回数で失敗にする") {
+LAPILLI_TEST("期限が切れた貸出は渡し直さず、結果が不明なまま人へ返す") {
+	const auto expired = expire_lease(leased(), kNow + kTaskLeaseMs);
+	LAPILLI_CHECK(expired.state == AssignmentState::NeedsHuman && expired.result_unknown && !expired.lease_expires_at);
+	LAPILLI_CHECK(!grant_lease(expired, {"as-2", "r-b", kNow + kTaskLeaseMs}));
+	LAPILLI_CHECK(!renew_lease(expired, {"as-1", "r-a", kNow + kTaskLeaseMs}));
+	LAPILLI_CHECK(return_undelivered(expired) == expired);
+}
+
+LAPILLI_TEST("届かなかった貸出と断りは待ち行列へ戻し、上限回数で失敗にする") {
 	auto record = new_assignment_record("t1");
 	for (int attempt = 1; attempt <= kTaskMaxAttempts; ++attempt) {
 		const auto granted = grant_lease(record, {"as-" + std::to_string(attempt), "r-a", kNow});
 		LAPILLI_CHECK(granted.has_value());
-		record = expire_lease(*granted, kNow + kTaskLeaseMs);
+		record = return_undelivered(*granted);
 		LAPILLI_CHECK(record.state == (attempt < kTaskMaxAttempts ? AssignmentState::Queued : AssignmentState::Failed));
 		LAPILLI_CHECK(!record.lease_expires_at);
 	}

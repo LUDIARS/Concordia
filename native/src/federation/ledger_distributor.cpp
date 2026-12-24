@@ -23,7 +23,7 @@ gen5::DistributedTaskStatus distributed_status_of(const TaskView& task) {
 	case AssignmentState::NeedsHuman:
 	case AssignmentState::Rejected:
 		out.state = State::Refused;
-		out.summary = verdict_reason;
+		out.summary = task.result_unknown && task.result ? task.result->summary : verdict_reason;
 		break;
 	}
 	return out;

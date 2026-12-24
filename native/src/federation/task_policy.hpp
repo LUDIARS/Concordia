@@ -100,6 +100,7 @@ struct AssignmentRecord {
 	int attempts = 0;
 	//結果を受け付けた貸出 (再送を重複として扱うため)
 	std::optional<SettledLease> settled;
+	bool result_unknown = false;	//渡した後に返事が途絶えた。終わったのか途中なのか分からないので、渡し直さず人へ返す (needs-human)
 	bool operator==(const AssignmentRecord&) const = default;
 };
 
@@ -131,11 +132,14 @@ struct ResultDecision {
 	std::optional<ResultRejectReason> reason;	//accepted でないときだけ
 };
 
-//期限内の持ち主からだけ受け付け、受け付け済みの再送は重複として台帳を変えない
+//期限内の持ち主からだけ受け付け、受け付け済みの再送は重複として台帳を変えない。
+//期限の後でも、渡し直していなければ、持ち主の「終わった」「失敗した」は受け付ける (不明のままにしない)
 ResultDecision decide_result(const AssignmentRecord& record, std::string_view assignment_id, std::string_view runner_id,
 	std::int64_t now, const ResultInput& result);
 
-//期限切れの貸出を待ち行列へ戻す。上限回数に達したものは失敗。期限内の行は変えない
+//届けられなかった貸出を待ち行列へ戻す。上限回数に達したものは失敗
+AssignmentRecord return_undelivered(const AssignmentRecord& record);
+//期限切れの貸出は、結果が不明なまま人へ返す (二重に動かさない)。期限内の行は変えない
 AssignmentRecord expire_lease(const AssignmentRecord& record, std::int64_t now);
 
 } // namespace concordia::federation

@@ -307,6 +307,11 @@ add_library(concordia_core STATIC
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
 	src/http/interface_routes.cpp
+	src/http/assistant_chat_routes.cpp
+	src/app/assistant_chat_runtime.cpp
+	src/chat/assistant_service.cpp
+	src/chat/assistant_store.cpp
+	src/chat/assistant_tools.cpp
 	src/interfaces/catalog.cpp
 	src/interfaces/catalog_table.cpp
 	src/interfaces/cli.cpp
@@ -576,6 +581,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		org_registry
 		ai_budget
 		interfaces
+		assistant_chat
 		daily_goals
 		daily_goals_runtime
 		knowledge

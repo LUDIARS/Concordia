@@ -255,11 +255,11 @@ std::size_t ControlCardRepository::reminder_count(const std::string& card_id) {
 }
 
 HumanCardUpdate triage_card(ControlCardRepository& repo, const std::string& id, const CardTriagePatch& patch, const std::string& actor,
-	std::int64_t now) {
+	std::int64_t now, bool by_ai) {
 	using Kind = HumanCardUpdate::Kind;
 	const auto card = repo.find(id);
 	if (!card) return {Kind::not_found, std::nullopt};
-	auto updated = card->state == CardState::open ? repo.triage(id, patch, "human:" + shared::clip_text(actor, 100), now) : std::nullopt;
+	auto updated = card->state == CardState::open ? repo.triage(id, patch, (by_ai ? "ai:" : "human:") + shared::clip_text(actor, 100), now) : std::nullopt;
 	if (!updated) return {Kind::closed, std::nullopt};
 	return {Kind::updated, std::move(updated)};
 }

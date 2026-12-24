@@ -108,4 +108,20 @@ std::optional<ServerResponse> pass_client(const InterfaceRouteDeps& deps, const 
 	return response;
 }
 
+AssistantPerson assistant_person(const ServerRequest& request, const RequestContext& context) {
+	return {context.viewer.user_id, context.public_side, {!viewer_rejection(request, context), context.admin_actor == web_sso::AdminActor::Allowed}};
+}
+
+ServerResponse pass_assistant(const ServerRequest& request, const AssistantPerson& person, const std::function<ServerResponse(const RequestContext&)>& next) {
+	const auto* operation = interfaces::match_operation(request);
+	if (operation == nullptr) return error_response(403, "operation_not_listed");
+	if (operation->level == interfaces::Level::Human || !operation->web_only.empty()) return json_response(403, Json{{"error", "human_only"}, {"operation", operation->name()}});
+	RequestContext inside;
+	inside.viewer.user_id = person.user_id;
+	inside.public_side = person.public_side;
+	inside.admin_actor = web_sso::AdminActor::Missing;
+	inside.assistant = person.sees;
+	return next(inside);
+}
+
 } // namespace concordia::http

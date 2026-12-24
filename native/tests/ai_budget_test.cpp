@@ -367,3 +367,158 @@ LAPILLI_TEST("モデルの切り替えが起きた応答は、切り替えの前
 	LAPILLI_CHECK_EQ(ai::echoable_content(Json::array({text_block("x")})).size(), std::size_t{1});
 	LAPILLI_CHECK(!ai::uses_fallback("claude-haiku-5-5"));
 }
+
+namespace {
+
+Json tool_use(const std::string& id, const std::string& name, Json input) { return Json{{"type", "tool_use"}, {"id", id}, {"name", name}, {"input", std::move(input)}}; }
+
+//見本の道具 1 つ。呼ばれた入力を覚え、入力をそのまま返す
+struct Echo {
+	std::vector<Json> seen;
+	ai::Request request() {
+		auto out = simple("今の問い");
+		out.tools = {{"echo", "そのまま返す", Json{{"type", "object"}, {"properties", Json::object()}}}};
+		out.run_tool = [this](const ai::ToolCall& call) {
+			if (call.input.contains("throw")) throw std::runtime_error("secret-key");
+			seen.push_back(call.input);
+			return ai::ToolResult{lapilli::json::stringify(call.input), call.input.contains("bad")};
+		};
+		return out;
+	}
+};
+
+} // namespace
+
+LAPILLI_TEST("道具: 応答をそのまま付け直し、結果を 1 つの発言で返し、1 回の要求ごとに予算を通す") {
+	Fixture f;
+	f.open_budget();
+	FakeApi api;
+	const Json thinking{{"type", "thinking"}, {"thinking", ""}, {"signature", "sig"}};
+	const Json first = Json::array({thinking, text_block("前置き"), tool_use("t1", "echo", Json{{"n", 1}}), tool_use("t2", "echo", Json{{"bad", true}}), tool_use("t3", "nope", Json::object()),
+		tool_use("t4", "echo", Json("文")), tool_use("t5", "echo", Json{{"throw", 1}})});
+	api.answer(message("tool_use", first));
+	api.answer(message("pause_turn", Json::array({text_block("まだ")})));
+	api.answer(message("end_turn", Json::array({thinking, text_block("答え")})));
+	Echo echo;
+	auto request = echo.request();
+	request.history = {{false, "前の問い"}, {true, "前の答え"}};
+	const auto reply = ai::Caller(f.budget.get(), api.deps(f)).call(request);
+	LAPILLI_CHECK(reply.ok());
+	LAPILLI_CHECK_EQ(reply.text, std::string("答え"));
+	LAPILLI_CHECK_EQ(echo.seen.size(), std::size_t{2});
+	const auto body = api.sent(0);
+	LAPILLI_CHECK_EQ(body.at("tools"), Json::array({Json{{"name", "echo"}, {"description", "そのまま返す"}, {"input_schema", Json{{"type", "object"}, {"properties", Json::object()}}}}}));
+	LAPILLI_CHECK(!body.contains("tool_choice") && !body.contains("thinking"));
+	LAPILLI_CHECK_EQ(body.at("cache_control"), (Json{{"type", "ephemeral"}}));
+	LAPILLI_CHECK_EQ(body.at("messages").size(), std::size_t{3});
+	LAPILLI_CHECK_EQ(body.at("messages").at(1), (Json{{"role", "assistant"}, {"content", Json::array({text_block("前の答え")})}}));
+	const auto second = api.sent(1).at("messages");
+	LAPILLI_CHECK_EQ(second.size(), std::size_t{5});
+	LAPILLI_CHECK_EQ(second.at(3), (Json{{"role", "assistant"}, {"content", first}}));
+	const auto& results = second.at(4).at("content");
+	LAPILLI_CHECK_EQ(second.at(4).at("role"), Json("user"));
+	LAPILLI_CHECK_EQ(results.size(), std::size_t{5});
+	LAPILLI_CHECK_EQ(results.at(0), (Json{{"type", "tool_result"}, {"tool_use_id", "t1"}, {"content", R"({"n":1})"}}));
+	for (std::size_t i = 1; i < 5; ++i) LAPILLI_CHECK_EQ(results.at(i).at("is_error"), Json(true));
+	LAPILLI_CHECK(api.requests[1].body.find("secret-key") == std::string::npos);
+	LAPILLI_CHECK_EQ(api.sent(2).at("messages").size(), std::size_t{6});
+	LAPILLI_CHECK_EQ(f.budget->ledger(std::nullopt, std::nullopt, {}).total, std::int64_t{3});
+	LAPILLI_CHECK_EQ(f.budget->usage("self").day.settled.turns, std::int64_t{1});
+	LAPILLI_CHECK_EQ(f.budget->usage("self").day.reserved.micro_usd, std::int64_t{0});
+}
+
+LAPILLI_TEST("道具: tool_use で止まったときだけ動かし、途中で切れた呼び出しと断られた呼び出しは動かさない") {
+	Fixture f;
+	f.open_budget();
+	FakeApi api;
+	const Json call = Json::array({tool_use("t1", "echo", Json{{"n", 1}})});
+	for (const char* stop : {"max_tokens", "refusal", "model_context_window_exceeded", "end_turn"}) api.answer(message(stop, call));
+	api.answer(message("tool_use", Json::array({text_block("道具が無い")})));
+	api.answer(message("tool_use", call));
+	Echo echo;
+	ai::Caller caller(f.budget.get(), api.deps(f));
+	LAPILLI_CHECK_EQ(caller.call(echo.request()).reason, std::string("stop_max_tokens"));
+	LAPILLI_CHECK(caller.call(echo.request()).outcome == ai::Outcome::ModelRefused);
+	LAPILLI_CHECK_EQ(caller.call(echo.request()).reason, std::string("stop_model_context_window_exceeded"));
+	LAPILLI_CHECK_EQ(caller.call(echo.request()).reason, std::string("empty_answer"));
+	LAPILLI_CHECK_EQ(caller.call(echo.request()).reason, std::string("tool_use_without_call"));
+	//道具を渡していない呼び出し元の動きは変わらない
+	LAPILLI_CHECK_EQ(caller.call(simple()).reason, std::string("stop_tool_use"));
+	LAPILLI_CHECK(!api.sent(5).contains("cache_control"));
+	LAPILLI_CHECK(echo.seen.empty());
+}
+
+LAPILLI_TEST("道具: 回数の上限・時間・取り消し・予算切れで止める") {
+	Fixture f;
+	f.open_budget();
+	Echo echo;
+	{
+		//3 回目からは動かさずに断り、それでも呼ぶなら終える
+		FakeApi api;
+		for (int i = 0; i < 5; ++i) api.answer(message("tool_use", Json::array({tool_use("t" + std::to_string(i), "echo", Json{{"n", i}})})));
+		auto request = echo.request();
+		request.max_tool_calls = 2;
+		LAPILLI_CHECK_EQ(ai::Caller(f.budget.get(), api.deps(f)).call(request).reason, std::string("tool_limit"));
+		LAPILLI_CHECK_EQ(echo.seen.size(), std::size_t{2});
+		LAPILLI_CHECK_EQ(api.requests.size(), std::size_t{4});
+		LAPILLI_CHECK(api.sent(3).at("messages").back().at("content").at(0).at("content").get<std::string>().find("上限に達しました") != std::string::npos);
+	}
+	const auto run = [&](const std::function<void(ai::Request&)>& change) {
+		FakeApi api;
+		for (int i = 0; i < 3; ++i) api.answer(message("tool_use", Json::array({tool_use("t", "echo", Json{{"n", i}})})));
+		auto request = echo.request();
+		change(request);
+		const auto before = echo.seen.size();
+		auto reply = ai::Caller(f.budget.get(), api.deps(f)).call(request);
+		return std::pair{std::move(reply), echo.seen.size() - before};
+	};
+	const auto original = echo.request().run_tool;
+	auto [late, late_runs] = run([&](ai::Request& request) {
+		request.run_tool = [&, original](const ai::ToolCall& call) {
+			f.now += request.timeout_ms;
+			return original(call);
+		};
+	});
+	LAPILLI_CHECK_EQ(late.reason, std::string("timeout"));
+	LAPILLI_CHECK_EQ(late_runs, std::size_t{1});
+	bool cancelled = false;
+	auto [stopped, stopped_runs] = run([&](ai::Request& request) {
+		request.cancelled = [&] { return cancelled; };
+		request.run_tool = [&, original](const ai::ToolCall& call) {
+			cancelled = true;
+			return original(call);
+		};
+	});
+	LAPILLI_CHECK_EQ(stopped.reason, std::string("cancelled"));
+	LAPILLI_CHECK_EQ(stopped_runs, std::size_t{1});
+	auto [broke, broke_runs] = run([&](ai::Request& request) {
+		request.run_tool = [&, original](const ai::ToolCall& call) {
+			f.open_budget(1);
+			return original(call);
+		};
+	});
+	LAPILLI_CHECK(broke.outcome == ai::Outcome::BudgetRefused);
+	LAPILLI_CHECK(broke.notice().find("予算の上限に達した") != std::string::npos);
+	LAPILLI_CHECK_EQ(broke_runs, std::size_t{1});
+}
+
+LAPILLI_TEST("呼べないと分かっている理由は、呼ばずに答え、記録もしない") {
+	Fixture f;
+	FakeApi api;
+	auto deps = api.deps(f);
+	deps.api_key.reset();
+	LAPILLI_CHECK_EQ(ai::Caller(f.budget.get(), deps).blocked()->reason, std::string("no_key"));
+	const ai::Caller caller(f.budget.get(), api.deps(f));
+	LAPILLI_CHECK_EQ(caller.blocked()->reason, std::string("required_limit_missing"));
+	f.open_budget();
+	LAPILLI_CHECK(!caller.blocked().has_value());
+	f.budget->put_self({{0, std::nullopt}, {}}, "");
+	LAPILLI_CHECK_EQ(caller.blocked()->reason, std::string("self_tier"));
+	f.budget->put_self({}, "");
+	f.open_budget(0);
+	LAPILLI_CHECK_EQ(caller.blocked()->reason, std::string("org_tier"));
+	f.budget->put_stop(true, "");
+	LAPILLI_CHECK_EQ(caller.blocked()->reason, std::string("stopped"));
+	LAPILLI_CHECK_EQ(f.budget->refusals(std::nullopt, {}).total, std::int64_t{0});
+	LAPILLI_CHECK(api.requests.empty());
+}

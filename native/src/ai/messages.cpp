@@ -67,6 +67,7 @@ Json tools_of(const Request& request) {
 		tools.push_back(domains(Json{{"type", "web_fetch_20260318"}, {"name", "web_fetch"}, {"max_uses", request.web_fetch_uses}, {"max_content_tokens", request.web_fetch_max_tokens},
 			{"allowed_callers", direct}}));
 	}
+	for (const auto& tool : request.tools) tools.push_back(Json{{"name", tool.name}, {"description", tool.description}, {"input_schema", tool.input_schema}});
 	return tools;
 }
 
@@ -75,12 +76,17 @@ Json tools_of(const Request& request) {
 bool uses_fallback(const std::string& model) { return model.find("haiku") == std::string::npos; }
 
 Json first_messages(const Request& request) {
+	Json messages = Json::array();
+	for (const auto& turn : request.history) {
+		messages.push_back(Json{{"role", turn.assistant ? "assistant" : "user"}, {"content", Json::array({Json{{"type", "text"}, {"text", turn.text}}})}});
+	}
 	Json content = Json::array();
 	for (const auto& image : request.images) {
 		content.push_back(Json{{"type", "image"}, {"source", Json{{"type", "base64"}, {"media_type", image.media_type}, {"data", image.base64}}}});
 	}
 	content.push_back(Json{{"type", "text"}, {"text", request.prompt}});
-	return Json::array({Json{{"role", "user"}, {"content", std::move(content)}}});
+	messages.push_back(Json{{"role", "user"}, {"content", std::move(content)}});
+	return messages;
 }
 
 Json request_body(const Request& request, const std::string& model, const Json& messages) {
@@ -91,6 +97,7 @@ Json request_body(const Request& request, const std::string& model, const Json& 
 	body["output_config"] = std::move(output);
 	if (uses_fallback(model)) body["fallbacks"] = "default";
 	if (auto tools = tools_of(request); !tools.empty()) body["tools"] = std::move(tools);
+	if (!request.tools.empty()) body["cache_control"] = Json{{"type", "ephemeral"}};
 	body["messages"] = messages;
 	return body;
 }
@@ -132,6 +139,17 @@ Response parse_response(const Json& body) {
 		}
 		//切り替えの前のモデルの分も請求される。1 つの単価では数えられないので、見積もり額で確定させる
 		if (has_type(block, {"fallback"})) out.usage.reset();
+	}
+	return out;
+}
+
+std::vector<ToolCall> tool_calls_of(const Json& content) {
+	std::vector<ToolCall> out;
+	for (const auto& block : content) {
+		if (!has_type(block, {"tool_use"})) continue;
+		ToolCall call{string_at(block, "id"), string_at(block, "name"), block.value("input", Json())};
+		if (call.id.empty()) return {};	//結果を結べない
+		out.push_back(std::move(call));
 	}
 	return out;
 }

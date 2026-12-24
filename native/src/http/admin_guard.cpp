@@ -23,6 +23,7 @@ std::optional<ServerResponse> admin_rejection(const ServerRequest& request, cons
 std::optional<ServerResponse> viewer_rejection(const ServerRequest& request, const RequestContext& context) {
 	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
 	if (context.viewer.is_admin || context.client || local) return std::nullopt;
+	if (context.assistant && context.assistant->reads_pages && is_read(request)) return std::nullopt;
 	return error_response(403, "loopback_only");
 }
 

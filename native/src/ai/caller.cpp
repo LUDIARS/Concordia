@@ -33,6 +33,17 @@ std::string http_reason(const lapilli::http::ClientResponse& response) {
 	return plain ? reason + ":" + name : reason;
 }
 
+ToolResult run_tool(const Request& request, const ToolCall& call) {
+	const bool known = std::any_of(request.tools.begin(), request.tools.end(), [&](const Tool& tool) { return tool.name == call.name; });
+	if (!known || !request.run_tool) return {"この名前の道具はありません。", true};
+	if (!call.input.is_object()) return {"道具の入力は JSON の object で書いてください。", true};
+	try {
+		return request.run_tool(call);
+	} catch (const std::exception&) {
+		return {"道具を動かせませんでした。", true};	//理由の文は中身を含みうるので渡さない
+	}
+}
+
 } // namespace
 
 std::string Reply::notice() const {
@@ -64,6 +75,40 @@ std::optional<std::string> Caller::unavailable() const {
 	return std::nullopt;
 }
 
+std::optional<Reply> Caller::blocked() const {
+	if (const auto reason = unavailable()) return failed(*reason == "budget_unavailable" ? Outcome::BudgetRefused : Outcome::NoKey, *reason);
+	if (budget_->stop_switch().at("stopped") == true) return failed(Outcome::BudgetRefused, "stopped");
+	const auto org = budget_->org("anthropic");
+	if (!org || !org->month.micro_usd) return failed(Outcome::BudgetRefused, "required_limit_missing");
+	const auto full = [&](const std::string& tier, const Limit& day, const Limit& month) {
+		const auto used = budget_->usage(tier);
+		const auto over = [](const PeriodUsage& period, const Limit& limit) {
+			return !fits_within({period.settled.micro_usd + period.reserved.micro_usd, period.settled.turns + period.reserved.turns}, {1, 1}, limit);
+		};
+		return over(used.day, day) || over(used.month, month);
+	};
+	if (full("org:anthropic", org->day, org->month)) return failed(Outcome::BudgetRefused, "org_tier");
+	const auto self = budget_->self().value_or(SelfLimits{});
+	if (full("self", self.day, self.month)) return failed(Outcome::BudgetRefused, "self_tier");
+	return std::nullopt;
+}
+
+std::optional<Json> Caller::run_tools(const Request& request, const std::vector<ToolCall>& calls, std::int64_t deadline, int& asked, std::string& stopped) const {
+	Json results = Json::array();
+	for (const auto& call : calls) {
+		if (stopping_) stopped = "stopping";
+		else if (request.cancelled && request.cancelled()) stopped = "cancelled";
+		else if (deps_.now_ms() >= deadline) stopped = "timeout";
+		if (!stopped.empty()) return std::nullopt;
+		const bool over = ++asked > request.max_tool_calls;
+		const auto result = over ? ToolResult{"道具を使える回数の上限に達しました。もう道具は使えません。ここまでに分かったことで答えてください。", true} : run_tool(request, call);
+		Json block{{"type", "tool_result"}, {"tool_use_id", call.id}, {"content", result.text}};
+		if (result.is_error) block["is_error"] = true;
+		results.push_back(std::move(block));
+	}
+	return Json{{"role", "user"}, {"content", std::move(results)}};
+}
+
 Reply Caller::call(const Request& request) {
 	if (const auto reason = unavailable()) return failed(*reason == "budget_unavailable" ? Outcome::BudgetRefused : Outcome::NoKey, *reason);
 	const auto found = deps_.models.find(request.role);
@@ -75,9 +120,12 @@ Reply Caller::call(const Request& request) {
 	};
 	auto messages = first_messages(request);
 	std::vector<FetchedPage> pages;
-	for (int i = 0; i < kMaxRequests; ++i) {
+	int asked_tools = 0;	//動かさずに断った分も数える
+	const int max_requests = kMaxRequests + (request.tools.empty() ? 0 : request.max_tool_calls);
+	for (int i = 0; i < max_requests; ++i) {
 		const auto left = deadline - deps_.now_ms();
 		if (stopping_) return failed(Outcome::Failed, "stopping");
+		if (request.cancelled && request.cancelled()) return failed(Outcome::Failed, "cancelled");
 		if (left <= 0) return failed(Outcome::Failed, "timeout");
 		const auto body = request_body(request, model, messages);
 		//切り替え先はモデルを名指しできないので、単価は頼んだモデルで見積もる。切り替えが起きたら見積もり額で確定する
@@ -116,6 +164,20 @@ Reply Caller::call(const Request& request) {
 		for (auto& page : answer.pages) pages.push_back(std::move(page));
 		if (answer.stop_reason == "pause_turn") {
 			messages.push_back(Json{{"role", "assistant"}, {"content", echoable_content(answer.content)}});
+			continue;
+		}
+		if (answer.stop_reason == "tool_use" && !request.tools.empty()) {
+			auto echoed = echoable_content(answer.content);
+			const auto calls = tool_calls_of(echoed);
+			//回数の上限を知らせた後も道具を呼ぶなら、そこで終える
+			std::string stopped = calls.empty() ? "tool_use_without_call" : asked_tools > request.max_tool_calls ? "tool_limit" : "";
+			auto results = stopped.empty() ? run_tools(request, calls, deadline, asked_tools, stopped) : std::nullopt;
+			if (!results) {
+				log("途中で止めました (" + stopped + ")");
+				return failed(Outcome::Failed, stopped);
+			}
+			messages.push_back(Json{{"role", "assistant"}, {"content", std::move(echoed)}});
+			messages.push_back(std::move(*results));
 			continue;
 		}
 		Reply out;

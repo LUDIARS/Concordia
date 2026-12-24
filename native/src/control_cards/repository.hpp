@@ -89,7 +89,7 @@ struct HumanCardUpdate {
 	std::optional<ControlCard> card;
 };
 HumanCardUpdate triage_card(ControlCardRepository& repo, const std::string& id, const CardTriagePatch& patch, const std::string& actor,
-	std::int64_t now);
+	std::int64_t now, bool by_ai = false);
 HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now,
 	const std::function<bool(const std::string& source_key)>& has_proposal = {});
 

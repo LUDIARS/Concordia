@@ -1,6 +1,7 @@
 // Cc 自身が AI を呼ぶ、ただ 1 つの口 (計画の決定 71)。
 //   - 使う鍵は組織名義の API キーだけ (CONCORDIA_ANTHROPIC_API_KEY)。個人契約の CLI ログインは使わない。
 //   - 呼ぶたびに予算を予約し、応答の usage で精算する。鍵が無い・予算が足りない・単価の無いモデルのときは呼ばずに理由を返す。
+//   - Cc の側の道具 (Request::tools) を渡すと、モデルが道具を呼ぶ間は結果を返して続ける。予算は 1 回の要求ごとに通す。
 //   - 送り直しはしない (同じ依頼を 2 度払わないため)。もう一度試すかは呼ぶ側が決める。
 //   - 鍵と依頼の本文は、ログにも結果にも出さない。
 // Thread-safety: thread-safe。call は応答まで待つので、受付の糸からは呼ばない。
@@ -33,7 +34,7 @@ struct Reply {
 	std::optional<Json> json;	//schema を渡したとき
 	std::vector<FetchedPage> pages;
 	std::string model;
-	std::string reason;	//符号 (stopped・http_429・empty_answer など)
+	std::string reason;	//符号 (stopped・http_429・empty_answer・tool_limit・cancelled など)
 	[[nodiscard]] bool ok() const { return outcome == Outcome::Answered; }
 	//人に見せる文。金額と上限の値は入れない
 	[[nodiscard]] std::string notice() const;
@@ -59,9 +60,13 @@ public:
 	Reply call(const Request& request);
 	//動かせるか。動かせなければ理由 (disabled・no_key・budget_unavailable)
 	[[nodiscard]] std::optional<std::string> unavailable() const;
+	//今は呼んでも予算を通らないと分かっているか、動かせないときの返事。呼べそうなら nullopt。何も記録しない
+	[[nodiscard]] std::optional<Reply> blocked() const;
 	void stop() { stopping_ = true; }
 
 private:
+	//道具の呼び出しを動かして、結果の発言を作る。asked は頼まれた数。止めるときは nullopt にして理由を stopped に置く
+	std::optional<Json> run_tools(const Request& request, const std::vector<ToolCall>& calls, std::int64_t deadline, int& asked, std::string& stopped) const;
 	BudgetStore* budget_;
 	Deps deps_;
 	std::atomic<bool> stopping_{false};

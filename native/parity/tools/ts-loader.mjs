@@ -143,7 +143,17 @@ export class DiscordAPIError extends Error {
 ${readFileSync(new URL("./discord-escape.mjs", import.meta.url), "utf8")}`,
 };
 
+// 差し込みの文に、道具を動かした機械のフォルダの名前を入れない (どこで作っても同じ文にする)
+const CHECKOUT_TEXT = "/src/delegation/status-preflight-guidance.ts";
+function neutralCheckout(loaded) {
+  const text = loaded.source.toString();
+  const source = text.replace(/const checkout = [^\n]+/, 'const checkout = "<Concordia のリポジトリ>";');
+  if (source === text) throw new Error("status-preflight-guidance.ts changed: the checkout path was not found");
+  return { ...loaded, source };
+}
+
 export async function load(url, context, next) {
+  if (url.endsWith(CHECKOUT_TEXT)) return neutralCheckout(await next(url, context));
   if (!url.startsWith(STUB)) return next(url, context);
   const [name, parent] = url.slice(STUB.length).split("#").map(decodeURIComponent);
   if (name === "zod" && workingZod) {

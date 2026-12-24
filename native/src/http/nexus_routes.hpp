@@ -12,6 +12,7 @@
 #include "control_cards/repository.hpp"
 #include "federation/sites_repo.hpp"
 #include "http/access.hpp"
+#include "http/nexus_caller.hpp"
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
 #include "nexus/usage_view.hpp"
@@ -24,8 +25,6 @@
 #include <string>
 
 namespace concordia::http {
-
-inline constexpr std::string_view kNexusSiteHeader = "x-concordia-site-id";
 
 struct NexusRouteDeps {
 	federation::SitesRepo* sites = nullptr;	//無ければ 503 (連合の口を立てていない)

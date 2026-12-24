@@ -127,6 +127,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		return federation_tasks(request, context);
 	}
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
+	if (auto shared = handle_nexus_dictionary(deps_.sharing, request, context)) return std::move(*shared);
 	if (auto nexus = handle_nexus(deps_.nexus, request, context)) return std::move(*nexus);
 	if (auto cost = handle_cost(deps_.nexus.usage, request, context)) return std::move(*cost);
 	if (auto monitor = handle_monitor(deps_.monitor, request, context)) return std::move(*monitor);
@@ -166,6 +167,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto knowledge = handle_knowledge(deps_.knowledge, request, context)) return std::move(*knowledge);
 	if (auto org = handle_org(deps_.org, request, context)) return std::move(*org);
 	if (auto dictionary = handle_dictionary(deps_.dictionary, request, context)) return std::move(*dictionary);
+	if (auto sharing = handle_sharing(deps_.sharing, request, context)) return std::move(*sharing);
 	if (auto budget = handle_ai_budget(deps_.ai_budget, request, context)) return std::move(*budget);
 	if (auto goals = handle_daily_goals(deps_.daily_goals, request, context)) return std::move(*goals);
 	if (auto proposals = handle_proposals(deps_.proposals, request, context)) return std::move(*proposals);

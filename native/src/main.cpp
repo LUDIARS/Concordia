@@ -12,6 +12,7 @@
 #include "app/discussion_runtime.hpp"
 #include "app/knowledge_runtime.hpp"
 #include "app/proposal_runtime.hpp"
+#include "app/sharing_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "app/nexus_usage.hpp"
 #include "chat_relay/runtime.hpp"
@@ -199,6 +200,7 @@ int main() {
 	std::unique_ptr<projects::ProjectCodesRepository> project_codes;
 	std::unique_ptr<org::Store> org_store;	//組織モードのときだけ
 	std::unique_ptr<org::Store> dictionary_store;	//ルールとスキルの辞書。同じく組織モードのときだけ
+	std::unique_ptr<org::Store> sharing_store;	//差し込みの文・ユースケース・各自へ配る物の版 (計画の決定 71)
 	//後で開く接続 (Discord の台帳) のために、同じ開き方を覚えておく
 	std::optional<std::string> kept_db_path;
 	lapilli::sqlite::OpenOptions kept_db_options;
@@ -234,6 +236,7 @@ int main() {
 				dictionary::ensure_rules_schema(dictionary_db);
 				dictionary::ensure_skills_schema(dictionary_db);
 				dictionary_store = std::make_unique<org::Store>(std::move(dictionary_db), dictionary::integer_columns());
+				sharing_store = app::open_sharing_store(lapilli::sqlite::Database::open(*db_path, db_options));
 			}
 			kept_db_path = *db_path;
 			kept_db_options = db_options;
@@ -918,7 +921,7 @@ int main() {
 	deps.org.org_mode = mode.mode == config::Mode::org;
 	deps.org.write_enabled = org_write;
 	deps.org.store = org_store.get();
-	if (org_write) std::cerr << "concordia: organization registry writes on (/v1/{departments,teams,requester-profiles,subsidiaries,harness-rules,rules,skills}, admin token required)\n";
+	if (org_write) std::cerr << "concordia: organization registry writes on (/v1/{departments,teams,requester-profiles,subsidiaries,harness-rules,rules,skills,use-cases,dictionary,admin/inject-*}, admin token required)\n";
 	deps.org.clock = {shared::now_ms, shared::random_uuid};
 	deps.org.secret_box = pr_secret_box.get();
 	//スキルのカタログは起動時と POST /v1/skills/refresh でだけ走査する
@@ -976,6 +979,8 @@ int main() {
 	deps.monitor.owners = nexus_owners;
 	deps.monitor.now_ms = shared::now_ms;
 	deps.monitor.workspace_roots = workspace_roots;
+	//各自の Nexus へ配る辞書 (計画の決定 71)。旗はルールとスキルの辞書と同じ CONCORDIA_ORG_WRITE
+	app::connect_sharing(deps, sharing_store.get(), "http://127.0.0.1:" + std::to_string(port));
 	//使用量の集計 (計画の §9)。CONCORDIA_NEXUS_USAGE=1 のときだけ受けてためる。読む口は切でも動く
 	try {
 		app::connect_nexus_usage(deps, nexus_usage.get(), federation_runtime.get(), config::read_switch(env, "CONCORDIA_NEXUS_USAGE"), log);

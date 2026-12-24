@@ -258,9 +258,15 @@ add_library(concordia_core STATIC
 	src/ai/caller.cpp
 	src/ai/messages.cpp
 	src/ai/price.cpp
+	src/dictionary/builtin.cpp
+	src/dictionary/inject_editor.cpp
 	src/dictionary/rules.cpp
+	src/dictionary/secret_scan.cpp
+	src/dictionary/sharing.cpp
+	src/dictionary/sharing_sources.cpp
 	src/dictionary/skill_catalog.cpp
 	src/dictionary/skills.cpp
+	src/dictionary/use_cases.cpp
 	src/desk/router.cpp
 	src/desk/cards.cpp
 	src/desk/discord.cpp
@@ -268,6 +274,7 @@ add_library(concordia_core STATIC
 	src/http/empty_routes.cpp
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
+	src/http/nexus_caller.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
@@ -304,6 +311,12 @@ add_library(concordia_core STATIC
 	src/knowledge_search/slack.cpp
 	src/knowledge_search/store.cpp
 	src/http/dictionary_routes.cpp
+	src/http/inject_routes.cpp
+	src/http/setup_routes.cpp
+	src/http/sharing_nexus_routes.cpp
+	src/http/sharing_routes.cpp
+	src/http/sharing_schema.cpp
+	src/http/use_case_routes.cpp
 	src/http/daily_goal_routes.cpp
 	src/http/proposal_routes.cpp
 	src/http/owner_entry_routes.cpp
@@ -398,6 +411,7 @@ add_library(concordia_core STATIC
 	src/app/bounty_runtime.cpp
 	src/app/ai_runtime.cpp
 	src/app/nexus_usage.cpp
+	src/app/sharing_runtime.cpp
 	src/app/daily_goal_runtime.cpp
 	src/app/proposal_runtime.cpp
 	src/app/private_rooms_runtime.cpp
@@ -501,6 +515,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		knowledge
 		team_discussion
 		dictionary
+		dictionary_more
+		dictionary_sharing
 		launch_proposals
 		team_discord
 		actio_chat

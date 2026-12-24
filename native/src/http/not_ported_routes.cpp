@@ -14,6 +14,8 @@ constexpr std::string_view kNoSessions = "Cc (C++) does not launch or manage LLM
 constexpr std::string_view kSubsidiaries = "this part of the subsidiary, team and department features is not ported to Cc (C++) yet (plan P9)";
 //辞書の口は http/dictionary_routes が先に答える
 constexpr std::string_view kDictionary = "Cc (C++) keeps rules and skills as an organization dictionary; running patrol rules and drafting rules with an LLM are not ported (plan decision 69)";
+//一覧と読む口は http/sharing_routes が先に答え、ここに来るのは個人の PC の物を動かす口だけ
+constexpr std::string_view kPersonalPc = "Cc (C++) neither reads nor runs anything on a personal PC; each Nexus tidies its own skills and memory and runs its own tools (plan decision 71)";
 constexpr std::string_view kDevOnly = "the Vite dev server host list is not used by Cc (C++); it serves web/dist from CONCORDIA_WEB_DIST";
 //集計の口は http/cost_routes が先に答える
 constexpr std::string_view kCost = "Cc (C++) only sums the usage reported by each Nexus (/v1/cost/overview, /v1/cost/timeseries, /v1/nexus/usage); one-shot call logs are not kept (plan section 9)";
@@ -41,18 +43,14 @@ constexpr std::pair<std::string_view, std::string_view> kRoutes[] = {
 	{"/v1/harness-rules", kDictionary},
 	{"/v1/harness", kLater},
 	{"/v1/skills", kDictionary},
-	{"/v1/library", kLater},
-	{"/v1/use-cases", kLater},
+	{"/v1/library", kPersonalPc},
 	{"/v1/reports", kDropped},
 	{"/v1/director", kLater},
-	{"/v1/developer-tools", kLater},
-	{"/v1/setup", kLater},
+	{"/v1/developer-tools", kPersonalPc},
 	{"/v1/work", kLater},
 	{"/v1/github/issue-runs", kLater},
 	{"/v1/discord/relay-health", kLater},
 	{"/v1/admin/auto-loop", kDropped},
-	{"/v1/admin/inject-manuals", kLater},
-	{"/v1/admin/inject-sources", kLater},
 	{"/v1/admin/reaction-action-policies", kLater},
 	{"/v1/admin/reaction-mappings", kLater},
 	{"/v1/admin/reaction-skill-workflows", kLater},

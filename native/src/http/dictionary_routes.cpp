@@ -2,6 +2,7 @@
 
 #include "dictionary/rules.hpp"
 #include "http/admin_guard.hpp"
+#include "http/sharing_routes.hpp"
 #include "http/taskflow_routes.hpp"
 #include "http/zod_check.hpp"
 #include "http/zod_schema.hpp"
@@ -364,6 +365,10 @@ std::optional<ServerResponse> handle_dictionary(const DictionaryRouteDeps& deps,
 		if (auto refused = admin_rejection(request, context)) return refused;
 		if (!deps.store) return error_response(503, "dictionary_unavailable");
 		if (!is_read(request) && !deps.write_enabled) return error_response(503, "org_write_disabled");
+		//ルールは各自へ配るので、明らかな鍵の形は保存しない (計画の決定 71)
+		if (!is_read(request) && root != "/v1/skills") {
+			if (auto refused = sharing::secret_rejection(zod::read_body(request, kBodyLimit))) return refused;
+		}
 		return handler(deps, request, path_segments(*rest));	//写していない口は後ろの理由付き 404 へ
 	}
 	return std::nullopt;

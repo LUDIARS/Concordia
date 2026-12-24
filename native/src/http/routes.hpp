@@ -27,6 +27,8 @@
 //   /v1/bounty …・/v1/admin/bounty …・/v1/projects/public-issues  バグバウンティ (http/bounty_routes.hpp。P9)
 //   /v1/management …・/v1/admin/management …・/v1/autonomous-loop/circuit-breaker …  CDGD のマネジメント (http/management_routes.hpp。P9)
 //   /v1/harness-rules …・/v1/rules …・/v1/skills …  組織の辞書 (http/dictionary_routes.hpp。P9)
+//   /v1/admin/inject-{manuals,sources} …・/v1/use-cases …・/v1/setup・/v1/developer-tools …・/v1/library …・/v1/dictionary …・/v1/nexus/dictionary …
+//     差し込みの文・ユースケース・各自の Nexus へ配る辞書 (http/sharing_routes.hpp。P9)
 //   /v1/admin/budgets …  Cc 自身の AI の予算 (http/ai_budget_routes.hpp。P9)
 //   GET /v1/cost/{overview|timeseries|limit-timeseries|limits/latest}  費用の画面。全員の Nexus の報告の集計 (http/cost_routes.hpp。P9)
 //   GET /v1/teams/:id/discussion/messages/:messageId/attachments  議論の投稿の添付 (http/discussion_routes.hpp。P9)
@@ -74,6 +76,7 @@
 #include "http/desk_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/management_routes.hpp"
+#include "http/sharing_routes.hpp"
 #include "http/sprint_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
@@ -123,6 +126,7 @@ struct RouteDeps {
 	MonitorRouteDeps monitor;
 	OrgRouteDeps org;
 	DictionaryRouteDeps dictionary;	//ルールとスキルの辞書 (P9)
+	SharingRouteDeps sharing;	//差し込みの文・ユースケース・各自へ配る辞書 (P9)
 	ActioChatRouteDeps actio_chat;
 	SprintRouteDeps sprints;
 	BountyRouteDeps bounty;	//バグバウンティ (P9)

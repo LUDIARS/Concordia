@@ -1,6 +1,5 @@
 #include "http/nexus_routes.hpp"
 
-#include "federation/transport_policy.hpp"
 #include "http/zod_check.hpp"
 #include "shared/iso_time.hpp"
 
@@ -43,27 +42,6 @@ ServerResponse invalid(const std::string& detail) {
 	body["error"] = "invalid_body";
 	body["detail"] = detail;
 	return json(400, body);
-}
-
-//拠点のトークンで名乗った Nexus の拠点 ID。断るなら応答
-struct Caller {
-	std::optional<std::string> site_id;
-	std::optional<ServerResponse> rejection;
-};
-
-Caller authenticate(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
-	if (context.public_side) return {std::nullopt, error(403, "not_public")};
-	if (!federation::is_allowed_federation_remote(request.remote_address)) return {std::nullopt, error(403, "remote_not_allowed")};
-	if (!deps.sites) return {std::nullopt, error(503, "nexus_unavailable")};
-	const auto site = request.header(kNexusSiteHeader);
-	const auto authorization = request.header("authorization");
-	if (!site || !authorization) return {std::nullopt, error(401, "unauthorized")};
-	const std::string site_id = lapilli::text::js_trim(*site);
-	const std::string auth = lapilli::text::js_trim(*authorization);
-	constexpr std::string_view kBearer = "Bearer ";
-	if (auth.size() <= kBearer.size() || auth.compare(0, kBearer.size(), kBearer) != 0) return {std::nullopt, error(401, "unauthorized")};
-	if (!deps.sites->verify_token(site_id, std::string_view(auth).substr(kBearer.size()))) return {std::nullopt, error(401, "unauthorized")};
-	return {site_id, std::nullopt};
 }
 
 template <class T>
@@ -272,7 +250,7 @@ std::optional<ServerResponse> handle_nexus(const NexusRouteDeps& deps, const Ser
 	if (path == kUsage && read) return view_usage(deps, request, context);
 	const bool post_path = path == kObservations || path == kCards || path == kAnswersAck || path == kUsage;
 	if ((post_path && request.method == "POST") || (path == kAnswers && read)) {
-		auto caller = authenticate(deps, request, context);
+		auto caller = authenticate_nexus(deps.sites, request, context);
 		if (caller.rejection) return std::move(*caller.rejection);
 		if (path == kAnswers) return pending_answers(deps, *caller.site_id);
 		if (path == kUsage) return receive_usage(deps, request, *caller.site_id);

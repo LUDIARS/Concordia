@@ -13,6 +13,7 @@
 #include <boost/beast/websocket/ssl.hpp>
 
 #include <atomic>
+#include <concepts>
 #include <deque>
 #include <future>
 #include <map>
@@ -61,6 +62,7 @@ public:
 	using Callback = std::function<void(beast::error_code)>;
 
 	template <class... Args>
+		requires std::constructible_from<Stream, Args...>
 	WsConnection(net::io_context& ioc, Target target, std::function<void(std::string)> on_message, std::function<void(const Connection*)> on_closed,
 		Args&&... args)
 		: ioc_(ioc), resolver_(net::make_strand(ioc)), ws_(std::forward<Args>(args)...), target_(std::move(target)),

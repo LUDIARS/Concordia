@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 
 namespace concordia::daily_goals {
 
@@ -102,7 +103,7 @@ Lines remaining_lines(const Goal& goal, std::string_view judgment_head, std::str
 	return out;
 }
 
-template <class F>
+template <std::predicate<const Checkpoint&> F>
 const Checkpoint* last_where(const std::vector<Checkpoint>& rows, F&& match) {
 	const auto it = std::find_if(rows.rbegin(), rows.rend(), match);
 	return it == rows.rend() ? nullptr : &*it;

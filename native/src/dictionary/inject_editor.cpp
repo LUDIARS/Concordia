@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <concepts>
 
 namespace concordia::dictionary {
 
@@ -260,7 +261,7 @@ Json InjectEditor::get(const std::string& id) {
 	return store_.read([&](Tx& tx) { return source_of(tx, find_target(tx, id)); });
 }
 
-template <class F>
+template <std::invocable<org::Tx&> F>
 Json InjectEditor::change(F&& run) {
 	return settle(store_.write(std::forward<F>(run)));
 }

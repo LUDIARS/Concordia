@@ -9,6 +9,7 @@
 #include "management/domain.hpp"
 #include "org/store.hpp"
 
+#include <concepts>
 #include <functional>
 #include <optional>
 #include <string>
@@ -79,7 +80,7 @@ public:
 	void launch_failed(const Json& request, const std::string& error, const std::string& summary);
 
 	//遮断器 (management/breaker)
-	template <class F>
+	template <std::invocable<org::Tx&, std::int64_t> F>
 	auto with_breaker(F&& run) {
 		return store_.write([&](org::Tx& tx) { return std::forward<F>(run)(tx, ports_.now()); });
 	}

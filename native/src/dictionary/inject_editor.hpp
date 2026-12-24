@@ -8,6 +8,7 @@
 #include "dictionary/builtin.hpp"
 #include "org/store.hpp"
 
+#include <concepts>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -65,7 +66,7 @@ public:
 	Json put_manual(const std::string& kind, const std::string& content);
 
 private:
-	template <class F>
+	template <std::invocable<org::Tx&> F>
 	Json change(F&& run);
 	org::Store& store_;
 	org::Clock clock_;

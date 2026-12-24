@@ -7,6 +7,7 @@
 #include <lapilli/json.hpp>
 #include <lapilli/sqlite.hpp>
 
+#include <concepts>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -50,14 +51,14 @@ public:
 	//integers は数として読む列の名前
 	explicit Store(lapilli::sqlite::Database db, std::vector<std::string> integers = integer_columns()) : db_(std::move(db)), integers_(std::move(integers)) {}
 
-	template <class F>
+	template <std::invocable<Tx&> F>
 	auto read(F&& run) {
 		const std::lock_guard lock(mutex_);
 		Tx tx(db_, integers_);
 		return std::forward<F>(run)(tx);
 	}
 	//BEGIN IMMEDIATE の中で行う。run が投げれば戻す
-	template <class F>
+	template <std::invocable<Tx&> F>
 	auto write(F&& run) {
 		const std::lock_guard lock(mutex_);
 		lapilli::sqlite::Transaction guard(db_);

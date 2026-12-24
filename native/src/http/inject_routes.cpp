@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <concepts>
 
 namespace concordia::http::sharing {
 
@@ -102,7 +103,7 @@ ServerResponse read_history(InjectEditor& injects, const ServerRequest& request,
 	return json_response(200, injects.history(id, before, limit));
 }
 
-template <class F>
+template <std::invocable<const Json&> F>
 ServerResponse with_body(const SharingRouteDeps& deps, const ServerRequest& request, const zod::Type& schema, F&& run) {
 	const auto parsed = schema.parse(zod::read_body(request, kSourceBodyLimit));
 	if (!parsed.ok()) return parsed.invalid_body_response();

@@ -15,6 +15,7 @@
 #include <boost/beast/websocket/ssl.hpp>
 
 #include <chrono>
+#include <concepts>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -62,6 +63,7 @@ template <class NextLayer>
 class WsLink final : public Link, public std::enable_shared_from_this<WsLink<NextLayer>> {
 public:
 	template <class... Args>
+		requires std::constructible_from<websocket::stream<NextLayer>, Args...>
 	WsLink(net::io_context& ioc, Target target, LinkEvents events, LinkOptions options, Args&&... args)
 		: resolver_(ioc), ws_(std::forward<Args>(args)...), target_(std::move(target)), events_(std::move(events)), options_(std::move(options)) {}
 

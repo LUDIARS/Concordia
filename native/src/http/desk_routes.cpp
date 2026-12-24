@@ -404,12 +404,13 @@ ServerResponse patch_card(const DeskRouteDeps& deps, const ServerRequest& reques
 	}
 	if (!zod.ok()) return invalid(zod.messages);
 	if (!done && !any) return invalid({"変更がありません"});
-	if (actor.empty()) actor = "web";
+	if (context.assistant) actor = kAssistantName;	//人が捌いたようには残さない
+	else if (actor.empty()) actor = "web";
 	//持ち主の付いたカードは持ち主と管理者だけが触れる (見えない人には無いのと同じ)
 	const auto card = deps.cards->find(id);
 	if (card && !hub::can_see(context.viewer, card->owner_user_id)) return error(404, "not_found");
 	const auto now = deps.now_ms ? deps.now_ms() : shared::now_ms();
-	const auto outcome = done ? control_cards::mark_card_done(*deps.cards, id, actor, now, deps.has_proposal) : control_cards::triage_card(*deps.cards, id, patch, actor, now);
+	const auto outcome = done ? control_cards::mark_card_done(*deps.cards, id, actor, now, deps.has_proposal) : control_cards::triage_card(*deps.cards, id, patch, actor, now, context.assistant.has_value());
 	using Kind = control_cards::HumanCardUpdate::Kind;
 	if (outcome.kind == Kind::not_found) return error(404, "not_found");
 	if (outcome.kind == Kind::closed) return error(409, "card_closed");
@@ -456,7 +457,7 @@ lapilli::Json desk_request_json(const desk::DeskRequest& r, std::size_t open_car
 }
 
 bool desk_requester_trusted(const config::ModeDecision& mode, const ServerRequest& request, const RequestContext& context) {
-	if (context.client) return false;	//鍵を持つ道具 (AI を含む) の依頼は、持ち主の依頼とみなさない
+	if (context.client || context.assistant) return false;	//鍵を持つ道具や Cc の AI の依頼は、持ち主の依頼とみなさない
 	if (context.admin_actor == web_sso::AdminActor::Allowed) return true;
 	if (!local_pr_requester(mode, context)) return false;
 	//持ち主の SSO は Cookie だけで動くので、同じオリジンの画面からの送信だけを持ち主の依頼とする

@@ -111,6 +111,20 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	return dispatch(request, context);
 }
 
+ServerResponse Routes::handle_assistant(const interfaces::Call& call, const AssistantPerson& person) const {
+	ServerRequest request;
+	request.method = call.method;
+	request.target = call.path;
+	request.path = call.path.substr(0, call.path.find('?'));
+	if (request.path.size() < call.path.size()) request.query = call.path.substr(request.path.size() + 1);
+	if (call.body) {
+		request.headers.emplace_back("content-type", "application/json");
+		request.body = lapilli::json::stringify(*call.body);
+	}
+	request.remote_address = kAssistantName;	//番地ではないので、loopback と tailnet の信用は効かない
+	return pass_assistant(request, person, [&](const RequestContext& inside) { return dispatch(request, inside); });
+}
+
 ServerResponse Routes::dispatch(const ServerRequest& request, const RequestContext& context) const {
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	if (request.path == "/v1/health") {
@@ -126,6 +140,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 		return notify(request);
 	}
 	if (auto interfaces = handle_interfaces(deps_.interfaces, request, context)) return std::move(*interfaces);
+	if (auto chat = handle_assistant_chat(deps_.assistant_chat, request, context)) return std::move(*chat);
 	if (request.path == "/v1/control/cards") {
 		if (!read) return error(405, "method_not_allowed");
 		return list_cards(request, context);
@@ -201,8 +216,9 @@ ServerResponse Routes::federation_tasks(const ServerRequest& request, const Requ
 	//管理者 (公開ホストで通った owner / admin、または管理トークンの一致) か、公開側でない loopback の内側だけを信じる。
 	//cloudflared は同じ機械から来るので、接続元が loopback でもトンネル由来なら公開側として扱う
 	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
-	if (!context.viewer.is_admin && !context.client && !local) return error(403, "loopback_only");
 	const bool read = request.method == "GET" || request.method == "HEAD";
+	const bool assistant = read && context.assistant && context.assistant->reads_pages;
+	if (!context.viewer.is_admin && !context.client && !assistant && !local) return error(403, "loopback_only");
 	const bool collection = request.path == "/v1/federation/tasks";
 	std::string id;
 	if (!collection) {

@@ -121,7 +121,7 @@ const zod::Type& intake_schema() {
 }
 
 //本文が何を名乗っていても、持ち主の確認待ちの提案を 1 件作るだけ
-ServerResponse agent_intake(const ProposalRouteDeps& deps, const ServerRequest& request) {
+ServerResponse agent_intake(const ProposalRouteDeps& deps, const ServerRequest& request, bool assistant) {
 	const auto raw = request.body.size() > kIntakeLimit ? std::nullopt : lapilli::json::try_parse(request.body);
 	if (!raw) return json_response(400, Json{{"error", Json{{"code", "invalid_body"}, {"message", "本文は Content-Type: application/json の JSON オブジェクトで送ってください"}}}});
 	const auto parsed = intake_schema().parse(*raw);
@@ -150,7 +150,7 @@ ServerResponse agent_intake(const ProposalRouteDeps& deps, const ServerRequest& 
 			}
 		}
 		draft.origin_ref = request_id;
-		draft.issuer = issuer ? issuer : agent ? agent : std::optional<std::string>("dots");
+		draft.issuer = assistant ? std::optional<std::string>(kAssistantName) : issuer ? issuer : agent ? agent : std::optional<std::string>("dots");
 		const auto [row, created] = deps.service->create(draft);
 		Json shown = Json::object();
 		for (const char* name : {"id", "kind", "state", "project", "title", "issuer", "source_key"}) shown[name] = row.at(name);
@@ -187,6 +187,7 @@ void read_proposal_filters(const ServerRequest& request, proposals::ListQuery& q
 }
 
 bool is_direct_loopback(const ServerRequest& request, const RequestContext& context) {
+	if (context.assistant) return false;	//Cc の AI は、同じ機械の中から来たことにしない
 	if (context.client) return true;	//tailnet からも来る。通るのは操作の一覧にある物だけ
 	if (context.web_identity) return false;
 	for (const char* name : {"cf-ray", "cf-connecting-ip", "cf-access-jwt-assertion", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"}) {
@@ -215,9 +216,10 @@ std::optional<ServerResponse> handle_proposals(const ProposalRouteDeps& deps, co
 		return std::nullopt;
 	};
 	if (request.path == kIntake && request.method == "POST") {
-		if (!is_direct_loopback(request, context)) return error_response(403, "loopback_required");
+		//Cc の AI は loopback の信用ではなく、操作の一覧を通った印で出す。どちらも持ち主の承認を待つ提案が 1 件できるだけ
+		if (!context.assistant && !is_direct_loopback(request, context)) return error_response(403, "loopback_required");
 		if (auto response = refused(proposals::kProposalUnavailable)) return response;
-		return agent_intake(deps, request);
+		return agent_intake(deps, request, context.assistant.has_value());
 	}
 	struct Root {
 		std::string_view path;
@@ -229,8 +231,8 @@ std::optional<ServerResponse> handle_proposals(const ProposalRouteDeps& deps, co
 	for (const auto& root : kRoots) {
 		const auto rest = path_below(request.path, root.path);
 		if (!rest) continue;
-		//提案の一覧は、操作の一覧を通ったクライアントの鍵でも読める
-		const bool client_read = context.client && is_read(request);
+		//提案の一覧は、操作の一覧を通ったクライアントの鍵でも読める。Cc の AI は、話している本人が読めるときだけ
+		const bool client_read = (context.client || (context.assistant && context.assistant->reads_with_token)) && is_read(request);
 		if (auto response = client_read ? std::nullopt : admin_actor_rejection(context.admin_actor)) return response;
 		if (auto response = refused(root.unavailable)) return response;
 		auto response = root.handler(deps, request, path_segments(*rest));

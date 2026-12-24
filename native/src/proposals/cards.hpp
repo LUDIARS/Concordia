@@ -9,4 +9,7 @@ namespace concordia::proposals {
 //(行の無い昔のカードは人が「済み」にする)。link は /control の URL
 void sync_cards(control_cards::ControlCardRepository& cards, org::Store& store, const std::function<std::string()>& new_id, std::int64_t now, const std::string& link);
 
+//提案の種類 → 管制カードの出所の種類 (知らない種類は空)
+std::string card_source(const std::string& kind);
+
 } // namespace concordia::proposals

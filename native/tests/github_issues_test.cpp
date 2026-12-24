@@ -94,6 +94,7 @@ struct World {
 	Json set = Json::object();	//手順が変える世界
 	std::map<std::string, std::optional<issues::TaskState>> states;
 	std::vector<std::string> briefs;
+	std::vector<std::optional<federation::TaskApproval>> approvals;
 	Json calls = Json::array();
 	std::map<std::string, std::string> ids;
 	std::unique_ptr<issues::Store> store;
@@ -121,7 +122,8 @@ struct World {
 			const settings::GithubConfig config(stored, env);
 			return issues::Settings{config.label(), config.trusted_actors(), config.base_branch()};
 		};
-		ports.submit = [this](const std::string& project, const std::string& brief) {
+		ports.submit = [this](const std::string& project, const std::string& brief, const std::optional<federation::TaskApproval>& approval) {
+			approvals.push_back(approval);
 			if (on("submitFails")) throw std::runtime_error("台帳がありません");
 			LAPILLI_CHECK_EQ(project, std::string("Wd"));
 			const auto id = "task-" + std::to_string(++tasks);
@@ -448,6 +450,23 @@ LAPILLI_TEST("台帳から消えた作業は、しばらく PR を待ってか�
 	LAPILLI_CHECK_EQ(world.calls.size(), std::size_t{1});
 }
 
+LAPILLI_TEST("人が承認した run だけに、承認の印を付けて台帳へ渡す") {
+	World world;
+	LAPILLI_CHECK_EQ(world.hook(issue_payload(1, "本文"), "a").status, 202);
+	LAPILLI_CHECK_EQ(world.hook(issue_payload(2, "本文", "eve"), "b").status, 202);
+	LAPILLI_CHECK_EQ(world.approvals.size(), std::size_t{1});
+	LAPILLI_CHECK(!world.approvals[0]);	//信頼する人のラベルは、承認の返事ではない
+	LAPILLI_CHECK_EQ(world.send("POST", "/issue-runs/<run 2>/approve", "{}", {}).status, 200);
+	LAPILLI_CHECK_EQ(world.approvals.size(), std::size_t{2});
+	std::string run_id;
+	for (const auto& run : world.store->list({}, 10)) {
+		if (run.issue_number == 2) run_id = run.id;
+	}
+	const auto& approval = world.approvals[1].value();
+	LAPILLI_CHECK_EQ(approval.card_id, "github-issue-run:" + run_id);
+	LAPILLI_CHECK(approval.scope == federation::ApprovalScope::Other && approval.approved_by == federation::kAdminTokenActor && !approval.answer.empty() && approval.approved_at == world.now);
+}
+
 LAPILLI_TEST("ランナーの要約は画面の行にだけ残し、Issue へは書かない") {
 	World world;
 	using Kind = issues::TaskState::Kind;
@@ -569,10 +588,22 @@ LAPILLI_TEST("組み立て: 信頼できない入力として台帳へ積み、�
 	LAPILLI_CHECK_EQ(open[0].source_kind, std::string("github-issue-approval"));
 	LAPILLI_CHECK_EQ(open[0].summary, std::string("Issue 修正の承認待ち: acme/widget#2 題名 (起票 @eve / ラベル @eve)"));
 	const auto waiting = routes.service->store().list({"awaiting_approval"}, 1).at(0);
+	//承認の印には管制カードの ID が入る
+	LAPILLI_CHECK_EQ(routes.service->dispatch(trigger(3, "eve")).kind, std::string("awaiting_approval"));
+	runtime.track();
+	for (const auto& run : routes.service->store().list({"awaiting_approval"}, 10)) {
+		if (run.issue_number != 3) continue;
+		const auto card = cards.find_by_source("github-issue-approval", "github-issue-approval:" + run.id).value();
+		issues::RunPatch ready;
+		ready.status = "ready";
+		LAPILLI_CHECK_EQ(routes.service->start(*routes.service->store().update(run.id, "awaiting_approval", ready), "owner-1").kind, std::string("dispatched"));
+		LAPILLI_CHECK_EQ(ledger.list().back().approval.value().card_id, card.id);
+		LAPILLI_CHECK_EQ(ledger.list().back().approval->approved_by, std::string("owner-1"));
+	}
 	issues::RunPatch closed;
 	closed.status = "skipped";
 	routes.service->store().update(waiting.id, "", closed);
 	runtime.track();
 	LAPILLI_CHECK(cards.list_open().empty());
-	LAPILLI_CHECK_EQ(routes.service->store().list({"running"}, 10).size(), std::size_t{1});	//台帳にある作業は動いているまま
+	LAPILLI_CHECK_EQ(routes.service->store().list({"running"}, 10).size(), std::size_t{2});	//台帳にある作業は動いているまま
 }

@@ -42,9 +42,21 @@ TaskCapabilities read_capabilities(const Json& value) {
 	return caps;
 }
 
+TaskApproval read_approval(const Json& value, const std::string& path) {
+	const Reader r(value, path);
+	r.strict({"card_id", "scope", "answer", "approved_by", "approved_at"});
+	TaskApproval a;
+	a.card_id = r.string("card_id", 1, 200);
+	a.scope = parse_approval_scope(r.string("scope", 1, 100)).value_or(ApprovalScope::Other);
+	a.answer = r.string("answer", 1, kApprovalAnswerMax);
+	a.approved_by = r.string("approved_by", 1, 200);
+	a.approved_at = r.integer("approved_at", 0, static_cast<std::int64_t>(kMaxSafeInteger));
+	return a;
+}
+
 TaskAssignment read_assignment(const Json& value, const std::string& path) {
 	const Reader r(value, path);
-	r.strict({"assignment_id", "task_id", "lease_expires_at", "contract", "stage", "project", "provider", "data_class", "untrusted_input", "brief"});
+	r.strict({"assignment_id", "task_id", "lease_expires_at", "contract", "stage", "project", "provider", "data_class", "untrusted_input", "brief", "approval"});
 	TaskAssignment a;
 	a.assignment_id = r.string("assignment_id", 1, 100);
 	a.task_id = r.string("task_id", 1, 100);
@@ -56,6 +68,7 @@ TaskAssignment read_assignment(const Json& value, const std::string& path) {
 	a.data_class = r.enumeration<TaskDataClass>("data_class", parse_data_class);
 	a.untrusted_input = r.boolean("untrusted_input");
 	a.brief = r.string("brief", 1, 8000);
+	if (const Json* approval = r.find("approval")) a.approval = read_approval(*approval, r.at("approval"));
 	return a;
 }
 
@@ -200,6 +213,9 @@ struct Serializer {
 				{"contract", std::string(name_of(a.contract))}, {"stage", std::string(name_of(a.stage))}, {"project", a.project},
 				{"provider", a.provider}, {"data_class", std::string(name_of(a.data_class))}, {"untrusted_input", a.untrusted_input},
 				{"brief", a.brief}});
+			if (!a.approval) continue;
+			list.back()["approval"] = {{"card_id", a.approval->card_id}, {"scope", std::string(name_of(a.approval->scope))}, {"answer", a.approval->answer},
+				{"approved_by", a.approval->approved_by}, {"approved_at", a.approval->approved_at}};
 		}
 		return {{"type", "task-assign"}, {"request_id", f.request_id}, {"assignments", list}};
 	}

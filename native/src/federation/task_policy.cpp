@@ -64,6 +64,16 @@ constexpr std::array<std::pair<ResultRejectReason, std::string_view>, 3> kReject
 	{ResultRejectReason::UnknownAssignment, "unknown-assignment"},
 }};
 
+constexpr std::array<std::pair<ApprovalScope, std::string_view>, 7> kApprovalScopes{{
+	{ApprovalScope::Irreversible, "irreversible"},
+	{ApprovalScope::Data, "data"},
+	{ApprovalScope::Cost, "cost"},
+	{ApprovalScope::Public, "public"},
+	{ApprovalScope::Secret, "secret"},
+	{ApprovalScope::Product, "product"},
+	{ApprovalScope::Other, "other"},
+}};
+
 template <typename T>
 bool contains(const std::vector<T>& values, const T& value) {
 	return std::find(values.begin(), values.end(), value) != values.end();
@@ -113,6 +123,7 @@ std::string_view name_of(TaskOutcome value) { return name_from(kOutcomes, value)
 std::string_view name_of(AssignmentState value) { return name_from(kStates, value); }
 std::string_view name_of(RunnerIneligibleReason value) { return name_from(kIneligible, value); }
 std::string_view name_of(ResultRejectReason value) { return name_from(kRejects, value); }
+std::string_view name_of(ApprovalScope value) { return name_from(kApprovalScopes, value); }
 
 std::optional<TaskContract> parse_contract(std::string_view text) { return parse_from(kContracts, text); }
 std::optional<TaskStage> parse_stage(std::string_view text) { return parse_from(kStages, text); }
@@ -120,6 +131,7 @@ std::optional<TaskDataClass> parse_data_class(std::string_view text) { return pa
 std::optional<RunnerKind> parse_runner_kind(std::string_view text) { return parse_from(kRunnerKinds, text); }
 std::optional<TaskVerdict> parse_verdict(std::string_view text) { return parse_from(kVerdicts, text); }
 std::optional<TaskOutcome> parse_outcome(std::string_view text) { return parse_from(kOutcomes, text); }
+std::optional<ApprovalScope> parse_approval_scope(std::string_view text) { return parse_from(kApprovalScopes, text); }
 
 int data_class_rank(TaskDataClass value) { return static_cast<int>(value); }
 

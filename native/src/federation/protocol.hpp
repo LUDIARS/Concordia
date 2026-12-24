@@ -51,6 +51,17 @@ struct TaskClaimFrame {
 	int capacity = 0;	//0〜32
 	TaskCapabilities capabilities;
 };
+//人の権限が要る作業に付ける承認の印 (nexus-cc-intake 第 10 章)。無いのは「人の権限が要らないと見た作業」
+struct TaskApproval {
+	std::string card_id;	//Cc の判断カードの ID。カードの無い承認は <出所>:<ID> (1〜200)
+	ApprovalScope scope = ApprovalScope::Other;
+	std::string answer;	//人の返事の文 (1〜2000。JS の長さ)
+	std::string approved_by;	//1〜200。管理トークンの操作なら admin-token
+	std::int64_t approved_at = 0;	//epoch ms
+	bool operator==(const TaskApproval&) const = default;
+};
+inline constexpr std::size_t kApprovalAnswerMax = 2000;
+inline constexpr const char* kAdminTokenActor = "admin-token";
 struct TaskAssignment {
 	std::string assignment_id;
 	std::string task_id;
@@ -62,6 +73,7 @@ struct TaskAssignment {
 	TaskDataClass data_class = TaskDataClass::Internal;
 	bool untrusted_input = false;
 	std::string brief;	//1〜8000 (JS の長さ)
+	std::optional<TaskApproval> approval = std::nullopt;
 };
 struct TaskAssignFrame {
 	std::string request_id;

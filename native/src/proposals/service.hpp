@@ -3,6 +3,7 @@
 // "federation:<task_id>" で残す。積めなければ launch_failed と理由を残し、pending には戻さない。
 // Thread-safety: thread-safe (実行は 1 本ずつ)
 #pragma once
+#include "federation/protocol.hpp"
 #include "proposals/store.hpp"
 
 #include <functional>
@@ -14,7 +15,9 @@ inline constexpr std::string_view kFederationPrefix = "federation:";
 
 struct ServicePorts {
 	//台帳へ積む。返すのは task_id。だめなら例外 (その文が launch_error になる)
-	std::function<std::string(const std::string& project_code, const std::string& provider, const std::string& brief)> submit;
+	std::function<std::string(const std::string& project_code, const std::string& provider, const std::string& brief, const federation::TaskApproval& approval)> submit;
+	//提案の管制カードの ID。無ければ nullopt
+	std::function<std::optional<std::string>(const std::string& kind, const std::string& source_key)> card_id;
 	//プロジェクトの名前か code から、登録された code
 	std::function<std::optional<std::string>(const std::string& project)> project_code;
 	std::function<std::int64_t()> expire_days;
@@ -45,7 +48,7 @@ public:
 	void changed() const;
 
 private:
-	std::string submit(const Json& proposal, const RunRequest& request) const;
+	std::string submit(const Json& proposal, const RunRequest& request, const std::string& approved_by) const;
 
 	org::Store& store_;
 	org::Clock clock_;

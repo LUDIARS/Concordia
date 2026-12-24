@@ -80,6 +80,36 @@ LAPILLI_TEST("貸出の表に無い項目と長すぎる本文は弾く") {
 	LAPILLI_CHECK(ok(assign_with(big)));
 }
 
+LAPILLI_TEST("承認の印は、あるときだけ書き、5 つの項目だけを読む") {
+	TaskAssignment a{"as-1", "t1", 10, TaskContract::Subscription, TaskStage::Work, "concordia", "claude", TaskDataClass::Internal, false, "依頼"};
+	LAPILLI_CHECK(serialize_frame(TaskAssignFrame{"q1", {a}}).find("approval") == std::string::npos);
+	a.approval = TaskApproval{"card-1", ApprovalScope::Data, "承認: 控えを取ってから", "owner-1", 20};
+	const auto text = serialize_frame(TaskAssignFrame{"q1", {a}});
+	LAPILLI_CHECK(text.find(R"("approval":{"card_id":"card-1","scope":"data","answer":"承認: 控えを取ってから","approved_by":"owner-1","approved_at":20})") != std::string::npos);
+	const auto read = std::get<TaskAssignFrame>(parse_frame(text).frame.value());
+	LAPILLI_CHECK(read.assignments.at(0).approval == a.approval);
+
+	const Json good{{"card_id", "c"}, {"scope", "irreversible"}, {"answer", "承認"}, {"approved_by", "admin-token"}, {"approved_at", 1}};
+	const auto with = [&](const std::string& key, const Json& value) {
+		auto one = assignment();
+		one["approval"] = good;
+		one["approval"][key] = value;
+		return assign_with(one);
+	};
+	LAPILLI_CHECK(ok(with("answer", std::string(2000, 'x'))));
+	LAPILLI_CHECK(!ok(with("answer", std::string(2001, 'x'))));
+	LAPILLI_CHECK(!ok(with("answer", "")) && !ok(with("card_id", "")) && !ok(with("approved_at", -1)) && !ok(with("approved_by", nullptr)) && !ok(with("extra", 1)));
+	for (const auto& [key, value] : good.items()) {
+		auto one = assignment();
+		one["approval"] = good;
+		one["approval"].erase(key);
+		LAPILLI_CHECK(!ok(assign_with(one)));
+	}
+	//知らない範囲は other と同じに扱う
+	const auto unknown = std::get<TaskAssignFrame>(parse_frame(with("scope", "legal").dump()).frame.value());
+	LAPILLI_CHECK(unknown.assignments.at(0).approval->scope == ApprovalScope::Other);
+}
+
 LAPILLI_TEST("申告の能力に余分な項目があれば弾く (キーそのものは送らない)") {
 	auto j = claim("org-key");
 	j["capabilities"]["org_key"] = "sk-x";

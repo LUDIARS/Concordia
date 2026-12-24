@@ -181,6 +181,48 @@ LAPILLI_TEST("延長は持ち主・期限内だけ。期限切れは待ち行列
 	LAPILLI_CHECK(found);
 }
 
+LAPILLI_TEST("承認の印は、精査の段にも作業の段にも、渡し直しにも付ける") {
+	Setup t;
+	auto input = task();
+	input.approval = TaskApproval{"card-1", ApprovalScope::Cost, "承認", "owner-1", 5};
+	const auto view = t.ledger.submit(input);
+	(void)t.ledger.submit(task(TaskStage::Work));
+	t.ledger.handle_frame("runner-a", claim({}, 3));
+	const auto first = assignments(t.take());
+	LAPILLI_CHECK(first.at(0).assignment.approval == input.approval);
+	LAPILLI_CHECK(!first.at(1).assignment.approval);
+	t.ledger.handle_frame("runner-a", TaskVerdictFrame{first[0].assignment.assignment_id, TaskVerdict::Proceed, "未着手"});
+	const auto work = assignments(t.take()).at(0).assignment;
+	LAPILLI_CHECK(work.stage == TaskStage::Work && work.approval == input.approval);
+	t.ledger.handle_frame("runner-b", claim({}, 1, "c-b"));
+	t.take();
+	t.ledger.handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Declined, "枠なし"));
+	LAPILLI_CHECK(assignments(t.take()).at(0).assignment.approval == input.approval);
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->approval == input.approval);
+}
+
+LAPILLI_TEST("台帳から下げられるのは、誰も手を付けていない待ちの作業だけ") {
+	Setup t;
+	const auto id = t.ledger.submit(task(TaskStage::Work)).task_id;
+	const auto other = t.ledger.submit(task(TaskStage::Work)).task_id;
+	LAPILLI_CHECK(!t.ledger.withdraw("none"));
+	LAPILLI_CHECK(t.ledger.withdraw(other));
+	LAPILLI_CHECK(!t.ledger.get(other));
+	t.ledger.handle_frame("runner-a", claim());
+	const auto first = assignments(t.take()).at(0).assignment;
+	LAPILLI_CHECK(!t.ledger.withdraw(id));	//作業中
+	t.advance(kTaskLeaseMs);
+	t.ledger.detach("runner-a");
+	t.ledger.tick();
+	LAPILLI_CHECK(t.ledger.get(id)->state == AssignmentState::Queued);
+	LAPILLI_CHECK(!t.ledger.withdraw(id));	//期限が切れただけでは、止まったと分からない
+	t.ledger.handle_frame("runner-b", claim({}, 1, "c-b"));
+	const auto second = assignments(t.take()).at(0).assignment;
+	t.ledger.handle_frame("runner-b", result(second.assignment_id, TaskOutcome::Declined, "枠なし"));
+	LAPILLI_CHECK(t.ledger.withdraw(id));	//最後に受けた相手が断った
+	LAPILLI_CHECK(first.task_id == id && t.ledger.list().empty());
+}
+
 LAPILLI_TEST("断ったランナーには渡し直さず、別のランナーへ回す") {
 	Setup t;
 	const auto view = t.ledger.submit(task(TaskStage::Work));

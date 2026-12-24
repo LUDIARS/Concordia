@@ -154,6 +154,10 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `issues.approve` | human | `POST /v1/github/issue-runs/:id/approve` | Issue の作業を承認する | ○ | — | ○ |
 | `issues.reject` | human | `POST /v1/github/issue-runs/:id/reject` | Issue の作業を却下する | ○ | — | ○ |
 | `issues.retry` | human | `POST /v1/github/issue-runs/:id/retry` | Issue の作業をやり直す | ○ | — | ○ |
+| `auto-loop.status` | read | `GET /v1/admin/auto-loop` | オートループの切り替え・件数・枠と、渡せない理由 | ○ | ○ | ○ |
+| `auto-loop.project` | human | `PUT /v1/admin/auto-loop/:code` | プロジェクトのオートループを入り切りする | ○ | — | ○ |
+| `auto-loop.category` | human | `PUT /v1/admin/auto-loop/categories/toggle` | Actio のカテゴリのオートループを入り切りする | ○ | — | ○ |
+| `auto-loop.stampede` | human | `PUT /v1/admin/auto-loop/mode/stampede` | スタンピードモードを入り切りする | ○ | — | ○ |
 | `projects.list` | read | `GET /v1/project-codes` | プロジェクトのコードの一覧 | ○ | ○ | ○ |
 | `projects.origin` | read | `GET /v1/project-codes/:code/origin` | コードの登録元 | ○ | ○ | ○ |
 | `projects.gen5` | read | `GET /v1/gen5/projects/:code/status` | Gen5 の 8 ステップの進み具合 | ○ | ○ | ○ |

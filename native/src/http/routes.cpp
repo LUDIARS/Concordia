@@ -159,6 +159,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (auto monitor = handle_monitor(deps_.monitor, request, context)) return std::move(*monitor);
 	//棚卸しのカード (actio-triage:) の答えは Nexus の口より先に取る。それ以外のカードは Nexus の口へ
 	if (auto taskflow = handle_taskflow(deps_.taskflow, request, context)) return std::move(*taskflow);
+	if (auto answer = handle_auto_loop_answer(deps_.auto_loop, request, context)) return std::move(*answer);
 	if (auto answer = handle_card_answer(deps_.nexus, request, context)) return std::move(*answer);
 	if (auto sites = handle_federation_sites(deps_.federation_sites, request, context)) return std::move(*sites);
 	if (auto staff = handle_staff(deps_.staff, request, context)) return std::move(*staff);
@@ -189,6 +190,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (auto bounty = handle_bounty(deps_.bounty, request, context)) return std::move(*bounty);
 	if (auto channels = handle_private_channels(deps_.private_channels, request, context)) return std::move(*channels);
 	if (auto health = handle_relay_health(deps_.relay_health, request, context)) return std::move(*health);
+	if (auto loop = handle_auto_loop(deps_.auto_loop, request, context)) return std::move(*loop);
 	if (auto github = handle_github(deps_.github, request, context)) return std::move(*github);
 	if (auto management = handle_management(deps_.management, request, context)) return std::move(*management);
 	if (auto sprints = handle_sprints(deps_.sprints, request)) return std::move(*sprints);

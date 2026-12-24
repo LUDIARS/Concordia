@@ -23,7 +23,7 @@ constexpr std::string_view kCost = "Cc (C++) only sums the usage reported by eac
 constexpr std::string_view kHarness = "each Nexus judges its own hooks; Cc (C++) only shows the reported log (/v1/harness/audit, plan decision 71)";
 //作業の一覧 (/v1/work/repos) は http/work_routes が先に答える
 constexpr std::string_view kWork = "Cc (C++) does not collect conversations; it only shows the work each Nexus reports (/v1/work/repos, /v1/nexus/work, plan decision 71)";
-constexpr std::string_view kDropped = "not part of Cc (C++): reports are dropped, and auto-loop, model choice and per-machine costs live in Nexus (plan decision 71)";
+constexpr std::string_view kDropped = "not part of Cc (C++): reports are dropped, and model choice and per-machine costs live in Nexus (plan decision 71)";
 
 //計画の §5 の表の「理由付き 404」と、これから写す物。/v1/sessions から /v1/stat までは、読む口を http/empty_routes が先に答え、ここに来るのは書き込みだけ
 constexpr std::pair<std::string_view, std::string_view> kRoutes[] = {
@@ -50,7 +50,6 @@ constexpr std::pair<std::string_view, std::string_view> kRoutes[] = {
 	{"/v1/reports", kDropped},
 	{"/v1/developer-tools", kPersonalPc},
 	{"/v1/work", kWork},
-	{"/v1/admin/auto-loop", kDropped},
 	{"/v1/sessions", kNoSessions},
 	{"/v1/session-logs", kNoSessions},
 	{"/v1/instructions/history", kNoSessions},

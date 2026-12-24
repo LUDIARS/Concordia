@@ -194,6 +194,7 @@ export function Inbox() {
       <p className="text-xs text-subtle">
         古い順に並びます。 回答はそれぞれの面で行い、 この画面は状態を書き換えません。
         既読とスヌーズはこのブラウザだけの表示設定です。
+        管制の判断カードは <Link className="text-accent hover:underline" to="/control">オーバービュー</Link> で答えます。
       </p>
 
       {error ? <div className="text-sm text-warn">読み込みに失敗しました: {error}</div> : null}

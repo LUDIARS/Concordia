@@ -1,0 +1,56 @@
+/**
+ * 判断カードに、この画面で答えられるか・どう答えるか。
+ * 答えられる出所と文は C++ 版の口 (`POST /v1/control/cards/:id/answer`) に合わせる。
+ *
+ * @implements spec/feature/cc-web-screens.md — 判断カードに答える
+ */
+import { ccRequest } from "../../lib/cc-request.js";
+import { sessionChatPath } from "../chat/PeerList.js";
+import type { ControlCardView } from "./controlApi.js";
+
+export const ANSWER_MAX_CHARS = 2_000;
+const NEXUS_PREFIX = "nexus-judgment:";
+const TRIAGE_PREFIX = "actio-triage:";
+
+export interface AnswerOption { label: string; /** 送る前に確かめる文 (元に戻しにくい答えだけ)。 */ confirm?: string }
+export type AnswerForm =
+  | { kind: "options"; who: string; options: AnswerOption[] }
+  | { kind: "text"; who: string; confirm: string }
+  | { kind: "blocked"; why: string };
+
+/** native/src/taskflow/runtime.hpp の kTriageApproveOption・kTriageHoldOption と同じ文。 */
+const TRIAGE_OPTIONS: AnswerOption[] = [
+  { label: "対象を cancelled にする", confirm: "対象のタスクを全部、取り消し (cancelled) にします。よいですか？" },
+  { label: "保留する" },
+];
+
+/** この画面で答えられないカードは null (今までどおり、答える場所へのリンクだけを出す)。 */
+export function answerForm(card: ControlCardView): AnswerForm | null {
+  if (card.state !== "open") return null;
+  if (card.source_kind.startsWith(TRIAGE_PREFIX)) return { kind: "options", who: "管理者だけが答えられます。", options: TRIAGE_OPTIONS };
+  if (!card.source_kind.startsWith(NEXUS_PREFIX)) return null;
+  if (!card.owner_user_id || card.owner_user_id.startsWith("nexus-site:")) {
+    return { kind: "blocked", why: "拠点の持ち主が Cc に登録されていないので、ここでは答えられません。" };
+  }
+  // Nexus のカードは、元に戻せない判断かどうかが Cc に届かない。だから毎回確かめる。
+  return { kind: "text", who: "このカードの持ち主本人だけが答えられます。", confirm: "この答えを Nexus へ送ります。作業はこの答えで進みます。よいですか？" };
+}
+
+/** Nexus のカードなら、そのセッションとの会話の道。 */
+export function cardConversation(card: ControlCardView): string | null {
+  if (!card.session_id || !card.source_kind.startsWith(NEXUS_PREFIX)) return null;
+  return sessionChatPath(card.source_kind.slice(NEXUS_PREFIX.length), card.session_id);
+}
+
+export const ANSWER_ERRORS: Record<string, string> = {
+  owner_only: "このカードの持ち主本人だけが答えられます。持ち主でサインインした画面から答えてください。",
+  card_not_open: "このカードはもう閉じています。",
+  card_not_found: "このカードはもうありません。",
+  not_nexus_card: "このカードには、ここから答えられません。",
+  answers_unavailable: "この Cc では、カードの答えを受けられません。",
+};
+
+/** 管理トークンは覚えていれば付ける (整理案は管理者だけ。持ち主の確かめには使われない)。 */
+export function postCardAnswer(id: string, answer: string): Promise<{ ok: boolean }> {
+  return ccRequest(`/v1/control/cards/${encodeURIComponent(id)}/answer`, { method: "POST", body: { answer }, admin: "saved" });
+}

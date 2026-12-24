@@ -16,6 +16,7 @@ import {
   GithubIssueWorkflowSection,
   LineWebhookSecretsSection,
   DiscordChatRelaySecretsSection,
+  InterfaceClientsSection,
 } from "./settings/sections.js";
 
 // Concordia の「設定」ページ。 設定項目が増えたので左メニュー + セクション構成にした。
@@ -123,6 +124,12 @@ const SECTIONS: SettingsSection[] = [
         <section className="border border-border rounded p-4"><DiscordChatRelaySecretsSection /></section>
       </div>
     ),
+  },
+  {
+    id: "interface-clients",
+    label: "クライアントの鍵",
+    hint: "CLI と MCP (AI) が使う鍵の発行と失効",
+    render: () => <section className="border border-border rounded p-4"><InterfaceClientsSection /></section>,
   },
   {
     id: "web-hosts",

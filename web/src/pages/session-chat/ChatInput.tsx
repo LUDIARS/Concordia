@@ -3,7 +3,9 @@ import { RwfEmojiPicker } from "./RwfEmojiPicker.js";
 
 /** @implements spec/feature/session-message-webui-chat.md §1.2 — チャット入力 */
 
-export function ChatInput({ onSubmit, disabled }: { onSubmit: (text: string) => Promise<string | null>; disabled: boolean }) {
+export function ChatInput({ onSubmit, disabled, placeholder = "メッセージ、または /stop /rename /enter /stat", emojiPicker = true }: {
+  onSubmit: (text: string) => Promise<string | null>; disabled: boolean; placeholder?: string; emojiPicker?: boolean;
+}) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,13 +61,13 @@ export function ChatInput({ onSubmit, disabled }: { onSubmit: (text: string) => 
           disabled={disabled || busy}
           rows={3}
           className="foundation-form min-w-0 flex-1 resize-none"
-          placeholder="メッセージ、または /stop /rename /enter /stat"
+          placeholder={placeholder}
         />
         <div className="flex shrink-0 flex-col gap-2">
           <button type="submit" disabled={disabled || busy} className="min-h-11 rounded bg-accent px-3 py-1 text-sm text-white disabled:opacity-50">
             送信
           </button>
-          <RwfEmojiPicker disabled={disabled || busy} onPick={insertEmoji} />
+          {emojiPicker && <RwfEmojiPicker disabled={disabled || busy} onPick={insertEmoji} />}
         </div>
       </div>
       {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}

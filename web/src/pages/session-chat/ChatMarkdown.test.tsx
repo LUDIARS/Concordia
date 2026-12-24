@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { ChatMarkdown } from "./ChatMarkdown.js";
+import { ChatMarkdown, UntrustedChatContent } from "./ChatMarkdown.js";
 
 afterEach(cleanup);
 
@@ -21,5 +21,16 @@ describe("chat Markdown rendering", () => {
     expect(view.container.querySelector("script")).toBeNull();
     expect(screen.getByText("unsafe").getAttribute("href")).not.toMatch(/^javascript:/i);
     expect(screen.getByRole("link", { name: "safe" }).getAttribute("rel")).toContain("noopener");
+  });
+
+  it("does not load images and only links to absolute http(s) addresses, showing where they go, for untrusted content", () => {
+    const content = "![追跡](https://evil.example/p.png)\n\n[設定](/settings) [外](https://evil.example/a) [書く](mailto:a@example.com)\n\n<img src=x onerror=alert(1)>";
+    const view = render(<UntrustedChatContent.Provider value={true}><ChatMarkdown content={content} /></UntrustedChatContent.Provider>);
+    expect(view.container.querySelector("img")).toBeNull();
+    expect(view.container.textContent).toContain("[画像: 追跡 (表示しません)]");
+    const links = screen.getAllByRole("link");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("href")).toBe("https://evil.example/a");
+    expect(links[0].textContent).toBe("外 (evil.example)");
   });
 });

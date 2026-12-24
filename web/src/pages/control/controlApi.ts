@@ -132,6 +132,8 @@ export interface ControlCardView {
   reminder_text: string | null;
   card_group: string | null;
   triaged_by: string | null;
+  /** 個人のカードの持ち主 (C++ 版だけ)。 */
+  owner_user_id?: string | null;
 }
 
 export interface PlanStep { text: string; status: "pending" | "in_progress" | "completed" }

@@ -243,11 +243,11 @@ ClientResponse ExcubitorClient::send(const std::string& method, const std::strin
 	return fetch_(request);
 }
 
-ControlResult ExcubitorClient::control(const std::string& code, ServiceAction action, std::int64_t timeout_ms) const {
+ControlResult ExcubitorClient::control(const std::string& code, ServiceAction action, const std::string& actor, std::int64_t timeout_ms) const {
 	const std::string path = "/api/v1/services/" + lapilli::url::encode_uri_component(code) + "/control";
 	ClientResponse response;
 	try {
-		response = send("POST", path, Json{{"action", service_action_name(action)}}, "concordia", timeout_ms);
+		response = send("POST", path, Json{{"action", service_action_name(action)}}, actor, timeout_ms);
 	} catch (const lapilli::http::FetchError&) {
 		throw ExcubitorError("excubitor POST " + path + " failed: unreachable");
 	}

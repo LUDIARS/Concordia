@@ -1600,7 +1600,7 @@ int main() {
 		confirm_deps.separate_approver = separate_flag == std::optional<std::string>("1");
 		confirm_deps.control = [&actio_excubitor](const std::string& code, excubitor::ServiceAction action) {
 			std::cerr << "concordia: release/confirm: excubitor control service=" << code << " action=" << excubitor::service_action_name(action) << "\n";
-			return actio_excubitor.control(code, action);
+			return actio_excubitor.control(code, action, excubitor::kConfirmEntry);
 		};
 		confirm_deps.is_alive = [&actio_excubitor](const std::string& code, std::int64_t since_ms) -> std::optional<bool> {
 			const auto last = actio_excubitor.last_liveness(code);
@@ -1769,7 +1769,7 @@ int main() {
 		deployer.workspace_roots = workspace_roots;
 		deployer.restart = [&actio_excubitor](const std::string& code) {
 			std::cerr << "concordia: checkout deploy: excubitor control service=" << code << " action=restart\n";
-			const auto control = actio_excubitor.control(code, excubitor::ServiceAction::restart);
+			const auto control = actio_excubitor.control(code, excubitor::ServiceAction::restart, excubitor::kCheckoutDeployEntry);
 			deploy::RestartResult result;
 			result.ok = control.ok;
 			result.stderr_text = control.stderr_text;
@@ -2479,7 +2479,8 @@ int main() {
 		ex_ports.control = [&actio_excubitor](const std::string& code, excubitor::ServiceAction action) {
 			try {
 				const auto response = actio_excubitor.send("POST", "/api/v1/services/" + lapilli::url::encode_uri_component(code) + "/control",
-					lapilli::Json{{"action", excubitor::service_action_name(action)}}, "discord-command", excubitor::kControlTimeoutMs);
+					lapilli::Json{{"action", excubitor::service_action_name(action)}},
+					action == excubitor::ServiceAction::restart ? excubitor::kExRebootEntry : excubitor::kExRunEntry, excubitor::kControlTimeoutMs);
 				return notify::parse_ex_control(response.status, response.body);
 			} catch (const std::exception& error) {
 				notify::ExControlResult failed;

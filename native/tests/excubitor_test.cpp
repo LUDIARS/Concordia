@@ -138,20 +138,21 @@ LAPILLI_TEST("ExcubitorClient: 起動・停止の失敗は、502 と 503 でも�
 		fake.answers["http://x/api/v1/services/rv/control"] = response;
 	};
 	answer(200, R"({"ok":true,"stderr":""})");
-	LAPILLI_CHECK(client.control("rv", ServiceAction::start).ok);
+	LAPILLI_CHECK(client.control("rv", ServiceAction::start, kConfirmEntry).ok);
+	LAPILLI_CHECK(header(fake.seen.back(), "x-excubitor-actor") == std::optional<std::string>("concordia:person:confirm"));
 	//ビルドの上限 (30 分) より長く待つ
 	LAPILLI_CHECK(fake.seen.back().timeout > std::chrono::minutes(30));
 	answer(502, R"({"ok":false,"stderr":"port in use","exit_code":-1})");
-	auto result = client.control("rv", ServiceAction::start);
+	auto result = client.control("rv", ServiceAction::start, kConfirmEntry);
 	LAPILLI_CHECK(!result.ok);
 	LAPILLI_CHECK_EQ(result.stderr_text.value_or(""), std::string("port in use"));
 	answer(503, R"({"ok":false,"error":"local_control_unavailable","message":"no supervisor"})");
-	result = client.control("rv", ServiceAction::stop);
+	result = client.control("rv", ServiceAction::stop, kConfirmEntry);
 	LAPILLI_CHECK(!result.ok);
 	LAPILLI_CHECK_EQ(result.stderr_text.value_or(""), std::string("no supervisor"));
 	for (const auto& [status, body] : {std::pair{502, "<html>"}, std::pair{500, R"({"ok":false})"}, std::pair{404, "{}"}, std::pair{200, "?"}}) {
 		answer(status, body);
-		LAPILLI_CHECK_THROWS_AS(client.control("rv", ServiceAction::start), ExcubitorError);
+		LAPILLI_CHECK_THROWS_AS(client.control("rv", ServiceAction::start, kConfirmEntry), ExcubitorError);
 	}
 }
 

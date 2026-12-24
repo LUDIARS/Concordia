@@ -84,6 +84,11 @@ using Fetch = std::function<lapilli::http::ClientResponse(const lapilli::http::C
 inline constexpr std::int64_t kDefaultTimeoutMs = 120000;
 //起動と再起動は、Excubitor の側のビルド (上限 30 分) が終わるまで答えない。それより先に諦めない
 inline constexpr std::int64_t kControlTimeoutMs = 2400000;
+//起動・停止・再起動の始まり方 (concordia:<by>:<entry>)。by と entry の語は AIFormat の Execute の origin と同じで、人の名前は入れない
+inline constexpr const char* kConfirmEntry = "concordia:person:confirm";
+inline constexpr const char* kExRunEntry = "concordia:person:ex-run";
+inline constexpr const char* kExRebootEntry = "concordia:person:ex-reboot";
+inline constexpr const char* kCheckoutDeployEntry = "concordia:service:checkout-deploy";
 
 //liveness の履歴の 1 点
 struct LivenessSample {
@@ -106,8 +111,9 @@ public:
 	//GET /api/v1/topology の env[key] (無ければ nullopt)。失敗は ExcubitorError
 	std::optional<std::string> topology_value(const std::string& key, std::int64_t timeout_ms) const;
 	//起動・停止・再起動。Excubitor が失敗と答えたら ok:false。答えが読めない (届かない・時間切れ・404・ほかの status・JSON でない) なら ExcubitorError
-	ControlResult control(const std::string& code, ServiceAction action, std::int64_t timeout_ms = kControlTimeoutMs) const;
-	//1 回の HTTP をそのまま返す (/ex-run・/ex-reboot は TS 版で自前の fetch と actor を使うので同じ形で送る)。
+	//actor は上の始まり方
+	ControlResult control(const std::string& code, ServiceAction action, const std::string& actor, std::int64_t timeout_ms = kControlTimeoutMs) const;
+	//1 回の HTTP をそのまま返す (/ex-run・/ex-reboot は TS 版で自前の fetch を使うので同じ形で送る)。
 	//届かなければ lapilli::http::FetchError
 	lapilli::http::ClientResponse send(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body,
 		const std::string& actor, std::int64_t timeout_ms) const;

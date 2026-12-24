@@ -375,6 +375,7 @@ P10 は人の指示を待つ。P9 は決定 59〜86、P8 は次のとおり終�
 1. 前もって確かめる (本番に触れない)
     - 本番の DB の写しで C++ 版が起動し、画面と読む口が答えること。表の形が古ければ起動を断る。
     - その写しで、C++ 版が書いた後に TS 版が起動し直せること (戻す道の確認)。
+    - 2026-12-24 に、中身の無い DB で先に確かめた: TS 版の移行を全部当てた DB (240 表) で、外のサービスが要らない旗を 25 個入れた組織モードの C++ 版が起動した。足したのは 16 表と 2 列 (空でよい列と既定値のある列) だけで、消えた表も変わった列も無い。その後に TS 版の移行をもう一度当てても通り、整合性と外部キーの検査も通った。本番のデータの写しと、TS 版の本体の起動はまだ。
     - Windows でのビルドとテスト。実行ファイルは `concordia`・`concordia-management-mcp`・`concordia-cli`・`concordia-mcp` の 4 つ。
 2. 決めて渡す設定
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。

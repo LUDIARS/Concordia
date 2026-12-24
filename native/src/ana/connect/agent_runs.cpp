@@ -109,7 +109,9 @@ LedgerReading read_ledger(const TaskView& view) {
 	case AssignmentState::Done:
 		if (delivered(TaskOutcome::Done)) return concluded(ExecStatus::succeeded, Effect::committed, "done");
 		return concluded(ExecStatus::succeeded, verdict_effect, "already-done");
-	case AssignmentState::NeedsHuman: return concluded(ExecStatus::succeeded, verdict_effect, "needs-person");
+	case AssignmentState::NeedsHuman:
+		if (view.result_unknown) return {std::nullopt, "貸出が期限切れになり、結果が届いていない"};
+		return concluded(ExecStatus::succeeded, verdict_effect, "needs-person");
 	case AssignmentState::Rejected: return concluded(ExecStatus::succeeded, verdict_effect, "rejected");
 	case AssignmentState::Failed: break;
 	}

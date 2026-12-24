@@ -340,13 +340,8 @@ LAPILLI_TEST("an expired lease is not an ending") {
 	LAPILLI_CHECK(s.runs->execute(r, {}).has_value());
 	s.start_work();
 	s.expire_lease();
-	const auto requeued = status(s, r);
-	LAPILLI_CHECK(requeued.status == ExecStatus::running);
-	//上限まで貸し直した行は台帳では failed だが、誰も結果を届けていない
-	while (s.ledger->list().front().state != AssignmentState::Failed) {
-		s.claim("pc-1");
-		s.expire_lease();
-	}
+	//台帳は渡し直さずに人へ返す。誰も結果を届けていないので、終わったとも断られたとも言わない
+	LAPILLI_CHECK(s.ledger->list().front().state == AssignmentState::NeedsHuman);
 	LAPILLI_CHECK(is_unknown(s.runs->get_status(status_of(r), {})));
 	LAPILLI_CHECK(is_unknown(s.runs->get_status(status_of(r), {})));
 }

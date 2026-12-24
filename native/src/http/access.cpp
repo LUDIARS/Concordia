@@ -29,6 +29,11 @@ bool Access::needs_lane(const ServerRequest& request) const {
 AccessResult Access::resolve(const ServerRequest& request, bool allow_login) const {
 	const auto header = reader_of(request);
 	AccessResult result;
+	if (options_.sso && needs_lane(request) && request.method == "POST" && request.path == kGithubWebhookPath) {
+		//GitHub は SSO を通れない。口の側が署名で確かめる (http/github_routes.cpp)。見る人も管理者も付けない
+		result.context.public_side = true;
+		return result;
+	}
 	if (options_.sso) {
 		web_sso::GateOptions gate;
 		gate.public_host = options_.sso->public_host;

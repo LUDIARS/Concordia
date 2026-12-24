@@ -96,7 +96,8 @@ ServerResponse github_status(const IntegrationAdminDeps& deps) {
 
 ServerResponse put_webhook_secret(const IntegrationAdminDeps& deps, const ServerRequest& request) {
 	auto body = zod::read_body(request, kBodyLimit);
-	if (body.is_null()) body = Json::object();
+	//本文が無いときだけ鍵を作る。壊れた本文や大きすぎる本文では、今の鍵を変えない
+	if (request.body.empty()) body = Json::object();
 	const auto parsed = secret_schema().parse(body);
 	if (!parsed.ok()) return parsed.invalid_body_response();
 	std::optional<std::string> repo;

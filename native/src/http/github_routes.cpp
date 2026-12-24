@@ -21,7 +21,7 @@ namespace issues = github_issues;
 
 namespace {
 
-constexpr std::string_view kWebhook = "/v1/github/webhook";
+constexpr std::string_view kWebhook = kGithubWebhookPath;
 constexpr std::string_view kRuns = "/v1/github/issue-runs";
 constexpr std::size_t kMaxWebhookBytes = 1024 * 1024;
 

@@ -210,6 +210,8 @@ LAPILLI_TEST("接続の設定の口: 守り・旗・秘密を返さないこと"
 	LAPILLI_CHECK_EQ(made.at("secret").get<std::string>().size(), std::size_t{32});
 	LAPILLI_CHECK(call.json("PUT", "/v1/admin/github/webhook-secret", R"({"secret":"given-secret-value","repo":"LUDIARS/Concordia"})").at("secret").is_null());
 	LAPILLI_CHECK_EQ(call.json("PUT", "/v1/admin/github/webhook-secret", R"({"repo":"not a repo"})").at("error").get<std::string>(), std::string("invalid_repo"));
+	//壊れた本文では鍵を作り直さない
+	LAPILLI_CHECK_EQ(call("PUT", "/v1/admin/github/webhook-secret", R"({"secret":"given-)")->status, 400);
 	const auto github = call("GET", "/v1/admin/github");
 	LAPILLI_CHECK(lapilli::json::parse(github->body).at("webhook_secret_set").get<bool>());
 	LAPILLI_CHECK(github->body.find(made.at("secret").get<std::string>()) == std::string::npos);

@@ -296,6 +296,26 @@ LAPILLI_TEST("見る人: 公開ホストで通った人は Cernere の利用者 
 	LAPILLI_CHECK(response.headers.back().first == "set-cookie" && response.headers.back().second.rfind(kCookie + "=tok;", 0) == 0);
 }
 
+LAPILLI_TEST("公開ホスト: GitHub の知らせは SSO を通さず、署名を確かめる口へ渡す。ほかの口と読む要求は今までどおり") {
+	FakeClient client;
+	http::AccessOptions o;
+	o.sso = sso();
+	o.client = &client;
+	o.now = [] { return kNow; };
+	const http::Access access(std::move(o));
+	auto hook = request_with({{"host", "cc.example.com"}});
+	hook.method = "POST";
+	hook.target = hook.path = "/v1/github/webhook";
+	const auto passed = access.resolve(hook);
+	LAPILLI_CHECK(!passed.denied && passed.context.public_side);
+	LAPILLI_CHECK(!passed.context.viewer.is_admin && !passed.context.viewer.user_id && passed.context.admin_actor != web_sso::AdminActor::Allowed);
+	hook.method = "GET";
+	LAPILLI_CHECK(access.resolve(hook).denied.has_value());
+	hook.method = "POST";
+	hook.target = hook.path = "/v1/github/webhook/x";
+	LAPILLI_CHECK(access.resolve(hook).denied.has_value());
+}
+
 LAPILLI_TEST("見る人: 拒否はハンドラを呼ばず status と文言を返し、キャッシュさせない") {
 	FakeClient client;
 	http::AccessOptions o;

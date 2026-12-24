@@ -59,6 +59,9 @@ struct AccessOptions {
 	std::function<std::int64_t()> now;
 };
 
+//署名で確かめるので、公開ホストでも SSO を通さない口
+inline constexpr std::string_view kGithubWebhookPath = "/v1/github/webhook";
+
 class Access {
 public:
 	explicit Access(AccessOptions options);

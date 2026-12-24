@@ -1,0 +1,22 @@
+{
+  "name": "nexus-intake",
+  "description": "各自の Nexus から受ける物の境界: 観測・カード・使用量・作業・フックの記録・辞書の更新の提案の読み取りと検査、見せる範囲、動いているセッションとの会話の中継。実行と会話の正本は Nexus が持ち、ここは受けた写しと、持ち主の回答・送った物の控えだけを持つ。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/nexus/"
+    },
+    {
+      "pathPattern": "^native/tests/(?:monitor|nexus_hook_log|nexus_intake|nexus_proposals|nexus_usage|nexus_work|session_chat|session_chat_link)_test\\.cpp$"
+    },
+    {
+      "pathPattern": "^native/tests/(?:nexus_inbound|session_chat)_support\\.hpp$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"nexus-intake\" domain: which report from a Nexus changed, how its body is validated and refused, who may see the rows, and what stays authoritative on the Nexus side.",
+  "specRefs": [
+    "spec/feature/nexus-cc-intake.md",
+    "spec/plan/2026-12-14-nexus-split.md"
+  ]
+}

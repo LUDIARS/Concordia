@@ -66,6 +66,12 @@
     },
     {
       "pathPattern": "(^|/)src/discord/consult-intake-voucher(.test)?.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/private_rooms/"
+    },
+    {
+      "pathPattern": "^native/tests/private_rooms_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the consultation domain: private consultation channels (closed at creation, members, invites, lock on end), keeping private content off shared surfaces, and requester-approved publication of rewritten summaries to Tabula.",

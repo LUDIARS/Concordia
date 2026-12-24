@@ -15,6 +15,12 @@
     },
     {
       "pathPattern": "(^|/)src/shared/text-integrity(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/checkouts/claims\\."
+    },
+    {
+      "pathPattern": "^native/tests/testing_claims_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"testing-traffic\" domain: 起動テストの claim 宣言・解放・競合警告と、その API / repo / lifecycle event / 入力検証の所有。",

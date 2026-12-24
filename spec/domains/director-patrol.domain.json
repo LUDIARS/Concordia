@@ -24,6 +24,9 @@
     },
     {
       "pathPattern": "(^|/)spec/feature/curiosity-walk\\.md$"
+    },
+    {
+      "pathPattern": "^native/tests/director_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"director-patrol\" domain: dormant team patrol code and the active curiosity-walk scheduler, material sampling, launch records, and workflow binding.",

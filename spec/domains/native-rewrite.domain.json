@@ -1,6 +1,6 @@
 {
   "name": "native-rewrite",
-  "description": "Concordia の C++ 版 (native/)。Cc の新しい役割 (サービスの Hub と、精査・配分だけをする管制) に合わせて TS 版 (src/) を段階 P0〜P10 で写す。Cc は LLM のセッションを起動しない (計画の決定 1・13)。表は TS 版と同じ名前・DDL・キーで、C++ 版だけの列や表は足すだけ (決定 10)。書く側の機能は env の旗で既定は切 (旗の値が不正・前提が欠けるときは起動しない)。口の形・status・文言は TS 版と同じで、違えるときは計画に決定として書く。TS 版との一致は native/parity/fixtures の期待値 (Node 版が書き出した JSON) を C++ のテストで読んで確かめる。本番の DB・ポートへは P10 (入れ替え) まで向けない。状態の所有は各段の TS 版の持ち主と同じ (例: 審査の掲示の記録 discord_test_surfaces は掲示の同期が持つ)。",
+  "description": "Concordia の C++ 版 (native/) への移行の計画。C++ のコードとテストは機能ごとのドメインが持ち、ここは計画書だけを持つ。Cc の新しい役割 (サービスの Hub と、精査・配分だけをする管制) に合わせて TS 版 (src/) を段階 P0〜P10 で写す。Cc は LLM のセッションを起動しない (計画の決定 1・13)。表は TS 版と同じ名前・DDL・キーで、C++ 版だけの列や表は足すだけ (決定 10)。書く側の機能は env の旗で既定は切 (旗の値が不正・前提が欠けるときは起動しない)。口の形・status・文言は TS 版と同じで、違えるときは計画に決定として書く。TS 版との一致は native/parity/fixtures の期待値 (Node 版が書き出した JSON) を C++ のテストで読んで確かめる。本番の DB・ポートへは P10 (入れ替え) まで向けない。状態の所有は各段の TS 版の持ち主と同じ (例: 審査の掲示の記録 discord_test_surfaces は掲示の同期が持つ)。",
   "presetRules": [],
   "templateRules": [],
   "cardTemplate": "Explain which stage of the Concordia C++ rewrite a change belongs to, which TS source it mirrors, which tables, routes and env flags it adds, how parity with the TS version was checked (fixtures and ctest), and what was intentionally not ported and why.",
@@ -12,9 +12,6 @@
     "spec/architecture/ddd.md"
   ],
   "membership": [
-    {
-      "pathPattern": "^native/"
-    },
     {
       "pathPattern": "^spec/plan/2026-12-14-cpp-rewrite\\.md$"
     },

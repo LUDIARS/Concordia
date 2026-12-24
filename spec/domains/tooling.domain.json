@@ -26,7 +26,7 @@
       "pathPattern": "(^|/)tools/concordia-reliability-hook\\.mjs$"
     },
     {
-      "pathPattern": "(^|/)tests/[^/]+$"
+      "pathPattern": "(^|/)tests/[^/]+\\.[cm]?[jt]s$"
     },
     {
       "pathPattern": "(^|/)tests/helpers/[^/]+$"
@@ -75,6 +75,12 @@
     },
     {
       "pathPattern": "(^|/)tools/vite-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
+    },
+    {
+      "pathPattern": "^native/(?:parity|tools|tests/support)/"
+    },
+    {
+      "pathPattern": "^native/(?:CMakeLists\\.txt|README\\.md|\\.gitattributes)$"
     }
   ],
   "cardTemplate": "Summarise the tooling domain: automated tests and shared test support.",

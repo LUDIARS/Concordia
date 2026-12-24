@@ -13,7 +13,9 @@
     { "pathPattern": "(^|/)src/discord/desk(-notices)?(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/discord/team-ai-(requests|work)(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/Desk(\\.test)?\\.tsx$" },
-    { "pathPattern": "(^|/)web/src/pages/desk/[^/]+\\.tsx?$" }
+    { "pathPattern": "(^|/)web/src/pages/desk/[^/]+\\.tsx?$" },
+    { "pathPattern": "(^|/)native/src/desk/" },
+    { "pathPattern": "^native/tests/(?:desk|desk_routes)_test\\.cpp$" }
   ],
   "cardTemplate": "Explain which requests the desk accepted and from which surface, whether each launch was confirmed by spawn id, is still being reconciled or failed and why, which session took the request, and which notices were posted to its Discord thread.",
   "specRefs": [

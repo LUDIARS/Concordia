@@ -748,7 +748,11 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       const { input } = tendentia;
       const existing = await deps.repo.findRun(input.reserved_run_id);
       if (existing && existing.call_name !== input.call_name) return c.json({ error: "request_key_in_use" }, 409);
-      if (existing) return c.json({ ok: true, reused: true, run: await serializeRun(existing), ...describeRunStatusForQuery(existing) });
+      // 送り直しは、今の状態の照会を兼ねる。 起こせなかった run も、もう動かないので終わりとして返す。
+      if (existing) {
+        const ended = existing.status === "spawn_failed" ? { terminal: true, correctable: false } : {};
+        return c.json({ ok: true, reused: true, run: await serializeRun(existing), ...describeRunStatusForQuery(existing), ...ended });
+      }
       // run の行は起動の後にできるので、同じキーの要求が同時に来ても 1 つだけを起こす。
       if (tendentiaStarting.has(input.reserved_run_id)) return c.json({ error: "request_in_progress" }, 409);
       tendentiaStarting.add(input.reserved_run_id);

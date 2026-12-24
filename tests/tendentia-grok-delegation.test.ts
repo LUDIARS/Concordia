@@ -73,7 +73,11 @@ beforeEach(async () => {
   service.setQueue(queue);
   stopProcesses = vi.fn(async () => ({ ok: true, stopped: [], alreadyStopped: [], failed: [] }));
   app = new Hono();
-  app.route("/v1/delegation", delegationRouter({ repo, service, tendentiaCallerToken: TOKEN, adminActorToken: ADMIN }));
+  app.route("/v1/delegation", delegationRouter({ repo, service, tendentiaCallerToken: TOKEN, adminActorToken: ADMIN,
+    queue: {
+      maxConcurrency: () => queue.maxConcurrency(), activeCount: () => queue.activeCount(), queuedCount: () => queue.queuedCount(),
+      position: (runId) => queue.position(runId), drain: () => queue.drain(),
+    } }));
   app.route("/v1/knowledge-flow", knowledgeFlowRunsRouter({
     findRun: (id) => repo.findRun(id), closeRun: (id, outcome) => repo.updateRunStatus(id, outcome, null),
     childMetadata: () => undefined, childStartedAt: () => null, stopProcesses: stopProcesses as never,
@@ -250,6 +254,56 @@ describe("失敗と停止", () => {
     limitMs = 200;
     await invoke();
     await failsWith("grok_time_limit");
+  });
+
+  it("同じ request_key の送り直しは、どの状態でも Grok を起こさずに今の状態を返す", async () => {
+    const resend = async (payload = body()) => {
+      const before = grokSpawns.length;
+      const { status, json } = await invoke(payload);
+      expect(status).toBe(200);
+      expect(json).toMatchObject({ ok: true, reused: true, run_id: json.run.id, status: json.run.status });
+      expect(grokSpawns).toHaveLength(before);
+      return [json.run.status, json.run.error, json.terminal];
+    };
+    // 動いている → 閉じた
+    fake = WAIT;
+    slots = 1;
+    await invoke();
+    expect(await resend()).toEqual(["spawned", null, false]);
+    // 順番待ち (待ち順も返る)
+    const waiting = body({ request_key: "tendentia:T-6:waiting" }, { save_path: join(work, "waiting.json") });
+    await invoke(waiting);
+    expect(await resend(waiting)).toEqual(["queued", null, false]);
+    expect((await invoke(waiting)).json.run.queue_position).toBe(1);
+    await complete(body().request_key);
+    expect(await resend()).toEqual(["failed", null, true]);
+    // 順番が来て完了。 保存先がもうあっても、送り直しは断らない
+    fake = ANSWER;
+    await queue.drain();
+    await vi.waitFor(async () => expect(await statusOf("tendentia:T-6:waiting")).toBe("completed"), { timeout: 5_000 });
+    expect(existsSync(join(work, "waiting.json"))).toBe(true);
+    expect(await resend(waiting)).toEqual(["completed", null, true]);
+    // 動いたが失敗
+    fake = "process.exit(3);";
+    const failing = body({ request_key: "tendentia:T-6:failing" }, { save_path: join(work, "failing.json") });
+    await invoke(failing);
+    await vi.waitFor(async () => expect(await statusOf("tendentia:T-6:failing")).toBe("failed"), { timeout: 5_000 });
+    expect(await resend(failing)).toEqual(["failed", "grok_exit_3", true]);
+    // 起こせなかった。 CLI が直っても、同じキーでは起こし直さない
+    binary = null;
+    const missing = body({ request_key: "tendentia:T-6:missing" }, { save_path: join(work, "missing.json") });
+    await invoke(missing);
+    binary = "grok";
+    expect(await resend(missing)).toEqual(["spawn_failed", "grok_cli_not_found", true]);
+    // 入力が最初と違っても最初の run。 別の委託名では使えない
+    expect(await resend(body({}, { topic: "別の話題" }))).toEqual(["failed", null, true]);
+    expect(await invoke(body({ call_name: "grok-trend-population" }))).toMatchObject({ status: 409, json: { error: "request_key_in_use" } });
+  });
+
+  it("断られた要求は run を残さないので、直して同じ request_key で送れる", async () => {
+    expect((await invoke(body({}, { save_path: join(root, "outside.json") }))).status).toBe(400);
+    expect((await invoke()).json.reused).toBeUndefined();
+    await vi.waitFor(async () => expect(await statusOf()).toBe("completed"), { timeout: 5_000 });
   });
 
   it("CLI が無ければ spawn_failed で返し、開始時刻も残さない", async () => {

@@ -10,6 +10,7 @@
 #include "shared/text.hpp"
 #include "shared/unicode.hpp"
 
+#include <filesystem>
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
 
@@ -885,7 +886,7 @@ LAPILLI_TEST("添付の口は TS 版と同じ答えを返し、管理者か手�
 		if (body.contains("attachments") && !body.at("attachments").empty()) {
 			auto& saved = body["attachments"][0];
 			LAPILLI_CHECK_EQ(lapilli::fs::read_file_or_throw(saved.at("path").get<std::string>(), 100), kPng);
-			LAPILLI_CHECK(saved.at("path").get<std::string>().ends_with("/concordia-team-discussion-attachments/team_a/team_a-" + body.at("message_id").get<std::string>() + "-1.png"));
+			LAPILLI_CHECK(std::filesystem::path(saved.at("path").get<std::string>()).generic_string().ends_with("/concordia-team-discussion-attachments/team_a/team_a-" + body.at("message_id").get<std::string>() + "-1.png"));
 			first = c.at("target");
 			saved["path"] = "<path>";
 			saved["url"] = "u";

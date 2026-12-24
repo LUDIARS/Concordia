@@ -3,6 +3,8 @@
 
 #include "shared/iso_time.hpp"
 
+#include <lapilli/js_math.hpp>
+
 #include <limits>
 
 namespace concordia::hub {
@@ -154,7 +156,7 @@ Metric parse_metric(const Json& value, const std::string& path) {
 	} else if (raw.is_number_float()) {
 		//JSON.parse は 12.0 も整数として読むので、小数部が 0 の値は整数として受ける
 		const double d = raw.get<double>();
-		if (!(d >= 0) || d != static_cast<double>(static_cast<std::int64_t>(d)) || d > 9007199254740991.0) {
+		if (!(d >= 0) || !lapilli::js_math::js_is_safe_integer(d)) {
 			fail(path + ".value", "not a non-negative integer");
 		}
 		metric.value = static_cast<std::int64_t>(d);

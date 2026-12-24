@@ -428,7 +428,7 @@ LAPILLI_TEST("Actio のタスクは紐付けが 1 つに決まるときだけ作
 LAPILLI_TEST("権限者への知らせの場所はカテゴリの外に 1 つだけ") {
 	Json channels = Json::array({Json{{"id", "1"}, {"name", "雑談"}, {"type", 0}, {"parent_id", nullptr}}});
 	std::vector<std::string> calls;
-	const auto rest = std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{"https://discord.test/api", "tok"}, [&](const lapilli::http::ClientRequest& request) {
+	const auto rest = std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{.api_base = "https://discord.test/api", .token = "tok"}, [&](const lapilli::http::ClientRequest& request) {
 		lapilli::http::ClientResponse response;
 		response.status = 200;
 		const auto path = request.url.substr(std::string("https://discord.test/api").size());

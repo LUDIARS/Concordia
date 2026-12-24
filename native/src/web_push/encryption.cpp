@@ -2,6 +2,7 @@
 // @spec セッションメッセージ層 — 後続フェーズ設計 / 1. WebUI / 1.4 通知 (Web Push・確定)
 #include "web_push/encryption.hpp"
 
+#include "shared/narrow.hpp"
 #include "web_push/p256.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -30,7 +31,7 @@ std::string aes128gcm_seal(std::string_view key, std::string_view nonce, std::st
 	if (!std::in_range<int>(nonce.size()) || !std::in_range<int>(plain.size())) throw EncryptionError("aes128gcm: input too large");
 	std::unique_ptr<EVP_CIPHER_CTX, CipherFree> ctx(EVP_CIPHER_CTX_new());
 	if (!ctx || EVP_EncryptInit_ex(ctx.get(), EVP_aes_128_gcm(), nullptr, nullptr, nullptr) != 1 ||
-		EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(nonce.size()), nullptr) != 1 ||
+		EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_IVLEN, shared::narrow<int>(nonce.size()), nullptr) != 1 ||
 		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		EVP_EncryptInit_ex(ctx.get(), nullptr, nullptr, reinterpret_cast<const unsigned char*>(key.data()),
 			//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
@@ -42,7 +43,7 @@ std::string aes128gcm_seal(std::string_view key, std::string_view nonce, std::st
 	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	if (EVP_EncryptUpdate(ctx.get(), reinterpret_cast<unsigned char*>(out.data()), &written,
 			//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
-			reinterpret_cast<const unsigned char*>(plain.data()), static_cast<int>(plain.size())) != 1) {
+			reinterpret_cast<const unsigned char*>(plain.data()), shared::narrow<int>(plain.size())) != 1) {
 		throw EncryptionError("aes128gcm: encrypt failed");
 	}
 	int tail = 0;

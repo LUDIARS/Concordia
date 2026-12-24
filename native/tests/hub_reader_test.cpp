@@ -36,8 +36,8 @@ struct FakeFetcher final : StatusFetcher {
 
 HubConfig config() {
 	HubConfig c;
-	c.services.push_back(HubServiceConfig{"actio", "Actio", "http://a.test", std::nullopt, std::string("k-actio")});
-	c.services.push_back(HubServiceConfig{"revisor", "Revisor", "http://r.test/", std::nullopt, std::nullopt});
+	c.services.push_back(HubServiceConfig{.code = "actio", .name = "Actio", .base_url = "http://a.test", .token_env = std::nullopt, .token = std::string("k-actio")});
+	c.services.push_back(HubServiceConfig{.code = "revisor", .name = "Revisor", .base_url = "http://r.test/", .token_env = std::nullopt, .token = std::nullopt});
 	return c;
 }
 

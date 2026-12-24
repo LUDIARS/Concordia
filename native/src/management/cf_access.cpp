@@ -118,7 +118,7 @@ std::optional<CfAccessConfig> parse_cf_access(const std::string& team_domain, co
 	const auto url = lapilli::url::parse(team);
 	if (!url || url->protocol != "https:" || url->origin() != team) throw std::invalid_argument("Cloudflare Access の team domain が不正です");
 	if (!std::regex_match(aud, kAudience)) throw std::invalid_argument("Cloudflare Access の audience tag が不正です");
-	return CfAccessConfig{team, aud};
+	return CfAccessConfig{.team_domain = team, .audience = aud};
 }
 
 CfAccessVerifier::CfAccessVerifier(CfAccessConfig config, FetchKeys fetch_keys, std::function<std::int64_t()> now_ms)

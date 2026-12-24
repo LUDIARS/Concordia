@@ -486,11 +486,11 @@ LAPILLI_TEST("催促の写し: Discord を点けているときは記録は Disc
 	LAPILLI_CHECK(!deliver(control_cards::ReminderInput{c, text, std::nullopt}));
 	LAPILLI_CHECK(!deliver(control_cards::ReminderInput{c, text, std::nullopt}));
 	LAPILLI_CHECK_EQ(discord_calls, 2);
-	LAPILLI_CHECK_EQ(slacked.size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(slacked.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t{1});
 	c.remind_at = 2000;
 	deliver(control_cards::ReminderInput{c, text, std::nullopt});
-	LAPILLI_CHECK_EQ(slacked.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(slacked.size(), std::size_t{2});
 }
 
 LAPILLI_TEST("催促の写し: Discord が無ければ Slack が記録を決め (送れなければ送り直す)、Web Push は 1 回だけ") {
@@ -513,12 +513,12 @@ LAPILLI_TEST("催促の写し: Discord が無ければ Slack が記録を決め 
 	slack_ok = true;
 	LAPILLI_CHECK(deliver(control_cards::ReminderInput{c, text, std::nullopt}) == std::optional<std::string>("slack"));
 	LAPILLI_CHECK_EQ(slack_calls, 2);
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t{1});
 	const auto owned = card("own", std::string("owner-1"));
 	//持ち主のカードは Slack に渡さず、本人の購読 (Web Push) だけに出してその結果で記録する (計画の決定 55)
 	LAPILLI_CHECK(deliver(control_cards::ReminderInput{owned, text, std::nullopt}) == std::optional<std::string>("web-push"));
 	LAPILLI_CHECK_EQ(slack_calls, 2);
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t{2});
 }
 
 LAPILLI_TEST("催促の写し: run_reminders で Slack だけのときは送れた回だけ slack で記録する") {
@@ -540,11 +540,11 @@ LAPILLI_TEST("催促の写し: run_reminders で Slack だけのときは送れ�
 	std::int64_t now = opened.remind_at.value_or(0) + 1;
 	control_cards::ReminderPorts ports{cards, deliver, [&now] { return now; }, [](std::int64_t) { return false; }, [](const std::string&) {}};
 	LAPILLI_CHECK(control_cards::run_reminders(ports).empty());
-	LAPILLI_CHECK_EQ(cards.reminder_count("card-s"), std::size_t(0));
+	LAPILLI_CHECK_EQ(cards.reminder_count("card-s"), std::size_t{0});
 	ok = true;
 	now += 60'000;
-	LAPILLI_CHECK_EQ(control_cards::run_reminders(ports).size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(cards.reminder_count("card-s"), std::size_t(1));
+	LAPILLI_CHECK_EQ(control_cards::run_reminders(ports).size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(cards.reminder_count("card-s"), std::size_t{1});
 }
 
 //---- 偽の Socket Mode ----

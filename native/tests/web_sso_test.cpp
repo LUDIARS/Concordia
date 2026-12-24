@@ -272,7 +272,7 @@ lapilli::http::ServerRequest request_with(std::vector<std::pair<std::string, std
 	r.headers = std::move(h);
 	return r;
 }
-WebSsoConfig sso() { return WebSsoConfig{"cc.example.com", "https://cernere.example.com", "concordia", "id", "secret"}; }
+WebSsoConfig sso() { return WebSsoConfig{.public_host = "cc.example.com", .cernere_url = "https://cernere.example.com", .project_key = "concordia", .client_id = "id", .client_secret = "secret"}; }
 } // namespace
 
 LAPILLI_TEST("見る人: 公開ホストで通った人は Cernere の利用者 ID と管理者、Cookie を応答に付ける") {

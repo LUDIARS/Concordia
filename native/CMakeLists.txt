@@ -14,7 +14,21 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 	set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
+# std::expected をそのまま使う (RULE_CODE_CPP §C1.7・§C5.1)。使えない組 (clang 18 と libstdc++ など) は、型が無いという大量の誤りになる前に止める
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "${CMAKE_CXX23_STANDARD_COMPILE_OPTION}")
+check_cxx_source_compiles("#include <expected>
+#ifndef __cpp_lib_expected
+#error no std::expected
+#endif
+int main() { return 0; }" CONCORDIA_HAS_STD_EXPECTED)
+unset(CMAKE_REQUIRED_FLAGS)
+if(NOT CONCORDIA_HAS_STD_EXPECTED)
+	message(FATAL_ERROR "このコンパイラと標準ライブラリの組には std::expected が無い。GCC 13 以上、clang 19 以上 (libstdc++ のとき)、または MSVC 2022 を使う")
+endif()
+
 option(CONCORDIA_NATIVE_TESTS "Build the Concordia native tests" ON)
+option(CONCORDIA_NATIVE_FUZZ "Build the libFuzzer targets (clang only)" OFF)
 set(CONCORDIA_LAPILLI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/lapilli" CACHE PATH "Lapilli checkout (default: the submodule)")
 
 # Lapilli native: core / crypto / net。one_shot は持たない (Cc は claude -p / codex exec を起動しない)。
@@ -655,3 +669,6 @@ endif()
 
 # ANA-Cc (運営エンジン)
 add_subdirectory(src/ana)
+
+# 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)
+add_subdirectory(fuzz)

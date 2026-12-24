@@ -2,6 +2,7 @@
 #include "notify/discord_rest.hpp"
 
 #include "notify/discord_gateway.hpp"
+#include "shared/narrow.hpp"
 #include "shared/number_text.hpp"
 #include "shared/text.hpp"
 
@@ -98,10 +99,10 @@ std::optional<std::int64_t> retry_after_ms(const ClientResponse& response) {
 	const auto parsed = lapilli::json::try_parse(response.body);
 	if (parsed && parsed->is_object()) {
 		const auto it = parsed->find("retry_after");
-		if (it != parsed->end() && it->is_number()) return static_cast<std::int64_t>(std::ceil(it->get<double>() * 1000));
+		if (it != parsed->end() && it->is_number()) return shared::saturate_int64(std::ceil(it->get<double>() * 1000));
 	}
 	if (const auto header = response.header("retry-after")) {
-		if (const auto seconds = shared::parse_number(*header)) return static_cast<std::int64_t>(std::ceil(*seconds * 1000));
+		if (const auto seconds = shared::parse_number(*header)) return shared::saturate_int64(std::ceil(*seconds * 1000));
 	}
 	return std::nullopt;
 }

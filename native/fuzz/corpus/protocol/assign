@@ -1,0 +1,1 @@
+{"v":1,"type":"task-assign","request_id":"q1","assignments":[{"assignment_id":"as-1","task_id":"t1","lease_expires_at":10,"contract":"org-key","stage":"review","project":"concordia","provider":"claude","data_class":"internal","untrusted_input":false,"brief":"依頼の写し"}]}

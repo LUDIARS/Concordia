@@ -5,6 +5,7 @@
 #include "pr/normalize.hpp"
 #include "shared/repo_origin.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/text.hpp>
 
 #include <algorithm>
@@ -136,10 +137,11 @@ Outcome Service::dispatch(const Trigger& trigger) {
 	}
 	if (!verified_body(*run)) {
 		if (!is_same_trigger(*run, trigger)) return fail(*run, "queued", "保存済み Issue 本文を検証できず、同一本文の配送も確認できません。自動起動しません");
-		std::filesystem::create_directories(ports_.body_dir);
-		std::ofstream out(body_path(*run), std::ios::binary | std::ios::trunc);
-		out << stored_body_file(*run, trigger.issue_body);
-		if (!out.flush()) return fail(*run, "queued", "Issue 本文を保存できませんでした");
+		try {
+			lapilli::fs::write_file_atomic(body_path(*run), stored_body_file(*run, trigger.issue_body));
+		} catch (const std::exception&) {
+			return fail(*run, "queued", "Issue 本文を保存できませんでした");
+		}
 	}
 	const bool waits = verdict.kind == Verdict::Kind::needs_approval;
 	const auto prepared = store_.update(run->id, "queued", to_status(waits ? "awaiting_approval" : "ready", waits ? std::optional(verdict.detail) : std::nullopt));

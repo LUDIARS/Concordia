@@ -252,7 +252,7 @@ LAPILLI_TEST("parity: 指示者のヘッダ (withActingFor) と status の写し
 
 LAPILLI_TEST("指示者の範囲は入れ子で戻る (null は外の指示者を隠す)") {
 	const ActingForScope outer(Requester{"discord", "42"});
-	LAPILLI_CHECK_EQ(acting_for_headers().size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(acting_for_headers().size(), std::size_t{1});
 	{
 		const ActingForScope inner(std::nullopt);
 		LAPILLI_CHECK(acting_for_headers().empty());
@@ -272,7 +272,7 @@ LAPILLI_TEST("parity: 運び口の場合 (場所・持ち主の確かめ・チ�
 		std::size_t now_index = 0;
 		TransportOptions options;
 		options.find = [&](std::int64_t timeout) -> std::optional<excubitor::Service> {
-			LAPILLI_CHECK_EQ(timeout, std::int64_t(10000));
+			LAPILLI_CHECK_EQ(timeout, std::int64_t{10000});
 			const auto& catalog = s["catalog"];
 			const auto& step = catalog[std::min(catalog_index++, catalog.size() - 1)];
 			if (step.is_string()) throw excubitor::ExcubitorError("excubitor timeout");
@@ -307,7 +307,7 @@ LAPILLI_TEST("parity: 運び口の場合 (場所・持ち主の確かめ・チ�
 			return seq[std::min(now_index++, seq.size() - 1)].get<std::int64_t>();
 		};
 		options.log = [&](const std::string& message) { logs.push_back(message); };
-		options.sleep = [](std::int64_t ms) { LAPILLI_CHECK_EQ(ms, std::int64_t(150)); };
+		options.sleep = [](std::int64_t ms) { LAPILLI_CHECK_EQ(ms, std::int64_t{150}); };
 		Transport transport(std::move(options));
 		Json results = Json::array();
 		for (const auto& call : s["calls"]) {
@@ -429,7 +429,7 @@ LAPILLI_TEST("登録の一覧は 30 秒だけ覚え、失敗は覚えない") {
 		if (fail) throw ActioError(kServiceUnavailable);
 		return {{"El", "Elegantia", {}}};
 	}, [&] { return now; });
-	LAPILLI_CHECK_EQ(cache().size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(cache().size(), std::size_t{1});
 	now = 29'999;
 	cache();
 	LAPILLI_CHECK_EQ(loads, 1);
@@ -488,14 +488,14 @@ LAPILLI_TEST("本物の HTTP: 読み取りは 503 を 1 回だけやり直し、
 	bearer.token_env = "ACTIO_TOKEN";
 	const auto listed = transport.request(bearer, "GET", "/api/tasks?scope=all");
 	LAPILLI_CHECK(same(listed, Json{{"tasks", Json::array()}}));
-	LAPILLI_CHECK_EQ(fake.served["GET /api/tasks"], std::size_t(2));
+	LAPILLI_CHECK_EQ(fake.served["GET /api/tasks"], std::size_t{2});
 	try {
 		transport.request(bearer, "POST", "/api/tasks", Json{{"title", "x"}});
 		LAPILLI_CHECK(false);
 	} catch (const ActioError& e) {
 		LAPILLI_CHECK_EQ(std::string(e.what()), std::string("Actio task request rejected (503)"));
 	}
-	LAPILLI_CHECK_EQ(fake.served["POST /api/tasks"], std::size_t(1));
+	LAPILLI_CHECK_EQ(fake.served["POST /api/tasks"], std::size_t{1});
 	{
 		std::lock_guard lock(fake.mutex);
 		for (const auto& request : fake.seen) {
@@ -542,7 +542,7 @@ LAPILLI_TEST("本物の HTTP: 繋がらないポートは読み取りを 1 回�
 	stopped.log = [&](const std::string& message) { logs.push_back(message); };
 	Transport transport(std::move(stopped));
 	const auto projects = parse_actio_projects(transport.request(local_access(), "GET", "/api/projects/cc"));
-	LAPILLI_CHECK_EQ(projects.size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(logs.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(projects.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(logs.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(logs[0], std::string("actio-transport: catalog state=stopped port=12968; /api/health/live answered on 12968, using it"));
 }

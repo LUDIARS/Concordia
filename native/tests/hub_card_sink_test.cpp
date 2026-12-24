@@ -26,8 +26,8 @@ control_cards::ControlCardRepository fresh_repo() {
 
 HubConfig config(bool with_revisor = false) {
 	HubConfig c;
-	c.services.push_back(HubServiceConfig{"actio", "Actio", "http://127.0.0.1:1", std::nullopt, std::nullopt});
-	if (with_revisor) c.services.push_back(HubServiceConfig{"revisor", "Revisor", "http://127.0.0.1:2", std::nullopt, std::nullopt});
+	c.services.push_back(HubServiceConfig{.code = "actio", .name = "Actio", .base_url = "http://127.0.0.1:1", .token_env = std::nullopt, .token = std::nullopt});
+	if (with_revisor) c.services.push_back(HubServiceConfig{.code = "revisor", .name = "Revisor", .base_url = "http://127.0.0.1:2", .token_env = std::nullopt, .token = std::nullopt});
 	return c;
 }
 
@@ -56,7 +56,7 @@ LAPILLI_TEST("attention 1 件で判断カードが 1 枚でき、出所・リン
 	HubBoard board(config(), sink);
 	board.record("actio", read_at(kObservedMs, true), kObservedMs);
 	const auto open = repo.list_open();
-	LAPILLI_CHECK_EQ(open.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(open.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(open[0].source_kind, std::string("hub:actio"));
 	LAPILLI_CHECK_EQ(open[0].source_key, std::string("task:5075ba3e"));
 	LAPILLI_CHECK(open[0].card_kind == control_cards::CardKind::human_judgment);
@@ -75,14 +75,14 @@ LAPILLI_TEST("消えて 2 回読むと閉じる。届かない間は閉じない
 	board.record("actio", read_at(t, true), t);
 	t += 60000;
 	board.record("actio", read_at(t, false), t);
-	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t{1});
 	t += 60000;
 	board.record("actio", ReadOutcome{std::nullopt, "timeout"}, t);
-	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t{1});
 	t += 60000;
 	s.now = t;
 	board.record("actio", read_at(t, false), t);
-	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t(0));
+	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t{0});
 	const auto closed = repo.find("card-1");
 	LAPILLI_CHECK_EQ(*closed->close_reason, std::string("source_resolved"));
 	LAPILLI_CHECK_EQ(*closed->closed_at, t);
@@ -91,7 +91,7 @@ LAPILLI_TEST("消えて 2 回読むと閉じる。届かない間は閉じない
 	t += 60000;
 	board.record("actio", read_at(t, true), t);
 	const auto open = repo.list_open();
-	LAPILLI_CHECK_EQ(open.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(open.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(open[0].id, std::string("card-1"));
 }
 
@@ -123,13 +123,13 @@ LAPILLI_TEST("再起動しても DB の開いたカードを覚え直し、2 回
 	auto sink = s.make(repo);
 	HubBoard after(config(), sink);
 	const auto restored = restore_hub_cards(after, repo, kObservedMs);
-	LAPILLI_CHECK_EQ(restored.restored, std::size_t(1));
-	LAPILLI_CHECK_EQ(after.open_cards().size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(restored.restored, std::size_t{1});
+	LAPILLI_CHECK_EQ(after.open_cards().size(), std::size_t{1});
 	std::int64_t t = kObservedMs + 60000;
 	after.record("actio", read_at(t, false), t);
 	t += 60000;
 	after.record("actio", read_at(t, false), t);
-	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t(0));
+	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t{0});
 }
 
 LAPILLI_TEST("覚え直したカードがまた見えれば、開け閉めを起こさず 1 枚のまま") {
@@ -145,7 +145,7 @@ LAPILLI_TEST("覚え直したカードがまた見えれば、開け閉めを起
 	restore_hub_cards(after, repo, kObservedMs);
 	const auto events = after.record("actio", read_at(kObservedMs + 60000, true), kObservedMs + 60000);
 	for (const auto& e : events) LAPILLI_CHECK(e.kind != CardEvent::Kind::open);
-	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo.list_open().size(), std::size_t{1});
 }
 
 LAPILLI_TEST("設定から消えたサービスのカードは起動のときに閉じる (service_removed)") {
@@ -157,11 +157,11 @@ LAPILLI_TEST("設定から消えたサービスのカードは起動のときに
 		before.record("actio", read_at(kObservedMs, true), kObservedMs);
 	}
 	HubConfig other;
-	other.services.push_back(HubServiceConfig{"revisor", "Revisor", "http://127.0.0.1:2", std::nullopt, std::nullopt});
+	other.services.push_back(HubServiceConfig{.code = "revisor", .name = "Revisor", .base_url = "http://127.0.0.1:2", .token_env = std::nullopt, .token = std::nullopt});
 	auto sink = s.make(repo);
 	HubBoard after(other, sink);
 	const auto restored = restore_hub_cards(after, repo, kObservedMs + 1);
-	LAPILLI_CHECK_EQ(restored.closed, std::size_t(1));
+	LAPILLI_CHECK_EQ(restored.closed, std::size_t{1});
 	LAPILLI_CHECK_EQ(*repo.find("card-1")->close_reason, std::string("service_removed"));
 }
 
@@ -175,7 +175,7 @@ LAPILLI_TEST("TS 版の出所のカードには触れない") {
 	Sink s;
 	auto sink = s.make(repo);
 	HubBoard board(config(), sink);
-	LAPILLI_CHECK_EQ(restore_hub_cards(board, repo, 2).restored, std::size_t(0));
+	LAPILLI_CHECK_EQ(restore_hub_cards(board, repo, 2).restored, std::size_t{0});
 	board.record("actio", read_at(kObservedMs, false), kObservedMs);
 	board.record("actio", read_at(kObservedMs + 60000, false), kObservedMs + 60000);
 	LAPILLI_CHECK(repo.find("w")->state == control_cards::CardState::open);

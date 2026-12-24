@@ -111,7 +111,7 @@ Json Guild::request(const std::string& method, const std::string& path, const st
 
 GuildInfo Guild::info() const {
 	const auto row = request("GET", path(""));
-	GuildInfo out{id_, org::text_of(row, "owner_id").value_or(""), {}};
+	GuildInfo out{.id = id_, .owner_id = org::text_of(row, "owner_id").value_or(""), .roles = {}};
 	for (const auto& role : row.at("roles")) out.roles.push_back(to_role(role));
 	return out;
 }

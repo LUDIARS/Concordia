@@ -59,7 +59,7 @@ LAPILLI_TEST("時間内なら current でなくても active、last_event はス
 	LAPILLI_CHECK(state_of(r, 2) == StepState::Active);
 	const auto l = judge_steps(steps(), {sig("cf", "comment", 50, 3), sig("cf", "rating", 20, 4)}, kNow);
 	LAPILLI_CHECK_EQ(l.steps[1].last_event->kind, std::string("rating"));
-	LAPILLI_CHECK_EQ(*l.steps[1].last_event->seq, std::int64_t(4));
+	LAPILLI_CHECK_EQ(*l.steps[1].last_event->seq, std::int64_t{4});
 }
 
 LAPILLI_TEST("同じ記録が 2 つのステップにあれば後が current、同時刻なら seq の大きい方、未来でも active") {
@@ -76,7 +76,7 @@ LAPILLI_TEST("同じ記録が 2 つのステップにあれば後が current、�
 LAPILLI_TEST("読めなかったときは unknown で、no_signal にしない") {
 	const auto r = unknown_steps(steps());
 	LAPILLI_CHECK(!r.current_step);
-	LAPILLI_CHECK_EQ(r.steps.size(), std::size_t(8));
+	LAPILLI_CHECK_EQ(r.steps.size(), std::size_t{8});
 	for (const auto& s : r.steps) LAPILLI_CHECK(s.state == StepState::Unknown);
 }
 
@@ -84,11 +84,11 @@ LAPILLI_TEST("受付台帳の記録はどの status でもステップ 8") {
 	const MergeReturnFact any{"disabled", "0123456789abcdef0123", "main", std::string("not enabled"), 200};
 	const MergeReturnFact queued{"queued", "0123456789abcdef0123", "main", std::nullopt, 100};
 	const auto signals = merge_return_signals(any, queued);
-	LAPILLI_CHECK_EQ(signals.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(signals.size(), std::size_t{2});
 	LAPILLI_CHECK(!signals[0].seq);
 	LAPILLI_CHECK_EQ(signals[0].source, std::string("merge-return"));
 	LAPILLI_CHECK_EQ(signals[0].kind, std::string("observed"));
-	LAPILLI_CHECK_EQ(signals[0].received_at, std::int64_t(200));
+	LAPILLI_CHECK_EQ(signals[0].received_at, std::int64_t{200});
 	LAPILLI_CHECK_EQ(signals[1].kind, std::string("queued"));
 	LAPILLI_CHECK_EQ(signals[0].summary, std::string("disabled 0123456789ab (main): not enabled"));
 	LAPILLI_CHECK_EQ(signals[1].summary, std::string("queued 0123456789ab (main)"));

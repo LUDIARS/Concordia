@@ -154,7 +154,7 @@ LAPILLI_TEST("見回りは済みと止まりを記録し、起動はせず、人
 		task.state = tasks.at(id);
 		return task;
 	};
-	deps.guild.emplace(std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{"http://discord.test", "t"}, fetch), "g1");
+	deps.guild.emplace(std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{.api_base = "http://discord.test", .token = "t"}, fetch), "g1");
 	deps.notify = [&](const std::string& text) {
 		if (reachable) notices.push_back(text);
 		return reachable;

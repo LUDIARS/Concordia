@@ -224,7 +224,7 @@ struct Fixture {
 
 	static teams::ManagementViewers viewers() { return {id(51), id(59), id(60)}; }
 	[[nodiscard]] teams::Guild guild() const {
-		return {std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{std::string(notify::kDiscordApiBase), "t"},
+		return {std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{.api_base = std::string(notify::kDiscordApiBase), .token = "t"},
 					[d = discord](const lapilli::http::ClientRequest& request) { return d->handle(request); }), id(1)};
 	}
 	void sql(const std::string& text) {

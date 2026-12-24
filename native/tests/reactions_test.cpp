@@ -299,7 +299,7 @@ LAPILLI_TEST("依頼窓口とセッションのスレッドだけで受け、台
 	deps.projects = &projects;
 	deps.ledger = &ledger;
 	deps.allowed = [](const std::string& user, staff::StaffCapability) { return user == "owner"; };
-	deps.guild.emplace(std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{"http://discord.test", "t"}, fetch), "g1");
+	deps.guild.emplace(std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{.api_base = "http://discord.test", .token = "t"}, fetch), "g1");
 	deps.log = [](const std::string&) {};
 	app::ReactionRuntime runtime(std::move(deps));
 	const auto event = [](const std::string& channel, const std::string& message, const std::string& user, const std::string& emoji) {

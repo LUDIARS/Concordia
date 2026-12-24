@@ -10,6 +10,7 @@
 #include <lapilli/text.hpp>
 
 #include <chrono>
+#include <concepts>
 #include <thread>
 
 using namespace concordia;
@@ -62,7 +63,7 @@ struct FakeAi {
 	}
 };
 
-template <class F>
+template <std::predicate F>
 bool eventually(F&& check) {
 	for (int i = 0; i < 500; ++i) {
 		if (check()) return true;
@@ -136,7 +137,7 @@ struct Runtime {
 		deps.log = [](const std::string&) {};
 		std::optional<app::DailyGoalDiscordDeps> discord_deps;
 		if (enabled) {
-			discord_deps = {std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{std::string(notify::kDiscordApiBase), "token"},
+			discord_deps = {std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{.api_base = std::string(notify::kDiscordApiBase), .token = "token"},
 								[this](const ClientRequest& request) { return discord(request); }, [](std::chrono::milliseconds) {}),
 				kGuild};
 		}

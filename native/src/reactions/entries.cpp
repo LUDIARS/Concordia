@@ -6,6 +6,7 @@
 #include "dictionary/skills.hpp"
 #include "shared/text.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/text.hpp>
 
 #include <algorithm>
@@ -212,21 +213,8 @@ Json EntryFile::update(const std::function<Json(const Json&)>& change) {
 	const std::lock_guard lock(mutex_);
 	auto result = normalize_entries(change(read()));
 	const auto target = path_of(path());
-	fs::create_directories(target.parent_path());
 	//途中で止まっても今のファイルを壊さないよう、別の名前に書いてから置き換える
-	auto temporary = target;
-	temporary += "." + shared::random_uuid() + ".tmp";
-	try {
-		std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-		out << lapilli::json::stringify(result, 2) << "\n";
-		out.close();
-		if (!out) throw std::runtime_error("custom reaction workflows could not be written");
-		fs::rename(temporary, target);
-	} catch (const std::exception&) {
-		std::error_code ignored;
-		fs::remove(temporary, ignored);
-		throw;
-	}
+	lapilli::fs::write_file_atomic(target, lapilli::json::stringify(result, 2) + "\n");
 	return result;
 }
 

@@ -2,6 +2,8 @@
 // @spec セッションメッセージ層 — 後続フェーズ設計 / 1. WebUI / 1.4 通知 (Web Push・確定)
 #include "web_push/p256.hpp"
 
+#include "shared/narrow.hpp"
+
 #include <lapilli/crypto.hpp>
 
 #include <openssl/bn.h>
@@ -62,7 +64,7 @@ std::unique_ptr<EC_GROUP, GroupFree> group() {
 //範囲 (1 以上、位数未満) の 32 バイトのスカラー
 Bn scalar(std::string_view private_key, const EC_GROUP& g) {
 	if (private_key.size() != kP256PrivateKeyBytes) throw CryptoError("p256: private key must be 32 bytes");
-	Bn d(BN_bin2bn(bytes(private_key), static_cast<int>(private_key.size()), nullptr));
+	Bn d(BN_bin2bn(bytes(private_key), shared::narrow<int>(private_key.size()), nullptr));
 	if (!d) throw CryptoError("p256: bignum failed");
 	const BIGNUM* order = EC_GROUP_get0_order(&g);
 	if (BN_is_zero(d.get()) || BN_cmp(d.get(), order) >= 0) throw CryptoError("p256: private key out of range");

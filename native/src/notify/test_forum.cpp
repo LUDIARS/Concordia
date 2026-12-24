@@ -140,7 +140,7 @@ bool has_test_controls(const TestForumCandidate& candidate) {
 	return candidate.check_status == "test_ok" && candidate.detail && candidate.detail->mergeable;
 }
 
-std::int64_t row_number(double number) { return static_cast<std::int64_t>(number); }
+std::int64_t row_number(double number) { return shared::saturate_int64(number); }
 
 } // namespace
 

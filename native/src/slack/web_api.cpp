@@ -1,6 +1,7 @@
 // Domain: chat-platforms
 #include "slack/web_api.hpp"
 
+#include "shared/narrow.hpp"
 #include "shared/number_text.hpp"
 
 #include <lapilli/url.hpp>
@@ -22,7 +23,7 @@ std::optional<std::int64_t> retry_after_ms(const ClientResponse& response) {
 	const auto header = response.header("retry-after");
 	const auto seconds = header ? shared::parse_number(*header) : std::nullopt;
 	if (!seconds) return std::nullopt;
-	return static_cast<std::int64_t>(std::ceil(*seconds * 1000));
+	return shared::saturate_int64(std::ceil(*seconds * 1000));
 }
 
 std::optional<std::string> text_at(const Json& object, const char* key) {

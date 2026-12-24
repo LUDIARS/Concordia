@@ -218,7 +218,7 @@ inline Json jobs_json(const std::vector<taskflow::ConfirmationJob>& jobs) {
 	return out;
 }
 
-//TS 版 fakeActio: 一覧 (project と status で絞る)・1 件・PATCH (本文を重ねて updatedAt を変える)。送った要求を覚える
+//TS 版 fakeActio: 一覧 (project と status で絞る)・1 件・PATCH (本文を重ねて updatedAt を変える)。送った要求を覚える。Thread-safety: thread-safe (mutex_ が守る)
 class FakeActio {
 public:
 	explicit FakeActio(const Json& tasks, std::set<std::string> fail_patch = {}, std::string updated_at = "2026-12-14T01:00:00.000Z")

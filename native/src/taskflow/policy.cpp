@@ -11,6 +11,7 @@
 #include <lapilli/text.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -180,7 +181,7 @@ std::optional<std::string> pr_reference(const Json& item) {
 		return std::nullopt;
 	}
 	const double n = lapilli::json::js_number_value(*number);
-	if (!(n > 0) || n != static_cast<double>(static_cast<std::int64_t>(n))) return std::nullopt;
+	if (!(n > 0 && n < 9223372036854775808.0) || std::trunc(n) != n) return std::nullopt;
 	const auto url = item.find("url");
 	if (url == item.end() || !(url->is_null() || (url->is_string() && zod_url(url->get<std::string>())))) return std::nullopt;
 	if (!nullable_string("head_sha") || !nullable_string("reviewed_head_sha") || !in("state", {"draft", "open", "merged", "closed"})

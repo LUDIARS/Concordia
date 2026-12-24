@@ -269,7 +269,7 @@ LAPILLI_TEST("棚卸しのカードへの答え: 管理者・loopback だけ、�
 	runtime.wait_scan();
 	runtime.reconcile_cards();
 	const auto open_cards = cards.list_open_by_kind_prefix("actio-triage:");
-	LAPILLI_CHECK_EQ(open_cards.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(open_cards.size(), std::size_t{2});
 	control_cards::CardSourceItem other;
 	other.source_kind = "nexus:site-1";
 	other.source_key = "q-1";

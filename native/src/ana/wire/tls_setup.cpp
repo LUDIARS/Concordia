@@ -1,6 +1,8 @@
 // Domain: ana-engine
 #include "ana/wire/tls_setup.hpp"
 
+#include "shared/narrow.hpp"
+
 #include <lapilli/crypto.hpp>
 
 #include <openssl/err.h>
@@ -26,7 +28,7 @@ using Owned = std::unique_ptr<T, Free>;
 
 Owned<BIO> memory(const std::string& text) {
 	if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) return nullptr;
-	return Owned<BIO>(BIO_new_mem_buf(text.data(), static_cast<int>(text.size())));
+	return Owned<BIO>(BIO_new_mem_buf(text.data(), shared::narrow<int>(text.size())));
 }
 
 //鍵に合言葉があっても端末に聞きに行かない
@@ -130,7 +132,7 @@ Checked<SslContextPtr> make_client_context(const TlsIdentity& identity, const Tl
 	std::basic_string<unsigned char> list(1, static_cast<unsigned char>(peers.alpn.size()));
 	list.append(peers.alpn.begin(), peers.alpn.end());
 	//この関数だけ成功が 0
-	if (SSL_CTX_set_alpn_protos(context->get(), list.data(), static_cast<unsigned int>(list.size())) != 0) return failure("alpn", "設定できない");
+	if (SSL_CTX_set_alpn_protos(context->get(), list.data(), shared::narrow<unsigned int>(list.size())) != 0) return failure("alpn", "設定できない");
 	return context;
 }
 

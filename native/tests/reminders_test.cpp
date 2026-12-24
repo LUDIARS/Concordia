@@ -118,12 +118,12 @@ LAPILLI_TEST("催促を回す: 送れたら記録して 24 時間後に入れ直
 		},
 		[&now] { return now; }, [](std::int64_t) { return false; }, [&warnings](const std::string& m) { warnings.push_back(m); }};
 	const auto sent = run_reminders(ports);
-	LAPILLI_CHECK_EQ(sent.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(sent.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(delivered.at(0), std::string("card-1"));
-	LAPILLI_CHECK_EQ(repo.reminder_count("card-1"), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo.reminder_count("card-1"), std::size_t{1});
 	LAPILLI_CHECK_EQ(*repo.find("card-1")->remind_at, now + kDefaultRemindAfterMs);
 	//持ち主付きのカードは届け先が断ったので、記録も予定の入れ直しもしない
-	LAPILLI_CHECK_EQ(repo.reminder_count("card-2"), std::size_t(0));
+	LAPILLI_CHECK_EQ(repo.reminder_count("card-2"), std::size_t{0});
 	LAPILLI_CHECK_EQ(*repo.find("card-2")->remind_at, kNow + kDefaultRemindAfterMs);
 	//予定前はもう出さない
 	LAPILLI_CHECK(run_reminders(ports).empty());
@@ -131,13 +131,13 @@ LAPILLI_TEST("催促を回す: 送れたら記録して 24 時間後に入れ直
 	now += kDefaultRemindAfterMs;
 	fail = true;
 	LAPILLI_CHECK(run_reminders(ports).empty());
-	LAPILLI_CHECK_EQ(warnings.size(), std::size_t(2));	//2 枚とも届け先で失敗した
-	LAPILLI_CHECK_EQ(repo.reminder_count("card-1"), std::size_t(1));
+	LAPILLI_CHECK_EQ(warnings.size(), std::size_t{2});	//2 枚とも届け先で失敗した
+	LAPILLI_CHECK_EQ(repo.reminder_count("card-1"), std::size_t{1});
 	//深夜帯は出さない
 	fail = false;
 	const ReminderPorts quiet{repo, ports.deliver, ports.now, [](std::int64_t) { return true; }, ports.warn};
 	LAPILLI_CHECK(run_reminders(quiet).empty());
-	LAPILLI_CHECK_EQ(run_reminders(ports).size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(run_reminders(ports).size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(*repo.last_reminder_at("card-1"), now);
 }
 
@@ -152,7 +152,7 @@ LAPILLI_TEST("Discord の送り手: トークンはヘッダーだけ、メン�
 	});
 	const auto sent = rest.send_message(kChannel, "@everyone 見て\n2 行目");
 	LAPILLI_CHECK(sent.ok);
-	LAPILLI_CHECK_EQ(requests.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(requests.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(requests[0].url, std::string("https://discord.test/api/v10/channels/") + kChannel + "/messages");
 	LAPILLI_CHECK_EQ(*lapilli::http::header_value(requests[0].headers, "authorization"), std::string("Bot secret-token"));
 	const auto body = lapilli::json::parse(requests[0].body);
@@ -167,11 +167,11 @@ LAPILLI_TEST("Discord の送り手: トークンはヘッダーだけ、メン�
 	//2000 文字に詰める
 	rest.send_message(kChannel, std::string(2100, 'a'));
 	const auto clipped = lapilli::json::parse(requests[2].body)["content"].get<std::string>();
-	LAPILLI_CHECK_EQ(clipped.size(), std::size_t(1999 + 3));
+	LAPILLI_CHECK_EQ(clipped.size(), std::size_t{1999 + 3});
 	//形の違う ID・トークン無しは送らない
 	LAPILLI_CHECK(!rest.send_message("general", "x").ok);
 	LAPILLI_CHECK(!rest.send_message(kChannel, "x", std::string("neco")).ok);
-	LAPILLI_CHECK_EQ(requests.size(), std::size_t(3));
+	LAPILLI_CHECK_EQ(requests.size(), std::size_t{3});
 	notify::DiscordRest no_token({"https://discord.test/api/v10", ""});
 	LAPILLI_CHECK(!no_token.send_message(kChannel, "x").ok);
 }
@@ -189,7 +189,7 @@ LAPILLI_TEST("Discord の送り手: 429 は短ければ 1 回だけ待って送�
 		},
 		[&slept](std::chrono::milliseconds d) { slept.push_back(d.count()); });
 	LAPILLI_CHECK(rest.send_message(kChannel, "x").ok);
-	LAPILLI_CHECK_EQ(slept.at(0), std::int64_t(250));
+	LAPILLI_CHECK_EQ(slept.at(0), std::int64_t{250});
 	calls = 0;
 	statuses = {429};
 	notify::DiscordRest long_wait({"https://discord.test/api/v10", "t"},

@@ -10,6 +10,7 @@
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
 
+#include <concepts>
 #include <map>
 #include <stdexcept>
 
@@ -110,7 +111,7 @@ StatusProjection projection(Health state = Health::up) {
 	return p;
 }
 
-template <typename F>
+template <std::invocable F>
 std::string thrown(F&& f) {
 	try {
 		f();
@@ -309,7 +310,7 @@ LAPILLI_TEST("Discord の口: 通知を鳴らさない送信・消えた投稿�
 		answers.erase(answers.begin());
 		return a;
 	};
-	notify::DiscordRest rest(notify::DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	notify::DiscordRest rest(notify::DiscordRestConfig{.api_base = "https://discord.test/api/v10", .token = "tok"}, fetch, [](auto) {});
 	const std::string channel = "234567890123456789";
 	ClientResponse created;
 	created.status = 200;

@@ -2,6 +2,7 @@
 #include "ana/wire/frame.hpp"
 
 #include "ana/wire/registry.hpp"
+#include "shared/narrow.hpp"
 
 #include <limits>
 #include <utility>
@@ -22,7 +23,7 @@ void put_u32(std::string& out, std::uint32_t value) {
 }
 bool put_sized(std::string& out, std::string_view bytes) {
 	if (bytes.size() > kMaxU16) return false;
-	put_u16(out, static_cast<std::uint16_t>(bytes.size()));
+	put_u16(out, shared::narrow<std::uint16_t>(bytes.size()));
 	out += bytes;
 	return true;
 }
@@ -89,7 +90,7 @@ Checked<std::string> encode_frame(const Frame& frame, std::uint32_t max_length) 
 	if (max_length < kFixedBytes || frame.body.size() > max_length - kFixedBytes) return failure("length", "フレームの上限を超える");
 	std::string out;
 	out.reserve(kLengthBytes + kFixedBytes + frame.body.size());
-	put_u32(out, static_cast<std::uint32_t>(frame.body.size()) + kFixedBytes);
+	put_u32(out, shared::narrow<std::uint32_t>(frame.body.size()) + kFixedBytes);
 	out.push_back(static_cast<char>(frame.kind));
 	put_u32(out, frame.request_id);
 	out += frame.body;

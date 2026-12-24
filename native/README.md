@@ -209,3 +209,17 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `GET|DELETE /v1/privacy/people/:platform/:userId` (人ごとの個人データの書き出しと削除。TS 版と同じく platform は discord・slack・github・cernere (ほかは 400 `invalid_platform`)、ID の形が違えば 400 `invalid_user_id`、削除は本文 `{"confirm": "<userId>"}` が要る (違えば 400 `confirm_mismatch`)。C++ 版が触るのは社員名簿 (`staff_members`)・チームの議論の投稿 (`team_discussion_messages`。表があるとき) と消去の実行記録 (`privacy_erasure_log`。0 件でも 1 行足す) だけで、TS 版が書くほかの保管庫は `incomplete` に挙げる。書き出しも削除も管理トークン (`x-concordia-admin-token`) が要る (無ければ 401・403)。`CONCORDIA_PRIVACY` が切なら 503 `privacy_disabled`)
 - `POST /v1/discord/test-forum/purge-closed` (審査の掲示の閉じた投稿の一括削除の受付。TS 版と同じ本文 `{"subsidiary_id": string(1〜100) | null}` (ほかの鍵は 400) と答え 202 `{accepted, subsidiary_id}`、本文が違えば 400 `invalid_body`。消すのは掲示の糸が後で行い、記録は書き換えない。子会社の分 (`subsidiary_id` が null でない) は受けるだけで何もしない (P9)。管理者か公開側でない loopback だけ (ほかは 403 `loopback_only`)。`CONCORDIA_DISCORD_TEST_FORUM` が切なら 503 `test_forum_disabled`。POST 以外は 405)
 - `PATCH /v1/control/cards/:id` (管制カードの人の捌き。TS 版と同じ形: `priority`・`assignee`・`remind_at` (ISO、時差付き)・`reminder_text`・`group`・`done`・`actor`。`done: true` で閉じられるのは改善提案と人のコマンドのカードだけで、それ以外は 409 `resolve_at_source`、閉じたカードは 409 `card_closed`。持ち主の付いたカードは持ち主と管理者だけ (ほかは 404)。管制カードの DB があれば答える)
+
+## でたらめな入力の試験 (fuzz)
+
+外から届く入力を読む所 (連合のフレーム・hub-status・公開リンク・ANA の CBOR とフレーム) は `native/fuzz/` で試す。
+`corpus/` の入力は、いつもの `ctest` で全部流れる (`concordia.fuzz_corpus_*`)。本番の fuzz は clang 19 以上で回す。
+
+```sh
+cmake -S native -B build/fuzz -G Ninja -DCMAKE_CXX_COMPILER=clang++-19 -DCONCORDIA_NATIVE_FUZZ=ON -DCONCORDIA_NATIVE_TESTS=OFF \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined,fuzzer-no-link"
+cmake --build build/fuzz --target concordia_fuzz_protocol
+build/fuzz/fuzz/concordia_fuzz_protocol -max_total_time=600 native/fuzz/corpus/protocol
+```
+
+落ちた入力は、直した後に `corpus/<target>/` へ足す。

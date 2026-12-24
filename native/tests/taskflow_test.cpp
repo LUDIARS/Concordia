@@ -194,7 +194,7 @@ LAPILLI_TEST("読み取りの持ち時間を過ぎたプロジェクトは timeo
 		return std::vector<TriageTask>{};
 	};
 	const auto result = scan_triage(input);
-	LAPILLI_CHECK_EQ(result.report.projects.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(result.report.projects.size(), std::size_t{2});
 	LAPILLI_CHECK(result.report.projects[0].error == std::optional<std::string>("timeout"));
 	LAPILLI_CHECK(!result.report.projects[1].error);
 	LAPILLI_CHECK(result.confirmations[0].error == std::optional<std::string>("timeout"));
@@ -445,7 +445,7 @@ LAPILLI_TEST("棚卸しの整理案は管制カードになり、答えで閉じ
 	runtime.wait_scan();
 	runtime.reconcile_cards();
 	auto open = cards.list_open_by_kind_prefix("actio-triage:");
-	LAPILLI_CHECK_EQ(open.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(open.size(), std::size_t{2});
 	for (const auto& card : open) {
 		LAPILLI_CHECK_EQ(card.source_kind, std::string("actio-triage:2026-12-14"));
 		LAPILLI_CHECK(!card.owner_user_id);
@@ -454,7 +454,7 @@ LAPILLI_TEST("棚卸しの整理案は管制カードになり、答えで閉じ
 	}
 	//2 回目の合わせでカードは増えない
 	runtime.reconcile_cards();
-	LAPILLI_CHECK_EQ(cards.list_open_by_kind_prefix("actio-triage:").size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(cards.list_open_by_kind_prefix("actio-triage:").size(), std::size_t{2});
 	const auto unmet = std::find_if(open.begin(), open.end(), [](const auto& c) { return c.summary.find("自動生成の未達記録") != std::string::npos; });
 	const auto duplicate = std::find_if(open.begin(), open.end(), [](const auto& c) { return c.summary.find("重複") != std::string::npos; });
 	LAPILLI_CHECK(unmet != open.end() && duplicate != open.end());
@@ -515,7 +515,7 @@ LAPILLI_TEST("Discord への知らせは 1 回、結果は整理案ごとに 1 �
 	runtime.wait_scan();
 	runtime.deliver();
 	runtime.deliver();
-	LAPILLI_CHECK_EQ(posts.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(posts.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(posts[0].first, std::string("chan-1"));
 	LAPILLI_CHECK(posts[0].second.find("確認チェックシート <https://cc.example.com/taskflow/confirmations?date=2026-12-14>") != std::string::npos);
 	LAPILLI_CHECK(posts[0].second.find("API /v1/admin/taskflow-triage?date=2026-12-14") != std::string::npos);
@@ -527,7 +527,7 @@ LAPILLI_TEST("Discord への知らせは 1 回、結果は整理案ごとに 1 �
 	runtime.process_approvals();
 	runtime.deliver();
 	runtime.deliver();
-	LAPILLI_CHECK_EQ(posts.size(), std::size_t(3));
+	LAPILLI_CHECK_EQ(posts.size(), std::size_t{3});
 	LAPILLI_CHECK(posts[1].second.find("閉鎖確認") != std::string::npos);
 	runtime.stop();
 }

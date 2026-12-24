@@ -118,11 +118,11 @@ Json rows_json(const projects::ProjectCodesRepository& repo) {
 	const auto text = [](const std::optional<std::string>& value) { return value ? Json(*value) : Json(nullptr); };
 	for (const auto& row : repo.list()) {
 		out.push_back(Json{{"code", row.code}, {"project", row.project}, {"repo_path", row.repo_path}, {"repo_origin", text(row.repo_origin)}, {"added_by", row.added_by},
-			{"created_at", row.created_at}, {"updated_at", row.updated_at}, {"github_issue_workflow", int(row.github_issue_workflow)}, {"domain_review", int(row.domain_review)},
-			{"ddd_enabled", int(row.ddd_enabled)}, {"contract_enabled", int(row.contract_enabled)}, {"tests_required", int(row.tests_required)},
-			{"ontime_tests_required", int(row.ontime_tests_required)}, {"deploy_notify", row.deploy_notify}, {"revisor_workflow", text(row.revisor_workflow)},
-			{"deploy_notification", text(row.deploy_notification)}, {"release_notification", text(row.release_notification)}, {"conflux_flow", int(row.conflux_flow)},
-			{"public_issues", int(row.public_issues)}});
+			{"created_at", row.created_at}, {"updated_at", row.updated_at}, {"github_issue_workflow", static_cast<int>(row.github_issue_workflow)}, {"domain_review", static_cast<int>(row.domain_review)},
+			{"ddd_enabled", static_cast<int>(row.ddd_enabled)}, {"contract_enabled", static_cast<int>(row.contract_enabled)}, {"tests_required", static_cast<int>(row.tests_required)},
+			{"ontime_tests_required", static_cast<int>(row.ontime_tests_required)}, {"deploy_notify", row.deploy_notify}, {"revisor_workflow", text(row.revisor_workflow)},
+			{"deploy_notification", text(row.deploy_notification)}, {"release_notification", text(row.release_notification)}, {"conflux_flow", static_cast<int>(row.conflux_flow)},
+			{"public_issues", static_cast<int>(row.public_issues)}});
 	}
 	return out;
 }

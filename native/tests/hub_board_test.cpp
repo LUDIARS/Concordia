@@ -14,7 +14,7 @@ namespace {
 
 HubConfig config() {
 	HubConfig c;
-	c.services.push_back(HubServiceConfig{"actio", "Actio", "http://127.0.0.1:1", std::nullopt, std::string("secret")});
+	c.services.push_back(HubServiceConfig{.code = "actio", .name = "Actio", .base_url = "http://127.0.0.1:1", .token_env = std::nullopt, .token = std::string("secret")});
 	return c;
 }
 

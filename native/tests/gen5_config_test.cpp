@@ -34,7 +34,7 @@ LAPILLI_TEST("既定値を埋める (replay の時間切れ 120 分)") {
 	LAPILLI_CHECK_EQ(replay.cwd, kCwd);
 	LAPILLI_CHECK_EQ(replay.timeout_minutes, 120);
 	const auto minimal = parse_projects_config(std::string(R"({"ICE":{"conflux_project":"ICE","praeforma_project":"p"}})")).at("ICE");
-	LAPILLI_CHECK(minimal == (ProjectConfig{"ICE", "p", {}, std::nullopt, std::nullopt}));
+	LAPILLI_CHECK(minimal == (ProjectConfig{.conflux_project = "ICE", .praeforma_project = "p", .ux_sources = {}, .actio_assignee = std::nullopt, .replay = std::nullopt}));
 }
 
 LAPILLI_TEST("壊れた値は投げる (黙って無効にしない)") {

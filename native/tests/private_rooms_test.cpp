@@ -124,7 +124,7 @@ struct Fixture {
 
 	Fixture() {
 		discord->state = data.at("guild");
-		guild = std::make_shared<const teams::Guild>(std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{std::string(notify::kDiscordApiBase), "t"},
+		guild = std::make_shared<const teams::Guild>(std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{.api_base = std::string(notify::kDiscordApiBase), .token = "t"},
 														 [d = discord](const lapilli::http::ClientRequest& request) { return d->handle(request); }),
 			data.at("guild").at("id").get<std::string>());
 		auto config_db = files.open();

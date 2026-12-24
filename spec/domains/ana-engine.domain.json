@@ -2,6 +2,9 @@
   "name": "ana-engine",
   "description": "ANA-Cc (運営エンジン)。一つの work を run・工程・試行・依頼 (kick) として持ち、人の判断・サービスの結果・取消・復旧・正規出版の証跡で進める状態機械。work / run / step / attempt / decision の正本は Cc のこのドメイン。目標と完了条件は Actio、業務の状態は各サービス、走行 (セッションが起動したか・終わったか) は Nexus が持ち、ここは版付きの写しと参照だけを持つ。UX-CC-W1〜W5、CC-INV-01〜08、CC-RELAY-INV-01〜24。C++ 版 (native/) だけに置く。",
   "membership": [
+    {
+      "pathPattern": "^native/fuzz/ana/"
+    },
     { "pathPattern": "(^|/)native/src/ana/" },
     { "pathPattern": "(^|/)native/tests/ana/" },
     { "pathPattern": "(^|/)spec/feature/ana-cc\\.md$" }

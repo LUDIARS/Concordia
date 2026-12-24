@@ -42,7 +42,7 @@ LAPILLI_TEST("UUID v4 の形で、毎回違う") {
 		LAPILLI_CHECK(std::regex_match(id, form));
 		seen.insert(id);
 	}
-	LAPILLI_CHECK_EQ(seen.size(), std::size_t(50));
+	LAPILLI_CHECK_EQ(seen.size(), std::size_t{50});
 }
 
 LAPILLI_TEST("整数は全文字を読めたときだけ返す") {

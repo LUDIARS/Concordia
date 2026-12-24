@@ -96,11 +96,11 @@ LAPILLI_TEST("3 つの源を合わせて返す") {
 	LAPILLI_CHECK_EQ(status->generated_at, kNow);
 	LAPILLI_CHECK_EQ(*status->current_step, 1);
 	LAPILLI_CHECK(!status->signals_error && !status->services_error && !status->actio_error);
-	LAPILLI_CHECK_EQ(status->steps.size(), std::size_t(8));
+	LAPILLI_CHECK_EQ(status->steps.size(), std::size_t{8});
 	LAPILLI_CHECK(status->steps[0].state == StepState::Active);
-	LAPILLI_CHECK_EQ(*status->steps[0].last_event->seq, std::int64_t(6));
+	LAPILLI_CHECK_EQ(*status->steps[0].last_event->seq, std::int64_t{6});
 	LAPILLI_CHECK(status->service_items[0].state == ServiceState::Running);
-	LAPILLI_CHECK_EQ(status->actio.tasks.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(status->actio.tasks.size(), std::size_t{1});
 	LAPILLI_CHECK(!status->cycle);
 }
 
@@ -113,7 +113,7 @@ LAPILLI_TEST("大小違いのコードは登録コードに寄せ、決まらな
 	LAPILLI_CHECK_EQ(w.actio.seen_code, std::string("Ai"));
 	LAPILLI_CHECK_EQ(w.actio.seen_name, std::string("Amicii"));
 	LAPILLI_CHECK_EQ(w.signals.seen_code, std::string("Ai"));
-	LAPILLI_CHECK_EQ(w.signals.seen_registered.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(w.signals.seen_registered.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(w.signals.seen_registered[0].project, std::string("Amicii"));
 }
 
@@ -129,8 +129,8 @@ LAPILLI_TEST("1 つの源の失敗は他を止めず、その源の error に理
 	LAPILLI_CHECK(status->service_items.empty());
 	LAPILLI_CHECK(status->services_error->code == SourceErrorCode::ExcubitorUnavailable);
 	LAPILLI_CHECK(!status->actio_error);
-	LAPILLI_CHECK_EQ(status->actio.tasks.size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(w.warned.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(status->actio.tasks.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(w.warned.size(), std::size_t{2});
 	bool signals_warned = false, services_warned = false;
 	for (const auto& [source, code] : w.warned) {
 		if (source == "signals" && code == "signals_unavailable") signals_warned = true;

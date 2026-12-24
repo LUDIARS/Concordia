@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "^native/fuzz/[^/]+$"
+    },
+    {
       "pathPattern": "^lib/test-db/"
     },
     {

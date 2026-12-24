@@ -92,7 +92,8 @@ inline std::optional<concordia::actio::BindingScope> scope_of(const Json& value)
 }
 
 //本物の HTTP で答える偽の Actio (127.0.0.1 のテスト用のポート)。道 ("GET /api/tasks"。クエリは含めない) ごとの答えを
-//順に返し (最後の答えを繰り返す)、来た要求を覚える。答えの無い道は 404
+//順に返し (最後の答えを繰り返す)、来た要求を覚える。答えの無い道は 404。
+//Thread-safety: 答えるのはサーバーの糸で、mutex が守る。欄を直に読むのは、来る要求が無くなってから
 struct FakeActio {
 	std::mutex mutex;
 	std::map<std::string, std::vector<std::pair<int, std::string>>> answers;

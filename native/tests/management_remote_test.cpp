@@ -176,7 +176,7 @@ LAPILLI_TEST("公開ホスト宛ては Access の JWT を確かめられた物�
 	const auto outside = [&] { return entry.authorized(request_of("/v1/management/context", "CDGD.example.com:443")); };
 	LAPILLI_CHECK_EQ(closed.handle(outside()).status, 403);	//Access の設定が無い間は全部断る
 	LAPILLI_CHECK_EQ(closed.handle(entry.authorized(request_of("/v1/management/context"))).status, 200);
-	config.access = management::CfAccessConfig{kTeam, kAud};
+	config.access = management::CfAccessConfig{.team_domain = kTeam, .audience = kAud};
 	const RsaKey key;
 	auto open = entry.app(config, [&](const std::string&) { return Json{{"keys", Json::array({key.jwk("k1")})}}; });
 	LAPILLI_CHECK_EQ(open.handle(outside()).status, 403);

@@ -1,6 +1,8 @@
 // Domain: persistence
 #include "shared/secret_box.hpp"
 
+#include "shared/narrow.hpp"
+
 #include <lapilli/crypto.hpp>
 #include <lapilli/text.hpp>
 
@@ -69,7 +71,7 @@ std::string SecretBox::encrypt(std::string_view plain) const {
 		EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(kIvBytes), nullptr) != 1 ||
 		EVP_EncryptInit_ex(ctx.get(), nullptr, nullptr, bytes(key_), bytes(iv)) != 1 ||
 		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
-		EVP_EncryptUpdate(ctx.get(), reinterpret_cast<unsigned char*>(ct.data()), &len, bytes(plain), static_cast<int>(plain.size())) != 1) {
+		EVP_EncryptUpdate(ctx.get(), reinterpret_cast<unsigned char*>(ct.data()), &len, bytes(plain), narrow<int>(plain.size())) != 1) {
 		throw SecretBoxError("secret-box: encrypt failed");
 	}
 	total = len;

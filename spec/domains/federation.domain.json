@@ -4,6 +4,9 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
+    {
+      "pathPattern": "^native/fuzz/federation/"
+    },
     { "pathPattern": "(^|/)tools/federation-inquiry-read-guard(\\.test)?\\.mjs$" },
     {
       "pathPattern": "src/federation/"

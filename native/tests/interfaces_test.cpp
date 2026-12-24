@@ -282,7 +282,7 @@ LAPILLI_TEST("CLI: 人の権限が要る操作は、端末の前の人が y と�
 
 LAPILLI_TEST("MCP: 読む物と書く物だけを道具にし、鍵の権限とグループで絞る") {
 	FakeCc cc;
-	const interfaces::RemoteConfig config{"http://cc.test", "cci_test"};
+	const interfaces::RemoteConfig config{.base_url = "http://cc.test", .client_token = "cci_test"};
 	const auto all = interfaces::make_mcp_service(config, cc.fetch(), {}, std::nullopt);
 	for (const auto& tool : all.tools) {
 		const auto found = std::find_if(interfaces::catalog().begin(), interfaces::catalog().end(), [&](const auto& operation) { return operation.tool_name() == tool.name; });

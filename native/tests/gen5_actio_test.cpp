@@ -395,11 +395,11 @@ LAPILLI_TEST("本物の HTTP: 状態の Actio の源は 503 を 1 回やり直�
 	};
 	const ActioGen5Tasks source(request, [](const std::optional<actio::BindingScope>&) { return std::vector<actio::Binding>{ice_binding()}; });
 	const auto result = source.open_tasks("ICE", "ICE");
-	LAPILLI_CHECK_EQ(result.tasks.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(result.tasks.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(result.tasks[0].title, std::string("敵を遅らせる"));
 	LAPILLI_CHECK(result.tasks[0].executor_type == std::optional<std::string>("ai"));
 	LAPILLI_CHECK(!result.truncated);
-	LAPILLI_CHECK_EQ(fake.count("GET /api/tasks"), std::size_t(2));
+	LAPILLI_CHECK_EQ(fake.count("GET /api/tasks"), std::size_t{2});
 	{
 		std::lock_guard lock(fake.mutex);
 		const auto& last = fake.seen.back();
@@ -445,7 +445,7 @@ LAPILLI_TEST("本物の HTTP: 作成は 5xx・届かないを再試行に、4xx 
 	const auto third = writer.create(project, input);
 	LAPILLI_CHECK(third.ok);
 	LAPILLI_CHECK_EQ(third.task_id, std::string("T-9"));
-	LAPILLI_CHECK_EQ(fake.count("POST /api/tasks"), std::size_t(3));
+	LAPILLI_CHECK_EQ(fake.count("POST /api/tasks"), std::size_t{3});
 	{
 		std::lock_guard lock(fake.mutex);
 		const auto& post = fake.seen.back();
@@ -472,7 +472,7 @@ LAPILLI_TEST("本物の HTTP: Conflux は Bearer を付けて潮流を読み、�
 	fake.answer("POST /api/hooks/proposals", {{201, "{}"}});
 	const HttpConflux conflux(ConfluxTarget{"http://127.0.0.1:12962", std::string("hook-secret")});
 	const auto tides = conflux.tides("ICE");
-	LAPILLI_CHECK_EQ(tides.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(tides.size(), std::size_t{2});
 	LAPILLI_CHECK(tides[1].state == std::optional<std::string>("closed"));
 	LAPILLI_CHECK_EQ(conflux.propose(ProposeInput{"cc-gen5-x", "ICE", "t", "s", {"cc-event:x"}, "a"}).kind, std::string("created"));
 	{
@@ -576,7 +576,7 @@ LAPILLI_TEST("採用のジョブの手: cf:adoption から Actio に 1 件だけ
 		runtime->driver().on_event(ObservedEvent{"cf:adoption:7", "cf", "adoption", "ICE", std::string("variant/7"), "human", "案 B を採用", std::nullopt});
 		runtime->driver().idle();
 		runtime->runner().drain_all_once();
-		LAPILLI_CHECK_EQ(fake.count("POST /api/tasks"), std::size_t(1));
+		LAPILLI_CHECK_EQ(fake.count("POST /api/tasks"), std::size_t{1});
 		//次の採用は Actio が 503: 再試行に回し、回数と理由を残す
 		ingest("cf:adoption:8");
 		runtime->poll_once();

@@ -12,6 +12,7 @@
 #include <boost/beast/websocket.hpp>
 #include <boost/beast/websocket/ssl.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <concepts>
 #include <deque>
@@ -33,6 +34,8 @@ using lapilli::Json;
 namespace {
 
 constexpr std::int64_t kTokenMarginSeconds = 60;
+//Cernere が言う期限の上限 (1 年)。桁の外れた値で時刻の足し算があふれないようにする
+constexpr double kMaxTokenSeconds = 31536000.0;
 
 std::int64_t now_seconds() {
 	return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -265,7 +268,7 @@ struct CernereProjectChannel::Impl {
 		}
 		if (access.empty()) throw CernereUnavailable("Cernere project login returned no token");
 		std::lock_guard lock(mutex);
-		token = std::make_pair(access, now + static_cast<std::int64_t>(expires_in));
+		token = std::make_pair(access, now + static_cast<std::int64_t>(std::min(expires_in, kMaxTokenSeconds)));
 		return access;
 	}
 

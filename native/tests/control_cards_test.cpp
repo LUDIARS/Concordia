@@ -76,8 +76,8 @@ LAPILLI_TEST("開く・写す・閉じる・開き直す") {
 	auto opened = repo.open("c1", item(), 5000);
 	LAPILLI_CHECK(opened.state == CardState::open);
 	LAPILLI_CHECK_EQ(opened.priority, std::string("normal"));
-	LAPILLI_CHECK_EQ(*opened.remind_at, std::int64_t(5000 + kDefaultRemindAfterMs));
-	LAPILLI_CHECK_EQ(opened.raised_at, std::int64_t(1000));
+	LAPILLI_CHECK_EQ(*opened.remind_at, std::int64_t{5000 + kDefaultRemindAfterMs});
+	LAPILLI_CHECK_EQ(opened.raised_at, std::int64_t{1000});
 
 	//同じ出所でもう一度開いても 1 枚のまま
 	auto again = repo.open("c2", item(), 6000);
@@ -102,7 +102,7 @@ LAPILLI_TEST("開く・写す・閉じる・開き直す") {
 	LAPILLI_CHECK_EQ(reopened.id, std::string("c1"));
 	LAPILLI_CHECK(reopened.state == CardState::open);
 	LAPILLI_CHECK(!reopened.closed_at.has_value());
-	LAPILLI_CHECK_EQ(*reopened.remind_at, std::int64_t(9000 + kDefaultRemindAfterMs));
+	LAPILLI_CHECK_EQ(*reopened.remind_at, std::int64_t{9000 + kDefaultRemindAfterMs});
 }
 
 LAPILLI_TEST("破棄したカードは開き直さない (CC-V5-INV-08)") {
@@ -115,7 +115,7 @@ LAPILLI_TEST("破棄したカードは開き直さない (CC-V5-INV-08)") {
 	const auto card = repo.open("new", item(), 5000);
 	LAPILLI_CHECK_EQ(card.id, std::string("d1"));
 	LAPILLI_CHECK(card.state == CardState::discarded);
-	LAPILLI_CHECK_EQ(repo.count_discarded(), std::int64_t(1));
+	LAPILLI_CHECK_EQ(repo.count_discarded(), std::int64_t{1});
 }
 
 LAPILLI_TEST("一覧: 既定は開いたもの、all は開閉 (破棄は discarded でだけ)") {
@@ -125,14 +125,14 @@ LAPILLI_TEST("一覧: 既定は開いたもの、all は開閉 (破棄は discar
 	repo.close("b", "source_resolved", 20);
 	auto human = item("w", "human-wait");
 	repo.open("c", human, 10);
-	LAPILLI_CHECK_EQ(repo.list(CardState::open, 100).size(), std::size_t(2));
-	LAPILLI_CHECK_EQ(repo.list(CardState::closed, 100).size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(repo.list(std::nullopt, 100).size(), std::size_t(3));
-	LAPILLI_CHECK_EQ(repo.list(CardState::discarded, 100).size(), std::size_t(0));
+	LAPILLI_CHECK_EQ(repo.list(CardState::open, 100).size(), std::size_t{2});
+	LAPILLI_CHECK_EQ(repo.list(CardState::closed, 100).size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(repo.list(std::nullopt, 100).size(), std::size_t{3});
+	LAPILLI_CHECK_EQ(repo.list(CardState::discarded, 100).size(), std::size_t{0});
 	//出所の種類の頭で絞る (TS 版の出所は混ざらない)
 	const auto hub = repo.list_open_by_kind_prefix("hub:");
-	LAPILLI_CHECK_EQ(hub.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(hub.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(hub[0].id, std::string("a"));
 	//% や _ はワイルドカードにならない
-	LAPILLI_CHECK_EQ(repo.list_open_by_kind_prefix("hub%").size(), std::size_t(0));
+	LAPILLI_CHECK_EQ(repo.list_open_by_kind_prefix("hub%").size(), std::size_t{0});
 }

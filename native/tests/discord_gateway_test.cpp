@@ -17,6 +17,7 @@
 #include <boost/beast/websocket.hpp>
 
 #include <atomic>
+#include <concepts>
 #include <condition_variable>
 #include <functional>
 #include <mutex>
@@ -146,7 +147,7 @@ void ack_loop(Ws& ws) {
 struct Waiter {
 	std::mutex mutex;
 	std::condition_variable cv;
-	template <class Pred>
+	template <std::predicate Pred>
 	bool wait(Pred pred, std::chrono::milliseconds limit = 5000ms) {
 		std::unique_lock lock(mutex);
 		return cv.wait_for(lock, limit, pred);
@@ -300,7 +301,7 @@ LAPILLI_TEST("受け口: ギルドの外と知らないコマンドは断り、/
 		ok.status = 204;
 		return ok;
 	};
-	DiscordRest rest(DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	DiscordRest rest(DiscordRestConfig{.api_base = "https://discord.test/api/v10", .token = "tok"}, fetch, [](auto) {});
 	std::vector<std::string> warnings;
 	std::vector<SlashCommand> commands{budget_command()};
 	SlashCommand broken;
@@ -341,7 +342,7 @@ LAPILLI_TEST("受け口: defer のコマンドは先に考え中 (type 5) を返
 		ok.body = "{}";
 		return ok;
 	};
-	DiscordRest rest(DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	DiscordRest rest(DiscordRestConfig{.api_base = "https://discord.test/api/v10", .token = "tok"}, fetch, [](auto) {});
 	SlashCommand slow;
 	slow.name = "slow";
 	slow.description = "x";
@@ -375,7 +376,7 @@ LAPILLI_TEST("登録はギルドのコマンドを PUT で置き換える") {
 		ok.body = "[]";
 		return ok;
 	};
-	DiscordRest rest(DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	DiscordRest rest(DiscordRestConfig{.api_base = "https://discord.test/api/v10", .token = "tok"}, fetch, [](auto) {});
 	InteractionRouter router({budget_command(), stat_command([] { return StatInputs{}; })}, kGuild, rest, [](const std::string&) {});
 	const auto defs = router.definitions();
 	LAPILLI_CHECK(defs.size() == 2u);

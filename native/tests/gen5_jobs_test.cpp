@@ -20,7 +20,7 @@ Database memory() {
 	return Database::open(":memory:", options);
 }
 
-const EnabledProject kProject{"ICE", "ICE", std::nullopt, ProjectConfig{"ICE", "p", {}, std::nullopt, std::nullopt}};
+const EnabledProject kProject{.code = "ICE", .name = "ICE", .repo_path = std::nullopt, .config = ProjectConfig{.conflux_project = "ICE", .praeforma_project = "p", .ux_sources = {}, .actio_assignee = std::nullopt, .replay = std::nullopt}};
 
 class FakeProjects final : public ProjectDirectory {
 public:

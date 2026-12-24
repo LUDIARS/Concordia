@@ -729,7 +729,7 @@ LAPILLI_TEST("受け口: 門で断れば考え中を出さず本人にだけ答�
 		ok.body = "{}";
 		return ok;
 	};
-	DiscordRest rest(DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	DiscordRest rest(DiscordRestConfig{.api_base = "https://discord.test/api/v10", .token = "tok"}, fetch, [](auto) {});
 	std::vector<std::function<void()>> queued;
 	bool accept = true;
 	ExCommandPorts ports;

@@ -12,6 +12,7 @@
 #include <lapilli/url.hpp>
 
 #include <algorithm>
+#include <concepts>
 #include <ctime>
 
 using namespace concordia;
@@ -92,7 +93,7 @@ Actor actor_of(const Json& row) {
 	return {str(row, "userId"), str(row, "guildId"), str(row, "channelId"), std::nullopt, row.at("isBot") == true, row.at("isWebhook") == true, staff::parse_role(str(row, "role"))};
 }
 
-template <class T, class F>
+template <class T, std::invocable<const Json&> F>
 std::vector<T> list_of(const Json& rows, F&& make) {
 	std::vector<T> out;
 	for (const auto& row : rows) out.push_back(make(row));
@@ -422,7 +423,7 @@ struct Scenario {
 		discord.state = Json{{"saved", nullptr}, {"channels", Json::array({Json{{"id", "100000000000000070"}, {"type", 0}, {"name", "雑談"}, {"topic", nullptr}, {"parent_id", nullptr}},
 			Json{{"id", "100000000000000071"}, {"type", 0}, {"name", "デイリーゴール"}, {"topic", "古い説明"}, {"parent_id", "100000000000000090"}}})}, {"messages", Json::array()}, {"threads", Json::array()}};
 		DiscordDeps deps;
-		deps.rest = std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{std::string(notify::kDiscordApiBase), "token"},
+		deps.rest = std::make_shared<const notify::DiscordRest>(notify::DiscordRestConfig{.api_base = std::string(notify::kDiscordApiBase), .token = "token"},
 			[this](const lapilli::http::ClientRequest& request) { return discord.handle(request); }, [](std::chrono::milliseconds) {});
 		deps.guild_id = kGuild;
 		deps.service = &service;

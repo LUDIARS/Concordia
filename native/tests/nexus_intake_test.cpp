@@ -153,7 +153,7 @@ LAPILLI_TEST("観測の本文: 正しい形は通り、知らない鍵・違う�
 LAPILLI_TEST("カードの本文: 形を確かめ、種類と時刻を読む") {
 	const auto ok = nexus::parse_card_report(cards(true, {card("c1")}));
 	LAPILLI_CHECK(ok.value.has_value());
-	LAPILLI_CHECK_EQ(ok.value->cards.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(ok.value->cards.size(), std::size_t{1});
 	LAPILLI_CHECK(ok.value->cards[0].raised_at_ms > 0);
 	LAPILLI_CHECK(!nexus::parse_card_report(R"({"schemaVersion":1,"complete":true,"cards":[{"cardId":"c1"}]})").value);
 	LAPILLI_CHECK(!nexus::parse_card_report(R"({"schemaVersion":1,"complete":"yes","cards":[]})").value);
@@ -162,17 +162,17 @@ LAPILLI_TEST("カードの本文: 形を確かめ、種類と時刻を読む") {
 LAPILLI_TEST("観測の写し: 古い revision は無視し、complete は載っていない走行を消す") {
 	nexus::ObservationStore store;
 	auto r1 = store.apply("site-a", parsed_report(report(false, {observation("run-1", 2), observation("run-2", 1)})), kNow);
-	LAPILLI_CHECK_EQ(r1.accepted, std::size_t(2));
+	LAPILLI_CHECK_EQ(r1.accepted, std::size_t{2});
 	auto r2 = store.apply("site-a", parsed_report(report(false, {observation("run-1", 1, "ended")})), kNow);
-	LAPILLI_CHECK_EQ(r2.ignored, std::size_t(1));
+	LAPILLI_CHECK_EQ(r2.ignored, std::size_t{1});
 	auto view = store.view(kNow);
-	LAPILLI_CHECK_EQ(view.size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(view[0].entries.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(view.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(view[0].entries.size(), std::size_t{2});
 	LAPILLI_CHECK_EQ(view[0].entries[0].observation.state, std::string("active"));
 	auto r3 = store.apply("site-a", parsed_report(report(true, {observation("run-2", 2, "idle")})), kNow);
-	LAPILLI_CHECK_EQ(r3.removed, std::size_t(1));
+	LAPILLI_CHECK_EQ(r3.removed, std::size_t{1});
 	view = store.view(kNow);
-	LAPILLI_CHECK_EQ(view[0].entries.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(view[0].entries.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(view[0].entries[0].observation.native_session_id, std::string("run-2"));
 	//24 時間を過ぎたら忘れる
 	LAPILLI_CHECK(store.view(kNow + nexus::kForgetAfterMs + 1).empty());
@@ -186,14 +186,14 @@ LAPILLI_TEST("カードの同期: 開く・写し直す・complete で閉じる�
 	int next = 0;
 	auto id = [&next] { return "card-" + std::to_string(++next); };
 	auto r1 = nexus::sync_cards(repo, "site-a", "user-a", parsed_cards(cards(false, {card("c1"), card("c2")})), kNow, id);
-	LAPILLI_CHECK_EQ(r1.opened, std::size_t(2));
+	LAPILLI_CHECK_EQ(r1.opened, std::size_t{2});
 	const auto c1 = repo.find_by_source("nexus-judgment:site-a", "c1");
 	LAPILLI_CHECK(c1.has_value());
 	LAPILLI_CHECK_EQ(*c1->owner_user_id, std::string("user-a"));
 	LAPILLI_CHECK_EQ(*c1->session_id, std::string("run-1"));
 	auto r2 = nexus::sync_cards(repo, "site-a", "user-a", parsed_cards(cards(true, {card("c1", "書き換えた")})), kNow + 1000, id);
-	LAPILLI_CHECK_EQ(r2.refreshed, std::size_t(1));
-	LAPILLI_CHECK_EQ(r2.closed, std::size_t(1));
+	LAPILLI_CHECK_EQ(r2.refreshed, std::size_t{1});
+	LAPILLI_CHECK_EQ(r2.closed, std::size_t{1});
 	LAPILLI_CHECK_EQ(repo.find_by_source("nexus-judgment:site-a", "c1")->summary, std::string("書き換えた"));
 	const auto c2 = repo.find_by_source("nexus-judgment:site-a", "c2");
 	LAPILLI_CHECK(c2->state == control_cards::CardState::closed);
@@ -204,13 +204,13 @@ LAPILLI_TEST("カードの同期: 開く・写し直す・complete で閉じる�
 	LAPILLI_CHECK(repo.find_by_source("nexus-judgment:site-ab", "x1")->state == control_cards::CardState::open);
 	//閉じたものがまた載れば開き直す
 	auto r3 = nexus::sync_cards(repo, "site-a", "user-a", parsed_cards(cards(false, {card("c2")})), kNow + 3000, id);
-	LAPILLI_CHECK_EQ(r3.opened, std::size_t(1));
+	LAPILLI_CHECK_EQ(r3.opened, std::size_t{1});
 	LAPILLI_CHECK(repo.find_by_source("nexus-judgment:site-a", "c2")->state == control_cards::CardState::open);
 }
 
 LAPILLI_TEST("拠点と利用者の対応: 形を読み、無ければ管理者だけの持ち主にする") {
 	const auto owners = nexus::parse_nexus_owners(" site-a = user-a , site-b=user-b ");
-	LAPILLI_CHECK_EQ(owners.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(owners.size(), std::size_t{2});
 	LAPILLI_CHECK_EQ(owners.at("site-a"), std::string("user-a"));
 	LAPILLI_CHECK(nexus::parse_nexus_owners("").empty());
 	bool threw = false;
@@ -260,7 +260,7 @@ LAPILLI_TEST("受ける口: 観測とカードを受け、形が違えば 400、
 	const auto sent = http::handle_nexus(deps, signed_post("/v1/nexus/cards", cards(true, {card("c1")}), f.token), viewer(std::nullopt, false));
 	LAPILLI_CHECK_EQ(sent->status, 200);
 	LAPILLI_CHECK_EQ(body_of(*sent)["opened"].get<int>(), 1);
-	LAPILLI_CHECK_EQ(f.card_repo.list_open().size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(f.card_repo.list_open().size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(http::handle_nexus(deps, request("DELETE", "/v1/nexus/cards"), viewer(std::nullopt, true))->status, 405);
 	LAPILLI_CHECK_EQ(http::handle_nexus(deps, request("GET", "/v1/nexus/quotas"), viewer(std::nullopt, true))->status, 404);
 	LAPILLI_CHECK(!http::handle_nexus(deps, request("GET", "/v1/nexusx"), viewer(std::nullopt, true)).has_value());
@@ -272,9 +272,9 @@ LAPILLI_TEST("観測を見る口: 管理者は全拠点、持ち主は自分の�
 	f.store.apply("site-a", parsed_report(report(true, {observation("run-1", 1)})), kNow);
 	f.store.apply("site-z", parsed_report(report(true, {observation("run-9", 1)})), kNow);
 	const auto admin = body_of(*http::handle_nexus(deps, request("GET", "/v1/nexus/observations"), viewer(std::nullopt, true)));
-	LAPILLI_CHECK_EQ(admin["sites"].size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(admin["sites"].size(), std::size_t{2});
 	const auto owner = body_of(*http::handle_nexus(deps, request("GET", "/v1/nexus/observations"), viewer(std::string("user-a"), false)));
-	LAPILLI_CHECK_EQ(owner["sites"].size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(owner["sites"].size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(owner["sites"][0]["site_id"].get<std::string>(), std::string("site-a"));
 	LAPILLI_CHECK(!owner["sites"][0]["observations"][0]["stale"].get<bool>());
 	const auto other = body_of(*http::handle_nexus(deps, request("GET", "/v1/nexus/observations"), viewer(std::string("user-b"), false)));
@@ -309,15 +309,15 @@ LAPILLI_TEST("回答の写し: 渡す前は上書きし、ack はその拠点の
 	const auto a2 = repo.put("card-1", "site-a", "c1", "やっぱり止めて", "user-a", kNow + 1, id);
 	LAPILLI_CHECK_EQ(a1.answer_id, a2.answer_id);
 	auto pending = repo.pending("site-a");
-	LAPILLI_CHECK_EQ(pending.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(pending.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(pending[0].answer, std::string("やっぱり止めて"));
-	LAPILLI_CHECK_EQ(repo.ack("site-b", {a1.answer_id}, kNow + 2), std::size_t(0));
-	LAPILLI_CHECK_EQ(repo.ack("site-a", {a1.answer_id, "unknown"}, kNow + 2), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo.ack("site-b", {a1.answer_id}, kNow + 2), std::size_t{0});
+	LAPILLI_CHECK_EQ(repo.ack("site-a", {a1.answer_id, "unknown"}, kNow + 2), std::size_t{1});
 	LAPILLI_CHECK(repo.pending("site-a").empty());
 	//渡した後に答え直すと新しい回答になる
 	const auto a3 = repo.put("card-1", "site-a", "c1", "もう一度", "user-a", kNow + 3, id);
 	LAPILLI_CHECK(a3.answer_id != a1.answer_id);
-	LAPILLI_CHECK_EQ(repo.pending("site-a").size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo.pending("site-a").size(), std::size_t{1});
 }
 
 LAPILLI_TEST("カードへの回答: 持ち主本人だけが Nexus のカードに答え、Nexus は自分の拠点の分を取って ack する") {
@@ -343,7 +343,7 @@ LAPILLI_TEST("カードへの回答: 持ち主本人だけが Nexus のカード
 	//Nexus が取りに来る
 	LAPILLI_CHECK_EQ(http::handle_nexus(deps, request("GET", "/v1/nexus/answers"), viewer(std::nullopt, true))->status, 401);
 	const auto pending = body_of(*http::handle_nexus(deps, signed_get("/v1/nexus/answers", f.token), viewer(std::nullopt, false)));
-	LAPILLI_CHECK_EQ(pending["answers"].size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(pending["answers"].size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(pending["answers"][0]["cardId"].get<std::string>(), std::string("c1"));
 	LAPILLI_CHECK_EQ(pending["answers"][0]["answer"].get<std::string>(), std::string("マージしてよい"));
 	LAPILLI_CHECK_EQ(pending["answers"][0]["answeredBy"].get<std::string>(), std::string("user-a"));

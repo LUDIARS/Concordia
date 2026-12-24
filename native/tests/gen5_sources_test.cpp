@@ -72,20 +72,20 @@ LAPILLI_TEST("登録・別の綴りの変更列・(source, kind) ごとの最後
 	SqliteGen5Store store(std::move(db));
 
 	const auto registered = store.list();
-	LAPILLI_CHECK_EQ(registered.size(), std::size_t(3));
+	LAPILLI_CHECK_EQ(registered.size(), std::size_t{3});
 	LAPILLI_CHECK_EQ(registered[0].code, std::string("ICE"));
 
 	const auto signals = store.signals("ICE", registered);
 	//seq 順: k2 (ig:playtest-review の最後), k3 (cf:build)、続いて受付台帳 observed / queued
-	LAPILLI_CHECK_EQ(signals.size(), std::size_t(4));
-	LAPILLI_CHECK_EQ(*signals[0].seq, std::int64_t(2));
-	LAPILLI_CHECK_EQ(signals[0].observed_at, std::int64_t(200));
-	LAPILLI_CHECK_EQ(signals[0].received_at, std::int64_t(201));
-	LAPILLI_CHECK_EQ(*signals[1].seq, std::int64_t(3));
+	LAPILLI_CHECK_EQ(signals.size(), std::size_t{4});
+	LAPILLI_CHECK_EQ(*signals[0].seq, std::int64_t{2});
+	LAPILLI_CHECK_EQ(signals[0].observed_at, std::int64_t{200});
+	LAPILLI_CHECK_EQ(signals[0].received_at, std::int64_t{201});
+	LAPILLI_CHECK_EQ(*signals[1].seq, std::int64_t{3});
 	LAPILLI_CHECK_EQ(signals[2].kind, std::string("observed"));
 	LAPILLI_CHECK_EQ(signals[2].summary, std::string("disabled 0123456789ab (main)"));
 	LAPILLI_CHECK_EQ(signals[3].kind, std::string("queued"));
-	LAPILLI_CHECK_EQ(signals[3].observed_at, std::int64_t(300));
+	LAPILLI_CHECK_EQ(signals[3].observed_at, std::int64_t{300});
 	LAPILLI_CHECK_EQ(*judge_steps(steps(), signals, 500).current_step, 8);
 
 	LAPILLI_CHECK(store.latest_events_by_source_kind({}).empty());
@@ -94,7 +94,7 @@ LAPILLI_TEST("登録・別の綴りの変更列・(source, kind) ごとの最後
 
 LAPILLI_TEST("Excubitor の一覧: services が無ければ空、形が違えば throw、state は文字列にする") {
 	const auto list = parse_excubitor_services(R"({"services":[{"code":"ingenium","name":"Ingenium","state":"running","port":1},{"code":"x","state":3}]})");
-	LAPILLI_CHECK_EQ(list.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(list.size(), std::size_t{2});
 	LAPILLI_CHECK_EQ(*list[0].name, std::string("Ingenium"));
 	LAPILLI_CHECK_EQ(list[0].state, std::string("running"));
 	LAPILLI_CHECK(!list[1].name);
@@ -119,7 +119,7 @@ LAPILLI_TEST("Excubitor の口: URL と待つ上限、届かなければ throw")
 	const ExcubitorServices source("http://127.0.0.1:17332//", 5000, http);
 	LAPILLI_CHECK_EQ(source.services()[0].code, std::string("actio"));
 	LAPILLI_CHECK_EQ(seen_url, std::string("http://127.0.0.1:17332/api/v1/services"));
-	LAPILLI_CHECK_EQ(seen_timeout, std::int64_t(5000));
+	LAPILLI_CHECK_EQ(seen_timeout, std::int64_t{5000});
 	reachable = false;
 	LAPILLI_CHECK_THROWS(source.services());
 }

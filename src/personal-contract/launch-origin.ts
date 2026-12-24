@@ -1,3 +1,5 @@
+import { isTendentiaGrokCallName, TENDENTIA_GROK_PRODUCT } from "./tendentia-grok.js";
+
 /**
  * 個人契約 (この PC の CLI ログイン) で AI を動かしてよいかを、起点 (`origin`) から決める純関数。
  *
@@ -36,8 +38,9 @@ export const PERSONAL_CONTRACT_REFUSED = "personal_contract_unattended_launch_re
  * (spec/feature/personal-contract-auto-stop.md「個人プロダクト」) を一緒に直す。
  * - `gen5-calliope`: Gen5 ループの Calliope のスキルの実行 (振り分け・潮流の開閉・仕様の同期)。neco 2026-12-13。
  * - `gen5-implement`: Gen5 ループで Cc が Actio のタスクを実装させる対話セッション (ソロモード)。neco 2026-12-14。
+ * - `tendentia-grok`: Tendentia が Grok に頼む 8 つの委託 (tendentia-grok.ts の委託名だけ)。K.M. 2026-12-25。
  */
-export const PERSONAL_PRODUCT_LAUNCHES = ["gen5-calliope", "gen5-implement"] as const;
+export const PERSONAL_PRODUCT_LAUNCHES = ["gen5-calliope", "gen5-implement", TENDENTIA_GROK_PRODUCT] as const;
 export type PersonalProductLaunch = (typeof PERSONAL_PRODUCT_LAUNCHES)[number];
 
 function isPersonalProductLaunch(value: string | null | undefined): value is PersonalProductLaunch {
@@ -109,7 +112,14 @@ export function personalContractStoppedFlag(stored: boolean): boolean {
   return stored && SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED;
 }
 
-/** DelegationService の `refuseLaunch` に渡す本番の判定。 */
-export function personalContractDelegationGate(input: { origin?: LaunchOrigin }): string | null {
-  return personalContractLaunchRefusal(input.origin);
+/**
+ * DelegationService の `refuseLaunch` に渡す本番の判定。
+ * 委託で個人プロダクトとして通すのは `tendentia-grok` の委託名だけ。Gen5 の名前は委託では使えない (名乗っても `self` 以外は断る)。
+ */
+export function personalContractDelegationGate(
+  input: { origin?: LaunchOrigin; personal_product?: string | null; call_name?: string },
+): string | null {
+  const product = input.personal_product === TENDENTIA_GROK_PRODUCT && isTendentiaGrokCallName(input.call_name)
+    ? TENDENTIA_GROK_PRODUCT : null;
+  return personalContractLaunchRefusal(input.origin, product);
 }

@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
 import { FEDERATION_LAUNCH_VIA } from "../src/personal-contract/launch-actor.js";
 import { ENTER_KEY_TEXT } from "../src/platform/enter-key.js";
-import { makeTestApp, TEST_ADMIN_HEADERS, TEST_INTERNAL_HEADERS, TEST_REMOTE_CALLER_HEADERS } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS, TEST_INTERNAL_HEADERS, TEST_REMOTE_CALLER_HEADERS, TEST_TENDENTIA_CALLER_TOKEN } from "./helpers/test-app.js";
 
 const OWNER = "111111111111";
 const STRANGER = "222222222222";
@@ -39,6 +39,18 @@ describe("personal contract launch routes", () => {
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
     }));
+
+  it("Tendentia のトークンは委託の口にだけ配線され、セッションの起動・管理の操作・ほかの委託には効かない", async () => {
+    const headers = { "content-type": "application/json", "x-concordia-tendentia-caller": TEST_TENDENTIA_CALLER_TOKEN };
+    const post = (path: string, body: unknown, method = "POST") => env.app.request(path, { method, headers, body: JSON.stringify(body) });
+    const other = await post("/v1/delegation/invoke", { call_name: "sol", args: {}, spawn: true });
+    expect([other.status, ((await other.json()) as { error: string }).error]).toEqual([403, "tendentia_call_not_allowed"]);
+    const known = await post("/v1/delegation/invoke", { call_name: "grok-trend-daily", args: {}, spawn: true });
+    expect([known.status, ((await known.json()) as { error: string }).error]).toEqual([400, "tendentia_request_key_required"]);
+    expect((await spawn({ provider: "claude", cwd: env.logsDir }, headers)).status).toBeGreaterThanOrEqual(400);
+    expect((await post("/v1/admin/settings", {}, "PUT")).status).toBeGreaterThanOrEqual(400);
+    expect(spawnCalls).toHaveLength(0);
+  });
 
   describe("POST /v1/admin/spawn-session", () => {
     it("管理トークンが一致した WebUI の起動は self で通す", async () => {

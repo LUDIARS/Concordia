@@ -86,6 +86,7 @@ import { mergeTaskflowReference, TASKFLOW_REFERENCE } from "../delegation/work-k
 import { siteCategoryDefaultsRouter } from "./delegation-site-category-defaults.js";
 import { requestLaunchOrigin } from "./launch-origin-request.js";
 import { resolveDelegationOrigin } from "../personal-contract/delegation-origin.js";
+import { readTendentiaInvoke } from "./tendentia-grok-invoke.js";
 import {
   SESSION_SECRET_HEADER,
   stripSecretSessionMetadata,
@@ -272,6 +273,8 @@ const RunCommitSchema = z.object({
 export interface DelegationApiDeps {
   /** 管理トークン (持ち主の WebUI 操作)。一致した invoke は持ち主本人の起動 (self)。 */
   adminActorToken?: string | null;
+  /** Tendentia 呼び出し元トークン。未設定なら Tendentia の委託を受けない (fail-closed)。 */
+  tendentiaCallerToken?: string | null;
   /** 内部トークン。これが付いた要求の行為者 (requester_discord_user_id) だけを起点の判定に使う。 */
   internalActorToken?: string | null;
   /** 行為者が持ち主かの判定器。 */
@@ -732,10 +735,28 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }
   });
 
+  /** 起動の途中にある Tendentia の run。 */
+  const tendentiaStarting = new Set<string>();
   app.post("/invoke", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = InvokeSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
+    // Tendentia の印が付いた要求は、ここで確かめて専用の狭い形だけを受ける (tendentia-grok-delegation.md)。
+    const tendentia = readTendentiaInvoke(c, body, parsed.data, deps);
+    if (tendentia.kind === "refused") return c.json({ error: tendentia.error }, tendentia.status);
+    if (tendentia.kind === "accepted") {
+      const { input } = tendentia;
+      const existing = await deps.repo.findRun(input.reserved_run_id);
+      if (existing && existing.call_name !== input.call_name) return c.json({ error: "request_key_in_use" }, 409);
+      if (existing) return c.json({ ok: true, reused: true, run: await serializeRun(existing), ...describeRunStatusForQuery(existing) });
+      // run の行は起動の後にできるので、同じキーの要求が同時に来ても 1 つだけを起こす。
+      if (tendentiaStarting.has(input.reserved_run_id)) return c.json({ error: "request_in_progress" }, 409);
+      tendentiaStarting.add(input.reserved_run_id);
+      const started = await deps.service.invoke(input).finally(() => tendentiaStarting.delete(input.reserved_run_id));
+      if (!started.ok) return c.json({ error: started.error, detail: started.details }, started.error.startsWith("unknown call_name") ? 404 : 400);
+      emitDelegationRunChanged(started.run);
+      return c.json(await serializeInvokeResult(started));
+    }
     const referenced = mergeTaskflowReference(parsed.data.args, parsed.data.taskflow_reference);
     if (!referenced.ok) return c.json({ error: referenced.error }, 400);
     parsed.data.args = referenced.args;

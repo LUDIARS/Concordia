@@ -148,6 +148,7 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
   - [sidecar-lifecycle-model-refresh.md](feature/sidecar-lifecycle-model-refresh.md) — 常駐サイドカー・待機判定・モデル更新 (draft)
   - [subsidiary-delegation.md](feature/subsidiary-delegation.md) — 子会社 Delegation — 設計 (planned)
   - [task-workflow-v3.md](feature/task-workflow-v3.md) — Task workflow v3.0 — Actio authority
+  - [tendentia-grok-delegation.md](feature/tendentia-grok-delegation.md) — Tendentia の Grok 委託 (draft)
 - UX: [agent-delegation.md](ux/agent-delegation.md)
 - 設計・契約: [ddd.md](architecture/ddd.md)
 - 不変条件 ID: `CC-TF-EXEC-INV-01〜04`

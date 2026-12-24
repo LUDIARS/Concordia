@@ -8,6 +8,7 @@ import type { DelegationRepo, CreateTemplateInput, DelegationProvider, Delegatio
 import { ASTRA_WITH_SIDECAR_PROFILE, ASTRA_WITH_SIDECAR_TITLE } from "./sidecar/profile.js";
 import { TEMPLATE_CALL_NAME_RENAMES } from "./template-call-names.js";
 import { KNOWLEDGE_ARTICLE_TEMPLATES } from "./knowledge-article-templates.js";
+import { TENDENTIA_GROK_TEMPLATES } from "./tendentia-grok/templates.js";
 import { BOUNTY_TRIAGE_TEMPLATE } from "../bounty/triage-template.js";
 import { AGY_OPUS_DEFAULT_EFFORT, AGY_OPUS_MODEL_BY_EFFORT, OPUS_AGY_TEMPLATE_IDENTITY } from "./opus-agy-identity.js";
 
@@ -553,6 +554,8 @@ function seedTemplates(identifiers: SeedIdentifiers): CreateTemplateInput[] {
     is_active: true,
   },
   ...KNOWLEDGE_ARTICLE_TEMPLATES,
+  // Tendentia (トレンド解析) が Grok に頼む 8 つ (tendentia-grok-delegation.md)。
+  ...TENDENTIA_GROK_TEMPLATES,
   {
     call_name: "sonnet-ask",
     title: "設計相談 (Director 問診)",

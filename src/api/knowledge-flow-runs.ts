@@ -9,12 +9,17 @@
  * 失敗として数えた試行の run も同じ口で failed として閉じる。 次の試行は別のキーで起動するので、
  * 閉じないと前の試行の委託先が実行枠を塞ぎ続ける。
  * 時間切れは実行枠を待った時間を数えないよう、 子セッションの開始時刻から測る (GET /runs/started)。
+ *
+ * Tendentia の Grok 委託 (tendentia-grok-delegation.md) も同じ口を使う。 画面も子セッションも無いので、
+ * 開始時刻は起こした側の控えから返し、 閉じると起こした側が自分の Grok を止める。 呼べるのは Tendentia だけ。
  */
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { DelegationRunRow } from "../db/delegation-repo.js";
-import { isKnowledgeArticleCallName } from "../delegation/knowledge-article-templates.js";
+import { isBriefOnlyCallName } from "../delegation/brief-only.js";
+import { isTendentiaGrokCallName } from "../personal-contract/tendentia-grok.js";
+import { TENDENTIA_CALLER_TOKEN_HEADER, tendentiaCallerVerified } from "../shared/tendentia-caller-token.js";
 import { requestKeyRunId } from "../delegation/request-key.js";
 import { emitDelegationRunChanged } from "../delegation/run-events.js";
 import type { CompletedSessionStopResult } from "../control/session-end-process.js";
@@ -37,6 +42,10 @@ export interface KnowledgeFlowRunDeps {
   childStartedAt(sessionId: string): Awaitable<number | null>;
   stopProcesses(metadata: string | null): Promise<CompletedSessionStopResult>;
   emitChanged?: (run: DelegationRunRow) => void;
+  /** Tendentia 呼び出し元トークン。 未設定なら Tendentia の run には触らせない (fail-closed)。 */
+  tendentiaCallerToken?: string | null;
+  /** 子セッションの無い委託を起こした時刻 (epoch ミリ秒)。 */
+  headlessStartedAt?(run: DelegationRunRow): Awaitable<number | null>;
 }
 
 const RequestKey = z.string().trim().min(1).max(512);
@@ -44,12 +53,23 @@ const Close = z.object({ request_key: RequestKey, outcome: z.enum(["completed", 
 
 export function knowledgeFlowRunsRouter(deps: KnowledgeFlowRunDeps): Hono {
   const app = new Hono();
+  /** この口で扱ってよい run か。 だめなら理由を返す。 */
+  const refusal = (c: Context, run: DelegationRunRow): string | null => {
+    if (!isBriefOnlyCallName(run.call_name)) return "scope_mismatch";
+    return isTendentiaGrokCallName(run.call_name)
+      && !tendentiaCallerVerified(c.req.header(TENDENTIA_CALLER_TOKEN_HEADER), deps.tendentiaCallerToken)
+      ? "tendentia_caller_required" : null;
+  };
   /** 委託先が動き始めた時刻。 待ち行列にいる間・子が無い run・知らないキーは null。 */
   app.get("/runs/started", async (c) => {
     const key = RequestKey.safeParse(c.req.query("request_key"));
     if (!key.success) return c.json({ error: "invalid_request_key" }, 400);
     const run = await deps.findRun(requestKeyRunId(key.data));
-    if (run && !isKnowledgeArticleCallName(run.call_name)) return c.json({ error: "scope_mismatch" }, 403);
+    const refused = run && refusal(c, run);
+    if (refused) return c.json({ error: refused }, 403);
+    if (run && isTendentiaGrokCallName(run.call_name)) {
+      return c.json({ started_at: run.status === "queued" ? null : await deps.headlessStartedAt?.(run) ?? null });
+    }
     return c.json({ started_at: run?.child_session_id ? await deps.childStartedAt(run.child_session_id) : null });
   });
   /** 受け入れた段階 (completed)・捨てた試行 (failed) の run を閉じる。 同じキーを何度送っても結果は変わらない。 */
@@ -58,7 +78,8 @@ export function knowledgeFlowRunsRouter(deps: KnowledgeFlowRunDeps): Hono {
     if (!input.success) return c.json({ error: "invalid_request_key" }, 400);
     const run = await deps.findRun(requestKeyRunId(input.data.request_key));
     if (!run) return c.json({ ok: true, closed: false, reason: "not_found" });
-    if (!isKnowledgeArticleCallName(run.call_name)) return c.json({ error: "scope_mismatch" }, 403);
+    const refused = refusal(c, run);
+    if (refused) return c.json({ error: refused }, 403);
     if (!OPEN_STATUSES.has(run.status)) return c.json({ ok: true, closed: false, reason: "not_active", status: run.status });
     const closed = await deps.closeRun(run.id, input.data.outcome);
     if (closed) (deps.emitChanged ?? emitDelegationRunChanged)(closed);

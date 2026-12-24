@@ -5,7 +5,10 @@ import { resolveMajorInjectContent } from "../control/major-inject-resolver.js";
  * spec/delegation.md §3-4.
  */
 
-import { isKnowledgeArticleCallName } from "./knowledge-article-templates.js";
+import { isBriefOnlyCallName } from "./brief-only.js";
+import { isTendentiaGrokCallName } from "../personal-contract/tendentia-grok.js";
+import { tendentiaGrokProblem } from "./tendentia-grok/request.js";
+import { startTendentiaGrok, type GrokRunnerDeps } from "./tendentia-grok/runner.js";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -163,6 +166,8 @@ export interface DelegationServiceDeps {
   repo: DelegationRepo;
   /** 端末 spawn を上書き (テスト用)。 省略時は実際に wt.exe を起動 */
   spawn?: DelegationSpawner;
+  /** Tendentia の Grok 委託の起動を差し替える口 (テスト用)。 省略時は公式の Grok CLI を起こす。 */
+  tendentiaGrok?: Omit<GrokRunnerDeps, "repo">;
   /** prompt file の出力先 dir (default = process.cwd()/delegation-prompts) */
   promptsDir?: string;
   /** delegation context に載せる協調 API URL。 */
@@ -327,6 +332,11 @@ export class DelegationService {
         return { ok: false, error: refusal };
       }
     }
+    const tendentiaGrok = isTendentiaGrokCallName(def.call_name);
+    if (tendentiaGrok && input.spawn !== false) {
+      const problem = await tendentiaGrokProblem(def, input);
+      if (problem) return { ok: false, error: problem };
+    }
     if (input.pending_task_queue && (!this.queue || !this.deps.taskStore || !input.reserved_run_id || !input.expected_task_revision || input.spawn === false
       || resolveManualKind(def) !== IMPLEMENTATION_MANUAL_KIND || typeof input.args.taskflow_reference !== "string")) {
       return { ok: false, error: "Scheduled implementation requires the delegation queue and an Actio task reservation" };
@@ -374,7 +384,7 @@ export class DelegationService {
     if (!plan.ok) return plan;
     // 委託前にドメインを確定して指示書の先頭へ織り込む (設計 §5 C-2 / §12.3 C-11)。
     // Anatomia が居ない / 索引に無い / ドメイン定義が無いときは何も足さずに進む。
-    let renderedPrompt = isKnowledgeArticleCallName(def.call_name) ? plan.renderedPrompt : await this.applyDomainPreamble(def, input, plan.renderedPrompt);
+    let renderedPrompt = isBriefOnlyCallName(def.call_name) ? plan.renderedPrompt : await this.applyDomainPreamble(def, input, plan.renderedPrompt);
 
     // 指示書の本文と構造化 branch を突き合わせる。 本文だけが branch を指している
     // 場合は呼び出し元の渡し忘れなので、 worktree を作らないまま spawn させない
@@ -383,7 +393,8 @@ export class DelegationService {
     const branchResolution = resolveDelegationBranch({
       contractBranch: input.contract_branch,
       argumentBranch: typeof input.branch === "string" ? input.branch : null,
-      promptText: renderedPrompt,
+      // 話題の言葉を、作業ブランチの指定と読み違えない。
+      promptText: tendentiaGrok ? "" : renderedPrompt,
     });
     if (!branchResolution.ok) return { ok: false, error: branchResolution.error };
     input = { ...input, branch: branchResolution.branch ?? undefined };
@@ -614,6 +625,7 @@ export class DelegationService {
     shouldSpawn: boolean,
     startedAt = Date.now(),
   ): Promise<LaunchResult> {
+    if (isTendentiaGrokCallName(def.call_name)) return this.launchTendentiaGrok(runId, def, input, renderedPrompt, shouldSpawn);
     const requestedProvider = input.overrides?.provider ?? def.target_provider;
     let provider = applyDelegationProviderPolicy(requestedProvider);
     let modelInput = input.overrides?.model !== undefined ? input.overrides.model : def.model;
@@ -766,7 +778,7 @@ export class DelegationService {
     // Concordia が足すのは「本文が全文」「迷っても止まらない」「終わり方」の 3 点だけ。
     // 経緯は delegation/parttimer-inject.ts 冒頭 (2026-09-03 neco 指示)。
     const isParttimer = def.category === "parttimer";
-    const articleBrief = isKnowledgeArticleCallName(def.call_name);
+    const articleBrief = isBriefOnlyCallName(def.call_name);
     // Genius command-pattern (定型作業のコマンド列) を task 文面で照会して差し込む。
     // Genius 不在・不一致・失敗は注入なしで委託を続行する (fail-soft)。
     // パートタイマーは対象外 — 本文が手順まで書き切っている定時作業なので、 一致しない
@@ -960,6 +972,56 @@ ${bundle.section}`;
       effort_decision_id: effortDecisionId,
       memoria_task: memoriaLink,
       bundled_docs: bundledDocs,
+    };
+  }
+
+  /**
+   * Tendentia の Grok 委託の起動。 画面も子セッションも作らず、 公式の Grok CLI を 1 回だけ動かす
+   * (spec/feature/tendentia-grok-delegation.md)。 ほかの Grok の委託はこの経路に入らない。
+   */
+  private async launchTendentiaGrok(
+    runId: string, def: DelegationDefinition, input: InvokeInput, renderedPrompt: string, shouldSpawn: boolean,
+  ): Promise<LaunchResult> {
+    // 待ち行列で待つ間に、 許可・ひな形・保存先が変わっていないかを起こす直前にも見る。
+    const problem = shouldSpawn ? this.deps.refuseLaunch(input) ?? await tendentiaGrokProblem(def, input) : null;
+    if (problem) return { ok: false, error: problem };
+    const model = resolveTemplateModel({ provider: "grok", model: input.overrides?.model ?? def.model, roles: await this.roleMap() });
+    if (!model.ok) return { ok: false, error: model.error };
+    const effectiveModel = resolveDelegationSpawn("grok", model.model).effectiveModel;
+    if (!effectiveModel) return { ok: false, error: "grok_model_unresolved" };
+    const promptPath = join(this.promptsDir, `${runId}.md`);
+    try {
+      await mkdir(this.promptsDir, { recursive: true });
+      await writeFile(promptPath, renderedPrompt, "utf8");
+    } catch (err) {
+      return { ok: false, error: `failed to write prompt file: ${(err as Error).message}` };
+    }
+    const started = shouldSpawn
+      ? await startTendentiaGrok({
+        runId, callName: def.call_name, prompt: renderedPrompt, promptPath, model: effectiveModel,
+        cwd: input.cwd!, savePath: String(input.args.save_path),
+      }, { ...this.deps.tendentiaGrok, repo: this.deps.repo })
+      : null;
+    return {
+      ok: true,
+      provider: "grok",
+      status: !started ? "pending" : started.ok ? "spawned" : "spawn_failed",
+      spawn_pid: started?.ok ? started.pid : null,
+      spawn_command: started?.ok ? started.command : null,
+      error_message: started && !started.ok ? started.error : null,
+      cwd: input.cwd ?? null,
+      branch: null,
+      worktree_path: null,
+      worktree_created: false,
+      worktree_state: null,
+      effort_level: null,
+      effort_source: null,
+      effort_bucket: null,
+      effective_model: effectiveModel,
+      fast_mode: false,
+      effort_decision_id: null,
+      memoria_task: null,
+      bundled_docs: [],
     };
   }
 }

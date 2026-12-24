@@ -100,6 +100,7 @@ export const TEST_INTERNAL_TOKEN = "test-internal-actor-token";
 export const TEST_INTERNAL_HEADERS = { "x-concordia-internal-token": TEST_INTERNAL_TOKEN } as const;
 /** 本人のリモート MCP が起動に付けるトークン (テスト用)。 */
 export const TEST_REMOTE_CALLER_TOKEN = "test-remote-caller-token-0123456789abcdef";
+export const TEST_TENDENTIA_CALLER_TOKEN = "test-tendentia-caller-token-0123456789abcdef";
 export const TEST_REMOTE_CALLER_HEADERS = { "x-concordia-remote-caller": TEST_REMOTE_CALLER_TOKEN } as const;
 /** 本人のウィジェットブリッジが付けるトークン (テスト用に実行時生成)。 */
 export const TEST_WIDGET_CALLER_TOKEN = ["widget", "caller", "test", randomUUID().replace(/-/g, "")].join("-");
@@ -402,6 +403,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
     inputAuthority: opts.inputAuthority,
     internalActorToken: opts.internalActorToken === undefined ? TEST_INTERNAL_TOKEN : opts.internalActorToken,
+    tendentiaCallerToken: TEST_TENDENTIA_CALLER_TOKEN,
     remoteCallerToken: opts.remoteCallerToken === undefined ? TEST_REMOTE_CALLER_TOKEN : opts.remoteCallerToken,
     widgetCallerToken: opts.widgetCallerToken === undefined ? TEST_WIDGET_CALLER_TOKEN : opts.widgetCallerToken,
     ownerStampToken: opts.ownerStampToken === undefined ? TEST_OWNER_STAMP_TOKEN : opts.ownerStampToken,

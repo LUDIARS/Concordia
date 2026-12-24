@@ -139,6 +139,7 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
 |------|--------|-----------|------|
 | `CONCORDIA_ADMIN_TOKEN` | 空 (= 更新を全て拒否) | `admin/admin-token-env.ts` | 設定・社員名簿・チームの更新に要求する管理トークン。持ち主だけが知る値を backend サービスにだけ渡す (catalog に平文で書かない)。値は AI セッションから読めないワークスペースの外に置く。 |
 | `CONCORDIA_INTERNAL_ACTOR_TOKEN` | 空 (= 本体が起動時に乱数で作る) | `shared/internal-actor-token.ts` | Bot の adapter (backend 本体と chat-worker) だけが持つ内部トークン。起動・回答・inject の要求に付く行為者 (押した人の ID) と `discord:` / `slack:` の出所は、ヘッダー `x-concordia-internal-token` にこのトークンを付けた要求からだけ受ける。**本体だけで動かすなら設定不要**: 未設定なら本体が起動時に 32 バイトの乱数を作り、同じプロセスの Bot と受け口で使う (書き出さず、ログにも env にも出さない)。**chat-worker を別に動かすときだけ**、backend と chat-worker の両方に同じ値を渡す (起動時に env から消す)。chat-worker に値が無い・値が違うと、Discord・Slack からの起動・再開・回答の再開は断られ (fail-closed)、chat-worker は起動ログで警告する。値を入れるときは AI セッションから読めないワークスペースの外に置く。[個人契約での自動起動の停止](../feature/personal-contract-auto-stop.md) |
+| `CONCORDIA_TENDENTIA_TOKEN` | 空 (= Tendentia の委託を全て拒否) | `shared/tendentia-caller-token.ts` | Tendentia の collector だけが持つ 32 文字以上の乱数。ヘッダー `x-concordia-tendentia-caller` と一致した要求だけ、Tendentia の 8 つの Grok 委託を受ける ([tendentia-grok-delegation](../feature/tendentia-grok-delegation.md))。backend サービスにだけ Vault から渡し、起動時に読んだら env から消す。設定の更新やほかの起動には効かない。 |
 
 ---
 

@@ -12,6 +12,7 @@
 
 namespace concordia::gen5 {
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SqliteGen5Store final : public ProjectRegistry, public SignalSource {
 public:
 	explicit SqliteGen5Store(lapilli::sqlite::Database db);

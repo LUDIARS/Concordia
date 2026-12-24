@@ -13,6 +13,7 @@
 
 namespace concordia::http {
 
+//Thread-safety: thread-safe (post はどの糸からでも呼べる)。例外は stop で、持ち主の 1 本の糸から呼ぶ。再入: 仕事の中から post は呼べるが、stop は呼ばない (自分の糸を待つ)
 class SlowLane {
 public:
 	using Job = std::function<void()>;

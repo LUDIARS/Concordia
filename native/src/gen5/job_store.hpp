@@ -16,6 +16,7 @@ public:
 	using std::runtime_error::runtime_error;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SqliteJobStore final : public JobStore {
 public:
 	explicit SqliteJobStore(lapilli::sqlite::Database db);

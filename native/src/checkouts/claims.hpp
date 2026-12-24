@@ -60,6 +60,7 @@ struct ClaimResult {
 };
 
 //接続 1 本を mutex で守る (HTTP の糸・見回りの糸から呼ぶ)
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ClaimsRepository {
 public:
 	//ensure_claims_schema を済ませた接続を渡す

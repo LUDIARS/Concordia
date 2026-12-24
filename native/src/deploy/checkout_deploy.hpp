@@ -77,6 +77,7 @@ struct CheckoutDeployInput {
 };
 
 //deploy を 1 回試みる。実行しなかったときも理由の分かる結果を返し、例外は投げない (TS 版 deployAfterCheckoutPublish)
+//Thread-safety: thread-safe (同じサービスの deploy は 1 本ずつ。CheckoutDeployDeps の関数は同時に呼ばれる)。再入: サービスの鍵の中で deps を呼ぶので、deps から deploy を呼ばない
 class CheckoutDeployer {
 public:
 	explicit CheckoutDeployer(CheckoutDeployDeps deps);
@@ -97,6 +98,7 @@ std::string deploy_claim_note(const std::string& repo_name, const std::optional<
 // ---- 知らせの受け取り ----
 
 //知らせの本文から deploy の入力を作る。checkout の前進でない・10 分以内に同じ前進を受けていれば nullopt (TS 版 watch.ts の onNotice)
+//Thread-safety: thread-safe (seen_ は mutex_ の中)。再入: 呼び返しは無い (now_ms は鍵の外で呼ぶ)
 class CheckoutNoticeWatch {
 public:
 	explicit CheckoutNoticeWatch(std::function<std::int64_t()> now_ms);

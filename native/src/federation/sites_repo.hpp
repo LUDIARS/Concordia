@@ -45,6 +45,7 @@ struct SiteRow {
 	std::vector<std::string> departments;	//列が無い・読めなければ空
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: now_sec は鍵の中で呼ぶので、そこから呼び返さない
 class SitesRepo {
 public:
 	SitesRepo(lapilli::sqlite::Database db, shared::SecretBox box, std::function<std::int64_t()> now_sec);

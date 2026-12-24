@@ -106,6 +106,7 @@ bool seed_domain_review(const std::string& project, const std::optional<std::str
 std::map<std::string, std::vector<std::string>> renamed_from_by_code(const std::vector<ProjectCodeRename>& renames,
 	const std::vector<std::string>& registered);
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ProjectCodesRepository {
 public:
 	//ensure_project_codes_schema を済ませた接続を渡す

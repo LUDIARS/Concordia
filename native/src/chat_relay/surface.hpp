@@ -51,6 +51,7 @@ std::int64_t snowflake_ms(std::string_view id);
 
 //スレッド (チャンネルの種類 10・11・12) の親を覚える。Gateway の GUILD_CREATE・CHANNEL_*・THREAD_* から集め、
 //知らないチャンネルは呼び出し側が REST で読んで remember する。糸をまたいで使える
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ChannelPlaces {
 public:
 	explicit ChannelPlaces(std::string guild_id) : guild_id_(std::move(guild_id)) {}

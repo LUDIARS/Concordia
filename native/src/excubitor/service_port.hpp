@@ -50,6 +50,7 @@ struct EndpointOptions {
 	std::int64_t ttl_ms = kRememberedPortTtlMs;
 };
 
+//Thread-safety: thread-safe (mutex_ が守るのは remembered_ だけ。EndpointOptions の関数は同時に呼ばれる)。再入: 鍵の中で now を呼ぶので、now から resolve_port を呼ばない
 class EndpointResolver {
 public:
 	explicit EndpointResolver(EndpointOptions options);

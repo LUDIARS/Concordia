@@ -15,6 +15,7 @@
 
 namespace concordia::shared {
 
+//Thread-safety: thread-safe (trigger はどの糸からでも呼べる)。例外は start と stop で、持ち主の 1 本の糸から呼ぶ。再入: work は鍵を外して呼ぶので trigger は呼べるが、stop は呼ばない (自分の糸を待つ)
 class Periodic {
 public:
 	Periodic(std::string name, std::chrono::milliseconds interval, std::function<void()> work, std::function<void(const std::string&)> warn,

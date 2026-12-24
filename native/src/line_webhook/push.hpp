@@ -73,6 +73,7 @@ struct PushResult {
 };
 
 //サービスごとの送信枠と requestId ごとの結果。同じ requestId の同時の要求は同じ送信を待つ。糸をまたいで使える
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class PushLedger {
 public:
 	enum class Kind {

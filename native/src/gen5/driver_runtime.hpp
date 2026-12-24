@@ -35,6 +35,7 @@ struct DriverRuntimeOptions {
 	std::chrono::milliseconds job_interval{5000};
 };
 
+//Thread-safety: thread-compatible (create・start・stop・poll_once は持ち主の 1 本の糸から。start の後の poll_once は feed_ の糸だけが呼ぶ)。再入: 呼び返しから stop を呼ばない (自分の糸を待つ)
 class DriverRuntime {
 public:
 	//config が空なら nullptr

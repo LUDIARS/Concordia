@@ -26,6 +26,7 @@ struct CardTriagePatch {
 	std::optional<std::string> human_action;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。例外は set_opened_listener で、複数の糸が使い始める前に置く。再入: opened_listener は鍵を外してから呼ぶので、そこから呼び返してよい
 class ControlCardRepository {
 public:
 	//ensure_schema を済ませた接続を渡す

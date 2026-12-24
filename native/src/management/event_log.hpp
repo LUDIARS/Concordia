@@ -62,6 +62,7 @@ std::string require_kind(std::string_view value, std::string_view field = "kind"
 std::string require_project(std::string_view value);
 std::string require_text(std::string_view value, std::string_view field, std::size_t limit);
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class EventLog {
 public:
 	explicit EventLog(lapilli::sqlite::Database db);

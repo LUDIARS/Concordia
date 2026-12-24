@@ -43,6 +43,7 @@ bool upsert_queue_channel_message(const QueueChannelPorts& ports, const std::str
 QueueChannelPorts discord_queue_channel_ports(const notify::DiscordRest& rest, notify::DiscordConfigRepository& config);
 
 //discord_session_channels (TS 版の表) から終わっていないセッションのチャンネル。表が無ければ nullopt
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SessionChannels {
 public:
 	explicit SessionChannels(lapilli::sqlite::Database db);

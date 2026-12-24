@@ -96,6 +96,7 @@ struct TaskLedgerDeps {
 	std::int64_t lease_ms = kTaskLeaseMs;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。例外は observe_results で、動き出す前に 1 度だけ置く。再入: 鍵の中で TaskLedgerDeps の関数を呼ぶので、そこから呼び返さない。observer は鍵を外してから呼ぶ
 class TaskLedger {
 public:
 	explicit TaskLedger(TaskLedgerDeps deps);

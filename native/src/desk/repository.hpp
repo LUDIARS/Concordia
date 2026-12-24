@@ -36,6 +36,7 @@ struct NewDeskRequest {
 	bool requester_trusted = false;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class DeskRepository {
 public:
 	//ensure_desk_schema を済ませた接続を渡す

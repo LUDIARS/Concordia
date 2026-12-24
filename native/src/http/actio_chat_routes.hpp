@@ -14,6 +14,7 @@
 
 namespace concordia::http {
 
+//Thread-safety: thread-safe (running は写しの間で共有する atomic。ほかのメンバは置いた後に変えない)。再入: 呼び返しは無い
 struct ActioChatRouteDeps {
 	std::string secret;	//空なら 503
 	actio::ChatProxy* proxy = nullptr;

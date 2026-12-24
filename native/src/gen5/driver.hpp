@@ -52,6 +52,7 @@ struct DriverDeps {
 //改善提案の受け付けの記録の summary (TS 版 proposal-job.ts gen5ProposalSummary、1900 字で詰める)
 std::string proposal_summary(std::string_view origin_summary);
 
+//Thread-safety: thread-safe (on_* と idle はどの糸からでも呼べる)。例外は stop で、持ち主の 1 本の糸から呼ぶ。再入: 観測の処理の中から on_* は積めるが、idle と stop は呼ばない (自分を待つ)
 class Driver {
 public:
 	explicit Driver(DriverDeps deps);

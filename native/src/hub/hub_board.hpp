@@ -48,6 +48,7 @@ struct ReadOutcome {
 	std::string error;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: CardSink は鍵を外してから呼ぶので、そこから呼び返してよい
 class HubBoard {
 public:
 	HubBoard(const HubConfig& config, CardSink& cards);

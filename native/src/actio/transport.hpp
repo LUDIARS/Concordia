@@ -48,6 +48,7 @@ struct TransportOptions {
 	std::function<void(std::int64_t ms)> sleep;	//空なら本当に待つ
 };
 
+//Thread-safety: thread-safe (mutex_ が守るのは last_port_ だけ。TransportOptions の関数は同時に呼ばれる)。再入: 鍵の中で now を呼ぶので、now から request を呼ばない
 class Transport {
 public:
 	explicit Transport(TransportOptions options);

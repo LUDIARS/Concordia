@@ -130,6 +130,7 @@ inline constexpr std::size_t kSettledCacheMaxEntries = 500;
 
 bool is_settled_local_pr_status(const std::string& status);
 
+//Thread-safety: thread-safe (覚えた値と取得中の印は mutex_ の中)。再入: load は鍵の外で呼ぶが、load から同じ id の get を呼ばない (自分の結果を待つ)。now は鍵の中で呼ぶ
 class SettledLocalPrCache {
 public:
 	explicit SettledLocalPrCache(std::function<std::int64_t()> now, std::int64_t ttl_ms = kSettledCacheTtlMs,

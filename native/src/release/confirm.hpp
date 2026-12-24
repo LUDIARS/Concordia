@@ -40,6 +40,7 @@ std::string develop_service_code(const std::string& code);
 
 inline constexpr std::int64_t kServiceMapTtlMs = 60000;
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: list・now_ms・warn は鍵の中で呼ぶので、そこから呼び返さない
 class ServiceMap {
 public:
 	//list は Excubitor のサービスの一覧 (失敗は throw)

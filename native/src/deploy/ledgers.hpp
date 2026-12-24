@@ -27,6 +27,7 @@ public:
 
 void ensure_deploy_ledger_schema(lapilli::sqlite::Database& db);
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: now_ms は鍵の中で呼ぶので、そこから呼び返さない
 class DeployLedgers {
 public:
 	//ensure_deploy_ledger_schema を済ませた接続を渡す

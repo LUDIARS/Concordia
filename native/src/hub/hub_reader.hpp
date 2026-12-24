@@ -42,6 +42,7 @@ ReadOutcome to_read_outcome(const FetchOutcome& fetched);
 
 using Clock = std::function<std::int64_t()>;
 
+//Thread-safety: thread-safe (request_refresh はどの糸からでも呼べる)。例外は start と stop で、持ち主の 1 本の糸から呼ぶ。再入: 鍵の中で clock を呼ぶので、clock から呼び返さない。読み取りの中から stop を呼ばない (自分の糸を待つ)
 class HubReader {
 public:
 	HubReader(HubConfig config, StatusFetcher& fetcher, HubBoard& board, Clock clock);

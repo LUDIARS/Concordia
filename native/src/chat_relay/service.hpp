@@ -28,6 +28,7 @@ namespace concordia::chat_relay {
 inline constexpr std::size_t kDefaultLedgerCapacity = 5000;
 
 //同じ messageId を 1 回だけ転送するための記録 (DCR-INV-03)。糸をまたいで使える
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class MessageLedger {
 public:
 	explicit MessageLedger(std::size_t capacity = kDefaultLedgerCapacity) : capacity_(capacity) {}

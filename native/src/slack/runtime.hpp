@@ -38,6 +38,7 @@ struct RuntimeOptions {
 	SlackSocketOptions socket;	//open_url・on_slash・warn は Runtime が埋める (時間の決めだけを試験で変える)
 };
 
+//Thread-safety: thread-safe (connected・team_id・post_reminder はどの糸からでも呼べる)。例外は receive_events で、start の前に置く。start と stop は持ち主の 1 本の糸から呼ぶ。再入: slash と event の処理から start・stop・connected を呼ばない (鍵か自分の糸を待つ)
 class Runtime {
 public:
 	explicit Runtime(RuntimeOptions options);

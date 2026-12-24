@@ -35,6 +35,7 @@ public:
 	explicit StatusPublishError(const std::string& code) : std::runtime_error(code) {}
 };
 
+//Thread-safety: thread-safe (refresh が重なったら、後の方は何もせず戻る)。再入: 呼び返しから refresh を呼んでも何もしない
 class StatusPublisher {
 public:
 	StatusPublisher(StatusStore store, StatusChannelPort channel, std::function<std::string()> new_nonce);

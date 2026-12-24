@@ -51,6 +51,7 @@ public:
 	virtual bool contains(const std::string& channel_id) = 0;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SqliteSessionChannels final : public SessionChannels {
 public:
 	explicit SqliteSessionChannels(lapilli::sqlite::Database db) : db_(std::move(db)) {}
@@ -74,6 +75,7 @@ struct RuntimeParts {
 	line_webhook::PushSender send_push;
 };
 
+//Thread-safety: thread-safe (HTTP・Gateway・作業の列の糸から呼べる)。例外は stop で、持ち主の 1 本の糸から呼ぶ。再入: bot_user_id と作業の列の仕事から set_bot_user_id と stop を呼ばない
 class Runtime {
 public:
 	Runtime(RuntimeParts parts, const notify::DiscordRest& rest, Log log);

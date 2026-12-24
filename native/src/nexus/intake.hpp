@@ -62,6 +62,7 @@ Parsed<ObservationReport> parse_observation_report(std::string_view body);
 Parsed<CardReport> parse_card_report(std::string_view body);
 
 //拠点ごとの観測の写し。どの糸から呼んでもよい
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ObservationStore {
 public:
 	struct ApplyResult {

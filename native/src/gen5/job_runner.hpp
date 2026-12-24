@@ -46,6 +46,7 @@ struct JobRunnerDeps {
 	std::chrono::milliseconds interval{5000};
 };
 
+//Thread-safety: thread-safe (tick はどの糸からでも呼べる)。例外は start・stop・drain_all_once で、持ち主の 1 本の糸から呼ぶ。再入: ジョブの中から tick は呼べるが、stop は呼ばない (自分の糸を待つ)
 class JobRunner {
 public:
 	explicit JobRunner(JobRunnerDeps deps);

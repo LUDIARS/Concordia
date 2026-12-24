@@ -38,6 +38,7 @@ std::string notification_payload(const Notification& notification);
 //Discord にも催促を出すとき、催促の記録は Discord の結果で決まる (送れなければ 1 分後に送り直す)。
 //その間に同じ催促を Web Push で何度も出さないよう、カードの催促の予定 (remind_at) ごとに 1 回だけ通す。
 //記憶はプロセスのメモリ (再起動の直後に 1 回重なることはある)
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ReminderPushGate {
 public:
 	//まだこの予定で出していなければ true にして覚える (送れたかどうかは問わない。失敗した押し出し先へ毎分送り直さない)

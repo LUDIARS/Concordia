@@ -31,6 +31,7 @@ struct CardAnswer {
 	std::optional<std::int64_t> delivered_at;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class AnswerRepository {
 public:
 	explicit AnswerRepository(lapilli::sqlite::Database db);

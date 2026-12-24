@@ -12,6 +12,7 @@ namespace concordia::notify {
 
 void ensure_discord_config_schema(lapilli::sqlite::Database& db);
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class DiscordConfigRepository {
 public:
 	explicit DiscordConfigRepository(lapilli::sqlite::Database db);

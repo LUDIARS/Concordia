@@ -28,6 +28,7 @@ struct ProposalRuntimeDeps {
 	std::function<void(const std::string&)> log;
 };
 
+//Thread-safety: thread-safe (口・見回りの糸から呼べる)。例外は start と stop で、持ち主の 1 本の糸から呼ぶ。再入: stop を見回りの中から呼ばない (自分の糸を待つ)
 class ProposalRuntime {
 public:
 	//表を整える。DB の失敗は例外

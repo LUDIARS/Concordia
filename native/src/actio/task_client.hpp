@@ -72,6 +72,7 @@ struct OverviewPages {
 //TS 版 overviewPageFailure
 std::optional<std::string> overview_page_failure(int completed_pages, const std::string& code);
 
+//Thread-safety: thread-safe (同じタスクの書き込みはタスクごとの鍵で 1 本ずつ。渡す request・warn も糸をまたいで呼べる物に限る)。再入: タスクの鍵の中で request を呼ぶので、request から同じタスクを書かない
 class WorkflowClient {
 public:
 	explicit WorkflowClient(ActioRequest request, std::function<void(const std::string&)> warn = {});

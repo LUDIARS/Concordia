@@ -48,6 +48,7 @@ struct ChatPort {
 	std::function<void(const std::string& site_id)> on_disconnected;
 };
 
+//Thread-safety: thread-safe (送信と台帳は、口・見回りの糸から呼べる)。例外は set_chat_port・start・stop で、持ち主の 1 本の糸から呼ぶ。再入: stop を見回りの中から呼ばない (自分の糸を待つ)
 class FederationRuntime {
 public:
 	FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version);

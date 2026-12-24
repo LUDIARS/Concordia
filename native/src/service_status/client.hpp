@@ -18,6 +18,7 @@ namespace concordia::service_status {
 
 inline constexpr std::int64_t kStatusCacheMs = 15000;
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: read と now は鍵の中で呼ぶので、そこから呼び返さない
 class StatusClient {
 public:
 	//read は mesh に registered_peers を足した JSON を返す (失敗は例外)

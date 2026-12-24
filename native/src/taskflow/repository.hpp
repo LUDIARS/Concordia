@@ -97,6 +97,7 @@ struct ConfirmationJob {
 	std::string binding_key;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class TriageRepository {
 public:
 	//ensure_triage_schema を済ませた接続を渡す

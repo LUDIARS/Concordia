@@ -129,6 +129,7 @@ struct PendingHook {
 	std::int64_t attempts = 0;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class MergeReturnStore {
 public:
 	explicit MergeReturnStore(lapilli::sqlite::Database db);
@@ -202,6 +203,7 @@ struct ConfluxWorkerDeps {
 	std::function<std::int64_t()> now;
 };
 
+//Thread-safety: thread-compatible (tick は 1 本の糸から。poll_now と stop だけはどの糸からでも呼べる)。再入: 呼び返しから tick を呼ばない
 class ConfluxWorker {
 public:
 	explicit ConfluxWorker(ConfluxWorkerDeps deps);

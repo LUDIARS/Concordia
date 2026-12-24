@@ -43,6 +43,7 @@ struct NoticeWatcherDeps {
 };
 
 //読み直しの代わり。前回から終局へ変わった PR だけを知らせる
+//Thread-safety: thread-safe (前回の写しは mutex_ の中。NoticeWatcherDeps の関数は同時に呼ばれる)。再入: 鍵の中で now を呼ぶので、now から poll を呼ばない。notice は鍵を外してから呼ぶ
 class RevisorNoticeWatcher {
 public:
 	explicit RevisorNoticeWatcher(NoticeWatcherDeps deps);

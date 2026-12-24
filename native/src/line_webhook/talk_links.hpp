@@ -48,6 +48,7 @@ public:
 	virtual bool remove(std::int64_t id) = 0;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SqliteTalkLinkStore final : public TalkLinkStore {
 public:
 	//表が無ければ作り、あれば列を確かめる (足りなければ TalkLinksSchemaError)
@@ -65,6 +66,7 @@ private:
 	lapilli::sqlite::Database db_;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class MemoryTalkLinkStore final : public TalkLinkStore {
 public:
 	std::vector<TalkLinkRow> list() override;

@@ -49,6 +49,7 @@ struct SubscriptionInput {
 	std::optional<std::string> user_id = std::nullopt;	//購読した Cernere の利用者。分からなければ持ち主のカードは届かない
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 鍵を作る関数は鍵の中で呼ぶので、そこから呼び返さない
 class WebPushRepository {
 public:
 	//ensure_web_push_schema を済ませた接続を渡す

@@ -125,6 +125,7 @@ std::string revisor_endpoint_unresolved_message(const std::string& lookup_state,
 
 //TS 版 SharedReadCache: 同じキーの取得を TTL の間は 1 回に畳む (取得中なら同じ結果を待つ)。失敗は覚えず、待っていた全員に投げる。
 //invalidate は覚えた値と取得中の合流を捨てる (取得中の結果は載せ直さない)
+//Thread-safety: thread-safe (覚えた値と取得中の印は mutex_ の中)。再入: load は鍵の外で呼ぶが、load から同じキーの get を呼ばない (自分の結果を待つ)。now は鍵の中で呼ぶ
 template <class T>
 class SharedReadCache {
 public:

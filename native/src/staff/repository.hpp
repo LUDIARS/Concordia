@@ -56,6 +56,7 @@ struct StaffMemberPatch {
 
 using RoleCounts = std::array<std::int64_t, 3>;	//staff / manager / executive の順
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: clock_ms は鍵の中で呼ぶので、そこから呼び返さない
 class StaffRepository {
 public:
 	//ensure_staff_schema を済ませた接続を渡す

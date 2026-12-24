@@ -252,6 +252,18 @@ LAPILLI_TEST("期限が切れた作業を、別のランナーへ渡さない。
 	}
 }
 
+LAPILLI_TEST("受け手が読めない長さの依頼文は配らず、失敗として返す") {
+	Setup t;
+	auto input = task(TaskStage::Work);
+	input.brief = std::string(kBriefMaxChars + 1, 'x');
+	const auto refused = t.ledger.submit(input);
+	LAPILLI_CHECK(refused.state == AssignmentState::Failed && refused.result->summary.find("作業を始めていません") != std::string::npos);
+	input.brief = std::string(kBriefMaxChars, 'x');
+	(void)t.ledger.submit(input);
+	t.ledger.handle_frame("runner-a", claim({}, 2));
+	LAPILLI_CHECK_EQ(assignments(t.take()).size(), std::size_t{1});
+}
+
 LAPILLI_TEST("作業の段への精査の判定は受けない。渡した回数も段も変わらない") {
 	Setup t;
 	const auto id = t.ledger.submit(task(TaskStage::Work)).task_id;

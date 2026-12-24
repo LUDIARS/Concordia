@@ -338,3 +338,19 @@ LAPILLI_TEST("進み具合には連合のタスクの状態を添える") {
 	LAPILLI_CHECK_EQ(body.at("proposal").at("launched_session_id").get<std::string>(), "federation:task-1");
 	LAPILLI_CHECK_EQ(body.at("task").at("state").get<std::string>(), "queued");
 }
+
+LAPILLI_TEST("受け手が読めない長さの依頼は、承認を使う前に断る。短くすれば動く") {
+	Fixture f;
+	proposals::Draft draft;
+	draft.kind = "owner-task";
+	draft.source_key = "t1";
+	draft.title = "題";
+	draft.body = std::string(7000, 'x');
+	draft.project = "Cc";
+	const auto id = f.service->create(draft).proposal.at("id").get<std::string>();
+	const auto run = [&](const std::string& note) { return f.error("POST", "/v1/launch-proposals/" + id + "/run", Json{{"commander", "claude"}, {"note", note}}.dump(), f.admin()); };
+	LAPILLI_CHECK(run(std::string(1900, 'y')) == (std::pair{400, std::string("launch_brief_too_long")}));
+	LAPILLI_CHECK(f.briefs.empty());
+	LAPILLI_CHECK_EQ(f.service->run(id, Json{{"commander", "claude"}, {"note", "短く"}}, proposals::OwnerProof::admin_token).task_id.value_or(""), std::string("task-1"));
+	LAPILLI_CHECK_EQ(f.briefs.size(), std::size_t{1});
+}

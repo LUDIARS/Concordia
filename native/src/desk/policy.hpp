@@ -20,7 +20,7 @@ const char* desk_state_name(DeskState state);
 std::optional<DeskState> parse_desk_state(std::string_view text);
 
 inline constexpr std::int64_t kDeskLaunchConfirmWindowMs = 5LL * 60 * 1000;
-inline constexpr std::size_t kDeskBodyMaxChars = 16'000;
+inline constexpr std::size_t kDeskBodyMaxChars = 7'000;	//受け手へ渡す文の上限 (8000) から、前書きの分を引いた長さ。TS 版は 16000
 inline constexpr std::size_t kDeskRequesterMaxChars = 200;
 //TS 版 routing-dispatcher.ts の WAIT_MS・POLL_MS と巡回の間隔 (desk-routing の tick)
 inline constexpr std::int64_t kDeskWaitMs = 10'000;

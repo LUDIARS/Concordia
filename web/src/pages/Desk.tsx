@@ -48,7 +48,7 @@ export function Desk() {
       {selected && <button type="button" className="text-sm text-accent underline" onClick={() => setParams({})}>新しい依頼</button>}
     </div>
     {!selected && <form className="space-y-3 rounded border border-border p-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <label className="block">依頼内容<textarea required maxLength={16000} value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="block w-full mt-2 rounded border border-border bg-surface p-2" /></label>
+      <label className="block">依頼内容<textarea required maxLength={7000} value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="block w-full mt-2 rounded border border-border bg-surface p-2" /></label>
       <label className="block">対象プロジェクトの略号（任意）<input type="text" value={project} maxLength={100} onChange={(e) => setProject(e.target.value)} className="ml-2 rounded border border-border bg-surface p-2" /></label>
       <div className="flex gap-3 items-center">
         <label>実行CLI <select aria-label="実行CLI" value={provider} onChange={(e) => setProvider(e.target.value as "claude" | "codex")} className="bg-surface border border-border rounded p-2"><option value="claude">Claude Code</option><option value="codex">Codex</option></select></label>

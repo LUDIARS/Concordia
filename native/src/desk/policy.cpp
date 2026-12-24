@@ -1,6 +1,8 @@
 // Domain: request-desk
 #include "desk/policy.hpp"
 
+#include <lapilli/text.hpp>
+
 #include <algorithm>
 #include <set>
 #include <utility>
@@ -180,7 +182,7 @@ ParsedDeskMessage parse_desk_message(std::string_view text) {
 std::optional<std::string> desk_body_problem(std::string_view body) {
 	const auto trimmed = js_trim_all(body);
 	if (trimmed.empty()) return "依頼の本文が空です";
-	if (code_point_count(trimmed) > kDeskBodyMaxChars) return "依頼は " + std::to_string(kDeskBodyMaxChars) + " 文字以内で書いてください";
+	if (lapilli::text::js_length(trimmed) > kDeskBodyMaxChars) return "依頼は " + std::to_string(kDeskBodyMaxChars) + " 文字以内で書いてください";
 	return std::nullopt;
 }
 

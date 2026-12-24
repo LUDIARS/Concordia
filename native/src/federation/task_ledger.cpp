@@ -3,6 +3,8 @@
 
 #include "shared/text.hpp"
 
+#include <lapilli/text.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <limits>
@@ -237,6 +239,12 @@ TaskView TaskLedger::submit(const SubmitTaskInput& input) {
 	row.brief = input.brief;
 	row.approval = input.approval;
 	row.created_at = deps_.now();
+	//受け手が読めない長さは配らない (フレームごと捨てられ、待ち続ける)。積んだ側は、作業の失敗として受け取る
+	if (const auto length = lapilli::text::js_length(input.brief); length < 1 || length > kBriefMaxChars) {
+		row.record.state = AssignmentState::Failed;
+		row.result = TaskResultView{std::string(name_of(TaskOutcome::Failed)), "依頼文が " + std::to_string(length) + " 文字あり、渡せる長さ (1〜" + std::to_string(kBriefMaxChars) +
+			" 文字) に収まらないので、作業を始めていません。短くして出し直してください。", std::nullopt, std::nullopt};
+	}
 	row.order = next_order_++;
 	const auto task_id = row.record.task_id;
 	tasks_.emplace(task_id, std::move(row));

@@ -14,7 +14,7 @@ namespace {
 
 constexpr std::size_t kShortMax = 256;
 constexpr std::size_t kTitleMax = 400;
-constexpr std::size_t kBodyMax = 32000;
+constexpr std::size_t kBodyMax = 7000;	//受け手へ渡す文の上限 (8000) に、題名と工程の説明を足しても収まる長さ。TS 版は 32000
 constexpr std::size_t kNoteMax = 4000;
 constexpr std::int64_t kDefaultDays = 7;
 

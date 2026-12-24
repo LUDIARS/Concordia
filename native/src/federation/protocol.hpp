@@ -63,6 +63,7 @@ struct TaskApproval {
 };
 inline constexpr std::size_t kApprovalAnswerMax = 2000;
 inline constexpr const char* kAdminTokenActor = "admin-token";
+inline constexpr std::size_t kBriefMaxChars = 8000;	//受け手が読める依頼文の長さ
 struct TaskAssignment {
 	std::string assignment_id;
 	std::string task_id;
@@ -73,7 +74,7 @@ struct TaskAssignment {
 	std::string provider;
 	TaskDataClass data_class = TaskDataClass::Internal;
 	bool untrusted_input = false;
-	std::string brief;	//1〜8000 (JS の長さ)
+	std::string brief;	//1〜kBriefMaxChars (JS の長さ)
 	std::optional<TaskApproval> approval = std::nullopt;
 };
 struct TaskAssignFrame {

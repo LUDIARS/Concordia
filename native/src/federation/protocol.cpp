@@ -68,7 +68,7 @@ TaskAssignment read_assignment(const Json& value, const std::string& path) {
 	a.provider = r.string("provider", 1, 100);
 	a.data_class = r.enumeration<TaskDataClass>("data_class", parse_data_class);
 	a.untrusted_input = r.boolean("untrusted_input");
-	a.brief = r.string("brief", 1, 8000);
+	a.brief = r.string("brief", 1, kBriefMaxChars);
 	if (const Json* approval = r.find("approval")) a.approval = read_approval(*approval, r.at("approval"));
 	return a;
 }

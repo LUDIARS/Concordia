@@ -125,7 +125,7 @@ SubmitParse parse_submit_task(std::string_view body) {
 	if (!obj.contains("untrusted_input")) fail("untrusted_input", "Required");
 	else if (!obj["untrusted_input"].is_boolean()) fail("untrusted_input", "Expected boolean");
 	else untrusted = obj["untrusted_input"].get<bool>();
-	auto brief = text("brief", 8000);
+	auto brief = text("brief", kBriefMaxChars);
 	std::optional<TaskStage> stage = TaskStage::Review;
 	if (obj.contains("stage")) {
 		if (!obj["stage"].is_string() || !(stage = parse_stage(obj["stage"].get<std::string>()))) {

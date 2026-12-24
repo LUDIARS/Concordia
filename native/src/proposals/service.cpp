@@ -53,6 +53,15 @@ RunOutcome Service::run(const std::string& id, const Json& body, OwnerProof proo
 	RunOutcome out;
 	{
 		const std::lock_guard lock(run_mutex_);
+		//受け手が読めない長さなら、承認を使う前に断る
+		if (auto row = find_proposal(store_, id); row && run_transition(row->at("state").get<std::string>()) == RunTransition::launch) {
+			(*row)["run_note"] = request.note ? Json(*request.note) : Json(nullptr);
+			const auto length = lapilli::text::js_length(commander_prompt(request.stages, *row));
+			if (length > federation::kBriefMaxChars) {
+				throw ProposalError(400, Json{{"error", "launch_brief_too_long"}, {"length", length}, {"limit", federation::kBriefMaxChars},
+											  {"message", "依頼の本文と追加の指示が長すぎて、受け手へ渡せません。追加の指示を短くするか、依頼を分けてください。"}});
+			}
+		}
 		auto approval = approve(store_, clock_, id, request, proof, issued_by);
 		out.proposal = std::move(approval.proposal);
 		out.replayed = approval.kind != Approval::Kind::launch;

@@ -160,7 +160,11 @@ LAPILLI_TEST("投稿の読み方と本文の検査は TS 版と同じ") {
 		const auto parsed = parse_desk_message(c.at("text").get<std::string>());
 		LAPILLI_CHECK(same(Json{{"provider", parsed.provider}, {"body", parsed.body}}, c.at("result"), "parse_desk_message " + c.at("text").get<std::string>()));
 	}
+	LAPILLI_CHECK(!desk_body_problem(" " + repeat("a", kDeskBodyMaxChars) + " "));
+	LAPILLI_CHECK_EQ(desk_body_problem(repeat("a", kDeskBodyMaxChars + 1)).value_or(""), std::string("依頼は 7000 文字以内で書いてください"));
+	LAPILLI_CHECK(desk_body_problem(repeat(kEmoji, kDeskBodyMaxChars / 2 + 1)).has_value());	//受け手と同じ数え方 (JS の長さ)
 	for (const auto& c : policy.at("desk_body_problem")) {
+		if (c.at("body_length") >= 16000) continue;	//上限は C++ 版で縮めた (受け手が読める長さ)
 		std::string body;
 		if (c.at("body").is_string()) {
 			body = c.at("body").get<std::string>();
@@ -786,7 +790,7 @@ LAPILLI_TEST("Discord: 止めている・本文が長すぎるときは TS 版�
 	auto desk = rig.desk();
 	desk.on_message(message("300", "owner", std::string(16001, 'a')));
 	LAPILLI_CHECK_EQ(rig.replies.size(), std::size_t{1});
-	LAPILLI_CHECK_EQ(rig.replies[0], std::string("10/300|依頼を受け付けられません: 依頼は 16000 文字以内で書いてください"));
+	LAPILLI_CHECK_EQ(rig.replies[0], std::string("10/300|依頼を受け付けられません: 依頼は 7000 文字以内で書いてください"));
 	rig.enabled = false;
 	desk.on_message(message("301", "owner", "依頼"));
 	LAPILLI_CHECK_EQ(rig.replies.size(), std::size_t{2});

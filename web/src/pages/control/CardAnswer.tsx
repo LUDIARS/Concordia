@@ -4,7 +4,7 @@
  */
 import { useRef, useState } from "react";
 import { explainError, isDeliveryUncertain } from "../../lib/cc-request.js";
-import { ANSWER_ERRORS, ANSWER_MAX_CHARS, answerForm, postCardAnswer } from "./card-answer.js";
+import { ANSWER_ERRORS, ANSWER_MAX_CHARS, answerForm, approvalAnswer, CONDITION_MAX_CHARS, DECLINE_ANSWER, postCardAnswer } from "./card-answer.js";
 import type { ControlCardView } from "./controlApi.js";
 
 export function CardAnswer({ card, onAnswered }: { card: ControlCardView; onAnswered: () => void }) {
@@ -43,6 +43,17 @@ export function CardAnswer({ card, onAnswered }: { card: ControlCardView; onAnsw
             <button key={option.label} type="button" disabled={busy || sent !== null} onClick={() => void send(option.label, option.confirm)}
               className="rounded border border-border px-3 py-1 hover:bg-muted disabled:opacity-50">{option.label}</button>
           ))}
+        </div>
+      ) : form.kind === "approval" ? (
+        <div className="space-y-2">
+          <textarea aria-label="承認の条件" value={text} rows={2} maxLength={CONDITION_MAX_CHARS} disabled={busy || sent !== null} onChange={(event) => setText(event.target.value)}
+            placeholder="条件があれば書く (任意)" className="w-full rounded border border-border bg-bg px-2 py-1" />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy || sent !== null} onClick={() => void send(approvalAnswer(text), form.confirm)}
+              className="rounded bg-accent px-3 py-1 text-white disabled:opacity-50">{text.trim() ? "条件付きで承認" : "承認"}</button>
+            <button type="button" disabled={busy || sent !== null || text.trim() !== ""} onClick={() => void send(DECLINE_ANSWER, undefined)}
+              className="rounded border border-border px-3 py-1 hover:bg-muted disabled:opacity-50">断る</button>
+          </div>
         </div>
       ) : (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {

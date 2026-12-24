@@ -69,6 +69,27 @@ describe("判断カードへの答え", () => {
     expect(screen.getByRole("button", { name: "保留する" })).toBeDisabled();
   });
 
+  it("オートループのカードは承認・条件付きの承認・断るで答え、渡す前に確かめる", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const server = fakeServer({ [`POST ${PATH}`]: () => json({ ok: true, decision: "approved" }) });
+    const loop = card({ source_kind: "auto-loop:Cc", owner_user_id: null });
+    const view = render(<CardAnswer key="a" card={loop} onAnswered={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "承認" }));
+    await screen.findByRole("status");
+    view.rerender(<CardAnswer key="b" card={loop} onAnswered={vi.fn()} />);
+    await user.type(screen.getByRole("textbox", { name: "承認の条件" }), " 本番には出さない ");
+    expect(screen.getByRole("button", { name: "断る" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "条件付きで承認" }));
+    await screen.findByRole("status");
+    expect(confirm).toHaveBeenCalledTimes(2);
+    view.rerender(<CardAnswer key="c" card={loop} onAnswered={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "断る" }));
+    await screen.findByRole("status");
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(server.of("POST", PATH).map((call) => call.body)).toEqual([{ answer: "承認" }, { answer: "承認: 本番には出さない" }, { answer: "断る" }]);
+  });
+
   it("答えられない人には理由を見せる", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);

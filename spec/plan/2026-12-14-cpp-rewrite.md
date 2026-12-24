@@ -24,7 +24,7 @@
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
-| P9 | 組織の機能 | 途中 (12-24、決定 59〜80。1〜17 段が済。残りは §7 の引継ぎ) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59〜86。1〜22 段が済。残りは §7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -295,6 +295,11 @@
     - 道具は `cc_read` と `cc_write` の 2 つ。操作の一覧の `read` と `write` を説明に並べ、入力は動かす前に一覧の型で確かめる。`desk.submit` は人の承認を待たずに台帳へ進むので渡さず、作業は `work.propose` だけで受ける。必ず断られる `goals.*` と `cases` の書く側も渡さない。
     - AI の操作は HTTP の外へ出ずに同じ口をたどる。引き継ぐのは本人の利用者 ID と読める範囲だけで、管理者の印・管理トークン・loopback の信用は引き継がない。書いた物の記録は `cc-ai` の名前で残す。
     - 表は `assistant_chat_threads`・`assistant_chat_messages` (C++ 版だけの表)。発言と答えの文、使った操作の名前と成否だけを、最後の発言から 30 日残す。`/v1/privacy` (Discord・Slack の ID) には入れていない。
+86. P9 の 22 段め: Web の画面を足した。会話 (`/chat`)・判断カードの答え (`/control`)・作業の一覧 (`/work-items`)・組織の辞書 (`/dictionary`)・設定の「クライアントの鍵」。約束は `spec/feature/cc-web-screens.md`。
+    - 会話は見えている間だけ読み、本文をブラウザに残さない。届いたか分からない物は勝手に送り直さない。会話の文は信用しない文として描き、HTML も画像も通さない。
+    - Nexus の判断カードは、元に戻せない種類かが Cc に届かないので、毎回確かめてから送る。オートループのカードは「承認」「断る」のボタンで答え、承認のときだけ確かめる。
+    - 組織全体の作業は、サーバーの設定に関わらず件数と状態だけを見せる (題と名前を出すかは人が決めてから)。
+    - TS 版のセッションの画面は残す。ブラウザでの見た目と、本物の SSO を通した通しは確かめていない。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -342,15 +347,16 @@
 
 ## 7. 引継ぎ (P9、2026-12-24)
 
-作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6b`・`cpp/p9-7`・`cpp/p9-8`・`cpp/p9-9`〜`cpp/p9-17` (`cpp/p9-6c` は出さない。決定 67)。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。作業ブランチの先頭は最後の段の枝と同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
+作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6b`・`cpp/p9-7`・`cpp/p9-8`・`cpp/p9-9`〜`cpp/p9-22` (`cpp/p9-6c` は出さない。決定 67)。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。作業ブランチの先頭は最後の段の枝と同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
 残り (どれも人の返事か、ほかの作業を待つ):
 - 決定 1 を理由に写していない AI の機能 (知識の取り込みと記事の地図・相談・Actio の見直し・スプリントの相談・ルールの下書きの補完) を戻すか
 - 作業の一覧で、組織全体に題と名前を出すか (決定 80)
 - 写していない定時ジョブ 6 つの行き先 (決定 78)
 - Nexus の側の送り手と受け手 (`spec/feature/nexus-cc-intake.md`・`nexus-cc-dictionary.md`)
-- 辞書の編集・提案の差分と採用・作業の「自分だけ / 組織全体」の画面 (今は API だけ)
-P10 は人の指示を待つ。P9 は決定 59〜80、P8 は次のとおり終わった。
+- 会話の本文を誰に見せるか・Cc に残すか (決定 83。`nexus-cc-intake.md` 9.6)
+- オートループを動かすか、動かす前に決める 3 点 (決定 82)
+P10 は人の指示を待つ。P9 は決定 59〜86、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
@@ -374,6 +380,7 @@ P10 は人の指示を待つ。P9 は決定 59〜80、P8 は次のとおり終�
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
     - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`_AI`・`_NEXUS_USAGE`・`_DAILY_GOALS`・`_TEAM_DISCUSSION`・`_TEAM_DISCUSSION_REPLY`・`_KNOWLEDGE_FLOW`・`_KNOWLEDGE_SEARCH`・`_REACTIONS`・`_DIRECTOR`・`_CRON_AGENTS`・`_RELAY_HEALTH`・`_GITHUB_ISSUE_RUNS`・`_NEXUS_HOOK_LOG`・`_NEXUS_WORK`・`_NEXUS_PROPOSALS`。
+    - C++ 版だけの旗も既定で切: `CONCORDIA_INTERFACES` (CLI・MCP の鍵)・`CONCORDIA_ASSISTANT_CHAT`・`CONCORDIA_SESSION_CHAT`・`CONCORDIA_AUTO_LOOP` (入れる前に人に聞く。決定 82)。
     - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
 3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67。ただし Hub は `/glab-unity-token`・GitHub の webhook の受け口・保管庫の掃除・人ごとの削除を TS 版の本体に頼っていて、C++ 版の本体には無い。先に COCOIRU の側を用意するか、その間は新しいトークンの発行と失効ができないことを受け入れるかを人に決めてもらう。写していない定時ジョブ 6 つ (決定 78) は止まるので、行き先を先に決める) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
 4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。

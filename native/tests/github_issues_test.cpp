@@ -371,7 +371,18 @@ LAPILLI_TEST("受け口・承認・却下・やり直し・追跡・拾い直し
 		LAPILLI_CHECK(same(Json(tx.query("SELECT * FROM github_event_deliveries ORDER BY delivery_id")), fixture().at("received"), "deliveries"));
 		return true;
 	});
-	for (const auto& [name, content] : fixture().at("files").items()) LAPILLI_CHECK_EQ(read_file(world.files.dir + "/issues/" + name), content.get<std::string>());
+	//大文字と小文字を分けない置き場 (Windows) では、つづりだけ違う名前が 1 つのファイルになる。そのときはどれかの中身と同じならよい
+	const auto& kept = fixture().at("files");
+	for (const auto& [name, content] : kept.items()) {
+		const auto text = read_file(world.files.dir + "/issues/" + name);
+		if (text == content.get<std::string>()) continue;
+		bool shared = false;
+		for (const auto& [other, other_content] : kept.items()) {
+			if (other == name || lapilli::text::ascii_lower(other) != lapilli::text::ascii_lower(name)) continue;
+			shared = shared || (std::filesystem::equivalent(world.files.dir + "/issues/" + name, world.files.dir + "/issues/" + other) && text == other_content.get<std::string>());
+		}
+		LAPILLI_CHECK(shared);
+	}
 	LAPILLI_CHECK_EQ(world.store->prune_deliveries(issues::kDeliveryRetentionMs), 0);
 	world.now += issues::kDeliveryRetentionMs + 600'000;
 	LAPILLI_CHECK_EQ(world.store->prune_deliveries(issues::kDeliveryRetentionMs), static_cast<std::int64_t>(fixture().at("received").size()));

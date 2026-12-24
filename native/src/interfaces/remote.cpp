@@ -44,8 +44,12 @@ Answer send(const RemoteConfig& config, const Fetch& fetch, const Call& call, co
 		out.status = response.status;
 		out.ok = response.ok();
 		out.body = lapilli::json::try_parse(response.body).value_or(Json(response.body));
+		//handler_timeout は、答える期限が過ぎただけで、仕事は続く。500 と 504 も、途中までした後かもしれない
+		const bool timed_out = out.status == 503 && out.body.is_object() && out.body.value("error", Json()) == Json("handler_timeout");
+		out.unknown = call.method != "GET" && (timed_out || out.status == 500 || out.status == 504);
 	} catch (const std::exception& failure) {
 		//読むだけならもう一度、書く物は送った後に答えを失ったこともあるので、同じ ID で送り直すか一覧で確かめる
+		out.unknown = call.method != "GET";
 		out.body = Json{{"error", call.method == "GET" ? "unreachable" : "result_unknown"}, {"detail", failure.what()}};
 	}
 	return out;

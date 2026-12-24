@@ -25,6 +25,7 @@ using Fetch = std::function<lapilli::http::ClientResponse(const lapilli::http::C
 struct Answer {
 	int status = 0;	//0 は届かなかった・結果が分からない
 	bool ok = false;
+	bool unknown = false;	//書く操作が、送った後に答えを失った。仕事は続いているかもしれないので、送り直す前に一覧で確かめる
 	Json body;
 };
 

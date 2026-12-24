@@ -11,6 +11,7 @@ namespace {
 constexpr int kRefused = 1;
 constexpr int kUsage = 2;
 constexpr int kNotConfirmed = 3;
+constexpr int kUnknown = 4;
 
 struct UsageError {
 	std::string message;
@@ -179,10 +180,12 @@ int run_cli(const std::vector<std::string>& args, const CliDeps& deps) {
 		if (operation->level == Level::Human && !(admin = confirm(*operation, input, deps))) return kNotConfirmed;
 		const auto answer = send(deps.config, deps.fetch, call_of(*operation, input), admin);
 		if (!answer.ok) {
-			*deps.err << (answer.status == 0 ? std::string("Cc に届かないか、結果が分かりません") : "Cc が断りました (" + std::to_string(answer.status) + ")") << "\n";
+			*deps.err << (answer.unknown ? std::string("結果が分かりません。作業は続いているかもしれません。送り直す前に、一覧で確かめてください")
+						: answer.status == 0 ? std::string("Cc に届きません")
+											 : "Cc が断りました (" + std::to_string(answer.status) + ")") << "\n";
 		}
 		*deps.out << lapilli::json::stringify(answer.body, 2) << "\n";
-		return answer.ok ? 0 : kRefused;
+		return answer.ok ? 0 : answer.unknown ? kUnknown : kRefused;
 	} catch (const UsageError& error) {
 		*deps.err << error.message << "\n";
 		return kUsage;

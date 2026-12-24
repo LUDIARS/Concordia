@@ -13,6 +13,9 @@ export interface CcRequest {
   admin?: "saved" | "ask";
 }
 
+/** 答える期限が過ぎただけで、Cc の側の仕事は続く (`503 handler_timeout`)。 */
+export const RESULT_UNKNOWN = "結果が分かりません。作業は続いているかもしれません。もう一度送る前に、一覧で確かめてください。";
+
 const COMMON_REASONS: Record<string, string> = {
   admin_token_required: "管理トークンが要ります。",
   admin_token_mismatch: "管理トークンが違います。",
@@ -20,6 +23,7 @@ const COMMON_REASONS: Record<string, string> = {
   loopback_only: "サインインした管理者か、Cc と同じ機械の画面からだけ使えます。",
   not_found: "見つかりません。この Cc には、まだこの機能が無いかもしれません。",
   invalid_body: "入れた内容の形が合いません。",
+  handler_timeout: RESULT_UNKNOWN,
 };
 
 export class CcError extends Error {
@@ -61,7 +65,7 @@ export function explainError(error: unknown, reasons: Record<string, string> = {
 
 /** 書いた物が届いたか分からない失敗か (届く前に断られたのでない)。 */
 export function isDeliveryUncertain(error: unknown): boolean {
-  return !(error instanceof CcError) || (error.status >= 500 && !(error.status === 503 && error.code));
+  return !(error instanceof CcError) || (error.status >= 500 && !(error.status === 503 && error.code && error.code !== "handler_timeout"));
 }
 
 /** 管理トークンを入れれば通るかもしれない失敗か。 */

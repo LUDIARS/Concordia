@@ -249,7 +249,8 @@ LAPILLI_TEST("CLI: 欄を型どおりに読み、鍵を付けて呼ぶ") {
 	cli.cc.status = 403;
 	LAPILLI_CHECK_EQ(cli.run({"cards", "list"}), 1);
 	cli.cc.status = 0;
-	LAPILLI_CHECK_EQ(cli.run({"testing", "release", "--session-id", "s"}), 1);
+	LAPILLI_CHECK_EQ(cli.run({"cards", "list"}), 1);
+	LAPILLI_CHECK_EQ(cli.run({"testing", "release", "--session-id", "s"}), 4);
 	LAPILLI_CHECK(cli.out.str().find("result_unknown") != std::string::npos);
 	LAPILLI_CHECK_EQ(cli.run({"help", "cards"}), 0);
 	LAPILLI_CHECK(cli.out.str().find("--priority high|normal|low") != std::string::npos);
@@ -278,6 +279,24 @@ LAPILLI_TEST("CLI: 人の権限が要る操作は、端末の前の人が y と�
 	cli.replies = {"y", ""};
 	LAPILLI_CHECK_EQ(cli.run(run), 3);
 	LAPILLI_CHECK_EQ(cli.run({"cards", "answer", "--id", "c", "--answer", "はい"}), 3);
+}
+
+LAPILLI_TEST("結果が分からない失敗を、断られたのと分ける") {
+	const auto call = [](const char* method, int status, std::string body) {
+		FakeCc cc;
+		cc.status = status;
+		cc.body = std::move(body);
+		return interfaces::send({.base_url = "http://cc.test", .client_token = ""}, cc.fetch(), {method, "/x", std::nullopt});
+	};
+	const std::string timed_out = R"({"error":"handler_timeout"})";
+	LAPILLI_CHECK(call("POST", 503, timed_out).unknown);
+	LAPILLI_CHECK(call("POST", 500, "{}").unknown);
+	LAPILLI_CHECK(call("POST", 0, "").unknown);
+	LAPILLI_CHECK(!call("GET", 503, timed_out).unknown);
+	LAPILLI_CHECK(!call("GET", 0, "").unknown);
+	LAPILLI_CHECK(!call("POST", 503, R"({"error":"desk_disabled"})").unknown);
+	LAPILLI_CHECK(!call("POST", 409, "[]").unknown);
+	LAPILLI_CHECK(!call("POST", 200, "").unknown);
 }
 
 LAPILLI_TEST("MCP: 読む物と書く物だけを道具にし、鍵の権限とグループで絞る") {

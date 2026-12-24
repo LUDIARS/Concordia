@@ -1,6 +1,6 @@
 // Domain: http-interface
 // concordia-cli の中身。引数を操作の一覧に照らし、Cc の口を呼んで答えを書く (spec/feature/cc-interfaces.md 第 4 章)。
-// 終わり方: 0 成功、1 Cc が断った・届かない、2 使い方の誤り、3 人の確かめが無い。
+// 終わり方: 0 成功、1 Cc が断った・届かない、2 使い方の誤り、3 人の確かめが無い、4 結果が分からない (送り直さず、一覧で確かめる)。
 #pragma once
 #include "interfaces/remote.hpp"
 

@@ -4,6 +4,7 @@
  */
 
 import { adminTokenHeaders, sendWithAdminToken } from "../../lib/admin-token.js";
+import { RESULT_UNKNOWN } from "../../lib/cc-request.js";
 import { ownerClaudeHeaders } from "../../lib/owner-claude-view.js";
 
 export type LaunchProposalKind = "owner-task" | "kaizen-fix" | "agent-request";
@@ -207,7 +208,8 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown; s
   const response = init?.adminToken ? await sendWithAdminToken(send) : await send({});
   if (!response.ok) {
     const data = await response.json().catch(() => null) as { error?: unknown } | null;
-    throw new ApiError(typeof data?.error === "string" ? data.error : `HTTP ${response.status}`, response.status);
+    const code = typeof data?.error === "string" ? data.error : `HTTP ${response.status}`;
+    throw new ApiError(code === "handler_timeout" ? RESULT_UNKNOWN : code, response.status);
   }
   return await response.json() as T;
 }

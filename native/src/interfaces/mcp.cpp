@@ -43,6 +43,10 @@ McpService make_mcp_service(const RemoteConfig& config, Fetch fetch, const McpOp
 		const auto operation = std::find_if(catalog().begin(), catalog().end(), [&](const Operation& candidate) { return candidate.tool_name() == tool.name; });
 		const auto answer = send(config, fetch, call_of(*operation, input));
 		if (answer.ok) return text_result(lapilli::json::stringify(answer.body, 2), false);
+		if (answer.unknown) {
+			return text_result("result unknown: the operation may still be running or may have finished. Do not send it again; check with the list or get tools first. " +
+				lapilli::json::stringify(answer.body), true);
+		}
 		return text_result("concordia call failed (" + std::to_string(answer.status) + "): " + lapilli::json::stringify(answer.body), true);
 	};
 	return out;

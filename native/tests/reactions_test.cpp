@@ -8,6 +8,9 @@
 #include "settings_support.hpp"
 
 #include <lapilli/test/check.hpp>
+#include <string_view>
+#include <cctype>
+#include <algorithm>
 #include <lapilli/text.hpp>
 
 using namespace concordia;
@@ -21,9 +24,24 @@ const Json& data() {
 	return kData;
 }
 
-std::string masked(std::string text, const std::string& from, const std::string& to) {
+std::string replaced(std::string text, const std::string& from, const std::string& to) {
 	for (auto at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) text.replace(at, from.size(), to);
 	return text;
+}
+
+//置き場所を伏せる。Windows の区切り (JSON の中では 2 つ重なる) も / にそろえる
+std::string masked(const std::string& text, const std::string& from, const std::string& to) {
+	const auto quoted = Json(from).dump();
+	auto out = replaced(replaced(text, quoted.substr(1, quoted.size() - 2), to), from, to);
+	if (from.find('\\') == std::string::npos) return out;
+	for (auto at = out.find(to); at != std::string::npos; at = out.find(to, at + to.size())) {
+		for (auto i = at + to.size(); i < out.size() && (std::isalnum(static_cast<unsigned char>(out[i])) || std::string_view("\\/._-").find(out[i]) != std::string_view::npos); ++i) {
+			if (out[i] != '\\') continue;
+			const auto end = std::min(out.find_first_not_of('\\', i), out.size());
+			out.replace(i, end - i, "/");
+		}
+	}
+	return out;
 }
 
 struct Files {

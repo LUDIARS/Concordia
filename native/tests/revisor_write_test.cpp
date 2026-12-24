@@ -10,6 +10,7 @@
 #include "pr/notices.hpp"
 #include "pr/revisor_write.hpp"
 #include "pr/submission.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/process.hpp>
@@ -319,7 +320,7 @@ LAPILLI_TEST("notice watcher seeds first and then reports only changes to a term
 	const auto pr = [](const std::string& id, const std::string& status, const std::string& check, const std::string& updated) {
 		LocalPr p;
 		p.id = id;
-		p.number = std::stod(id.substr(3));
+		p.number = shared::require_integer<int>(id.substr(3));
 		p.repository = "LUDIARS/Concordia";
 		p.status = status;
 		p.check_status = check;

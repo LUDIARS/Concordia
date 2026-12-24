@@ -1,5 +1,6 @@
 // Domain: federation
 #include "federation/transport_policy.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 
@@ -17,7 +18,7 @@ std::optional<std::array<int, 4>> ipv4_octets(std::string_view host) {
 	std::match_results<std::string_view::const_iterator> m;
 	if (!std::regex_match(host.begin(), host.end(), m, re)) return std::nullopt;
 	std::array<int, 4> out{};
-	for (std::size_t i = 0; i < 4; ++i) out[i] = std::stoi(m[i + 1].str());
+	for (std::size_t i = 0; i < 4; ++i) out[i] = shared::require_integer<int>(m[i + 1].str());
 	return out;
 }
 

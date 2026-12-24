@@ -1,5 +1,6 @@
 // Domain: gen5-flow
 #include "gen5/review.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 
@@ -84,7 +85,7 @@ std::optional<ReviewVerdict> read_review_verdict(std::optional<std::string_view>
 	const auto hash = ref.rfind('#');
 	if (hash == std::string::npos || hash == 0 || hash + 1 >= ref.size() || ref.size() - hash - 1 > 15) return std::nullopt;
 	verdict.repository = ref.substr(0, hash);
-	verdict.number = std::stoll(ref.substr(hash + 1));
+	verdict.number = shared::require_integer<long long>(ref.substr(hash + 1));
 	return verdict;
 }
 

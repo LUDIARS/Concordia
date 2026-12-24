@@ -3,6 +3,7 @@
 #include "pr/notices.hpp"
 
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 
 #include <chrono>
 #include <regex>
@@ -25,11 +26,7 @@ std::optional<CheckoutPublishedNotice> parse_checkout_published_notice(const std
 	std::string masked = text;
 	if (std::regex_search(text, match, label)) {
 		out.repository = match[1].str();
-		try {
-			out.pr_number = std::stoll(match[2].str());
-		} catch (const std::exception&) {
-			out.pr_number.reset();
-		}
+		out.pr_number = shared::parse_integer<long long>(match[2].str());
 		//label (repo#123) の区間を空白で潰した全文から sha を探す (PR 番号を sha と読まない)
 		masked = text.substr(0, static_cast<std::size_t>(match.position(0))) + std::string(static_cast<std::size_t>(match.length(0)), ' ') +
 			text.substr(static_cast<std::size_t>(match.position(0) + match.length(0)));

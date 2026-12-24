@@ -7,6 +7,7 @@
 #include "github_issues/texts.hpp"
 #include "http/github_routes.hpp"
 #include "settings/github_config.hpp"
+#include "shared/number_text.hpp"
 #include "settings_support.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -196,7 +197,7 @@ struct World {
 	lapilli::http::ServerResponse send(const std::string& method, std::string target, const std::string& body, const std::vector<std::pair<std::string, std::string>>& headers,
 		const std::optional<http::RequestContext>& context = std::nullopt) {
 		if (const auto at = target.find("<run "); at != std::string::npos) {
-			const auto number = std::stoll(target.substr(at + 5));
+			const auto number = shared::require_integer<long long>(target.substr(at + 5, target.find('>', at) - at - 5));
 			std::string id = "none";
 			for (const auto& run : store->list({}, 1000)) {
 				if (run.issue_number == number) id = run.id;

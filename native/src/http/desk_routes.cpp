@@ -7,6 +7,7 @@
 #include "http/routes.hpp"
 #include "http/zod_check.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/url.hpp>
 
@@ -129,11 +130,11 @@ std::optional<std::int64_t> zod_datetime_offset(std::string_view text) {
 		!digits(text.substr(14, 2))) {
 		return std::nullopt;
 	}
-	const int year = std::stoi(std::string(text.substr(0, 4)));
-	const int month = std::stoi(std::string(text.substr(5, 2)));
-	const int day = std::stoi(std::string(text.substr(8, 2)));
-	const int hour = std::stoi(std::string(text.substr(11, 2)));
-	const int minute = std::stoi(std::string(text.substr(14, 2)));
+	const int year = shared::require_integer<int>(text.substr(0, 4));
+	const int month = shared::require_integer<int>(text.substr(5, 2));
+	const int day = shared::require_integer<int>(text.substr(8, 2));
+	const int hour = shared::require_integer<int>(text.substr(11, 2));
+	const int minute = shared::require_integer<int>(text.substr(14, 2));
 	const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
 	static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 	if (month < 1 || month > 12 || day < 1 || day > days[month - 1] + (month == 2 && leap ? 1 : 0)) return std::nullopt;

@@ -1,6 +1,7 @@
 // Domain: governance
 #include "proposals/digest.hpp"
 
+#include "shared/number_text.hpp"
 #include "shared/redact.hpp"
 #include "shared/text.hpp"
 
@@ -74,7 +75,7 @@ int digest_hour(const std::optional<std::string>& raw) {
 	if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) return kDefaultHour;
 	const auto first = std::min(text.find_first_not_of('0'), text.size() - 1);
 	if (text.size() - first > 2) return kDefaultHour;
-	const int hour = std::stoi(text.substr(first));
+	const int hour = shared::require_integer<int>(text.substr(first));
 	return hour <= 23 ? hour : kDefaultHour;
 }
 

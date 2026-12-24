@@ -12,6 +12,7 @@
 #include "knowledge_search/slack.hpp"
 #include "settings_support.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 #include "slack/socket_mode_session.hpp"
 #include "slack/text.hpp"
 
@@ -191,7 +192,7 @@ struct Stage {
 	}
 
 	Json available() {
-		const auto id = std::stoll(working.substr(7));
+		const auto id = shared::require_integer<long long>(working.substr(7));
 		const auto row = store.read([&](org::Tx& tx) { return tx.first("SELECT generation FROM knowledge_flow_jobs WHERE article_id=?", {id}); });
 		const auto found = stages.find({id, row->at("generation").get<std::int64_t>()});
 		return found == stages.end() ? Json::object() : found->second;

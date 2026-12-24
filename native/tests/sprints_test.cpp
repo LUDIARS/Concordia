@@ -3,6 +3,7 @@
 // Discord は期待値と同じ状態を REST の形で返す偽物。守りと書き込みの切り替えは C++ 版のテストで見る。
 #include "http/sprint_routes.hpp"
 #include "settings_support.hpp"
+#include "shared/number_text.hpp"
 #include "sprints/delivery.hpp"
 #include "sprints/input.hpp"
 
@@ -136,7 +137,7 @@ struct FakeDiscord {
 			return answer(200, thread_json(*row));
 		}
 		if (parts.size() == 3 && method == "POST") return write("send", [&] { return post(*row, request); });
-		if (parts.size() == 3) return answer(200, history(*row, before, static_cast<std::size_t>(std::stoi(lapilli::url::query_get(query, "limit").value()))));
+		if (parts.size() == 3) return answer(200, history(*row, before, static_cast<std::size_t>(shared::require_integer<int>(lapilli::url::query_get(query, "limit").value()))));
 		for (auto& message : row->at("messages")) {
 			if (message.at("id") != parts[3]) continue;
 			if (method == "GET") return answer(200, message_json(message));
@@ -206,7 +207,7 @@ struct Tickets {
 	std::vector<std::string> seen;
 	std::string real(const std::string& custom) const {
 		const auto at = custom.find("{ticket");
-		return at == std::string::npos ? custom : custom.substr(0, at) + seen.at(std::stoul(custom.substr(at + 7)) - 1);
+		return at == std::string::npos ? custom : custom.substr(0, at) + seen.at(shared::require_integer<unsigned long>(custom.substr(at + 7, custom.find('}', at) - at - 7)) - 1);
 	}
 	Json shown(Json data) {
 		if (!data.contains("custom_id")) return data;
@@ -253,7 +254,7 @@ Json interact(World& world, Tickets& tickets, const Json& step) {
 Json tick(World& world, const Json& step) {
 	if (step.contains("seeded")) world.discord.state = step.at("seeded");
 	world.discord.fail = step.at("fail");
-	world.discord.next_id = std::stoll(step.at("next").get<std::string>());
+	world.discord.next_id = shared::require_integer<long long>(step.at("next").get<std::string>());
 	world.delivery->deliver();
 	Json dialogues = Json::array();
 	for (const auto& d : world.ledger->list()) {

@@ -4,6 +4,7 @@
 
 #include "excubitor/service_port.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
@@ -76,15 +77,15 @@ bool date_parses(const std::string& text) {
 	if (text.size() == 4 && digits(0, 4)) return true;
 	if (text.size() == 7 && digits(0, 4) && text[4] == '-' && digits(5, 2)) return true;
 	if (text.size() < 10 || !digits(0, 4) || text[4] != '-' || !digits(5, 2) || text[7] != '-' || !digits(8, 2)) return false;
-	const int month = std::stoi(text.substr(5, 2));
-	const int day = std::stoi(text.substr(8, 2));
+	const int month = shared::require_integer<int>(text.substr(5, 2));
+	const int day = shared::require_integer<int>(text.substr(8, 2));
 	if (month < 1 || month > 12 || day < 1 || day > 31) return false;
 	if (text.size() == 10) return true;
 	//時差なし: YYYY-MM-DDTHH:MM(:SS(.f+)?)?
 	if (text[10] != 'T' || !digits(11, 2) || text.size() < 16 || text[13] != ':' || !digits(14, 2)) return false;
-	if (std::stoi(text.substr(11, 2)) > 24 || std::stoi(text.substr(14, 2)) > 59) return false;
+	if (shared::require_integer<int>(text.substr(11, 2)) > 24 || shared::require_integer<int>(text.substr(14, 2)) > 59) return false;
 	if (text.size() == 16) return true;
-	if (text[16] != ':' || !digits(17, 2) || std::stoi(text.substr(17, 2)) > 59) return false;
+	if (text[16] != ':' || !digits(17, 2) || shared::require_integer<int>(text.substr(17, 2)) > 59) return false;
 	if (text.size() == 19) return true;
 	if (text[19] != '.' || text.size() == 20) return false;
 	return digits(20, text.size() - 20);

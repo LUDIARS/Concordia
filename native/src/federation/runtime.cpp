@@ -1,6 +1,7 @@
 // Domain: federation
 #include "federation/runtime.hpp"
 
+#include "shared/number_text.hpp"
 #include "shared/secret_box.hpp"
 
 #include <lapilli/text.hpp>
@@ -20,7 +21,7 @@ std::optional<std::uint16_t> parse_port(const std::optional<std::string>& raw) {
 	if (!raw) return std::nullopt;
 	const std::string text = lapilli::text::js_trim(*raw);
 	if (text.empty() || text.size() > 5 || !std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; })) return std::nullopt;
-	const int value = std::stoi(text);
+	const int value = shared::require_integer<int>(text);
 	if (value <= 0 || value >= 65536) return std::nullopt;
 	return static_cast<std::uint16_t>(value);
 }

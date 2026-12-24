@@ -3,6 +3,7 @@
 
 #include "daily_goals/texts.hpp"
 #include "desk/discord.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/text.hpp>
@@ -42,7 +43,7 @@ Json replying(Json message, const std::string& message_id) {
 }
 
 //投稿の二重を Discord の側でも防ぐ番号
-std::string nonce_of(const std::string& card_id) { return std::to_string(std::stoull(lapilli::crypto::sha256_hex(card_id).substr(0, 15), nullptr, 16)); }
+std::string nonce_of(const std::string& card_id) { return std::to_string(shared::require_integer<unsigned long long>(lapilli::crypto::sha256_hex(card_id).substr(0, 15), 16)); }
 
 std::string sent_id(const Json& message) {
 	const auto id = org::text_of(message, "id");

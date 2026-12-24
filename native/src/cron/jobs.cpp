@@ -3,6 +3,7 @@
 
 #include "cron/schedule.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 #include "taskflow/collation.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -156,7 +157,7 @@ Json dependency_data(std::int64_t fired_at, const Sources& sources) {
 }
 
 Json mail_data(std::int64_t fired_at, const Json& sweep) {
-	const int hour = std::stoi(jst_minute(fired_at).substr(11, 2));
+	const int hour = shared::require_integer<int>(jst_minute(fired_at).substr(11, 2));
 	Json out{{"slot", hour < 12 ? "morning" : hour < 18 ? "noon" : "evening"}, {"date", jst_date(fired_at)}};
 	for (const auto& [key, value] : sweep.items()) out[key] = value;
 	return out;

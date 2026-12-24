@@ -3,6 +3,7 @@
 
 #include "chat_relay/surface.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 #include "shared/unicode.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -200,7 +201,7 @@ Json notice_embed(const std::string& guild_id, const std::string& channel_id, co
 	std::string heading = "の相談要約";
 	if (day) {
 		const auto close = shared::format_iso_ms(shared::parse_iso_ms(*day + "T00:00:00Z").value() + 86'400'000);
-		heading = *day + " (〜" + std::to_string(std::stoi(close.substr(5, 2))) + "/" + std::to_string(std::stoi(close.substr(8, 2))) + " 04:00)";
+		heading = *day + " (〜" + std::to_string(shared::require_integer<int>(close.substr(5, 2))) + "/" + std::to_string(shared::require_integer<int>(close.substr(8, 2))) + " 04:00)";
 	}
 	return Json{{"title", "#" + escape_markdown(channel_name) + " " + heading}, {"url", "https://discord.com/channels/" + guild_id + "/" + channel_id}, {"description", content}};
 }

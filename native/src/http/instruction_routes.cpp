@@ -4,6 +4,7 @@
 #include "federation/transport_policy.hpp"
 #include "http/admin_guard.hpp"
 #include "http/zod_schema.hpp"
+#include "shared/number_text.hpp"
 #include "web_sso/policy.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -127,7 +128,7 @@ Query read_query(const ServerRequest& request, bool history) {
 	out.limit = usual;
 	if (limit && !(history && limit->empty())) {
 		const bool digits = !limit->empty() && limit->size() <= 3 && limit->find_first_not_of("0123456789") == std::string::npos;
-		out.limit = digits ? std::stoll(*limit) : 0;
+		out.limit = digits ? shared::require_integer<long long>(*limit) : 0;
 	}
 	if (out.limit < 1 || out.limit > most) return bad("limit は 1〜" + std::to_string(most) + " の整数にしてください (省略時は " + std::to_string(usual) + ")");
 	return out;

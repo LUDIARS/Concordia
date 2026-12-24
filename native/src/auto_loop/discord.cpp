@@ -1,5 +1,6 @@
 // Domain: auto-loop
 #include "auto_loop/discord.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/text.hpp>
@@ -135,7 +136,7 @@ Reporter::Search Reporter::search(const std::string& channel_id, std::int64_t st
 		if (got.body->size() < static_cast<std::size_t>(kPageLimit)) return {Found::No, ""};
 		//Discord の ID は作られた時刻を含む
 		if (!notify::is_snowflake(before)) return {};
-		const auto created = static_cast<std::int64_t>(std::stoull(before) >> 22) + 1420070400000LL;
+		const auto created = static_cast<std::int64_t>(shared::require_integer<unsigned long long>(before) >> 22) + 1420070400000LL;
 		if (created < started_at - 60'000) return {Found::No, ""};
 	}
 	//前の試行の時刻まで届かなかった。二重に送るより待つ

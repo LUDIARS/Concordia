@@ -8,6 +8,7 @@
 #include "org/registry.hpp"
 #include "settings_support.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 #include "shared/text.hpp"
 #include "shared/unicode.hpp"
 
@@ -663,7 +664,7 @@ struct FakeNotion {
 			//2 件ずつに分けて返す
 			const auto& items = children[id];
 			const auto at = request.url.find("start_cursor=");
-			const std::size_t from = at == std::string::npos ? 0 : static_cast<std::size_t>(std::stoi(request.url.substr(at + 13)));
+			const std::size_t from = at == std::string::npos ? 0 : static_cast<std::size_t>(shared::require_integer<int>(request.url.substr(at + 13, request.url.find('&', at) - at - 13)));
 			const auto to = std::min(from + 2, items.size());
 			return FakeDiscord::answer(200, Json{{"results", std::vector<Json>(items.begin() + static_cast<std::ptrdiff_t>(from), items.begin() + static_cast<std::ptrdiff_t>(to))}, {"has_more", to < items.size()},
 				{"next_cursor", to < items.size() ? Json(std::to_string(to)) : Json(nullptr)}});

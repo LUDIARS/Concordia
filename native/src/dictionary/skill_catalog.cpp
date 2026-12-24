@@ -1,6 +1,7 @@
 // Domain: org-dictionary
 // スキルのカタログの走査と frontmatter の読み取り。説明は skills.hpp。
 #include "dictionary/skills.hpp"
+#include "shared/number_text.hpp"
 #include "taskflow/collation.hpp"
 
 #include <lapilli/text.hpp>
@@ -94,7 +95,7 @@ struct Reader {
 				const std::size_t digits = escaped == 'u' ? 4 : 2;
 				const auto hex = rest.substr(std::min(at, rest.size()), digits);
 				if (hex.size() != digits || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) throw Broken{};
-				out += text::to_utf8(std::u16string(1, static_cast<char16_t>(std::stoul(hex, nullptr, 16))));
+				out += text::to_utf8(std::u16string(1, static_cast<char16_t>(shared::require_integer<unsigned long>(hex, 16))));
 				at += digits;
 				break;
 			}

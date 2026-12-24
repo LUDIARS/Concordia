@@ -2,9 +2,11 @@
 #include "daily_goals/day.hpp"
 
 #include "http/taskflow_routes.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -49,9 +51,18 @@ struct Ymd {
 	int month = 1;
 	int day = 1;
 };
-Ymd parse_date(const std::string& date) {
+//"年-月-日"。読めた所までを入れ、残りは既定のまま
+Ymd parse_date(std::string_view date) {
 	Ymd out;
-	std::sscanf(date.c_str(), "%d-%d-%d", &out.year, &out.month, &out.day);
+	std::size_t from = 0;
+	for (int* const field : {&out.year, &out.month, &out.day}) {
+		const auto end = std::min(date.find_first_not_of("0123456789", from), date.size());
+		const auto value = shared::parse_integer<int>(date.substr(from, end - from));
+		if (!value) return out;
+		*field = *value;
+		if (end == date.size() || date[end] != '-') return out;
+		from = end + 1;
+	}
 	return out;
 }
 

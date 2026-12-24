@@ -4,6 +4,7 @@
 #include "desk/policy.hpp"
 #include "http/zod_schema.hpp"
 #include "org/store.hpp"
+#include "shared/number_text.hpp"
 #include "shared/unicode.hpp"
 
 #include <lapilli/text.hpp>
@@ -36,7 +37,7 @@ std::vector<double> numbers_in(const std::string& text) {
 			++end;
 			while (digit(end)) ++end;
 		}
-		out.push_back(std::stod(text.substr(at, end - at)));
+		out.push_back(shared::parse_number(std::string_view(text).substr(at, end - at)).value());
 		at = end;
 	}
 	return out;

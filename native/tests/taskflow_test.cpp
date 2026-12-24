@@ -6,6 +6,7 @@
 #include "actio/task_client.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
+#include "shared/number_text.hpp"
 #include "taskflow/collation.hpp"
 #include "taskflow/overview.hpp"
 #include "taskflow/policy.hpp"
@@ -547,7 +548,7 @@ actio::ActioRequest paged_actio(const Json& pages) {
 		const auto mark = path.find('?');
 		const auto query = lapilli::url::parse_query(mark == std::string::npos ? std::string() : path.substr(mark + 1));
 		const auto cursor = lapilli::url::query_get(query, "cursor");
-		const std::size_t index = cursor ? std::stoul(*cursor) : 0;
+		const std::size_t index = cursor ? shared::require_integer<unsigned long>(*cursor) : 0;
 		const auto& list = pages.at(binding.project_id);
 		const auto& page = list.at(index);
 		if (page.is_string()) throw actio::ActioError(page.get<std::string>());

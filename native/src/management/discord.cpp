@@ -1,5 +1,6 @@
 // Domain: management
 #include "management/discord.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 
@@ -124,7 +125,7 @@ void DiscordCards::deliver_one(const std::string& channel_id, const RequestCard&
 		for (const char c : card.at("id").get<std::string>()) {
 			if (c != '-' && digits.size() < 15) digits += c;
 		}
-		message["nonce"] = std::to_string(std::stoull(digits, nullptr, 16));
+		message["nonce"] = std::to_string(shared::require_integer<unsigned long long>(digits, 16));
 		message["enforce_nonce"] = true;
 		message_id = deps_.guild->send(channel_id, message).at("id").get<std::string>();
 	}

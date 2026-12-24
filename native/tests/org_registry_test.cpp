@@ -4,6 +4,7 @@
 #include "http/org_routes.hpp"
 #include "http/project_code_routes.hpp"
 #include "http/project_code_write_routes.hpp"
+#include "shared/number_text.hpp"
 #include "settings_support.hpp"
 
 #include <lapilli/test/check.hpp>
@@ -112,7 +113,7 @@ struct Numbers {
 		auto rest = text.cbegin();
 		for (std::sregex_iterator it(text.begin(), text.end(), kNumber), end; it != end; ++it) {
 			out.append(rest, (*it)[0].first);
-			out += (*it)[1].str() + ids.at(std::stoul((*it)[2].str()) - 1);
+			out += (*it)[1].str() + ids.at(shared::require_integer<unsigned long>((*it)[2].str()) - 1);
 			rest = (*it)[0].second;
 		}
 		out.append(rest, text.cend());

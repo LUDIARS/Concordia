@@ -1,6 +1,7 @@
 // Domain: sprint-dialogues
 #include "sprints/delivery.hpp"
 
+#include "shared/number_text.hpp"
 #include "sprints/card.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -36,7 +37,7 @@ bool is_own_post(const Json& message, const std::string& bot_id) {
 
 //投稿の二重を Discord の側でも防ぐ番号 (印の sha256 の先頭 64 ビット)
 std::string nonce_of(const std::string& marker) {
-	return std::to_string(std::stoull(lapilli::crypto::sha256_hex(marker).substr(0, 16), nullptr, 16));
+	return std::to_string(shared::require_integer<unsigned long long>(lapilli::crypto::sha256_hex(marker).substr(0, 16), 16));
 }
 
 } // namespace

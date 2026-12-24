@@ -2,6 +2,7 @@
 #include "cron/sources.hpp"
 
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
@@ -124,7 +125,7 @@ Json parse_numstat(const std::string& text) {
 		if (second == std::string::npos || second + 1 >= line.size()) continue;
 		const auto added = line.substr(0, first);
 		const auto deleted = line.substr(first + 1, second - first - 1);
-		const auto count = [](const std::string& value) { return value == "-" ? Json(nullptr) : Json(std::stoll(value)); };
+		const auto count = [](const std::string& value) { return value == "-" ? Json(nullptr) : Json(shared::require_integer<long long>(value)); };
 		if ((added != "-" && !digits(added)) || (deleted != "-" && !digits(deleted))) continue;
 		out.push_back(Json{{"path", line.substr(second + 1)}, {"added", count(added)}, {"deleted", count(deleted)}});
 	}
@@ -155,7 +156,7 @@ std::vector<Json> read_review_targets(const std::string& root, const std::vector
 			if (head == previous) commits = 0;
 			else {
 				const auto range = previous.get<std::string>() + ".." + head.get<std::string>();
-				if (const auto count = git(path, {"rev-list", "--count", range}); count && digits(*count)) commits = std::stoll(*count);
+				if (const auto count = git(path, {"rev-list", "--count", range}); count && digits(*count)) commits = shared::require_integer<long long>(*count);
 				files = parse_numstat(git(path, {"diff", "--numstat", "--no-renames", range}).value_or(""));
 			}
 		}

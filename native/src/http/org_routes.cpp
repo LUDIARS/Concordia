@@ -5,13 +5,13 @@
 #include "http/team_discord_routes.hpp"
 #include "http/zod_check.hpp"
 #include "http/zod_schema.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <set>
 #include <stdexcept>
 
@@ -517,14 +517,8 @@ Json locks_json(org::Store& store, const std::string& id) { return Json(org::sub
 std::int64_t clamped_query(const ServerRequest& request, std::string_view name, std::int64_t fallback, std::int64_t max) {
 	const auto raw = query_value(request, name);
 	if (!raw) return fallback;
-	try {
-		std::size_t used = 0;
-		const double value = std::stod(*raw, &used);
-		if (used == raw->size() && std::isfinite(value)) return static_cast<std::int64_t>(std::clamp(value, 1.0, static_cast<double>(max)));
-	} catch (const std::exception&) {
-		//数でない
-	}
-	return fallback;
+	const auto value = shared::parse_number(*raw);
+	return value ? static_cast<std::int64_t>(std::clamp(*value, 1.0, static_cast<double>(max))) : fallback;
 }
 
 ServerResponse subsidiary_detail(org::Store& store, const Json& row) {

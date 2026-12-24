@@ -6,6 +6,7 @@
 #include "http/staff_routes.hpp"
 #include "http/zod_check.hpp"
 #include "http/zod_schema.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
@@ -34,7 +35,7 @@ const zod::Type& create_schema() {
 std::int64_t limit_of(const ServerRequest& request) {
 	const auto raw = lapilli::url::query_get(lapilli::url::parse_query(request.query), "limit").value_or("100");
 	const bool digits = !raw.empty() && raw.size() < 6 && std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; });
-	return digits ? std::clamp<std::int64_t>(std::stoll(raw), 1, 500) : 100;
+	return digits ? std::clamp<std::int64_t>(shared::require_integer<long long>(raw), 1, 500) : 100;
 }
 
 ServerResponse admin(const InterfaceRouteDeps& deps, const ServerRequest& request, const std::vector<std::string>& parts) {

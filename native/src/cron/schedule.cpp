@@ -2,6 +2,7 @@
 #include "cron/schedule.hpp"
 
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 
@@ -21,7 +22,7 @@ std::set<int> field(const std::string& text, int low, int high) {
 	if (text == "*") return out;
 	for (const auto& part : lapilli::text::split(text, ',')) {
 		if (part.empty() || part.size() > 2 || part.find_first_not_of("0123456789") != std::string::npos) throw std::invalid_argument("unsupported cron field: " + text);
-		const int value = std::stoi(part);
+		const int value = shared::require_integer<int>(part);
 		if (value < low || value > high) throw std::invalid_argument("cron field out of range: " + text);
 		out.insert(value);
 	}

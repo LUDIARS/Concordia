@@ -39,6 +39,9 @@
 //   /v1/admin/cron-jobs …・/v1/admin/cron-jobs-agent-fallback  定時ジョブの一覧と宛先 (http/cron_job_routes.hpp。指令の口は http/instruction_routes.hpp が入口の確認より前で答える)
 //   GET /v1/discord/relay-health  Discord の配達の点検 (http/relay_health_routes.hpp。P9)
 //   POST /v1/github/webhook・/v1/github/issue-runs …  GitHub の Issue から作業を始める流れ (http/github_routes.hpp。P9)
+//   POST /v1/nexus/hooks・GET /v1/harness/audit  各自の Nexus のフックの記録 (http/hook_log_routes.hpp。P9)
+//   POST|GET /v1/nexus/work・GET /v1/work/repos  各自の Nexus が報告する作業 (http/work_routes.hpp。P9)
+//   /v1/nexus/proposals …・/v1/dictionary-proposals …・/v1/shared-memories …  辞書の更新の提案 (http/change_proposal_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
@@ -54,9 +57,11 @@
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
 #include "http/actio_chat_routes.hpp"
+#include "http/hook_log_routes.hpp"
 #include "http/admin_settings_routes.hpp"
 #include "http/bot_admin_routes.hpp"
 #include "http/bounty_routes.hpp"
+#include "http/change_proposal_routes.hpp"
 #include "http/private_channel_routes.hpp"
 #include "http/integration_admin_routes.hpp"
 #include "http/discord_chat_relay_routes.hpp"
@@ -97,6 +102,7 @@
 #include "http/test_forum_routes.hpp"
 #include "http/testing_routes.hpp"
 #include "http/web_push_routes.hpp"
+#include "http/work_routes.hpp"
 
 #include <lapilli/http/server.hpp>
 
@@ -133,6 +139,9 @@ struct RouteDeps {
 	FederationSiteRouteDeps federation_sites;
 	//Nexus の観測とカード。sites が無ければ受ける口は 503
 	NexusRouteDeps nexus;
+	HookLogRouteDeps hook_log;	//各自の Nexus のフックの記録 (決定 71)
+	WorkRouteDeps work;	//各自の Nexus が報告する作業 (決定 71)
+	ChangeProposalRouteDeps change_proposals;	//Nexus からの辞書の更新の提案 (決定 71)
 	MonitorRouteDeps monitor;
 	OrgRouteDeps org;
 	DictionaryRouteDeps dictionary;	//ルールとスキルの辞書 (P9)

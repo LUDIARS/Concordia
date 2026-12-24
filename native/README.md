@@ -99,6 +99,13 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_SLACK_API_BASE` | テスト用。Slack の Web API の場所 (`http://127.0.0.1:<port>` だけ、既定 `https://slack.com/api`)。これを置いたときだけ Socket Mode の URL に `ws://127.0.0.1` を受ける (本番は `wss://*.slack.com` だけ) |
 | `CONCORDIA_NEXUS_OWNERS` | Nexus の拠点と Cernere の利用者の対応 (`拠点ID=利用者ID` をカンマ区切り)。観測・カード・使用量の持ち主になる。対応が無い拠点のものは管理者だけが見る |
 | `CONCORDIA_NEXUS_USAGE` | `1` で、Nexus の使用量の報告 (`POST /v1/nexus/usage`) と、配った仕事の結果の使用量をためる (計画の §9)。`CONCORDIA_DB_PATH` が要り、受けるには連合の口 (`CONCORDIA_FEDERATION_LISTEN=1`) も要る。既定は切。切でも見る口は動く |
+| `CONCORDIA_NEXUS_HOOK_LOG` | `1` で、各自の Nexus のフックの記録 (`POST /v1/nexus/hooks`、決定 71) を受けてためる。`CONCORDIA_DB_PATH` が要り、受けるには連合の口も要る。コマンドの文・ファイルの道と中身・会話の欄は無く、送られたら断る。既定は切。切でも見る口と保存期間の掃除は動く |
+| `CONCORDIA_NEXUS_HOOK_LOG_RETENTION_DAYS` | フックの記録を残す日数 (既定 30、1〜3650)。1 時間ごとに、過ぎた分を消す |
+| `CONCORDIA_NEXUS_WORK` | `1` で、各自の Nexus が報告する作業 (`POST /v1/nexus/work`、決定 71。短い題・プロジェクト・状態だけ) を受ける。`CONCORDIA_DB_PATH` が要り、受けるには連合の口も要る。既定は切。切でも見る口と掃除は動く |
+| `CONCORDIA_NEXUS_WORK_RETENTION_DAYS` | 作業を、最後に受けてから残す日数 (既定 14、1〜3650) |
+| `CONCORDIA_NEXUS_WORK_ORG_DETAILS` | `1` で、組織全体の一覧に作業の題と拠点の名前も出す。既定は切で、プロジェクトごとの件数と状態だけを出す (管理者にも同じ)。点ける前に、送る側の全員へ知らせる |
+| `CONCORDIA_NEXUS_PROPOSALS` | `1` で、Nexus からの辞書の更新の提案 (`POST /v1/nexus/proposals`、決定 71) を受け、人が採用か却下を決められるようにする。`CONCORDIA_MODE=org` と `CONCORDIA_DB_PATH` が要り、受けるには連合の口、採用には `CONCORDIA_ORG_WRITE=1` も要る。既定は切。切でも見る口・メモリの取り下げ・掃除は動く |
+| `CONCORDIA_NEXUS_PROPOSALS_RETENTION_DAYS` | 決まった提案を残す日数 (既定 180、1〜3650)。待っている提案は消さない |
 | `CONCORDIA_FEDERATION_LISTEN` | `1` で連合の口 (タスクの配分だけ、WebSocket `/federation/ws`) を立てる。org だけ。`CONCORDIA_DB_PATH` と鍵が要る |
 | `CONCORDIA_FEDERATION_LISTEN_PORT` / `_HOST` | 口の場所。ポートは必須 (既定のポートは無い)、ホストの既定は `127.0.0.1` |
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
@@ -130,6 +137,11 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `GET /v1/federation`・`POST /v1/federation/sites`・`POST /v1/federation/sites/:id/revoke` (連合の拠点の登録簿。TS 版と同じ形。一覧は管理者か公開側でない loopback、登録と失効は `x-concordia-admin-token` が一致したときだけ。トークンの平文は登録の応答だけ。連合の口を立てていないと 503 `federation_unavailable`。担当 guild・Villa PC・担当プロジェクト・設定の再配布・調査・拠点ロール・口の設定の API は Nexus 側か env なので 404)
 - `POST /v1/nexus/observations`・`POST /v1/nexus/cards`・`GET /v1/nexus/observations` (Nexus からの走行の観測と、人の判断が要るカード。形は `spec/feature/nexus-cc-intake.md`。送るときは `x-concordia-site-id` と拠点のトークンの Bearer で名乗り、loopback か tailnet からだけ。観測はメモリだけ、カードは管制カードへ写す。見る口は管理者なら全拠点、持ち主なら自分の拠点だけ)
 - `POST /v1/nexus/usage` (Nexus の走行ごとの使用量。名乗り方は観測と同じ。`CONCORDIA_NEXUS_USAGE=1` でなければ 503 `nexus_usage_disabled`)・`GET /v1/nexus/usage?unit=day|week&days=N` (日本時間の日か週・拠点・プロジェクト・契約・プロバイダごとの集計と、Cc 自身の AI の行)。約束は `spec/feature/nexus-cc-intake.md` の第 5 章。表 `nexus_run_usage`・`nexus_usage_reports`
+- `POST /v1/nexus/hooks` (各自の Nexus のフックの記録。名乗り方は観測と同じ。`CONCORDIA_NEXUS_HOOK_LOG=1` でなければ 503 `nexus_hook_log_disabled`)・`GET /v1/harness/audit?session_id=&decision=&event=&limit=` (画面「ハーネス監査ログ」。TS 版と同じ形に `site_id` を足した物。管理者は全部、拠点の持ち主は自分の分、それ以外は空)。約束は `spec/feature/nexus-cc-intake.md` の第 6 章。表 `nexus_hook_events` (C++ 版だけ。生のコマンドを持つ TS 版の `harness_session_audit` は読まない)。`/v1/harness` のほかの口は理由付き 404
+- `POST /v1/nexus/work` (各自の Nexus が報告する作業。名乗り方は観測と同じ。`CONCORDIA_NEXUS_WORK=1` でなければ 503 `nexus_work_disabled`)・`GET /v1/nexus/work?scope=mine|org` (自分の作業を題まで / 組織全体をプロジェクトごとの件数と状態だけで)・`GET /v1/work/repos` (画面「Work」。TS 版と同じ形に `work_counts` を足した物。枝と worktree は空)。約束は `spec/feature/nexus-cc-intake.md` の第 7 章。表 `nexus_work_items` (C++ 版だけ)。`/v1/work/conversations` は会話を集めないので理由付き 404
+- `POST /v1/nexus/proposals`・`GET /v1/nexus/proposals/base?kind=&key=`・`GET /v1/nexus/proposals/results`・`POST /v1/nexus/proposals/results/ack` (Nexus からのスキル・メモリ・ルール・Inject の更新の提案と、その結果。名乗り方は観測と同じ。`CONCORDIA_NEXUS_PROPOSALS=1` でなければ、書く口は 503 `nexus_proposals_disabled`)。約束は `spec/feature/nexus-cc-intake.md` の第 8 章。表 `nexus_change_proposals`
+- `GET /v1/dictionary-proposals?state=&kind=&limit=`・`GET /v1/dictionary-proposals/:id` (中身と今の辞書との差分)・`POST /v1/dictionary-proposals/:id/{accept|reject}` (管理トークンと `actor`)。見えるのは管理者と、出した拠点の持ち主だけ。元の版が今と違う提案は採用できない (409 `base_version_outdated`)。Inject はまだ採用できない
+- `GET /v1/shared-memories[/:key]`・`DELETE /v1/shared-memories/:key` (本人が承諾し、人が採用したメモリ。消すのは管理トークン)。表 `org_shared_memories`
 - `GET /v1/cost/overview`・`/v1/cost/timeseries` (費用の画面。上の集計から TS 版と同じ形で作る。本社の行は Cc 自身の AI、子会社の行は拠点)・`/v1/cost/limit-timeseries`・`/v1/cost/limits/latest` (残量は集めないので「未計測」の形)。使用量はどの口も、管理者に全拠点、持ち主に自分の拠点だけ見せ、報告の無い拠点は 0 ではなく null。Discord・Slack には出さない
 - `GET /v1/machines` (機械 = 拠点ごとの走行の数。欄は TS 版と同じで、`state` (`reporting` / `unknown`)・`reason`・`name`・`connected`・`last_report_at` を足す。15 分以内に観測の報告が無い機械は `unknown` で、`active` を null にする)
 - `GET /v1/monitor`・`/v1/monitor/conflicts?repo=`・`/v1/monitor/metrics[/session/:id]`・`GET /v1/control/sessions` (監視の画面と管制の画面のセッションの一覧。Nexus の観測から作り、形は TS 版と同じ、見せる範囲は `/v1/nexus/observations` と同じ。機械の負荷は測らないので空。連合の口を立てていないと `/v1/control/sessions` は 409 `control_disabled`。計画の決定 57)

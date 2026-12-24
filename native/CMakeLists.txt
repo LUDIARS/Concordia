@@ -270,6 +270,7 @@ add_library(concordia_core STATIC
 	src/ai/price.cpp
 	src/dictionary/builtin.cpp
 	src/dictionary/inject_editor.cpp
+	src/dictionary/memories.cpp
 	src/dictionary/rules.cpp
 	src/dictionary/secret_scan.cpp
 	src/dictionary/sharing.cpp
@@ -299,6 +300,9 @@ add_library(concordia_core STATIC
 	src/http/monitor_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/nexus_caller.cpp
+	src/http/hook_log_routes.cpp
+	src/http/work_routes.cpp
+	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
@@ -411,6 +415,13 @@ add_library(concordia_core STATIC
 	src/http/not_ported_routes.cpp
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
+	src/nexus/hook_log.cpp
+	src/nexus/secret_shapes.cpp
+	src/nexus/work.cpp
+	src/nexus/change_proposals.cpp
+	src/nexus/line_diff.cpp
+	src/nexus/proposal_review.cpp
+	src/nexus/work_view.cpp
 	src/nexus/intake.cpp
 	src/nexus/session_view.cpp
 	src/nexus/machine_view.cpp
@@ -440,6 +451,8 @@ add_library(concordia_core STATIC
 	src/app/ai_runtime.cpp
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
+	src/app/nexus_inbound.cpp
+	src/app/proposal_dictionary.cpp
 	src/app/daily_goal_runtime.cpp
 	src/app/proposal_runtime.cpp
 	src/app/cron_runtime.cpp
@@ -508,6 +521,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		nexus_intake
 		monitor
 		nexus_usage
+		nexus_hook_log
+		nexus_work
+		nexus_proposals
 		reminders
 		status_channel
 		discord_gateway

@@ -19,6 +19,7 @@
 #include "app/management_runtime.hpp"
 #include "app/relay_health_runtime.hpp"
 #include "app/github_issue_runtime.hpp"
+#include "app/nexus_inbound.hpp"
 #include "app/nexus_usage.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -991,6 +992,17 @@ int main() {
 	//使用量の集計 (計画の §9)。CONCORDIA_NEXUS_USAGE=1 のときだけ受けてためる。読む口は切でも動く
 	try {
 		app::connect_nexus_usage(deps, nexus_usage.get(), federation_runtime.get(), config::read_switch(env, "CONCORDIA_NEXUS_USAGE"), log);
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	//各自の Nexus から受けて見せる機能 (計画の決定 71)。旗は app/nexus_inbound.hpp
+	std::unique_ptr<app::NexusInbound> nexus_inbound;
+	try {
+		app::NexusInbound::OpenDb open_db;
+		if (kept_db_path) open_db = [&kept_db_path, &kept_db_options] { return lapilli::sqlite::Database::open(*kept_db_path, kept_db_options); };
+		nexus_inbound = std::make_unique<app::NexusInbound>(app::read_nexus_inbound_options(env), open_db, log);
+		nexus_inbound->connect(deps);
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
@@ -2527,6 +2539,7 @@ int main() {
 			if (management_runtime && management_runtime->discord_cards()) active.insert(Feature::management);
 			if (test_forum_sync) active.insert(Feature::review_reports);
 			if (private_rooms) active.insert(Feature::private_rooms);
+			if (knowledge_runtime && knowledge_runtime->on_discord()) active.insert(Feature::knowledge);
 			health.ledgers = std::make_unique<relay_health::Ledgers>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(active));
 		}
 		if (notices) {
@@ -2979,6 +2992,7 @@ int main() {
 	if (pr_queue_channel) pr_queue_channel->start();
 	if (test_forum_sync) test_forum_sync->start();
 	if (retention_sweep) retention_sweep->start();
+	nexus_inbound->start();
 	if (wal_guard) wal_guard->start();
 	if (vacuum_check) vacuum_check->start();
 	if (test_forum_purge) test_forum_purge->start();
@@ -3030,6 +3044,7 @@ int main() {
 	if (test_forum_sync) test_forum_sync->stop();
 	if (vacuum_check) vacuum_check->stop();
 	if (wal_guard) wal_guard->stop();
+	nexus_inbound->stop();
 	if (retention_sweep) retention_sweep->stop();
 	//巡回はマージの受付と Gen5 の送り手へ知らせるので、送り手より先に止める
 	if (notice_poll) notice_poll->stop();

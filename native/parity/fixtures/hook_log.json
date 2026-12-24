@@ -1,0 +1,1105 @@
+{
+ "now": 1798075800000,
+ "events": [
+  {
+   "eventId": "e-1",
+   "runId": "run-1",
+   "hook": "gate",
+   "event": "gate",
+   "decision": "allow",
+   "occurredAt": "2026-12-24T00:40:00.000Z",
+   "tool": "Bash",
+   "projectKey": "Concordia",
+   "durationMs": 12
+  },
+  {
+   "eventId": "e-2",
+   "runId": "run-1",
+   "hook": "gate",
+   "event": "block",
+   "decision": "deny",
+   "occurredAt": "2026-12-24T00:50:00.000Z",
+   "tool": "Bash",
+   "reasonCode": "no-main-push",
+   "projectKey": "Concordia",
+   "durationMs": 8
+  },
+  {
+   "eventId": "e-3",
+   "runId": "run-1",
+   "hook": "gate",
+   "event": "gate",
+   "decision": "warn",
+   "occurredAt": "2026-12-24T00:50:00.000Z",
+   "tool": "Edit",
+   "reasonCode": "max-repos"
+  },
+  {
+   "eventId": "e-4",
+   "runId": "run-1",
+   "hook": "supply",
+   "event": "inject",
+   "decision": "allow",
+   "occurredAt": "2026-12-24T01:00:00.000Z"
+  },
+  {
+   "eventId": "e-5",
+   "runId": "run-2",
+   "hook": "intent",
+   "event": "start_prompt",
+   "decision": "warn",
+   "occurredAt": "2026-12-24T01:10:00.000Z",
+   "projectKey": "Actio"
+  },
+  {
+   "eventId": "e-6",
+   "runId": "run-2",
+   "hook": "gate",
+   "event": "override",
+   "decision": "allow",
+   "occurredAt": "2026-12-04T01:30:00.000Z",
+   "tool": "mcp__docs__write"
+  }
+ ],
+ "calls": [
+  {
+   "query": "",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-4",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "supply",
+      "event": "inject",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074000000
+     },
+     {
+      "id": "site-a/e-3",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Edit",
+      "action": "",
+      "repo": "",
+      "rule": "max-repos",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-2",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "block",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "no-main-push",
+      "decision": "deny",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 8,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-1",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 12,
+      "created_at": 1798072800000
+     },
+     {
+      "id": "site-a/e-6",
+      "session_id": "run-2",
+      "project": "",
+      "hook": "gate",
+      "event": "override",
+      "tool": "mcp__docs__write",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1796347800000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?limit=2",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-4",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "supply",
+      "event": "inject",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074000000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?limit=0",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?limit=-5",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?limit=abc",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-4",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "supply",
+      "event": "inject",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074000000
+     },
+     {
+      "id": "site-a/e-3",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Edit",
+      "action": "",
+      "repo": "",
+      "rule": "max-repos",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-2",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "block",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "no-main-push",
+      "decision": "deny",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 8,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-1",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 12,
+      "created_at": 1798072800000
+     },
+     {
+      "id": "site-a/e-6",
+      "session_id": "run-2",
+      "project": "",
+      "hook": "gate",
+      "event": "override",
+      "tool": "mcp__docs__write",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1796347800000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?limit=",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?limit=99999",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-4",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "supply",
+      "event": "inject",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074000000
+     },
+     {
+      "id": "site-a/e-3",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Edit",
+      "action": "",
+      "repo": "",
+      "rule": "max-repos",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-2",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "block",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "no-main-push",
+      "decision": "deny",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 8,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-1",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 12,
+      "created_at": 1798072800000
+     },
+     {
+      "id": "site-a/e-6",
+      "session_id": "run-2",
+      "project": "",
+      "hook": "gate",
+      "event": "override",
+      "tool": "mcp__docs__write",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1796347800000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?decision=deny",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-2",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "block",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "no-main-push",
+      "decision": "deny",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 8,
+      "created_at": 1798073400000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?decision=warn&limit=100",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-3",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Edit",
+      "action": "",
+      "repo": "",
+      "rule": "max-repos",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798073400000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?decision=nope",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-4",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "supply",
+      "event": "inject",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074000000
+     },
+     {
+      "id": "site-a/e-3",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Edit",
+      "action": "",
+      "repo": "",
+      "rule": "max-repos",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-2",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "block",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "no-main-push",
+      "decision": "deny",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 8,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-1",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 12,
+      "created_at": 1798072800000
+     },
+     {
+      "id": "site-a/e-6",
+      "session_id": "run-2",
+      "project": "",
+      "hook": "gate",
+      "event": "override",
+      "tool": "mcp__docs__write",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1796347800000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?event=block",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-2",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "block",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "no-main-push",
+      "decision": "deny",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 8,
+      "created_at": 1798073400000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?event=nope&limit=1",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?session_id=run-2",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-6",
+      "session_id": "run-2",
+      "project": "",
+      "hook": "gate",
+      "event": "override",
+      "tool": "mcp__docs__write",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1796347800000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?session_id=",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-5",
+      "session_id": "run-2",
+      "project": "Actio",
+      "hook": "intent",
+      "event": "start_prompt",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074600000
+     },
+     {
+      "id": "site-a/e-4",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "supply",
+      "event": "inject",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074000000
+     },
+     {
+      "id": "site-a/e-3",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Edit",
+      "action": "",
+      "repo": "",
+      "rule": "max-repos",
+      "decision": "warn",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-2",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "block",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "no-main-push",
+      "decision": "deny",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 8,
+      "created_at": 1798073400000
+     },
+     {
+      "id": "site-a/e-1",
+      "session_id": "run-1",
+      "project": "Concordia",
+      "hook": "gate",
+      "event": "gate",
+      "tool": "Bash",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 12,
+      "created_at": 1798072800000
+     },
+     {
+      "id": "site-a/e-6",
+      "session_id": "run-2",
+      "project": "",
+      "hook": "gate",
+      "event": "override",
+      "tool": "mcp__docs__write",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1796347800000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?session_id=none",
+   "status": 200,
+   "body": {
+    "audit": [],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "query": "?session_id=run-1&decision=allow&event=inject",
+   "status": 200,
+   "body": {
+    "audit": [
+     {
+      "id": "site-a/e-4",
+      "session_id": "run-1",
+      "project": "",
+      "hook": "supply",
+      "event": "inject",
+      "tool": "",
+      "action": "",
+      "repo": "",
+      "rule": "",
+      "decision": "allow",
+      "reason": "",
+      "detail_json": "{}",
+      "ms": 0,
+      "created_at": 1798074000000
+     }
+    ],
+    "summary": [
+     {
+      "decision": "allow",
+      "count": 3
+     },
+     {
+      "decision": "deny",
+      "count": 1
+     },
+     {
+      "decision": "warn",
+      "count": 2
+     }
+    ]
+   }
+  }
+ ]
+}

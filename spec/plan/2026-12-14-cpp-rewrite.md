@@ -24,7 +24,7 @@
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 残す・消すの洗い出しと順番は決定 28。P6a 済 (12-14): 管制カードの催促を Discord の管制チャンネルへ REST で出す (持ち主の付いたカードは出さない)。P6b の 1 つ目 (サービスの稼働の表) 済 (12-14、決定 29)。P6b の 2 つ目 (Gateway と /budget・/stat) 済 (12-14、決定 30)。P6b の残り (他の slash コマンド・指令チャンネル・名簿の変更の反映) は読む口と一緒に P7 / P9 へ (決定 31)。P6c のうち LINE の中継 (受け口・push の口・管理の口) 済 (12-14、決定 32)。P6c の残りの Discord のチャットの中継 (お知らせの LINE への push を含む) 済 (12-14、決定 33)。P6d (Web Push。きっかけは共有の管制カードが開いたときと催促) 済 (12-14、決定 34)。P6e (Slack の Socket Mode と `/concordia` の stat / prs / help、催促の写し) 済 (12-14、決定 35)。P6 は P7 / P8 / P9 へ回したもの (読む口と一緒に足す slash コマンド・設定画面・チームの機能など) を除いて終わり |
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
-| P9 | 組織の機能 | 途中 (12-24、決定 59〜75。1〜12 段が済。残りは §7 の引継ぎ) |
+| P9 | 組織の機能 | 途中 (12-24、決定 59〜80。1〜17 段が済。残りは §7 の引継ぎ) |
 | P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
 
 ## 3. 突き合わせ
@@ -235,6 +235,33 @@
     - TS 版とのほかの違い: 日本語ホスト名のリンクは取りに行かない。画像は一時ファイルにせずメモリで渡す。AI の出力を 16,000 字で切らない (長いまとめの JSON が壊れるため)。履歴の読み込みの失敗を 1 分おきに 3 回までやり直す。対象は本社のチームだけ。
     - 投稿の本文を持つようになるので、`/v1/privacy` の書き出しと削除に `team_discussion_messages` を足した。
     - 突き合わせ: `native/parity/tools/team-discussion.mjs`。テストは `team_discussion`。本物の Notion・Discord・AI では確かめていない。
+76. P9 の 13 段め: ナレッジフローとナレッジ検索を `knowledge/`・`knowledge_search/`・`app/knowledge_runtime`・`http/knowledge_routes` に写した。旗は `CONCORDIA_KNOWLEDGE_FLOW` と `CONCORDIA_KNOWLEDGE_SEARCH` (既定は切)。段の順・4 回で保留・30 秒の間隔・状態の移り方・引用の検査・評価基準・二重配達の守りは TS 版のまま。
+    - TS 版との違い: (1) 段は CLI への委託をやめ、Cc の安全な取得と `ai::Caller` の 1 回ずつの呼び出しにする。(2) 段の結果はファイルでなく、C++ だけの表 `knowledge_flow_stages` に置く (やり直しで払い直さず、レビューに着いたら消す)。(3) AI の鍵なし・予算切れ・Notion のトークンなし・X の投稿は、4 回待たずにすぐ保留にして理由を見せる。(4) 裏付け資料は、AI が Web 取得で実際に読んだ本文にある行だけを残す。(5) レビュー画面は別プロセス (127.0.0.1:8787) から `/v1/knowledge-flow/review` へ移し、操作には管理トークンが要る。(6) 投稿の前の失敗は「届いていない」と分かるので再送か失敗に分ける。投稿そのものの結果が不明なら送り直さない。(7) Slack に出す題は `& < >` を escape し、http(s) でない URL は載せない。(8) 「セッションを起動して試す」は連合のタスク台帳へ積む (`CONCORDIA_KNOWLEDGE_TRIAL_PROJECT`、既定 `Cc`)。(9) 記事の取得は 30 秒・16 MiB・6 万字まで。(10) 表に要る列が無ければ、旗が入のとき起動を断る。
+    - 写さない物: 委託のための内部の口、`/v1/chat` からの監視コマンド、X の取得 (xAI の鍵が要る。差し込み口だけ空けた)、検索の対象の取り込み (`notion_map_*`・`chat_knowledge_chunks` は読むだけ)。
+    - 突き合わせ: `native/parity/tools/knowledge.mjs`。テストは `knowledge`。Actio のタスク作成と Slack のイベントの振り分けは自動テストが無い。
+77. P9 の 14 段め: 組織の辞書 (決定 69) を広げ、`dictionary/{builtin,inject_editor,use_cases,secret_scan,sharing,sharing_sources}`・`http/{sharing,sharing_nexus,inject,use_case,setup}_routes` に作った。書く旗と守りは決定 69 と同じ。Nexus への約束は `spec/feature/nexus-cc-dictionary.md`。
+    - 写した物: 差し込みの文の一覧・編集・履歴・戻し、手引き、ユースケースと人の訂正。
+    - 作った物: 種類 (hook・inject・rule・setting・skill・template・tool) と名前ごとに版を積む表 `org_dictionary_versions` と、拠点の返事の表 `org_dictionary_installs` (どちらも C++ 版だけ)。Cc は聞かれたら答えるだけで、各 PC へ送らない。hook・tool・setting には `executable: true` を付け、本人が中身を見てから入れる。
+    - TS 版との違い: (1) 書く口は全部、管理トークンが要る。(2) 参照ファイル 4 つはリポジトリを読み書きせず、履歴の最新の版を今の文とする。(3) 手引きの口の保存も履歴に残す。(4) 委託テンプレートはモデルを役割で配り、固定のモデル名・作業フォルダ・上長の ID は出さない。(5) セットアップ・道具・整理の一覧は辞書にある物だけ。(6) 明らかな鍵の形のある中身は 400 `secret_in_content`。(7) 部署・チーム・子会社だけのルールと巡回のルールは配らない。
+    - 写さない物: 道具の実行、整理の実行、`/v1/sessions/:id/corrections`。突き合わせ: `native/parity/tools/dictionary-more.mjs` (169 手順)。テストは `dictionary_more`・`dictionary_sharing`。
+78. P9 の 15 段め: リアクション操作・Director・定時ジョブを `reactions/`・`director/`・`cron/` と `app/{reaction,director,cron}_runtime` に写した。旗は `CONCORDIA_REACTIONS`・`CONCORDIA_DIRECTOR`・`CONCORDIA_CRON_AGENTS` (既定は切)。
+    - リアクション操作: 語彙・割り当て・権限・方針・設定の口・AI へ渡す文を写した。実行はどれも連合の台帳へ、外からの入力の印を付けて積む (専用ランナーだけが受ける)。PR のマージも GitHub の PR への作業として積む。👍👎 の返答・Enter の強制・チャンネル改名・PR 提出・PowerShell は行わず理由を返す。写さない物: 📌 の付け直し、絵文字だけの投稿での起動、Slack のリアクション、`powershell_command_audit`、子会社の Bot。
+    - Director: 案件・工程・判断・設計の承認の記録、見回りの判定、状態カードだけ。工程の起動・問診・指示は写さない。人の判断が要るときは、案件と理由ごとに 1 日 1 回、管制チャンネルへ知らせる。台帳は再起動で消えるので、見つからない台帳のタスクは失敗とみなさない。
+    - 定時ジョブ: 外部エージェント (dots・duet・muse・grok・gemini) へ指令を出す 6 つだけ (日報の要約・週次レビュー・AI ノート・依存の点検・メール監視・カイゼン)。代役は立てない。返事が無ければ同じ指令 ID のまま全部で 3 回 (待ちは上限の 1/6・2/6・3/6。既定 180 分なら 30・60・90 分)、使い切ったら失敗として閉じ管制へ 1 度知らせる。送った回数は C++ 版だけの表 `cron_agent_deliveries`。`cron-jobs-agent-fallback` の分数は「使い切るまでの時間」に意味が変わる。
+    - 写していない定時ジョブが 6 つある: `vulnerability-response-daily`・`genius-ingest-daily`・`steam-persona-daily`・`vultus-catalog-refresh-daily`・`quaestor-invoice-monthly`・`quaestor-mail-watch-renew`。どれもセッションが作業する物で、入れ替えると止まる。行き先を人に決めてもらう (§8)。
+    - 指令ブリッジ (C1) は、定時ジョブに要る受け取り・受領・結果・一覧だけを写した。`/v1/instructions` は外部エージェントの鍵で来るので SSO より前で答え、同じ機械以外には鍵を求める (TS 版は公開側でなければ鍵なしで通した)。
+    - 突き合わせ: `native/parity/tools/{reactions,director,cron-agents}.mjs`。テストは `reactions`・`director`・`cron_agents`・`cron_retry`。
+79. P9 の 16 段め: Discord の配達の点検を `relay_health/` に、GitHub の Issue から作業を始める流れを `github_issues/` に作った。
+    - 配達の点検: 判定は TS 版のまま、見る単位をセッションから Cc 自身の送り先に替えた。未配達と結果不明の行を持つ機能の表と、`DiscordRest` の送信の成否 (ID・時刻・状態だけ) を見る。口の形は同じで、`sessions` の各行が送り先を表し `label` が付く。知らせる旗は `CONCORDIA_RELAY_HEALTH` (既定は切。読む口は切でも動く)。
+    - Issue からの作業: 全部、信頼できない入力として連合の台帳へ積む。TS 版との違い: (a) `delegation_run_id` は `federation:<タスク ID>`。(b) 本文は使い捨ての番号で囲み 8000 字で切る。(c) 積み込みの途中で落ちた行は `failed` にし、人がやり直しを決める。(d) 台帳から消えた作業は PR を 2 時間待ってから `failed`。(e) ランナーの要約は Issue へ書かない。(f) 承認・却下・やり直しは管理トークンが要る (Web も直した)。(g) 承認待ちは管制カードに出す。写さない物: `pull_request` の webhook。旗は `CONCORDIA_GITHUB_ISSUE_RUNS` (既定は切。`CONCORDIA_FEDERATION_LISTEN=1` も要る) で、設定の workflow「github」も入れるまで始めない。
+    - 突き合わせ: `native/parity/tools/{relay-health,issue-runs}.mjs`。テストは `relay_health`・`github_issues`。
+80. P9 の 17 段め: 各自の Nexus から受けて見せる機能を `nexus/{hook_log,work,work_view,change_proposals,proposal_review,…}`・`app/{nexus_inbound,proposal_dictionary}` に作った。旗は `CONCORDIA_NEXUS_HOOK_LOG`・`CONCORDIA_NEXUS_WORK`・`CONCORDIA_NEXUS_PROPOSALS` (既定は切。読む口と保存期間の掃除は動く)。約束は `spec/feature/nexus-cc-intake.md` の第 6〜8 章。
+    - C++ 版だけの表: `nexus_hook_events`・`nexus_work_items`・`nexus_change_proposals`・`org_shared_memories`。保存は 30 日・14 日・180 日 (決まった提案だけ)。
+    - フックの記録: コマンド・ファイルの道と中身・会話・理由の文章の欄は無い。見えるのは管理者と拠点の持ち主だけ (TS 版は入口を通れば全員分が見えた)。
+    - 作業の一覧: 自分の分は全部。組織全体はプロジェクトごとの件数と状態だけで、題と名前は出さない (`CONCORDIA_NEXUS_WORK_ORG_DETAILS=1` で出る。どこまで出すかは人に確かめてから)。
+    - 整理の提案: 元の版が今と違えば採用できない。採用すると、スキルと差し込みの文は配る辞書の次の版、ルールは運用ルールの次の版、メモリは `org_shared_memories` に入る。メモリは本人の承諾の印が必須。
+    - これらの表は拠点の ID で持つので、`/v1/privacy` (Discord・Slack の ID) の書き出しと削除には入れていない。
+    - 突き合わせ: `native/parity/tools/{hook_log,work_repos}.mjs`。テストは `nexus_hook_log`・`nexus_work`・`nexus_proposals`。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -260,7 +287,7 @@
 | `/v1/service-status`・`/v1/service-status/subsidiaries/*` | あり (決定 60) | — | 子会社に見せるサービスの選び |
 | `/v1/rules*`・`/v1/harness-rules*`・`/v1/skills*` | `http/dictionary_routes` | 移した (P9、決定 69) | 組織の辞書。巡回と LLM の補完は写さない |
 | `/v1/admin/auto-loop`・`/v1/reports*` | なし | 理由付き 404 | オートループは Nexus、報告書とポエムは捨てる (決定 71) |
-| `/v1/admin/inject-*`・`/v1/use-cases*`・`/v1/developer-tools/*`・`/v1/setup`・`/v1/machines`・`/v1/github/issue-runs`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/director/cases`・`/v1/admin/cron-jobs-agent-fallback`・`/v1/discord/relay-health`・`/v1/harness/*`・`/v1/library*`・`/v1/work/repos` | なし (理由付き 404) | 移す・形を変えて移す | 決定 71。段は §7 |
+| `/v1/admin/inject-*`・`/v1/use-cases*`・`/v1/developer-tools/*`・`/v1/setup`・`/v1/machines`・`/v1/github/issue-runs`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/director/cases`・`/v1/admin/cron-jobs-agent-fallback`・`/v1/discord/relay-health`・`/v1/harness/*`・`/v1/library*`・`/v1/work/repos` | あり | 移した・形を変えた | 決定 73・76〜80。個人の PC の物を動かす口 (整理・道具の実行) とセッションの判定・会話は理由付き 404 |
 
 ## 6. main との差 (未移植)
 
@@ -281,15 +308,15 @@
 
 ## 7. 引継ぎ (P9、2026-12-24)
 
-作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6b`・`cpp/p9-7`・`cpp/p9-8`・`cpp/p9-9`〜`cpp/p9-12` (`cpp/p9-6c` は出さない。決定 67)。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。作業ブランチの先頭は最後の段の枝と同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
+作業ブランチ `claude/cpp-p8-rest` (`feat/cpp-p7i-p8` から切り、C++23 と CI、その後に入った運営エンジン ANA-Cc も取り込んだ物)。GitHub に push 済み。Revisor へ段ごとに出すための枝は `cpp/p8`・`cpp/p9-1`〜`cpp/p9-6b`・`cpp/p9-7`・`cpp/p9-8`・`cpp/p9-9`〜`cpp/p9-17` (`cpp/p9-6c` は出さない。決定 67)。どれも `feat/cpp-p7i-p8` の 948b450f (ANA-Cc と Windows の CI 入り) を取り込んだ上に、1 つ前の枝を重ねてある。作業ブランチの先頭は最後の段の枝と同じ中身。Windows (MSVC) と Linux の CI (`native.yml`) は、これらの枝へ push すると回る。`claude/cpp-windows-check` は試しに使った枝で、もう要らない。Revisor の local PR・main へのマージ・サービスの起動はしていない。
 
-残り (段の順):
-- P9-13 ナレッジフローとナレッジ検索
-- P9-14 辞書を広げる (Inject・Hook・道具・設定・委託テンプレート・ユースケース。版とハッシュ、取りに来る口)
-- P9-15 リアクション操作・Director の状態・定時ジョブの送り直し
-- P9-16 Discord の配達の点検・GitHub の Issue からの作業開始
-- P9-17 Nexus から受ける物 (フックの記録・作業の一覧・整理の提案)
-P10 は人の指示を待つ。P9 は決定 59〜75、P8 は次のとおり終わった。
+残り (どれも人の返事か、ほかの作業を待つ):
+- 決定 1 を理由に写していない AI の機能 (知識の取り込みと記事の地図・相談・Actio の見直し・スプリントの相談・ルールの下書きの補完) を戻すか
+- 作業の一覧で、組織全体に題と名前を出すか (決定 80)
+- 写していない定時ジョブ 6 つの行き先 (決定 78)
+- Nexus の側の送り手と受け手 (`spec/feature/nexus-cc-intake.md`・`nexus-cc-dictionary.md`)
+- 辞書の編集・提案の差分と採用・作業の「自分だけ / 組織全体」の画面 (今は API だけ)
+P10 は人の指示を待つ。P9 は決定 59〜80、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
@@ -312,9 +339,9 @@ P10 は人の指示を待つ。P9 は決定 59〜75、P8 は次のとおり終�
 2. 決めて渡す設定
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
-    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`_AI`・`_NEXUS_USAGE`・`_DAILY_GOALS`・`_TEAM_DISCUSSION`・`_TEAM_DISCUSSION_REPLY`。
+    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`_AI`・`_NEXUS_USAGE`・`_DAILY_GOALS`・`_TEAM_DISCUSSION`・`_TEAM_DISCUSSION_REPLY`・`_KNOWLEDGE_FLOW`・`_KNOWLEDGE_SEARCH`・`_REACTIONS`・`_DIRECTOR`・`_CRON_AGENTS`・`_RELAY_HEALTH`・`_GITHUB_ISSUE_RUNS`・`_NEXUS_HOOK_LOG`・`_NEXUS_WORK`・`_NEXUS_PROPOSALS`。
     - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
-3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67。ただし Hub は `/glab-unity-token`・GitHub の webhook の受け口・保管庫の掃除・人ごとの削除を TS 版の本体に頼っていて、C++ 版の本体には無い。先に COCOIRU の側を用意するか、その間は新しいトークンの発行と失効ができないことを受け入れるかを人に決めてもらう) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
+3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67。ただし Hub は `/glab-unity-token`・GitHub の webhook の受け口・保管庫の掃除・人ごとの削除を TS 版の本体に頼っていて、C++ 版の本体には無い。先に COCOIRU の側を用意するか、その間は新しいトークンの発行と失効ができないことを受け入れるかを人に決めてもらう。写していない定時ジョブ 6 つ (決定 78) は止まるので、行き先を先に決める) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
 4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。
 5. しばらく動かして問題が無ければ、TS 版の削除 (別に人の指示をもらう)。
 

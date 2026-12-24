@@ -122,7 +122,165 @@ Nexus が動かした仕事 1 本ごとのトークン数を Cc に集める (�
 - `sites[].state`: `reported` (2 時間以内に報告あり)・`stale` (途絶えた)・`tasks_only` (配った仕事の結果だけ)・`unreported`。報告の無い拠点の `total` は null。分かる拠点が 1 つも無ければ全体の `total` も null。
 - 費用の画面の口 (`/v1/cost/overview`・`/v1/cost/timeseries`) も同じ行から作る。
 
-## 6. まだ無いもの
+## 6. フックの記録 `POST /v1/nexus/hooks`
+
+各自の Nexus のフックが何を通し、何を止めたかを Cc で見られるようにする (計画の決定 71)。直近の記録の正本は Nexus で、Cc は受けた分をためて見せるだけ。名乗り方と接続元の決まりは第 1 章と同じ。Cc の env `CONCORDIA_NEXUS_HOOK_LOG=1` のときだけ受ける (切なら 503 `nexus_hook_log_disabled`)。
+
+本文 (256KB・500 件まで):
+
+```json
+{
+  "schemaVersion": 1,
+  "events": [
+    {
+      "eventId": "h-…", "runId": "<走行 ID>", "hook": "gate", "event": "block", "decision": "deny",
+      "tool": "Bash", "reasonCode": "no-main-push", "projectKey": "Concordia",
+      "occurredAt": "2026-12-24T00:31:00Z", "durationMs": 12
+    }
+  ]
+}
+```
+
+| 欄 | 要否 | 中身 |
+|---|---|---|
+| `eventId` | 必須 | 記録 1 件の ID。拠点の中で 1 つ。200 文字まで (英数字と `._:/@[]-`) |
+| `runId` | 必須 | 走行 ID。観測の `nativeSessionId` と同じ値 |
+| `hook` | 必須 | フックの名前 (`gate`・`PreToolUse` など)。英字で始まる英数字と `_` `-`、64 文字まで |
+| `event` | 必須 | `inject` (供給)・`gate` (判定)・`block` (遮断)・`start_prompt` (着手)・`override` (続行) |
+| `decision` | 必須 | `allow` / `deny` / `warn` |
+| `tool` | 任意 | 道具の種類 (`Bash`・`Edit` など)。`hook` と同じ字だけ |
+| `reasonCode` | 任意 | 理由の決まった語 (`no-main-push` など)。英小文字で始まる英小文字・数字・`-`、64 文字まで |
+| `projectKey` | 任意 | プロジェクトの鍵。1 行、100 バイトまで |
+| `occurredAt` | 必須 | フックが動いた時刻 (時差付きの ISO 8601)。今より 1 時間を超えて先の時刻は断る |
+| `durationMs` | 任意 | かかった時間。0 〜 86,400,000 |
+
+- **コマンドの文・ファイルの道と中身・指示の文・理由の文章・ホスト名は送らない。** 欄が無いので、送ると報告ごと 400 で断られる。`reasonCode` は Nexus が前もって決めた一覧から選ぶ。コマンドや文章から作らない。
+- 1 件でも形が違えば、その報告は 1 件も残さない。400 の `detail` に場所と理由が入る (値は入らない)。
+- 同じ `eventId` は 1 度だけ残る。だから同じ本文を何度送っても増えない。1 度送った記録は直せない。
+- 保存期間 (既定 30 日。`occurredAt` から数える) を過ぎた記録は受けず (`ignored`)、見せず、1 時間ごとの掃除で消す。
+- 応答: `{"ok":true,"accepted":N,"ignored":M}` (`ignored` は再送と期限切れ)。
+- 送る時機: `deny` は 1 分以内。それ以外は 5 分ごとにまとめて送る。記録が無ければ送らなくてよい。500 件を超えたら古い順に分ける。
+- 送り直し: 第 5 章と同じ (接続の失敗・429・5xx は 1 分から倍に、30 分まで。400 は同じ本文で送り直さない。401・403 は止めて持ち主に見せる)。503 `nexus_hook_log_disabled` は 30 分おきに試し、その間の記録は手元に置く (Cc の保存期間より古い分は送らなくてよい)。
+
+見る口 `GET /v1/harness/audit?session_id=&decision=&event=&limit=` (画面「ハーネス監査ログ」が読む。`limit` は 1〜1000、既定 100): 管理者には全拠点、持ち主には自分の拠点だけ。それ以外の人 (管理トークンの無い手元の画面を含む) には空。
+
+- 形は TS 版と同じ `{"audit":[…],"summary":[{"decision","count"}]}`。`session_id` は走行 ID、`rule` は `reasonCode`、`created_at` は `occurredAt` (epoch ms)。集めない `action`・`repo`・`reason` は空、`detail_json` は `{}`。どの拠点の記録かは、足した欄 `site_id` に入る。
+
+## 7. 作業の一覧 `POST /v1/nexus/work`
+
+誰が・どのプロジェクトで・何の作業をしていて・どの状態かを Cc で見られるようにする (計画の決定 71)。名乗り方と接続元の決まりは第 1 章と同じ。Cc の env `CONCORDIA_NEXUS_WORK=1` のときだけ受ける (切なら 503 `nexus_work_disabled`)。
+
+本文 (256KB・200 件まで):
+
+```json
+{
+  "schemaVersion": 1,
+  "complete": true,
+  "items": [
+    {
+      "workId": "w-…", "revision": 4, "runId": "<走行 ID>", "projectKey": "Concordia",
+      "title": "受け口のテストを足す", "state": "active",
+      "startedAt": "2026-12-24T00:10:00Z", "updatedAt": "2026-12-24T00:31:00Z"
+    }
+  ]
+}
+```
+
+| 欄 | 要否 | 中身 |
+|---|---|---|
+| `workId` | 必須 | 作業の ID。拠点の中で 1 つ。200 文字まで (英数字と `._:/@[]-`) |
+| `revision` | 必須 | 0 以上の整数。題か状態が変わるたびに増やす |
+| `runId` | 任意 | いま動かしている走行 ID。観測の `nativeSessionId` と同じ値 |
+| `projectKey` | 任意 | プロジェクトの鍵。1 行、100 バイトまで |
+| `title` | 必須 | 短い題。1 行、80 文字まで (超えると切らずに断る) |
+| `state` | 必須 | `active` (進めている)・`waiting` (人を待っている)・`blocked` (進めない)・`done` (終わった)・`stopped` (やめた) |
+| `startedAt` | 任意 | 始めた時刻。`updatedAt` より後は断る |
+| `updatedAt` | 必須 | 題か状態が最後に変わった時刻。今より 1 時間を超えて先の時刻は断る |
+
+- **会話の本文・指示の文・コマンド・枝・フォルダの場所・ホスト名は送らない。** 欄が無いので、送ると報告ごと 400 で断られる。`title` に会話の一部をそのまま入れない。タスクの題か、本人が付けた題を使う。人に見せたくない作業は送らない。
+- 明らかな鍵の形 (第 8 章) を含む題は断る。
+- 同じ作業は `revision` が今より小さい報告を捨てる (`ignored`)。同じ `revision` は受けた時刻だけが新しくなるので、同じ本文を何度送ってもよい。
+- `complete: true` は「終わっていない作業は、これで全部」の印。一覧に無い、終わっていない作業を Cc から外す (`removed`)。`done` と `stopped` は 1 度届けば残るので、毎回入れなくてよい。
+- 終わっていない作業は、15 分のあいだ報告に出てこないと「不明」(`unknown`) と見せる。最後に受けてから 14 日 (既定) で消す。失効した拠点の作業はすぐ消す。
+- 応答: `{"ok":true,"accepted":N,"ignored":M,"removed":K}`。
+- 送る時機: 状態が変わったら 1 分以内。変わらなくても、終わっていない作業があるあいだは 5 分ごとに `complete: true` で全部送る。起動したときにも 1 度、`complete: true` で送る (無ければ `"items": []`)。
+- 送り直し: 第 5 章と同じ。送り直すときは、古い本文でなくその時点の一覧を送る。1 つの拠点からは 1 本ずつ順に送る。
+
+見る口:
+
+- `GET /v1/nexus/work?scope=mine` (既定): 見る人が持ち主の拠点の作業を、題まで全部。管理者でも、他人の作業はここに出ない。`{"schemaVersion":1,"scope":"mine","items":[{"siteId","workId","runId","projectKey","title","state","reportedState","startedAt","updatedAt","receivedAt"}]}`。
+- `GET /v1/nexus/work?scope=org`: 既定はプロジェクトごとの件数と状態だけ。人の名前・拠点・題・時刻は、管理者にも出さない。`{"schemaVersion":1,"scope":"org","details":false,"projects":[{"projectKey","total","states":{"active","waiting","blocked","done","stopped","unknown"}}]}`。
+- Cc の env `CONCORDIA_NEXUS_WORK_ORG_DETAILS=1` のときだけ、組織全体にも題と拠点の名前が出る (`details: true`、`projects[].items[]` に `siteId`・`siteName`・`ownerUserId`・`title`・`state`・`updatedAt`)。名乗っていない人には、このときも件数だけ。**点ける前に、送る側の全員へ知らせる。**
+- `GET /v1/work/repos` (画面「Work」が読む): 形は TS 版と同じで、プロジェクト 1 つがリポジトリ 1 つになる。`sessions` には見せてよい作業だけが入り、足した欄 `work_counts` に全員の件数が入る。枝と worktree は集めないので空。
+
+## 8. 辞書の更新の提案 `POST /v1/nexus/proposals`
+
+メモリとスキルの整理は Nexus で行い、組織の辞書へ入れたい物を Cc に提案する (計画の決定 71)。受けただけでは辞書は変わらない。人が差分を見て採用すると、辞書の新しい版になる。名乗り方と接続元の決まりは第 1 章と同じ。Cc が組織モードで、env `CONCORDIA_NEXUS_PROPOSALS=1` のときだけ受ける (切なら 503 `nexus_proposals_disabled`)。
+
+本文 (512KB まで。1 回に 1 件):
+
+```json
+{
+  "schemaVersion": 1,
+  "proposalId": "prop-…",
+  "kind": "skill",
+  "key": "deploy-checklist",
+  "baseVersion": "<元にした版。新しく作るなら null>",
+  "content": "# 配備の手順\n…",
+  "reason": "手順 3 が今の作りと合っていない",
+  "proposedAt": "2026-12-24T00:31:00Z"
+}
+```
+
+メモリのときは、本人の承諾の印が要る:
+
+```json
+{
+  "schemaVersion": 1, "proposalId": "prop-…", "kind": "memory", "key": "build-tips", "baseVersion": null,
+  "content": "ビルドの並列は 2 までにする", "reason": "ほかの人も同じ所で止まる",
+  "proposedAt": "2026-12-24T00:31:00Z", "sharedByOwner": true
+}
+```
+
+| 欄 | 要否 | 中身 |
+|---|---|---|
+| `proposalId` | 必須 | 提案の ID。拠点の中で 1 つ。200 文字まで (英数字と `._:/@[]-`) |
+| `kind` | 必須 | `skill` / `memory` / `rule` (運用ルール `/v1/rules` の本文) / `inject` |
+| `key` | 必須 | 対象の名前。英数字で始まる英数字と `._-`、64 文字まで。`..` は使えない |
+| `baseVersion` | 必須 | 元にした版。版は Cc が決める文字列で、中を読まない。新しく作るなら `null` (書き忘れは断る) |
+| `content` | 必須 | 新しい中身の**全体** (差分ではない)。128KB まで、`rule` は 4,000 文字まで。改行は LF だけ (CR は断る) |
+| `reason` | 必須 | なぜ変えるか。2,000 バイトまで |
+| `proposedAt` | 必須 | 提案を作った時刻 (時差付きの ISO 8601) |
+| `sharedByOwner` | `memory` だけ必須 | 本人が「組織に見せてよい」と選んだ印。`true` でなければ断る。ほかの種類に付けても断る |
+
+- **メモリは、本人が 1 件ずつ選んで承諾した分だけを送る。** まとめて送る・既定で選んでおく・整理の AI が決めて送る、はしない。承諾の画面では、送る中身の全体を本人に見せる。
+- 明らかな鍵の形を含む提案は 400 で断る: 頭の決まった API キー (`sk-`・`ghp_`・`AKIA` など)・秘密鍵の PEM・JWT・`Bearer` の後の長い値・合い言葉の入った URL・webhook の URL・`token` や `password` などの後の 20 文字以上の英数字。見つからない形の鍵もあるので、Nexus でも送る前に確かめる。
+- 応答: `{"ok":true,"id":"<Cc の側の ID>","state":"pending","duplicate":false}`。同じ `proposalId` を同じ中身で送り直しても 1 件のまま (`duplicate: true`)。中身を変えるときは新しい `proposalId` にする (同じ ID で中身が違えば 409 `proposal_id_reused`)。
+- 待っている提案は拠点ごとに 100 件まで (超えると 429 `too_many_pending`)。
+- 送る時機: 本人が「提案する」と決めたとき。定期には送らない。送り直しは第 5 章と同じ。
+
+元の版を知る口 `GET /v1/nexus/proposals/base?kind=skill&key=deploy-checklist`: `{"schemaVersion":1,"kind","key","connected","version","contentSha256"}`。`version` が `null` なら、まだ辞書に無い。手元の中身の SHA-256 が `contentSha256` と違えば、先に今の中身を取り込んでから提案を作る。`connected: false` の種類は、送って見てもらうことはできるが、まだ採用できない (今は無い)。
+
+古い版への提案: 元の版が今の辞書と違えば、人の画面で「古い版への提案」と見せ、そのままは採用できない (409 `base_version_outdated`)。Nexus は今の版から作り直し、新しい `proposalId` で送る。今の辞書がもう同じ中身なら、版を増やさずに採用済みになる。
+
+結果を取りに来る口 (Cc からは送らない):
+
+- `GET /v1/nexus/proposals/results`: その拠点の、まだ受け取っていない結果を決まった順に 100 件まで。`{"schemaVersion":1,"results":[{"proposalId","kind","key","result","version","note","decidedBy","decidedAt"}]}`。`result` は `accepted` / `rejected`、`version` は採用でできた版 (却下は `null`)、`note` は一言か却下の理由。
+- `POST /v1/nexus/proposals/results/ack`、本文 `{"proposalIds":["prop-…"]}` (100 件まで)。応答 `{"ok":true,"acked":N}`。ack しなければ次もまた返る。
+- 取りに来る時機: 待っている提案があるあいだ 10 分ごと。結果は本人に見せてから ack する。採用されても、手元のファイルは本人が確かめてから入れ替える。
+
+人が使う口 (`/v1/dictionary-proposals`):
+
+- `GET ?state=pending|accepted|rejected|all&kind=&limit=`: 一覧。管理者には全部、拠点の持ち主には自分が出した分だけ。`outdated` (古い版への提案) と `blockedBy` (`base_version_outdated` / `dictionary_kind_unavailable`) が付く。
+- `GET /:id`: 中身・今の辞書の中身・行ごとの差分 (`diff.lines[]` の `op` は `same` / `add` / `remove`)。見せてよくない提案は 404。
+- `POST /:id/accept` (`{"actor","note"?}`)・`POST /:id/reject` (`{"actor","reason"}`): 管理トークンと、誰が (`actor`)。SSO で名乗った人がいれば、`actor` でなくその人の ID を残す。採用には、辞書の書き込みの旗 `CONCORDIA_ORG_WRITE=1` も要る。辞書の側の検査で断られたら 422 `dictionary_refused` で、提案は待ちのまま残る。
+- 採用した後: `skill` と `inject` は配る辞書 (`nexus-cc-dictionary.md`) の次の版になり、ほかの Nexus の一覧にも出る (Cc が初めから持つ差し込みの文は `/v1/admin/inject-sources` の次の版)。どちらも `version` は中身の SHA-256 で、配る一覧の `sha256` と同じ。`rule` は `/v1/rules` の次の版として入る (無かったルールは切ったまま作る)。`memory` は `GET /v1/shared-memories`・`GET /v1/shared-memories/:key` (版の履歴) に出る。誰のメモリかは管理者にだけ見せる。
+- 本人がメモリを取り下げるときは、管理者に頼む (`DELETE /v1/shared-memories/:key`、管理トークン)。古い版も全部消える。
+- 決まった提案は 180 日 (既定) で消す。メモリの提案の中身は、決まった時に提案の側から消す。
+
+## 9. まだ無いもの
 
 - 管理者が見る残量 (Nexus の `GET /v1/quotas` を Cc が読む)。Nexus の口ができてから。
 - 管制モニターの画面で答える操作 (UI は P6 以降)。今は API だけ。
+- メモリの取り下げを Nexus から送る口。今は管理者が消す。
+- 作業の一覧と提案を見せる新しい画面 (「自分だけ」と「組織全体」の切り替え・差分・採用のボタン)。今は API だけ。

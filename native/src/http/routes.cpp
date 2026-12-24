@@ -128,6 +128,9 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	}
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
 	if (auto shared = handle_nexus_dictionary(deps_.sharing, request, context)) return std::move(*shared);
+	if (auto hooks = handle_hook_log(deps_.hook_log, request, context)) return std::move(*hooks);	//handle_nexus は知らない道を 404 にするので先に
+	if (auto work = handle_work(deps_.work, request, context)) return std::move(*work);
+	if (auto changes = handle_change_proposals(deps_.change_proposals, request, context)) return std::move(*changes);
 	if (auto nexus = handle_nexus(deps_.nexus, request, context)) return std::move(*nexus);
 	if (auto cost = handle_cost(deps_.nexus.usage, request, context)) return std::move(*cost);
 	if (auto monitor = handle_monitor(deps_.monitor, request, context)) return std::move(*monitor);

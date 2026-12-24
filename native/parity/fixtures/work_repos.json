@@ -1,0 +1,164 @@
+{
+ "now": 1798075800000,
+ "works": [
+  {
+   "received": 1798075740000,
+   "item": {
+    "workId": "w-1",
+    "runId": "run-w-1",
+    "revision": 1,
+    "projectKey": "Concordia",
+    "title": "受け口の追加",
+    "state": "active",
+    "updatedAt": "2026-12-24T01:00:00.000Z"
+   }
+  },
+  {
+   "received": 1798075740000,
+   "item": {
+    "workId": "w-2",
+    "runId": "run-w-2",
+    "revision": 1,
+    "projectKey": "Concordia",
+    "title": "テストの追加",
+    "state": "waiting",
+    "updatedAt": "2026-12-24T01:05:00.000Z"
+   }
+  },
+  {
+   "received": 1798075740000,
+   "item": {
+    "workId": "w-3",
+    "runId": "run-w-3",
+    "revision": 1,
+    "projectKey": "Actio",
+    "title": "一覧の直し",
+    "state": "blocked",
+    "updatedAt": "2026-12-24T01:25:00.000Z"
+   }
+  },
+  {
+   "received": 1798075740000,
+   "item": {
+    "workId": "w-4",
+    "runId": "run-w-4",
+    "revision": 1,
+    "projectKey": "Actio",
+    "title": "前の作業",
+    "state": "done",
+    "updatedAt": "2026-12-24T01:21:00.000Z"
+   }
+  },
+  {
+   "received": 1798073400000,
+   "item": {
+    "workId": "w-5",
+    "runId": "run-w-5",
+    "revision": 1,
+    "projectKey": "beta",
+    "title": "途絶えた作業",
+    "state": "active",
+    "updatedAt": "2026-12-24T00:50:00.000Z"
+   }
+  },
+  {
+   "received": 1798075740000,
+   "item": {
+    "workId": "w-6",
+    "runId": "run-w-6",
+    "revision": 1,
+    "projectKey": "Alpha",
+    "title": "やめた作業",
+    "state": "stopped",
+    "updatedAt": "2026-12-24T00:50:00.000Z"
+   }
+  }
+ ],
+ "status": 200,
+ "body": {
+  "root": "",
+  "roots": [],
+  "repos": [
+   {
+    "name": "Concordia",
+    "detached": false,
+    "is_worktree": false,
+    "default_branch": null,
+    "on_default_branch": true,
+    "extra_worktree_count": 0,
+    "updated_at": 1798074300,
+    "sessions": [
+     {
+      "id": "run-w-2",
+      "branch": null,
+      "status": "active",
+      "current_task": "テストの追加"
+     },
+     {
+      "id": "run-w-1",
+      "branch": null,
+      "status": "active",
+      "current_task": "受け口の追加"
+     }
+    ],
+    "error": null
+   },
+   {
+    "name": "Actio",
+    "detached": false,
+    "is_worktree": false,
+    "default_branch": null,
+    "on_default_branch": true,
+    "extra_worktree_count": 0,
+    "updated_at": 1798075500,
+    "sessions": [
+     {
+      "id": "run-w-3",
+      "branch": null,
+      "status": "blocked",
+      "current_task": "一覧の直し"
+     }
+    ],
+    "error": null
+   },
+   {
+    "name": "Alpha",
+    "detached": false,
+    "is_worktree": false,
+    "default_branch": null,
+    "on_default_branch": true,
+    "extra_worktree_count": 0,
+    "updated_at": 1798073400,
+    "sessions": [],
+    "error": null
+   },
+   {
+    "name": "beta",
+    "detached": false,
+    "is_worktree": false,
+    "default_branch": null,
+    "on_default_branch": true,
+    "extra_worktree_count": 0,
+    "updated_at": 1798073400,
+    "sessions": [
+     {
+      "id": "run-w-5",
+      "branch": null,
+      "status": "lost",
+      "current_task": "途絶えた作業"
+     }
+    ],
+    "error": null
+   }
+  ],
+  "refreshing": false,
+  "cache": [
+   "source",
+   "age_ms",
+   "ttl_ms",
+   "stale_ms",
+   "generated_at",
+   "refresh_duration_ms"
+  ]
+ }
+}

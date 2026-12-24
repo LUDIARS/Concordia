@@ -197,6 +197,12 @@ LAPILLI_TEST("巡回のルールは見る・止める・消すだけで、動か
 		LAPILLI_CHECK_EQ(f.error("GET", target), std::pair(404, std::string("not_ported")));
 	}
 	LAPILLI_CHECK_EQ(f.error("POST", "/v1/rules/assist", "{}"), std::pair(404, std::string("not_ported")));
+	//新しいルールの名前は、配る先が読める形だけ
+	for (const char* id : {"日報", "a b", "../x", "-x", ""}) {
+		const auto body = lapilli::json::stringify(Json{{"id", id}, {"trigger_type", "tick"}, {"tick_sec", 60}, {"instructions", "知らせる"}});
+		LAPILLI_CHECK_EQ(f.call("PUT", "/v1/rules", body).value().status, 400);
+	}
+	LAPILLI_CHECK_EQ(f.call("PUT", "/v1/rules", R"({"id":"Daily.report_2-a","trigger_type":"tick","tick_sec":60,"instructions":"知らせる"})").value().status, 200);
 }
 
 LAPILLI_TEST("辞書は組織モードだけで、書くには管理トークンと旗が要る") {

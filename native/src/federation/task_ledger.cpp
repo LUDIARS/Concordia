@@ -11,6 +11,9 @@ namespace concordia::federation {
 
 namespace {
 
+//配った貸出が、相手の claim と行き違ったかもしれない間。これより前に送った物は、相手が受け取ってから空きを数えている
+constexpr std::int64_t kClaimCrossMs = 10'000;
+
 std::int64_t system_now() {
 	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
@@ -52,7 +55,7 @@ RunnerCapability TaskLedger::capability_of(const RunnerRow& runner) const {
 }
 
 AssignableTask TaskLedger::assignable_of(const TaskRow& row) {
-	return AssignableTask{row.record.task_id, row.stage, row.project, row.provider, row.data_class, row.untrusted_input};
+	return AssignableTask{row.record.task_id, row.stage, row.project, row.provider, row.data_class, row.untrusted_input, row.approval.has_value()};
 }
 
 TaskView TaskLedger::view_of(const TaskRow& row) {
@@ -102,6 +105,7 @@ void TaskLedger::dispatch() {
 		const auto next = grant_lease(row->record, {deps_.new_id("asg"), chosen->runner_id, deps_.now(), deps_.lease_ms});
 		if (!next) continue;
 		row->record = *next;
+		row->sent_at = deps_.now();
 		auto& runner = runners_.at(chosen->runner_id);
 		runner.free = std::max(0, runner.free - 1);
 		batches[chosen->runner_id].push_back(row);
@@ -157,7 +161,14 @@ void TaskLedger::settle(const std::string& runner_id, const std::string& assignm
 
 void TaskLedger::on_claim(const std::string& runner_id, const TaskClaimFrame& frame) {
 	const auto& caps = frame.capabilities;
-	runners_[runner_id] = RunnerRow{runner_id, caps.runner_kind, true, frame.capacity, caps.providers, caps.projects, caps.contracts,
+	//行き違い: 相手は精査の結果と claim を続けて送る。結果を見てすぐ配った貸出は、その claim の空きに入っていないので引く。
+	//引き過ぎても、空きのある相手は 60 秒ごとに申告し直す
+	const auto crossed = std::ranges::count_if(tasks_, [&](const auto& item) {
+		const TaskRow& row = item.second;
+		return row.record.state == AssignmentState::Leased && row.record.runner_id == runner_id && row.sent_at && deps_.now() - *row.sent_at < kClaimCrossMs;
+	});
+	const int free = std::max(0, frame.capacity - static_cast<int>(crossed));
+	runners_[runner_id] = RunnerRow{runner_id, caps.runner_kind, true, free, caps.providers, caps.projects, caps.contracts,
 		caps.data_class_max, frame.request_id};
 	const int before = active_of(runner_id);
 	dispatch();
@@ -171,7 +182,10 @@ void TaskLedger::on_heartbeat(const std::string& runner_id, const TaskHeartbeatF
 		TaskRow* row = find_by_assignment(assignment_id);
 		std::optional<AssignmentRecord> renewed;
 		if (row) renewed = renew_lease(row->record, {assignment_id, runner_id, deps_.now(), deps_.lease_ms});
-		if (renewed) row->record = *renewed;
+		if (renewed) {
+			row->record = *renewed;
+			row->sent_at.reset();	//相手が受け取っている
+		}
 		reply.leases.push_back({assignment_id, renewed ? renewed->lease_expires_at : std::nullopt});
 	}
 	if (const auto it = runners_.find(runner_id); it != runners_.end()) it->second.connected = true;
@@ -254,7 +268,7 @@ std::vector<RunnerView> TaskLedger::runners() const {
 }
 
 std::vector<PendingReason> TaskLedger::pending_reasons(const TaskView& task) const {
-	const AssignableTask assignable{task.task_id, task.stage, task.project, task.provider, task.data_class, task.untrusted_input};
+	const AssignableTask assignable{task.task_id, task.stage, task.project, task.provider, task.data_class, task.untrusted_input, task.approval.has_value()};
 	std::vector<PendingReason> out;
 	for (const auto& runner : runners()) {
 		if (std::find(task.declined_by.begin(), task.declined_by.end(), runner.runner_id) != task.declined_by.end()) {

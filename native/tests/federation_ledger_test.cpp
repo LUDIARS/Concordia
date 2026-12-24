@@ -307,3 +307,49 @@ LAPILLI_TEST("送れなかった貸出はすぐ待ち行列へ戻し、ランナ
 	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::Queued);
 	LAPILLI_CHECK(!t.ledger.runners().at(0).connected);
 }
+
+LAPILLI_TEST("精査の結果と行き違った claim では、すぐ配り直した分を空きから引く") {
+	Setup t;
+	const auto first = t.ledger.submit(task());
+	t.ledger.handle_frame("runner-a", claim({}, 2));
+	const auto review = assignments(t.take()).at(0).assignment.assignment_id;
+	t.advance(60'000);
+	t.ledger.handle_frame("runner-a", TaskHeartbeatFrame{{review}});
+	//ランナーは精査を終え、空き 2 と申告する。結果を見た管制は、申告より先に同じ作業を作業の段として配っている
+	t.ledger.handle_frame("runner-a", TaskVerdictFrame{review, TaskVerdict::Proceed, "ok"});
+	t.take();
+	t.ledger.handle_frame("runner-a", claim({}, 2, "c-2"));
+	LAPILLI_CHECK(t.ledger.get(first.task_id)->state == AssignmentState::Leased);
+	const auto second = t.ledger.submit(task());
+	const auto third = t.ledger.submit(task());
+	LAPILLI_CHECK(t.ledger.get(second.task_id)->state == AssignmentState::Leased);
+	LAPILLI_CHECK(t.ledger.get(third.task_id)->state == AssignmentState::Queued);	//3 件目は満杯で断られ、二度と行かなくなる
+	//受け取った後の申告は、そのまま信じる
+	std::vector<std::string> held;
+	for (const auto& sent : assignments(t.take())) held.push_back(sent.assignment.assignment_id);
+	t.advance(20'000);
+	t.ledger.handle_frame("runner-a", claim({}, 1, "c-3"));
+	LAPILLI_CHECK(t.ledger.get(third.task_id)->state == AssignmentState::Leased);
+}
+
+LAPILLI_TEST("個人情報の作業は、承認の印が無ければ個人のランナーへ渡さない") {
+	const auto personal = [](TaskCapabilities& c) {
+		c.data_class_max = TaskDataClass::PersonalData;
+		c.contracts = {TaskContract::Subscription, TaskContract::OrgKey};
+		c.runner_kind = RunnerKind::OrgDedicated;
+	};
+	Setup t([](const std::string& id) { return id == "dedicated"; });
+	auto input = task();
+	input.data_class = TaskDataClass::PersonalData;
+	t.ledger.handle_frame("nexus", claim(personal, 2));
+	const auto bare = t.ledger.submit(input);
+	LAPILLI_CHECK(bare.state == AssignmentState::Queued);
+	const std::vector<PendingReason> expected{{"nexus", "approval-required"}};
+	LAPILLI_CHECK(t.ledger.pending_reasons(bare) == expected);
+	//断られた扱いにはならず、専用ランナーが来れば渡る
+	LAPILLI_CHECK(bare.declined_by.empty());
+	input.approval = TaskApproval{"card-1", ApprovalScope::Data, "よい", "owner-1", 1};
+	LAPILLI_CHECK(t.ledger.submit(input).state == AssignmentState::Leased);
+	t.ledger.handle_frame("dedicated", claim(personal, 1));
+	LAPILLI_CHECK_EQ(t.ledger.get(bare.task_id)->runner_id.value_or(""), std::string("dedicated"));
+}

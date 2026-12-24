@@ -3,6 +3,7 @@
 // - 管制は LLM を動かさない。ここでの判断は表引き・数値比較・状態遷移だけ (CC-TASK-INV-01)
 // - 1 つのタスクに有効な貸出は 1 つだけ。結果を受け付けるのは貸出の持ち主だけ (CC-TASK-INV-03)
 // - 未信頼の入力は組織が置く専用ランナーにだけ渡す (CC-TASK-INV-06)
+// - 個人情報の作業は、人の承認の印が無ければ個人のランナー (Nexus) に渡さない。渡しても Nexus が断り、断られた作業は同じランナーへ二度と行かない
 // 契約 (contract) は配り先のランナーの種類 (管制が確かめたもの) で決まる (2026-12-14 利用者の決定「個人契約にする」、
 // 本部レビュー §8.4): 個人のランナー (Nexus) へは持ち主の個人のサブスク (subscription)、組織の専用ランナーへは組織キー (org-key)。
 // ランナーがその契約を claim で申告していなければ配らない。計画の決定 24
@@ -25,7 +26,7 @@ enum class TaskOutcome { Done, Failed, Declined };
 enum class AssignmentState { Queued, Leased, Done, Failed, NeedsHuman, Rejected };
 //人が承認した範囲 (nexus-cc-intake 第 10 章)。知らない値は Other と同じに扱う
 enum class ApprovalScope { Irreversible, Data, Cost, Public, Secret, Product, Other };
-enum class RunnerIneligibleReason { Disconnected, Full, Provider, Project, Contract, DataClass, UntrustedNeedsDedicated };
+enum class RunnerIneligibleReason { Disconnected, Full, Provider, Project, Contract, DataClass, UntrustedNeedsDedicated, ApprovalRequired };
 enum class ResultRejectReason { NotHolder, Expired, UnknownAssignment };
 
 std::string_view name_of(TaskContract value);
@@ -59,6 +60,7 @@ struct AssignableTask {
 	std::string provider;
 	TaskDataClass data_class = TaskDataClass::Internal;
 	bool untrusted_input = false;
+	bool approved = false;	//人の承認の印が付いている
 };
 
 //管制から見たランナーの能力 (claim の申告と、管制が確かめた種類)

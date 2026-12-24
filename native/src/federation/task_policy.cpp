@@ -50,7 +50,7 @@ constexpr std::array<std::pair<AssignmentState, std::string_view>, 6> kStates{{
 	{AssignmentState::NeedsHuman, "needs-human"},
 	{AssignmentState::Rejected, "rejected"},
 }};
-constexpr std::array<std::pair<RunnerIneligibleReason, std::string_view>, 7> kIneligible{{
+constexpr std::array<std::pair<RunnerIneligibleReason, std::string_view>, 8> kIneligible{{
 	{RunnerIneligibleReason::Disconnected, "disconnected"},
 	{RunnerIneligibleReason::Full, "full"},
 	{RunnerIneligibleReason::Provider, "provider"},
@@ -58,6 +58,7 @@ constexpr std::array<std::pair<RunnerIneligibleReason, std::string_view>, 7> kIn
 	{RunnerIneligibleReason::Contract, "contract"},
 	{RunnerIneligibleReason::DataClass, "data-class"},
 	{RunnerIneligibleReason::UntrustedNeedsDedicated, "untrusted-needs-dedicated"},
+	{RunnerIneligibleReason::ApprovalRequired, "approval-required"},
 }};
 constexpr std::array<std::pair<ResultRejectReason, std::string_view>, 3> kRejects{{
 	{ResultRejectReason::NotHolder, "not-holder"},
@@ -148,6 +149,7 @@ std::optional<RunnerIneligibleReason> runner_ineligibility(const AssignableTask&
 	if (!contains(runner.projects, task.project)) return RunnerIneligibleReason::Project;
 	if (data_class_rank(task.data_class) > data_class_rank(runner.data_class_max)) return RunnerIneligibleReason::DataClass;
 	if (task.untrusted_input && runner.kind != RunnerKind::OrgDedicated) return RunnerIneligibleReason::UntrustedNeedsDedicated;
+	if (task.data_class == TaskDataClass::PersonalData && !task.approved && runner.kind != RunnerKind::OrgDedicated) return RunnerIneligibleReason::ApprovalRequired;
 	return std::nullopt;
 }
 

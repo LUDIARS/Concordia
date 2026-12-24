@@ -137,12 +137,13 @@ private:
 		std::optional<TaskResultView> result;
 		std::set<std::string> declined_by;
 		std::optional<TaskApproval> approval;
+		std::optional<std::int64_t> sent_at;	//今の貸出を送った時刻。相手が一度でも延ばしたら空
 	};
 	struct RunnerRow {
 		std::string runner_id;
 		RunnerKind declared_kind = RunnerKind::Personal;
 		bool connected = true;
-		int free = 0;	//最後の claim で申告した空き
+		int free = 0;	//最後の claim で申告した空き (行き違いで配った分を引き、配るたびに減らす)
 		std::vector<std::string> providers;
 		std::vector<std::string> projects;
 		std::vector<TaskContract> contracts;

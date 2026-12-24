@@ -107,10 +107,17 @@ zod::ObjectType::Shape rule_fields(bool patch) {
 		{"tick_sec", zod::number().integer().min(5).max(86400).nullable().optional()}, {"event_kind", text()}, {"conditions", zod::array(zod::unknown()).optional()},
 		{"instructions", needed(zod::string().min(1).max(4000))}, {"target", text()}, {"cooldown_sec", zod::number().integer().min(0).max(86400).optional()}};
 }
+//英数字で始まる、英数字と . _ - の並び (空は長さの検査が断る)
+bool is_rule_id(std::string_view text) {
+	const auto word = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'); };
+	return text.empty() || (word(text[0]) && std::all_of(text.begin(), text.end(), [&](char c) { return word(c) || c == '.' || c == '_' || c == '-'; }));
+}
+
 //TS 版の型の鍵の順 (断るときの文言が同じ順に並ぶように)
 const zod::Type& rule_input_schema() {
 	static const zod::Type kSchema = [] {
-		zod::ObjectType::Shape shape = {{"id", zod::string().min(1).max(64)}};
+		//配る先の Nexus と、提案を受ける口 (is_share_name) が読める形だけ。前からある名前はそのまま直せる
+		zod::ObjectType::Shape shape = {{"id", zod::string().min(1).max(64).regex(is_rule_id)}};
 		for (auto& field : rule_fields(false)) shape.push_back(std::move(field));
 		shape.emplace_back("enabled", zod::boolean().optional());
 		shape.emplace_back("config_version", zod::any_of({zod::literal(1), zod::literal(2)}).optional());

@@ -148,7 +148,8 @@ Json conflicts_json(const std::vector<SessionView>& sessions, const ConflictQuer
 		const auto key = checkouts::normalize_repo_key(repo_of(session));
 		if (key.empty() || (key != wanted && key != wanted_name)) continue;
 		++same_repo;
-		if (!query.branch) conflicts.push_back(monitor_session_json(session));
+		//観測に枝は無い。枝で尋ねられても、違う枝だとは言えないので、同じリポの走行をそのまま出す (branch は null)
+		conflicts.push_back(monitor_session_json(session));
 	}
 	Json branches = Json::array();
 	if (same_repo > 0) branches.push_back(Json{{"branch", "(detached)"}, {"count", same_repo}});

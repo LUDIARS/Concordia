@@ -76,7 +76,13 @@ LAPILLI_TEST("監視の口: 行の形・プロジェクトの数・衝突・負�
 		const auto got = http::handle_monitor(f.deps, request("/v1/monitor" + (target == "/" ? std::string() : target)), viewer(std::nullopt, true));
 		LAPILLI_CHECK(got.has_value());
 		LAPILLI_CHECK_EQ(got->status, expected.at("status").get<int>());
-		LAPILLI_CHECK(same(body_of(*got), expected.at("body"), target));
+		auto body = body_of(*got);
+		if (target.find("repo=Lapilli&branch=") != std::string::npos) {
+			//C++ 版だけの違い: 観測は枝を持たないので、枝で絞らずに、同じプロジェクトの走行を返す (TS 版は空)
+			LAPILLI_CHECK_EQ(ids(body.at("conflicts")).size(), std::size_t{1});
+			body["conflicts"] = Json::array();
+		}
+		LAPILLI_CHECK(same(body, expected.at("body"), target));
 	}
 }
 
@@ -110,6 +116,10 @@ LAPILLI_TEST("衝突: checkout の道や owner/repo で尋ねても、観測の�
 	for (const char* repo : {"E:%5CDocument%5CArs%5CLapilli", "/home/x/lapilli/", "LUDIARS/Lapilli"}) {
 		const auto got = body_of(*http::handle_monitor(f.deps, request(std::string("/v1/monitor/conflicts?repo=") + repo), viewer(std::nullopt, true)));
 		LAPILLI_CHECK(ids(got.at("conflicts")) == (std::vector<std::string>{"run-3"}));
+		//枝で尋ねても、観測に枝が無いので、重なりうる走行として出す
+		const auto by_branch = body_of(*http::handle_monitor(f.deps, request(std::string("/v1/monitor/conflicts?branch=main&repo=") + repo), viewer(std::nullopt, true)));
+		LAPILLI_CHECK(ids(by_branch.at("conflicts")) == (std::vector<std::string>{"run-3"}));
+		LAPILLI_CHECK(by_branch.at("conflicts").at(0).at("branch").is_null());
 	}
 }
 

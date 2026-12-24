@@ -74,7 +74,19 @@ bool Service::is_opted_in(const Run& run) const {
 	return std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.code == run.project_code && row.github_issue_workflow; });
 }
 
-Outcome Service::start(const Run& run) {
+//承認できるのは管理トークンの操作だけなので、誰かが残っていない run (承認の直後に Cc が落ちた物) もそう書く
+std::optional<federation::TaskApproval> Service::approval_of(const Run& run, const std::optional<std::string>& approved_by) const {
+	if (!approved_by && authorize(ports_.projects(), run.repo_origin, run.actor, run.issue_author, ports_.settings().trusted_actors).kind != Verdict::Kind::needs_approval) return std::nullopt;
+	federation::TaskApproval out;
+	const auto card = ports_.card_id ? ports_.card_id(run.id) : std::nullopt;
+	out.card_id = card.value_or("github-issue-run:" + run.id);
+	out.answer = "この Issue の作業を承認する";
+	out.approved_by = approved_by.value_or(federation::kAdminTokenActor);
+	out.approved_at = run.updated_at;
+	return out;
+}
+
+Outcome Service::start(const Run& run, const std::optional<std::string>& approved_by) {
 	if (run.status != "ready") return {"duplicate", std::nullopt};
 	const auto body = verified_body(run);
 	if (!body) return fail(run, "ready", "保存済み Issue 本文の完全性を確認できないため、委託を起動しません");
@@ -85,7 +97,7 @@ Outcome Service::start(const Run& run) {
 	std::erase(nonce, '-');
 	std::string task_id;
 	try {
-		task_id = ports_.submit(run.project_code.value_or(""), fix_brief(run, *body, nonce));
+		task_id = ports_.submit(run.project_code.value_or(""), fix_brief(run, *body, nonce), approval_of(run, approved_by));
 	} catch (const std::exception& error) {
 		//投げたときは積まれていない
 		auto failed = fail(run, "dispatching", public_text(error.what()));

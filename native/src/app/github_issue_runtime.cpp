@@ -23,14 +23,19 @@ GithubIssueRuntime::GithubIssueRuntime(GithubIssueRuntimeDeps deps) : deps_(std:
 	issues::ServicePorts ports;
 	ports.projects = [projects = deps_.projects] { return projects ? projects->list() : std::vector<projects::ProjectCodeRow>{}; };
 	ports.settings = [this] { return settings(); };
-	ports.submit = [ledger = deps_.ledger](const std::string& project, const std::string& brief) {
+	ports.submit = [ledger = deps_.ledger](const std::string& project, const std::string& brief, const std::optional<federation::TaskApproval>& approval) {
 		if (!ledger) throw std::runtime_error("the federation task ledger is not available");
 		federation::SubmitTaskInput input;
 		input.project = project;
 		input.provider = "claude";
 		input.untrusted_input = true;	//Issue は誰でも書けるので、組織の専用ランナーだけが受け取る。信頼する人がラベルを付けても変わらない
 		input.brief = brief;
+		input.approval = approval;
 		return ledger->submit(input).task_id;
+	};
+	ports.card_id = [cards = deps_.cards](const std::string& run_id) -> std::optional<std::string> {
+		const auto card = cards ? cards->find_by_source(kApprovalSource, std::string(kApprovalSource) + ":" + run_id) : std::nullopt;
+		return card ? std::optional(card->id) : std::nullopt;
 	};
 	ports.task = [this](const std::string& id) { return task(id); };
 	ports.local_prs = deps_.local_prs;

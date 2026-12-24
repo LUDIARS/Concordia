@@ -96,6 +96,13 @@ void add_prs(std::vector<Operation>& out) {
 	out.push_back(human("issues", "retry", "POST", "/v1/github/issue-runs/:id/retry", "Issue の作業をやり直す", {in_path("id")}));
 }
 
+void add_auto_loop(std::vector<Operation>& out) {
+	out.push_back(read("auto-loop", "status", "/v1/admin/auto-loop", "オートループの切り替え・件数・枠と、渡せない理由"));
+	out.push_back(human("auto-loop", "project", "PUT", "/v1/admin/auto-loop/:code", "プロジェクトのオートループを入り切りする", {in_path("code", 64), body(flag("enabled"))}));
+	out.push_back(human("auto-loop", "category", "PUT", "/v1/admin/auto-loop/categories/toggle", "Actio のカテゴリのオートループを入り切りする", {body(text("label", 1, 200)), body(flag("enabled"))}));
+	out.push_back(human("auto-loop", "stampede", "PUT", "/v1/admin/auto-loop/mode/stampede", "スタンピードモードを入り切りする", {body(flag("enabled"))}));
+}
+
 void add_projects(std::vector<Operation>& out) {
 	out.push_back(read("projects", "list", "/v1/project-codes", "プロジェクトのコードの一覧"));
 	out.push_back(read("projects", "origin", "/v1/project-codes/:code/origin", "コードの登録元", {in_path("code", 64)}));
@@ -176,6 +183,7 @@ const std::vector<Operation>& catalog() {
 		add_work(out);
 		add_desk(out);
 		add_prs(out);
+		add_auto_loop(out);
 		add_projects(out);
 		add_records(out);
 		add_dictionary(out);

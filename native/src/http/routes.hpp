@@ -37,6 +37,7 @@
 //   /v1/admin/reaction-{workflow|mappings|action-policies|skill-workflows} …・/v1/reaction-workflow/migrate-builtin  リアクション操作 (http/reaction_routes.hpp。P9)
 //   /v1/director/{cases|issue-signals} …  Director の案件・工程の状態 (http/director_routes.hpp。P9)
 //   /v1/admin/cron-jobs …・/v1/admin/cron-jobs-agent-fallback  定時ジョブの一覧と宛先 (http/cron_job_routes.hpp。指令の口は http/instruction_routes.hpp が入口の確認より前で答える)
+//   /v1/admin/auto-loop …・オートループの判断カードへの答え  作業を選んで渡し続けるループ (http/auto_loop_routes.hpp。計画の決定 82)
 //   GET /v1/discord/relay-health  Discord の配達の点検 (http/relay_health_routes.hpp。P9)
 //   POST /v1/github/webhook・/v1/github/issue-runs …  GitHub の Issue から作業を始める流れ (http/github_routes.hpp。P9)
 //   POST /v1/nexus/hooks・GET /v1/harness/audit  各自の Nexus のフックの記録 (http/hook_log_routes.hpp。P9)
@@ -58,6 +59,7 @@
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
 #include "http/actio_chat_routes.hpp"
+#include "http/auto_loop_routes.hpp"
 #include "http/hook_log_routes.hpp"
 #include "http/admin_settings_routes.hpp"
 #include "http/bot_admin_routes.hpp"
@@ -163,6 +165,7 @@ struct RouteDeps {
 	OwnerEntryRouteDeps owner_entry;	//本人の入口 (P9)
 	PrivateChannelRouteDeps private_channels;
 	RelayHealthRouteDeps relay_health;	//Discord の配達の点検 (P9)
+	AutoLoopRouteDeps auto_loop;	//作業を選んで渡し続けるループ。CONCORDIA_AUTO_LOOP=1 で動く (決定 82)
 	GithubRouteDeps github;	//GitHub の Issue から作業を始める流れ (P9)
 	ManagementRouteDeps management;
 	ServiceStatusRouteDeps service_status;

@@ -8,6 +8,7 @@
 #include "app/bounty_runtime.hpp"
 #include "app/private_rooms_runtime.hpp"
 #include "app/ai_runtime.hpp"
+#include "app/auto_loop_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
 #include "app/discussion_runtime.hpp"
 #include "app/knowledge_runtime.hpp"
@@ -2543,6 +2544,35 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//作業を選んで渡し続けるループ (計画の決定 82)。TS 版と同じ表に書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::AutoLoopRuntime> auto_loop_runtime;
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_AUTO_LOOP");
+		if (enabled && (!kept_db_path || !federation_runtime || !card_repo || !actio_runtime)) throw std::runtime_error("CONCORDIA_AUTO_LOOP=1 needs CONCORDIA_DB_PATH and CONCORDIA_FEDERATION_LISTEN=1");
+		if (kept_db_path && project_codes && actio_runtime) {
+			app::AutoLoopRuntimeDeps loop;
+			loop.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			loop.enabled = enabled;
+			loop.config = config_tables.get();
+			loop.projects = project_codes.get();
+			loop.actio_request = actio_runtime->request();
+			loop.actio_bindings = actio_runtime->binding_reader();
+			loop.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			loop.cards = card_repo.get();
+			loop.ai = &ai_runtime->caller();
+			if (const auto owner = lapilli::text::js_trim(env.get("CONCORDIA_AUTO_LOOP_OWNER").value_or("")); !owner.empty()) loop.card_owner = owner;
+			loop.card_link = (sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port)) + "/control";
+			loop.discord = discord_rest.get();
+			loop.log = log;
+			loop.clock = {shared::now_ms, shared::random_uuid};
+			auto_loop_runtime = std::make_unique<app::AutoLoopRuntime>(std::move(loop));
+			deps.auto_loop = auto_loop_runtime->routes();
+			if (enabled) std::cerr << "concordia: " << auto_loop_runtime->describe() << "\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//Discord の配達の点検 (計画の P9-16)。読む口は旗によらず動き、報告チャンネルへの知らせは CONCORDIA_RELAY_HEALTH=1 のときだけ
 	std::unique_ptr<app::RelayHealth> delivery_health;
 	try {
@@ -2687,6 +2717,11 @@ int main() {
 			modals.push_back([deps = *bounty_discord](const notify::ModalSubmit& submit) { return bounty::handle_modal(deps, submit); });
 		}
 		if (private_rooms) commands.push_back(private_rooms->command());
+		if (auto_loop_runtime && deps.auto_loop.enabled) {
+			commands.push_back(auto_loop_runtime->command([authority](const std::string& user_id) {
+				return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::session_control).allowed;
+			}));
+		}
 		if (management_runtime && management_runtime->discord_cards()) {
 			buttons.push_back([cards = management_runtime->discord_cards()](const notify::ComponentInteraction& c) { return cards->press(c); });
 		}
@@ -2786,7 +2821,7 @@ int main() {
 					}};
 		};
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
-			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (private_rooms ? " /hideout" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (private_rooms ? " /hideout" : "") << (deps.auto_loop.enabled ? " /auto-loop" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (desk_discord) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		if (chat_relay_runtime) {
 			chat_relay_runtime->set_bot_user_id([current_gateway]() -> std::optional<std::string> {
@@ -3006,6 +3041,7 @@ int main() {
 	if (management_runtime) management_runtime->start();
 	if (delivery_health) delivery_health->start();
 	if (issue_runs) issue_runs->start();
+	if (auto_loop_runtime) auto_loop_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
@@ -3032,7 +3068,9 @@ int main() {
 	*sprint_stopped = true;
 	if (sprint_tick) sprint_tick->stop();
 	if (bounty_runtime) bounty_runtime->stop();
+	if (auto_loop_runtime) auto_loop_runtime->halt();	//AI を止めたための失敗を、人への質問にしない
 	if (ai_runtime) ai_runtime->stop();
+	if (auto_loop_runtime) auto_loop_runtime->stop();
 	if (daily_goals) daily_goals->stop();
 	if (discussion_runtime) discussion_runtime->stop();	//AI の呼び出しを先に止めてから
 	if (cron_runtime) cron_runtime->stop();	//提案より先に

@@ -30,6 +30,7 @@ struct Fixture {
 	Json briefs = Json::array();
 	Json notices = Json::array();
 	Json created = Json::array();
+	std::vector<federation::TaskApproval> approvals;
 	TempDb files;
 	std::unique_ptr<org::Store> store;
 	std::unique_ptr<projects::ProjectCodesRepository> projects;
@@ -54,7 +55,8 @@ struct Fixture {
 			return std::string(text);
 		}};
 		proposals::ServicePorts ports;
-		ports.submit = [this](const std::string& project, const std::string& provider, const std::string& brief) {
+		ports.submit = [this](const std::string& project, const std::string& provider, const std::string& brief, const federation::TaskApproval& approval) {
+			approvals.push_back(approval);
 			if (!ledger) throw std::runtime_error("the federation task ledger is not available");
 			briefs.push_back(Json{{"project", project}, {"provider", provider}, {"brief", brief}});
 			return "task-" + std::to_string(++tasks);
@@ -325,6 +327,11 @@ LAPILLI_TEST("進み具合には連合のタスクの状態を添える") {
 	Fixture f;
 	const auto id = f.propose("owner-task", "t1", "題");
 	(void)f.service->run(id, Json{{"commander", "claude"}}, proposals::OwnerProof::admin_token);
+	//人が押した実行は、承認の印になって台帳へ渡る。カードの無い所は提案の ID を書く
+	LAPILLI_CHECK((f.approvals.at(0) == federation::TaskApproval{"launch-proposal:" + id, federation::ApprovalScope::Other, "この提案を実行する", "admin-token", f.now}));
+	const auto noted = f.propose("owner-task", "t2", "題");
+	(void)f.service->run(noted, Json{{"commander", "claude"}, {"note", "  表示だけ直す "}}, proposals::OwnerProof::admin_token);
+	LAPILLI_CHECK_EQ(f.approvals.at(1).answer, "表示だけ直す");
 	const auto response = f.call("GET", "/v1/remote-owner-entry/proposals/" + id, "", Json{{"x-concordia-remote-caller", f.data.at("tokens").at("remote")}});
 	const auto body = lapilli::json::parse(response.body);
 	LAPILLI_CHECK_EQ(body.at("proposal").at("launched_session_id").get<std::string>(), "federation:task-1");

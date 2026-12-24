@@ -105,7 +105,7 @@ ServerResponse list_runs(const GithubRouteDeps& deps, const ServerRequest& reque
 
 ServerResponse not_awaiting(const std::string& status) { return json_response(409, Json{{"error", "run_not_awaiting_approval"}, {"status", status}}); }
 
-ServerResponse approve(issues::Service& service, const issues::Run& run) {
+ServerResponse approve(issues::Service& service, const issues::Run& run, const std::string& approved_by) {
 	if (run.status != "awaiting_approval") return not_awaiting(run.status);
 	//待っている間に対象から外れていたら通さない
 	if (!service.is_opted_in(run)) return error_response(409, "project_opted_out");
@@ -118,7 +118,7 @@ ServerResponse approve(issues::Service& service, const issues::Run& run) {
 		const auto now = current();
 		return not_awaiting(now ? now->status : "not_found");
 	}
-	const auto outcome = service.start(*claimed);
+	const auto outcome = service.start(*claimed, approved_by);
 	const auto now = current();
 	return json_response(200, Json{{"ok", outcome.kind == "dispatched"}, {"outcome", outcome.kind}, {"run", now ? issues::to_json(*now) : Json(nullptr)}});
 }
@@ -169,7 +169,7 @@ std::optional<ServerResponse> handle_github(const GithubRouteDeps& deps, const S
 	if (auto disabled = disabled_response(deps)) return disabled;
 	const auto run = deps.service->store().find(parts[0]);
 	if (!run) return error_response(404, "not_found");
-	if (parts[1] == "approve") return approve(*deps.service, *run);
+	if (parts[1] == "approve") return approve(*deps.service, *run, context.viewer.user_id.value_or(federation::kAdminTokenActor));
 	return parts[1] == "reject" ? reject(*deps.service, *run, request) : retry(*deps.service, *run);
 }
 

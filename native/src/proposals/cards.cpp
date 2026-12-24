@@ -12,11 +12,20 @@ namespace {
 constexpr const char* kHumanAction = "実装カードで工程を選んで実行または見送りする";
 constexpr const char* kResolved = "source_resolved";
 
+const std::map<std::string, std::string>& card_kinds() {
+	static const std::map<std::string, std::string> kinds = {{"owner-task", "owner-task"}, {"kaizen-fix", "kaizen-proposal"}, {"agent-request", "agent-proposal"}};
+	return kinds;
+}
+
 } // namespace
 
+std::string card_source(const std::string& kind) {
+	const auto it = card_kinds().find(kind);
+	return it == card_kinds().end() ? std::string() : it->second;
+}
+
 void sync_cards(control_cards::ControlCardRepository& cards, org::Store& store, const std::function<std::string()>& new_id, std::int64_t now, const std::string& link) {
-	static const std::map<std::string, std::string> kCardKinds = {{"owner-task", "owner-task"}, {"kaizen-fix", "kaizen-proposal"}, {"agent-request", "agent-proposal"}};
-	for (const auto& [kind, card_kind] : kCardKinds) {
+	for (const auto& [kind, card_kind] : card_kinds()) {
 		std::vector<control_cards::CardSourceItem> items;
 		std::set<std::string> resolved;
 		for (const auto& row : card_rows(store, kind)) {

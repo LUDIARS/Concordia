@@ -21,14 +21,25 @@ Created Service::create(const Draft& draft) {
 	return created;
 }
 
-std::string Service::submit(const Json& proposal, const RunRequest& request) const {
+//人が承認した印 (nexus-cc-intake 第 10 章)。元に戻せない操作などを名指しした承認ではないので、範囲は other
+federation::TaskApproval approval_of(const Json& proposal, const RunRequest& request, const std::string& approved_by, const std::optional<std::string>& card_id) {
+	federation::TaskApproval out;
+	out.card_id = card_id.value_or("launch-proposal:" + proposal.at("id").get<std::string>());
+	out.answer = request.note ? lapilli::text::js_slice(*request.note, 0, static_cast<long long>(federation::kApprovalAnswerMax)) : "この提案を実行する";
+	out.approved_by = lapilli::text::js_slice(approved_by, 0, 200);
+	out.approved_at = proposal.at("updated_at").get<std::int64_t>();
+	return out;
+}
+
+std::string Service::submit(const Json& proposal, const RunRequest& request, const std::string& approved_by) const {
 	const auto project = org::text_of(proposal, "project").value_or("");
 	//台帳はプロジェクトごとにランナーへ配るので、決まっていない提案は積めない
 	if (project.empty()) throw std::runtime_error("the proposal has no project; the federation task ledger needs one");
 	const auto code = ports_.project_code ? ports_.project_code(project) : std::nullopt;
 	if (!code) throw std::runtime_error("project " + project + " is not registered");
 	if (!ports_.submit) throw std::runtime_error("the federation task ledger is not available");
-	return ports_.submit(*code, request.commander == "neon" ? "agy" : "claude", commander_prompt(request.stages, proposal));
+	return ports_.submit(*code, request.commander == "neon" ? "agy" : "claude", commander_prompt(request.stages, proposal),
+		approval_of(proposal, request, approved_by, ports_.card_id ? ports_.card_id(proposal.at("kind").get<std::string>(), proposal.at("source_key").get<std::string>()) : std::nullopt));
 }
 
 RunOutcome Service::run(const std::string& id, const Json& body, OwnerProof proof, const std::string& issued_by) {
@@ -50,7 +61,7 @@ RunOutcome Service::run(const std::string& id, const Json& body, OwnerProof proo
 			return out;
 		}
 		try {
-			const auto task_id = submit(out.proposal, request);
+			const auto task_id = submit(out.proposal, request, proof == OwnerProof::admin_token ? federation::kAdminTokenActor : issued_by);
 			out.task_id = task_id;
 			out.launched = true;
 			out.proposal = mark_launched(store_, clock_.now_ms(), id, std::string(kFederationPrefix) + task_id);

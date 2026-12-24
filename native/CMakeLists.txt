@@ -92,6 +92,15 @@ add_library(concordia_core STATIC
 	src/private_rooms/channel.cpp
 	src/private_rooms/hideout.cpp
 	src/private_rooms/reports.cpp
+	src/auto_loop/actio_source.cpp
+	src/auto_loop/brief.cpp
+	src/auto_loop/discord.cpp
+	src/auto_loop/gate.cpp
+	src/auto_loop/loop.cpp
+	src/auto_loop/policy.cpp
+	src/auto_loop/runners.cpp
+	src/auto_loop/status.cpp
+	src/auto_loop/store.cpp
 	src/github_issues/domain.cpp
 	src/github_issues/gateway.cpp
 	src/github_issues/service.cpp
@@ -180,6 +189,7 @@ add_library(concordia_core STATIC
 	src/http/management_remote.cpp
 	src/http/management_routes.cpp
 	src/http/relay_health_routes.cpp
+	src/http/auto_loop_routes.cpp
 	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
 	src/http/access.cpp
@@ -470,6 +480,7 @@ add_library(concordia_core STATIC
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
 	src/app/relay_health_runtime.cpp
+	src/app/auto_loop_runtime.cpp
 	src/app/github_issue_runtime.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -598,6 +609,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		management
 		management_remote
 		relay_health
+		auto_loop
+		auto_loop_flow
 		github_issues
 		org_notices
 		unicode

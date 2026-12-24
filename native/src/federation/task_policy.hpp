@@ -22,6 +22,8 @@ enum class RunnerKind { Personal, OrgDedicated };
 enum class TaskVerdict { Proceed, AlreadyDone, NeedsHuman, Reject };
 enum class TaskOutcome { Done, Failed, Declined };
 enum class AssignmentState { Queued, Leased, Done, Failed, NeedsHuman, Rejected };
+//人が承認した範囲 (nexus-cc-intake 第 10 章)。知らない値は Other と同じに扱う
+enum class ApprovalScope { Irreversible, Data, Cost, Public, Secret, Product, Other };
 enum class RunnerIneligibleReason { Disconnected, Full, Provider, Project, Contract, DataClass, UntrustedNeedsDedicated };
 enum class ResultRejectReason { NotHolder, Expired, UnknownAssignment };
 
@@ -34,6 +36,8 @@ std::string_view name_of(TaskOutcome value);
 std::string_view name_of(AssignmentState value);
 std::string_view name_of(RunnerIneligibleReason value);
 std::string_view name_of(ResultRejectReason value);
+std::string_view name_of(ApprovalScope value);
+std::optional<ApprovalScope> parse_approval_scope(std::string_view text);
 
 std::optional<TaskContract> parse_contract(std::string_view text);
 std::optional<TaskStage> parse_stage(std::string_view text);

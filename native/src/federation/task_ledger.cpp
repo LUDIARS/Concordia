@@ -70,6 +70,7 @@ TaskView TaskLedger::view_of(const TaskRow& row) {
 	view.verdict = row.verdict;
 	view.result = row.result;
 	view.declined_by.assign(row.declined_by.begin(), row.declined_by.end());
+	view.approval = row.approval;
 	return view;
 }
 
@@ -110,7 +111,7 @@ void TaskLedger::dispatch() {
 		frame.request_id = runner.last_claim_id.empty() ? deps_.new_id("req") : runner.last_claim_id;
 		for (const TaskRow* row : batch) {
 			frame.assignments.push_back(TaskAssignment{*row->record.assignment_id, row->record.task_id, row->record.lease_expires_at.value_or(deps_.now()),
-				contract_for(capability_of(runner).kind), row->stage, row->project, row->provider, row->data_class, row->untrusted_input, row->brief});
+				contract_for(capability_of(runner).kind), row->stage, row->project, row->provider, row->data_class, row->untrusted_input, row->brief, row->approval});
 		}
 		//送れなかった貸出は期限切れを待たずに戻す (回数は数えたまま)
 		if (!deps_.send(runner_id, frame)) {
@@ -204,12 +205,25 @@ TaskView TaskLedger::submit(const SubmitTaskInput& input) {
 	row.data_class = input.data_class;
 	row.untrusted_input = input.untrusted_input;
 	row.brief = input.brief;
+	row.approval = input.approval;
 	row.created_at = deps_.now();
 	row.order = next_order_++;
 	const auto task_id = row.record.task_id;
 	tasks_.emplace(task_id, std::move(row));
 	dispatch();
 	return view_of(tasks_.at(task_id));
+}
+
+bool TaskLedger::withdraw(const std::string& task_id) {
+	std::lock_guard lock(mutex_);
+	const auto it = tasks_.find(task_id);
+	if (it == tasks_.end() || it->second.record.state != AssignmentState::Queued) return false;
+	const auto& row = it->second;
+	const bool untouched = !row.record.assignment_id;
+	const bool declined = row.record.settled && row.record.assignment_id == row.record.settled->assignment_id && row.result && row.result->outcome == name_of(TaskOutcome::Declined);
+	if (!untouched && !declined) return false;
+	tasks_.erase(it);
+	return true;
 }
 
 std::optional<TaskView> TaskLedger::get(const std::string& task_id) const {

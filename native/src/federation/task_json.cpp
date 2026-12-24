@@ -31,7 +31,7 @@ Json task_view_json(const TaskView& view) {
 		result = Json{{"outcome", view.result->outcome}, {"summary", view.result->summary}, {"resultUrl", optional_json(view.result->result_url)},
 			{"usage", usage}};
 	}
-	return Json{
+	Json out{
 		{"taskId", view.task_id},
 		{"state", name_of(view.state)},
 		{"stage", name_of(view.stage)},
@@ -47,6 +47,9 @@ Json task_view_json(const TaskView& view) {
 		{"result", result},
 		{"declinedBy", strings(view.declined_by)},
 	};
+	//人の返事の文と名前は出さない
+	if (view.approval) out["approval"] = Json{{"cardId", view.approval->card_id}, {"scope", name_of(view.approval->scope)}};
+	return out;
 }
 
 Json runner_view_json(const RunnerView& view) {

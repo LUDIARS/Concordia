@@ -23,6 +23,7 @@ struct SubmitTaskInput {
 	bool untrusted_input = false;
 	std::string brief;
 	TaskStage stage = TaskStage::Review;	//精査を通ったら台帳が作業の段へ切り替える
+	std::optional<TaskApproval> approval = std::nullopt;	//人が承認してから積むときの印。配るたびに付ける
 };
 
 struct TaskVerdictView {
@@ -52,6 +53,7 @@ struct TaskView {
 	std::optional<TaskVerdictView> verdict;
 	std::optional<TaskResultView> result;
 	std::vector<std::string> declined_by;	//昇順
+	std::optional<TaskApproval> approval;	//JSON にはカードの ID と範囲だけを出す
 };
 
 struct RunnerView {
@@ -100,6 +102,9 @@ public:
 	void observe_results(std::function<void(const FinishedAssignment&)> observer) { observer_ = std::move(observer); }
 
 	TaskView submit(const SubmitTaskInput& input);
+	//誰も手を付けていない待ちのタスクを台帳から外す。外したら true。外せるのは、1 度も貸し出していない物と、最後に受けた相手が断った物だけ
+	//(期限が切れて戻った物は、作業が始まっているかもしれないので外さない)
+	bool withdraw(const std::string& task_id);
 	std::optional<TaskView> get(const std::string& task_id) const;
 	std::vector<TaskView> list() const;
 	std::vector<RunnerView> runners() const;
@@ -129,6 +134,7 @@ private:
 		std::optional<TaskVerdictView> verdict;
 		std::optional<TaskResultView> result;
 		std::set<std::string> declined_by;
+		std::optional<TaskApproval> approval;
 	};
 	struct RunnerRow {
 		std::string runner_id;

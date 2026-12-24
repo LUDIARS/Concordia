@@ -28,14 +28,19 @@ ProposalRuntime::ProposalRuntime(ProposalRuntimeDeps deps)
 	  service_(store_, {shared::now_ms, shared::random_uuid}, [this] {
 		  proposals::ServicePorts ports;
 		  if (deps_.ledger) {
-			  ports.submit = [ledger = deps_.ledger](const std::string& project, const std::string& provider, const std::string& brief) {
+			  ports.submit = [ledger = deps_.ledger](const std::string& project, const std::string& provider, const std::string& brief, const federation::TaskApproval& approval) {
 				  federation::SubmitTaskInput input;
 				  input.project = project;
 				  input.provider = provider;
 				  input.brief = brief;	//持ち主が本文を見て実行を押したので、外から来た文とは扱わない
+				  input.approval = approval;
 				  return ledger->submit(input).task_id;
 			  };
 		  }
+		  ports.card_id = [cards = deps_.cards](const std::string& kind, const std::string& source_key) -> std::optional<std::string> {
+			  const auto card = cards ? cards->find_by_source(proposals::card_source(kind), source_key) : std::nullopt;
+			  return card ? std::optional(card->id) : std::nullopt;
+		  };
 		  ports.project_code = [projects = deps_.projects](const std::string& name) -> std::optional<std::string> {
 			  if (!projects) return std::nullopt;
 			  if (const auto row = projects->find_by_code(name)) return row->code;

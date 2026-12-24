@@ -60,7 +60,7 @@
 Cc は回答の写しを置くだけで、Nexus の AI を起動しない。Nexus がポーリングで取りに来る。
 
 - 持ち主が答える口: `POST /v1/control/cards/:id/answer`、本文 `{"answer": "..."}` (前後の空白を除いて 1〜2000 文字、他の鍵は断る)。`content-type: application/json` でなければ 415 (Cookie だけで送れるフォームからの書き込みを受けない)。
-  - 答えられるのは出所が `nexus-judgment:` で、開いているカードだけ (違えば 409 `not_nexus_card` / `card_not_open`、無ければ 404 `card_not_found`)。
+  - 答えられるのは出所が `nexus-judgment:` で、開いているカードだけ (違えば 409 `not_nexus_card` / `card_not_open`、無ければ 404 `card_not_found`)。出所が `auto-loop:` のカードも同じ口で答えるが、決まりは [auto-loop-cc.md](auto-loop-cc.md) 第 4 章。
   - 答えられるのはカードの持ち主本人だけ (Cernere の SSO で名乗った利用者がカードの `owner_user_id` と一致するとき)。管理者でも持ち主でなければ 403 `owner_only`。対応の無い拠点 (`nexus-site:<拠点 ID>`) のカードには誰も答えられない。
   - 1 枚のカードにつき、まだ渡していない回答は 1 件だけ。渡す前に答え直せば上書きする。応答は 201 `{"ok":true,"answer_id","answered_at"}`。
   - カードは Cc からは閉じない。Nexus が回答で走行を再開し、次のカードの報告で閉じる (出所が正本)。

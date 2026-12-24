@@ -2732,6 +2732,9 @@ int main() {
 	if (assistant_chat) assistant_chat->connect(routes);
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
+	//審査のサービスへ書く口 (マージは最長 180 秒) と、入口で Cernere に問い合わせうる公開側の要求は、互いにも上の列にも待たせない
+	http::SlowLane revisor_lane(2, 16);
+	http::SlowLane public_lane(4, 64);
 
 	lapilli::http::ServerOptions options;
 	options.host = host;
@@ -2743,18 +2746,18 @@ int main() {
 		return http::answer(access,
 			[&routes](const lapilli::http::ServerRequest& r, const http::RequestContext& context) { return routes.handle(r, context); }, request);
 	};
-	auto handler = http::lane_handler(answer_request,
-		[&access](const lapilli::http::ServerRequest& request) {
+	lapilli::http::Handler handler = http::divert(answer_request,
+		[](const lapilli::http::ServerRequest& request) {
 			//Actio を読み書きする口 (一覧・棚卸し・確認チェックシート) も I/O の糸から外す
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
-				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
+				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
 				http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
 				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) || http::owner_entry_needs_lane(request) ||
-				http::discussion_routes_need_lane(request) || http::github_routes_need_lane(request) ||
-				access.needs_lane(request);
+				http::discussion_routes_need_lane(request) || http::github_routes_need_lane(request) || http::bounty_routes_need_lane(request);
 		},
-		lane);
+		lane, http::lane_handler(answer_request, [&access](const lapilli::http::ServerRequest& request) { return access.needs_lane(request); }, public_lane));
+	handler = http::divert(answer_request, http::revisor_write_needs_lane, revisor_lane, std::move(handler));
 	//確認の操作 (POST /v1/confirm/start|ok|ng) は確認の列で順に答える (ビルド・起動の切り替えを重ねない)。
 	//30 秒で答えられなければ server が 503 handler_timeout を返すが、操作は列で最後まで続く (結果は GET /v1/confirm で見る)
 	if (release_lane) {
@@ -2925,6 +2928,8 @@ int main() {
 	reader.stop();
 	if (ana_runtime) ana_runtime->stop();
 	lane.stop();
+	revisor_lane.stop();
+	public_lane.stop();
 	//登録の変更と操作の知らせを受ける糸を止めてから
 	if (team_discord) team_discord->stop();
 	//HTTP の糸を止めてから、棚卸しの見回りと一覧の読み直しを止める

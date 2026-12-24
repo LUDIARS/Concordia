@@ -10,6 +10,7 @@
 #include <future>
 
 using concordia::http::SlowLane;
+using concordia::http::divert;
 using concordia::http::lane_handler;
 
 LAPILLI_TEST("積んだ仕事は止めるまでに全部終わり、待ち行列が満ちれば断る") {
@@ -74,4 +75,43 @@ LAPILLI_TEST("遅い口は列で、それ以外は I/O の糸で答え、溢れ�
 	server.stop();
 	server.wait();
 	lane.stop();
+}
+
+LAPILLI_TEST("列を分ければ、一つの列が塞がっていても、ほかの列と I/O の糸は答える") {
+	std::promise<void> gate;
+	std::shared_future<void> open = gate.get_future().share();
+	SlowLane merges(1, 1);
+	SlowLane others(1, 1);
+	auto handle = [open](const lapilli::http::ServerRequest& request) {
+		if (request.path == "/merge") open.wait();
+		return lapilli::http::ServerResponse::text(200, request.path);
+	};
+	const auto is = [](std::string path) { return [path = std::move(path)](const lapilli::http::ServerRequest& request) { return request.path == path; }; };
+	lapilli::http::ServerOptions options;
+	options.threads = 1;
+	lapilli::http::Server server(options, divert(handle, is("/merge"), merges, lane_handler(handle, is("/other"), others)));
+	const auto port = server.listen();
+	server.start();
+	auto get = [port](const std::string& path) {
+		lapilli::http::ClientRequest request;
+		request.url = "http://127.0.0.1:" + std::to_string(port) + path;
+		request.timeout = std::chrono::milliseconds(5000);
+		return lapilli::http::try_fetch(request);
+	};
+	auto first = std::async(std::launch::async, [&] { return get("/merge"); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	auto second = std::async(std::launch::async, [&] { return get("/merge"); });
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	for (const char* path : {"/merge", "/other", "/health"}) {
+		const auto answer = get(path);
+		LAPILLI_CHECK(answer && answer->status == (std::string_view(path) == "/merge" ? 503 : 200));
+	}
+	gate.set_value();
+	for (auto* waiting : {&first, &second}) {
+		const auto answer = waiting->get();
+		LAPILLI_CHECK(answer && answer->status == 200);
+	}
+	server.stop();
+	merges.stop();
+	others.stop();
 }

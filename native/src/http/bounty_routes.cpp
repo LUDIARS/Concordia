@@ -430,6 +430,11 @@ std::optional<ServerResponse> admin_routes(const BountyRouteDeps& deps, const Se
 
 } // namespace
 
+//判定と報告は、Actio や通知先の答えを待つ
+bool bounty_routes_need_lane(const ServerRequest& request) {
+	return !is_read(request) && (path_below(request.path, "/v1/admin/bounty") || path_below(request.path, "/v1/bounty"));
+}
+
 std::optional<ServerResponse> handle_bounty(const BountyRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	if (request.path == "/v1/projects/public-issues" && is_read(request)) return answered(deps, false, [&] { return public_projects(deps); });
 	if (const auto rest = path_below(request.path, "/v1/admin/bounty")) return admin_routes(deps, request, context, path_segments(*rest));

@@ -28,6 +28,8 @@ struct BountyRouteDeps {
 	std::function<std::optional<std::string>()> cocoiru_key;
 	std::function<void(const std::optional<std::string>& key)> set_cocoiru_key;
 };
+//外を待つ書き込み (作業の列で答える)
+bool bounty_routes_need_lane(const lapilli::http::ServerRequest& request);
 std::optional<lapilli::http::ServerResponse> handle_bounty(const BountyRouteDeps& deps, const lapilli::http::ServerRequest& request, const RequestContext& context);
 
 } // namespace concordia::http

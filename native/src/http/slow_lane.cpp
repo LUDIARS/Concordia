@@ -57,9 +57,15 @@ void SlowLane::run() {
 
 lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
 	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane) {
-	return [handle = std::move(handle), slow = std::move(slow), &lane](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
-		if (!slow(request)) {
-			responder.send(handle(request));
+	auto inline_answer = [handle](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) { responder.send(handle(request)); };
+	return divert(std::move(handle), std::move(slow), lane, std::move(inline_answer));
+}
+
+lapilli::http::Handler divert(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+	std::function<bool(const lapilli::http::ServerRequest& request)> matches, SlowLane& lane, lapilli::http::Handler rest) {
+	return [handle = std::move(handle), matches = std::move(matches), &lane, rest = std::move(rest)](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
+		if (!matches(request)) {
+			rest(std::move(request), std::move(responder));
 			return;
 		}
 		auto shared = std::make_shared<lapilli::http::ServerRequest>(std::move(request));

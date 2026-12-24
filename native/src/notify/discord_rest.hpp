@@ -25,9 +25,19 @@ inline constexpr int kDiscordSuppressNotifications = 1 << 12;
 //Discord の JSON エラーの code: Unknown Message (消えた投稿)
 inline constexpr std::int64_t kDiscordUnknownMessage = 10008;
 
+//REST の 1 回の呼び出しの結果。配達の点検 (relay_health/) に渡す。本文とトークンは載せない
+struct DiscordCallNote {
+	std::string method;
+	std::string path;	//"/channels/.." (クエリ付き)
+	bool ok = false;
+	int status = 0;	//応答が無ければ 0
+	std::optional<std::int64_t> code;	//Discord の JSON エラーの code
+};
+
 struct DiscordRestConfig {
 	std::string api_base = std::string(kDiscordApiBase);
 	std::string token;
+	std::function<void(const DiscordCallNote&)> observe = {};	//呼び出しが終わるたびに呼ぶ (任意)
 };
 
 using Fetch = std::function<lapilli::http::ClientResponse(const lapilli::http::ClientRequest&)>;
@@ -89,6 +99,7 @@ public:
 
 private:
 	DiscordCallResult perform(const std::string& method, const std::string& path, lapilli::http::ClientRequest request) const;
+	DiscordCallResult exchange(const std::string& method, const std::string& path, lapilli::http::ClientRequest request) const;
 	DiscordRestConfig config_;
 	Fetch fetch_;
 	Sleep sleep_;

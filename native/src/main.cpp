@@ -17,6 +17,8 @@
 #include "app/director_runtime.hpp"
 #include "app/reaction_runtime.hpp"
 #include "app/management_runtime.hpp"
+#include "app/relay_health_runtime.hpp"
+#include "app/github_issue_runtime.hpp"
 #include "app/nexus_usage.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -1006,6 +1008,10 @@ int main() {
 		std::cerr << "concordia: discord: " << error.what() << "\n";
 		return 2;
 	}
+	//Discord へ送った物の成否を控える (配達の点検。下で RelayHealth に渡す)
+	const auto discord_sends = std::make_shared<relay_health::SendLog>(shared::now_ms, log);
+	const std::function<void(const notify::DiscordCallNote&)> observe_discord = [discord_sends](const notify::DiscordCallNote& note) { discord_sends->observe(note); };
+	if (discord_notify) discord_notify->rest.observe = observe_discord;
 	std::unique_ptr<notify::DiscordRest> discord_rest;
 	std::unique_ptr<shared::Periodic> reminders;
 	if (discord_notify && !card_repo) {
@@ -1439,7 +1445,7 @@ int main() {
 			}
 			return out;
 		};
-		channels.rest = [](const std::string& token) { return notify::DiscordRest({std::string(notify::kDiscordApiBase), token}); };
+		channels.rest = [observe_discord](const std::string& token) { return notify::DiscordRest({std::string(notify::kDiscordApiBase), token, observe_discord}); };
 		channels.config = notify::discord_status_store(*discord_config);
 		channels.read = [client = status_client.get()] { return client->get(); };
 		channels.new_nonce = status_nonce;
@@ -1845,7 +1851,7 @@ int main() {
 		deploy_options.ledgers = deploy_ledgers.get();
 		if (org_store) deploy_options.subsidiaries = [store = org_store.get()](bool include_intake) { return deploy::subsidiary_candidates(*store, include_intake); };
 		//子会社の Bot で送るのも、本社の Discord の旗が入っているときだけ
-		if (discord_rest) deploy_options.rest_for_token = [api_base = discord_notify->rest.api_base](const std::string& token) { return notify::DiscordRest({api_base, token}); };
+		if (discord_rest) deploy_options.rest_for_token = [api_base = discord_notify->rest.api_base, observe_discord](const std::string& token) { return notify::DiscordRest({api_base, token, observe_discord}); };
 		//新しい登録を控える (TS 版と同じ台帳。知らせるのは最初の push のときで、その口はセッションの側なので C++ 版に無い)
 		deps.project_code_write.arm_project_notice = [ledgers = deploy_ledgers.get()](const deploy::ProjectCreatedEvent& event) { ledgers->arm_project_notice(event); };
 		deploy_options.revisor_base_url = [&revisor_reader] { return revisor_reader.base_url(); };
@@ -2111,7 +2117,7 @@ int main() {
 				discord.emplace();
 				discord->rest = std::make_shared<const notify::DiscordRest>(discord_notify->rest);
 				discord->guild_id = *discord_notify->guild_id;
-				discord->rest_for_token = [api_base = discord_notify->rest.api_base](const std::string& token) { return notify::DiscordRest({api_base, token}); };
+				discord->rest_for_token = [api_base = discord_notify->rest.api_base, observe_discord](const std::string& token) { return notify::DiscordRest({api_base, token, observe_discord}); };
 				discord->is_authority = [roster = staff_repo.get(), authority = staff::bind_input_authority(staff::read_owner_principal(env))](const std::string& user_id) {
 					const auto role = roster ? roster->role_of(staff::Platform::discord, user_id) : std::nullopt;
 					return staff::role_at_least(role, staff::StaffRole::manager) ||
@@ -2476,6 +2482,66 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//GitHub の Issue から作業を始める流れ (計画の P9-16)。TS 版と同じ表に書き、同じ Issue へコメントするので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::GithubIssueRuntime> issue_runs;
+	try {
+		const bool enabled = config::read_switch(env, "CONCORDIA_GITHUB_ISSUE_RUNS");
+		if (enabled && (!kept_db_path || !federation_runtime)) throw std::runtime_error("CONCORDIA_GITHUB_ISSUE_RUNS=1 needs CONCORDIA_DB_PATH and CONCORDIA_FEDERATION_LISTEN=1");
+		if (kept_db_path) {
+			app::GithubIssueRuntimeDeps issues;
+			issues.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			issues.enabled = enabled;
+			issues.config = config_tables.get();
+			issues.env = &env;
+			issues.projects = project_codes.get();
+			issues.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			issues.cards = card_repo.get();
+			issues.local_prs = [&revisor_writer] { return revisor_writer.list_local_pull_requests(std::nullopt); };
+			issues.find_revisor = [find_revisor] { return find_revisor("revisor"); };
+			issues.gh = pr::gh_cli_runner();
+			issues.exec = github_issues::process_exec();
+			issues.body_dir = (std::filesystem::current_path() / "github-issues").string();
+			issues.settings_url = (sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port)) + "/settings";
+			issues.log = log;
+			issue_runs = std::make_unique<app::GithubIssueRuntime>(std::move(issues));
+			deps.github = issue_runs->routes();
+			if (enabled) std::cerr << "concordia: " << issue_runs->describe() << "\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	//Discord の配達の点検 (計画の P9-16)。読む口は旗によらず動き、報告チャンネルへの知らせは CONCORDIA_RELAY_HEALTH=1 のときだけ
+	std::unique_ptr<app::RelayHealth> delivery_health;
+	try {
+		const bool notices = config::read_switch(env, "CONCORDIA_RELAY_HEALTH");
+		if (notices && (!kept_db_path || !discord_rest)) throw std::runtime_error("CONCORDIA_RELAY_HEALTH=1 needs CONCORDIA_DB_PATH and CONCORDIA_DISCORD_ENABLED=1");
+		app::RelayHealthDeps health{discord_sends, nullptr, {}, shared::now_ms, log};
+		if (kept_db_path) {
+			using relay_health::Feature;
+			std::set<Feature> active;
+			if (sprint_delivery) active.insert(Feature::sprints);
+			if (goal_channel) active.insert(Feature::daily_goals);
+			if (discussion_runtime && discussion_runtime->active()) active.insert(Feature::discussion);
+			if (bounty_runtime && bounty_runtime->discord_deps()) active.insert(Feature::bounty);
+			if (management_runtime && management_runtime->discord_cards()) active.insert(Feature::management);
+			if (test_forum_sync) active.insert(Feature::review_reports);
+			if (private_rooms) active.insert(Feature::private_rooms);
+			health.ledgers = std::make_unique<relay_health::Ledgers>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(active));
+		}
+		if (notices) {
+			health.post = [rest = discord_rest.get(), tables = config_tables.get()](const std::string& text) {
+				const auto channel = tables->snapshot().get(settings::SettingStore::Discord, "houkoku_channel_id");
+				return channel && rest->send_message(*channel, text).ok;
+			};
+			std::cerr << "concordia: relay health on (stalled Discord deliveries go to the report channel)\n";
+		}
+		delivery_health = std::make_unique<app::RelayHealth>(std::move(health));
+		deps.relay_health.snapshot = [runtime = delivery_health.get()] { return runtime->snapshot(); };
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	std::unique_ptr<http::SlowLane> interaction_lane;
 	std::unique_ptr<http::SlowLane> team_lane;	//チームのコマンドの仕事
 	//Gateway は管理の口 (/v1/admin/discord/{start|stop|restart}) で止めて繋ぎ直せる (計画の決定 53)。繋ぐたびに新しい物を作る
@@ -2806,7 +2872,7 @@ int main() {
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
 				http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
 				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) || http::owner_entry_needs_lane(request) ||
-				http::discussion_routes_need_lane(request) ||
+				http::discussion_routes_need_lane(request) || http::github_routes_need_lane(request) ||
 				access.needs_lane(request);
 		},
 		lane);
@@ -2905,6 +2971,8 @@ int main() {
 	if (director_runtime) director_runtime->start();
 	if (cron_runtime) cron_runtime->start();
 	if (management_runtime) management_runtime->start();
+	if (delivery_health) delivery_health->start();
+	if (issue_runs) issue_runs->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
@@ -2939,6 +3007,8 @@ int main() {
 	if (reaction_runtime) reaction_runtime->stop();
 	if (director_runtime) director_runtime->stop();
 	if (private_rooms) private_rooms->stop();
+	if (delivery_health) delivery_health->stop();
+	if (issue_runs) issue_runs->stop();
 	if (management_runtime) management_runtime->stop();
 	if (team_lane) team_lane->stop();
 	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める

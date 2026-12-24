@@ -37,6 +37,8 @@
 //   /v1/admin/reaction-{workflow|mappings|action-policies|skill-workflows} …・/v1/reaction-workflow/migrate-builtin  リアクション操作 (http/reaction_routes.hpp。P9)
 //   /v1/director/{cases|issue-signals} …  Director の案件・工程の状態 (http/director_routes.hpp。P9)
 //   /v1/admin/cron-jobs …・/v1/admin/cron-jobs-agent-fallback  定時ジョブの一覧と宛先 (http/cron_job_routes.hpp。指令の口は http/instruction_routes.hpp が入口の確認より前で答える)
+//   GET /v1/discord/relay-health  Discord の配達の点検 (http/relay_health_routes.hpp。P9)
+//   POST /v1/github/webhook・/v1/github/issue-runs …  GitHub の Issue から作業を始める流れ (http/github_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
@@ -60,6 +62,8 @@
 #include "http/discord_chat_relay_routes.hpp"
 #include "http/federation_routes.hpp"
 #include "http/cost_routes.hpp"
+#include "http/relay_health_routes.hpp"
+#include "http/github_routes.hpp"
 #include "http/line_webhook_routes.hpp"
 #include "http/monitor_routes.hpp"
 #include "http/nexus_routes.hpp"
@@ -146,6 +150,8 @@ struct RouteDeps {
 	DirectorRouteDeps director;	//Director の記録と判定。CONCORDIA_DIRECTOR=1 で書ける
 	OwnerEntryRouteDeps owner_entry;	//本人の入口 (P9)
 	PrivateChannelRouteDeps private_channels;
+	RelayHealthRouteDeps relay_health;	//Discord の配達の点検 (P9)
+	GithubRouteDeps github;	//GitHub の Issue から作業を始める流れ (P9)
 	ManagementRouteDeps management;
 	ServiceStatusRouteDeps service_status;
 	//LINE の中継の管理。settings が無ければ /v1/admin/line-webhook は 503

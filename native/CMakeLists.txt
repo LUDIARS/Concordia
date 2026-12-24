@@ -92,6 +92,14 @@ add_library(concordia_core STATIC
 	src/private_rooms/channel.cpp
 	src/private_rooms/hideout.cpp
 	src/private_rooms/reports.cpp
+	src/github_issues/domain.cpp
+	src/github_issues/gateway.cpp
+	src/github_issues/service.cpp
+	src/github_issues/store.cpp
+	src/github_issues/texts.cpp
+	src/relay_health/ledgers.cpp
+	src/relay_health/send_log.cpp
+	src/relay_health/stall.cpp
 	src/management/breaker.cpp
 	src/management/cf_access.cpp
 	src/management/discord.cpp
@@ -171,6 +179,8 @@ add_library(concordia_core STATIC
 	src/http/private_channel_routes.cpp
 	src/http/management_remote.cpp
 	src/http/management_routes.cpp
+	src/http/relay_health_routes.cpp
+	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
 	src/http/access.cpp
 	src/http/actio_chat_routes.cpp
@@ -437,6 +447,8 @@ add_library(concordia_core STATIC
 	src/app/reaction_runtime.cpp
 	src/app/private_rooms_runtime.cpp
 	src/app/management_runtime.cpp
+	src/app/relay_health_runtime.cpp
+	src/app/github_issue_runtime.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
@@ -552,6 +564,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		management_mcp
 		management
 		management_remote
+		relay_health
+		github_issues
 		org_notices
 		unicode
 	)

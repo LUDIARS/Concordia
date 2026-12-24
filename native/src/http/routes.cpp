@@ -162,6 +162,8 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto chat = handle_actio_chat(deps_.actio_chat, request)) return std::move(*chat);
 	if (auto bounty = handle_bounty(deps_.bounty, request, context)) return std::move(*bounty);
 	if (auto channels = handle_private_channels(deps_.private_channels, request, context)) return std::move(*channels);
+	if (auto health = handle_relay_health(deps_.relay_health, request, context)) return std::move(*health);
+	if (auto github = handle_github(deps_.github, request, context)) return std::move(*github);
 	if (auto management = handle_management(deps_.management, request, context)) return std::move(*management);
 	if (auto sprints = handle_sprints(deps_.sprints, request)) return std::move(*sprints);
 	if (auto discussion = handle_discussion(deps_.discussion, request, context)) return std::move(*discussion);

@@ -216,7 +216,9 @@ export interface RelayDropCount {
 
 export interface RelaySessionHealth {
   sessionId: string;
-  channelId: string;
+  /** C++ 版の Cc が送り先ごとに付ける名前 (無い・空ならチャンネルかセッションで示す)。 */
+  label?: string;
+  channelId: string | null;
   state: "ok" | "pending" | "stalled";
   undelivered: number;
   oldestUndeliveredId: number | null;
@@ -1144,11 +1146,11 @@ export const api = {
   githubIssueRuns: (limit = 50) =>
     get<{ runs: GithubIssueRun[] }>(`/v1/github/issue-runs?limit=${limit}`),
   githubIssueRunApprove: (id: string) =>
-    post<{ ok: boolean; outcome: string }>(`/v1/github/issue-runs/${encodeURIComponent(id)}/approve`, {}),
+    adminSend<{ ok: boolean; outcome: string }>("POST", `/v1/github/issue-runs/${encodeURIComponent(id)}/approve`, {}),
   githubIssueRunReject: (id: string, reason: string) =>
-    post<{ ok: boolean }>(`/v1/github/issue-runs/${encodeURIComponent(id)}/reject`, { reason }),
+    adminSend<{ ok: boolean }>("POST", `/v1/github/issue-runs/${encodeURIComponent(id)}/reject`, { reason }),
   githubIssueRunRetry: (id: string) =>
-    post<{ ok: boolean }>(`/v1/github/issue-runs/${encodeURIComponent(id)}/retry`, {}),
+    adminSend<{ ok: boolean }>("POST", `/v1/github/issue-runs/${encodeURIComponent(id)}/retry`, {}),
   adminSpawn: (body: {
     provider?: SpawnProvider;
     /** delegation テンプレ call_name 起動。 指定時は provider/model/既定 cwd をテンプレから採用 */

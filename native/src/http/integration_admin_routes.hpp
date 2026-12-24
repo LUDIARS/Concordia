@@ -2,7 +2,7 @@
 //   GET        /v1/admin/github                  設定の値・opt-in のプロジェクト・観測した login の名簿 (secret は set だけ)
 //   PUT|DELETE /v1/admin/github/webhook-secret   共通かリポジトリ別の webhook secret (PUT で省くと作って 1 度だけ返す)
 //   PUT        /v1/admin/revisor/config          workflow token の保存と消去 (GET は http/pr_routes)
-// ワークフローそのもの (Issue の取り込み・webhook の受け口) は C++ 版に無い (C9 は判断待ち)。ここは TS 版と同じ DB の設定だけを扱う。
+// ワークフローそのもの (Issue の取り込み・webhook の受け口) は http/github_routes と github_issues/ にある。ここは TS 版と同じ DB の設定だけを扱う。
 #pragma once
 #include "config/env.hpp"
 #include "http/access.hpp"

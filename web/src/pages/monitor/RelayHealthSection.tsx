@@ -25,7 +25,7 @@ function ago(nowSec: number, ts: number | null): string {
 
 /**
  * Discord への配達の状態 (spec/feature/discord-relay-health.md)。 止まっているセッションと猶予内のものだけを出し、
- * 正常なセッションは件数だけにする。 発言の本文は出さない。
+ * 正常なセッションは件数だけにする。 発言の本文は出さない。 C++ 版の Cc は、 セッションの代わりに Cc 自身の送り先を返す。
  */
 export function RelayHealthSection() {
   const { data, error, refetch } = useLiveQuery(() => api.relayHealth(), []);
@@ -61,7 +61,9 @@ export function RelayHealthSection() {
               <span className={`rounded px-1.5 py-0.5 text-xs ${s.state === "stalled" ? "bg-danger/10 text-danger" : "bg-muted text-subtle"}`}>
                 {STATE_LABEL[s.state]}
               </span>
-              <Link to={`/sessions/${encodeURIComponent(s.sessionId)}`} className="underline">{shortId(s.sessionId)}</Link>
+              {s.label === undefined
+                ? <Link to={`/sessions/${encodeURIComponent(s.sessionId)}`} className="underline">{shortId(s.sessionId)}</Link>
+                : <span>{s.label || `チャンネル ${s.channelId ?? "不明"}`}</span>}
               <span>未配達 {s.undelivered} 件</span>
               <span className="text-subtle">最古 {ago(data.generatedAt, s.oldestUndeliveredTs)}</span>
               <span className="text-subtle">最後の配達 {s.lastDeliveredTs === null ? "—" : fmtTs(s.lastDeliveredTs)}</span>

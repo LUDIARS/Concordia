@@ -151,6 +151,12 @@ std::string DiscordRest::read_attachment(const std::string& url) const {
 }
 
 DiscordCallResult DiscordRest::perform(const std::string& method, const std::string& path, ClientRequest request) const {
+	auto result = exchange(method, path, std::move(request));
+	if (config_.observe) config_.observe({method, path, result.ok, result.status, result.code});
+	return result;
+}
+
+DiscordCallResult DiscordRest::exchange(const std::string& method, const std::string& path, ClientRequest request) const {
 	DiscordCallResult result;
 	if (config_.token.empty()) {
 		result.error = "discord token is not set";

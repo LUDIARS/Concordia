@@ -47,8 +47,6 @@ constexpr std::pair<std::string_view, std::string_view> kRoutes[] = {
 	{"/v1/reports", kDropped},
 	{"/v1/developer-tools", kPersonalPc},
 	{"/v1/work", kLater},
-	{"/v1/github/issue-runs", kLater},
-	{"/v1/discord/relay-health", kLater},
 	{"/v1/admin/auto-loop", kDropped},
 	{"/v1/sessions", kNoSessions},
 	{"/v1/session-logs", kNoSessions},

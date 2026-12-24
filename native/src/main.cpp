@@ -21,6 +21,7 @@
 #include "app/github_issue_runtime.hpp"
 #include "app/nexus_inbound.hpp"
 #include "app/nexus_usage.hpp"
+#include "app/session_chat_runtime.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
 #include "config/mode.hpp"
@@ -1003,6 +1004,15 @@ int main() {
 		if (kept_db_path) open_db = [&kept_db_path, &kept_db_options] { return lapilli::sqlite::Database::open(*kept_db_path, kept_db_options); };
 		nexus_inbound = std::make_unique<app::NexusInbound>(app::read_nexus_inbound_options(env), open_db, log);
 		nexus_inbound->connect(deps);
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	//動いているセッションとの会話 (計画の決定 83)。旗は CONCORDIA_SESSION_CHAT
+	std::unique_ptr<app::SessionChatRuntime> session_chat;
+	try {
+		session_chat = std::make_unique<app::SessionChatRuntime>(env, log);
+		session_chat->connect(deps, federation_runtime.get(), sso_config.has_value());
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
@@ -3013,6 +3023,7 @@ int main() {
 	if (test_forum_sync) test_forum_sync->start();
 	if (retention_sweep) retention_sweep->start();
 	nexus_inbound->start();
+	session_chat->start();
 	if (wal_guard) wal_guard->start();
 	if (vacuum_check) vacuum_check->start();
 	if (test_forum_purge) test_forum_purge->start();
@@ -3065,6 +3076,7 @@ int main() {
 	if (vacuum_check) vacuum_check->stop();
 	if (wal_guard) wal_guard->stop();
 	nexus_inbound->stop();
+	session_chat->stop();
 	if (retention_sweep) retention_sweep->stop();
 	//巡回はマージの受付と Gen5 の送り手へ知らせるので、送り手より先に止める
 	if (notice_poll) notice_poll->stop();

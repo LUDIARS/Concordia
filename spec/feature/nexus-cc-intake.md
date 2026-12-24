@@ -382,6 +382,36 @@ Web の画面から、本人が自分の動いているセッションと話す�
 
 おすすめは A で始め、要るようになったら C を足す形。B は、会話に入った秘密や他人の情報が組織の機械に残るので勧めない。
 
+### 9.7 Cc の実装で決めた数と形
+
+フレーム:
+
+- Cc が出すフレームには、ほかのフレームと同じ `"v": 1` が付く。受ける側は、`chat-*` だけは `v` が無くてもよい (あれば 1)。
+- 1 フレームの 64KB (65,536 バイト) は、`type` などを含めた全体の大きさ。超えると WebSocket ごと切れ (1009)、タスクの配分も止まる。日本語 16,000 文字は UTF-8 で 48KB なので、JSON に `\uXXXX` で書かず、UTF-8 のまま送る。
+- 文の形が違えば、その文だけを除く (フレームは受ける)。`messages` は 200 件を超えるとフレームごと断る。知らない `role` は `system`、知らない `state` は `unknown`、決まった語の形でない `reason` は `unknown` として扱う。`tool.ok` は、まだ終わっていない道具なら無くてよい (`null` で画面へ出す)。
+- 長さの上限を超えた文と欄は、鍵の形を調べた後に切って「…(省略)」を付ける。`prompt.id` は 200 文字まで、選択肢は頭の 12 個だけを見せる。
+- `chat-reply` で選択が無いときの `choices` は `[]`、自由な答えが無いときの `text` は `null`。`text` は 8000 文字まで。
+- `chat-snapshot` は 1 つめが届いた時点で「流れている」と見せる (`more: false` を待たない)。`request_id` は照らさない。`chat-closed` の後に同じ `chat-watch` の文が届いても捨てる。
+- つながり直した後の頭の文が、持っている文と重ならず、続きの `seq` でもなければ、間が抜けたと見て、画面に初めから見せ直す (`reset: true`、`truncated: true`)。`seq` は 1 ずつ増やすのがよい。
+
+中継の上限:
+
+| 数 | 値 |
+|---|---|
+| 1 走行の文 | 400 件・4MB (古い文から捨て、`truncated` を立てる) |
+| 全体の量 | 64MB (いちばん大きい走行の古い文から捨てる) |
+| 同時に見る走行 | 1 人 8、全体 64 (超えると 429 `too_many_sessions`) |
+| 送った物の控え | 1 人 300 件を 10 分。答え待ちは 20 件まで (超えると 429 `too_many_requests`) |
+| `chat-ack` を待つ長さ | 30 秒 (過ぎると `unknown`・理由 `no_answer`。遅れて届けば、その結果に直す) |
+
+口の形:
+
+- `GET /v1/chat/sessions` → `{"items":[{"site_id","run_id","title","project","provider","state","connected","observed_at"}]}`。`title` は第 7 章で本人が送った作業の題 (無ければ `null`)。観測が 15 分より古ければ `state` は `unknown`。
+- `GET /v1/chat/sessions/:site/:run` → `{"status","closed_reason","state","cursor","reset","truncated","messages"}`。`status` は `connecting`・`live`・`unsupported`・`closed`。`after` の後に来た文と直った文だけを `seq` の順に返す。知らない印なら `reset: true` で全部。
+- 書く口 → 202 `{"request_id","result":"pending"}`。同じ `request_id` の二度目は 200 で今の結果。中身か宛先が違えば 409 `request_id_reused`。`request_id` は英数字と `._:-` の 100 文字まで。拠点につながっていなくて出せなかった物 (503 `site_offline`) は、同じ `request_id` でもう一度送ってよい。
+- 切れたときに答え待ちだった物は `unknown`・理由 `disconnected`。
+- 断るとき: 503 `session_chat_disabled`・`site_offline`、403 `owner_only`、404 `not_found`、409 `session_ended`・`request_id_reused`、415 `unsupported_media_type`、400 `invalid_request` (`detail` は欄の名前だけ)、429。
+
 ## 10. 承認された作業の印 (`task-assign` の `approval`)
 
 人の権限が要る作業は、Cc が判断カードを出して返事を待ち、承認されてから台帳に載せる (計画の決定 82)。Nexus に届くのは承認の済んだ作業だけで、`assignment` に任意の欄 `approval` が付く。

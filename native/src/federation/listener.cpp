@@ -42,6 +42,11 @@ bool is_task_site_frame(const Frame& frame) {
 		std::holds_alternative<TaskVerdictFrame>(frame) || std::holds_alternative<TaskResultFrame>(frame);
 }
 
+bool is_chat_site_frame(const Frame& frame) {
+	return std::holds_alternative<ChatSnapshotFrame>(frame) || std::holds_alternative<ChatMessagesFrame>(frame) || std::holds_alternative<ChatAckFrame>(frame) ||
+		std::holds_alternative<ChatClosedFrame>(frame);
+}
+
 struct AuthFailure {
 	int count = 0;
 	std::chrono::steady_clock::time_point window_start;
@@ -226,6 +231,7 @@ struct Session : std::enable_shared_from_this<Session> {
 		}
 		auto parsed = parse_frame(text);
 		if (!parsed.frame) {
+			if (site_id && is_chat_type(parsed.type) && !impl->deps.on_chat_frame) return;	//会話の旗が切
 			//監査の記録: 何を拒んだか (値そのものは出さない)
 			const std::string reason(name_of(parsed.reason));
 			impl->log("federation frame rejected: " + reason + " " + parsed.detail + " (remote " + remote + (site_id ? ", site " + *site_id : "") + ")");
@@ -244,6 +250,17 @@ struct Session : std::enable_shared_from_this<Session> {
 				if (impl->deps.on_task_frame) impl->deps.on_task_frame(*site_id, frame);
 			} catch (const std::exception& error) {
 				impl->log("federation task frame handling failed (site " + *site_id + "): " + error.what());
+			}
+			return;
+		}
+		if (is_chat_site_frame(frame)) {
+			//短い間隔で届くので、最後に見えた時刻 (DB) は書かない
+			if (!impl->deps.on_chat_frame) return;
+			try {
+				impl->deps.on_chat_frame(*site_id, frame);
+			} catch (const std::exception&) {
+				//例外の文に本文が入りうるので、種類だけを書く
+				impl->log("federation chat frame handling failed (site " + *site_id + ", type " + std::string(frame_type(frame)) + ")");
 			}
 			return;
 		}
@@ -416,6 +433,12 @@ FederationListener::FederationListener(ListenerOptions options, ListenerDeps dep
 	: impl_(std::make_shared<Impl>(std::move(options), std::move(deps))) {}
 
 FederationListener::~FederationListener() { stop(); }
+
+void FederationListener::set_chat_handler(std::function<void(const std::string& site_id, const Frame& frame)> handler) {
+	std::lock_guard lock(impl_->mutex);
+	if (impl_->started) throw std::logic_error("federation listener: the chat handler must be set before start");
+	impl_->deps.on_chat_frame = std::move(handler);
+}
 
 std::uint16_t FederationListener::start() {
 	auto& impl = *impl_;

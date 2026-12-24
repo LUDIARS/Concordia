@@ -1,6 +1,7 @@
 // wire の相手役。製品側の Link を使わず、OpenSSL だけで鍵を作り、生のフレームをやり取りする。
 #pragma once
 #include "ana/wire/frame.hpp"
+#include "ana/wire/registry.hpp"
 #include "ana/wire/tls_setup.hpp"
 
 #include <openssl/bio.h>
@@ -59,7 +60,7 @@ inline std::string key_of(const wire::TlsIdentity& identity) { return wire::cert
 
 struct PeerSetup {
 	const wire::TlsIdentity* identity = nullptr;	//無ければ鍵を示さない
-	std::string alpn = "wire-test/1";	//空なら示さない
+	std::string alpn = std::string(wire::kAlpn);	//空なら示さない
 	int version = TLS1_3_VERSION;
 };
 

@@ -3,7 +3,6 @@
 #include "ana/wire/tls_server.hpp"
 #include "ana/wire/wire_provider.hpp"
 #include "fixture.hpp"
-#include "wire_config.hpp"
 #include "wire_peer.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -33,7 +32,7 @@ const TlsIdentity kStranger = make_identity("stranger");
 const TlsIdentity kExpired = make_identity("expired", -3600);
 
 const Registry& registry() {
-	static const Registry value = parse_registry(wire_config()).value();
+	static const Registry value = assigned_registry(65536);
 	return value;
 }
 
@@ -213,7 +212,7 @@ LAPILLI_TEST("the server refuses TLS 1.2, missing or unknown keys and other prot
 	LAPILLI_CHECK(!passes({.identity = &kStranger}));
 	LAPILLI_CHECK(!passes({.identity = &kExpired}));
 	LAPILLI_CHECK(!passes({.identity = &kCc, .alpn = "http/1.1"}));
-	LAPILLI_CHECK(!passes({.identity = &kCc, .alpn = "wire-test/10"}));
+	LAPILLI_CHECK(!passes({.identity = &kCc, .alpn = "ludiars-service/10"}));
 	LAPILLI_CHECK(!passes({.identity = &kCc, .alpn = ""}));
 
 	//handshake と同時に送った要求も読まれない
@@ -254,7 +253,7 @@ LAPILLI_TEST("early data is not accepted and no session can be resumed") {
 	SSL_CTX_set_psk_use_session_callback(context.get(), [](SSL* ssl, const EVP_MD*, const unsigned char** id, size_t* id_size, SSL_SESSION** out) {
 		static const unsigned char kName[] = {'x'};
 		static const unsigned char kKey[32] = {1};
-		static const unsigned char kAlpn[] = {'w', 'i', 'r', 'e', '-', 't', 'e', 's', 't', '/', '1'};
+		static const unsigned char kAlpn[] = {'l', 'u', 'd', 'i', 'a', 'r', 's', '-', 's', 'e', 'r', 'v', 'i', 'c', 'e', '/', '1'};
 		static const unsigned char kAes128GcmSha256[] = {0x13, 0x01};
 		SSL_SESSION* made = SSL_SESSION_new();
 		SSL_SESSION_set1_master_key(made, kKey, sizeof(kKey));
@@ -339,7 +338,7 @@ LAPILLI_TEST("operation and version are judged before the credential") {
 	const auto peer = connect({.identity = &kCc}, station.open());
 	LAPILLI_CHECK_EQ(ask(*peer, 1, request_body(Operation::execute, "\xff", "")), std::string("TRANSPORT_OPERATION_UNKNOWN"));
 	LAPILLI_CHECK_EQ(ask(*peer, 2, encode_request({0x0101, 1, "", "", "\xa0"}).value()), std::string("TRANSPORT_OPERATION_UNKNOWN"));
-	LAPILLI_CHECK_EQ(ask(*peer, 3, encode_request({0x7f01, 2, "", "", "\xff"}).value()), std::string("VERSION_UNSUPPORTED"));
+	LAPILLI_CHECK_EQ(ask(*peer, 3, encode_request({0x0301, 2, "", "", "\xff"}).value()), std::string("VERSION_UNSUPPORTED"));
 	LAPILLI_CHECK_EQ(station.verified.load(), 0);
 }
 
@@ -658,6 +657,7 @@ LAPILLI_TEST("connections over the limit are dropped") {
 
 LAPILLI_TEST("an error without a number closes instead of borrowing another") {
 	Station station;
+	station.options.registry.errors.erase(ErrorCode::gone);
 	station.handle(Operation::describe, [](const Json&) -> CallResult<Json> { return std::unexpected(CallFailure{CallFailure::Kind::refused, ErrorCode::gone, false, "", {}}); });
 	const auto peer = connect({.identity = &kCc}, station.open());
 	LAPILLI_CHECK_EQ(ask(*peer, 1, request_body(Operation::describe)), std::string("closed"));

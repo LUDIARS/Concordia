@@ -151,8 +151,18 @@ WalCheckpointResult wal_checkpoint(Database& db, const char* mode) {
 		.value_or(WalCheckpointResult{});
 }
 
+std::int64_t clear_knowledge_search_requests(Database& db, std::int64_t cutoff_ms, std::int64_t limit) {
+	if (db.table_columns("knowledge_search_requests").empty()) return 0;
+	auto statement = db.prepare("UPDATE knowledge_search_requests SET query = '', trial_context = NULL, user_id = NULL WHERE id IN (SELECT id FROM knowledge_search_requests "
+								"WHERE received_at < ? AND (query <> '' OR trial_context IS NOT NULL OR user_id IS NOT NULL) LIMIT ?)");
+	statement.bind_all(cutoff_ms / 1000, limit);
+	return static_cast<std::int64_t>(statement.run().changes);
+}
+
 std::vector<RetentionDbStep> retention_db_steps(Database& db) {
-	return {RetentionDbStep{"erasure-log", [](const RetentionPolicy& p) { return p.personal_metadata_days; },
+	return {RetentionDbStep{"knowledge-search-requests", [](const RetentionPolicy& p) { return p.human_message_body_days; },
+				[&db](std::int64_t cutoff, std::int64_t limit) { return clear_knowledge_search_requests(db, cutoff, limit); }},
+		RetentionDbStep{"erasure-log", [](const RetentionPolicy& p) { return p.personal_metadata_days; },
 		[&db](std::int64_t cutoff, std::int64_t limit) { return delete_expired_erasure_log(db, cutoff, limit); }}};
 }
 

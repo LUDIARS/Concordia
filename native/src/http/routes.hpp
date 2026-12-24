@@ -70,6 +70,7 @@
 #include "http/ai_budget_routes.hpp"
 #include "http/dictionary_routes.hpp"
 #include "http/discussion_routes.hpp"
+#include "http/knowledge_routes.hpp"
 #include "http/desk_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/management_routes.hpp"
@@ -128,6 +129,7 @@ struct RouteDeps {
 	AiBudgetRouteDeps ai_budget;	//Cc 自身の AI の予算 (P9)
 	DailyGoalRouteDeps daily_goals;	//デイリーゴール (P9)
 	DiscussionRouteDeps discussion;	//チームの議論の添付 (P9)
+	KnowledgeRouteDeps knowledge;	//ナレッジフロー (計画の決定 71)
 	ProposalRouteDeps proposals;	//起動の提案 (P9)
 	OwnerEntryRouteDeps owner_entry;	//本人の入口 (P9)
 	PrivateChannelRouteDeps private_channels;

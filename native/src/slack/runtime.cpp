@@ -36,6 +36,7 @@ void Runtime::start() {
 	SlackSocketOptions socket = options_.socket;
 	socket.open_url = [this](std::string* why) { return api_.open_connection(why); };
 	socket.on_slash = [this](const SlashEnvelope& envelope) { on_slash(envelope); };
+	socket.on_event = on_event_;
 	socket.warn = options_.log;
 	socket_ = std::make_unique<SlackSocket>(std::move(socket));
 	//ワークスペースを先に知っておく (失敗しても slash のときにもう一度聞く)
@@ -57,6 +58,11 @@ void Runtime::stop() {
 bool Runtime::connected() const {
 	const std::lock_guard lock(socket_mutex_);
 	return socket_ && socket_->connected();
+}
+
+void Runtime::ack(const std::string& envelope_id) {
+	const std::lock_guard lock(socket_mutex_);
+	if (socket_) socket_->ack(envelope_id, std::nullopt);
 }
 
 std::optional<std::string> Runtime::team_id() {

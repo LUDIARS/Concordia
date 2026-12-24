@@ -25,6 +25,8 @@
 
 using namespace concordia;
 using namespace concordia::discussion;
+using concordia::knowledge_search::knowledge_terms;
+using concordia::knowledge_search::normalize_tag;
 using concordia::test::load_fixture;
 using concordia::test::same;
 using concordia::test::TempDb;

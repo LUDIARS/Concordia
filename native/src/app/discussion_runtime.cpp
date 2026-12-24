@@ -2,6 +2,7 @@
 
 #include "discussion/link_reader.hpp"
 #include "discussion/local_search.hpp"
+#include "knowledge/article.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
 
@@ -27,19 +28,6 @@ lapilli::sqlite::Database prepared(lapilli::sqlite::Database db) {
 }
 
 std::int64_t steady_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-
-//「ナレッジ監視 登録」「ナレッジ監視 解除」はナレッジフローへの指示
-bool is_watch_command(const std::string& content) {
-	constexpr std::string_view kName = "ナレッジ監視";
-	if (!content.starts_with(kName)) return false;
-	const auto rest = content.substr(kName.size());
-	const auto word = lapilli::text::js_trim_start(rest);
-	if (word.size() == rest.size()) return false;
-	for (const std::string_view action : {"登録", "解除"}) {
-		if (word.starts_with(action) && (word.size() == action.size() || lapilli::text::js_trim_start(word.substr(action.size())).size() < word.size() - action.size())) return true;
-	}
-	return false;
-}
 
 } // namespace
 
@@ -205,7 +193,7 @@ void DiscussionRuntime::on_message(const Json& data, bool live) {
 		if (!channels) return;
 		post = discussion::parse_post(deps_.guild->message(*channel, *id));
 	}
-	if (!post || !post->human || is_watch_command(post->content)) return;
+	if (!post || !post->human || knowledge::is_watch_command(post->content)) return;
 	const auto team = collector_->collect(*post);
 	if (!team || !live || post->edited_at) return;
 	try {

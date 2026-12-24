@@ -360,6 +360,8 @@ std::optional<DocumentType> document_type(const std::optional<std::string>& cont
 	return std::nullopt;
 }
 
+std::string html_title(const std::string& source) { return read_page(lapilli::text::sanitize_utf8(source)).title; }
+
 std::string extract_html(const std::string& source, const lapilli::url::Url& url) {
 	const Html html(source);
 	if (has_password_input(html)) throw LinkUnavailable("認証または共有権限が必要です");

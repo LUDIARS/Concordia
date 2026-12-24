@@ -25,6 +25,8 @@ public:
 	using std::runtime_error::runtime_error;
 };
 
+//<title> の文。無ければ空
+std::string html_title(const std::string& html);
 std::string extract_html(const std::string& html, const lapilli::url::Url& url);
 std::string extract_text(DocumentType type, const std::string& bytes, const lapilli::url::Url& url, std::chrono::milliseconds left, const std::atomic<bool>* cancel);
 

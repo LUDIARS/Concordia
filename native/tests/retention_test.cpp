@@ -3,6 +3,7 @@
 // src/api/privacy.ts) を native/parity/tools/retention.mjs で動かして書き出したもの (native/parity/fixtures/retention.json)。
 // 管理トークンの確認・旗が切のときの 503・incomplete と not_covered の C++ 版の分は C++ 版だけのテスト。
 #include "discussion/store.hpp"
+#include "knowledge_search/store.hpp"
 #include "http/privacy_routes.hpp"
 #include "org/store.hpp"
 #include "retention/personal_data.hpp"
@@ -351,6 +352,19 @@ LAPILLI_TEST("/v1/privacy の口は TS 版と同じ検査と答え (管理トー
 		LAPILLI_CHECK_EQ(erased["counts"]["team_discussion_messages"].get<int>(), 1);
 		const auto rows = rows_of(db, "SELECT author_id, content FROM team_discussion_messages ORDER BY message_id", {});
 		LAPILLI_CHECK_EQ(rows.dump(), std::string(R"([{"author_id":"redacted","content":""},{"author_id":"444","content":"別の人"}])"));
+	}
+	//ナレッジ検索の質問は slack の人の分だけ。保存期間が過ぎた物は中身を空にする (TS 版 clearKnowledgeSearchRequests)
+	{
+		knowledge_search::ensure_schema(db);
+		db.exec("INSERT INTO knowledge_search_requests(request_key,channel,user_id,query,state,trial_context,received_at) VALUES ('a','C','U1','質問','answered','資料',100),('b','C','U2','別','no_hits',NULL,100),('c','C','U2','新しい','no_hits',NULL,900)");
+		const auto exported = lapilli::json::parse(send("GET", "/people/slack/U1", std::nullopt, admin)->body);
+		LAPILLI_CHECK_EQ(exported["stores"]["knowledge_search_requests"].dump(), std::string(R"([{"id":1,"channel":"C","query":"質問","state":"answered","received_at":100}])"));
+		LAPILLI_CHECK_EQ(exported["incomplete"].size() + 1, retention::ts_only_person_stores().size());
+		const auto erased = lapilli::json::parse(send("DELETE", "/people/slack/U1", std::string(R"({"confirm":"U1"})"), admin)->body);
+		LAPILLI_CHECK_EQ(erased["counts"]["knowledge_search_requests"].get<int>(), 1);
+		LAPILLI_CHECK_EQ(retention::clear_knowledge_search_requests(db, 500'000, 10), std::int64_t{1});
+		LAPILLI_CHECK_EQ(retention::clear_knowledge_search_requests(db, 500'000, 10), std::int64_t{0});
+		LAPILLI_CHECK_EQ(rows_of(db, "SELECT user_id, query FROM knowledge_search_requests ORDER BY request_key", {}).dump(), std::string(R"([{"user_id":null,"query":""},{"user_id":null,"query":""},{"user_id":"U2","query":"新しい"}])"));
 	}
 	deps.enabled = false;
 	LAPILLI_CHECK_EQ(send("GET", "/people/discord/222222222222222222", std::nullopt, admin)->status, 503);

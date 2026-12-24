@@ -10,6 +10,7 @@
 #include "app/ai_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
 #include "app/discussion_runtime.hpp"
+#include "app/knowledge_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/management_runtime.hpp"
 #include "app/nexus_usage.hpp"
@@ -2207,6 +2208,53 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//ナレッジフローとナレッジ検索 (計画の決定 71)。TS 版の Bot と同じ表・チャンネルに書くので、入れ替え (P10) までは既定で切
+	std::unique_ptr<app::KnowledgeRuntime> knowledge_runtime;
+	try {
+		app::KnowledgeRuntimeDeps knowledge;
+		knowledge.flow = config::read_switch(env, "CONCORDIA_KNOWLEDGE_FLOW");
+		knowledge.search = config::read_switch(env, "CONCORDIA_KNOWLEDGE_SEARCH");
+		knowledge.notion_token = config::take_secret_env(knowledge::kNotionTokenEnv);
+		if ((knowledge.flow || knowledge.search) && (!kept_db_path || !actio_runtime)) throw std::runtime_error("CONCORDIA_KNOWLEDGE_FLOW=1 and CONCORDIA_KNOWLEDGE_SEARCH=1 need CONCORDIA_DB_PATH");
+		if (knowledge.search && !(slack_runtime && slack_runtime->config().socket_mode)) {
+			throw std::runtime_error("CONCORDIA_KNOWLEDGE_SEARCH=1 needs CONCORDIA_SLACK_ENABLED=1 and CONCORDIA_SLACK_SOCKET_MODE=1");
+		}
+		if (kept_db_path) {
+			knowledge.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			if (discord_notify && discord_notify->gateway && discord_notify->guild_id) {
+				knowledge.discord = std::make_shared<const notify::DiscordRest>(discord_notify->rest);
+				knowledge.guild_id = *discord_notify->guild_id;
+			}
+			knowledge.slack = slack_runtime.get();
+			for (const auto& scope : lapilli::text::split(env.get("CC_KNOWLEDGE_SLACK_SCOPES").value_or(""), ',')) {
+				if (auto name = lapilli::text::js_trim(scope); !name.empty()) knowledge.slack_scopes.insert(std::move(name));
+			}
+			knowledge.allowed = [authority = staff::bind_input_authority(staff::read_owner_principal(env))](staff::Platform platform, const std::string& user_id, staff::StaffCapability capability) {
+				return staff::decide_staff_capability(authority, platform, user_id, capability).allowed;
+			};
+			knowledge.caller = &ai_runtime->caller();
+			knowledge.actio = actio_runtime.get();
+			knowledge.projects = project_codes.get();
+			knowledge.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+			knowledge.trial_project = env.get("CONCORDIA_KNOWLEDGE_TRIAL_PROJECT").value_or("Cc");
+			knowledge.memoria_url = env.get("CONCORDIA_MEMORIA_URL").value_or("http://127.0.0.1:5180");
+			knowledge.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
+			knowledge.log = log;
+			const bool wanted = knowledge.flow || knowledge.search;
+			try {
+				knowledge_runtime = std::make_unique<app::KnowledgeRuntime>(std::move(knowledge));
+				deps.knowledge = knowledge_runtime->routes();
+				if (wanted) std::cerr << "concordia: " << knowledge_runtime->describe() << "\n";
+			} catch (const std::exception& error) {
+				//切のときは、表の形が古くても起動は止めない (口は 503 になる)
+				if (wanted) throw;
+				std::cerr << "concordia: knowledge flow tables are unavailable: " << error.what() << "\n";
+			}
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//起動の提案・本人の入口・朝のまとめ (計画の決定 70)。TS 版と同じ表・管制チャンネルに書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::ProposalRuntime> proposal_runtime;
 	try {
@@ -2430,13 +2478,15 @@ int main() {
 		//人の発言の本文を読むのはチャット中継を点けたときだけ (MESSAGE_CONTENT は特権 intent)
 		//依頼窓口 (P7h)・デイリーゴール・チームの議論の投稿も本文を読む
 		auto* talks = discussion_runtime && discussion_runtime->active() ? discussion_runtime.get() : nullptr;
-		if (chat_relay_runtime || desk_discord || goal_channel || talks) options.intents = chat_relay::kChatRelayIntents;
+		auto* articles = knowledge_runtime && knowledge_runtime->on_discord() ? knowledge_runtime.get() : nullptr;
+		if (chat_relay_runtime || desk_discord || goal_channel || talks || articles) options.intents = chat_relay::kChatRelayIntents;
+		if (articles) options.intents |= 1 << 10;	//📚 を受ける (GUILD_MESSAGE_REACTIONS)
 		auto* router = interactions.get();
 		auto* lane_ptr = interaction_lane.get();
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, talks, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, talks, articles, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				const auto guarded = [warn](const std::function<void()>& run) {
 					try {
@@ -2466,6 +2516,8 @@ int main() {
 				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
 				return;
 			}
+			//ナレッジフローの監視チャンネルの投稿と 📚 はほかへ回さない
+			if (articles && articles->on_dispatch(dispatch)) return;
 			//デイリーゴールのチャンネルの投稿はほかへ回さない
 			if (goal_channel && goal_channel->on_dispatch(dispatch)) return;
 			//依頼窓口のチャンネルの投稿は窓口の列へ
@@ -2719,6 +2771,7 @@ int main() {
 	if (ai_runtime) ai_runtime->start();
 	if (daily_goals) daily_goals->start();
 	if (discussion_runtime) discussion_runtime->start();
+	if (knowledge_runtime) knowledge_runtime->start();
 	if (proposal_runtime) proposal_runtime->start();
 	if (private_rooms) private_rooms->start();
 	if (management_runtime) management_runtime->start();
@@ -2750,6 +2803,7 @@ int main() {
 	if (ai_runtime) ai_runtime->stop();
 	if (daily_goals) daily_goals->stop();
 	if (discussion_runtime) discussion_runtime->stop();	//AI の呼び出しを先に止めてから
+	if (knowledge_runtime) knowledge_runtime->stop();
 	if (proposal_runtime) proposal_runtime->stop();
 	if (private_rooms) private_rooms->stop();
 	if (management_runtime) management_runtime->stop();

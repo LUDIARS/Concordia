@@ -286,6 +286,23 @@ add_library(concordia_core STATIC
 	src/discussion/posts.cpp
 	src/discussion/store.cpp
 	src/app/discussion_runtime.cpp
+	src/app/knowledge_runtime.cpp
+	src/http/knowledge_routes.cpp
+	src/knowledge/article.cpp
+	src/knowledge/delivery.cpp
+	src/knowledge/evaluation.cpp
+	src/knowledge/fetch.cpp
+	src/knowledge/intake.cpp
+	src/knowledge/review_page.cpp
+	src/knowledge/store.cpp
+	src/knowledge/worker.cpp
+	src/knowledge_search/answer.cpp
+	src/knowledge_search/corpus.cpp
+	src/knowledge_search/okf.cpp
+	src/knowledge_search/rank.cpp
+	src/knowledge_search/service.cpp
+	src/knowledge_search/slack.cpp
+	src/knowledge_search/store.cpp
 	src/http/dictionary_routes.cpp
 	src/http/daily_goal_routes.cpp
 	src/http/proposal_routes.cpp
@@ -481,6 +498,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		ai_budget
 		daily_goals
 		daily_goals_runtime
+		knowledge
 		team_discussion
 		dictionary
 		launch_proposals

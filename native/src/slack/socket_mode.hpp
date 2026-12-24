@@ -20,6 +20,7 @@ struct SlackSocketOptions {
 	//新しい Socket Mode の URL (使えなければ nullopt と理由)。I/O の糸の上で呼ぶ (HTTPS で待つ)
 	std::function<std::optional<std::string>(std::string* why)> open_url;
 	std::function<void(const SlashEnvelope&)> on_slash;
+	std::function<void(const EventEnvelope&)> on_event;	//無ければ投稿・ボタンは受け取ったことだけを返す
 	std::function<void(const std::string&)> warn;
 	std::chrono::milliseconds connect_timeout{15000};
 	std::chrono::milliseconds hello_timeout{30000};

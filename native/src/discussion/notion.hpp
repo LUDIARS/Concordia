@@ -46,6 +46,8 @@ public:
 
 	//まとめ (ページそのもの・その中の節・子ページのどれか) と、ルートの下の関係する記事。読めなければ投げる
 	std::vector<Material> read(const Sources& sources, const std::string& question, const std::function<bool()>& still_eligible);
+	//1 ページだけを読む (ナレッジフローの記事)。連携トークンに共有されていなければ投げる
+	Material read_article(const std::string& page_id);
 
 private:
 	struct Child {

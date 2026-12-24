@@ -35,6 +35,8 @@ public:
 	explicit ChannelPlaces(std::shared_ptr<const teams::Guild> guild) : guild_(std::move(guild)) {}
 	void observe(const std::string& event, const Json& data);
 	void remember(const teams::Channel& channel);
+	//覚えている物だけ。REST は呼ばない
+	std::optional<ChannelPlace> known(const std::string& channel_id);
 	//無い・別のサーバーなら nullopt。Discord の失敗は投げる
 	std::optional<ChannelPlace> find(const std::string& channel_id);
 

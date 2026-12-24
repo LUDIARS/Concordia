@@ -104,11 +104,14 @@ void ChannelPlaces::remember(const teams::Channel& channel) {
 	places_[channel.id] = {channel.type, channel.parent_id};
 }
 
+std::optional<ChannelPlace> ChannelPlaces::known(const std::string& channel_id) {
+	const std::lock_guard lock(mutex_);
+	const auto found = places_.find(channel_id);
+	return found == places_.end() ? std::nullopt : std::optional(found->second);
+}
+
 std::optional<ChannelPlace> ChannelPlaces::find(const std::string& channel_id) {
-	{
-		const std::lock_guard lock(mutex_);
-		if (const auto known = places_.find(channel_id); known != places_.end()) return known->second;
-	}
+	if (auto place = known(channel_id)) return place;
 	const auto channel = guild_->channel(channel_id);
 	if (!channel) return std::nullopt;
 	remember(*channel);

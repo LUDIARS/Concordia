@@ -368,6 +368,16 @@ std::vector<Material> NotionReader::search(const std::string& question, const st
 	return accept_articles(ranked, roots);
 }
 
+Material NotionReader::read_article(const std::string& page_id) {
+	Budget budget{deps_.now_ms() + kStageMs, 0};
+	try {
+		auto page = read_page(budget, page_id);
+		return {std::move(page.id), std::move(page.title), std::move(page.text), std::move(page.url)};
+	} catch (const BudgetSpent&) {
+		throw NotionError("the Notion page was not read in time");
+	}
+}
+
 std::vector<Material> NotionReader::read(const Sources& sources, const std::string& question, const std::function<bool()>& still_eligible) {
 	std::vector<Material> out;
 	try {

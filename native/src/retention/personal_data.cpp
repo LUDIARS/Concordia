@@ -28,6 +28,10 @@ bool has_team_discussion(Database& db, std::string_view platform) {
 	return platform == "discord" && !db.table_columns("team_discussion_messages").empty();
 }
 
+bool has_knowledge_search(Database& db, std::string_view platform) {
+	return platform == "slack" && !db.table_columns("knowledge_search_requests").empty();
+}
+
 bool roster_platform(std::string_view platform) { return platform == "discord" || platform == "slack"; }
 
 } // namespace
@@ -67,6 +71,14 @@ PersonExport export_person(Database& db, const std::string& platform, const std:
 		posts.for_each([&out](const lapilli::sqlite::Statement& row) {
 			out.team_discussion->push_back(Json{{"team_id", row.column_text(0)}, {"channel_id", row.column_text(1)}, {"message_id", row.column_text(2)},
 				{"content", row.column_text(3)}, {"revision", row.column_int64(4)}});
+		});
+	}
+	if (has_knowledge_search(db, platform)) {
+		out.knowledge_search = Json::array();
+		auto requests = db.prepare("SELECT id, channel, query, state, received_at FROM knowledge_search_requests WHERE user_id = ? ORDER BY id");
+		requests.bind_all(user_id);
+		requests.for_each([&out](const lapilli::sqlite::Statement& row) {
+			out.knowledge_search->push_back(Json{{"id", row.column_int64(0)}, {"channel", row.column_text(1)}, {"query", row.column_text(2)}, {"state", row.column_text(3)}, {"received_at", row.column_int64(4)}});
 		});
 	}
 	if (!roster_platform(platform)) return out;
@@ -110,6 +122,12 @@ PersonErased erase_person(Database& db, const std::string& platform, const std::
 		posts.bind_all(user_id);
 		erased.team_discussion = static_cast<std::int64_t>(posts.run().changes);
 		counts[kPersonStoreTeamDiscussion] = *erased.team_discussion;
+	}
+	if (has_knowledge_search(db, platform)) {
+		auto requests = db.prepare("UPDATE knowledge_search_requests SET query = '', trial_context = NULL, user_id = NULL WHERE user_id = ?");
+		requests.bind_all(user_id);
+		erased.knowledge_search = static_cast<std::int64_t>(requests.run().changes);
+		counts[kPersonStoreKnowledgeSearch] = *erased.knowledge_search;
 	}
 	//件数は C++ 版が触った保管庫の分だけ (TS 版は全部の保管庫を 0 で並べる)
 	auto record = db.prepare("INSERT INTO privacy_erasure_log (kind, platform, counts_json, created_at) VALUES ('person_erase', ?, ?, ?)");

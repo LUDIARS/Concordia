@@ -24,9 +24,7 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
-constexpr std::size_t kMaxHtml = 512u << 10;
 constexpr int kMaxRedirects = 3;
-constexpr long long kMaxText = 8000;
 constexpr const char* kNeedsAccess = "認証または共有権限が必要です";
 constexpr const char* kTooLarge = "資料のサイズ上限を超えました";
 constexpr const char* kPublicOnly = "公開アドレスへの接続に限定されています";
@@ -71,14 +69,14 @@ bool is_sign_in(const Url& url) {
 bool is_redirect(int status) { return status == 301 || status == 302 || status == 303 || status == 307 || status == 308; }
 
 //本文を読んでよい頭か。よければ上限の大きさ
-std::size_t payload_limit(const LinkResponse& head, std::size_t max_bytes) {
+std::size_t payload_limit(const LinkResponse& head, const LinkPorts& ports) {
 	const auto header = [&](const char* name) { return lapilli::http::header_value(head.headers, name).value_or(""); };
 	if (head.status == 401 || head.status == 403 || !header("www-authenticate").empty()) throw LinkUnavailable(kNeedsAccess);
 	if (head.status != 200) throw LinkUnavailable("リンク先を取得できませんでした（HTTP " + std::to_string(head.status) + "）");
 	const auto type = document_type(lapilli::http::header_value(head.headers, "content-type"));
 	const auto encoding = ascii_lower(header("content-encoding"));
 	if (!type || (!encoding.empty() && encoding != "identity")) throw LinkUnavailable("対応していない文書形式または転送方式です");
-	const auto limit = *type == DocumentType::html ? std::min(max_bytes, kMaxHtml) : max_bytes;
+	const auto limit = *type == DocumentType::html ? std::min(ports.max_bytes, ports.max_html) : ports.max_bytes;
 	const auto length = lapilli::text::js_trim(header("content-length"));
 	double declared = 0;
 	const auto [end, error] = std::from_chars(length.data(), length.data() + length.size(), declared);
@@ -150,7 +148,7 @@ LinkResponse network_request(const Url& url, const std::string& address, millise
 	return out;
 }
 
-std::string read_document(const std::string& target, const LinkPorts& ports) {
+PageRead read_document(const std::string& target, const LinkPorts& ports) {
 	const auto deadline = Clock::now() + ports.timeout;
 	const auto left = [&] {
 		const auto out = std::chrono::duration_cast<milliseconds>(deadline - Clock::now());
@@ -161,6 +159,7 @@ std::string read_document(const std::string& target, const LinkPorts& ports) {
 	if (!url) throw std::runtime_error("invalid URL");
 	for (int redirect = 0; redirect <= kMaxRedirects; ++redirect) {
 		check_url(*url);
+		if (ports.accept) ports.accept(*url);
 		const auto host = url->bare_hostname();
 		std::vector<std::string> addresses{host};
 		if (!is_ip(host)) {
@@ -170,7 +169,7 @@ std::string read_document(const std::string& target, const LinkPorts& ports) {
 		}
 		if (addresses.empty() || !std::all_of(addresses.begin(), addresses.end(), is_public_address)) throw LinkUnavailable(kPublicOnly);
 		if (is_sign_in(*url)) throw LinkUnavailable(kNeedsAccess);
-		const auto response = ports.request(*url, addresses.front(), left(), [&](const LinkResponse& head) { return is_redirect(head.status) ? 0 : payload_limit(head, ports.max_bytes); });
+		const auto response = ports.request(*url, addresses.front(), left(), [&](const LinkResponse& head) { return is_redirect(head.status) ? 0 : payload_limit(head, ports); });
 		if (is_redirect(response.status)) {
 			const auto location = lapilli::http::header_value(response.headers, "location").value_or("");
 			if (location.empty() || redirect == kMaxRedirects) throw LinkUnavailable("リダイレクト先を確認できません");
@@ -183,8 +182,8 @@ std::string read_document(const std::string& target, const LinkPorts& ports) {
 		auto text = lapilli::text::js_trim(extract_text(type.value(), response.body, *url, left(), ports.cancel));
 		left();
 		if (text.empty()) throw LinkUnavailable("本文を抽出できませんでした");
-		if (lapilli::text::js_length(text) > static_cast<std::size_t>(kMaxText)) text = lapilli::text::js_slice(text, 0, kMaxText) + "\n（以降は省略）";
-		return text;
+		if (lapilli::text::js_length(text) > static_cast<std::size_t>(ports.max_text)) text = lapilli::text::js_slice(text, 0, ports.max_text) + "\n（以降は省略）";
+		return {true, *type == DocumentType::html ? html_title(response.body) : std::string(), std::move(text)};
 	}
 	throw LinkUnavailable("リダイレクト回数の上限を超えました");
 }
@@ -215,19 +214,24 @@ LinkPorts network_link_ports(const std::atomic<bool>* cancel) {
 	return out;
 }
 
-LinkRead read_link(const std::string& target, const LinkPorts& ports) {
+PageRead read_page(const std::string& target, const LinkPorts& ports) {
 	const auto started = Clock::now();
 	try {
-		return {true, read_document(target, ports)};
+		return read_document(target, ports);
 	} catch (const LinkUnavailable& error) {
-		if (Clock::now() - started < ports.timeout) return {false, error.what()};
+		if (Clock::now() - started < ports.timeout) return {false, {}, error.what()};
 	} catch (const TimedOut&) {
-		return {false, "取得時間の上限を超えました"};
+		return {false, {}, "取得時間の上限を超えました"};
 	} catch (const std::exception&) {
 		//理由の文は宛先などを含みうるので出さない
-		if (Clock::now() - started < ports.timeout) return {false, "リンク先の取得または本文抽出に失敗しました"};
+		if (Clock::now() - started < ports.timeout) return {false, {}, "リンク先の取得または本文抽出に失敗しました"};
 	}
-	return {false, "取得時間の上限を超えました"};
+	return {false, {}, "取得時間の上限を超えました"};
+}
+
+LinkRead read_link(const std::string& target, const LinkPorts& ports) {
+	auto page = read_page(target, ports);
+	return {page.read, std::move(page.text)};
 }
 
 } // namespace concordia::discussion

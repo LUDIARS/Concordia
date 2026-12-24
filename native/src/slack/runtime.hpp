@@ -3,6 +3,7 @@
 //   - Socket Mode に繋ぎ (CONCORDIA_SLACK_SOCKET_MODE=1 のときだけ)、`/concordia` の stat / prs / help に答える
 // slash コマンドは Socket Mode の I/O の糸では処理せず、作業の列 (1 本・16 件) へ回して ack で答える
 // (Discord の interaction と同じ形)。列が満ちていれば、すぐ「混み合っています」で答える。
+// 投稿・リアクション・ボタンは、受け手 (ナレッジフローとナレッジ検索) を置いたときだけ渡す。
 // セッションのためのもの (チャンネルの作成・転記・注入・質問・Canvas・reaction workflow・delegation modal など、決定 28 の B) は写さない。
 #pragma once
 #include "control_cards/reminder.hpp"
@@ -47,6 +48,12 @@ public:
 	void start();
 	void stop();
 
+	//投稿・リアクション・ボタンの受け手。start の前に置く。I/O の糸で呼ばれるので、受け手は列へ回してから ack する
+	void receive_events(std::function<void(const EventEnvelope&)> handler) { on_event_ = std::move(handler); }
+	//受け取ったことを返す
+	void ack(const std::string& envelope_id);
+	[[nodiscard]] const SlackWebApi& api() const { return api_; }
+
 	//催促の写し。持ち主の付いたカードは出さない (false)。送れたら true
 	bool post_reminder(const control_cards::ReminderInput& input) const;
 	//Bot のワークスペース (auth.test で知る。分からなければもう一度聞く)
@@ -59,6 +66,7 @@ private:
 	void on_slash(const SlashEnvelope& envelope);
 
 	RuntimeOptions options_;
+	std::function<void(const EventEnvelope&)> on_event_;
 	SlackWebApi api_;
 	SlackWebApi quick_api_;	//slash の答えの中で使う auth.test (短く待つ)
 	std::mutex team_mutex_;

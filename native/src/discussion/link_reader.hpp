@@ -2,6 +2,7 @@
 //   - 公開の番地だけ。名前を引いた番地を全部確かめ、確かめた番地へつなぐ (引き直さない)。転送のたびに同じことをする
 //   - 認証情報は付けない。資格の要る所・サインインの画面は「認証または共有権限が必要」とする
 //   - 時間 (6 秒)・大きさ (4 MiB、HTML は 512 KiB)・文字数 (8000)・転送 (3 回) に上限がある
+// ナレッジフローの記事の取得 (knowledge/) も read_page を使う。
 // Thread-safety: thread-safe (状態を持たない)
 #pragma once
 #include "discussion/document.hpp"
@@ -37,11 +38,22 @@ struct LinkPorts {
 	std::function<LinkResponse(const lapilli::url::Url& url, const std::string& address, std::chrono::milliseconds left, const BodyLimit& limit)> request;
 	std::chrono::milliseconds timeout{6000};
 	std::size_t max_bytes = 4u << 20;
+	std::size_t max_html = 512u << 10;
+	long long max_text = 8000;	//超えたら切って「以降は省略」を付ける
+	//行き先ごと (転送を含む) に呼ぶ。読まないなら LinkUnavailable を投げる
+	std::function<void(const lapilli::url::Url&)> accept;
 	const std::atomic<bool>* cancel = nullptr;
 };
 //本物の DNS と HTTP
 LinkPorts network_link_ports(const std::atomic<bool>* cancel);
 
+//読んだページ。読めなければ text は理由
+struct PageRead {
+	bool read = false;
+	std::string title;	//HTML の <title>。無ければ空
+	std::string text;
+};
+PageRead read_page(const std::string& target, const LinkPorts& ports);
 LinkRead read_link(const std::string& target, const LinkPorts& ports);
 
 } // namespace concordia::discussion

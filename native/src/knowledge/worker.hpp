@@ -1,0 +1,76 @@
+// 記事を 1 件ずつ進める (TS 版 src/knowledge-flow/{article-worker,article-stages,stage-delegation}.ts。計画の決定 71、P9-13)
+//   本文の取得 → 本文の重複の確認 → 裏付けの検索 (支持) → (反例) → 評価 → 引用の照合 → レビュー待ち
+//   - 記事の Actio のタスクが進み具合の正本。人が blocked にすれば止まり、open に戻せば数え直す
+//   - TS 版は段ごとに CLI のセッションへ委託した。C++ 版は取得を Cc が行い、検索と評価を ai::Caller の 1 回ずつの呼び出しにする
+//   - 済んだ段の結果は表に残し、失敗の後のやり直しで同じ呼び出しを払い直さない
+//   - 失敗は 30 秒おきに 4 回まで。使えないと分かっている物 (AI が切れている・鍵が無い・X の投稿) は、理由を知らせてすぐ保留にする
+// Thread-safety: advance は 1 本の糸から呼ぶ。AI の応答まで待つ
+#pragma once
+#include "ai/caller.hpp"
+#include "knowledge/store.hpp"
+
+#include <functional>
+#include <optional>
+#include <string>
+
+namespace concordia::knowledge {
+
+//記事のタスク (Actio)。失敗は投げる
+struct ArticleTask {
+	std::string reference;	//actio:<ID>
+	std::string status;	//Actio の側の状態 (open・in_progress・blocked・done など)
+};
+struct TaskPorts {
+	//記事の番号で決まるタスクを返す。無ければ作る
+	std::function<ArticleTask(std::int64_t article_id, const std::string& url, const std::string& source)> ensure;
+	std::function<std::string(const std::string& reference)> status;
+	std::function<void(const std::string& reference, const std::string& status)> set_status;	//pending・delegated・done・blocked
+};
+
+struct Fetched {
+	std::optional<Page> page;
+	std::string reason;	//読めなかった理由
+	bool unavailable = false;	//やり直しても直らない (鍵が無いなど)
+};
+
+struct WorkerPorts {
+	TaskPorts tasks;
+	std::function<Fetched(const std::string& url)> fetch;
+	std::function<ai::Reply(const ai::Request&)> ask;
+	org::Clock clock;
+};
+
+class Worker {
+public:
+	Worker(org::Store& store, WorkerPorts ports) : store_(store), ports_(std::move(ports)) {}
+	//1 件を進められる所まで進める。Actio の失敗は投げる (30 秒後にもう一度)
+	void advance();
+
+private:
+	struct Job {
+		std::int64_t id = 0;
+		std::string url;
+		std::string task_ref;
+		std::int64_t attempts = 0;
+		std::int64_t generation = 0;
+	};
+	struct Prior {
+		std::size_t total = 0;
+		Json items = Json::array();	//比べる過去の採用記事 (8 件まで)
+	};
+	[[nodiscard]] std::int64_t now_sec() const { return ports_.clock.now_ms() / 1000; }
+	void send_status();
+	std::optional<Job> next_job();
+	bool runnable(Job& job);
+	void process(const Job& job);
+	template <class Run>
+	Json stage(const Job& job, const std::string& name, Run&& run);
+	ai::Reply ask(ai::Request request);
+	Prior prior_adoptions(std::int64_t id, const Page& article);
+	void fail(const Job& job, const std::string& why, bool hold);
+
+	org::Store& store_;
+	WorkerPorts ports_;
+};
+
+} // namespace concordia::knowledge

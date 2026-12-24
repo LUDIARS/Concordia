@@ -33,11 +33,12 @@ Json not_covered() {
 	});
 }
 
-Json incomplete_stores(std::string_view platform, bool team_discussion) {
+//handled は書き出しか削除に含めた保管庫
+Json incomplete_stores(std::string_view platform, const Json& handled) {
 	Json out = Json::array();
 	if (platform == "cernere") return out;
 	for (const auto& store : retention::ts_only_person_stores()) {
-		if (!team_discussion || store != retention::kPersonStoreTeamDiscussion) out.push_back(store);
+		if (!handled.contains(store)) out.push_back(store);
 	}
 	return out;
 }
@@ -96,10 +97,11 @@ std::optional<ServerResponse> handle_privacy(const PrivacyRouteDeps& deps, const
 		Json stores = Json::object();
 		if (platform == "discord" || platform == "slack") stores[retention::kPersonStoreStaffMembers] = exported.staff_members;
 		if (exported.team_discussion) stores[retention::kPersonStoreTeamDiscussion] = *exported.team_discussion;
+		if (exported.knowledge_search) stores[retention::kPersonStoreKnowledgeSearch] = *exported.knowledge_search;
 		if (exported.web_push) stores[retention::kPersonStoreWebPush] = *exported.web_push;
 		if (deps.log) deps.log("personal data exported platform=" + platform);
 		return json(200, Json{{"platform", platform}, {"platform_user_id", user_id}, {"exported_at", exported.exported_at}, {"stores", stores},
-							 {"incomplete", incomplete_stores(platform, exported.team_discussion.has_value())}});
+							 {"incomplete", incomplete_stores(platform, stores)}});
 	}
 	if (!confirm_matches(request.body, user_id)) {
 		return json(400, Json{{"error", "confirm_mismatch"}, {"detail", "body.confirm must repeat the user id"}});
@@ -112,14 +114,16 @@ std::optional<ServerResponse> handle_privacy(const PrivacyRouteDeps& deps, const
 	}
 	if (platform != "cernere") counts[retention::kPersonStoreStaffMembers] = erased.staff_members;
 	if (erased.team_discussion) counts[retention::kPersonStoreTeamDiscussion] = *erased.team_discussion;
+	if (erased.knowledge_search) counts[retention::kPersonStoreKnowledgeSearch] = *erased.knowledge_search;
 	if (erased.web_push) counts[retention::kPersonStoreWebPush] = *erased.web_push;
 	if (erased.staff_members > 0 && deps.staff_changed) deps.staff_changed(platform);
 	if (deps.log) {
 		deps.log("personal data erased platform=" + platform + " staff_members=" + std::to_string(erased.staff_members) +
 			(erased.web_push ? " web_push_subscriptions=" + std::to_string(*erased.web_push) : "") +
-			(erased.team_discussion ? " team_discussion_messages=" + std::to_string(*erased.team_discussion) : ""));
+			(erased.team_discussion ? " team_discussion_messages=" + std::to_string(*erased.team_discussion) : "") +
+			(erased.knowledge_search ? " knowledge_search_requests=" + std::to_string(*erased.knowledge_search) : ""));
 	}
-	return json(200, Json{{"ok", true}, {"counts", counts}, {"retained", Json::array()}, {"incomplete", incomplete_stores(platform, erased.team_discussion.has_value())},
+	return json(200, Json{{"ok", true}, {"counts", counts}, {"retained", Json::array()}, {"incomplete", incomplete_stores(platform, counts)},
 						 {"not_covered", not_covered()}});
 }
 

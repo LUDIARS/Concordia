@@ -60,6 +60,11 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_AI_MODEL_OPUS` / `_SONNET` / `_HAIKU` / `_FABLE` | 役割ごとのモデル ID を替えるとき。単価表に無いモデルは呼ばない |
 | `CONCORDIA_DAILY_GOALS` | `1` でデイリーゴール (P9、決定 71) を動かす: Discord の「デイリーゴール」への投稿からの登録と聞き返し、1 時間ごとの証跡集めと判定、不調の知らせ、9 時の知らせ、締切のまとめと Memoria への記載。`CONCORDIA_DB_PATH`・`CONCORDIA_DISCORD_ENABLED=1`・`CONCORDIA_DISCORD_GATEWAY=1` が要る (本文を読むので MESSAGE_CONTENT の intent も)。自由な文の読み取りと判定は `CONCORDIA_AI=1` のときだけ。時刻と間隔は設定の `daily_goal.*`、一時の停止は `/v1/admin/workflows` の `daily_goal`。日付はこの機械の現地時刻。切のとき Discord にも外にも書かない |
 | `CONCORDIA_MEMORIA_URL` | 日のまとめを書く Memoria (既定 `http://127.0.0.1:5180`) |
+| `CONCORDIA_KNOWLEDGE_FLOW` | `1` でナレッジフロー (P9、決定 71) を動かす: 監視先の Discord (`CONCORDIA_DISCORD_GATEWAY=1` のとき)・Slack (`CC_KNOWLEDGE_SLACK_SCOPES` のチャンネル、Socket Mode のとき) の投稿と 📚 から記事 URL を受け、本文の取得 → 裏付けの検索 2 回 → 評価を 1 件ずつ進め、スレッドへ知らせ、採用した資料を Memoria へ渡す。`CONCORDIA_DB_PATH` が要る。記事のタスクはプロジェクト `Cc` の Actio の紐付けに作る。AI は `CONCORDIA_AI` の口だけで、使えないときは理由を付けて保留にする。TS 版のワーカーと同じ表に書くので、両方を同時に動かさない。既定は切 |
+| `CC_KNOWLEDGE_SLACK_SCOPES` | 任意。Slack で受ける場所 (`<チーム>/<チャンネル>` をカンマ区切り。TS 版と同じ)。画面で足した監視先も受ける |
+| `CC_NOTION_TOKEN_KNOWLEDGE_FLOW` | Notion の記事を読む integration のトークン (読むだけ)。起動時に読み取って環境から外す。無ければ Notion の記事は理由を付けて保留にする |
+| `CONCORDIA_KNOWLEDGE_SEARCH` | `1` でナレッジ検索 (P9、決定 71) を動かす: Slack の `@Bot ナレッジ検索 <語>` とワークフローのステップに、採用したナレッジ・`notion_map_*`・`chat_knowledge_chunks` (読むだけ) から探してまとめて答え、5 分ごとに文書のタグを付ける。`CONCORDIA_DB_PATH`・`CONCORDIA_SLACK_ENABLED=1`・`CONCORDIA_SLACK_SOCKET_MODE=1` が要る。AI が使えないときは理由と見つかった資料だけを返す。既定は切 |
+| `CONCORDIA_KNOWLEDGE_TRIAL_PROJECT` | 任意。「セッションを起動して試す」を連合のタスク台帳へ積むプロジェクトの略号 (既定 `Cc`)。登録簿に無ければボタンの答えに理由を返す |
 | `CONCORDIA_LAUNCH_PROPOSALS` | `1` で起動の提案と持ち主の窓口 (P9、決定 70) の書く側を開く: 提案の受付・答え・実行 (連合のタスク台帳へ積む)・期限切れ・朝のまとめ、持ち主の端末の鍵とチケット。`CONCORDIA_DB_PATH` が要る。切のときは 503 `launch_proposals_disabled` |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |
 | `CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID` / `_SECRET` | 別の実行ファイル `concordia-management-mcp` (dots の PC で動く CDGD の MCP server、stdio、決定 66) だけが読む。任務のトークンが要り、Cloudflare Access のサービストークンは両方か無し |
@@ -139,6 +144,7 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `GET /v1/bounty/{public-reports,events}`・`GET|POST /v1/bounty/reports`・`/v1/admin/bounty/*` (催し・Cocoiru の鍵)・`GET /v1/projects/public-issues` (バグバウンティ。書くのは `CONCORDIA_BOUNTY=1` のとき、切なら 503 `bounty_disabled`。計画の決定 64)
 - `/v1/admin/budgets/{org,self,stop,ledger,refusals,log}` (Cc 自身の AI の予算と記録。読むのも管理トークン。計画の決定 71)。会社・人ごとの配分は持たないので `companies`・`people`・`hmac-keys` は空
 - `GET /v1/daily-goals[?date=YYYY-MM-DD]`・`GET /v1/daily-goals/:id`・`GET /v1/daily-goals/days/:date` (デイリーゴール。読むだけで、同じ機械のサービスからだけ。設定で切なら 409 `workflow_disabled`。計画の決定 71)
+- `GET|POST /v1/admin/knowledge-channels`・`PUT /v1/admin/knowledge-channels/auto-receive` (記事を受ける場所)・`GET /v1/knowledge-flow/{review|articles}`・`POST /v1/knowledge-flow/articles/:id/{adopt|skill|skip|retry}`・`GET /v1/knowledge-flow/articles/:id/{knowledge|procedure|skill}.md`・`POST /v1/knowledge-flow/deliveries/:seq/retry` (ナレッジフローの記事レビュー。TS 版の `127.0.0.1:8787` の画面の代わり。読むのは管理者か同じ機械、書くのは管理トークン。`CONCORDIA_KNOWLEDGE_FLOW` が切なら書く口は 503 `knowledge_flow_disabled`。計画の決定 71)
 - `/v1/launch-proposals*`・`/v1/owner-tickets`・`/v1/owner-device-keys*`・`/v1/owner-entry/*`・`/v1/remote-owner-entry/*`・`POST /v1/instructions/desk-requests` (起動の提案と持ち主の窓口。計画の決定 70)
 - `GET /v1/control/sprints` (スプリントの今の様子。読むだけ)・`GET|PUT /v1/sprint-dialogues/:key`・`GET /v1/sprint-dialogues/events`・`POST /v1/sprint-dialogues/events/:id/ack` (同じ機械の Actio だけ。書くのは `CONCORDIA_SPRINT_DIALOGUES=1` のとき、切なら 503 `sprint_dialogues_disabled`。計画の決定 62)
 - `GET /v1/service-status`・`GET|PUT /v1/service-status/subsidiaries/:id/settings`・`GET …/{candidates|status}` (サービスの稼働と、子会社に見せる選び。組織モードだけ。計画の決定 60)

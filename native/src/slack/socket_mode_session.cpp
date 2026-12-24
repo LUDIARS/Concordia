@@ -69,7 +69,14 @@ SocketEffects SocketModeSession::on_text(const std::string& text) {
 			return effects;
 		}
 	}
-	//events_api・interactive など C++ 版で受けないものも、Slack が送り直さないよう受け取ったことだけを返す
+	if (forward_events_ && (type == "events_api" || type == "interactive")) {
+		const auto payload = frame->find("payload");
+		if (payload != frame->end() && payload->is_object()) {
+			effects.events.push_back({envelope_id, type, *payload});
+			return effects;
+		}
+	}
+	//受け手の無いものも、Slack が送り直さないよう受け取ったことだけを返す
 	effects.send.push_back(ack_frame(envelope_id));
 	return effects;
 }

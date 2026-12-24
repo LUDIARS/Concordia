@@ -54,14 +54,65 @@ bool usable_socket_url(const std::string& url, bool loopback) {
 	return loopback && parsed->protocol == "ws:" && host == "127.0.0.1";
 }
 
+bool usable_upload_url(const std::string& url, bool loopback) {
+	const auto parsed = lapilli::url::parse(url);
+	if (!parsed || !parsed->username.empty() || !parsed->password.empty()) return false;
+	const auto host = parsed->bare_hostname();
+	return parsed->protocol == "https:" ? host == "slack.com" || host.ends_with(".slack.com") : loopback && parsed->protocol == "http:" && host == "127.0.0.1";
+}
+
 SlackWebApi::SlackWebApi(SlackApiConfig config, Fetch fetch, Sleep sleep)
 	: config_(std::move(config)),
 	  fetch_(fetch ? std::move(fetch) : Fetch([](const ClientRequest& r) { return lapilli::http::fetch(r); })),
 	  sleep_(sleep ? std::move(sleep) : Sleep([](std::chrono::milliseconds d) { std::this_thread::sleep_for(d); })) {}
 
 SlackCallResult SlackWebApi::call(const std::string& method, const Json& body, bool app_level) const {
+	//apps.connections.open は引数を持たない (公式の client と同じく form で送る)
+	if (app_level) return send(method, true, "application/x-www-form-urlencoded", {});
+	return send(method, false, "application/json; charset=utf-8", lapilli::json::stringify(body));
+}
+
+SlackCallResult SlackWebApi::call_form(const std::string& method, const lapilli::url::QueryList& params) const {
+	return send(method, false, "application/x-www-form-urlencoded", lapilli::url::serialize_query(params));
+}
+
+SlackCallResult SlackWebApi::upload_file(const std::string& channel_id, const std::optional<std::string>& thread, const std::string& filename, const std::string& bytes, const std::string& comment) const {
+	const auto place = call_form("files.getUploadURLExternal", {{"filename", filename}, {"length", std::to_string(bytes.size())}});
+	if (!place.ok) return place;
+	const auto url = text_at(*place.body, "upload_url");
+	const auto id = text_at(*place.body, "file_id");
+	SlackCallResult failed;
+	if (!url || !id || !usable_upload_url(*url, config_.loopback)) {
+		failed.error = "slack gave an unusable upload url";
+		return failed;
+	}
+	ClientRequest request;
+	request.method = "POST";
+	request.url = *url;
+	request.headers = {{"content-type", "application/octet-stream"}};
+	request.body = bytes;
+	request.user_agent = kUserAgent;
+	request.redirect = lapilli::http::RedirectMode::error;
+	request.connect_timeout = config_.connect_timeout;
+	request.timeout = config_.timeout;
+	try {
+		failed.status = fetch_(request).status;
+	} catch (const lapilli::http::FetchError& error) {
+		failed.error = std::string("slack upload failed: ") + lapilli::http::kind_name(error.kind());
+		return failed;
+	}
+	if (failed.status < 200 || failed.status > 299) {
+		failed.error = "slack upload responded " + std::to_string(failed.status);
+		return failed;
+	}
+	Json body{{"files", Json::array({Json{{"id", *id}, {"title", filename}}})}, {"channel_id", channel_id}, {"initial_comment", comment}};
+	if (thread) body["thread_ts"] = *thread;
+	return call("files.completeUploadExternal", body);
+}
+
+SlackCallResult SlackWebApi::send(const std::string& method, bool app_level, std::string content_type, std::string body) const {
 	SlackCallResult result;
-	const std::string& token = app_level ? config_.app_token : config_.bot_token;
+	const auto& token = app_level ? config_.app_token : config_.bot_token;
 	if (token.empty()) {
 		result.error = app_level ? "slack app token is not set" : "slack bot token is not set";
 		return result;
@@ -69,14 +120,8 @@ SlackCallResult SlackWebApi::call(const std::string& method, const Json& body, b
 	ClientRequest request;
 	request.method = "POST";
 	request.url = config_.api_base + "/" + method;
-	request.headers.emplace_back("authorization", "Bearer " + token);
-	if (app_level) {
-		//apps.connections.open は引数を持たない (公式の client と同じく form で送る)
-		request.headers.emplace_back("content-type", "application/x-www-form-urlencoded");
-	} else {
-		request.headers.emplace_back("content-type", "application/json; charset=utf-8");
-		request.body = lapilli::json::stringify(body);
-	}
+	request.headers = {{"authorization", "Bearer " + token}, {"content-type", std::move(content_type)}};
+	request.body = std::move(body);
 	request.user_agent = kUserAgent;
 	request.redirect = lapilli::http::RedirectMode::error;
 	request.connect_timeout = config_.connect_timeout;
@@ -110,7 +155,8 @@ SlackCallResult SlackWebApi::call(const std::string& method, const Json& body, b
 		}
 		const auto ok = parsed->find("ok");
 		if (ok == parsed->end() || !ok->is_boolean() || !ok->get<bool>()) {
-			result.error = "slack error " + error_code(*parsed);
+			result.code = error_code(*parsed);
+			result.error = "slack error " + result.code;
 			return result;
 		}
 		result.ok = true;

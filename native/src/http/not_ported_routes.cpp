@@ -53,7 +53,6 @@ constexpr std::pair<std::string_view, std::string_view> kRoutes[] = {
 	{"/v1/admin/auto-loop", kDropped},
 	{"/v1/admin/inject-manuals", kLater},
 	{"/v1/admin/inject-sources", kLater},
-	{"/v1/admin/knowledge-channels", kLater},
 	{"/v1/admin/reaction-action-policies", kLater},
 	{"/v1/admin/reaction-mappings", kLater},
 	{"/v1/admin/reaction-skill-workflows", kLater},

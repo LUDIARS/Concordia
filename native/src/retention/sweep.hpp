@@ -57,6 +57,9 @@ RetentionSweepResult run_retention_sweep(const RetentionPolicy& policy, std::int
 //消去の実行記録の期限切れを最大 limit 件消す (TS 版 deleteErasureLog と同じ文)
 std::int64_t delete_expired_erasure_log(lapilli::sqlite::Database& db, std::int64_t cutoff_ms, std::int64_t limit);
 
+//ナレッジ検索の質問の文・試すための資料・質問した人を、本文の保存期間で空にする (TS 版 clearKnowledgeSearchRequests と同じ文)
+std::int64_t clear_knowledge_search_requests(lapilli::sqlite::Database& db, std::int64_t cutoff_ms, std::int64_t limit);
+
 std::optional<std::int64_t> read_last_retention_success(lapilli::sqlite::Database& db);
 void record_retention_success(lapilli::sqlite::Database& db, std::int64_t now_ms);
 
@@ -93,7 +96,7 @@ struct RetentionRunDeps {
 	std::function<void(const std::string&)> warn;
 };
 RetentionSweepResult run_retention_once(const RetentionRunDeps& deps);
-//C++ 版の手順 (今は消去の実行記録だけ)
+//C++ 版の手順 (ナレッジ検索の質問と、消去の実行記録)
 std::vector<RetentionDbStep> retention_db_steps(lapilli::sqlite::Database& db);
 
 } // namespace concordia::retention

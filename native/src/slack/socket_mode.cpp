@@ -53,7 +53,7 @@ struct SlackSocket::Impl {
 	bool fatal = false;
 	std::atomic<bool> is_connected{false};
 
-	explicit Impl(SlackSocketOptions opts) : options(std::move(opts)) {
+	explicit Impl(SlackSocketOptions opts) : options(std::move(opts)), session(static_cast<bool>(options.on_event)) {
 		lapilli::http::configure_client_tls(tls.native_handle());
 		if (!options.warn) options.warn = [](const std::string&) {};
 		backoff = options.min_backoff;
@@ -149,6 +149,13 @@ struct SlackSocket::Impl {
 				options.on_slash(slash);
 			} catch (const std::exception&) {
 				warn("slash handler failed");
+			}
+		}
+		for (const auto& event : effects.events) {
+			try {
+				options.on_event(event);
+			} catch (const std::exception&) {
+				warn("event handler failed");
 			}
 		}
 		if (effects.fatal) {

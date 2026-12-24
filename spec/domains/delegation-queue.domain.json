@@ -9,10 +9,6 @@
     },
     {
       "pathPattern": "src/db/delegation-repo"
-    },
-    {
-      "namePattern": "(claimNextQueuedRun|markRunSpawned|updateRunStatus|listActiveRuns|listQueuedRuns|countOccupiedSlots|drain)",
-      "pathPattern": "(^|/)(?:src|web|tests)/.*\\.(?:ts|tsx|mts)$"
     }
   ],
   "cardTemplate": "Summarise the \"delegation-queue\" domain: 委託 run の実行キュー (上限・FIFO 払い出し・claim/lease・スロット計上)。",

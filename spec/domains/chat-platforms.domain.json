@@ -62,10 +62,6 @@
       "pathPattern": "(^|/)src/platform(?:/.*)?$"
     },
     {
-      "namePattern": "[Tt]est(Forum|Surface|Control)",
-      "pathPattern": "(^|/)(?:src|web|tests)/.*\\.(?:ts|tsx|mts)$"
-    },
-    {
       "pathPattern": "(^|/)tests/blocks/chat-platforms/[^/]+$"
     },
     {

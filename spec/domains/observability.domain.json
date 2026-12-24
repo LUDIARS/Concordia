@@ -41,10 +41,6 @@
       "pathPattern": "(^|/)src/morning/[^/]+$"
     },
     {
-      "namePattern": "([Mm]etric|[Ii]nstrument|vg[A-Z]|rotateLogFileIfOversize|resolveRotationPolicy|warnOnce|isMainClone)",
-      "pathPattern": "(^|/)(?:src|web|tests)/.*\\.(?:ts|tsx|mts)$"
-    },
-    {
       "pathPattern": "(^|/)src/shared/inflight-requests(\\.test)?\\.ts$"
     },
     {

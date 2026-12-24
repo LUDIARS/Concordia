@@ -59,9 +59,11 @@ CardAnswer AnswerRepository::put(const std::string& card_id, const std::string& 
 	const auto existing = find.first(read_answer);
 	std::string answer_id;
 	if (existing) {
-		answer_id = existing->answer_id;
-		auto update = db_.prepare("UPDATE nexus_card_answers SET answer = ?, answered_by = ?, answered_at = ? WHERE answer_id = ?");
-		update.bind_all(answer, answered_by, now, answer_id);
+		//拠点が前の答えを取りに来た後で、受け取りの知らせがまだのことがある。中身が変わったら ID も変え、前の答えの受け取りが新しい答えに付かないようにする
+		const bool same = existing->answer == answer && existing->answered_by == answered_by;
+		answer_id = same ? existing->answer_id : new_id();
+		auto update = db_.prepare("UPDATE nexus_card_answers SET answer_id = ?, answer = ?, answered_by = ?, answered_at = ? WHERE answer_id = ?");
+		update.bind_all(answer_id, answer, answered_by, now, existing->answer_id);
 		update.run();
 	} else {
 		answer_id = new_id();

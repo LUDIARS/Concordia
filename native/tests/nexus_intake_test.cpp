@@ -301,22 +301,25 @@ ServerRequest signed_get(const std::string& path, const std::string& token) {
 
 } // namespace
 
-LAPILLI_TEST("回答の写し: 渡す前は上書きし、ack はその拠点の分だけ") {
+LAPILLI_TEST("回答の写し: 渡す前は置き換え、前の答えの受け取りは新しい答えに付かない。ack はその拠点の分だけ") {
 	auto repo = fresh_answers();
 	int next = 0;
 	auto id = [&next] { return "ans-" + std::to_string(++next); };
 	const auto a1 = repo.put("card-1", "site-a", "c1", "進めて", "user-a", kNow, id);
 	const auto a2 = repo.put("card-1", "site-a", "c1", "やっぱり止めて", "user-a", kNow + 1, id);
-	LAPILLI_CHECK_EQ(a1.answer_id, a2.answer_id);
+	LAPILLI_CHECK(a1.answer_id != a2.answer_id);
+	LAPILLI_CHECK_EQ(repo.put("card-1", "site-a", "c1", "やっぱり止めて", "user-a", kNow + 1, id).answer_id, a2.answer_id);	//同じ答えの送り直し
+	//前の答えを取りに来ていた拠点が、後から受け取りを知らせてくる
+	LAPILLI_CHECK_EQ(repo.ack("site-a", {a1.answer_id}, kNow + 2), std::size_t{0});
 	auto pending = repo.pending("site-a");
 	LAPILLI_CHECK_EQ(pending.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(pending[0].answer, std::string("やっぱり止めて"));
-	LAPILLI_CHECK_EQ(repo.ack("site-b", {a1.answer_id}, kNow + 2), std::size_t{0});
-	LAPILLI_CHECK_EQ(repo.ack("site-a", {a1.answer_id, "unknown"}, kNow + 2), std::size_t{1});
+	LAPILLI_CHECK_EQ(repo.ack("site-b", {a2.answer_id}, kNow + 2), std::size_t{0});
+	LAPILLI_CHECK_EQ(repo.ack("site-a", {a2.answer_id, "unknown"}, kNow + 2), std::size_t{1});
 	LAPILLI_CHECK(repo.pending("site-a").empty());
 	//渡した後に答え直すと新しい回答になる
 	const auto a3 = repo.put("card-1", "site-a", "c1", "もう一度", "user-a", kNow + 3, id);
-	LAPILLI_CHECK(a3.answer_id != a1.answer_id);
+	LAPILLI_CHECK(a3.answer_id != a2.answer_id);
 	LAPILLI_CHECK_EQ(repo.pending("site-a").size(), std::size_t{1});
 }
 

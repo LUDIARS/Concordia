@@ -1,7 +1,7 @@
 // Domain: nexus-intake
 // カードへの持ち主の回答の写し (nexus-split §6「Cc → Nexus はカードへの持ち主の回答だけ」、計画の決定 27)。
 // Cc は回答を置くだけで、Nexus がポーリングで取りに来て、受け取ったら ack する。Cc から Nexus の AI は起動しない。
-// 1 枚のカードにつき、まだ渡していない回答は 1 件だけ持つ (渡す前に答え直せば上書きする)。
+// 1 枚のカードにつき、まだ渡していない回答は 1 件だけ持つ (渡す前に答え直せば、新しい answer_id で置き換える)。
 // 表 nexus_card_answers は C++ 版で足した表 (TS 版には無い)。接続 1 本を mutex で守る。時刻は ms。
 #pragma once
 #include <lapilli/sqlite.hpp>
@@ -36,7 +36,7 @@ class AnswerRepository {
 public:
 	explicit AnswerRepository(lapilli::sqlite::Database db);
 
-	//まだ渡していない回答があれば上書きし、無ければ足す。置いた回答を返す
+	//まだ渡していない回答があれば置き換え (中身が同じなら answer_id も同じ)、無ければ足す。置いた回答を返す
 	CardAnswer put(const std::string& card_id, const std::string& site_id, const std::string& nexus_card_id, const std::string& answer,
 		const std::string& answered_by, std::int64_t now, const std::function<std::string()>& new_id);
 	//拠点へまだ渡していない回答 (古い順、最大 kAnswerBatch 件)

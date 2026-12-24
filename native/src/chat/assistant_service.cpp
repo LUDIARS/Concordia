@@ -1,5 +1,6 @@
 #include "chat/assistant_service.hpp"
 
+#include "nexus/secret_shapes.hpp"
 #include "shared/iso_time.hpp"
 
 #include <algorithm>
@@ -12,6 +13,7 @@ constexpr std::int64_t kTurnMs = 3 * 60'000;
 //3 分と、始めた道具が終わるまでの待ちを足しても超えない長さ。これより長い途中の発言は、書き終えられなかった物
 constexpr std::int64_t kStaleMs = 30 * 60'000;
 constexpr int kToolCalls = 8;
+constexpr const char* kHiddenAnswer = "答えに鍵の形があったので、残さずに隠しました。";
 
 std::string system_text(std::int64_t now_ms) {
 	auto now = shared::format_iso_ms(now_ms + 9 * 3'600'000).substr(0, 16);
@@ -93,6 +95,10 @@ void AssistantService::answer(const Message& message, const http::AssistantPerso
 	} catch (const std::exception&) {
 		reply = {};	//例外の文は発言を含みうるので残さない
 		if (deps_.log) deps_.log("assistant chat: a turn failed");
+	}
+	//道具の結果に混ざっていた鍵を、答えに写して残さない
+	if (reply.ok() && nexus::find_secret_shape(reply.text)) {
+		reply.text = kHiddenAnswer;
 	}
 	try {
 		store_.finish(message.thread_id, message.request_id, reply.ok() ? Role::Assistant : Role::Notice, reply.ok() ? reply.text : notice_of(reply), used,

@@ -10,7 +10,7 @@ namespace concordia::auto_loop {
 
 namespace {
 
-std::optional<Bucket> bucket_of(const LoopTask* row, const Candidate* task, bool waiting) {
+std::optional<Bucket> bucket_of(const LoopTask* row, const Candidate* task, bool waiting, bool covered) {
 	const auto phase = row ? row->phase : std::string();
 	const auto is = [&](std::initializer_list<const char*> names) { return std::find(names.begin(), names.end(), phase) != names.end(); };
 	if (is({"reserved", "delegated", "pr_submitted", "stopping"})) return Bucket::Processing;
@@ -21,6 +21,8 @@ std::optional<Bucket> bucket_of(const LoopTask* row, const Candidate* task, bool
 		return phase == "implemented" ? Bucket::ImplementedReview : Bucket::HumanReply;
 	}
 	if (is({"completed", "declined"})) return std::nullopt;
+	//承認が済んで、渡すのを待っている (受け手の着手の印が付いていることがある)
+	if (phase == "preflight_confirmed" && covered && task->status != "pending" && task->status != "done" && task->status != "cancelled") return Bucket::Waiting;
 	return waiting ? std::optional(Bucket::Waiting) : std::nullopt;
 }
 
@@ -59,7 +61,7 @@ std::vector<CountedTask> classify(const std::vector<Candidate>& tasks, const std
 		const auto project = task ? task->project : row->project;
 		if (project.empty()) continue;
 		const bool waiting = task && task->status == "pending" && !task->assigned && !taskflow::is_human_confirmation(task->title) && scope.covers(task->project, task->category);
-		const auto bucket = bucket_of(row, task, waiting);
+		const auto bucket = bucket_of(row, task, waiting, task && scope.covers(task->project, task->category));
 		if (bucket) out.push_back({reference, project, category_labels(task ? task->category : row->category), *bucket});
 	}
 	return out;

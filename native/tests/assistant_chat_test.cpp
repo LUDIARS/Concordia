@@ -164,7 +164,7 @@ struct Fixture {
 
 	static ServerRequest request(const std::string& method, const std::string& target, const http::RequestContext& who, const std::string& body = {}) {
 		auto out = InboundSites::request(method, target, body);
-		out.headers = {{"host", "cc.test"}, {"content-type", "application/json"}, {"sec-fetch-site", "same-origin"}, {"origin", who.web_identity ? "https://cc.test" : "http://cc.test"}};
+		out.headers = {{"host", who.web_identity ? "cc.test" : "127.0.0.1:11111"}, {"content-type", "application/json"}, {"sec-fetch-site", "same-origin"}, {"origin", who.web_identity ? "https://cc.test" : "http://127.0.0.1:11111"}};
 		return out;
 	}
 	Answer call(const std::string& method, const std::string& target, const http::RequestContext& who = local(), const std::string& body = {}) {
@@ -414,6 +414,7 @@ LAPILLI_TEST("AI の要求は loopback とも管理者とも扱わない") {
 	LAPILLI_CHECK(!chat::offered(*create) && !chat::offered(*interfaces::find_operation("goals.list")));
 	//人の承認を待たずに始まる依頼窓口は渡さない
 	LAPILLI_CHECK(!chat::offered(*interfaces::find_operation("desk.submit")));
+	LAPILLI_CHECK(!chat::offered(*interfaces::find_operation("prs.submit")));
 }
 
 LAPILLI_TEST("道具の入力は動かす前に確かめ、違えば形を添えて返す") {
@@ -572,6 +573,15 @@ LAPILLI_TEST("使える人と、書ける画面と、本文の形") {
 	LAPILLI_CHECK_EQ(post(a, drop("sec-fetch-site")), 403);
 	LAPILLI_CHECK_EQ(post(a, drop("origin")), 403);
 	LAPILLI_CHECK_EQ(post(local(), drop("sec-fetch-site")), 201);
+	//知らない名前が手元を指していても、手元の画面とは見ない
+	const auto renamed = [&](const std::string& host) {
+		return post(local(), [&](ServerRequest& request) {
+			lapilli::http::set_header(request.headers, "host", host);
+			lapilli::http::set_header(request.headers, "origin", "http://" + host);
+		});
+	};
+	LAPILLI_CHECK_EQ(renamed("evil.test:11111"), 403);
+	for (const auto* host : {"localhost:11111", "[::1]:11111", "100.64.0.1:11111", "honsha", "honsha.example.ts.net"}) LAPILLI_CHECK_EQ(renamed(host), 201);
 	//本文
 	const auto send = [&](const Json& body) { return f.call("POST", path + "/messages", a, stringify(body)); };
 	const std::string longest(8000, 'x');

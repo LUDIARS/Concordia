@@ -138,6 +138,21 @@ bool hesitates(const std::string& text) {
 		   is_one_of(without_ending(text), {"しない", "しません", "できない", "できません", "ではない", "じゃない", "するな", "でも", "ただ", "ただし", "けど"});
 }
 
+//肯定で始まっていても、後ろの初めの句が断りなら承認と読まない (「はい、やめてください」「承認しないで」)
+bool turns_down(const std::string& rest) {
+	std::string_view text = rest;
+	while (!text.empty() && (text.front() == '(' || text.front() == ' ')) text.remove_prefix(1);
+	const std::string body(text);
+	static constexpr std::array<std::string_view, 18> kStarts = {"やめ", "やら", "止め", "中止", "断", "だめ", "ダメ", "駄目", "不要", "いいえ", "しない", "しません", "するな", "却下", "見送", "取り消", "許可しな", "承認しな"};
+	if (std::any_of(kStarts.begin(), kStarts.end(), [&](std::string_view word) { return body.starts_with(word); })) return true;
+	const auto first = split_head(body);
+	if (says_no(without_ending(first ? first->head : body))) return true;
+	for (const std::string_view word : {"no", "not", "don't", "do not", "dont", "never", "reject", "stop", "cancel", "but"}) {
+		if (body.starts_with(word) && (body.size() == word.size() || !is_word_char(body[word.size()]))) return true;
+	}
+	return has_word(body, "do not proceed") || has_word(body, "don't proceed");
+}
+
 Verdict unsure(std::string reason, bool ai_down = false) {
 	return {true, ApprovalScope::Other, ai_down ? Basis::Unavailable : Basis::Unsure, std::move(reason), ai_down};
 }
@@ -258,7 +273,7 @@ Decision read_answer(std::string_view raw) {
 	const bool conditional = is_one_of(parts->head, {"条件付き", "条件つき", "条件付き承認", "条件付きで承認", "条件つきで承認"});
 	if (!conditional && !says_yes(parts->head)) return Decision::Unclear;
 	if (parts->rest.empty()) return conditional ? Decision::Unclear : Decision::Approve;
-	return hesitates(parts->rest) ? Decision::Unclear : Decision::Approve;
+	return hesitates(parts->rest) || turns_down(parts->rest) ? Decision::Unclear : Decision::Approve;
 }
 
 } // namespace concordia::auto_loop

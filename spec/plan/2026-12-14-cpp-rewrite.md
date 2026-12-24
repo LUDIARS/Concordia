@@ -292,7 +292,7 @@
     - TS 版に同じ口が無いので、偽の時計のテストと、本物の口に WebSocket でつないだ通しのテストで確かめた。
 85. P9 の 20 段め: Cc の AI との会話のサーバー側を `chat/`・`http/assistant_chat_routes`・`app/assistant_chat_runtime` に作った (決定 83)。旗は `CONCORDIA_ASSISTANT_CHAT` (既定は切。`CONCORDIA_AI=1` と `CONCORDIA_DB_PATH` が要る)。
     - `ai::Caller` に、Cc の側で動かす道具と会話の履歴を足した。応答の content はそのまま付け直し、`tool_use` で止まったときだけ動かす。予算は 1 回の要求ごとに通し、途中で尽きたら理由を知らせの文にして終える。
-    - 道具は `cc_read` と `cc_write` の 2 つ。操作の一覧の `read` と `write` を説明に並べ、入力は動かす前に一覧の型で確かめる。`desk.submit` は人の承認を待たずに台帳へ進むので渡さず、作業は `work.propose` だけで受ける。必ず断られる `goals.*` と `cases` の書く側も渡さない。
+    - 道具は `cc_read` と `cc_write` の 2 つ。操作の一覧の `read` と `write` を説明に並べ、入力は動かす前に一覧の型で確かめる。`desk.submit` は人の承認を待たずに台帳へ、`prs.submit` は審査へ進むので渡さず、作業は `work.propose` だけで受ける。必ず断られる `goals.*` と `cases` の書く側も渡さない。
     - AI の操作は HTTP の外へ出ずに同じ口をたどる。引き継ぐのは本人の利用者 ID と読める範囲だけで、管理者の印・管理トークン・loopback の信用は引き継がない。書いた物の記録は `cc-ai` の名前で残す。
     - 表は `assistant_chat_threads`・`assistant_chat_messages` (C++ 版だけの表)。発言と答えの文、使った操作の名前と成否だけを、最後の発言から 30 日残す。`/v1/privacy` (Discord・Slack の ID) には入れていない。
 86. P9 の 22 段め: Web の画面を足した。会話 (`/chat`)・判断カードの答え (`/control`)・作業の一覧 (`/work-items`)・組織の辞書 (`/dictionary`)・設定の「クライアントの鍵」。約束は `spec/feature/cc-web-screens.md`。

@@ -32,6 +32,15 @@ std::optional<std::string> owner_of(const ServerRequest& request, const RequestC
 }
 
 //SSO は Cookie だけで動くので、同じオリジンの画面だと分かる要求だけを通す。手元の画面は、別のサイトからだと分かる要求を断る
+//手元の画面を開く名前か。知らない名前が手元を指していても (DNS の付け替え)、手元の画面とは見ない
+bool is_own_name(const ServerRequest& request) {
+	auto name = lapilli::text::ascii_lower(request.header("host").value_or("localhost"));
+	if (name.starts_with('[')) return true;	//IPv6 の番地
+	name = name.substr(0, name.find(':'));
+	if (name.find('.') == std::string::npos || name.ends_with(".localhost") || name.ends_with(".local") || name.ends_with(".ts.net")) return !name.empty();
+	return name.find_first_not_of("0123456789.") == std::string::npos;
+}
+
 bool same_origin(const ServerRequest& request, const RequestContext& context) {
 	const auto host = request.header("host").value_or("localhost");
 	const auto site = request.header("sec-fetch-site");
@@ -97,6 +106,7 @@ ServerResponse answer(const AssistantChatRouteDeps& deps, const ServerRequest& r
 	auto& service = *deps.service;
 	const auto owner = owner_of(request, context);
 	if (!owner) return error_response(403, "sign_in_required");
+	if (!context.web_identity && !is_own_name(request)) return error_response(403, "host_not_allowed");
 	const bool post = request.method == "POST";
 	const bool remove = request.method == "DELETE";
 	if (!is_read(request)) {

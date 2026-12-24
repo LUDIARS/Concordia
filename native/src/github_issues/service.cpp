@@ -74,14 +74,14 @@ bool Service::is_opted_in(const Run& run) const {
 	return std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.code == run.project_code && row.github_issue_workflow; });
 }
 
-//承認できるのは管理トークンの操作だけなので、誰かが残っていない run (承認の直後に Cc が落ちた物) もそう書く
+//人が押した承認だけを印にする。誰が承認したか残っていない run には付けない
 std::optional<federation::TaskApproval> Service::approval_of(const Run& run, const std::optional<std::string>& approved_by) const {
-	if (!approved_by && authorize(ports_.projects(), run.repo_origin, run.actor, run.issue_author, ports_.settings().trusted_actors).kind != Verdict::Kind::needs_approval) return std::nullopt;
+	if (!approved_by) return std::nullopt;
 	federation::TaskApproval out;
 	const auto card = ports_.card_id ? ports_.card_id(run.id) : std::nullopt;
 	out.card_id = card.value_or("github-issue-run:" + run.id);
 	out.answer = "この Issue の作業を承認する";
-	out.approved_by = approved_by.value_or(federation::kAdminTokenActor);
+	out.approved_by = *approved_by;
 	out.approved_at = run.updated_at;
 	return out;
 }
@@ -163,8 +163,17 @@ void Service::resume_queued() {
 		if (prepared && waits) comment(*prepared, awaiting_approval_comment(*prepared));
 	}
 	for (const auto& run : store_.list({"ready"}, 200)) {
-		if (is_opted_in(run)) start(run);
-		else fail(run, "ready", kOptedOut);
+		if (!is_opted_in(run)) {
+			fail(run, "ready", kOptedOut);
+			continue;
+		}
+		//積む前に Cc が落ちた run。今の設定で人の承認が要るなら、承認が済んでいたかは分からないので聞き直す
+		const auto verdict = authorize(ports_.projects(), run.repo_origin, run.actor, run.issue_author, trusted);
+		if (verdict.kind != Verdict::Kind::needs_approval) {
+			start(run);
+			continue;
+		}
+		if (const auto asked = store_.update(run.id, "ready", to_status("awaiting_approval", verdict.detail))) comment(*asked, awaiting_approval_comment(*asked));
 	}
 }
 

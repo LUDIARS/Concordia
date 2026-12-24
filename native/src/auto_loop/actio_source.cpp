@@ -1,5 +1,8 @@
 #include "auto_loop/actio_source.hpp"
 
+#include "actio/failure.hpp"
+#include "auto_loop/loop.hpp"
+
 #include <stdexcept>
 
 namespace concordia::auto_loop {
@@ -37,12 +40,13 @@ std::vector<std::string> ActioSource::linked_projects() {
 
 actio::Binding ActioSource::binding(const std::string& project) const {
 	const auto row = projects_->find_by_code(project);
-	if (!row) throw std::runtime_error("project " + project + " is not registered");
+	if (!row) throw MissingTask("project " + project + " is not registered");
 	const auto scope = actio::BindingScope::repo_path(row->repo_path);
 	std::vector<actio::Binding> matches;
 	for (const auto& binding : bindings_(scope)) {
 		if (actio::matches_scope(binding.project, binding.repo_path, scope) && !binding.subsidiary_id) matches.push_back(binding);
 	}
+	if (matches.empty()) throw MissingTask("project " + project + " is not linked to Actio");
 	if (matches.size() != 1) throw std::runtime_error("Actio task project binding missing or ambiguous");
 	return matches.front();
 }
@@ -56,7 +60,16 @@ std::vector<Candidate> ActioSource::list(const std::string& project) {
 
 TaskDetail ActioSource::read(const std::string& project, const std::string& reference) {
 	if (!reference.starts_with(kReference)) throw std::runtime_error("not an Actio reference");
-	const auto task = client_.get(binding(project), reference.substr(kReference.size()));
+	const auto target = binding(project);
+	const auto task = [&] {
+		try {
+			return client_.get(target, reference.substr(kReference.size()));
+		} catch (const actio::ActioError& error) {
+			//消された・ほかのプロジェクトへ移された
+			if (error.what() == actio::rejected_message(404) || error.what() == std::string("Actio task ownership mismatch")) throw MissingTask(error.what());
+			throw;
+		}
+	}();
 	TaskDetail out;
 	static_cast<Candidate&>(out) = candidate(project, task, claimed_());
 	out.body = org::text_of(task, "description").value_or("");

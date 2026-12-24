@@ -465,6 +465,13 @@ LAPILLI_TEST("人が承認した run だけに、承認の印を付けて台帳�
 	const auto& approval = world.approvals[1].value();
 	LAPILLI_CHECK_EQ(approval.card_id, "github-issue-run:" + run_id);
 	LAPILLI_CHECK(approval.scope == federation::ApprovalScope::Other && approval.approved_by == federation::kAdminTokenActor && !approval.answer.empty() && approval.approved_at == world.now);
+
+	//積む前に Cc が落ちた run。承認が済んでいたかは残っていないので、印を作らずに聞き直す
+	org::Store raw(world.files.open());
+	raw.write([&](org::Tx& tx) { return tx.exec("UPDATE github_issue_runs SET status='ready', delegation_run_id=NULL WHERE id=?", {run_id}); });
+	world.service->track();
+	LAPILLI_CHECK_EQ(world.approvals.size(), std::size_t{2});
+	LAPILLI_CHECK_EQ(world.store->find(run_id)->status, std::string("awaiting_approval"));
 }
 
 LAPILLI_TEST("ランナーの要約は画面の行にだけ残し、Issue へは書かない") {

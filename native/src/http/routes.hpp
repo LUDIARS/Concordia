@@ -1,5 +1,6 @@
 // Domain: http-interface
 // HTTP の口 (P1 まで)。
+//   GET  /api/health       死活 ({ok, service, version}。/health も同じ答え)
 //   GET  /v1/health        起動確認
 //   GET  /v1/hub/services  Hub の表 (見る人に合わせて owner 付きの要件を絞る)
 //   POST /v1/hub/notify    サービスからの合図 { "service": "<code>" }。読み直すきっかけにだけ使う
@@ -136,6 +137,7 @@ struct RouteDeps {
 	//サービスの code → 合図に要る鍵 (hub config の tokenEnv から)。鍵のないサービスは合図を受けない
 	std::map<std::string, std::string> notify_tokens;
 	std::size_t hub_services = 0;
+	std::string service_version = "unknown";	//死活の応答が名乗る版 (app::running_version)
 	//管制カード (DB)。無ければ /v1/control/cards は 503
 	control_cards::ControlCardRepository* cards = nullptr;
 	//Gen5 の状態。無ければ /v1/gen5/... は 503

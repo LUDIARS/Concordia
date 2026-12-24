@@ -922,6 +922,7 @@ int main() {
 	deps.clock = shared::now_ms;
 	deps.notify_tokens = std::move(notify_tokens);
 	deps.hub_services = hub_config.services.size();
+	deps.service_version = app::running_version(raw_env);
 	deps.cards = card_repo.get();
 	deps.staff.repo = staff_repo.get();
 	deps.project_codes.repo = project_codes.get();

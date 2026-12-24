@@ -1,5 +1,6 @@
 // Domain: http-interface
 // HTTP の口 (受入条件 5: notify の中身は読み直しの合図にだけなる)
+#include "app/health.hpp"
 #include "control_cards/schema.hpp"
 #include "http/routes.hpp"
 #include "hub_fixture.hpp"
@@ -75,6 +76,24 @@ LAPILLI_TEST("GET /v1/health はモードと実装を返す") {
 	LAPILLI_CHECK_EQ(body["hubServices"].get<int>(), 2);
 	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/health")).status, 405);
 	LAPILLI_CHECK_EQ(f.routes.handle(request("GET", "/v1/nope")).status, 404);
+}
+
+LAPILLI_TEST("GET /api/health と /health は ok・service・version だけを返し、版は Excubitor が渡したもの") {
+	Fixture f;
+	for (const char* path : {"/api/health", "/health"}) {
+		const auto response = f.routes.handle(request("GET", path));
+		LAPILLI_CHECK_EQ(response.status, 200);
+		LAPILLI_CHECK(body_of(response) == Json({{"ok", true}, {"service", "concordia"}, {"version", "unknown"}}));
+		LAPILLI_CHECK_EQ(f.routes.handle(request("HEAD", path)).status, 200);
+		LAPILLI_CHECK_EQ(f.routes.handle(request("POST", path)).status, 405);
+	}
+	const auto given = [](std::optional<std::string> value) {
+		return app::running_version([value](const char* name) { return std::string(name) == "EXCUBITOR_SERVICE_VERSION" ? value : std::nullopt; });
+	};
+	LAPILLI_CHECK_EQ(given("3.2.0"), std::string("3.2.0"));
+	LAPILLI_CHECK_EQ(given(" "), std::string("unknown"));
+	LAPILLI_CHECK_EQ(given(std::nullopt), std::string("unknown"));
+	LAPILLI_CHECK_EQ(app::liveness_json("3.2.0")["version"].get<std::string>(), std::string("3.2.0"));
 }
 
 LAPILLI_TEST("GET /v1/hub/services は見る人で owner 付きを絞る") {

@@ -128,9 +128,14 @@ ServerResponse Routes::handle_assistant(const interfaces::Call& call, const Assi
 
 ServerResponse Routes::dispatch(const ServerRequest& request, const RequestContext& context) const {
 	const bool read = request.method == "GET" || request.method == "HEAD";
+	//起動定義 (excubitor.catalog.yaml) の死活の確かめは /health を見る
+	if (request.path == "/api/health" || request.path == "/health") {
+		if (!read) return error(405, "method_not_allowed");
+		return ServerResponse::json(200, lapilli::json::stringify(app::liveness_json(deps_.service_version)));
+	}
 	if (request.path == "/v1/health") {
 		if (!read) return error(405, "method_not_allowed");
-		return ServerResponse::json(200, lapilli::json::stringify(app::health_json(deps_.mode, deps_.hub_services)));
+		return ServerResponse::json(200, lapilli::json::stringify(app::health_json(deps_.mode, deps_.hub_services, deps_.service_version)));
 	}
 	if (request.path == "/v1/hub/services") {
 		if (!read) return error(405, "method_not_allowed");

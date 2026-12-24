@@ -26,6 +26,7 @@ struct CtxFree {
 };
 using Ctx = std::unique_ptr<EVP_CIPHER_CTX, CtxFree>;
 
+//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 const unsigned char* bytes(std::string_view s) { return reinterpret_cast<const unsigned char*>(s.data()); }
 
 std::vector<std::string_view> split3(std::string_view body) {
@@ -67,10 +68,12 @@ std::string SecretBox::encrypt(std::string_view plain) const {
 	if (EVP_EncryptInit_ex(ctx.get(), EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1 ||
 		EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(kIvBytes), nullptr) != 1 ||
 		EVP_EncryptInit_ex(ctx.get(), nullptr, nullptr, bytes(key_), bytes(iv)) != 1 ||
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		EVP_EncryptUpdate(ctx.get(), reinterpret_cast<unsigned char*>(ct.data()), &len, bytes(plain), static_cast<int>(plain.size())) != 1) {
 		throw SecretBoxError("secret-box: encrypt failed");
 	}
 	total = len;
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	if (EVP_EncryptFinal_ex(ctx.get(), reinterpret_cast<unsigned char*>(ct.data()) + total, &len) != 1 ||
 		EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_GET_TAG, static_cast<int>(kTagBytes), tag.data()) != 1) {
 		throw SecretBoxError("secret-box: encrypt failed");
@@ -97,6 +100,7 @@ std::optional<std::string> SecretBox::decrypt(std::string_view enc) const {
 	if (EVP_DecryptInit_ex(ctx.get(), EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1 ||
 		EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(iv->size()), nullptr) != 1 ||
 		EVP_DecryptInit_ex(ctx.get(), nullptr, nullptr, bytes(key_), bytes(*iv)) != 1 ||
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		EVP_DecryptUpdate(ctx.get(), reinterpret_cast<unsigned char*>(plain.data()), &len, bytes(*ct), static_cast<int>(ct->size())) != 1) {
 		lapilli::crypto::cleanse(plain);
 		return std::nullopt;
@@ -104,6 +108,7 @@ std::optional<std::string> SecretBox::decrypt(std::string_view enc) const {
 	const int total = len;
 	std::string tag_copy = *tag;
 	if (EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_TAG, static_cast<int>(kTagBytes), tag_copy.data()) != 1 ||
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		EVP_DecryptFinal_ex(ctx.get(), reinterpret_cast<unsigned char*>(plain.data()) + total, &len) != 1) {
 		lapilli::crypto::cleanse(plain);
 		return std::nullopt;

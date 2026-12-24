@@ -80,6 +80,7 @@ Receiver new_receiver() {
 	if (EVP_PKEY_get_octet_string_param(r.key.get(), OSSL_PKEY_PARAM_PUB_KEY, pub, sizeof pub, &length) != 1 || length != 65) {
 		throw std::runtime_error("pub");
 	}
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で返す (§C2.5)
 	r.public_key.assign(reinterpret_cast<char*>(pub), length);
 	r.auth = lapilli::crypto::random_bytes(16);
 	return r;
@@ -115,6 +116,7 @@ std::string hkdf(std::string_view salt, std::string_view ikm, std::string_view i
 		OSSL_PARAM_construct_end(),
 	};
 	std::string out(length, '\0');
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int ok = EVP_KDF_derive(ctx, reinterpret_cast<unsigned char*>(out.data()), length, params);
 	EVP_KDF_CTX_free(ctx);
 	if (ok != 1) throw std::runtime_error("hkdf");
@@ -136,6 +138,7 @@ std::optional<std::string> receiver_decrypt(const Receiver& receiver, std::strin
 	EVP_PKEY_derive_set_peer(dctx, peer.get());
 	std::string ecdh(32, '\0');
 	std::size_t length = 32;
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int derived = EVP_PKEY_derive(dctx, reinterpret_cast<unsigned char*>(ecdh.data()), &length);
 	EVP_PKEY_CTX_free(dctx);
 	if (derived != 1) return std::nullopt;
@@ -149,15 +152,18 @@ std::optional<std::string> receiver_decrypt(const Receiver& receiver, std::strin
 	EVP_CIPHER_CTX* c = EVP_CIPHER_CTX_new();
 	EVP_DecryptInit_ex(c, EVP_aes_128_gcm(), nullptr, nullptr, nullptr);
 	EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr);
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	EVP_DecryptInit_ex(c, nullptr, nullptr, reinterpret_cast<const unsigned char*>(cek.data()), reinterpret_cast<const unsigned char*>(nonce.data()));
 	const std::size_t ct_length = sealed.size() - 16;
 	std::string plain(ct_length, '\0');
 	int written = 0;
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	EVP_DecryptUpdate(c, reinterpret_cast<unsigned char*>(plain.data()), &written, reinterpret_cast<const unsigned char*>(sealed.data()),
 		static_cast<int>(ct_length));
 	std::string tag = sealed.substr(ct_length);
 	EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_SET_TAG, 16, tag.data());
 	int tail = 0;
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int ok = EVP_DecryptFinal_ex(c, reinterpret_cast<unsigned char*>(plain.data()) + written, &tail);
 	EVP_CIPHER_CTX_free(c);
 	if (ok != 1) return std::nullopt;
@@ -173,7 +179,9 @@ std::optional<std::string> receiver_decrypt(const Receiver& receiver, std::strin
 bool verify_es256(std::string_view public_key, std::string_view signing_input, std::string_view raw_signature) {
 	if (raw_signature.size() != 64) return false;
 	ECDSA_SIG* sig = ECDSA_SIG_new();
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	BIGNUM* r = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw_signature.data()), 32, nullptr);
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	BIGNUM* s = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw_signature.data()) + 32, 32, nullptr);
 	ECDSA_SIG_set0(sig, r, s);
 	unsigned char* der = nullptr;
@@ -182,6 +190,7 @@ bool verify_es256(std::string_view public_key, std::string_view signing_input, s
 	Pkey key = peer_public(public_key);
 	EVP_MD_CTX* md = EVP_MD_CTX_new();
 	EVP_DigestVerifyInit_ex(md, nullptr, "SHA256", nullptr, nullptr, key.get(), nullptr);
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int ok = EVP_DigestVerify(md, der, static_cast<std::size_t>(der_length), reinterpret_cast<const unsigned char*>(signing_input.data()),
 		signing_input.size());
 	EVP_MD_CTX_free(md);

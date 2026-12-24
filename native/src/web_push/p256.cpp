@@ -49,6 +49,7 @@ using Bn = std::unique_ptr<BIGNUM, BnFree>;
 
 constexpr const char* kGroupName = "prime256v1";
 
+//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 const unsigned char* bytes(std::string_view text) { return reinterpret_cast<const unsigned char*>(text.data()); }
 
 std::unique_ptr<EC_GROUP, GroupFree> group() {
@@ -70,6 +71,7 @@ Bn scalar(std::string_view private_key, const EC_GROUP& g) {
 std::string point_bytes(const EC_GROUP& g, const EC_POINT& point) {
 	std::string out(kP256PublicKeyBytes, '\0');
 	const std::size_t written = EC_POINT_point2oct(&g, &point, POINT_CONVERSION_UNCOMPRESSED,
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		reinterpret_cast<unsigned char*>(out.data()), out.size(), nullptr);
 	if (written != kP256PublicKeyBytes) throw CryptoError("p256: point encoding failed");
 	return out;
@@ -138,6 +140,7 @@ P256KeyPair generate_p256() {
 	} while (BN_is_zero(d.get()));
 	P256KeyPair pair;
 	pair.private_key.assign(kP256PrivateKeyBytes, '\0');
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	if (BN_bn2binpad(d.get(), reinterpret_cast<unsigned char*>(pair.private_key.data()), static_cast<int>(kP256PrivateKeyBytes)) !=
 		static_cast<int>(kP256PrivateKeyBytes)) {
 		throw CryptoError("p256: encoding failed");
@@ -165,6 +168,7 @@ std::string p256_ecdh(std::string_view private_key, std::string_view peer_public
 	std::size_t length = 0;
 	if (EVP_PKEY_derive(ctx.get(), nullptr, &length) != 1 || length != 32) throw CryptoError("p256: ecdh failed");
 	std::string secret(length, '\0');
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	if (EVP_PKEY_derive(ctx.get(), reinterpret_cast<unsigned char*>(secret.data()), &length) != 1 || length != 32) {
 		lapilli::crypto::cleanse(secret);
 		throw CryptoError("p256: ecdh failed");
@@ -189,6 +193,7 @@ std::string p256_sign_es256(std::string_view private_key, std::string_view messa
 	const BIGNUM* s = nullptr;
 	ECDSA_SIG_get0(sig.get(), &r, &s);
 	std::string out(64, '\0');
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	auto* raw = reinterpret_cast<unsigned char*>(out.data());
 	if (BN_bn2binpad(r, raw, 32) != 32 || BN_bn2binpad(s, raw + 32, 32) != 32) throw CryptoError("p256: signature encoding failed");
 	return out;

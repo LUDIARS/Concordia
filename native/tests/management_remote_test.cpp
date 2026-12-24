@@ -44,6 +44,7 @@ struct RsaKey {
 		BIGNUM* value = nullptr;
 		EVP_PKEY_get_bn_param(key.get(), name, &value);
 		std::string raw(static_cast<std::size_t>(BN_num_bytes(value)), '\0');
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		BN_bn2bin(value, reinterpret_cast<unsigned char*>(raw.data()));
 		BN_free(value);
 		return lapilli::crypto::base64url_encode(raw);
@@ -54,9 +55,11 @@ struct RsaKey {
 		const std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
 		std::size_t size = 0;
 		EVP_DigestSignInit(ctx.get(), nullptr, EVP_sha256(), nullptr, key.get());
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		const auto* data = reinterpret_cast<const unsigned char*>(input.data());
 		EVP_DigestSign(ctx.get(), nullptr, &size, data, input.size());
 		std::string signature(size, '\0');
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 		EVP_DigestSign(ctx.get(), reinterpret_cast<unsigned char*>(signature.data()), &size, data, input.size());
 		signature.resize(size);
 		return input + "." + lapilli::crypto::base64url_encode(signature);

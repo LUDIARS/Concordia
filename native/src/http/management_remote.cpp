@@ -90,6 +90,7 @@ std::vector<std::string> local_ipv4_addresses() {
 	for (const auto* it = list; it; it = it->ifa_next) {
 		if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET) continue;
 		char text[INET_ADDRSTRLEN] = {};
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OS の口が返す sockaddr を読む (§C2.5)
 		if (inet_ntop(AF_INET, &reinterpret_cast<const sockaddr_in*>(it->ifa_addr)->sin_addr, text, sizeof(text))) out.emplace_back(text);
 	}
 	freeifaddrs(list);

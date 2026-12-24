@@ -5,7 +5,9 @@
 #include "admin/admin_settings.hpp"
 #include "app/bot_switch.hpp"
 #include "ana/surface/routes.hpp"
+#include "app/desk_runtime.hpp"
 #include "app/health.hpp"
+#include "app/retention_runtime.hpp"
 #include "app/bounty_runtime.hpp"
 #include "app/private_rooms_runtime.hpp"
 #include "app/ai_runtime.hpp"
@@ -30,10 +32,6 @@
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
-#include "desk/cards.hpp"
-#include "desk/discord.hpp"
-#include "desk/router.hpp"
-#include "desk/service.hpp"
 #include "dictionary/rules.hpp"
 #include "dictionary/skills.hpp"
 #include "excubitor/client.hpp"
@@ -57,7 +55,6 @@
 #include "notify/review_report_receipts.hpp"
 #include "retention/policy.hpp"
 #include "web/static_site.hpp"
-#include "retention/sweep.hpp"
 #include "notify/test_forum_discord.hpp"
 #include "notify/test_forum_interaction.hpp"
 #include "notify/test_forum_sync.hpp"
@@ -1118,206 +1115,33 @@ int main() {
 			return 2;
 		}
 	}
-	std::unique_ptr<desk::DeskRepository> desk_repo;
-	std::unique_ptr<desk::DeskService> desk_service;
-	std::unique_ptr<desk::DeskRouter> desk_router;
-	std::unique_ptr<desk::DeskDiscord> desk_discord;
-	std::unique_ptr<notify::DiscordConfigRepository> desk_config;
-	std::unique_ptr<http::SlowLane> desk_lane;
-	std::unique_ptr<shared::Periodic> desk_tick;
-	std::function<void(const desk::DeskRequest&)> desk_changed;
+	std::unique_ptr<app::DeskRuntime> desk_runtime;
 	if (kept_db_path) {
+		app::DeskRuntimeDeps desk_deps;
+		desk_deps.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+		desk_deps.enabled = desk_enabled;
+		desk_deps.env = &env;
+		desk_deps.web_base = sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
+		desk_deps.projects = project_codes.get();
+		desk_deps.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+		desk_deps.cards = card_repo.get();
+		desk_deps.actio = actio_runtime.get();
+		if (discord_notify && discord_notify->gateway) desk_deps.guild_id = discord_notify->guild_id;
+		desk_deps.rest = discord_rest.get();
 		try {
-			auto db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
-			desk::ensure_desk_schema(db);
-			desk_repo = std::make_unique<desk::DeskRepository>(std::move(db));
+			desk_runtime = std::make_unique<app::DeskRuntime>(std::move(desk_deps));
 		} catch (const std::exception& error) {
-			std::cerr << "concordia: desk: " << error.what() << "\n";
+			std::cerr << "concordia: " << error.what() << "\n";
 			return 2;
 		}
-		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
-		//Web の画面の場所 (公開ホストがあればそこ、無ければ待ち受けの場所)
-		const std::string web_base = sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
-		const std::function<std::string(const std::string&)> web_url = [web_base](const std::string& path) { return web_base + path; };
-		auto* codes_repo = project_codes.get();
-		const std::function<std::vector<desk::DeskProject>()> desk_projects = [codes_repo] {
-			std::vector<desk::DeskProject> out;
-			if (!codes_repo) return out;
-			for (const auto& row : codes_repo->list()) out.push_back(desk::DeskProject{row.code, row.project, row.repo_path});
-			return out;
-		};
-		federation::TaskLedger* ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
-		desk::DeskServicePorts service_ports;
-		service_ports.now = shared::now_ms;
-		service_ports.id = shared::random_uuid;
-		service_ports.is_enabled = [desk_enabled] { return desk_enabled; };
-		service_ports.projects = desk_projects;
-		service_ports.lease_holder = [ledger](const std::string& task_id) -> std::optional<std::string> {
-			if (!ledger) return std::nullopt;
-			const auto task = ledger->get(task_id);
-			if (!task || task->state != federation::AssignmentState::Leased) return std::nullopt;
-			return task->runner_id;
-		};
-		desk_service = std::make_unique<desk::DeskService>(*desk_repo, std::move(service_ports));
-		if (desk_enabled) {
-			desk_lane = std::make_unique<http::SlowLane>(1, 64);
-			//Discord の窓口: 依頼窓口のチャンネル (discord_config の chores_channel_id、TS 版と同じ) の投稿を受ける。
-			//  Gateway (CONCORDIA_DISCORD_GATEWAY=1) とギルドが要る。チャンネルは作らない
-			if (discord_notify && discord_notify->gateway && discord_notify->guild_id) {
-				try {
-					auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
-					notify::ensure_discord_config_schema(config_db);
-					desk_config = std::make_unique<notify::DiscordConfigRepository>(std::move(config_db));
-				} catch (const std::exception& error) {
-					std::cerr << "concordia: database: " << error.what() << "\n";
-					return 2;
-				}
-				const auto channel = desk_config->get("chores_channel_id");
-				if (!channel || !notify::is_snowflake(*channel)) {
-					std::cerr << "concordia: desk discord is off (discord_config chores_channel_id is not set)\n";
-				} else {
-					auto* rest = discord_rest.get();
-					const auto authority = staff::bind_input_authority(staff::read_owner_principal(env));
-					desk::DeskDiscordPorts ports;
-					ports.service = desk_service.get();
-					ports.config = desk_config.get();
-					ports.guild_id = *discord_notify->guild_id;
-					ports.channel_id = *channel;
-					//TS 版と同じくセッション操作の権限 (持ち主だけ)
-					ports.allowed = [authority](const std::string& user_id) {
-						return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::session_control).allowed;
-					};
-					ports.send = [rest, warn](const std::string& channel_id, const std::string& content, const std::optional<std::string>& mention) {
-						const auto sent = rest->send_message(channel_id, content, mention);
-						if (!sent.ok) warn("desk notice to discord failed: " + sent.error);
-						return sent.ok;
-					};
-					ports.reply = [rest, warn](const std::string& channel_id, const std::string& message_id, const std::string& content) {
-						const auto sent = rest->call("POST", "/channels/" + channel_id + "/messages",
-							lapilli::Json{{"content", content}, {"message_reference", {{"message_id", message_id}, {"fail_if_not_exists", false}}},
-								{"allowed_mentions", {{"parse", lapilli::Json::array()}, {"replied_user", false}}}});
-						if (!sent.ok) warn("desk reply to discord failed: " + sent.error);
-						return sent.ok;
-					};
-					ports.start_thread = [rest, warn](const std::string& channel_id, const std::string& message_id,
-											 const std::string& name) -> std::optional<std::string> {
-						const auto made = rest->call("POST", "/channels/" + channel_id + "/messages/" + message_id + "/threads",
-							lapilli::Json{{"name", name}, {"auto_archive_duration", 10080}});
-						if (!made.ok || !made.body || !made.body->is_object() || !made.body->contains("id") || !made.body->at("id").is_string()) {
-							warn("desk thread was not created: " + made.error);
-							return std::nullopt;
-						}
-						return made.body->at("id").get<std::string>();
-					};
-					ports.web_url = web_url;
-					ports.log = warn;
-					desk_discord = std::make_unique<desk::DeskDiscord>(std::move(ports));
-				}
-			}
-			//依頼が変わったとき: 確認の要る依頼のカードを開け閉めし、依頼スレッドへ知らせる (窓口の列で順に)
-			auto* lane_ptr = desk_lane.get();
-			auto* repo_ptr = desk_repo.get();
-			auto* cards_ptr = card_repo.get();
-			auto* discord_ptr = desk_discord.get();
-			auto* service_ptr = desk_service.get();
-			desk_changed = [lane_ptr, repo_ptr, cards_ptr, discord_ptr, service_ptr, web_url, warn](const desk::DeskRequest& request) {
-				const bool queued = lane_ptr->post([repo_ptr, cards_ptr, discord_ptr, service_ptr, web_url, id = request.id] {
-					if (cards_ptr) {
-						for (const auto& change : desk::sync_desk_cards(*cards_ptr, *repo_ptr, web_url, shared::random_uuid, shared::now_ms())) {
-							if (discord_ptr) discord_ptr->on_card(change.kind, change.card);
-						}
-					}
-					if (discord_ptr) {
-						if (const auto fresh = service_ptr->get(id)) discord_ptr->on_request(*fresh);
-					}
-				});
-				if (!queued) warn("desk change notice dropped (busy) request=" + request.id);
-			};
-			desk::DeskRouterPorts router_ports;
-			router_ports.now = shared::now_ms;
-			router_ports.projects = desk_projects;
-			auto* actio_rt = actio_runtime.get();
-			//TS 版 ActioTaskStore.binding と同じく、repo_path に合う子会社なしの紐付けが 1 つだけのとき
-			const auto desk_binding = [actio_rt](const std::string& repo_path) {
-				const auto scope = actio::BindingScope::repo_path(repo_path);
-				std::vector<actio::Binding> matches;
-				for (const auto& binding : actio_rt->binding_reader()(scope)) {
-					if (actio::matches_scope(binding.project, binding.repo_path, scope) && !binding.subsidiary_id) matches.push_back(binding);
-				}
-				if (matches.size() != 1) throw std::runtime_error("Actio task project binding missing or ambiguous");
-				return matches.front();
-			};
-			router_ports.create_task = [actio_rt, desk_binding, warn](const desk::DeskRequest& request, const desk::DeskProject& project) {
-				actio::WorkflowClient client(actio_rt->request(), warn);
-				actio::CreateInput input;
-				input.source_ref = "desk:" + request.id;
-				input.title = desk::desk_task_title(request.body);
-				input.body = request.body;
-				input.kind = "実装";
-				const auto created = client.create(desk_binding(project.repo_path), input);
-				if (!created.task.is_object() || !created.task.contains("id") || !created.task.at("id").is_string()) {
-					throw std::runtime_error("Actio task create answered without an id");
-				}
-				return "actio:" + created.task.at("id").get<std::string>();
-			};
-			router_ports.task_status = [actio_rt, desk_binding, warn](const desk::DeskProject& project, const std::string& reference) {
-				if (reference.rfind("actio:", 0) != 0) throw std::runtime_error("desk task reference is not an Actio reference");
-				actio::WorkflowClient client(actio_rt->request(), warn);
-				const auto task = client.get(desk_binding(project.repo_path), reference.substr(6));
-				const auto status = task.is_object() && task.contains("status") && task.at("status").is_string() ? task.at("status").get<std::string>() : "";
-				return actio::workflow_status(status);
-			};
-			if (ledger) {
-				router_ports.ledger_submit = [ledger](const desk::LedgerSubmission& submission) {
-					federation::SubmitTaskInput input;
-					input.project = submission.project;
-					input.provider = submission.provider;
-					input.untrusted_input = submission.untrusted_input;
-					input.brief = submission.brief;
-					return ledger->submit(input).task_id;
-				};
-				router_ports.ledger_get = [ledger](const std::string& task_id) -> std::optional<desk::LedgerSnapshot> {
-					const auto task = ledger->get(task_id);
-					if (!task) return std::nullopt;
-					using S = desk::LedgerSnapshot::State;
-					desk::LedgerSnapshot snapshot;
-					switch (task->state) {
-					case federation::AssignmentState::Queued: snapshot.state = S::queued; break;
-					case federation::AssignmentState::Leased: snapshot.state = S::leased; break;
-					case federation::AssignmentState::Done: snapshot.state = S::done; break;
-					case federation::AssignmentState::Failed: snapshot.state = S::failed; break;
-					case federation::AssignmentState::NeedsHuman: snapshot.state = S::needs_human; break;
-					case federation::AssignmentState::Rejected: snapshot.state = S::rejected; break;
-					}
-					snapshot.runner_id = task->runner_id;
-					snapshot.summary = task->result ? task->result->summary : (task->verdict ? task->verdict->reason : std::string());
-					return snapshot;
-				};
-			}
-			router_ports.on_change = desk_changed;
-			router_ports.log = warn;
-			desk_router = std::make_unique<desk::DeskRouter>(*desk_repo, std::move(router_ports));
-			auto* router_ptr = desk_router.get();
-			desk_tick = std::make_unique<shared::Periodic>("desk routing", std::chrono::milliseconds(desk::kDeskTickMs), [router_ptr] { router_ptr->tick(); },
-				warn, true);
-			//起動のときに確認の要る依頼のカードを揃える
-			if (cards_ptr) {
-				for (const auto& change : desk::sync_desk_cards(*cards_ptr, *repo_ptr, web_url, shared::random_uuid, shared::now_ms())) {
-					if (discord_ptr) discord_ptr->on_card(change.kind, change.card);
-				}
-			}
-			std::cerr << "concordia: desk on (/v1/desk/requests; Actio then the federation task ledger" << (ledger ? "" : " (no ledger: stops at Actio)")
-					  << (desk_discord ? "; discord desk channel" : "") << ")\n";
-		}
-		deps.desk.service = desk_service.get();
+		deps.desk.service = &desk_runtime->service();
 	}
 	deps.desk.cards = card_repo.get();
 	deps.desk.mode = mode;
 	deps.desk.now_ms = shared::now_ms;
 	deps.desk.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
-	deps.desk.on_change = [&desk_changed, &desk_tick](const desk::DeskRequest& request) {
-		if (desk_changed) desk_changed(request);
-		if (desk_tick) desk_tick->trigger();
+	deps.desk.on_change = [desk = desk_runtime.get()](const desk::DeskRequest& request) {
+		if (desk) desk->changed(request);
 	};
 	if (card_repo && (discord_notify || web_push_runtime || slack_runtime)) {
 		auto* repo = card_repo.get();
@@ -1327,7 +1151,7 @@ int main() {
 		fanout.warn = warn;
 		if (discord_notify) {
 			const std::string channel = discord_notify->control_channel_id;
-			auto* desk_thread = desk_discord.get();
+			auto* desk_thread = desk_runtime ? desk_runtime->discord() : nullptr;
 			fanout.discord = [rest, channel, warn, desk_thread](const control_cards::ReminderInput& input) -> std::optional<std::string> {
 				//個人のカード (持ち主付き) は共有のチャンネルに出さない。見る口は持ち主と管理者だけ (M7)
 				if (input.card.owner_user_id) return std::nullopt;
@@ -1978,11 +1802,7 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
-	std::unique_ptr<lapilli::sqlite::Database> retention_db;
-	std::mutex retention_db_mutex;
-	std::unique_ptr<shared::Periodic> retention_sweep;
-	std::unique_ptr<shared::Periodic> wal_guard;
-	std::unique_ptr<shared::Periodic> vacuum_check;
+	std::unique_ptr<app::RetentionRuntime> retention_runtime;
 	bool privacy_enabled = false;
 	{
 		const auto retention_flag = env.get("CONCORDIA_RETENTION");
@@ -2001,72 +1821,12 @@ int main() {
 		}
 		if (retention_on || privacy_enabled) {
 			try {
-				retention_db = std::make_unique<lapilli::sqlite::Database>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options));
-				retention::ensure_schema_meta(*retention_db);
-				retention::ensure_privacy_erasure_log_schema(*retention_db);
+				retention_runtime = std::make_unique<app::RetentionRuntime>(app::RetentionRuntimeDeps{
+					.db_path = *kept_db_path, .db_options = kept_db_options, .sweep = retention_on, .policy = retention_policy, .log = log});
 			} catch (const std::exception& error) {
 				std::cerr << "concordia: database: " << error.what() << "\n";
 				return 2;
 			}
-		}
-		if (retention_on) {
-			auto* db = retention_db.get();
-			auto* db_mutex = &retention_db_mutex;
-			const auto policy = retention_policy;
-			//掃除: 10 分ごとに判定し、夜間窓 (JST 01:00–02:59) でまだなら・24 時間を超えて止まっていたら走らせる (TS 版の sweeper の周期)
-			const auto last_attempt = std::make_shared<std::optional<std::int64_t>>();
-			retention_sweep = std::make_unique<shared::Periodic>("retention sweep", std::chrono::minutes(10),
-				[db, db_mutex, policy, last_attempt, log] {
-					const std::lock_guard lock(*db_mutex);
-					const auto now = shared::now_ms();
-					const retention::RetentionScheduleInput input{now, retention::in_retention_night_window(now), retention::read_last_retention_success(*db), *last_attempt};
-					if (!retention::should_run_retention_sweep(input)) return;
-					*last_attempt = now;
-					retention::run_retention_once(retention::RetentionRunDeps{db, policy, shared::now_ms, log, log});
-				},
-				log);
-			//WAL の見張り: 5 分ごとに PASSIVE の checkpoint をし、読み手に阻まれた・大きすぎるを知らせる (TS 版 wal-guard)
-			const auto wal_path = *kept_db_path + "-wal";
-			wal_guard = std::make_unique<shared::Periodic>("wal guard", std::chrono::minutes(5),
-				[db, db_mutex, wal_path, log] {
-					retention::WalCheckpointResult result;
-					{
-						const std::lock_guard lock(*db_mutex);
-						result = retention::wal_checkpoint(*db, "PASSIVE");
-					}
-					std::error_code missing;
-					const auto size = std::filesystem::file_size(wal_path, missing);
-					if (missing && missing != std::errc::no_such_file_or_directory) throw std::runtime_error("wal size could not be read: " + missing.message());
-					const auto bytes = missing ? std::int64_t{0} : static_cast<std::int64_t>(size);
-					const auto health = retention::assess_wal_health(result, bytes);
-					const auto fields = " busy=" + std::to_string(result.busy) + " log=" + std::to_string(result.log) + " checkpointed=" +
-						std::to_string(result.checkpointed) + " wal_bytes=" + std::to_string(bytes) + " pending_frames=" + std::to_string(health.pending_frames);
-					if (health.starved) log("WAL checkpoint starved: a long-lived read transaction is holding the snapshot" + fields);
-					else if (health.oversized) log("WAL file exceeds journal_size_limit; checkpoint has not completed since it grew" + fields);
-				},
-				log);
-			//空き領域の点検: 毎時見て JST 3 時台に 1 日 1 回。10% 以上なら保守窓での VACUUM を勧める (VACUUM はしない。TS 版 nightly-vacuum)
-			const auto checked_day = std::make_shared<std::int64_t>(-1);
-			vacuum_check = std::make_unique<shared::Periodic>("vacuum inspection", std::chrono::hours(1),
-				[db, db_mutex, checked_day, log] {
-					const auto jst = shared::now_ms() + 9LL * 3600 * 1000;
-					const auto day = jst / 86400000;
-					if ((jst % 86400000) / 3600000 != 3 || *checked_day == day) return;
-					*checked_day = day;
-					retention::FreePageStats stats;
-					{
-						const std::lock_guard lock(*db_mutex);
-						stats = retention::read_free_page_stats(*db);
-					}
-					const auto fields = " freelist_pages=" + std::to_string(stats.freelist_pages) + " page_count=" + std::to_string(stats.page_count);
-					if (retention::vacuum_recommended(stats)) {
-						log("vacuum recommended: run VACUUM in a maintenance window via Excubitor peer operations (stop -> VACUUM -> start)" + fields);
-					} else {
-						log("nightly vacuum skipped" + fields);
-					}
-				},
-				log);
-			std::cerr << "concordia: retention sweep on (erasure log after " << policy.personal_metadata_days << " days), wal guard and vacuum inspection on\n";
 		}
 		if (privacy_enabled) std::cerr << "concordia: privacy endpoints on (/v1/privacy/people, admin token required)\n";
 	}
@@ -2763,15 +2523,15 @@ int main() {
 		//依頼窓口 (P7h)・デイリーゴール・チームの議論の投稿も本文を読む
 		auto* talks = discussion_runtime && discussion_runtime->active() ? discussion_runtime.get() : nullptr;
 		auto* articles = knowledge_runtime && knowledge_runtime->on_discord() ? knowledge_runtime.get() : nullptr;
-		if (chat_relay_runtime || desk_discord || goal_channel || talks || articles) options.intents = chat_relay::kChatRelayIntents;
+		auto* desk_window = desk_runtime ? desk_runtime->discord() : nullptr;
+		auto* desk_queue = desk_runtime ? desk_runtime->lane() : nullptr;
+		if (chat_relay_runtime || desk_window || goal_channel || talks || articles) options.intents = chat_relay::kChatRelayIntents;
 		if (articles) options.intents |= 1 << 10;	//📚 を受ける (GUILD_MESSAGE_REACTIONS)
 		auto* reactions = reaction_runtime && reaction_runtime->listening() ? reaction_runtime.get() : nullptr;
 		if (reactions) options.intents |= app::kReactionIntents;
 		auto* router = interactions.get();
 		auto* lane_ptr = interaction_lane.get();
 		auto* relay = chat_relay_runtime.get();
-		auto* desk_window = desk_discord.get();
-		auto* desk_queue = desk_lane.get();
 		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, goal_channel, talks, articles, reactions, warn, buttons, modals](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				const auto guarded = [warn](const std::function<void()>& run) {
@@ -2848,7 +2608,7 @@ int main() {
 		};
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
 			(test_workflow && confirm_service ? " /confirm" : "") << (team_discord ? " /team-role /team-goal" : "") << (bounty_discord ? " /bug" : "") << (private_rooms ? " /hideout" : "") << (deps.auto_loop.enabled ? " /auto-loop" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
-		if (desk_discord) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
+		if (desk_window) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		if (chat_relay_runtime) {
 			chat_relay_runtime->set_bot_user_id([current_gateway]() -> std::optional<std::string> {
 				const std::lock_guard lock(current_gateway->mutex);
@@ -2892,8 +2652,8 @@ int main() {
 	deps.deploy.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 	deps.test_forum.enabled = test_forum_sync != nullptr;
 	deps.privacy.enabled = privacy_enabled;
-	deps.privacy.db = retention_db.get();
-	deps.privacy.db_mutex = &retention_db_mutex;
+	deps.privacy.db = retention_runtime ? &retention_runtime->db() : nullptr;
+	deps.privacy.db_mutex = retention_runtime ? &retention_runtime->mutex() : nullptr;
 	deps.privacy.policy = retention_policy;
 	deps.privacy.now_ms = shared::now_ms;
 	deps.privacy.log = log;
@@ -3075,16 +2835,14 @@ int main() {
 	if (release_cards) release_cards->start();
 	if (pr_queue_channel) pr_queue_channel->start();
 	if (test_forum_sync) test_forum_sync->start();
-	if (retention_sweep) retention_sweep->start();
+	if (retention_runtime) retention_runtime->start();
 	nexus_inbound->start();
 	session_chat->start();
-	if (wal_guard) wal_guard->start();
-	if (vacuum_check) vacuum_check->start();
 	if (test_forum_purge) test_forum_purge->start();
 	if (conflux_tick) conflux_tick->start();
 	if (notice_poll) notice_poll->start();
 	if (self_deployment) self_deployment->start();
-	if (desk_tick) desk_tick->start();
+	if (desk_runtime) desk_runtime->start();
 	for (auto* bot : {&discord_switch, &slack_switch}) {
 		if (const auto started = bot->start(); !started.ok) std::cerr << "concordia: bot connection failed: " << started.error.value_or(started.status) << "\n";
 	}
@@ -3113,9 +2871,7 @@ int main() {
 	if (issue_runs) issue_runs->stop();
 	if (management_runtime) management_runtime->stop();
 	if (team_lane) team_lane->stop();
-	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める
-	if (desk_tick) desk_tick->stop();
-	if (desk_lane) desk_lane->stop();
+	if (desk_runtime) desk_runtime->stop();
 	if (ex_lane) ex_lane->stop();
 	if (release_lane) release_lane->stop();
 	if (checkout_lane) checkout_lane->stop();
@@ -3130,11 +2886,9 @@ int main() {
 	if (pr_queue_channel) pr_queue_channel->stop();
 	if (test_forum_purge) test_forum_purge->stop();
 	if (test_forum_sync) test_forum_sync->stop();
-	if (vacuum_check) vacuum_check->stop();
-	if (wal_guard) wal_guard->stop();
 	nexus_inbound->stop();
 	session_chat->stop();
-	if (retention_sweep) retention_sweep->stop();
+	if (retention_runtime) retention_runtime->stop();
 	//巡回はマージの受付と Gen5 の送り手へ知らせるので、送り手より先に止める
 	if (notice_poll) notice_poll->stop();
 	if (conflux_worker) conflux_worker->stop();

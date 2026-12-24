@@ -476,6 +476,8 @@ add_library(concordia_core STATIC
 	src/teams/runtime.cpp
 	src/teams/surfaces.cpp
 	src/app/health.cpp
+	src/app/desk_runtime.cpp
+	src/app/retention_runtime.cpp
 	src/app/bounty_runtime.cpp
 	src/app/ai_runtime.cpp
 	src/app/nexus_usage.cpp

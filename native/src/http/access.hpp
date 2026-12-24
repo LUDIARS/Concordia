@@ -39,6 +39,7 @@ struct RequestContext {
 	std::optional<web_sso::EnterpriseSession> web_identity;
 	//クライアントの鍵 (http/interface_routes) で来た要求の鍵の ID。操作の一覧にある物だけが通っている
 	std::optional<std::string> client;
+	std::string client_name;	//その鍵に付けた名前 (管理者が付ける)
 	std::optional<AssistantActor> assistant;
 };
 

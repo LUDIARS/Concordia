@@ -169,6 +169,8 @@ void add_settings(std::vector<Operation>& out) {
 	out.push_back(human("budget", "org", "GET", "/v1/admin/budgets/org", "Cc の AI の予算と使った分 (組織)"));
 	out.push_back(human("budget", "self", "GET", "/v1/admin/budgets/self", "Cc の AI の予算と使った分 (Cc 自身)"));
 	out.push_back(human("budget", "stop", "PUT", "/v1/admin/budgets/stop", "Cc の AI を止める・動かす", {body(flag("stopped")), body_optional(text("reason", 0, 500))}));
+	out.push_back(write("notices", "send", "POST", "/v1/notices", "人への知らせを管制のチャンネルへ出す。同じ notice_id は 1 回だけ届く",
+		{body(described(text("notice_id", 1, 200), "送る側で決める、知らせごとに違う ID。送り直しには同じ値を使う")), body(text("text", 1, 1800))}));
 	out.push_back(human("clients", "list", "GET", "/v1/admin/interface-clients", "クライアントの鍵の一覧"));
 	out.push_back(human("clients", "create", "POST", "/v1/admin/interface-clients", "クライアントの鍵を作る。平文はこの答えにだけ出る",
 		{body(text("name", 1, 60)), body(texts("grants", 1, 100, 60)), body_optional(text("owner_user_id", 1, 200))}));

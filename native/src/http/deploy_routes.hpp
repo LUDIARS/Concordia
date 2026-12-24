@@ -7,6 +7,8 @@
 // (C++ 版は公開側から来た要求も断る)。答えは TS 版と同じ: 401 unauthorized → 400 invalid_body → (パッケージ更新はチャンネルが
 // 無ければ 503 not_configured) → 重複なら 200、それ以外は 202 (パッケージ更新は常に 202)。
 // 台帳と同じチャンネルへは TS 版も書くので、CONCORDIA_DEPLOY_NOTICES=1 のときだけ受ける (切なら 503 deploy_notices_disabled)。
+//   - POST /v1/notices (C++ 版で足した物) ほかのサービスからの知らせ {notice_id, text}。サービスごとの鍵 (notices:write) で受け、管制のチャンネルへ
+//     1 回だけ出す: 202、同じ notice_id は 200 duplicate、届かなければ 502 (同じ ID で送り直せる)、チャンネルが無ければ 503 not_configured
 // POST 以外は 405 method_not_allowed (TS 版は 404)。
 #pragma once
 #include "deploy/runtime.hpp"

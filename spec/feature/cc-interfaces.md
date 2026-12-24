@@ -204,6 +204,7 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `budget.org` | human | `GET /v1/admin/budgets/org` | Cc の AI の予算と使った分 (組織) | ○ | — | ○ |
 | `budget.self` | human | `GET /v1/admin/budgets/self` | Cc の AI の予算と使った分 (Cc 自身) | ○ | — | ○ |
 | `budget.stop` | human | `PUT /v1/admin/budgets/stop` | Cc の AI を止める・動かす | ○ | — | ○ |
+| `notices.send` | write | `POST /v1/notices` | 人への知らせを管制のチャンネルへ出す。同じ notice_id は 1 回だけ届く | ○ | ○ | ○ |
 | `clients.list` | human | `GET /v1/admin/interface-clients` | クライアントの鍵の一覧 | ○ | — | ○ |
 | `clients.create` | human | `POST /v1/admin/interface-clients` | クライアントの鍵を作る。平文はこの答えにだけ出る | ○ | — | ○ |
 | `clients.revoke` | human | `POST /v1/admin/interface-clients/:id/revoke` | クライアントの鍵を失効させる | ○ | — | ○ |

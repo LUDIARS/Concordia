@@ -97,6 +97,7 @@ std::optional<ServerResponse> pass_client(const InterfaceRouteDeps& deps, const 
 	//持ち主や管理者としては扱わない。管理トークンが一緒に付いていても、鍵の権限だけで決める
 	RequestContext inside;
 	inside.client = client->id;
+	inside.client_name = client->name;
 	inside.viewer.user_id = client->owner_user_id;
 	inside.admin_actor = operation->level == interfaces::Level::Write ? web_sso::AdminActor::Allowed : web_sso::AdminActor::Missing;
 	auto response = next(inside);

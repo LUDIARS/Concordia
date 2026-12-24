@@ -102,6 +102,9 @@ public:
 	void post_deploy_channel(const std::string& content) const;
 	//TS 版のチャットの "system" に当たるチャンネルへ 1 通 (checkout 前進の deploy の記録)。チャンネルが無ければ false (送らない)
 	bool post_system_channel(const std::string& content) const;
+	//ほかのサービスからの知らせを、管制のチャンネルへ 1 回だけ出す。届かなければ throw (同じ notice_id で送り直せる)
+	enum class ServiceNotice { Delivered, Duplicate, Unconfigured };
+	ServiceNotice service_notice(const std::string& sender, const std::string& sender_name, const std::string& notice_id, const std::string& text);
 
 	std::vector<NotifyTarget> hq_deploy_targets() const;
 	std::vector<NotifyTarget> hq_release_targets() const;

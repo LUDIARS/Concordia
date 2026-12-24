@@ -47,6 +47,12 @@ constexpr const char* kCreatePending = R"SQL(CREATE TABLE IF NOT EXISTS notice_p
       queued_at INTEGER NOT NULL,
       PRIMARY KEY (kind, subject, version, target)
     ))SQL";
+constexpr const char* kCreateServiceNotice = R"SQL(CREATE TABLE IF NOT EXISTS service_notice_ledger (
+      sender TEXT NOT NULL,
+      notice_id TEXT NOT NULL,
+      received_at INTEGER NOT NULL,
+      PRIMARY KEY (sender, notice_id)
+    ))SQL";
 constexpr const char* kCreateCheckoutQueue = R"SQL(CREATE TABLE IF NOT EXISTS checkout_deploy_queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       repository TEXT NOT NULL,
@@ -68,6 +74,7 @@ const std::vector<TableShape>& tables() {
 		{"project_notice_ledger", kCreateProject, {"repository", "code", "project", "repo_url", "armed_at", "notified_at"}},
 		{"package_update_ledger", kCreatePackage, {"run_id", "message_index", "received_at"}},
 		{"notice_pending", kCreatePending, {"kind", "subject", "version", "target", "queued_at"}},
+		{"service_notice_ledger", kCreateServiceNotice, {"sender", "notice_id", "received_at"}},
 		{"checkout_deploy_queue", kCreateCheckoutQueue, {"id", "repository", "sha", "queued_at", "started_at"}},
 	};
 	return list;
@@ -167,6 +174,14 @@ NoticeLedger DeployLedgers::deployment(const std::string& code, const std::strin
 
 NoticeLedger DeployLedgers::release(const std::string& repository, const std::string& tag) {
 	return notice("release", repository, tag, [this, repository, tag] { return claim_release_locked(repository, tag); });
+}
+
+NoticeLedger DeployLedgers::service(const std::string& sender, const std::string& notice_id) {
+	return notice("service", sender, notice_id, [this, sender, notice_id] {
+		auto insert = db_.prepare("INSERT INTO service_notice_ledger(sender, notice_id, received_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING");
+		insert.bind_all(sender, notice_id, now_ms_());
+		return insert.run().changes == 1;
+	});
 }
 
 void DeployLedgers::queue_checkout(const std::string& repository, const std::optional<std::string>& sha) {

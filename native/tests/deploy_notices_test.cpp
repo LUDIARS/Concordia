@@ -500,6 +500,32 @@ LAPILLI_TEST("知らせの台帳: 届かなかった宛先だけを、送り直�
 	LAPILLI_CHECK(publish().duplicate && sent.empty());
 }
 
+LAPILLI_TEST("サービスの知らせ: 鍵の名前で管制のチャンネルへ 1 回だけ出し、届かなければ同じ ID で送り直せる") {
+	RouteStage stage;
+	http::DeployRouteDeps deps;
+	deps.enabled = true;
+	deps.runtime = stage.runtime.get();
+	http::RequestContext service;
+	service.client = "ic-1";
+	service.client_name = "genius";
+	const auto send = [&](const http::RequestContext& context, const Json& body) { return http::handle_deploy_events(deps, post("/v1/notices", nullptr, body), context)->status; };
+	const Json notice{{"notice_id", "run-1"}, {"text", "取り込みが FAIL @everyone"}};
+	LAPILLI_CHECK_EQ(send({}, notice), 401);
+	LAPILLI_CHECK_EQ(send(service, Json{{"text", "x"}}), 400);
+	LAPILLI_CHECK_EQ(send(service, notice), 503);	//チャンネルが決まっていない
+	stage.config->set(kSystemChannelKey, "123456789012345678");
+	stage.sent = Json::array();
+	LAPILLI_CHECK_EQ(send(service, notice), 502);
+	stage.discord_fail = false;
+	LAPILLI_CHECK_EQ(send(service, notice), 202);
+	LAPILLI_CHECK_EQ(send(service, notice), 200);
+	LAPILLI_CHECK_EQ(stage.sent.size(), std::size_t{2});
+	const auto content = stage.sent.at(1).at("content").get<std::string>();
+	LAPILLI_CHECK(content.find("genius") != std::string::npos && content.find("@everyone") == std::string::npos);
+	service.client = "ic-2";	//別のサービスの同じ ID は別の知らせ
+	LAPILLI_CHECK_EQ(send(service, notice), 202);
+}
+
 LAPILLI_TEST("checkout の配備の待ち: 再起動の後も続き、途中だった物はやり直さない") {
 	TempDb temp;
 	{

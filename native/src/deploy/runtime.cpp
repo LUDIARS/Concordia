@@ -269,6 +269,23 @@ ReleaseOutcome DeployNoticeRuntime::release_published(const ReleasePublishedEven
 	return handle_release_published(event, ledgers->release(event.repository, event.tag), targets, release_ports());
 }
 
+DeployNoticeRuntime::ServiceNotice DeployNoticeRuntime::service_notice(const std::string& sender, const std::string& sender_name, const std::string& notice_id,
+	const std::string& text) {
+	if (!discord_setting(kSystemChannelKey) || !options_.rest) return ServiceNotice::Unconfigured;
+	const std::string kTarget = "system-channel";
+	const auto ledger = options_.ledgers->service(sender, notice_id);
+	if (!ledger.begin({kTarget})) return ServiceNotice::Duplicate;
+	try {
+		if (!post_system_channel(neutralize_package_update_text("📨 " + sender_name + ": " + text))) throw std::runtime_error("system Discord channel is not configured");
+		ledger.delivered(kTarget);
+	} catch (...) {
+		ledger.end();
+		throw;
+	}
+	ledger.end();
+	return ServiceNotice::Delivered;
+}
+
 bool DeployNoticeRuntime::deploy_channel_configured() const { return discord_setting(kDeployChannelKey).has_value(); }
 
 PackageUpdateOutcome DeployNoticeRuntime::package_updates(const PackageUpdateEvent& event) {

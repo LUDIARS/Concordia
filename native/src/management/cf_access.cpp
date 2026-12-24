@@ -1,6 +1,8 @@
 // Domain: management
 #include "management/cf_access.hpp"
 
+#include "shared/narrow.hpp"
+
 #include <lapilli/crypto.hpp>
 #include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
@@ -49,7 +51,7 @@ std::string text_at(const Json& object, const char* name) {
 
 Bn number(const Json& jwk, const char* name) {
 	const auto raw = lapilli::crypto::base64url_decode(text_at(jwk, name));
-	return raw && !raw->empty() ? Bn(BN_bin2bn(bytes(*raw), static_cast<int>(raw->size()), nullptr)) : nullptr;
+	return raw && !raw->empty() ? Bn(BN_bin2bn(bytes(*raw), shared::narrow<int>(raw->size()), nullptr)) : nullptr;
 }
 
 Pkey rsa_key(const Json& jwk) {

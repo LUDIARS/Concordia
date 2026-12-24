@@ -125,6 +125,8 @@ void SslContextFree::operator()(ssl_ctx_st* context) const noexcept { SSL_CTX_fr
 Checked<SslContextPtr> make_client_context(const TlsIdentity& identity, const TlsPeers& peers) {
 	auto context = make_context(TLS_client_method(), identity, peers);
 	if (!context) return context;
+	//ALPN の名前は 1〜255 バイト (RFC 7301)
+	if (peers.alpn.empty() || peers.alpn.size() > std::numeric_limits<unsigned char>::max()) return failure("alpn", "名前の長さが合わない");
 	std::basic_string<unsigned char> list(1, static_cast<unsigned char>(peers.alpn.size()));
 	list.append(peers.alpn.begin(), peers.alpn.end());
 	//この関数だけ成功が 0

@@ -8,6 +8,7 @@
 #include <openssl/evp.h>
 
 #include <memory>
+#include <utility>
 
 namespace concordia::web_push {
 
@@ -25,6 +26,7 @@ std::string hkdf_expand_one(std::string_view prk, std::string_view info, std::si
 }
 
 std::string aes128gcm_seal(std::string_view key, std::string_view nonce, std::string_view plain) {
+	if (!std::in_range<int>(nonce.size()) || !std::in_range<int>(plain.size())) throw EncryptionError("aes128gcm: input too large");
 	std::unique_ptr<EVP_CIPHER_CTX, CipherFree> ctx(EVP_CIPHER_CTX_new());
 	if (!ctx || EVP_EncryptInit_ex(ctx.get(), EVP_aes_128_gcm(), nullptr, nullptr, nullptr) != 1 ||
 		EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_IVLEN, static_cast<int>(nonce.size()), nullptr) != 1 ||

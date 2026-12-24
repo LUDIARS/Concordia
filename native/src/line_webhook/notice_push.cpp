@@ -1,6 +1,8 @@
 // Domain: line-webhook-relay
 #include "line_webhook/notice_push.hpp"
 
+#include "shared/narrow.hpp"
+
 #include <memory>
 
 namespace concordia::line_webhook {
@@ -52,7 +54,7 @@ NoticePusher make_notice_pusher(NoticePushDeps deps) {
 			return report;
 		}
 		//再送しない (LINE-WH-INV-30)。トークごとに 1 回だけ送る (TS 版は同時に送るが、集計は宛先の順で同じ)
-		report.talks = static_cast<int>(resolved.talk_ids.size());
+		report.talks = shared::narrow<int>(resolved.talk_ids.size());
 		for (std::size_t index = 0; index < resolved.talk_ids.size(); ++index) {
 			PushRequest push;
 			push.access_token = *access_token;

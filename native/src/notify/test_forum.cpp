@@ -3,6 +3,7 @@
 #include "notify/test_forum.hpp"
 
 #include "desk/policy.hpp"
+#include "shared/narrow.hpp"
 #include "shared/redact.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -342,7 +343,7 @@ TestForumReconcileResult reconcile_test_forum(TestForumReconcileInput input) {
 	std::map<std::string, const TestForumTerminal*> terminal_by_pr;
 	for (const auto& terminal : terminals) terminal_by_pr[pr_key(terminal.repo_origin, terminal.pr_number)] = &terminal;
 	const auto existing = surfaces.list_open();
-	result.scanned = static_cast<int>(existing.size());
+	result.scanned = shared::narrow<int>(existing.size());
 	std::set<std::string> kept_keys;
 	//1 投稿の Discord の失敗で同期全体を止めない (DB を書き戻さないので次の周期にやり直す)
 	const auto isolate = [&result, &warn](const std::string& label, const std::function<void()>& run) {
@@ -465,7 +466,7 @@ TestForumReconcileResult reconcile_test_forum(TestForumReconcileInput input) {
 			if (has_test_controls(candidate) && adapter.render) isolate(key + ":controls", [&] { render_controls(row.id); });
 		});
 	}
-	result.kept = static_cast<int>(kept_keys.size());
+	result.kept = shared::narrow<int>(kept_keys.size());
 	return result;
 }
 

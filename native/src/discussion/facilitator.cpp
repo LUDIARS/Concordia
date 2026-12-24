@@ -1,6 +1,8 @@
 // Domain: team-discussion-conversation
 #include "discussion/facilitator.hpp"
 
+#include "shared/narrow.hpp"
+
 #include <algorithm>
 
 namespace concordia::discussion {
@@ -61,7 +63,7 @@ void Facilitator::evaluate(const Candidate& job) {
 
 void Facilitator::deliver(const Candidate& job) {
 	if (!job.delta || !job.proposed_summary) throw std::runtime_error("Ready discussion is missing its decision");
-	const int part = static_cast<int>(job.receipt_ids.size());
+	const int part = shared::narrow<int>(job.receipt_ids.size());
 	if (!store_.claim_delivery(job)) return;
 	std::optional<Receipt> receipt;
 	try {

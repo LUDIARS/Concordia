@@ -25,7 +25,8 @@
 namespace taskflow_fixture {
 
 using lapilli::Json;
-using namespace concordia;
+namespace actio = concordia::actio;
+namespace taskflow = concordia::taskflow;
 using actio_fixture::same;
 
 inline const Json& fixture() {

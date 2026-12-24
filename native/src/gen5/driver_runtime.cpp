@@ -2,6 +2,7 @@
 #include "gen5/driver_runtime.hpp"
 
 #include <exception>
+#include <utility>
 
 namespace concordia::gen5 {
 
@@ -78,7 +79,7 @@ void DriverRuntime::poll_once() {
 			driver_->on_event(to_observed_event(event));
 			cursor_ = event.seq;
 		}
-		if (static_cast<int>(batch.size()) < kPollBatch) return;
+		if (std::cmp_less(batch.size(), kPollBatch)) return;
 	}
 }
 

@@ -9,6 +9,7 @@
 #include <fstream>
 #include <memory>
 #include <sstream>
+#include <utility>
 #include <vector>
 
 namespace concordia::shared {
@@ -55,6 +56,7 @@ SecretBox::~SecretBox() { lapilli::crypto::cleanse(key_); }
 bool is_encrypted(std::string_view value) { return value.substr(0, kPrefix.size()) == kPrefix; }
 
 std::string SecretBox::encrypt(std::string_view plain) const {
+	if (!std::in_range<int>(plain.size())) throw SecretBoxError("secret-box: encrypt failed");
 	const std::string iv = lapilli::crypto::random_bytes(kIvBytes);
 	Ctx ctx(EVP_CIPHER_CTX_new());
 	if (!ctx) throw SecretBoxError("secret-box: cipher context");
@@ -87,6 +89,7 @@ std::optional<std::string> SecretBox::decrypt(std::string_view enc) const {
 	const auto ct = lapilli::crypto::base64_decode(parts[2]);
 	//node は 12 バイト以外の IV も受けるが、TS 版の暗号化は 12 バイトだけを作る。タグは 16 バイト
 	if (!iv || !tag || !ct || iv->empty() || tag->size() != kTagBytes) return std::nullopt;
+	if (!std::in_range<int>(iv->size()) || !std::in_range<int>(ct->size())) return std::nullopt;
 	Ctx ctx(EVP_CIPHER_CTX_new());
 	if (!ctx) return std::nullopt;
 	std::string plain(ct->size(), '\0');

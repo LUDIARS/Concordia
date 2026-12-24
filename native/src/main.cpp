@@ -2175,6 +2175,26 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//CLI と MCP が使うクライアントの鍵 (計画の決定 81)
+	std::unique_ptr<interfaces::ClientStore> interface_clients;
+	std::unique_ptr<shared::Periodic> interface_sweeper;
+	try {
+		deps.interfaces.enabled = config::read_switch(env, "CONCORDIA_INTERFACES");
+		if (deps.interfaces.enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_INTERFACES=1 needs CONCORDIA_DB_PATH");
+		if (kept_db_path) {
+			interface_clients = std::make_unique<interfaces::ClientStore>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid});
+			deps.interfaces.store = interface_clients.get();
+			deps.interfaces.log = log;
+			if (deps.interfaces.enabled) {
+				interface_sweeper = std::make_unique<shared::Periodic>("interface call log sweep", std::chrono::hours(1), [store = interface_clients.get()] { store->sweep(); }, log, true);
+				interface_sweeper->start();
+				std::cerr << "concordia: client tokens for concordia-cli and concordia-mcp on\n";
+			}
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//デイリーゴール (計画の決定 71)。TS 版と同じ表・チャンネル・日記に書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::DailyGoalRuntime> daily_goals;
 	app::DailyGoalRuntime* goal_channel = nullptr;	//投稿とボタンを受けるとき (旗が入) だけ

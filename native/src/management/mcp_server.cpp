@@ -1,11 +1,10 @@
 #include "management/mcp_server.hpp"
 
-#include "http/zod_schema.hpp"
+#include "interfaces/mcp_rpc.hpp"
 
 #include <lapilli/url.hpp>
 
 #include <algorithm>
-#include <array>
 #include <stdexcept>
 #include <vector>
 
@@ -14,47 +13,17 @@ namespace concordia::management {
 namespace {
 
 namespace zod = http::zod;
+using interfaces::choice;
+using interfaces::described;
+using interfaces::Field;
+using interfaces::optional;
+using interfaces::text;
+using interfaces::text_result;
 using lapilli::json::Json;
 using lapilli::json::stringify;
 
 constexpr const char* kDefaultBaseUrl = "http://127.0.0.1:11111";
 constexpr std::chrono::seconds kTimeout{15};
-constexpr std::array<const char*, 5> kProtocolVersions = {"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"};
-constexpr int kMethodNotFound = -32601;
-constexpr int kInternalError = -32603;
-
-//---- 道具の入力。検査の型と、見せる JSON Schema を一緒に持つ
-
-struct Field {
-	std::string name;
-	zod::Type type;
-	Json schema;
-	bool required = true;
-};
-
-Field optional(Field field) {
-	field.type = field.type.optional();
-	field.required = false;
-	return field;
-}
-
-Field described(Field field, const char* description) {
-	field.schema["description"] = description;
-	return field;
-}
-
-Field text(const char* name, std::size_t min, std::size_t max) {
-	Json schema{{"type", "string"}};
-	auto type = zod::string();
-	if (min > 0) {
-		schema["minLength"] = min;
-		type = type.min(min);
-	}
-	schema["maxLength"] = max;
-	return {name, type.max(max), schema};
-}
-
-Field choice(const char* name, const std::vector<std::string>& values) { return {name, zod::enumeration(values), Json{{"type", "string"}, {"enum", values}}}; }
 
 Json positive_schema() { return Json{{"type", "integer"}, {"exclusiveMinimum", 0}}; }
 
@@ -120,81 +89,6 @@ const std::vector<Tool>& tools() {
 	return kTools;
 }
 
-Json input_schema(const Tool& tool) {
-	constexpr const char* kDialect = "http://json-schema.org/draft-07/schema#";
-	if (tool.fields.empty()) return Json{{"$schema", kDialect}, {"type", "object"}, {"properties", Json::object()}};
-	Json properties = Json::object();
-	Json required = Json::array();
-	for (const auto& field : tool.fields) {
-		properties[field.name] = field.schema;
-		if (field.required) required.push_back(field.name);
-	}
-	Json out{{"type", "object"}, {"properties", properties}};
-	if (!required.empty()) out["required"] = required;
-	out["additionalProperties"] = false;
-	out["$schema"] = kDialect;
-	return out;
-}
-
-Json list_tools() {
-	Json out = Json::array();
-	for (const auto& tool : tools()) {
-		out.push_back(Json{{"name", tool.name}, {"description", tool.description}, {"inputSchema", input_schema(tool)}, {"execution", Json{{"taskSupport", "forbidden"}}}});
-	}
-	return Json{{"tools", out}};
-}
-
-Json initialized(const Json& params) {
-	const auto wanted = params.is_object() ? params.value("protocolVersion", Json(nullptr)) : Json(nullptr);
-	const auto known = std::find_if(kProtocolVersions.begin(), kProtocolVersions.end(), [&](const char* version) { return wanted == version; });
-	return Json{{"protocolVersion", known == kProtocolVersions.end() ? kProtocolVersions.front() : *known}, {"capabilities", Json{{"tools", Json{{"listChanged", true}}}}},
-		{"serverInfo", Json{{"name", "concordia-management"}, {"version", "0.1.0"}}}};
-}
-
-Json text_result(const std::string& body, bool error) {
-	Json out{{"content", Json::array({Json{{"type", "text"}, {"text", body}}})}};
-	if (error) out["isError"] = true;
-	return out;
-}
-
-//SDK の getParseErrorMessage と同じ並べ方 (「文 at 場所」を行に分ける)
-std::string issue_lines(const std::vector<Json>& issues) {
-	std::string out;
-	for (const auto& issue : issues) {
-		std::string at;
-		for (const auto& piece : issue.at("path")) {
-			if (piece.is_number()) at += "[" + stringify(piece) + "]";
-			else at += (at.empty() ? "" : ".") + piece.get<std::string>();
-		}
-		if (!out.empty()) out += "\n";
-		out += issue.at("message").get<std::string>() + (at.empty() ? "" : " at " + at);
-	}
-	return out;
-}
-
-//入力の誤りなら nullopt にして文を error に置く
-std::optional<Json> checked_input(const Tool& tool, const Json* arguments, std::string& error) {
-	//入力の無い道具は object であることだけを見る
-	if (tool.fields.empty()) {
-		if (arguments != nullptr && arguments->is_object()) return Json::object();
-		error = "Invalid input: expected object, received " + std::string(arguments == nullptr ? "undefined" : arguments->type_name());
-		return std::nullopt;
-	}
-	zod::ObjectType::Shape shape;
-	for (const auto& field : tool.fields) shape.emplace_back(field.name, field.type);
-	auto outcome = zod::object(std::move(shape)).parse(arguments);
-	if (!outcome.ok()) {
-		error = issue_lines(outcome.issues);
-		return std::nullopt;
-	}
-	return std::move(*outcome.value);
-}
-
-struct RpcError {
-	int code;
-	std::string message;
-};
-
 } // namespace
 
 McpConfig read_mcp_config(const config::Env& env) {
@@ -214,35 +108,13 @@ McpConfig read_mcp_config(const config::Env& env) {
 }
 
 std::optional<std::string> McpServer::handle(const std::string& line) const {
-	const auto message = lapilli::json::try_parse(line);
-	if (!message || !message->is_object() || !message->contains("method") || !message->at("method").is_string() || !message->contains("id")) return std::nullopt;
-	const auto& id = message->at("id");
-	if (!id.is_string() && !id.is_number_integer()) return std::nullopt;
-	const auto method = message->at("method").get<std::string>();
-	const auto params = message->value("params", Json(nullptr));
-	try {
-		Json result;
-		if (method == "initialize") result = initialized(params);
-		else if (method == "ping") result = Json::object();
-		else if (method == "tools/list") result = list_tools();
-		else if (method == "tools/call") result = call_tool(params);
-		else throw RpcError{kMethodNotFound, "Method not found"};
-		return stringify(Json{{"result", result}, {"jsonrpc", "2.0"}, {"id", id}});
-	} catch (const RpcError& error) {
-		return stringify(Json{{"jsonrpc", "2.0"}, {"id", id}, {"error", Json{{"code", error.code}, {"message", error.message}}}});
-	}
-}
-
-Json McpServer::call_tool(const Json& params) const {
-	if (!params.is_object() || !params.contains("name") || !params.at("name").is_string()) throw RpcError{kInternalError, "tools/call needs params.name"};
-	const auto name = params.at("name").get<std::string>();
-	const auto tool = std::find_if(tools().begin(), tools().end(), [&](const Tool& candidate) { return candidate.name == name; });
-	if (tool == tools().end()) return text_result("MCP error -32602: Tool " + name + " not found", true);
-	std::string error;
-	const auto input = checked_input(*tool, params.contains("arguments") ? &params.at("arguments") : nullptr, error);
-	if (!input) return text_result("MCP error -32602: Input validation error: Invalid arguments for tool " + name + ": " + error, true);
-	const auto wanted = tool->request(*input);
-	return request(wanted.method, wanted.path, wanted.body);
+	interfaces::McpService service{"concordia-management", {}, [this](const interfaces::McpTool& chosen, const Json& input) {
+		const auto tool = std::find_if(tools().begin(), tools().end(), [&](const Tool& candidate) { return candidate.name == chosen.name; });
+		const auto wanted = tool->request(input);
+		return request(wanted.method, wanted.path, wanted.body);
+	}};
+	for (const auto& tool : tools()) service.tools.push_back({tool.name, tool.description, tool.fields, std::nullopt});
+	return interfaces::answer_line(service, line);
 }
 
 Json McpServer::request(const std::string& method, const std::string& path, const std::optional<Json>& body) const {

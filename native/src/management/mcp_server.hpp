@@ -32,7 +32,6 @@ public:
 	std::optional<std::string> handle(const std::string& line) const;
 
 private:
-	lapilli::Json call_tool(const lapilli::Json& params) const;
 	lapilli::Json request(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body) const;
 
 	McpConfig config_;

@@ -456,6 +456,7 @@ lapilli::Json desk_request_json(const desk::DeskRequest& r, std::size_t open_car
 }
 
 bool desk_requester_trusted(const config::ModeDecision& mode, const ServerRequest& request, const RequestContext& context) {
+	if (context.client) return false;	//鍵を持つ道具 (AI を含む) の依頼は、持ち主の依頼とみなさない
 	if (context.admin_actor == web_sso::AdminActor::Allowed) return true;
 	if (!local_pr_requester(mode, context)) return false;
 	//持ち主の SSO は Cookie だけで動くので、同じオリジンの画面からの送信だけを持ち主の依頼とする

@@ -306,6 +306,15 @@ add_library(concordia_core STATIC
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
+	src/http/interface_routes.cpp
+	src/interfaces/catalog.cpp
+	src/interfaces/catalog_table.cpp
+	src/interfaces/cli.cpp
+	src/interfaces/clients.cpp
+	src/interfaces/fields.cpp
+	src/interfaces/mcp.cpp
+	src/interfaces/mcp_rpc.cpp
+	src/interfaces/remote.cpp
 	src/http/discussion_routes.cpp
 	src/discussion/answer.cpp
 	src/discussion/answerer.cpp
@@ -475,6 +484,13 @@ concordia_configure_target(concordia)
 add_executable(concordia-management-mcp src/management_mcp_main.cpp)
 target_link_libraries(concordia-management-mcp PRIVATE concordia_core)
 concordia_configure_target(concordia-management-mcp)
+# Cc の 3 つの口のうち CLI と MCP (計画の決定 81)
+add_executable(concordia-cli src/cli_main.cpp)
+target_link_libraries(concordia-cli PRIVATE concordia_core)
+concordia_configure_target(concordia-cli)
+add_executable(concordia-mcp src/mcp_main.cpp)
+target_link_libraries(concordia-mcp PRIVATE concordia_core)
+concordia_configure_target(concordia-mcp)
 
 
 if(CONCORDIA_NATIVE_TESTS)
@@ -559,6 +575,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		project_codes_write
 		org_registry
 		ai_budget
+		interfaces
 		daily_goals
 		daily_goals_runtime
 		knowledge

@@ -350,7 +350,7 @@ P10 は人の指示を待つ。P9 は決定 59〜80、P8 は次のとおり終�
 1. 前もって確かめる (本番に触れない)
     - 本番の DB の写しで C++ 版が起動し、画面と読む口が答えること。表の形が古ければ起動を断る。
     - その写しで、C++ 版が書いた後に TS 版が起動し直せること (戻す道の確認)。
-    - Windows でのビルドとテスト。実行ファイルは `concordia`・`concordia-management-mcp` の 2 つ。
+    - Windows でのビルドとテスト。実行ファイルは `concordia`・`concordia-management-mcp`・`concordia-cli`・`concordia-mcp` の 4 つ。
 2. 決めて渡す設定
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。

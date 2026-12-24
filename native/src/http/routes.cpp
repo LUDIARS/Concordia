@@ -106,6 +106,12 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 }
 
 ServerResponse Routes::handle(const ServerRequest& request, const RequestContext& context) const {
+	//クライアントの鍵の付いた要求は、操作の一覧に照らしてから通す
+	if (auto passed = pass_client(deps_.interfaces, request, context, [&](const RequestContext& inside) { return dispatch(request, inside); })) return std::move(*passed);
+	return dispatch(request, context);
+}
+
+ServerResponse Routes::dispatch(const ServerRequest& request, const RequestContext& context) const {
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	if (request.path == "/v1/health") {
 		if (!read) return error(405, "method_not_allowed");
@@ -119,6 +125,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		if (request.method != "POST") return error(405, "method_not_allowed");
 		return notify(request);
 	}
+	if (auto interfaces = handle_interfaces(deps_.interfaces, request, context)) return std::move(*interfaces);
 	if (request.path == "/v1/control/cards") {
 		if (!read) return error(405, "method_not_allowed");
 		return list_cards(request, context);
@@ -193,7 +200,7 @@ ServerResponse Routes::federation_tasks(const ServerRequest& request, const Requ
 	//管理者 (公開ホストで通った owner / admin、または管理トークンの一致) か、公開側でない loopback の内側だけを信じる。
 	//cloudflared は同じ機械から来るので、接続元が loopback でもトンネル由来なら公開側として扱う
 	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
-	if (!context.viewer.is_admin && !local) return error(403, "loopback_only");
+	if (!context.viewer.is_admin && !context.client && !local) return error(403, "loopback_only");
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	const bool collection = request.path == "/v1/federation/tasks";
 	std::string id;

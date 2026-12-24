@@ -246,6 +246,22 @@ LAPILLI_TEST("再送しても二重に数えない: 同じ走行は revision が
 	LAPILLI_CHECK_EQ(again.last_reports().size(), std::size_t{2});
 }
 
+LAPILLI_TEST("動いている走行は、数の変わらない送り直しで受けた時刻だけが新しくなる") {
+	Fixture f;
+	const Json running{{"outcome", "running"}, {"revision", 2}};
+	const auto alive = [&] { return f.usage.running(f.now - nexus::kStaleAfterMs).size(); };
+	f.send("site-a", Json::array({run("long", 100, 10, running)}));
+	f.now += nexus::kStaleAfterMs + 1;
+	LAPILLI_CHECK_EQ(alive(), std::size_t{0});
+	LAPILLI_CHECK_EQ(f.send("site-a", Json::array({run("long", 999, 99, running)})).at("body").at("ignored"), Json(1));
+	LAPILLI_CHECK_EQ(alive(), std::size_t{1});
+	LAPILLI_CHECK_EQ(f.summary(Fixture::admin()).at("total").at("inputTokens"), Json(100));	//数は前のまま
+	//古い報告と、もう終わった走行は動いている扱いに戻さない
+	f.send("site-a", Json::array({run("long", 100, 10, {{"outcome", "done"}, {"revision", 3}})}));
+	f.send("site-a", Json::array({run("long", 100, 10, {{"outcome", "running"}, {"revision", 3}})}));
+	LAPILLI_CHECK_EQ(alive(), std::size_t{0});
+}
+
 LAPILLI_TEST("Cc が配った仕事: 結果の使用量は割り当て 1 件 1 行、同じ割り当ての Nexus の報告があればそちらだけ") {
 	Fixture f;
 	LAPILLI_CHECK(f.usage.record_task(assignment("asg-1", federation::TaskUsage{100, 10}), f.now));

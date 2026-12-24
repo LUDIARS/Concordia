@@ -42,6 +42,7 @@
 //   POST /v1/nexus/hooks・GET /v1/harness/audit  各自の Nexus のフックの記録 (http/hook_log_routes.hpp。P9)
 //   POST|GET /v1/nexus/work・GET /v1/work/repos  各自の Nexus が報告する作業 (http/work_routes.hpp。P9)
 //   /v1/nexus/proposals …・/v1/dictionary-proposals …・/v1/shared-memories …  辞書の更新の提案 (http/change_proposal_routes.hpp。P9)
+//   /v1/admin/interface-clients …・GET /v1/interfaces/self  CLI と MCP が使うクライアントの鍵 (http/interface_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
@@ -96,6 +97,7 @@
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
 #include "http/inbox_routes.hpp"
+#include "http/interface_routes.hpp"
 #include "http/not_ported_routes.hpp"
 #include "http/privacy_routes.hpp"
 #include "web/static_site.hpp"
@@ -150,6 +152,7 @@ struct RouteDeps {
 	SprintRouteDeps sprints;
 	BountyRouteDeps bounty;	//バグバウンティ (P9)
 	AiBudgetRouteDeps ai_budget;	//Cc 自身の AI の予算 (P9)
+	InterfaceRouteDeps interfaces;	//クライアントの鍵 (P9)
 	DailyGoalRouteDeps daily_goals;	//デイリーゴール (P9)
 	DiscussionRouteDeps discussion;	//チームの議論の添付 (P9)
 	KnowledgeRouteDeps knowledge;	//ナレッジフロー (計画の決定 71)
@@ -205,6 +208,7 @@ public:
 	lapilli::http::ServerResponse handle(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
 
 private:
+	lapilli::http::ServerResponse dispatch(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
 	lapilli::http::ServerResponse notify(const lapilli::http::ServerRequest& request) const;
 	lapilli::http::ServerResponse list_cards(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
 	lapilli::http::ServerResponse gen5_status(const lapilli::http::ServerRequest& request) const;

@@ -114,6 +114,96 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 `concordia-cli catalog --markdown` が書き出す。手で直さず、テスト (`interfaces`) が一覧とのずれを落とす。
 
 <!-- catalog:begin -->
+| 操作 | 段 | 口 | 中身 | CLI | MCP | Web |
+|---|---|---|---|---|---|---|
+| `cards.list` | read | `GET /v1/control/cards` | 管制カード (人の判断と作業) の一覧 | ○ | ○ | ○ |
+| `cards.triage` | write | `PATCH /v1/control/cards/:id` | カードの優先度・担当・催促を決める | ○ | ○ | ○ |
+| `cards.done` | human | `PATCH /v1/control/cards/:id` | 人の作業のカードを「済み」にする | ○ | — | ○ |
+| `cards.answer` | human | `POST /v1/control/cards/:id/answer` | 判断カードに答える。名乗った本人だけなので画面から | — | — | ○ |
+| `work.list` | read | `GET /v1/nexus/work` | 作業の一覧。mine は自分の分、org は組織全体の件数と状態 | ○ | ○ | ○ |
+| `work.repos` | read | `GET /v1/work/repos` | プロジェクトごとの作業 | ○ | ○ | ○ |
+| `work.propose` | write | `POST /v1/instructions/desk-requests` | 作業を提案する。人が判断カードで承認するまで始まらない | ○ | ○ | ○ |
+| `sessions.list` | read | `GET /v1/monitor` | 動いている・途絶えた・終わった走行 | ○ | ○ | ○ |
+| `sessions.conflicts` | read | `GET /v1/monitor/conflicts` | 同じプロジェクトで動いている走行 | ○ | ○ | ○ |
+| `machines.list` | read | `GET /v1/machines` | 機械ごとの様子。報告の無い機械は unknown | ○ | ○ | ○ |
+| `tasks.list` | read | `GET /v1/federation/tasks` | 連合の台帳の作業と、受け手の様子 | ○ | ○ | ○ |
+| `tasks.get` | read | `GET /v1/federation/tasks/:id` | 台帳の作業 1 件と、配れない理由 | ○ | ○ | ○ |
+| `tasks.submit` | human | `POST /v1/federation/tasks` | 提案と承認を通さずに、台帳へ作業を直に載せる | ○ | — | ○ |
+| `desk.list` | read | `GET /v1/desk/requests` | 依頼窓口の依頼 (新しい順) | ○ | ○ | ○ |
+| `desk.get` | read | `GET /v1/desk/requests/:id` | 依頼 1 件と、そのカード | ○ | ○ | ○ |
+| `desk.submit` | write | `POST /v1/desk/requests` | 依頼窓口へ依頼を出す (外からの依頼として扱う) | ○ | ○ | ○ |
+| `desk.choose-project` | human | `POST /v1/desk/requests/:id/project` | 依頼の対象プロジェクトを選ぶ | ○ | — | ○ |
+| `desk.retry` | human | `POST /v1/desk/requests/:id/retry-launch` | 台帳へ積み直す | ○ | — | ○ |
+| `proposals.list` | read | `GET /v1/launch-proposals` | 起動の提案の一覧 | ○ | ○ | ○ |
+| `proposals.run` | human | `POST /v1/launch-proposals/:id/run` | 提案を承認して始める | ○ | — | ○ |
+| `proposals.dismiss` | human | `POST /v1/launch-proposals/:id/dismiss` | 提案を見送る | ○ | — | ○ |
+| `prs.queue` | read | `GET /v1/prs` | PR の列と、次にすること | ○ | ○ | ○ |
+| `prs.records` | read | `GET /v1/prs/list` | PR の記録 | ○ | ○ | ○ |
+| `prs.local` | read | `GET /v1/prs/revisor` | Revisor の審査の様子 | ○ | ○ | ○ |
+| `prs.submit` | write | `POST /v1/prs/local/direct` | 枝を Revisor の審査へ出す | ○ | ○ | ○ |
+| `prs.merge` | human | `POST /v1/prs/local/:id/merge` | 審査の済んだ PR をマージする | ○ | — | ○ |
+| `prs.close` | human | `POST /v1/prs/local/:id/close` | PR を取り下げる | ○ | — | ○ |
+| `testing.list` | read | `GET /v1/testing` | 動作確認の宣言 | ○ | ○ | ○ |
+| `testing.claim` | write | `POST /v1/testing/claim` | このサービスで動作確認中だと宣言する | ○ | ○ | ○ |
+| `testing.release` | write | `POST /v1/testing/release` | 宣言を解く。service を省くと全部 | ○ | ○ | ○ |
+| `confirms.list` | read | `GET /v1/confirm` | 人の確認を待っている物 | ○ | ○ | ○ |
+| `confirms.start` | human | `POST /v1/confirm/start` | 確認を始める | ○ | — | ○ |
+| `confirms.ok` | human | `POST /v1/confirm/ok` | 確認の結果を OK にする | ○ | — | ○ |
+| `confirms.ng` | human | `POST /v1/confirm/ng` | 確認の結果を NG にする | ○ | — | ○ |
+| `issues.list` | read | `GET /v1/github/issue-runs` | GitHub の Issue から始めた作業 | ○ | ○ | ○ |
+| `issues.approve` | human | `POST /v1/github/issue-runs/:id/approve` | Issue の作業を承認する | ○ | — | ○ |
+| `issues.reject` | human | `POST /v1/github/issue-runs/:id/reject` | Issue の作業を却下する | ○ | — | ○ |
+| `issues.retry` | human | `POST /v1/github/issue-runs/:id/retry` | Issue の作業をやり直す | ○ | — | ○ |
+| `projects.list` | read | `GET /v1/project-codes` | プロジェクトのコードの一覧 | ○ | ○ | ○ |
+| `projects.origin` | read | `GET /v1/project-codes/:code/origin` | コードの登録元 | ○ | ○ | ○ |
+| `projects.gen5` | read | `GET /v1/gen5/projects/:code/status` | Gen5 の 8 ステップの進み具合 | ○ | ○ | ○ |
+| `services.list` | read | `GET /v1/service-status` | サービスの稼働 | ○ | ○ | ○ |
+| `services.versions` | read | `GET /v1/service-versions` | サービスの版 | ○ | ○ | ○ |
+| `services.hub` | read | `GET /v1/hub/services` | Hub の表 (各サービスの用件) | ○ | ○ | ○ |
+| `services.health` | read | `GET /v1/health` | Cc が動いているか | ○ | ○ | ○ |
+| `services.discord` | read | `GET /v1/discord/relay-health` | Discord への配達の状態 | ○ | ○ | ○ |
+| `teams.list` | read | `GET /v1/teams` | チームの一覧 | ○ | ○ | ○ |
+| `teams.departments` | read | `GET /v1/departments` | 部署の一覧 | ○ | ○ | ○ |
+| `teams.staff` | read | `GET /v1/staff` | 社員名簿 | ○ | ○ | ○ |
+| `sprints.list` | read | `GET /v1/control/sprints` | スプリントの今の様子 (正本は Actio) | ○ | ○ | ○ |
+| `taskflow.overview` | read | `GET /v1/taskflow/overview` | タスクの一覧 (Actio の写し) | ○ | ○ | ○ |
+| `taskflow.triage` | read | `GET /v1/admin/taskflow-triage` | 棚卸しの 1 日分 | ○ | ○ | ○ |
+| `usage.overview` | read | `GET /v1/cost/overview` | 今日と直近 7 日の使用量 | ○ | ○ | ○ |
+| `usage.report` | read | `GET /v1/nexus/usage` | 使用量の集計 (期間・プロジェクト・契約・拠点ごと) | ○ | ○ | ○ |
+| `hooks.list` | read | `GET /v1/harness/audit` | フックの記録 | ○ | ○ | ○ |
+| `goals.list` | read | `GET /v1/daily-goals` | デイリーゴール | ○ | ○ | ○ |
+| `goals.get` | read | `GET /v1/daily-goals/:id` | デイリーゴール 1 件 | ○ | ○ | ○ |
+| `cases.list` | read | `GET /v1/director/cases` | Director の案件と状態 | ○ | ○ | ○ |
+| `cases.get` | read | `GET /v1/director/cases/:id` | 案件 1 件の工程と判断 | ○ | ○ | ○ |
+| `cases.create` | write | `POST /v1/director/cases` | 案件を記録する。steps は [{kind, title, …}] | ○ | ○ | ○ |
+| `cases.update-step` | write | `PATCH /v1/director/cases/:id/steps/:step` | 工程の状態と引き継ぎを書く | ○ | ○ | ○ |
+| `cases.decide-plan` | human | `POST /v1/director/cases/:id/plan/action` | 設計を承認・差し戻し・破棄する | ○ | — | ○ |
+| `jobs.list` | read | `GET /v1/admin/cron-jobs` | 定時ジョブ | ○ | ○ | ○ |
+| `knowledge.articles` | read | `GET /v1/knowledge-flow/articles` | 取り込んだ記事と評価 | ○ | ○ | ○ |
+| `knowledge.adopt` | human | `POST /v1/knowledge-flow/articles/:id/adopt` | 記事を採用する | ○ | — | ○ |
+| `knowledge.skip` | human | `POST /v1/knowledge-flow/articles/:id/skip` | 記事を見送る | ○ | — | ○ |
+| `knowledge.skill` | human | `POST /v1/knowledge-flow/articles/:id/skill` | 記事をスキルにする | ○ | — | ○ |
+| `knowledge.retry` | human | `POST /v1/knowledge-flow/articles/:id/retry` | 記事の処理をやり直す | ○ | — | ○ |
+| `dictionary.list` | read | `GET /v1/dictionary` | 組織の辞書 (スキル・Hook・道具・差し込みの文・設定・テンプレート・ルール) | ○ | ○ | ○ |
+| `dictionary.get` | read | `GET /v1/dictionary/:kind/:name` | 辞書の 1 件の中身と版の履歴 | ○ | ○ | ○ |
+| `dictionary.installs` | read | `GET /v1/dictionary/installs` | 誰がどの版を入れているか | ○ | ○ | ○ |
+| `dictionary.put` | human | `PUT /v1/dictionary/:kind/:name` | 辞書の新しい版を積む | ○ | — | ○ |
+| `dictionary.restore` | human | `POST /v1/dictionary/:kind/:name/restore` | 前の版へ戻す | ○ | — | ○ |
+| `changes.list` | read | `GET /v1/dictionary-proposals` | 辞書の更新の提案 | ○ | ○ | ○ |
+| `changes.get` | read | `GET /v1/dictionary-proposals/:id` | 提案の中身と、今の辞書との差分 | ○ | ○ | ○ |
+| `changes.accept` | human | `POST /v1/dictionary-proposals/:id/accept` | 提案を採用する | ○ | — | ○ |
+| `changes.reject` | human | `POST /v1/dictionary-proposals/:id/reject` | 提案を却下する | ○ | — | ○ |
+| `rules.list` | read | `GET /v1/harness-rules` | 共通ルール | ○ | ○ | ○ |
+| `settings.list` | read | `GET /v1/admin/settings` | 設定の全項目と出所。秘密は、あるかどうかだけ | ○ | ○ | ○ |
+| `settings.state` | read | `GET /v1/admin/state` | 運転の設定のまとめ | ○ | ○ | ○ |
+| `settings.set` | human | `PUT /v1/admin/settings` | 設定を変える。updates は {キー: 値} | ○ | — | ○ |
+| `budget.org` | human | `GET /v1/admin/budgets/org` | Cc の AI の予算と使った分 (組織) | ○ | — | ○ |
+| `budget.self` | human | `GET /v1/admin/budgets/self` | Cc の AI の予算と使った分 (Cc 自身) | ○ | — | ○ |
+| `budget.stop` | human | `PUT /v1/admin/budgets/stop` | Cc の AI を止める・動かす | ○ | — | ○ |
+| `clients.list` | human | `GET /v1/admin/interface-clients` | クライアントの鍵の一覧 | ○ | — | ○ |
+| `clients.create` | human | `POST /v1/admin/interface-clients` | クライアントの鍵を作る。平文はこの答えにだけ出る | ○ | — | ○ |
+| `clients.revoke` | human | `POST /v1/admin/interface-clients/:id/revoke` | クライアントの鍵を失効させる | ○ | — | ○ |
+| `clients.calls` | human | `GET /v1/admin/interface-clients/calls` | 鍵で書いた操作の記録 | ○ | — | ○ |
 <!-- catalog:end -->
 
 ## 8. Web の会話

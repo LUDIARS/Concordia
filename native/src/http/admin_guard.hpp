@@ -19,7 +19,7 @@ inline bool is_read(const lapilli::http::ServerRequest& request) { return reques
 //断るときの応答。通すなら nullopt
 std::optional<lapilli::http::ServerResponse> admin_rejection(const lapilli::http::ServerRequest& request, const RequestContext& context);
 
-//読む側の守りだけ (管理者か公開側でない loopback)。手元の道具が投げる口にも使う
+//読む側の守りだけ (管理者か公開側でない loopback、または操作の一覧を通ったクライアントの鍵)。手元の道具が投げる口にも使う
 std::optional<lapilli::http::ServerResponse> viewer_rejection(const lapilli::http::ServerRequest& request, const RequestContext& context);
 
 //この機械の中のサービスからの直の要求か (ブラウザ・中継・トンネルを通った物は違う)

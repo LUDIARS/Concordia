@@ -187,6 +187,7 @@ void read_proposal_filters(const ServerRequest& request, proposals::ListQuery& q
 }
 
 bool is_direct_loopback(const ServerRequest& request, const RequestContext& context) {
+	if (context.client) return true;	//tailnet からも来る。通るのは操作の一覧にある物だけ
 	if (context.web_identity) return false;
 	for (const char* name : {"cf-ray", "cf-connecting-ip", "cf-access-jwt-assertion", "forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"}) {
 		if (request.header(name)) return false;
@@ -228,7 +229,9 @@ std::optional<ServerResponse> handle_proposals(const ProposalRouteDeps& deps, co
 	for (const auto& root : kRoots) {
 		const auto rest = path_below(request.path, root.path);
 		if (!rest) continue;
-		if (auto response = admin_actor_rejection(context.admin_actor)) return response;
+		//提案の一覧は、操作の一覧を通ったクライアントの鍵でも読める
+		const bool client_read = context.client && is_read(request);
+		if (auto response = client_read ? std::nullopt : admin_actor_rejection(context.admin_actor)) return response;
 		if (auto response = refused(root.unavailable)) return response;
 		auto response = root.handler(deps, request, path_segments(*rest));
 		return response ? std::move(response) : error_response(404, "not_found");

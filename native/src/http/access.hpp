@@ -27,6 +27,8 @@ struct RequestContext {
 	web_sso::AdminActor admin_actor = web_sso::AdminActor::NotConfigured;
 	//公開ホストの Cernere SSO を通った人 (TS 版の c.get("concordiaWebIdentity")。確認チェックシートの actor に使う)
 	std::optional<web_sso::EnterpriseSession> web_identity;
+	//クライアントの鍵 (http/interface_routes) で来た要求の鍵の ID。操作の一覧にある物だけが通っている
+	std::optional<std::string> client;
 };
 
 struct AccessResult {

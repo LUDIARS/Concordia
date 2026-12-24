@@ -157,6 +157,10 @@ UsageStore::ApplyResult UsageStore::apply(const std::string& site_id, const Usag
 		for (const auto& run : report.runs) {
 			const auto current = tx.first("SELECT revision FROM nexus_run_usage WHERE site_id = ? AND source = 'nexus' AND run_id = ?", {site_id, run.run_id});
 			if (current && integer(*current, "revision") >= run.revision) {
+				//数の変わらない長い走行も「動いている」と見せるため、同じ revision なら受けた時刻だけ新しくする
+				if (run.outcome == "running" && integer(*current, "revision") == run.revision) {
+					tx.exec("UPDATE nexus_run_usage SET received_at = ? WHERE site_id = ? AND source = 'nexus' AND run_id = ? AND outcome = 'running'", {now_ms, site_id, run.run_id});
+				}
 				++result.ignored;
 				continue;
 			}

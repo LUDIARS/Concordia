@@ -98,7 +98,7 @@ std::optional<ServerResponse> handle_auto_loop_answer(const AutoLoopRouteDeps& d
 	const auto card = deps.cards->find(parts[0]);
 	if (!card || !card->source_kind.starts_with(auto_loop::kCardSourcePrefix)) return std::nullopt;
 	//人だけが答える。クライアントの鍵 (AI) と、名乗らない手元の要求からは受けない
-	if (context.client) return error_response(403, "human_only");
+	if (context.client || context.assistant) return error_response(403, "human_only");
 	const bool admin = context.admin_actor == web_sso::AdminActor::Allowed;
 	const bool owner = context.viewer.user_id && card->owner_user_id && *context.viewer.user_id == *card->owner_user_id;
 	if (!admin && !owner) return error_response(403, "owner_only");

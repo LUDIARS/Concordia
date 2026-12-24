@@ -206,6 +206,7 @@ LAPILLI_TEST("見回りは済みと止まりを記録し、起動はせず、人
 	LAPILLI_CHECK_EQ(notices.size(), std::size_t{4});	//日が変われば、停滞も失敗ももう一度
 
 	//カード: 最初は投稿し、次からは同じ投稿を書き直す。消されていれば出し直す。子会社のチームには出さない
+	runtime.stop();	//見回りが裏の列に積んだカードを送り終えてから、1 枚ずつ見る
 	const auto card_of = [&](const std::string& case_id) {
 		runtime.update_card(case_id);
 		const std::lock_guard lock(mutex);
@@ -219,6 +220,5 @@ LAPILLI_TEST("見回りは済みと止まりを記録し、起動はせず、人
 	LAPILLI_CHECK_EQ(card_of(id).at("method").get<std::string>(), std::string("POST"));
 	const auto before = sent.size();
 	runtime.update_card(idle.at("case").at("id").get<std::string>());
-	runtime.stop();
 	LAPILLI_CHECK_EQ(sent.size(), before);
 }

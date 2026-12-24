@@ -14,6 +14,7 @@ const BUSY_INTERVAL_MS = 1_500;
 const IDLE_INTERVAL_MS = 10_000;
 const RETRY_MS = 5_000;
 const notUsed = async () => undefined;
+const said = (messages: AssistantMessage[], text: string) => messages.filter((message) => message.role === "user" && message.text === text).length;
 
 /** @implements spec/feature/cc-web-screens.md — Cc の AI との会話 */
 export function AssistantConversation({ threadId, unavailable, onRemoved }: {
@@ -27,6 +28,8 @@ export function AssistantConversation({ threadId, unavailable, onRemoved }: {
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const ids = useRef(new RequestIds());
+  /** 届いたか分からない文と、そのとき会話に出ていた同じ文の数。増えたら届いている。 */
+  const uncertain = useRef(new Map<string, number>());
 
   const reload = useVisiblePolling(async (signal) => {
     try {
@@ -34,6 +37,11 @@ export function AssistantConversation({ threadId, unavailable, onRemoved }: {
       if (isCancelled(signal)) return null;
       setThread(next.thread);
       setMessages(next.messages);
+      for (const [text, before] of uncertain.current) {
+        if (said(next.messages, text) <= before) continue;
+        uncertain.current.delete(text);
+        ids.current.settle(text);
+      }
       setError(null);
       return next.thread.busy ? BUSY_INTERVAL_MS : IDLE_INTERVAL_MS;
     } catch (cause) {
@@ -51,7 +59,10 @@ export function AssistantConversation({ threadId, unavailable, onRemoved }: {
       setThread((current) => current && { ...current, busy: true });
       return null;
     } catch (cause) {
-      if (isDeliveryUncertain(cause)) return UNCERTAIN_TEXT;
+      if (isDeliveryUncertain(cause)) {
+        if (!uncertain.current.has(text)) uncertain.current.set(text, said(messages, text));
+        return UNCERTAIN_TEXT;
+      }
       ids.current.settle(text);
       return chatErrorText(cause);
     } finally {

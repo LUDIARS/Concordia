@@ -111,6 +111,31 @@ describe("Cc の AI との会話", () => {
     expect(ids[2]).toBe(ids[1]);
   });
 
+  it("届いていたと分かった後の同じ文は、新しい要求として送る", async () => {
+    const user = userEvent.setup();
+    let messages: unknown[] = [];
+    let lost = true;
+    const server = open("/chat/assistant/t1", {
+      "GET /v1/chat/assistant/threads/t1": () => json({ thread, messages }),
+      "POST /v1/chat/assistant/threads/t1/messages": () => {
+        messages = [{ id: "1", role: "user", text: "続けて", created_at: at, operations: [] }, { id: "2", role: "assistant", text: "済みました", created_at: at, operations: [] }];
+        if (!lost) return json({ request_id: "r", accepted: true }, 202);
+        lost = false;
+        throw new TypeError("network");
+      },
+    });
+    const box = await screen.findByRole("textbox", { name: "メッセージ" });
+    await waitFor(() => expect(box).toBeEnabled());
+    await user.type(box, "続けて");
+    await user.click(screen.getByRole("button", { name: "送信" }));
+    expect(await screen.findByText("済みました")).toBeInTheDocument();
+    expect(box).toHaveValue("続けて");
+    await user.click(screen.getByRole("button", { name: "送信" }));
+    await waitFor(() => expect(server.of("POST", "/v1/chat/assistant/threads/t1/messages")).toHaveLength(2));
+    const [first, second] = server.of("POST", "/v1/chat/assistant/threads/t1/messages").map((call) => (call.body as { request_id: string }).request_id);
+    expect(second).not.toBe(first);
+  });
+
   it("答えている途中は送れず、消すのは確かめてから", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);

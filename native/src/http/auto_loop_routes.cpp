@@ -101,6 +101,8 @@ std::optional<ServerResponse> handle_auto_loop_answer(const AutoLoopRouteDeps& d
 	if (context.client || context.assistant) return error_response(403, "human_only");
 	const bool admin = context.admin_actor == web_sso::AdminActor::Allowed;
 	const bool owner = context.viewer.user_id && card->owner_user_id && *context.viewer.user_id == *card->owner_user_id;
+	//持ち主の無いカードに答えられるのは管理トークンだけ。足りない物が分かるように返す
+	if (!admin && !card->owner_user_id) return admin_actor_rejection(context.admin_actor);
 	if (!admin && !owner) return error_response(403, "owner_only");
 	if (is_cross_site(request)) return error_response(403, "cross-site request");
 	if (!is_json(request)) return error_response(415, "application/json required");

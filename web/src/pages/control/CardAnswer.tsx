@@ -23,7 +23,7 @@ export function CardAnswer({ card, onAnswered }: { card: ControlCardView; onAnsw
     setBusy(true);
     setError(null);
     try {
-      await postCardAnswer(card.id, answer);
+      await postCardAnswer(card, answer);
       setSent(answer);
       setText("");
       onAnswered();

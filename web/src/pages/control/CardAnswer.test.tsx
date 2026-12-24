@@ -90,6 +90,18 @@ describe("判断カードへの答え", () => {
     expect(server.of("POST", PATH).map((call) => call.body)).toEqual([{ answer: "承認" }, { answer: "承認: 本番には出さない" }, { answer: "断る" }]);
   });
 
+  it("持ち主の無いオートループのカードは、管理トークンが無ければ入力を求める", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.spyOn(window, "prompt").mockReturnValue("admin");
+    const server = fakeServer({ [`POST ${PATH}`]: (call: { headers: Record<string, string> }) =>
+      call.headers["x-concordia-admin-token"] ? json({ ok: true }) : json({ error: "admin_token_required" }, 401) });
+    render(<CardAnswer card={card({ source_kind: "auto-loop:Cc", owner_user_id: null })} onAnswered={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "承認" }));
+    await screen.findByRole("status");
+    expect(server.of("POST", PATH)).toHaveLength(2);
+  });
+
   it("答えられない人には理由を見せる", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);

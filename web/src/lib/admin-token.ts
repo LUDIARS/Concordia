@@ -49,6 +49,13 @@ function promptForAdminToken(): string | null {
   return value?.trim() || null;
 }
 
+/** 管理トークンを先に入れてもらう (断られずに空が返る読み口のため)。 入れたら true。 */
+export function askAdminToken(): boolean {
+  const token = promptForAdminToken();
+  if (token) storeAdminToken(token);
+  return token !== null;
+}
+
 /**
  * 管理トークンを付けて送る。 トークンが無い・違うと返されたら入力を求め、 1 度だけ送り直す。
  * @param send ヘッダーを受けて要求を送る関数。

@@ -42,7 +42,7 @@ export function Nav({ items }: { items: readonly NavItem[] }) {
           {!isCollapsed && <h2 className="px-3 mb-1 text-[11px] font-semibold uppercase tracking-wide text-subtle">{section}</h2>}
           <ul className="space-y-0.5">
             {items.filter((item) => item.section === section).map((item) => {
-              const active = location.pathname === item.to || (item.to === "/workplace" && location.pathname.startsWith("/workplace/"));
+              const active = location.pathname === item.to || ((item.to === "/workplace" || item.to === "/chat") && location.pathname.startsWith(`${item.to}/`));
               return (
                 <li key={item.to}>
                   <Link

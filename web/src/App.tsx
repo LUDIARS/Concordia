@@ -8,6 +8,9 @@ import { Voice } from "./pages/Voice.js";
 import { Control } from "./pages/Control.js";
 import { Management } from "./pages/Management.js";
 import { SessionChat } from "./pages/session-chat/SessionChat.js";
+import { Chat } from "./pages/Chat.js";
+import { WorkItems } from "./pages/WorkItems.js";
+import { Dictionary } from "./pages/Dictionary.js";
 import { SessionLogs as SessionLogDetail } from "./pages/session-logs/SessionLogs.js";
 import { Sessions } from "./pages/Sessions.js";
 import { ReportView } from "./pages/ReportView.js";
@@ -44,10 +47,12 @@ import { TeamFilterProvider, TeamSelect } from "./lib/TeamFilterContext.js";
 const NAV: NavItem[] = [
   { to: "/control", label: "オーバービュー", section: "チーム" },
   { to: "/workplace", label: "職場", section: "チーム" },
+  { to: "/chat", label: "会話", section: "チーム" },
   { to: "/inbox", label: "未回答", section: "チーム" },
   { to: "/teams", label: "Teams", section: "チーム" },
   { to: "/", label: "Monitor", section: "チーム" },
   { to: "/work", label: "Work", section: "チーム" },
+  { to: "/work-items", label: "作業の一覧", section: "チーム" },
   { to: "/desk", label: "依頼窓口", section: "チーム" },
   { to: "/voice", label: "音声バディ", section: "チーム" },
   { to: "/management", label: "CDGD管理", section: "チーム" },
@@ -70,6 +75,7 @@ const NAV: NavItem[] = [
   { to: "/federation", label: "拠点", section: "運用" },
   { to: "/muse-instructions", label: "Muse 指令", section: "運用" },
   { to: "/rules", label: "ルール", section: "運用" },
+  { to: "/dictionary", label: "組織の辞書", section: "運用" },
   { to: "/projects", label: "プロジェクト", section: "設定" },
   { to: "/skills", label: "Skills", section: "設定" },
   { to: "/developer-tools", label: "開発ツール", section: "設定" },
@@ -81,7 +87,8 @@ const NAV: NavItem[] = [
 export function App() {
   const isChat = useMatch("/sessions/:id") !== null;
   const isWorkplace = useMatch("/workplace/*") !== null;
-  const isConversation = isChat || isWorkplace;
+  const isPeerChat = useMatch("/chat/*") !== null;
+  const isConversation = isChat || isWorkplace || isPeerChat;
   return (
     <TeamFilterProvider>
     <div className={`flex flex-col ${isConversation ? "h-dvh overflow-hidden" : "min-h-full"}`}>
@@ -105,6 +112,11 @@ export function App() {
           <Route path="/org-budget" element={<OrgBudget />} />
           <Route path="/bounty" element={<Bounty />} />
           <Route path="/work" element={<Work />} />
+          <Route path="/work-items" element={<WorkItems />} />
+          <Route path="/dictionary" element={<Dictionary />} />
+          <Route path="/chat" element={<Chat />} />
+          <Route path="/chat/assistant/:threadId" element={<Chat />} />
+          <Route path="/chat/session/:site/:run" element={<Chat />} />
           <Route path="/chores" element={<Chores />} />
           <Route path="/desk" element={<Desk />} />
           <Route path="/voice" element={<Voice />} />

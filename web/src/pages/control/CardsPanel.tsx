@@ -1,12 +1,14 @@
 /**
  * 管制カード欄 (Cc v5)。種別・要旨・出所・経過時間・優先度・担当者・次の催促を出し、捌きを編集する。
- * 回答は各カードの回答先 (既存の画面) で行う。「済み」にできるのは人間依頼のカードだけ (CC-V5-INV-02)。
+ * 回答は、Cc が答えを受ける出所 (card-answer.ts) ならこの欄で、ほかは各カードの回答先 (既存の画面) で行う。「済み」にできるのは人間依頼のカードだけ (CC-V5-INV-02)。
  * 破棄したカード (持ち主のセッションが active でない判断、実装メモ 14) は既定で出さず、「破棄済み n 件」の切替でだけ見る。
  */
 import { useEffect, useRef, useState } from "react";
 import { controlApi, type ControlCardList, type ControlCardView } from "./controlApi.js";
 import { usePolling } from "./usePolling.js";
 import { CardDescription } from "./CardDescription.js";
+import { CardAnswer } from "./CardAnswer.js";
+import { answerForm, cardConversation } from "./card-answer.js";
 import { ReconnectingStatus } from "../../components/ReconnectingStatus.js";
 
 const KIND_LABEL: Record<ControlCardView["card_kind"], string> = { human_action: "アクション", human_judgment: "判断" };
@@ -92,9 +94,10 @@ export function CardsPanel({ openCards }: { openCards: ReturnType<typeof usePoll
         {card.triaged_by && <span className="text-subtle">捌き: {card.triaged_by}</span>}
         {card.state === "discarded" && <span className="text-subtle">破棄: {card.discard_reason ? DISCARD_LABEL[card.discard_reason] : "理由不明"}</span>}
       </div>
+      <CardAnswer card={card} onAnswered={reload} />
       <div className="flex gap-3 text-sm">
-        {card.link && <a href={card.link} className="text-accent underline">回答する</a>}
-        {card.session_id && <a href={`/sessions/${card.session_id}`} className="text-accent underline">セッション</a>}
+        {card.link && <a href={card.link} className="text-accent underline">{answerForm(card) ? "詳しい中身" : "回答する"}</a>}
+        {card.session_id && <a href={cardConversation(card) ?? `/sessions/${card.session_id}`} className="text-accent underline">セッション</a>}
         {card.state === "open" && <button type="button" className="underline" onClick={() => setEditing(editing === card.id ? null : card.id)}>捌きを変える</button>}
       </div>
       {editing === card.id && <CardEditor card={card} onSaved={() => { setEditing(null); reload(); }} />}

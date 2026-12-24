@@ -277,6 +277,12 @@
     - セッションとの会話: 連合リンクに `chat-*` のフレームを足す。約束は `spec/feature/nexus-cc-intake.md` の第 9 章。本人が自分のセッションだけを見て書き、Cc には残さない (画面を開いている間だけメモリに置く)。誰に見せるか・残すかは人が決める (同じ章の案)。旗は `CONCORDIA_SESSION_CHAT`。
     - Cc の AI との会話: 組織の API キーで、予算を通す (決定 71)。使える操作は `spec/feature/cc-interfaces.md` の一覧の `read` と `write` だけで、人の権限が要る物は提案か判断カードにする。形は `spec/feature/cc-assistant-chat.md`。旗は `CONCORDIA_ASSISTANT_CHAT`。
     - 決定 80 の「会話の本文は集めない」は、作業の一覧についてはそのまま。
+84. P9 の 19 段め: 動いているセッションとの会話の中継 (決定 83) を `federation/chat_frames`・`nexus/session_chat{,_log,_requests}`・`http/session_chat_routes`・`app/session_chat_runtime` に作った。TS 版からの写しではない。約束は `spec/feature/nexus-cc-intake.md` の第 9 章 (数と形は 9.7)。旗は `CONCORDIA_SESSION_CHAT` (既定は切)。
+    - 使えるのは、SSO で名乗った拠点の持ち主本人だけ。管理者・管理トークン・手元の loopback・クライアントの鍵では使えず、他人の走行は有る無しも明かさない。操作の一覧 (CLI・MCP) には載せない。
+    - 本文はメモリだけに置き、DB・記録・例外の文に出さない。30 秒読まれなければ流れを止めて捨てる。鍵の形は受けたときに伏せる。
+    - 同じ `request_id` は 1 度だけ送る。切断と 30 秒の無応答は `unknown` にし、勝手に送り直さない。
+    - 公開ホストの入口は組織の owner / admin だけを通すので、それ以外の持ち主はまだ使えない。
+    - TS 版に同じ口が無いので、偽の時計のテストと、本物の口に WebSocket でつないだ通しのテストで確かめた。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 

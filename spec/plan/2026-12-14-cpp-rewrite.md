@@ -273,6 +273,13 @@
     - 点検の AI は Cc の API キーで、予算を通す (決定 71)。使えない間は「人の権限が要るか分からない」と見て、その作業を判断カードへ回す。
     - 写さない物: 回帰の保守 (N7)、停滞した子の打ち切り (時間切れは Nexus の役目)。
     - 旗は `CONCORDIA_AUTO_LOOP` (既定は切)。作っても動かさない。動かす前に人に聞く。
+    - P9 の 21 段めで `native/src/auto_loop/` に作った。形と、TS 版の不変条件 18 個の扱いは `spec/feature/auto-loop-cc.md`。突き合わせは `native/parity/tools/auto-loop.mjs`。
+    - 点検は「言葉の規則 → AI」。要る・迷う・読めない・AI が使えない作業は判断カード (`auto-loop:<code>`、同時に 5 件まで) に回し、ほかは回し続ける。
+    - 答えられるのは管理トークンか `CONCORDIA_AUTO_LOOP_OWNER` の本人だけ。クライアントの鍵 (AI) は答えられない。承認は、聞いたときの中身のその作業を 1 度渡すことだけに効く。
+    - 連合の台帳は再起動で消えるので、渡した作業は自動で渡し直さず、10 分待ってから人に聞く。
+    - 起動の提案と GitHub Issue の承認にも `approval` を付ける (`scope` は `other`)。依頼窓口などには付けない。
+    - 実装済みかの点検は Nexus の `already-done` に任せる。人の返事は Actio に書き戻さない。
+    - 旗を入れる前に人が決めること (今は安全な側で作ってある): 再起動で結果が分からなくなった作業を自動で渡し直すか、答えられる人に管理者を含めるか、承認に期限を付けるか。
 83. Web で話せる相手は、Cc の AI と、動いているセッションの両方にする。利用者の返事 (2026-12-24、原文。どちらを先に作るかを聞いて):「両方同時に」。TS 版の Web で話せたのは、動いているセッションだけだった。
     - セッションとの会話: 連合リンクに `chat-*` のフレームを足す。約束は `spec/feature/nexus-cc-intake.md` の第 9 章。本人が自分のセッションだけを見て書き、Cc には残さない (画面を開いている間だけメモリに置く)。誰に見せるか・残すかは人が決める (同じ章の案)。旗は `CONCORDIA_SESSION_CHAT`。
     - Cc の AI との会話: 組織の API キーで、予算を通す (決定 71)。使える操作は `spec/feature/cc-interfaces.md` の一覧の `read` と `write` だけで、人の権限が要る物は提案か判断カードにする。形は `spec/feature/cc-assistant-chat.md`。旗は `CONCORDIA_ASSISTANT_CHAT`。
@@ -312,7 +319,8 @@
 | `/v1/bounty/*`・`/v1/admin/bounty/*`・`/v1/projects/public-issues` | あり (決定 64) | — | 書くのは `CONCORDIA_BOUNTY=1`。走行を名乗る送り元か管理トークン |
 | `/v1/service-status`・`/v1/service-status/subsidiaries/*` | あり (決定 60) | — | 子会社に見せるサービスの選び |
 | `/v1/rules*`・`/v1/harness-rules*`・`/v1/skills*` | `http/dictionary_routes` | 移した (P9、決定 69) | 組織の辞書。巡回と LLM の補完は写さない |
-| `/v1/admin/auto-loop`・`/v1/reports*` | なし | 理由付き 404 | オートループは Nexus、報告書とポエムは捨てる (決定 71) |
+| `/v1/admin/auto-loop` | あり | 移した (P9 の 21 段め) | 決定 82 |
+| `/v1/reports*` | なし | 理由付き 404 | 報告書とポエムは捨てる (決定 71) |
 | `/v1/admin/inject-*`・`/v1/use-cases*`・`/v1/developer-tools/*`・`/v1/setup`・`/v1/machines`・`/v1/github/issue-runs`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/director/cases`・`/v1/admin/cron-jobs-agent-fallback`・`/v1/discord/relay-health`・`/v1/harness/*`・`/v1/library*`・`/v1/work/repos` | あり | 移した・形を変えた | 決定 73・76〜80。個人の PC の物を動かす口 (整理・道具の実行) とセッションの判定・会話は理由付き 404 |
 
 ## 6. main との差 (未移植)

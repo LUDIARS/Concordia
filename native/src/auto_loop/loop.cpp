@@ -17,8 +17,7 @@ constexpr const char* kClosedInActio = "Actio で閉じられました。";
 bool was_handed_over(const Ask& ask) { return ask.basis == name_of(Basis::Runner) || ask.basis == name_of(Basis::Lost); }
 
 std::string human_action(const Ask& ask) {
-	return "範囲: " + scope_label(ask.scope) + "。" + ask.reason + "\n「承認」「断る」「承認: 条件の文」のどれかで答える (POST /v1/control/cards/" + ask.card_id +
-		   "/answer)。承認は、今の中身のこの作業を 1 度渡すことだけに効く。";
+	return "範囲: " + scope_label(ask.scope) + "。" + ask.reason + "\n管制の画面で「承認」「断る」か、条件付きの承認で答える。承認は、今の中身のこの作業を 1 度渡すことだけに効く。";
 }
 
 } // namespace

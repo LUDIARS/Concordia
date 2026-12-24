@@ -200,7 +200,13 @@ struct Session : std::enable_shared_from_this<Session> {
 			if (ec) return self->finish();
 			std::string text = beast::buffers_to_string(self->buffer.data());
 			self->buffer.consume(self->buffer.size());
-			self->handle(text);
+			try {
+				self->handle(text);
+			} catch (const std::exception& error) {
+				//管制の側の失敗 (DB など)。この接続だけを切り、ほかの拠点と待ち受けは続ける。相手はつなぎ直す
+				self->impl->log("federation connection failed (remote " + self->remote + (self->site_id ? ", site " + *self->site_id : "") + "): " + error.what());
+				self->close(websocket::close_code::internal_error, "internal error");
+			}
 			self->do_read();
 		});
 	}
@@ -246,7 +252,7 @@ struct Session : std::enable_shared_from_this<Session> {
 		if (!site_id) return on_hello(frame);
 
 		if (is_task_site_frame(frame)) {
-			if (impl->deps.on_seen) impl->deps.on_seen(*site_id);
+			note_seen();
 			try {
 				if (impl->deps.on_task_frame) impl->deps.on_task_frame(*site_id, frame);
 			} catch (const std::exception& error) {
@@ -267,13 +273,23 @@ struct Session : std::enable_shared_from_this<Session> {
 		}
 		if (const auto* retired = std::get_if<RetiredFrame>(&frame)) {
 			//廃止フレーム。保存も転送もしない。記録は拠点 ID と種別だけを 1 接続 1 回
-			if (impl->deps.on_seen) impl->deps.on_seen(*site_id);
+			note_seen();
 			if (retired_noticed.insert(retired->type).second) {
 				impl->log("federation retired frame received; the site needs to be updated (site " + *site_id + ", type " + retired->type + ")");
 			}
 			return;
 		}
 		impl->log("federation frame ignored: " + std::string(frame_type(frame)) + " is not accepted from a site (site " + *site_id + ")");
+	}
+
+	//最後に見えた時刻は表示のためだけなので、書けなくてもフレームは処理する
+	void note_seen() {
+		if (!impl->deps.on_seen) return;
+		try {
+			impl->deps.on_seen(*site_id);
+		} catch (const std::exception& error) {
+			impl->log("federation last-seen update failed (site " + *site_id + "): " + error.what());
+		}
 	}
 
 	void on_hello(const Frame& frame) {
@@ -382,7 +398,11 @@ struct Session : std::enable_shared_from_this<Session> {
 			}
 		}
 		if (detached) {
-			if (impl->deps.on_detached) impl->deps.on_detached(*site_id);
+			try {
+				if (impl->deps.on_detached) impl->deps.on_detached(*site_id);
+			} catch (const std::exception& error) {
+				impl->log("federation detach handling failed (site " + *site_id + "): " + error.what());
+			}
 			impl->log("federation site disconnected (site " + *site_id + ")");
 		}
 		impl->forget(shared_from_this());
@@ -463,7 +483,17 @@ std::uint16_t FederationListener::start() {
 	const auto port = impl.acceptor.local_endpoint().port();
 	impl.guard.emplace(net::make_work_guard(impl.ioc));
 	impl.accept();
-	impl.thread = std::thread([&impl] { impl.ioc.run(); });
+	impl.thread = std::thread([&impl] {
+		//接続の中で受け止めきれなかった失敗で、Concordia 全体を落とさない
+		for (;;) {
+			try {
+				impl.ioc.run();
+				return;
+			} catch (const std::exception& error) {
+				impl.log(std::string("federation listener handler failed: ") + error.what());
+			}
+		}
+	});
 	return port;
 }
 

@@ -1,3 +1,4 @@
+// Domain: auto-loop
 // オートループの Discord の面 (TS 版 src/discord/auto-loop.ts の写し)。
 //   - /auto-loop: プロジェクト・カテゴリ・突撃の切り替え。持ち主だけ (session_control)
 //   - 実装済みの判定と、4:00 (日本時間) で締めた日の日報を報告チャンネル (houkoku_channel_id) へ 1 度ずつ送る

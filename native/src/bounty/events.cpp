@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 #include "bounty/events.hpp"
 
 #include <lapilli/text.hpp>

@@ -1,3 +1,4 @@
+// Domain: governance
 // 起動の提案の実行 (TS 版 src/launch-proposals/{service,owner-ticket-launch-adapter}.ts。計画の決定 70、P9-8)。
 // Cc は LLM を起動しない。実行は、本人の券を使って連合のタスク台帳へ 1 回だけ積むことを指す。積んだタスクは launched_session_id に
 // "federation:<task_id>" で残す。積めなければ launch_failed と理由を残し、pending には戻さない。

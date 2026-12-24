@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Discord の Gateway に 1 本つなぎ続ける (Boost.Beast の WebSocket、TLS)。判断は GatewaySession に任せ、ここは I/O だけ。
 //   - 自前の I/O の糸 1 本で持つ。dispatch はその糸の上で呼ぶので、受け手は重い仕事をしない (作業の列へ回す)
 //   - READY まで行かずに切れたら、待ちを 1 秒から 60 秒まで倍にして繋ぎ直す

@@ -1,3 +1,4 @@
+// Domain: request-desk
 // 依頼窓口の受付・一覧・人の操作の use case (TS 版 src/desk/service.ts の写し)。
 // Web と Discord は同じ submit を呼ぶ (CC-V5-INV-07)。判定は policy、保存は DeskRepository。
 // C++ 版の違い (計画の推奨 C3、決定 44):

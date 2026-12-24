@@ -1,3 +1,4 @@
+// Domain: service-hub
 #include "hub/notify_throttle.hpp"
 
 namespace concordia::hub {

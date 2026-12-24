@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営エンジンの管制カード: 判断 1 つに 1 枚・答えはリンクだけ・人の対応が要る run・ほかの出所に触れない。
 #include "ana/surface/cards.hpp"
 #include "ana/surface_bench.hpp"

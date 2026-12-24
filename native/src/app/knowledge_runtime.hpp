@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // ナレッジフローとナレッジ検索の組み立てと寿命 (TS 版 src/knowledge-flow/local-worker.ts・src/knowledge-search/runtime.ts と、
 // src/bootstrap/core.ts・src/discord/bot.ts・src/slack/bot.ts の配線。計画の決定 71、P9-13)
 //   - ナレッジフロー (CONCORDIA_KNOWLEDGE_FLOW=1): 受付 → 本文の取得 → 裏付けの検索 → 評価 → 人のレビュー → 採用資料の配達

@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Hub の attention → 管制カード (DB)。受入条件 3 (1 件増えるとカードが 1 枚、消えて 2 回読むと閉じる、届かない間は閉じない)
 // と、再起動しても閉じ損ねないこと
 #include "control_cards/schema.hpp"

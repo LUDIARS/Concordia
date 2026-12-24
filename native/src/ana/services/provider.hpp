@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 提供者へ話す口 (共通 6 操作のうち Cc が出す 5 つ)。通信 (wire/) と、既存の入口を写す内蔵の提供者 (evidence/・connect/) が実装する。
 // 約束:
 //   - 応答が無い・切れた・待ち切れたは CallFailure::unreachable。業務の失敗にも「届いていない」にも読み替えない

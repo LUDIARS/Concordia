@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 配備とリリースの知らせの受け口 (P7g)。TS 版の次の写し:
 //   - src/api/service-deployed.ts   POST /v1/events/service-deployed   (Excubitor が再起動の直後に呼ぶ)
 //   - src/api/release-published.ts  POST /v1/events/release-published  (Revisor のリリースの公開)

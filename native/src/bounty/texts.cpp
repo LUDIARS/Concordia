@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 #include "bounty/texts.hpp"
 
 #include "shared/text.hpp"

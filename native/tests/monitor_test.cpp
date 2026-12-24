@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 監視の画面とセッションの一覧を Nexus の観測から作る口 (計画の決定 57)。期待値は native/parity/fixtures/monitor.json
 #include "http/monitor_routes.hpp"
 #include "nexus/session_view.hpp"

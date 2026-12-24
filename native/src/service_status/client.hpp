@@ -1,3 +1,4 @@
+// Domain: service-status
 // Excubitor の観測 (/api/v1/federation/mesh) と拠点の登録 (/api/v1/peers) を読み、死活の表にする
 // (TS 版 src/service-status/client.ts の StatusClient と serviceStatusClient)。
 // 読んだ表は 15 秒覚え、その間は Excubitor を読み直さない。リダイレクトは失敗にする。

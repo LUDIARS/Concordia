@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 差し込みの文の口。説明は sharing_routes.hpp。
 #include "dictionary/inject_editor.hpp"
 #include "http/admin_guard.hpp"

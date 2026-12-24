@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営エンジンを合成の提供者と本物の SQLite の台帳で動かす台。時刻は手で進める。
 #pragma once
 #include "ana/engine/engine.hpp"

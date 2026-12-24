@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push の購読と VAPID の鍵の保存 (TS 版 src/db/web-push-repo.ts の写し)。
 // 表は TS 版の移行 58 と同じ web_push_config (key/value) と web_push_subscriptions。同じ DB のファイルを別の接続で使う。
 // 表が無ければ TS 版と同じ形で作り、あれば列を確かめる (足りなければ起動しない。計画の決定 10 と同じ)。

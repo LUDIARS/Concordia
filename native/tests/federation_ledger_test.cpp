@@ -1,3 +1,4 @@
+// Domain: federation
 // 管制のタスク台帳 (TS 版 task-ledger.test.ts と同じ場合)
 #include "federation/task_ledger.hpp"
 

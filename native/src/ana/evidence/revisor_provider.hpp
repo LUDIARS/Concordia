@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // Revisor の読取と remote の実測を、共通 IF の提供者 (service "revisor") として見せる内蔵の ProviderClient (共通 IF 案 §8.5.2)。
 //   主題: review.evidence.read / publication.state.read / publication.main.verify。全部その場で終わる読取で、承認は要らない。
 //   提出 (review.change.submit) は書込なので宣言しない (spec/feature/ana-cc.md の U16)。

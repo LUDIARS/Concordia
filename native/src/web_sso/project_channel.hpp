@@ -1,3 +1,4 @@
+// Domain: web-access
 // Cernere の project WS (/ws/project) への 1 本の接続。TS 版 src/web-sso/cernere-project-channel.ts と同じ動き。
 //  - project token は POST {cernere}/api/auth/login (grant_type: project_credentials) で取り、期限の 60 秒前まで使い回す
 //    (Cernere 側の発行上限が 10 回 / 300 秒なので、要求ごとに取り直さない)。

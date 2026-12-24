@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 組織の辞書のうち、文面の編集・配布・セットアップの口 (計画の決定 71)。組織モードだけで、読むのは管理者か公開側でない loopback、
 // 書くのは管理トークンと CONCORDIA_ORG_WRITE=1 (ルールとスキルの辞書と同じ)。
 //   /v1/admin/inject-manuals[/:kind]・/v1/admin/inject-sources[/:id[/history…|/restore]]  差し込みの文 (http/inject_routes.cpp。TS 版 src/api/inject-{manuals,sources}.ts)

@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 各自の Nexus から受ける口のテスト (nexus_hook_log・nexus_work・nexus_proposals) で使う道具: 名乗り・見る人・要求の作り方。
 #pragma once
 #include "federation/sites_repo.hpp"

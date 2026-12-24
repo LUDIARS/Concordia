@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // Nexus からの辞書の更新の提案 (計画の決定 71「メモリとスキルの整理はNexusでやってCcに更新提案出来るようにする」)。本文の読み取りと表 nexus_change_proposals。
 //   - 提案は中身の案であって、受けただけでは辞書は変わらない。採用と却下は人がする (proposal_review)
 //   - メモリは本人が選んで送った分だけ。承諾の印 (sharedByOwner: true) が無ければ受けない

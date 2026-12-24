@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 送り手の永続ジョブの表と走らせ手 (TS 版 job-store.test.ts と同じ場合と、C++ 版の列の糸)
 #include "gen5/job_runner.hpp"
 #include "gen5/job_store.hpp"

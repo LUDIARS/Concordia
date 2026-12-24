@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 1 つの走行の会話を、見ている間だけ持つ入れ物と、文の整え方 (計画の決定 83、nexus-cc-intake.md 第 9 章)。
 //   sanitize_message  鍵の形を伏せてから、約束の長さで切る (切る前に調べる。切れ目の鍵を見落とさないため)
 //   ChatLog           id と rev で重なりを除き、seq の順に並べ、「この印の後に変わった文」を返す

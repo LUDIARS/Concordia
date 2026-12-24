@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // P6c: Discord チャット中継の純粋な部分と中継サービス (TS 版 src/discord-chat-relay/targets.test.ts・relay-service.test.ts・
 // notice.test.ts と src/line-webhook/notice-push.test.ts の場合を写す)
 #include "chat_relay/payload.hpp"

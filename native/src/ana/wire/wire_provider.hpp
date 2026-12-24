@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // サービス間 transport で提供者へ話す口。TlsClient の上で共通 6 操作のうち 5 つを運ぶ。
 //   - 応答が無い・切れた・配置か契約に合わない → unreachable (合わないときは接続も切る)
 //   - 相手の error フレーム → refused。知らない番号は UNAVAILABLE として渡し、成功にも業務の失敗にもしない

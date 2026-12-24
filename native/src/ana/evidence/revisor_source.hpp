@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // Revisor の local PR の記録 (GET /v1/local-prs/:id) から、審査と公開の証跡を作る。読むだけ (GET 以外は出さない)。
 // 確かめた実物は LUDIARS/Revisor 5def65e3 (src/server.mjs・state-store.mjs・local-pr-service.mjs・local-reporter.mjs)。
 //   - pr/revisor.hpp の一覧は公開の項目を落とし、pr/revisor_write.hpp の単一取得は決着済みを覚えた写しで返す

@@ -1,3 +1,4 @@
+// Domain: persistence
 // JS と同じ Unicode の正規化と小文字化 (計画の決定 61)。表は自動生成 (native/tools/unicode_tables.mjs)。入力は正しい UTF-8 とする。
 #pragma once
 #include <string>

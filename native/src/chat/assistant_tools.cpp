@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "chat/assistant_tools.hpp"
 
 #include <lapilli/crypto.hpp>

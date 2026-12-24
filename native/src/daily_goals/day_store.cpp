@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 下書き・業務日・不調の知らせの表
 #include "daily_goals/store.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // チームの議論の投稿の添付を取り直す口 (TS 版 src/api/team-discussion-attachments.ts。計画の決定 71、P9-11)。
 //   GET /v1/teams/:id/discussion/messages/:messageId/attachments
 // 記録にある投稿だけを対象に、Discord から取り直してこの機械の一時フォルダへ保存し、その場所を返す。

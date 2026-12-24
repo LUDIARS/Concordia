@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 各自の Nexus が報告する作業の一覧 (計画の決定 71)。
 //   画面が読む形は native/parity/fixtures/work_repos.json (native/parity/tools/work_repos.mjs で TS 版を動かした物) と照らす。
 //   受ける形の検査・再送・自分だけと組織全体の見せ方・保存期間はここで確かめる。

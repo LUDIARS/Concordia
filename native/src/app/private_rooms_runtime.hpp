@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // 閉じたチャンネル (個人相談 /hideout・報告用) の組み立てと寿命 (計画の決定 65、P9)。CONCORDIA_PRIVATE_ROOMS=1 のときだけ作る。
 // Thread-safety: 1 本の糸で作って止める
 #pragma once

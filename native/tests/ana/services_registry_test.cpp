@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 登録簿と許可、トレースの形の検査。
 #include "ana/fixture.hpp"
 #include "ana/services/registry.hpp"

@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の Actio の口 (TS 版 actio-tasks.ts・actio-task-writer.ts の写し)。説明は actio_tasks.hpp。
 #include "gen5/actio_tasks.hpp"
 

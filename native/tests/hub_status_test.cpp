@@ -1,3 +1,4 @@
+// Domain: service-hub
 // hub-status v1 の型の検査 (受入条件 1)
 #include "hub/hub_status.hpp"
 #include "hub_fixture.hpp"

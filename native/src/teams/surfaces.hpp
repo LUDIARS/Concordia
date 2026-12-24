@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // チームの Discord の面 (TS 版 src/discord/team-surface-names.ts・src/shared/team-card*.ts・teams-repo.ts の面の部分。計画の決定 61、P9)
 // Thread-safety: 関数だけ (状態は org::Store が守る)
 #pragma once

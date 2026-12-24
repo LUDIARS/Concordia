@@ -1,3 +1,4 @@
+// Domain: governance
 // 起動の提案と本人の券の表 (TS 版 src/launch-proposals/repository.ts・src/db/owner-tickets-repo.ts。計画の決定 70、P9-8)。
 // 表は TS 版と同じ形。無ければ作り、あれば列を確かめる。DB の失敗は、口の側が launch_proposal_unavailable の 503 にする。
 // 拠点へ転送する列 (target_site_id など) は TS 版の行を読むために持つだけで、C++ 版は書かない (決定 70)。

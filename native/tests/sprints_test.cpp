@@ -1,3 +1,4 @@
+// Domain: sprint-dialogues
 // P9 の 4 段め (計画の決定 62): スプリントの判断の口・台帳・Discord への配達・ボタンと窓が TS 版 (native/parity/tools/sprints.mjs) と同じか。
 // Discord は期待値と同じ状態を REST の形で返す偽物。守りと書き込みの切り替えは C++ 版のテストで見る。
 #include "http/sprint_routes.hpp"

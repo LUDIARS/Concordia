@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートの文の部品 (P7j)。説明は review_report_text.hpp。
 #include "notify/review_report_text.hpp"
 

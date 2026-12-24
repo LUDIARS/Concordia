@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 #include "bounty/intake_service.hpp"
 
 #include <lapilli/text.hpp>

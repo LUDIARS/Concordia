@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 契約例の fixture (W01) を読む。QA の受入用の入力は別のファイルに分ける。
 #pragma once
 #include <lapilli/json.hpp>

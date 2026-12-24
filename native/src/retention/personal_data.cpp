@@ -1,3 +1,4 @@
+// Domain: data-retention
 // 人ごとの個人データの書き出しと削除 (P7k)。説明は personal_data.hpp。
 #include "retention/personal_data.hpp"
 

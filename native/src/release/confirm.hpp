@@ -1,3 +1,4 @@
+// Domain: governance
 // 確認の流れ (P7f)。TS 版の次の写し:
 //   - src/release/service-map.ts (リポ名 → Excubitor のサービスコード。catalog の cwd の末尾のディレクトリ名で突き合わせ、60 秒覚える)
 //   - src/release/confirm-intake.ts (develop にマージされた PR を確認待ちに積む。同じ merge を何度見ても 1 行。Actio に確認タスクを作る)

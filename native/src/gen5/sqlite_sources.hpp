@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の状態が読む DB の源 (TS 版 adapters/signal-source.ts、management/repository.ts、
 // conflux/merge-return-repository.ts、db/project-codes-repo.ts の読み取りだけを写す)。
 // 読むだけの接続を自分で持つ (lapilli::sqlite の Database は 1 スレッドで使うので、管制カードとは分ける)。

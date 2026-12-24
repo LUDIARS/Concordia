@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 決定的 CBOR (共通 IF 案 §3.2・§5.1)。ダイジェスト (declRev・inputHash) と新しいサービス間通信の本文に使う。
 //   許すもの: 整数 (|n| ≤ 2^53-1)・UTF-8 の文字列・配列・文字列キーの map・真偽値
 //   許さないもの: 浮動小数・byte string・tag・null・undefined・不定長・最短でない整数と長さ・重複キー・末尾の余り

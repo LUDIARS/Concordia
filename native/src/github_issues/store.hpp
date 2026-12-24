@@ -1,3 +1,4 @@
+// Domain: github-issue-workflow
 // run の台帳・受けた配送の記録・見かけた login の名簿 (TS 版 src/db/github-issue-runs-repo.ts・github-actors-repo.ts。計画の P9-16)。
 // 表は TS 版と同じ (移行 89・90・94・96 の後の形)。1 つの Issue に run は 1 本で、二重に受けても表の一意の制約が弾く。
 // Thread-safety: thread-safe

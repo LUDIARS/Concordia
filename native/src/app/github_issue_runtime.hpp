@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // GitHub の Issue から作業を始める流れの組み立てと寿命 (TS 版 bootstrap/core.ts の githubWorkerDeps と worker.ts。計画の P9-16)。
 // 一覧は DB があればいつでも読める。受け付け・追跡 (1 分ごと)・取りこぼしの拾い直し (既定 5 分ごと) は CONCORDIA_GITHUB_ISSUE_RUNS=1 のときだけで、
 // 画面の workflow「github」が切なら何もしない。承認待ちは管制カードにする。

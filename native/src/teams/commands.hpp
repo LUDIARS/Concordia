@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // チームの Discord のコマンド (/team-role・/team-goal) と管理の操作面のボタン (TS 版 src/discord/commands/team-*.ts・
 // team-admin-panel.ts。計画の決定 61、P9)。C++ 版がつなぐ Gateway は本社の Bot だけなので、本社のチームだけを扱う
 // Thread-safety: 作った物は thread-safe

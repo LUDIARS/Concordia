@@ -1,3 +1,4 @@
+// Domain: conflux-integration
 // Revisor のマージの観測と、Conflux へのフック・マージ後の再試遊の受付 (P7e)。TS 版の次の写し:
 //   - src/conflux/config.ts の CONCORDIA_CONFLUX_INTEGRATIONS・CONCORDIA_MERGE_PLAYTEST_RETURN・CONFLUX_URL / CONFLUX_HOOK_TOKEN
 //     (宛先・名乗り・ビルドの走り手の env はセッションの起動とビルドに使うもので、C++ 版は読まない)

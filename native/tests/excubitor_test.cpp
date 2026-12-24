@@ -1,3 +1,4 @@
+// Domain: observability
 // P7a: Excubitor の読み口 (TS 版 src/excubitor/client.ts・service-port.ts・pr/revisor-endpoint.ts の場合を写す)
 // 通信は差し替えた fetch で見る (テストで port を開けない)。本物の HTTP は smoke で偽の Excubitor を立てて見る
 #include "excubitor/client.hpp"

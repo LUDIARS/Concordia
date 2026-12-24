@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手の入口 (TS 版 application/driver.ts の写し、spec/feature/gen5-flow-driver.md 契約 C2)。
 //
 // 変更列に入った記録・受付台帳の記録・Revisor への提出と終局通知を受け、Gen5 が有効なプロジェクトなら:

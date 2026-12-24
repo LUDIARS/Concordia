@@ -1,3 +1,4 @@
+// Domain: taskflow
 // P7c: Actio の棚卸しと確認チェックシートと一覧 (TS 版 src/taskflow/triage-*.ts・confirmation-*.ts・overview.ts・
 // actio-overview-cache.ts・discord/actio-triage.ts の場合を写す)。
 // Node 版が書き出した期待値 (native/parity/fixtures/taskflow.json、native/parity/tools/taskflow.mjs) と突き合わせる。

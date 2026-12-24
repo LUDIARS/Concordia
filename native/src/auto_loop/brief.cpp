@@ -1,3 +1,4 @@
+// Domain: auto-loop
 #include "auto_loop/brief.hpp"
 
 #include "auto_loop/gate.hpp"

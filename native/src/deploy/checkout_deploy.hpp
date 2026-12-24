@@ -1,3 +1,4 @@
+// Domain: checkout-published-deploy
 // checkout が前に進んだリポのビルドと Excubitor 経由の再起動 (P7g)。TS 版の次の写し:
 //   - src/deploy/watch.ts (Revisor の checkout_published の知らせを拾い、同じ前進 (repo@sha か repo@pr-<n>) は 10 分のあいだ 1 回だけ)
 //   - src/deploy/deploy-service.ts (claim → build → restart。サービスごとに 1 本ずつ。失敗しても checkout の前進とマージは巻き戻さない)

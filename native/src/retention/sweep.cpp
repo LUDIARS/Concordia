@@ -1,3 +1,4 @@
+// Domain: data-retention
 // 保存期間の掃除と DB の手入れ (P7k)。説明は sweep.hpp。
 #include "retention/sweep.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: control-cards
 // 管制カードの催促 (spec/feature/control-cards.md の CC-V5-INV-05)。TS 版 reminder-policy.ts / reminder-runner.ts の写し。
 //   - 同じカードへの催促は最短 30 分あける。深夜帯 (23:00〜翌 05:00、サーバーの現地時刻) は出さない
 //   - メンションは担当者 1 人だけ (構造化フィールドの Discord ID)。本文の mention は無効化する

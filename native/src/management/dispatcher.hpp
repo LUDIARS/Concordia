@@ -1,3 +1,4 @@
+// Domain: management
 // 依頼の払い出しと結果の照合 (TS 版 src/management/{dispatcher,prompt}.ts。計画の決定 63、P9)。
 // TS 版は Cc がセッションを起こしたが、C++ 版は連合のタスク台帳へ積み、台帳の状態を依頼へ写す (依頼窓口と同じ、決定 44):
 //   台帳へ積む: launching (spawn_id = 台帳のタスク ID) → ランナーが受け取る: dispatched (session_id = ランナー ID)

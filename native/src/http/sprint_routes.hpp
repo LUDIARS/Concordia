@@ -1,3 +1,4 @@
+// Domain: http-interface
 // スプリントの人の判断の口 (TS 版 src/api/sprint-dialogues.ts と control-cards.ts の sprints。計画の決定 62、P9)。
 //   GET /v1/control/sprints  管制の画面に出す今の様子 (読むだけ。正本は Actio)
 //   GET|PUT /v1/sprint-dialogues/:key・GET /v1/sprint-dialogues/events・POST /v1/sprint-dialogues/events/:id/ack  Actio だけが使う

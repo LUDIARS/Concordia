@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // P9 のデイリーゴール (計画の決定 71): 純関数・文面・Memoria への要求と、投稿 → 登録 → 確認 → 知らせ → 締切 → まとめの手順が、
 // TS 版 (native/parity/tools/daily-goals.mjs) と同じか。Discord は期待値と同じ状態を REST の形で返す偽物。
 #include "daily_goals/discord.hpp"

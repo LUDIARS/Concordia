@@ -1,3 +1,4 @@
+// Domain: checkout-lock
 // P7e: チェックアウトの錠 (GET /v1/checkouts/lock) とサービスの版 (GET /v1/service-versions)。
 // 期待値は TS 版 (src/checkouts/origin-identity.ts・lock-evaluator.ts・api/checkouts.ts・service-versions/service-selectors.ts・
 // revisor-versions-client.ts・api/service-versions.ts) を native/parity/tools/revisor_write.mjs で動かして書き出したもの

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 登録したチームの役職へ目標を告知する (TS 版 src/team-goal-announcements・src/discord/team-goal-target.ts。計画の決定 61、P9)。
 //   - 投稿できるのは、そのチームの「目標」の面で、チームに登録した役職を管理できる人だけ
 //   - 依頼キーごとに先に予約してから送る。送れたか分からないときは送り直さず「確定できない」と答える

@@ -1,3 +1,4 @@
+// Domain: consultation
 // 閉じたチャンネル (個人相談 /hideout・報告用) を TS 版の期待値 (parity/tools/private_rooms.mjs) と突き合わせる (計画の決定 65)。
 #include "app/private_rooms_runtime.hpp"
 #include "settings_support.hpp"

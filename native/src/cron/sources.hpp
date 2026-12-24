@@ -1,3 +1,4 @@
+// Domain: parttimer-review-scheduling
 // 定時ジョブの材料の読み取り (TS 版 src/scheduler/agent-job-sources/*.ts の写し)。読むだけで、書くのはメールの取り込みの 1 回だけ。
 //   git は決まった引数だけで、シェルを通さず、10 秒まで。コード・本文・メールの中身は読んでも渡さない
 // Thread-safety: 純関数と、呼んだ糸で動く読み取りだけ

@@ -1,3 +1,4 @@
+// Domain: web-access
 // 公開ホストの SSO 設定 (spec/feature/web-sso.md「設定」)。TS 版 src/web-sso/config.ts と同じ。
 // CONCORDIA_WEB_PUBLIC_HOST が無ければ機能は無効 (nullopt)。有効にしたのに Cernere の情報が欠けていれば、
 // 公開ホストを素通しで開けてしまわないよう起動を止める (WebSsoConfigError)。

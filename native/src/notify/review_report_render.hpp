@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートの文書の本文 (計画の決定 46、P7j)。TS 版の次の写し:
 //   - src/discord/test-forum-report-stage.ts (段階 (登録テスト・Anatomia・セキュリティ・モデルレビュー) と最終結果の構造化記録の文章化)
 //   - src/discord/test-forum-report-entry.ts (審査履歴の 1 記録の見出しと本文)

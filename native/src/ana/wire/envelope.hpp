@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 応答の外側 {data, chainState, trace} と、エラーの diagnostics の読み書き (共通 IF 案 §6.1・§9)。
 #pragma once
 #include "ana/services/provider.hpp"

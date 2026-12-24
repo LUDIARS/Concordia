@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 受入 (QA): 実装ワークの完了 (共通 IF 案 §8.5・§11.3、P0-4 の反証用入力、縦断ケース 5)。
 // 変更を作る → 審査に出す → 公開を確かめる、のフローを run ごと動かし、証跡は evidence/completion の判定に通す。
 #include "ana/acceptance/rig.hpp"

@@ -1,3 +1,4 @@
+// Domain: data-retention
 // P7k: 保存期間の方針・掃除の判定・掃除の繰り返し・成功の時刻・消去の実行記録の期限・空き領域と WAL の判定・人ごとの書き出しと削除・
 // /v1/privacy の口。期待値は TS 版 (src/retention/*.ts・src/db/retention-*.ts・nightly-vacuum.ts・wal-guard.ts・personal-data-*.ts・
 // src/api/privacy.ts) を native/parity/tools/retention.mjs で動かして書き出したもの (native/parity/fixtures/retention.json)。

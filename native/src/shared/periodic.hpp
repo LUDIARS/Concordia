@@ -1,3 +1,4 @@
+// Domain: persistence
 // 一定の間隔で 1 つの仕事を回す糸 (TS 版 startSupervisedInterval の代わり)。
 // run_at_start なら始めてすぐ 1 回回す (TS 版の setInterval の前の run() と同じ)。
 // first_after を渡すと最初の回だけその時間で回す (TS 版の setTimeout で遅らせた初回と同じ)。

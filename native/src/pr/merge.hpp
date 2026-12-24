@@ -1,3 +1,4 @@
+// Domain: governance
 // local PR のマージと取り下げの判断 (P7e)。TS 版の次の写し:
 //   - src/pr/project-merge-authorization.ts (対象 PR が Concordia の管理下のプロジェクトのものか)
 //   - src/pr/revisor-merge-confirm.ts (対象の 1 件と「既にマージ済みか」の読み直し。読めなければ未マージ扱い)

@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // 採用したバグ報告の Actio のタスク (TS 版 src/bounty/actio-adapter.ts。計画の決定 64、P9)。
 // 同じ報告のタスクは source と sourceRef (報告の ID) で 1 つに決まる。積むチームが 1 つに決まらなければ作らず、理由を返す。
 // Thread-safety: thread-safe (渡された口が thread-safe なら)

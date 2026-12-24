@@ -1,3 +1,4 @@
+// Domain: checkout-published-deploy
 // checkout が前に進んだリポのビルドと再起動 (P7g)。説明は checkout_deploy.hpp。
 #include "deploy/checkout_deploy.hpp"
 

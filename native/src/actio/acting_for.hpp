@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio への書き込みに「だれの指示か」を付ける (TS 版 src/taskflow/actio-acting-for.ts の写し、Actio AT-CC-ACTING-FOR)。
 // ActingForScope を置いた糸の中の Actio 書き込み (ローカルの持ち主の POST / PATCH) に
 // x-actio-acting-for: <platform>:<userId> が付く。指示者が無い・userId の形が合わなければ付けない。

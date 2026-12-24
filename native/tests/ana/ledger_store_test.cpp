@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 台帳の口の契約の試験。新しい保存先 (Horreum) の実装も、store() だけ替えてこれに通す。
 #include "ana/ledger/ledger.hpp"
 #include "ana/ledger/sqlite_store.hpp"

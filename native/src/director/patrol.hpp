@@ -1,3 +1,4 @@
+// Domain: director-patrol
 // Director の状態の判定 (TS 版 src/director/{patrol,inquiry-patrol,step-card}.ts の純関数の写し。計画の決定 71)。
 //   plan_patrol   進行中の工程の参照先 (委託の run・台帳のタスク) を見て、進める・止める・人へ上げるを決める
 //   judge_stall   実行できる工程も動いている工程も無い案件を、続いた回数で「停滞」とみなす

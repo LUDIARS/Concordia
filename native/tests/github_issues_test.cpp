@@ -1,3 +1,4 @@
+// Domain: github-issue-workflow
 // P9-16: GitHub の Issue から作業を始める流れの判断・文・口・状態の移り方・表が TS 版 (native/parity/tools/issue-runs.mjs) と同じか。
 // GitHub へは繋がない。gh・台帳・Revisor は偽物で、呼び方と渡した本文まで照らす。
 // 依頼の文 (信頼できない入力の囲み)・台帳から消えた作業・旗と守りは C++ 版だけの物なので、手で書いた場合で見る。

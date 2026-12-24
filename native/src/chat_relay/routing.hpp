@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // 発言・お知らせのチャンネル振り分け (TS 版 src/discord-chat-relay/routing.ts の写し。
 // spec/feature/discord-chat-relay.md §受信・§お知らせチャンネル、DCR-INV-02・04・13)。
 // Discord に依存しない。呼び出し側が発言の場所 (チャンネル / スレッドなら親) と、

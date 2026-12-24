@@ -1,3 +1,4 @@
+// Domain: web-access
 // 公開ホストの SSO (TS 版 src/web-sso/{policy,config,gate,enterprise-session-client}.test.ts と同じ場合)、
 // 管理トークン (admin-actor.test.ts)、要求ごとの見る人 (http/access)
 #include "http/access.hpp"

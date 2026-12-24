@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Web の画面 (web/dist) を配る (計画の決定 48、P8)。TS 版 src/api/register-web.ts の配り方の写し:
 //   - 起動時に <root>/index.html を 1 回だけ読む (無ければ配らない。C++ 版は env で root を指したのに無ければ起動しない)
 //   - GET・HEAD でファイルがあればそれを返す (ディレクトリならその下の index.html)。種類は拡張子で決める (Hono の表と同じ)

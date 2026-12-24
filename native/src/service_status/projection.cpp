@@ -1,3 +1,4 @@
+// Domain: service-status
 #include "service_status/projection.hpp"
 
 #include <algorithm>

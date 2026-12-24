@@ -1,3 +1,4 @@
+// Domain: http-interface
 // GET /v1/discord/relay-health — Cc 自身の Discord への配達の状態 (TS 版 src/api/relay-health.ts。計画の P9-16)。読むだけ。
 // Thread-safety: thread-safe
 #pragma once

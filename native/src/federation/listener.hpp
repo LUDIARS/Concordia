@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合の口 (管制側の WebSocket、TS 版 src/federation/hq-listener.ts のうちタスクの配分に要る分)。
 // - /v1 の HTTP とは別のポート。WebSocket の `/federation/ws` だけで、HTTP の要求には 404 を返す (/v1 へ通す道は作らない)
 // - 接続元は loopback か tailnet だけ (CC-FED-T2)。allow_any_remote で外せる (TLS の前段が外から繋ぐ構成だけ)

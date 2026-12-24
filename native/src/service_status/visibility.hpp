@@ -1,3 +1,4 @@
+// Domain: service-status
 // 公開してよい拠点・サービスの判定 (TS 版 visibility.ts)。守る名前は一方向のダイジェストでだけ持つ。
 #pragma once
 #include <set>

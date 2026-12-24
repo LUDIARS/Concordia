@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // リアクション操作ごとの権限と、設定の画面からの上書き (TS 版 src/platform/reaction-workflow-capability.ts と
 // src/admin/workflow-settings.ts・src/shared/reaction-workflow-readiness.ts の写し。計画の決定 71)。
 //   権限     リアクションは誰でも押せるが、中身が起動やマージなら改めて権限を問う

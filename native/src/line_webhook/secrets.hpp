@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // LINE の秘密値と push の設定の読み書き (TS 版 src/line-webhook/channel-secrets.ts と push-token.ts (保存) の写し。
 // spec/feature/line-webhook-relay.md §秘密値)。
 // 置き場所は TS 版と同じ schema_meta の同じキー (`line_webhook.channel.<channel>.*`・`line_webhook.service.<service>.*`)。

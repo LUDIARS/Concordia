@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // P6c: Discord チャット中継の Discord 面・起動の形・管理の口 (TS 版 src/discord/chat-relay-surface.test.ts・
 // src/discord-chat-relay/admin-route.test.ts の場合を写す。Gateway の MESSAGE_CREATE の読み方は discord.js の読み方に合わせて確かめる)
 #include "chat_relay/runtime.hpp"

@@ -1,3 +1,4 @@
+// Domain: observability
 // Excubitor (サービス監視・起動制御、既定 127.0.0.1:17332) の読み取り (TS 版 src/excubitor/client.ts の写し)。
 // 読むのはサービスの一覧・1 件・liveness・topology。起動・停止・再起動 (control) は動作確認 (P7f、release/) と /ex-run・/ex-reboot が使う。
 // プロセスの写しは写していない (使うデプロイと一緒に P7g で足す)。

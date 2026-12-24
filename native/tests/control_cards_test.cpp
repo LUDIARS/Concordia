@@ -1,3 +1,4 @@
+// Domain: control-cards
 // 管制カードの表と保存 (TS 版 repository.ts と同じ開け閉め)
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"

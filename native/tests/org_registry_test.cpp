@@ -1,3 +1,4 @@
+// Domain: governance
 // P9 の 1 段め、組織の登録簿 (計画の決定 59): 部署・チーム・子会社・依頼者メモの口とプロジェクトの割り当てに同じ手順を流して、
 // 応答と表の形が TS 版 (native/parity/tools/org_registry.mjs) と同じかを見る。守り・旗・ソロ・壊れた設定は C++ 版のテストで見る。
 #include "http/org_routes.hpp"

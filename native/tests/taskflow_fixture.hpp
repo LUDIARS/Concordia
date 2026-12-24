@@ -1,3 +1,4 @@
+// Domain: taskflow
 // P7c のテストの共通の道具: Node 版が書き出した期待値 (native/parity/fixtures/taskflow.json、native/parity/tools/taskflow.mjs) の
 // 読み込み、randomUUID の ID を出てきた順の uuid-<n> に置き換える比べ方、期待値の形と C++ 版の型の行き来、
 // 台本どおりに答える偽の Actio (TS 版の fakeActio と同じ答え方)。

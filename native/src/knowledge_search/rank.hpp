@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 // 手元の文書の決まった順位付け (TS 版 src/knowledge-search/rank.ts・okf.ts の normalizeTag・src/rules/knowledge-select.ts の knowledgeTerms。
 // 計画の決定 71、P9-13)。ナレッジ検索と、チームの議論の返事 (discussion/local_search・notion) が使う。
 //   - 主はタグの一致 (珍しさの 3 倍)、従は題と本文の語の一致 (題は 2 倍)。弱い一致は採らず、同点は鍵の順

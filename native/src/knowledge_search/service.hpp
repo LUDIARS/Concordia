@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 // ナレッジ検索の手順 (TS 版 src/knowledge-search/{search-use-case,tagger,trial,runtime}.ts。計画の決定 71、P9-13)
 //   - 要求を保存 → 受付の返信 → 検索 → (0 件なら終わり) → 生成 → まとめの投稿と HTML の添付
 //   - 同じ要求 (Slack の送り直し) は何もしない。返信の失敗は記録するだけで、送り直さない

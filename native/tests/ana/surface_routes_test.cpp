@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営の HTTP: 本人の決め方と権限の表、書込の守り、読む口の中身。要求の構造体を直接渡す。
 #include "ana/surface/routes.hpp"
 #include "ana/surface_bench.hpp"

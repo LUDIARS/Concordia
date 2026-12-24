@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 本人の入口 (TS 版 src/api/{owner-entry,remote-owner-entry}.ts。計画の決定 70、P9-8)。
 //   GET /v1/owner-entry/options・POST /v1/owner-entry/{tasks|instructions|session-inputs}  iPhone のウィジェット (x-concordia-widget-caller)
 //   POST /v1/remote-owner-entry/instructions・GET /v1/remote-owner-entry/{progress|proposals/:id}  本人のリモート MCP (x-concordia-remote-caller)

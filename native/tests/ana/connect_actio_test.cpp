@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // Actio のタスク → TaskBasis (範囲・版・項目の分け方)。偽の Actio 要求で、送った method も見る
 #include "ana/connect/actio_basis.hpp"
 #include "ana/connect/task_conditions.hpp"

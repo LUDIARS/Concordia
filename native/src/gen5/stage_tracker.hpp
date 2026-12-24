@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 段階の切り替わりと周回を変更列へ積む (TS 版 application/stage-tracker.ts の写し、CC-GEN5-DRIVE-02)。
 // 前の段階と周回番号は最後に積んだ cc:gen5-stage / cc:gen5-cycle から読む (別表を持たない)。
 // 記録のキーは元の出来事から決まるので、同じ元の出来事を 2 度渡しても二重に積まない。

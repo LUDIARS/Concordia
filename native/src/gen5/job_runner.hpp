@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 送り手の永続ジョブの走らせ手 (TS 版 application/job-runner.ts と job-outcome.ts の写し、CC-GEN5-DRIVE-03)。
 // 列は 2 本: 振り分け・採用・実装 (短い、1 回 5 件) と再試遊 (長い、同時 1 本)。列ごとに糸を 1 本持つ。
 // 走らせる手 (handler) が無い種類のジョブは取り出さず pending のまま残す (C++ 版は P4 で配分の手を足す)。

@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しと確認の決まりごと (TS 版 triage-policy.ts・triage-actio.ts・confirmation-policy.ts の写し)。説明は policy.hpp。
 #include "taskflow/policy.hpp"
 

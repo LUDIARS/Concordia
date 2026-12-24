@@ -1,3 +1,4 @@
+// Domain: control-cards
 // control_cards の保存 (TS 版 src/control-cards/repository.ts の写し、Hub が使う分)。
 // 接続 1 本を mutex で守る (Hub の読み取りのスレッドと HTTP のスレッドから呼ぶ)。
 #pragma once

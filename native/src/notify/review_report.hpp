@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートの文書と配送 (計画の決定 46、P7j)。TS 版の次の写し:
 //   - src/discord/test-forum-report.ts (reviewDocuments: PR 本文・審査履歴の各記録 (無ければ取得状況と各チェック)・審査結果の文書)
 //   - src/discord/test-forum-report-legacy-keys.ts (2026-09-12 版の footer 受領印の鍵。表示には使わない)

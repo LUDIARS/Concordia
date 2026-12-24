@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // 議論の面の投稿を読み、記録する (TS 版 src/discord/{team-discussion,team-discussion-history,message-attachments}.ts。計画の決定 71、P9-11)。
 //   - 集めるのは、登録した相談面とその公開スレッドの、人の投稿だけ。Bot・webhook・システム・非公開スレッドは除く
 //   - 添付は情報 (id・名前・種類・大きさ) だけを持つ。URL は期限付きなので、要るときに投稿を読み直す

@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の紐付け (TS 版 actio-binding.ts ほかの写し)。説明は binding.hpp。
 #include "actio/binding.hpp"
 

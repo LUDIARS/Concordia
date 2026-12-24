@@ -1,3 +1,4 @@
+// Domain: governance
 // 本人のウィジェットの端末の鍵 (TS 版 src/owner-widget-entry/device-key-{domain,repo,service}.ts。計画の決定 70、P9-8)。
 // 保存するのは SHA-256 だけ。鍵そのものは発行の答えで 1 回だけ返し、一覧・ログ・知らせには出さない。有効な鍵が 1 本も無ければ全部断る。
 // Thread-safety: thread-safe

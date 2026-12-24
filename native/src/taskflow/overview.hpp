@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Cc のタスクの一覧 GET /v1/taskflow/overview の芯。TS 版の次の写し:
 //   src/taskflow/overview.ts (行の組み立て・並べ・数え)、actio-overview-cache.ts・actio-overview-cache-policy.ts (写しの持ち方)、
 //   actio-store.ts の scanForOverview・loadOverview・document・overviewDocument、subsidiary-scope.ts (組織の絞り込み)

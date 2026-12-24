@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // リアクション操作の語彙。説明は vocabulary.hpp。
 #include "reactions/vocabulary.hpp"
 

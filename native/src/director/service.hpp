@@ -1,3 +1,4 @@
+// Domain: director-patrol
 // Director の案件と工程の記録・状態の遷移・設計 (plan) の承認の記録 (TS 版 src/director/service.ts の写し。計画の決定 71)。
 // TS 版との違い: 前例 (Genius) を引かず、判断の依頼はいつも「Genius が利用できない」ときの答えになる。人への質問のカード・セッションへの指示は出さない。
 // Thread-safety: thread-safe (org::Store)。changed は書き終えてから、書いた糸で呼ぶ

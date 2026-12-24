@@ -1,3 +1,4 @@
+// Domain: project-code-registry
 // P7a: project code の登録簿・/v1/project-codes・/projects と /project-code list
 // 期待値は TS 版 (src/db/project-codes-repo.ts・api/project-codes.ts・api/project-code-origin.ts・project-code.ts・
 // discord/commands/projects.ts・projects/resolver.ts) を native/parity/tools/project_codes.mjs で動かして書き出したもの

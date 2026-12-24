@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 外の源を読む口を I/O の糸から外す作業の列
 #include "http/slow_lane.hpp"
 

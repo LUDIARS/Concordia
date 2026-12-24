@@ -1,3 +1,4 @@
+// Domain: auto-loop
 // オートループの表 (TS 版 src/auto-loop/repository.ts の写しと、C++ 版で足した auto_loop_asks)。
 //   - auto_loop_projects・_categories・_modes・_days・_tasks・_activity・_delivery は TS 版と同じ形。TS 版と同じ段の名前を使うので、TS 版の行もそのまま数えられる
 //   - runId は渡した作業の印。"reserve:<uuid>" は積む前の確保、"federation:<タスク ID>" は連合の台帳のタスク

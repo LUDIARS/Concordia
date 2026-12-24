@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定のテスト (settings・bot_config) で使う道具: 期待値の読み込み・メモリの表・使い捨ての DB。
 #pragma once
 #include "config/env.hpp"

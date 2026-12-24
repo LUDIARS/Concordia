@@ -1,3 +1,4 @@
+// Domain: federation
 #include "federation/chat_frames.hpp"
 
 #include "federation/frame_reader.hpp"

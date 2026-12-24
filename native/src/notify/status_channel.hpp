@@ -1,3 +1,4 @@
+// Domain: service-status
 // Discord のサービスの稼働のチャンネルを 1 分ごとに書き換える (TS 版 src/discord/service-status.ts の
 // startServiceStatusDiscord と statusChannelPort)。本社は全体、子会社は選んだ分だけ (計画の決定 60)。
 //   - 観測が読めないときは「以前の稼働状態は未確認」に書き換え、見せる範囲の記録は前のまま残す

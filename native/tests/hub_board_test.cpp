@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Hub の表: 前の値を出さない (受入条件 2)、カードを閉じる条件 (3)、owner の絞り込み (4)
 #include "hub/hub_board.hpp"
 #include "hub_fixture.hpp"

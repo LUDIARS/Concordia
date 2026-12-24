@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 道具と操作の入力の欄。検査の型 (zod の写し) と、見せる JSON Schema を一緒に持つ。MCP の道具と CLI の命令が同じ物を使う。
 // Thread-safety: 値だけ。作った後は変えない。
 #pragma once

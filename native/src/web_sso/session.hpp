@@ -1,3 +1,4 @@
+// Domain: web-access
 // Cernere の企業セッション (module "enterprise") の型と、呼ぶ口。TS 版 src/web-sso/enterprise-session-client.ts と同じ。
 // login は Cloudflare Access の JWT を Cernere に渡して検証させる (CC-SSO-INV-02)。Cc 自身は JWT を解かない。
 // 失敗は 2 種類: Cernere が拒否した (CernereRejected) と、届かなかった (CernereUnavailable)。

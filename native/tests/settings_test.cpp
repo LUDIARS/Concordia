@@ -1,3 +1,4 @@
+// Domain: configuration
 // P8 の設定 (計画の決定 52): 登録簿の全項目・値の解決・更新の検査・運転の設定を TS 版の答え (native/parity/tools/settings.mjs) と突き合わせ、
 // 表への書き込み (暗号化・トランザクション) と口 (守り・旗・まとめて断ること) を C++ 版のテストで見る。
 #include "admin/admin_settings.hpp"

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "slack/socket_mode_session.hpp"
 
 namespace concordia::slack {

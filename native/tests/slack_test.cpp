@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack (計画の決定 35、P6e)。TS 版 src/slack/render.test.ts (sanitizeSlackMentions・truncateForSlack)、slash.test.ts
 // (parseSlashCommand・subFromCoCommand・help)、config.test.ts (DB が env より優先・暗号化した値・平文の値) の場合を写し、
 // Web API の送り方、Socket Mode の判断、slash の答え、催促の写し、それに手元に立てた偽の Socket Mode (Beast の WebSocket) との往復を試す。

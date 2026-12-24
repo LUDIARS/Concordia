@@ -1,3 +1,4 @@
+// Domain: director-patrol
 // Director の表。説明は store.hpp。
 #include "director/store.hpp"
 

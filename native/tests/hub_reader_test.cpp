@@ -1,3 +1,4 @@
+// Domain: service-hub
 // 読み取り: 作り物の取得口で、届かない・型に合わない・届く を確かめる
 #include "hub/hub_reader.hpp"
 #include "hub_fixture.hpp"

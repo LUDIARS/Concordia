@@ -1,3 +1,4 @@
+// Domain: service-hub
 // attention → 管制カードの開け閉め (hub-status §4)。
 //  - (サービスの code, attention の id) の組でカードを 1 枚。出所は hub:<code>
 //  - 届いて新しい読み取りで、続けて 2 回見えなかったカードを閉じる

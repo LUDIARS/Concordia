@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio への認証つきの、時間を限った HTTP (TS 版 src/taskflow/actio-transport.ts の写し)。
 //   - 場所: Excubitor の catalog の "actio" (catalog_snapshot.port の宣言が正本、無ければ観測値)。Excubitor に届かなければ
 //     直近 5 分以内に解決したポートを使う。catalog が running でない・ポートが無いときは Actio 自身の /api/health/live

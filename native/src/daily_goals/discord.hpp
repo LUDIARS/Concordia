@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // デイリーゴールの Discord の面 (TS 版 src/discord/{daily-goal-discord,daily-goal-post-intake}.ts。計画の決定 71、P9)。
 //   - カテゴリの外の「デイリーゴール」チャンネルを用意し、そこへの人の投稿・編集と、聞き返しのスレッドでの返信を受ける
 //   - カードは 1 つにつき 1 通で、同じ投稿を書き換える。新しい投稿は「これから送る」を先に置いてから送る。

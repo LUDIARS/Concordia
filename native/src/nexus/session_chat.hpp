@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 動いているセッションとの会話の中継 (計画の決定 83、spec/feature/nexus-cc-intake.md 第 9 章)。
 // 正本は Nexus。ここは本文をメモリにだけ、見る人がいる間だけ持つ (DB・記録・例外の文には出さない)。
 //   - 読む要求が来たら chat-watch を出し、30 秒読まれなければ chat-unwatch を出して文を捨てる

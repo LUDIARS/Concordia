@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // 辞書に入れる文の中の、明らかな鍵の形を見つける (計画の決定 71)。見つけたら保存も配布もしない。
 // 表示の前に伏せる shared/redact は「token: …」のような説明の文まで当たるので、保存を断る判断には使わない。ここは
 //   鍵の頭 (sk-・ghp_・github_pat_・xox?-・AKIA・AIza・glpat-)、秘密鍵の見出し、JWT、Discord と Slack の webhook の URL、

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 各自の Nexus から受けたフックの記録の口 (計画の決定 71)。
 //   POST /v1/nexus/hooks    Nexus が送る (拠点のトークンで名乗る。CONCORDIA_NEXUS_HOOK_LOG=1 のときだけ。切なら 503 nexus_hook_log_disabled)
 //   GET  /v1/harness/audit  画面が読む ?session_id&decision&event&limit。形は TS 版 (src/api/harness-session.ts) と同じ。旗が切でも動く

@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 台帳から管制カードの元を作る。出所は 2 つ:
 //   ana-decision   開いている判断。鍵は判断の ID で、版が変わっても 1 枚のまま
 //   ana-attention  人の対応が要る run (停止・再認証・公開待ち・滞留)。鍵は run の ID

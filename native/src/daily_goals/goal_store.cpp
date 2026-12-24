@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 #include "daily_goals/store.hpp"
 
 #include <lapilli/text.hpp>

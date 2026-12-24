@@ -1,3 +1,4 @@
+// Domain: http-interface
 // サービスの稼働の口 (TS 版 src/api/service-status.ts の写し。計画の決定 60、P9)。
 //   GET /v1/service-status                              本社の全体表示
 //   GET /v1/service-status/subsidiaries/:id/settings    子会社に見せる選び

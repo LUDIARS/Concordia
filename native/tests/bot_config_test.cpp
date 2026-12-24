@@ -1,3 +1,4 @@
+// Domain: configuration
 // P8 の接続の設定 (計画の決定 53): Discord・Slack・GitHub の状態と書く行を TS 版の答え (native/parity/tools/bot_config.mjs) と突き合わせ、
 // 接続の開始・停止と口 (守り・旗・秘密を返さないこと) を C++ 版のテストで見る。
 #include "app/bot_switch.hpp"

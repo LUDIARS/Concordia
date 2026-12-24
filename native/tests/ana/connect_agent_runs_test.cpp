@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // agent.task.run の受付・結果・再起動 (本物の台帳と、一時の SQLite ファイル)
 #include "ana/connect/agent_runs.hpp"
 

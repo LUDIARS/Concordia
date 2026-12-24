@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 台帳の口の暫定の実装。Horreum の口ができて契約の試験に通ったら差し替える (spec/feature/ana-cc.md の U2)。
 // Thread-safety: thread-safe (取引は 1 つずつ)
 #pragma once

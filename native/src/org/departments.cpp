@@ -1,3 +1,4 @@
+// Domain: governance
 // 部署 (TS 版 src/db/departments-repo.ts・src/departments/{service,project-scope}.ts の写し)
 #include "org/registry.hpp"
 

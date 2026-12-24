@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // チームの議論の組み立てと寿命 (TS 版 src/discord/bot.ts の議論の配線と src/discord/{team-discussion-conversation,team-discussion-answer}.ts。
 // 計画の決定 71、P9-11)。
 //   - まとめ (CONCORDIA_TEAM_DISCUSSION) と自動の返事 (CONCORDIA_TEAM_DISCUSSION_REPLY) は別々に点ける。どちらかが点いていれば投稿を集める

@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定の登録簿の項目: 兄弟サービス・observability・ログ・キャッシュ (TS 版 src/config/settings/definitions/platform.ts の写し)。
 // 項目を足す・変えるときはここを直し、ほかの矛盾は registry.cpp の validate が起動時に弾く。
 #include "settings/definitions/definitions.hpp"

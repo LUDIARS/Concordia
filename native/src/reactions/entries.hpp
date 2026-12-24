@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 絵文字への割り当ての表 `<workspaceRoot>/.claude/custom-reaction-workflows.json`
 // (TS 版 src/platform/reaction-workflow-{store,skill,presets}.ts の写し。計画の決定 71)。
 //   スキルの割り当て   {kind: "skill", emoji, skill, mode, args?, model?, cwd?, action?, label?}

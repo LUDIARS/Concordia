@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "settings/config_tables.hpp"
 
 #include <algorithm>

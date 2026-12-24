@@ -1,3 +1,4 @@
+// Domain: agent-instructions
 // 外部エージェント (dots・duet・muse・grok・gemini) 宛ての指令の置き場 (TS 版 src/agent-instructions/instruction-service.ts と
 // src/db/agent-instructions-repo.ts のうち、定時ジョブに要る分の写し。計画の決定 71)。
 //   表は TS 版と同じ形: agent_instructions・agent_instruction_requeue_counts・cron_mail_sweeps

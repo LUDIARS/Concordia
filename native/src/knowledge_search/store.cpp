@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 #include "knowledge_search/store.hpp"
 
 namespace concordia::knowledge_search {

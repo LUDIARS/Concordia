@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 #include "bounty/store.hpp"
 
 #include <algorithm>

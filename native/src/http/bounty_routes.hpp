@@ -1,3 +1,4 @@
+// Domain: http-interface
 // バグバウンティの口 (TS 版 src/api/bounty{,-actions,-admin,-events,-public}.ts。計画の決定 64、P9)。
 //   POST /v1/bounty/reports・/reports/:id/{amend,withdraw,appeal}・/reporters/public-name  報告する側。セッションは同じ機械からだけ、人の代わりは Cocoiru の鍵を持つ経路だけ
 //   GET  /v1/bounty/reports・/reports/:id・/events  管理の画面 (読む)

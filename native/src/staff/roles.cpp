@@ -1,3 +1,4 @@
+// Domain: governance
 #include "staff/roles.hpp"
 
 namespace concordia::staff {

@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 採用のジョブ (TS 版 adoption-job.ts の写し)。説明は adoption_job.hpp。
 #include "gen5/adoption_job.hpp"
 

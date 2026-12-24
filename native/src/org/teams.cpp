@@ -1,3 +1,4 @@
+// Domain: governance
 // チームと、project code の登録簿からの割り当て (TS 版 src/db/teams-repo.ts・src/api/teams.ts の所属の検査・src/departments/ownership.ts の写し)
 #include "org/registry.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "settings/github_config.hpp"
 
 #include "shared/repo_origin.hpp"

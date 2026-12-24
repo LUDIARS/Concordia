@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // P9 のデイリーゴール (計画の決定 71) のうち C++ 版だけの所: AI の口 (偽の応答)・組み立て・Gateway の受け口・本物の git と記録からの証跡・守り。
 #include "app/daily_goal_runtime.hpp"
 #include "settings_support.hpp"

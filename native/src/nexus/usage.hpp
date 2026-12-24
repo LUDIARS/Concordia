@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 全員の Nexus が動かした仕事の使用量 (計画の §9)。本文の読み取り、表 nexus_run_usage、期間ごとの足し上げ。
 //   - Nexus の報告 (POST /v1/nexus/usage): 走行 1 本の「始めからの合計」。同じ走行は revision が大きい報告で置き換え、同じか小さければ捨てる
 //   - Cc が配った仕事 (task-result の usage): 割り当て 1 件 1 行。同じ割り当ての Nexus の報告があれば、そちらだけを残す

@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push の送り手 (TS 版 src/push/service.ts の sendNotification と後始末の写し)。
 //   - 本文は RFC 8291 (aes128gcm) で暗号化し、RFC 8292 (VAPID) で名乗る。ヘッダーは web-push の既定と同じ
 //     (TTL 4 週間、Content-Encoding: aes128gcm、Content-Type: application/octet-stream、Authorization: vapid t=…, k=…)

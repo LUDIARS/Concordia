@@ -1,3 +1,4 @@
+// Domain: governance
 // Discord の /prs・/rv-prs と Slack の /concordia prs の答えの文
 // (TS 版 discord/commands/prs.ts・discord/commands/rv-prs.ts・slack/slash.ts の prs の写し)。
 // TS 版は自分の口 (/v1/prs/digest・/v1/prs/revisor/digest) を HTTP で読んで (callConcordia)、その答えから文を作った。

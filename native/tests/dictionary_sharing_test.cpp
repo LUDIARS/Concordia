@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // 各自の Nexus へ配る辞書 (計画の決定 71、spec/feature/nexus-cc-dictionary.md): 版の積み方、写しを配る物 (差し込み・ルール・テンプレート)、
 // 一覧と差分の印、中身の受け取り、返事、管理者の見え方、セットアップと道具の一覧。C++ 版だけの口なので、突き合わせは一覧の形 (鍵) だけ。
 #include "app/sharing_runtime.hpp"

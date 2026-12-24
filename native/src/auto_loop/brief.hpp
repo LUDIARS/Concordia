@@ -1,3 +1,4 @@
+// Domain: auto-loop
 // オートループが受け手へ渡す依頼の文 (TS 版 src/bootstrap/auto-loop.ts の invoke の文を、台帳の形に合わせた物)。
 // TS 版は参照だけを渡して子に読ませた。台帳の受け手は Actio を読めるとは限らないので、題名と本文も入れる (8000 字まで)。
 // Thread-safety: 純関数だけ。

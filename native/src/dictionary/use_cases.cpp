@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 #include "dictionary/use_cases.hpp"
 
 #include <lapilli/text.hpp>

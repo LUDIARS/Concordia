@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の口の失敗の分け方 (TS 版 src/taskflow/failure.ts・actio-request-failure.ts・actio-read-retry.ts の写し)。
 //   - 失敗は TS 版と同じ英語の文 (Error.message) で持ち、外へは決まった code・status・日本語の文だけを出す
 //     (例外の本文・応答の本文・資格情報は出さない)

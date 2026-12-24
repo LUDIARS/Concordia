@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // 各自の Nexus から受けて見せる機能 (計画の決定 71) の組み立て。表・旗・保存期間の掃除を持ち、画面の口につなぐ。
 //   CONCORDIA_NEXUS_HOOK_LOG  フックの記録
 //   CONCORDIA_NEXUS_WORK      作業の一覧

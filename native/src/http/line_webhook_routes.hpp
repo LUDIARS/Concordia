@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/admin/line-webhook — LINE の中継の管理の口 (TS 版 src/line-webhook/admin-route.ts の写し。
 // spec/feature/line-webhook-relay.md §管理 API と設定画面)。
 //   GET    /channels                              チャネルの一覧 (秘密値は設定済みかどうかだけ)

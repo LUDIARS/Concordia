@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 機械の一覧の「不明」(計画の決定 68) と、全員の Nexus の使用量の集計 (計画の §9)。
 //   TS 版と形を保つ所は native/parity/fixtures/machines.json (native/parity/tools/machines.mjs) と照らす。
 //   処理を作り直した所 (再送・日の境・見せる範囲・値の検査・配った仕事との重なり) はここで確かめる。

@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // 採用した提案を、今ある組織の辞書 (決定 69) へ書くつなぎ。辞書の形が変わったら、ここだけを直す。
 //   skill   各自へ配る辞書 (dictionary/sharing) の次の版。版は中身の SHA-256 で、配る一覧の sha256 と同じ
 //   rule    運用ルール (表 rules) の instructions を直し、版を 1 つ進める。版は revision。無いルールは、切ったままの案として作る

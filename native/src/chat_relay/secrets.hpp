@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // target ごとの中継トークン (TS 版 src/discord-chat-relay/secrets.ts の写し。
 // spec/feature/discord-chat-relay.md §中継トークン、DCR-INV-10)。
 // 置き場所は TS 版と同じ schema_meta のキー `discord_chat_relay.<target>.relay_token`。渡される store は

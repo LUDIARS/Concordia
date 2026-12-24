@@ -1,3 +1,4 @@
+// Domain: auto-loop
 // オートループの一続き: 選ぶ → 点検する → 台帳へ渡す・判断カードで聞く → 返事で渡す (計画の決定 82)。
 // 組み立て (app::AutoLoopRuntime) を、偽の Actio・偽の AI の応答・本物の台帳とカードの上で動かす。本物の外の口へは繋がない。
 #include "actio/failure.hpp"

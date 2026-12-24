@@ -1,3 +1,4 @@
+// Domain: management
 // 自走ループの遮断器 (TS 版 src/management/circuit-breaker-{repo,service}.ts。計画の決定 63、P9)。
 // 依頼の払い出しと、外のループの開始・結果を同じ表で数え、上限に当たれば OPEN にして新しい開始を止める。
 // OPEN は人が解くか cooldown_ms が過ぎるまで続く (起動し直しても解けない)。

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示の投稿の記録 (P7i)。説明は test_surfaces.hpp。
 #include "notify/test_surfaces.hpp"
 

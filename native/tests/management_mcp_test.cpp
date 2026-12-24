@@ -1,3 +1,4 @@
+// Domain: management
 // CDGD の MCP server を TS 版 (本物の SDK) の期待値 (parity/tools/management_mcp.mjs) と突き合わせる (計画の決定 66)。
 #include "management/mcp_server.hpp"
 #include "settings_support.hpp"

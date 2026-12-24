@@ -1,3 +1,4 @@
+// Domain: http-interface
 // ナレッジフローの口 (計画の決定 71、P9-13)
 //   GET  /v1/admin/knowledge-channels                 監視先と自動受付の設定 (TS 版 src/api/knowledge-channels.ts)
 //   POST /v1/admin/knowledge-channels                 {target, enabled} 監視先の登録・解除

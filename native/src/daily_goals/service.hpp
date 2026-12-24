@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // デイリーゴールの手順 (TS 版 src/daily-goal-run/{service,post-intake,checkpoint,finish,day-close,reminder}.ts。計画の決定 71、P9)。
 //   - 投稿 (intake.cpp): 1 投稿 = 下書き 1 行。書式どおりなら AI を通さずに読み、足りなければ聞き返す。そろえば登録して見守る
 //   - 確認 (checkpoint.cpp): 1 時間ごとに証跡を集めて AI に 1 回だけ判定させ、カードを直し、不調なら知らせを積む。セッションは起こさない

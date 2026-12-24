@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しと確認チェックシートの保存 (TS 版 triage-repository.ts・confirmation-repository.ts の写し)。説明は repository.hpp。
 #include "taskflow/repository.hpp"
 

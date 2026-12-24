@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の朝の棚卸し (triage) と確認チェックシートの決まりごと。TS 版の次の写し:
 //   src/taskflow/triage-policy.ts (分類 classifyTriageTasks・書き込み前の確かめ cancellationAction)
 //   src/taskflow/triage-actio.ts (Actio のタスク → 棚卸しの 1 件。revision は内容の sha256)

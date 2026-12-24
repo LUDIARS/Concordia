@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // Concordia (C++ 版) の入口。
 // 動作モードを確かめ、Hub の設定を読み、HTTP の口と Hub の読み取りを始める。
 // 本番の Concordia と入れ替える作業 (P10) は人の指示を待つ。ここでは起動の形だけを用意する。

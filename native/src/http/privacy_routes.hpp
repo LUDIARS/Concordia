@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/privacy — 人ごとに個人データを書き出す・消す口 (計画の決定 47、P7k)。TS 版 src/api/privacy.ts の写し。
 //   GET    /v1/privacy/people/:platform/:userId   その人の行を書き出す
 //   DELETE /v1/privacy/people/:platform/:userId   その人の行を消す (本文 {"confirm": "<userId>"} で取り違えを防ぐ)

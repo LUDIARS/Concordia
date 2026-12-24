@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // チーム管理のチャンネルの操作面 (一覧と一時停止・再開のボタン。TS 版 src/discord/team-admin-panel.ts。計画の決定 61、P9)。
 // 1 通の投稿を書き換えて保つ。投稿の ID は discord_config の team_admin_panel_message_id
 // Thread-safety: 関数だけ

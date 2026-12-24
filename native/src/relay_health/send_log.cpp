@@ -1,3 +1,4 @@
+// Domain: discord-relay-health
 #include "relay_health/send_log.hpp"
 
 #include <algorithm>

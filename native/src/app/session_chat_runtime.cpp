@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 #include "app/session_chat_runtime.hpp"
 
 #include "shared/text.hpp"

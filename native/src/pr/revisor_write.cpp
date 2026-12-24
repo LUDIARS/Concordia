@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の local PR の書く側と、それを支える読み取り (P7e)。説明は revisor_write.hpp。
 #include "pr/revisor_write.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: management
 // CDGD のマネジメントの人間向けカード (TS 版 src/discord/management.ts。計画の決定 63、P9)。
 // 依頼の状態は Service が持ち、ここは「cdgd管理」チャンネルへの表示とボタンの受付だけを行う。
 // Thread-safety: deliver は 1 本の糸から。press は別の糸でもよい

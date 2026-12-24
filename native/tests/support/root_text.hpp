@@ -1,3 +1,4 @@
+// Domain: tooling
 #pragma once
 
 // 使い捨ての置き場の道を "<ROOT>" に書き換える。突き合わせの記録は '/' 区切りなので、

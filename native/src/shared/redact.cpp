@@ -1,3 +1,4 @@
+// Domain: persistence
 // 資格情報らしき文字列を伏せる (P7i)。説明は redact.hpp。
 #include "shared/redact.hpp"
 

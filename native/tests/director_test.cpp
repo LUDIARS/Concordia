@@ -1,3 +1,4 @@
+// Domain: director-patrol
 // P9 の 16 段め (計画の決定 71): Director の口・遷移・設計の承認・見回りの判定・状態カードが TS 版 (native/parity/tools/director.mjs) と同じかを見る。
 // 見回りの反映・人へ上げる知らせ・台帳の状態・旗は C++ 版だけのテストで見る。
 #include "app/director_runtime.hpp"

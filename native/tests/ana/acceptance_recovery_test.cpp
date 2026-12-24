@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 受入 (QA): 途絶・取消・復旧。中継案 §12 の #7 #8 #16 #25 #27 #38〜48 #53 #54、縦断ケース 3・4、台帳の停止点の総当たり。
 #include "ana/acceptance/rig.hpp"
 

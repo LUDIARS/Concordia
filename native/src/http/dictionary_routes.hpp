@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 組織の辞書の口 (計画の決定 68・69、P9-7)。
 //   GET|POST /v1/harness-rules・PATCH|DELETE /v1/harness-rules/:id  共通ルール (TS 版 src/api/harness-rules.ts)
 //   GET|PUT /v1/rules・PATCH|DELETE /v1/rules/:id・POST /v1/rules/:id/{toggle|rollback}・GET /v1/rules/:id/versions・/log・/event-kinds

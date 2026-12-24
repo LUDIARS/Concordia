@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 動いているセッションとの会話の中継と口 (計画の決定 83、nexus-cc-intake.md 第 9 章)。偽の時計と偽の送り先で見る。
 #include "app/session_chat_runtime.hpp"
 #include "http/session_chat_routes.hpp"

@@ -1,3 +1,4 @@
+// Domain: governance
 // P5b: 社員名簿・持ち主の判定・管理トークンで守る /v1/staff (TS 版 src/staff/*.test.ts・api/staff.test.ts の場合を写す)
 #include "config/env.hpp"
 #include "http/access.hpp"

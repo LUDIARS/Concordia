@@ -1,3 +1,4 @@
+// Domain: request-desk
 // P7h: /v1/desk の口と PATCH /v1/control/cards/:id (管制カードの人の捌き)。
 // 期待値は TS 版 (src/api/desk.ts・api/control-cards.ts・control-cards/service.ts) を native/parity/tools/desk.mjs で
 // 動かして書き出したもの (native/parity/fixtures/desk.json の routes・card_patch)。状態・error・応答の本体を突き合わせる。

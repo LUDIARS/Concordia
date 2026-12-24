@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // オートループの組み立てと寿命 (TS 版 src/bootstrap/auto-loop.ts。計画の決定 82、spec/feature/auto-loop-cc.md)。
 // 読む口は DB と Actio があればいつでも。巡回 (20 秒ごと)・判断カード・切り替えの保存・日報は CONCORDIA_AUTO_LOOP=1 のときだけ。
 // 旗を入れても、プロジェクトとカテゴリの切り替えは切のまま始まる。

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示の操作面とマージの文面 (P7j)。説明は test_forum_controls.hpp。
 #include "notify/test_forum_controls.hpp"
 

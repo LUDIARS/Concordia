@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // P9 の 2 段め (計画の決定 60): 子会社への知らせの送り分けとサービスの稼働の口が TS 版 (native/parity/tools/org_notices.mjs) と同じか。
 // 守り・無い子会社・子会社ごとの稼働の表は C++ 版のテストで見る。
 #include "deploy/subsidiary_targets.hpp"

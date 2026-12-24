@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の状態の use case と GET /v1/gen5/projects/:code/status (TS 版 project-status.test.ts と契約 C1)
 #include "gen5/status_json.hpp"
 #include "gen5/status_service.hpp"

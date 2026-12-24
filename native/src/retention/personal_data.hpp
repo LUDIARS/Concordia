@@ -1,3 +1,4 @@
+// Domain: data-retention
 // 人ごとの個人データの書き出しと削除 (計画の決定 47、P7k)。TS 版 src/db/personal-data-repo.ts・personal-data-sql.ts のうち、
 // C++ 版が書く表の分: 社員名簿 (staff_members。platform と platform_user_id で引く)・Web Push の購読した人 (cernere の利用者) と
 // 消去の実行記録 (privacy_erasure_log)。チームの議論の投稿 (team_discussion_messages) は表があるときの discord だけ、ナレッジ検索の質問は slack だけ。

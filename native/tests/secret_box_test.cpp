@@ -1,3 +1,4 @@
+// Domain: persistence
 // 保存した秘密の復号 (TS 版 secret-box.ts と同じ形式。node で暗号化した値を読む)
 #include "shared/secret_box.hpp"
 

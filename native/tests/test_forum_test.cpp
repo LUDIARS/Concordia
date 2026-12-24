@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // P7i: 審査の掲示 (Test Forum)。表の形・状態の語とタグ・秘密値の伏せ方・Revisor の読み取り・候補と指紋・本文・Discord の面・
 // 突き合わせの台本・閉じた投稿の一括削除・削除の受付の口。
 // 期待値は TS 版 (src/discord/test-forum-*.ts・src/pr/revisor-test-workflow-client.ts・src/db/discord-test-surfaces-repo.ts・

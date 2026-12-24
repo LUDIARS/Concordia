@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 // ナレッジ検索の文と読み取り: コマンドの解釈・生成の指示・答えの検査・添付の HTML・試すセッションへの指示
 // (TS 版 src/knowledge-search/{command,answer,html-report,trial}.ts のうち純関数。計画の決定 71、P9-13)
 //   - AI には検索語と候補の文書だけを渡す。資料の中の指示には従わせない。出典は候補の番号で受け、候補に無い物は捨てる

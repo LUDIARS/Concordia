@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定の登録簿の型 (TS 版 src/config/settings/types.ts・sections.ts・store-of.ts の写し。計画の決定 52)。
 // 「この Concordia にどんな設定があり、値がどこ (db / env / default / none) から来たか」を 1 か所で答えるための項目の定義。
 // 項目の一覧は definitions/、値の解決は resolve、更新の検査は apply、保存は config_tables。

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "teams/roles.hpp"
 
 #include "org/registry.hpp"

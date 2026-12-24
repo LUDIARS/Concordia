@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // バグバウンティの企画 (TS 版 src/bounty/event-{policy,service}.ts。計画の決定 64、P9)。
 // 企画は受付の条件ではない: 当たらない報告は企画なしで受け付け、指定した企画が当たらないときだけ断る。
 // Thread-safety: thread-safe

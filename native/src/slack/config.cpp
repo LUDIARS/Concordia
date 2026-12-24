@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "slack/config.hpp"
 
 #include <algorithm>

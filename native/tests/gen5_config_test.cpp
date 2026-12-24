@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // CONCORDIA_GEN5_PROJECTS (TS 版 project-config.test.ts と同じ場合)
 #include "gen5/project_config.hpp"
 

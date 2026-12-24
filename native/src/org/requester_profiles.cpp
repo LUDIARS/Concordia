@@ -1,3 +1,4 @@
+// Domain: governance
 // 依頼者メモ (TS 版 src/db/requester-profiles-repo.ts の写し)。中身は記録や知らせに出さない (CC-DLG-INV-04)
 #include "org/registry.hpp"
 

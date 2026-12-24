@@ -1,3 +1,4 @@
+// Domain: http-interface
 // クライアントの鍵の管理の口と、鍵の付いた要求の関所 (計画の決定 81、spec/feature/cc-interfaces.md)。
 //   GET|POST /v1/admin/interface-clients・POST /v1/admin/interface-clients/:id/revoke・GET /v1/admin/interface-clients/calls  管理トークン
 //   GET /v1/interfaces/self  鍵の名前と、使える操作の名前

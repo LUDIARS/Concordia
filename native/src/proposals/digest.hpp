@@ -1,3 +1,4 @@
+// Domain: governance
 // 朝のまとめ (TS 版 src/launch-proposals/morning-digest-{policy,runner}.ts。計画の決定 70、P9-8)。
 // 決めた時刻 (既定 8 時) を過ぎたら、確認待ちの提案を 1 日 1 通だけ管制チャンネルへ出す。0 件・深夜は出さない。
 #pragma once

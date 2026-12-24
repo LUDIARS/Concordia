@@ -1,3 +1,4 @@
+// Domain: discord-relay-health
 // P9-16: Discord の配達の点検の判定・集計・知らせが TS 版 (native/parity/tools/relay-health.mjs) と同じか。
 // 台帳から読む所と、REST の呼び出しのどれを送信と見るかは C++ 版だけの物なので、手で書いた場合で見る。
 #include "app/relay_health_runtime.hpp"

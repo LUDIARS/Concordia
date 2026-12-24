@@ -1,3 +1,4 @@
+// Domain: federation
 // P4d: 拠点の登録簿の口 /v1/federation (TS 版 src/api/federation.test.ts の登録・失効・一覧の場合を写す)
 #include "federation/sites_repo.hpp"
 #include "http/federation_routes.hpp"

@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合の口: 接続元の決まり (TS 版 transport-policy.test.ts)、拠点の登録簿、WebSocket の口と台帳のつなぎ
 #include "federation/listener.hpp"
 #include "federation/sites_repo.hpp"

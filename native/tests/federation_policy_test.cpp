@@ -1,3 +1,4 @@
+// Domain: federation
 // タスク配布の判断 (TS 版 task-assignment-policy.test.ts と同じ場合)
 #include "federation/task_policy.hpp"
 

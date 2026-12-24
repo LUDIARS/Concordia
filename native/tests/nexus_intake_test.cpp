@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // Nexus → Cc の観測とカードの受け口 (spec/feature/nexus-cc-intake.md、計画の決定 26)
 #include "control_cards/schema.hpp"
 #include "federation/sites_repo.hpp"

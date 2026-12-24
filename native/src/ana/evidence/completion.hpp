@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 実装ワークの通常経路の完了判定 (共通 IF 案 §8.5.3 の完了条件 1〜3 と §8.5.4)。I/O を持たない純関数。
 // 全項目が揃って一致したときだけ complete。欠け (unconfirmed) と食い違い (contradiction) は別の理由で残し、推定で埋めない。
 // タスクの完了条件 (Criterion) との突き合わせは engine の役目で、ここでは見ない。

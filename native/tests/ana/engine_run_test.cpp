@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営エンジンの通常の進行と人の判断。
 #include "ana/engine_bench.hpp"
 

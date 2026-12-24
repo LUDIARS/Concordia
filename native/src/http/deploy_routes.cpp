@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 配備とリリースの知らせの受け口 (P7g)。説明は deploy_routes.hpp。
 #include "http/deploy_routes.hpp"
 

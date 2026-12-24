@@ -1,3 +1,4 @@
+// Domain: data-retention
 // 保存期間の方針と掃除の判定 (P7k)。説明は policy.hpp。
 #include "retention/policy.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/project-codes — project code の登録簿の読み口 (TS 版 src/api/project-codes.ts の GET と src/api/project-code-origin.ts の写し)。
 //   GET /v1/project-codes              解決に使う一覧 (監査項目・時刻・origin は出さない)
 //   GET /v1/project-codes/admin        管理の画面の一覧 (origin・監査項目・通知の設定・改名の履歴・Revisor の登録。チーム・関係会社は P9 まで空)

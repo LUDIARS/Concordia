@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // Actio が示すゴール・前提・完了条件の、版を固定した写し (共通 IF 案 §2.1 の 2)。進捗は持たない。
 #pragma once
 #include "ana/contract/primitives.hpp"

@@ -1,3 +1,4 @@
+// Domain: conflux-integration
 // P7e: Conflux の設定・マージ後の再試遊の受付 (MergeReturnService と createMergeObserver)・Conflux へのフック・表の DDL。
 // 期待値は TS 版 (src/conflux/config.ts・policy.ts・merge-return-policy.ts・merge-return-service.ts・merge-return-repository.ts・
 // merge-observer.ts・移行 152・153) を native/parity/tools/revisor_write.mjs で動かして書き出したもの

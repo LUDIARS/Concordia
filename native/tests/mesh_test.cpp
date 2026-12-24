@@ -1,3 +1,4 @@
+// Domain: service-status
 // TS 版 src/service-status/client.test.ts の parseMesh の場合を写したもの
 #include "service_status/mesh.hpp"
 #include "service_status/projection.hpp"

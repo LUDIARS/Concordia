@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Revisor の書く側・Revisor の知らせ・チェックアウトの錠・サービスの版の口 (P7e)。説明は revisor_write_routes.hpp。
 #include "http/revisor_write_routes.hpp"
 

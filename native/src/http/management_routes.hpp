@@ -1,3 +1,4 @@
+// Domain: http-interface
 // CDGD のマネジメントと自走ループの遮断器の口 (TS 版 src/api/{management,autonomous-loop}.ts。計画の決定 63、P9)。
 //   GET|POST|PATCH /v1/admin/management/…    人間の管理面 (任務・依頼・配達)。守りは admin_rejection
 //   POST /v1/management/{events,requests/:id/outcome}  変更の受付口と成果の記録。公開側でない loopback だけ

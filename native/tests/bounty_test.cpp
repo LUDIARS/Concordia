@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // P9 の 5 段め (計画の決定 64): バグバウンティの口・流れ・Discord の答えが TS 版 (native/parity/tools/bounty.mjs) と同じか。
 // タスク台帳への依頼文と、C++ 版だけの決まり (Bot の経路・候補・窓の受け渡し) は、C++ 版のテストで見る。
 #include "bounty/actio.hpp"

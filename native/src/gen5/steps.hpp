@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の 8 ステップとシグナル、サービスの対応表 (spec/feature/gen5-flow-status.md CC-GEN5-STATUS-01/04)。
 // TS 版 src/gen5-flow/domain/steps.ts の写し。シグナルは source:kind。
 #pragma once

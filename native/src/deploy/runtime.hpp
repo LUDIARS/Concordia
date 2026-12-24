@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの I/O の側 (P7g)。TS 版の次の写し:
 //   - src/bootstrap/core.ts の serviceDeployed・releasePublished・packageUpdates の組み立て (本社の宛先、名前付き webhook、
 //     Bot でのチャンネル投稿、Excubitor の鍵の確かめ)

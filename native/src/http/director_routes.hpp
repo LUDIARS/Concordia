@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Director の案件・工程の口 (TS 版 src/api/director.ts の写し。計画の決定 71)。
 //   GET  /v1/director/cases[?team_id&limit]・/v1/director/cases/:id・/v1/director/issue-signals?team_id[&days]
 //   POST /v1/director/cases・/cases/:id/steps・/cases/:id/steps/:step/decisions・/cases/:id/plan・/cases/:id/plan/action

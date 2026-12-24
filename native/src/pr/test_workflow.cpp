@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の Test Workflow の読み取り (P7i)。説明は test_workflow.hpp。
 #include "pr/test_workflow.hpp"
 

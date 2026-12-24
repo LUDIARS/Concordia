@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートの文の部品 (計画の決定 46、P7j)。TS 版の次の写し:
 //   - src/discord/test-forum-labels.ts の checkResultLabel・reportEntryStatusLabel・reviewStageLabel・securityStatusLabel・
 //     formatReportTime・formatDuration

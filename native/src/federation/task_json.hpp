@@ -1,3 +1,4 @@
+// Domain: federation
 // 台帳の行を API の JSON に (TS 版 src/api/federation.ts の /tasks と同じ形、列名は camelCase)。
 // 本文 (brief) はどこにも出さない。登録の本文は TS 版の SubmitTaskSchema (zod, strict) と同じ検査をする。
 #pragma once

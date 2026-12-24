@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定の今の値と出所の解決 (TS 版 src/config/settings/resolve.ts・registry.ts の写し)。優先は DB → env → 既定。
 // 秘密の値はここで落とし、「設定済みか」だけを返す (口の層で値を返す余地を残さない)。
 #pragma once

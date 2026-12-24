@@ -1,3 +1,4 @@
+// Domain: governance
 // P7d: GitHub PR のキュー (pr_records・gh の取り込みと同期・Markdown・チャンネルの投稿)・Revisor local PR の読み取り・口・
 // Discord の /prs と /rv-prs・Slack の /concordia prs。
 // 期待値は TS 版 (src/db/pr-records-repo.ts・pr/queue.ts・render.ts・normalize.ts・full-sync.ts・reconcile.ts・revisor-client.ts・

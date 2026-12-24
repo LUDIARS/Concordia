@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示 (Test Forum) の同期 1 回分と、その間隔の読み方 (計画の決定 45、P7i)。
 // TS 版 src/discord/bot.ts の runTestForumReconcile (本社の分) と readOptionalIntEnv("CONCORDIA_DISCORD_TEST_FORUM_RECONCILE_SEC", 300, 5) の写し。
 //   - open な local PR を全件読み、候補にして突き合わせる (notify/test_forum.hpp)。一覧が読めなければ投げる (呼び手が warn に書く)

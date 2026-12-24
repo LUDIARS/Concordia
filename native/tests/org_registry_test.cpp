@@ -222,14 +222,15 @@ LAPILLI_TEST("子会社のトークンは暗号化して持ち、値を返さな
 	LAPILLI_CHECK(f.call("POST", "/v1/subsidiaries", R"({"name":"lab3"})")->status == 201);
 }
 
-LAPILLI_TEST("壊れた設定: 部署は壊れたと分かる形で返し、チームは空に置き換えず失敗にする") {
+LAPILLI_TEST("壊れた設定: 部署は壊れたと分かる形で返し、チームも空に見せない") {
 	Fixture f;
 	LAPILLI_CHECK(f.call("POST", "/v1/departments", R"({"name":"a","slug":"a"})")->status == 201);
 	LAPILLI_CHECK(f.call("POST", "/v1/teams", R"({"name":"a","slug":"a"})")->status == 201);
 	f.store->write([](org::Tx& tx) { return tx.exec("UPDATE departments SET settings_json = '{'") + tx.exec("UPDATE teams SET settings_json = '{\"x\":1}'"); });
 	const auto row = lapilli::json::parse(f.call("GET", "/v1/departments")->body).at("departments").at(0);
 	LAPILLI_CHECK(row.at("settings").is_null() && row.at("effective_output").is_null() && row.at("settings_error").is_string());
-	LAPILLI_CHECK(f.error("GET", "/v1/teams") == Answer(500, "team_settings_broken"));
+	const auto team = lapilli::json::parse(f.call("GET", "/v1/teams")->body).at("teams").at(0);
+	LAPILLI_CHECK(team.at("settings").is_null() && team.at("settings_error").is_string());
 }
 
 LAPILLI_TEST("登録簿が無ければ割り当ては 503") {
@@ -280,4 +281,27 @@ LAPILLI_TEST("子会社の Discord: 本社の Bot で、その子会社のサー
 	LAPILLI_CHECK_EQ(paths.size(), asked);
 	status = 500;
 	LAPILLI_CHECK(f.error("GET", lab) == Answer(502, "discord_api_error"));
+}
+
+LAPILLI_TEST("チームの一覧: 1 つの設定が壊れていても、ほかのチームは返す。壊れた設定は空に見せない") {
+	Fixture f;
+	LAPILLI_CHECK(f.call("POST", "/v1/teams", R"({"name":"good","slug":"good"})")->status == 201);
+	const auto made = lapilli::json::parse(f.call("POST", "/v1/teams", R"({"name":"bad","slug":"bad"})")->body);
+	const auto id = made.at("team").at("id").get<std::string>();
+	f.files.open().exec("UPDATE teams SET settings_json = '{broken' WHERE slug = 'bad'");
+	const auto response = f.call("GET", "/v1/teams");
+	LAPILLI_CHECK_EQ(response->status, 200);
+	int broken = 0;
+	int good = 0;
+	const auto listed = lapilli::json::parse(response->body);
+	for (const auto& team : listed.at("teams")) {
+		if (team.at("id") == id) {
+			++broken;
+			LAPILLI_CHECK(team.at("settings").is_null() && team.contains("settings_error"));
+		} else if (team.at("slug") == "good") {
+			++good;
+			LAPILLI_CHECK(team.at("settings").is_object() && !team.contains("settings_error"));
+		}
+	}
+	LAPILLI_CHECK(broken == 1 && good == 1);
 }

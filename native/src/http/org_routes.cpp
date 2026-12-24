@@ -371,7 +371,19 @@ std::optional<ServerResponse> teams(const OrgRouteDeps& deps, const ServerReques
 	const auto& method = request.method;
 	if (parts.empty() && is_read(request)) {
 		Json rows = Json::array();
-		for (const auto& row : org::list_teams(store, organization_of(request))) rows.push_back(team_json(store, row));
+		for (const auto& row : org::list_teams(store, organization_of(request))) {
+			try {
+				rows.push_back(team_json(store, row));
+			} catch (const BrokenTeamSettings& error) {
+				//1 つのチームの壊れた設定で、一覧を全部は止めない。空の設定に見せず、読めないと示す
+				auto broken = row;
+				broken["settings"] = nullptr;
+				broken["settings_error"] = error.what();
+				broken["repos"] = org::team_repos(store, row.at("id").get<std::string>());
+				broken["suspended"] = !row.at("suspended_at").is_null();
+				rows.push_back(std::move(broken));
+			}
+		}
 		return json_response(200, Json{{"teams", std::move(rows)}});
 	}
 	//コストの系列は Cc が起こしたセッションの記録から作る物で、C++ 版には無い

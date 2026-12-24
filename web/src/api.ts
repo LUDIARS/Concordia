@@ -1919,7 +1919,9 @@ export interface Team {
   subsidiary_id: string | null;
   name: string;
   slug: string;
-  settings: TeamSettings;
+  /** 読めない設定は null。理由は settings_error。 */
+  settings: TeamSettings | null;
+  settings_error?: string;
   rules_text: string;
   repos: string[];
   metrics?: TeamMetrics;

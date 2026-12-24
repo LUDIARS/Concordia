@@ -16,6 +16,7 @@
 #include "release/confirm_runs.hpp"
 #include "support/root_text.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
@@ -619,6 +620,12 @@ LAPILLI_TEST("クローンの場所・リポ名・安全な名前・npm の呼�
 		const Json actual{{"main", paths.main ? Json(*paths.main) : Json(nullptr)}, {"develop", paths.develop ? Json(*paths.develop) : Json(nullptr)}};
 		LAPILLI_CHECK(same(with_root(actual, root.path.string()), item.at("result"), "clone " + item.at("name").get<std::string>()));
 	}
+	//日本語の場所も UTF-8 のまま引ける (C++ 版だけの確かめ)
+	const auto japanese = lapilli::fs::from_utf8("作業場");
+	fs::create_directories(root.path / japanese / "Concordia" / ".git");
+	const auto found = resolve_clone_paths("Concordia", {lapilli::fs::to_utf8(root.path / japanese)});
+	LAPILLI_CHECK(found.main == lapilli::fs::to_utf8(root.path / japanese / "Concordia"));
+	LAPILLI_CHECK_EQ(service_map_key(lapilli::fs::to_utf8(root.path / japanese)), std::string("作業場"));
 	for (const auto& item : fixture().at("repo_names")) LAPILLI_CHECK_EQ(repo_name_from_origin(item.at("input")), item.at("result").get<std::string>());
 	for (const auto& item : fixture().at("safe_names")) {
 		LAPILLI_CHECK_EQ(is_safe_repo_name(item.at("input")), item.at("name").get<bool>());

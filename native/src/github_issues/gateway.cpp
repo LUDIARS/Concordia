@@ -4,6 +4,7 @@
 #include "github_issues/domain.hpp"
 #include "shared/text.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
 
@@ -111,7 +112,7 @@ Exec process_exec() {
 	return [](const std::vector<std::string>& argv, const std::string& cwd) {
 		lapilli::process::Spec spec;
 		spec.argv = argv;
-		spec.cwd = cwd;
+		spec.cwd = lapilli::fs::from_utf8(cwd);
 		spec.timeout = std::chrono::milliseconds(120000);
 		spec.max_stdout = 4u << 20;
 		spec.max_stderr = 64u << 10;
@@ -126,7 +127,7 @@ Exec process_exec() {
 
 void push_branch(const Exec& exec, const std::optional<std::string>& revisor_cwd, const std::string& repo_path, const std::string& branch, const std::string& actor) {
 	if (!revisor_cwd || revisor_cwd->empty()) throw std::runtime_error("Revisor CLI が見つからない (Excubitor catalog に revisor の cwd が無い)");
-	exec({"node", (fs::path(*revisor_cwd) / "src" / "cli.mjs").string(), "push", "--repo", repo_path, "--branch", branch, "--actor", actor}, repo_path);
+	exec({"node", lapilli::fs::to_utf8(lapilli::fs::from_utf8(*revisor_cwd) / "src" / "cli.mjs"), "push", "--repo", repo_path, "--branch", branch, "--actor", actor}, repo_path);
 }
 
 } // namespace concordia::github_issues

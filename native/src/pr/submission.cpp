@@ -2,6 +2,7 @@
 // local PR の提出 (P7e)。説明は submission.hpp。
 #include "pr/submission.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/js_math.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
@@ -369,14 +370,14 @@ std::vector<std::string> configured_workspace_roots(const std::function<std::opt
 
 bool is_within_workspace(const std::string& path, const std::vector<std::string>& roots) {
 	std::error_code error;
-	const auto candidate = std::filesystem::canonical(path, error);
+	const auto candidate = std::filesystem::canonical(lapilli::fs::from_utf8(path), error);
 	if (error) return false;
 	for (const auto& root : roots) {
 		std::error_code root_error;
-		const auto workspace = std::filesystem::canonical(root, root_error);
+		const auto workspace = std::filesystem::canonical(lapilli::fs::from_utf8(root), root_error);
 		if (root_error) continue;
 		const auto relative = candidate.lexically_relative(workspace);
-		const auto text = relative.generic_string();
+		const auto text = lapilli::fs::to_posix(relative);
 		if (!relative.empty() && text != ".." && text.rfind("../", 0) != 0 && !relative.is_absolute()) return true;
 	}
 	return false;
@@ -413,7 +414,7 @@ LocalPrSubmissionResult submit_direct_local_pr(const DirectLocalPrDeps& deps, co
 	const auto session_id = request.session_id ? trim(*request.session_id) : std::string();
 	if (request.fast_lane && session_id.empty()) return skipped("error", "fast lane requires a Concordia session");
 	const auto requested = trim(request.repo_path);
-	if (requested.empty() || !std::filesystem::path(requested).is_absolute()) return skipped("error", "repo_path must be an absolute path");
+	if (requested.empty() || !lapilli::fs::from_utf8(requested).is_absolute()) return skipped("error", "repo_path must be an absolute path");
 	if (!is_within_workspace(requested, deps.workspace_roots ? deps.workspace_roots() : std::vector<std::string>{})) {
 		return skipped("error", "repo_path is outside the configured workspace roots");
 	}
@@ -421,7 +422,7 @@ LocalPrSubmissionResult submit_direct_local_pr(const DirectLocalPrDeps& deps, co
 	std::string repo_path;
 	std::optional<std::string> repository;
 	try {
-		repo_path = std::filesystem::absolute(git(requested, {"rev-parse", "--show-toplevel"})).lexically_normal().string();
+		repo_path = lapilli::fs::to_utf8(std::filesystem::absolute(lapilli::fs::from_utf8(git(requested, {"rev-parse", "--show-toplevel"}))).lexically_normal());
 		try {
 			repository = git(repo_path, {"remote", "get-url", "origin"});
 		} catch (const std::exception&) {

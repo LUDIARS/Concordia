@@ -4,6 +4,7 @@
 #include "shared/iso_time.hpp"
 #include "shared/number_text.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
 
@@ -30,12 +31,12 @@ bool digits(std::string_view text) { return !text.empty() && text.find_first_not
 
 std::string read_file(const fs::path& path) {
 	std::ifstream in(path, std::ios::binary);
-	if (!in) throw std::runtime_error("cannot read " + path.filename().string());
+	if (!in) throw std::runtime_error("cannot read " + lapilli::fs::to_utf8(path.filename()));
 	std::stringstream out;
 	out << in.rdbuf();
 	return out.str();
 }
-fs::path under(const std::string& root, const std::string& rest) { return fs::path(root) / fs::path(rest); }
+fs::path under(const std::string& root, const std::string& rest) { return lapilli::fs::from_utf8(root) / lapilli::fs::from_utf8(rest); }
 
 Json text_at(const Json& row, const char* key) {
 	if (!row.contains(key) || !row.at(key).is_string()) return nullptr;
@@ -136,7 +137,7 @@ std::vector<Json> read_review_targets(const std::string& root, const std::vector
 	std::vector<Json> out;
 	for (const auto& repo : repos) {
 		if (!repo.daily_review) continue;
-		const auto path = under(root, repo.name).string();
+		const auto path = lapilli::fs::to_utf8(under(root, repo.name));
 		const auto head_text = git(path, {"rev-parse", "--verify", "refs/heads/main"});
 		const auto head = head_text && lower_hex(*head_text, 40) ? Json(*head_text) : Json(nullptr);
 		Json previous = nullptr;
@@ -195,7 +196,8 @@ std::vector<Json> read_dependency_repos(const std::string& root, const std::vect
 	std::vector<Json> out;
 	for (const auto& repo : repos) {
 		const auto path = under(root, repo.name);
-		const auto origin = git(path.string(), {"remote", "get-url", "origin"});
+		const auto cwd = lapilli::fs::to_utf8(path);
+		const auto origin = git(cwd, {"remote", "get-url", "origin"});
 		const auto url = origin ? github_url(*origin, org) : std::nullopt;
 		if (!url) continue;
 		Json manifests = Json::array();
@@ -203,10 +205,10 @@ std::vector<Json> read_dependency_repos(const std::string& root, const std::vect
 		for (const auto candidate : kManifests) {
 			const std::string name(candidate);
 			std::error_code error;
-			if (!fs::exists(path / fs::path(name), error)) continue;
+			if (!fs::exists(path / lapilli::fs::from_utf8(name), error)) continue;
 			manifests.push_back(*url + "/blob/main/" + name);
 			if (!name.ends_with("package.json")) continue;
-			const auto text = git(path.string(), {"show", "main:" + name});
+			const auto text = git(cwd, {"show", "main:" + name});
 			if (!text || text->empty()) continue;
 			if (auto declared = parse_declarations(name, *text)) declarations.push_back(std::move(*declared));
 		}

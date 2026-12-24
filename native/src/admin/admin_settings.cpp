@@ -4,6 +4,7 @@
 #include "pr/submission.hpp"
 #include "settings/resolve.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/js_math.hpp>
 #include <lapilli/text.hpp>
 
@@ -203,7 +204,7 @@ Json AdminSettings::snapshot() const {
 	//既定は <最初の作業の根 (env)>/Lictor
 	if (dev_path.empty()) {
 		const auto defaults = pr::configured_workspace_roots([this](const char* name) { return env_.get(name); });
-		if (!defaults.empty()) dev_path = (std::filesystem::path(defaults.front()) / "Lictor").make_preferred().string();
+		if (!defaults.empty()) dev_path = lapilli::fs::to_utf8((lapilli::fs::from_utf8(defaults.front()) / "Lictor").make_preferred());
 	}
 	const auto mention = mention_user_id();
 	Json out = Json::object();

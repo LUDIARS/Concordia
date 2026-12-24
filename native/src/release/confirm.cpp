@@ -1,6 +1,7 @@
 // Domain: governance
 #include "release/confirm.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/text.hpp>
 
 #include <filesystem>
@@ -16,7 +17,7 @@ std::string develop_service_code(const std::string& code) { return code + "-deve
 // ---- リポ名 → サービスコード ----
 
 std::string service_map_key(const std::string& cwd) {
-	std::string normal = std::filesystem::path(cwd).lexically_normal().generic_string();
+	std::string normal = lapilli::fs::to_posix(lapilli::fs::from_utf8(cwd).lexically_normal());
 	while (normal.size() > 1 && normal.back() == '/') normal.pop_back();
 	if (normal == "/") return "";
 	const auto at = normal.rfind('/');

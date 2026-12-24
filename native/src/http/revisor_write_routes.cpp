@@ -6,6 +6,7 @@
 #include "web_sso/policy.hpp"
 
 #include <lapilli/crypto.hpp>
+#include <lapilli/fs.hpp>
 #include <lapilli/json.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
@@ -208,7 +209,7 @@ std::optional<pr::LocalPrRequester> local_pr_requester(const config::ModeDecisio
 checkouts::RepoContext inspect_implementation_repo(const std::string& cwd) {
 	const auto fail = [](const std::string& reason) { return std::runtime_error("implementation bind: repository/" + reason); };
 	const auto requested = trim(cwd);
-	if (requested.empty() || !std::filesystem::path(requested).is_absolute()) throw fail("invalid_cwd");
+	if (requested.empty() || !lapilli::fs::from_utf8(requested).is_absolute()) throw fail("invalid_cwd");
 	const auto git = [&fail](const std::string& dir, const std::vector<std::string>& args) {
 		lapilli::process::Spec spec;
 		spec.argv = {"git", "-C", dir};
@@ -232,7 +233,7 @@ checkouts::RepoContext inspect_implementation_repo(const std::string& cwd) {
 		return trim(result.out);
 	};
 	const auto top = git(requested, {"rev-parse", "--show-toplevel"});
-	const auto repo_path = std::filesystem::absolute(top).lexically_normal().string();
+	const auto repo_path = lapilli::fs::to_utf8(std::filesystem::absolute(lapilli::fs::from_utf8(top)).lexically_normal());
 	const auto branch = git(repo_path, {"branch", "--show-current"});
 	const auto origin = git(repo_path, {"config", "--get", "remote.origin.url"});
 	if (branch.empty()) throw fail("unnamed_branch");

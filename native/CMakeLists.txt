@@ -1,0 +1,309 @@
+# Concordia (Cc) の C++ 版。新しい役割 (サービスの Hub と、精査・配分だけをする管制) に合わせて作り直す。
+# 計画: spec/plan/2026-12-14-cpp-rewrite.md。TS 版 (src/) は突き合わせの相手として残す。
+#
+# 依存は Lapilli (lib/lapilli のサブモジュール) が許すものだけ:
+#   C++20 / OS API / Boost 1.87 のヘッダ / nlohmann_json 3.11.3 / OpenSSL 3 / Lorica / システムの SQLite3
+# Cc は LLM を起動しないので Lapilli::one_shot は作らない。
+cmake_minimum_required(VERSION 3.24)
+project(ConcordiaNative VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+	set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+option(CONCORDIA_NATIVE_TESTS "Build the Concordia native tests" ON)
+set(CONCORDIA_LAPILLI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/lapilli" CACHE PATH "Lapilli checkout (default: the submodule)")
+
+# Lapilli native: core / crypto / net。one_shot は持たない (Cc は claude -p / codex exec を起動しない)。
+set(LAPILLI_NATIVE_ONE_SHOT OFF CACHE BOOL "" FORCE)
+set(LAPILLI_NATIVE_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory("${CONCORDIA_LAPILLI_DIR}/native" "${CMAKE_BINARY_DIR}/_lapilli_native")
+# lapilli::sqlite (TS 版と同じ SQLite のファイルを読み書きする)
+add_subdirectory("${CONCORDIA_LAPILLI_DIR}/cpp/sqlite" "${CMAKE_BINARY_DIR}/_lapilli_sqlite")
+
+function(concordia_configure_target target)
+	target_compile_features(${target} PUBLIC cxx_std_20)
+	if(MSVC)
+		target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive- /bigobj)
+		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+	else()
+		target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+	endif()
+	lorica_harden_target(${target})
+endfunction()
+
+# 判定 (I/O を持たない) と口 (port) の実装をまとめた本体のライブラリ。実行ファイルとテストが使う。
+add_library(concordia_core STATIC
+	src/config/mode.cpp
+	src/config/env.cpp
+	src/shared/iso_time.cpp
+	src/shared/text.cpp
+	src/shared/repo_origin.cpp
+	src/shared/periodic.cpp
+	src/notify/discord_rest.cpp
+	src/notify/discord_config.cpp
+	src/notify/status_channel.cpp
+	src/notify/discord_gateway_session.cpp
+	src/notify/discord_gateway.cpp
+	src/notify/discord_interactions.cpp
+	src/notify/discord_commands.cpp
+	src/notify/release_commands.cpp
+	src/control_cards/reminder.cpp
+	src/shared/secret_box.cpp
+	src/management/event_log.cpp
+	src/control_cards/schema.cpp
+	src/control_cards/repository.cpp
+	src/hub/hub_status.cpp
+	src/hub/display_state.cpp
+	src/hub/attention_tracker.cpp
+	src/hub/notify_throttle.cpp
+	src/hub/hub_config.cpp
+	src/hub/hub_board.cpp
+	src/hub/hub_reader.cpp
+	src/hub/hub_card_sink.cpp
+	src/gen5/steps.cpp
+	src/gen5/project_code.cpp
+	src/gen5/status.cpp
+	src/gen5/cycle.cpp
+	src/gen5/review.cpp
+	src/gen5/keys.cpp
+	src/gen5/status_service.cpp
+	src/gen5/status_json.cpp
+	src/gen5/sqlite_sources.cpp
+	src/gen5/excubitor_services.cpp
+	src/excubitor/client.cpp
+	src/excubitor/service_port.cpp
+	src/actio/failure.cpp
+	src/actio/binding.cpp
+	src/actio/acting_for.cpp
+	src/actio/task_pages.cpp
+	src/actio/transport.cpp
+	src/actio/task_client.cpp
+	src/actio/runtime.cpp
+	src/taskflow/collation.cpp
+	src/taskflow/policy.cpp
+	src/taskflow/report.cpp
+	src/taskflow/scan.cpp
+	src/taskflow/repository.cpp
+	src/taskflow/runtime.cpp
+	src/taskflow/overview.cpp
+	src/gen5/actio_tasks.cpp
+	src/gen5/adoption_job.cpp
+	src/gen5/conflux_client.cpp
+	src/gen5/project_config.cpp
+	src/gen5/job_store.cpp
+	src/gen5/job_runner.cpp
+	src/gen5/implement_job.cpp
+	src/gen5/stage_tracker.cpp
+	src/gen5/driver.cpp
+	src/gen5/driver_adapters.cpp
+	src/gen5/driver_runtime.cpp
+	src/federation/task_policy.cpp
+	src/federation/protocol.cpp
+	src/federation/task_ledger.cpp
+	src/federation/transport_policy.cpp
+	src/federation/sites_repo.cpp
+	src/federation/listener.cpp
+	src/federation/task_json.cpp
+	src/federation/runtime.cpp
+	src/federation/ledger_distributor.cpp
+	src/service_status/snapshot.cpp
+	src/service_status/mesh.cpp
+	src/service_status/visibility.cpp
+	src/service_status/projection.cpp
+	src/service_status/render.cpp
+	src/service_status/publisher.cpp
+	src/service_status/client.cpp
+	src/http/routes.cpp
+	src/http/slow_lane.cpp
+	src/http/access.cpp
+	src/web_sso/policy.cpp
+	src/web_sso/config.cpp
+	src/web_sso/session.cpp
+	src/web_sso/gate.cpp
+	src/web_sso/admin_actor.cpp
+	src/web_sso/project_channel.cpp
+	src/staff/roles.cpp
+	src/staff/owner_principal.cpp
+	src/staff/authorization.cpp
+	src/staff/repository.cpp
+	src/http/staff_routes.cpp
+	src/projects/registry.cpp
+	src/projects/views.cpp
+	src/projects/resolver.cpp
+	src/http/project_code_routes.cpp
+	src/http/taskflow_routes.cpp
+	src/pr/normalize.cpp
+	src/pr/records.cpp
+	src/pr/queue.cpp
+	src/pr/gh.cpp
+	src/pr/sync.cpp
+	src/pr/revisor.cpp
+	src/pr/local_listing.cpp
+	src/pr/revisor_config.cpp
+	src/pr/channel.cpp
+	src/pr/commands.cpp
+	src/pr/revisor_write.cpp
+	src/pr/merge.cpp
+	src/pr/submission.cpp
+	src/pr/notices.cpp
+	src/conflux/merge_return.cpp
+	src/checkouts/claims.cpp
+	src/release/confirm_runs.cpp
+	src/release/clones.cpp
+	src/release/confirm.cpp
+	src/deploy/notices.cpp
+	src/deploy/ledgers.cpp
+	src/deploy/checkout_deploy.cpp
+	src/deploy/runtime.cpp
+	src/http/deploy_routes.cpp
+	src/checkouts/lock.cpp
+	src/http/pr_routes.cpp
+	src/http/revisor_write_routes.cpp
+	src/http/zod_check.cpp
+	src/http/testing_routes.cpp
+	src/http/desk_routes.cpp
+	src/desk/policy.cpp
+	src/desk/repository.cpp
+	src/desk/service.cpp
+	src/desk/router.cpp
+	src/desk/cards.cpp
+	src/desk/discord.cpp
+	src/http/federation_routes.cpp
+	src/http/nexus_routes.cpp
+	src/http/line_webhook_routes.cpp
+	src/line_webhook/targets.cpp
+	src/line_webhook/routing.cpp
+	src/line_webhook/replies.cpp
+	src/line_webhook/relay.cpp
+	src/line_webhook/line_api.cpp
+	src/line_webhook/push.cpp
+	src/line_webhook/talk_links.cpp
+	src/line_webhook/secrets.cpp
+	src/line_webhook/hub.cpp
+	src/line_webhook/runtime.cpp
+	src/line_webhook/notice_push.cpp
+	src/http/discord_chat_relay_routes.cpp
+	src/chat_relay/targets.cpp
+	src/chat_relay/routing.cpp
+	src/chat_relay/payload.cpp
+	src/chat_relay/replies.cpp
+	src/chat_relay/secrets.cpp
+	src/chat_relay/service.cpp
+	src/chat_relay/surface.cpp
+	src/chat_relay/runtime.cpp
+	src/http/web_push_routes.cpp
+	src/web_push/p256.cpp
+	src/web_push/encryption.cpp
+	src/web_push/vapid.cpp
+	src/web_push/repository.cpp
+	src/web_push/subscription_check.cpp
+	src/web_push/notification.cpp
+	src/web_push/sender.cpp
+	src/web_push/reminder_fanout.cpp
+	src/web_push/runtime.cpp
+	src/slack/config.cpp
+	src/slack/text.cpp
+	src/slack/web_api.cpp
+	src/slack/socket_mode_session.cpp
+	src/slack/socket_mode.cpp
+	src/slack/slash.cpp
+	src/slack/runtime.cpp
+	src/nexus/answers.cpp
+	src/nexus/intake.cpp
+	src/app/health.cpp
+)
+target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
+concordia_configure_target(concordia_core)
+
+add_executable(concordia src/main.cpp)
+target_link_libraries(concordia PRIVATE concordia_core)
+concordia_configure_target(concordia)
+
+if(CONCORDIA_NATIVE_TESTS)
+	enable_testing()
+	# 突き合わせの期待値 (Node 版が書き出した JSON) の置き場
+	set(CONCORDIA_PARITY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/parity/fixtures")
+
+	foreach(name
+		mode
+		iso_time
+		hub_status
+		display_state
+		attention_tracker
+		notify_throttle
+		hub_config
+		hub_board
+		hub_reader
+		text
+		control_cards
+		hub_card_sink
+		gen5_status
+		gen5_cycle
+		gen5_review
+		gen5_service
+		gen5_sources
+		slow_lane
+		event_log
+		gen5_config
+		gen5_jobs
+		gen5_driver
+		gen5_implement
+		federation_policy
+		federation_protocol
+		federation_ledger
+		federation_listener
+		secret_box
+		mesh
+		projection
+		routes
+		web_sso
+		web_sso_channel
+		staff
+		federation_sites
+		nexus_intake
+		reminders
+		status_channel
+		discord_gateway
+		line_webhook
+		line_webhook_hub
+		chat_relay
+		chat_relay_surface
+		web_push
+		slack
+		projects
+		excubitor
+		actio
+		gen5_actio
+		taskflow
+		taskflow_routes
+		pr
+		revisor_write
+		merge_observer
+		checkouts
+		testing_claims
+		release_confirm
+		deploy_notices
+		checkout_deploy
+		desk
+		desk_routes
+	)
+		add_executable(concordia_test_${name} tests/${name}_test.cpp)
+		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
+		target_compile_definitions(concordia_test_${name} PRIVATE CONCORDIA_PARITY_DIR="${CONCORDIA_PARITY_DIR}")
+		concordia_configure_target(concordia_test_${name})
+		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
+	endforeach()
+	#連合の口のテストは Beast の WebSocket を拠点の側として使う
+	target_link_libraries(concordia_test_federation_listener PRIVATE lapilli_boost)
+	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う
+	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
+	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う
+	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
+	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
+	target_link_libraries(concordia_test_slack PRIVATE lapilli_boost)
+endif()

@@ -15,18 +15,26 @@
 #include "release/confirm_runs.hpp"
 
 #include <lapilli/json.hpp>
+#include <lapilli/process.hpp>
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <sstream>
 
 #include <stdlib.h>
+
+//CMake が絶対パスで渡す。静的解析のようにビルドの外で読むときは、リポの根からの場所にする
+#ifndef CONCORDIA_PARITY_DIR
+#define CONCORDIA_PARITY_DIR "native/parity/fixtures"
+#endif
 
 using namespace concordia;
 using namespace concordia::release;
@@ -70,11 +78,39 @@ Database memory_db() {
 	return db;
 }
 
+void set_env(const char* name, const std::string& value) {
+#ifdef _WIN32
+	_putenv_s(name, value.c_str());
+#else
+	setenv(name, value.c_str(), 1);
+#endif
+}
+
+void unset_env(const char* name) {
+#ifdef _WIN32
+	_putenv_s(name, "");
+#else
+	unsetenv(name);
+#endif
+}
+
+std::string get_env(const char* name) {
+#ifdef _WIN32
+	std::size_t size = 0;
+	std::array<char, 32768> value{};
+	return getenv_s(&size, value.data(), value.size(), name) == 0 && size > 0 ? std::string(value.data()) : std::string();
+#else
+	const char* value = std::getenv(name);
+	return value != nullptr ? value : "";
+#endif
+}
+
 struct TempDir {
 	fs::path path;
 	explicit TempDir(const char* tag) {
-		std::string pattern = std::string("/tmp/concordia-p7f-") + tag + "-XXXXXX";
-		path = mkdtemp(pattern.data());
+		std::random_device random;
+		path = fs::temp_directory_path() / (std::string("concordia-p7f-") + tag + "-" + std::to_string(random()));
+		LAPILLI_CHECK(fs::create_directory(path));
 	}
 	~TempDir() { fs::remove_all(path); }
 };
@@ -85,8 +121,10 @@ const std::string& repos_script() {
 }
 
 void run_script(const std::string& op, const fs::path& target, const std::string& extra = {}) {
-	const std::string command = "'" + repos_script() + "' " + op + " '" + target.string() + "'" + (extra.empty() ? "" : " " + extra) + " >/dev/null 2>&1";
-	LAPILLI_CHECK_EQ(std::system(command.c_str()), 0);
+	lapilli::process::Spec spec;
+	spec.argv = {repos_script(), op, target.string()};
+	if (!extra.empty()) spec.argv.push_back(extra);
+	LAPILLI_CHECK(lapilli::process::run(spec).ok());
 }
 
 std::string read_file(const fs::path& path) {
@@ -116,18 +154,18 @@ struct GitEnvironment {
 	std::string saved_path;
 	fs::path npm_log;
 	GitEnvironment() {
-		setenv("GIT_CONFIG_NOSYSTEM", "1", 1);
-		setenv("GIT_CONFIG_GLOBAL", "/dev/null", 1);
+		set_env("GIT_CONFIG_NOSYSTEM", "1");
+		set_env("GIT_CONFIG_GLOBAL", "/dev/null");
 		run_script("fake-npm", bin.path);
-		saved_path = std::getenv("PATH") ? std::getenv("PATH") : "";
-		setenv("PATH", (bin.path.string() + ":" + saved_path).c_str(), 1);
+		saved_path = get_env("PATH");
+		set_env("PATH", bin.path.string() + ":" + saved_path);
 		npm_log = bin.path / "npm.log";
-		setenv("FAKE_NPM_LOG", npm_log.c_str(), 1);
+		set_env("FAKE_NPM_LOG", npm_log.string());
 	}
 	~GitEnvironment() {
-		setenv("PATH", saved_path.c_str(), 1);
-		unsetenv("FAKE_NPM_LOG");
-		unsetenv("FAKE_NPM_FAIL");
+		set_env("PATH", saved_path);
+		unset_env("FAKE_NPM_LOG");
+		unset_env("FAKE_NPM_FAIL");
 	}
 };
 
@@ -182,9 +220,9 @@ LAPILLI_TEST("確認の状態機械: 本物の git と偽の Excubitor で、止
 		run_script("init", root, scenario.at("build").get<bool>() ? "build" : "");
 		if (scenario.at("no_develop").get<bool>()) fs::remove_all(root / "develop");
 		if (scenario.at("npm_fail").is_string()) {
-			setenv("FAKE_NPM_FAIL", scenario.at("npm_fail").get<std::string>().c_str(), 1);
+			set_env("FAKE_NPM_FAIL", scenario.at("npm_fail").get<std::string>());
 		} else {
-			unsetenv("FAKE_NPM_FAIL");
+			unset_env("FAKE_NPM_FAIL");
 		}
 		std::ofstream(env.npm_log, std::ios::trunc).close();
 

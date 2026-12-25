@@ -159,7 +159,7 @@ confirm-start
 | 目的 | 確かめ終えた develop を main に反映し、main 版で起動し直す |
 | 口 | `POST /v1/confirm/ok`。要求、旗、認証は [`confirms.start`](#confirmsstart) と同じ |
 | 副作用 | GitHub の main を進める (fast-forward だけ)。develop 版を止め、main 版を起動する。Actio の確認タスクを `done` にする |
-| 承認 | 始めた人と、OK を出す人が違うこと。同じなら 409 |
+| 承認 | 既定では、始めた人がそのまま OK を出せる。`CONCORDIA_CONFIRM_SEPARATE_APPROVER=1` なら、始めた人とは別の人に限り、同じなら 409。だれが始め、だれが OK を出したかは、どちらの形でも証明から決めて残す |
 | `timeoutMs` | 5400000 (90 分)。git 11 回 × 2 分、Excubitor の停止 90 秒と起動 40 分、Actio の更新 |
 | `retainMs` / `durable` / `cancel` | 86400000 / `true` / `none` |
 
@@ -176,7 +176,7 @@ confirm-ok
 
 | 単位 | `after` | 必須 | 結果 | 失敗の理由 | 実行する所 | 目安の時間 |
 |---|---|---|---|---|---|---|
-| `select` | - | 必須 | `runs:Id[], developSha` | `no-confirming-run`、`same-approver`、`sha-ambiguous` (不可) | 自分 | 上限 5 秒 |
+| `select` | - | 必須 | `runs:Id[], developSha` | `no-confirming-run`、`same-approver` (分ける設定のときだけ)、`sha-ambiguous` (不可) | 自分 | 上限 5 秒 |
 | `promote` | `select` | 必須 | `mainSha` | `develop-moved`、`not-fast-forward` (不可)、`git-failed` (可) | git、GitHub | 上限 12 分 |
 | `sync-main` | `promote` | 任意 | `synced:真偽` | `clone-dirty`、`other-branch`、`git-failed` | git | 上限 10 分 |
 | `to-main` | `sync-main` | 必須 | なし。子が持つ | `child-failed`。`effect` は `partial` (main への反映は残る) | 自分 | 上限 42 分 |
@@ -190,7 +190,7 @@ confirm-ok
 
 | 入力・状況 | 期待結果 |
 |---|---|
-| 始めた人と同じ人が OK を出す | `failed` (`same-approver`)。今は 409。テスト済み: `release_confirm_test.cpp` |
+| 始めた人と同じ人が OK を出す | 既定では `succeeded`。分ける設定なら `failed` (`same-approver`、今の口は 409)。テスト済み: `release_confirm_test.cpp` |
 | 確認の間に develop が進んだ | `failed` (`develop-moved`)。main は変わらない |
 | main 版の起動が失敗する | `failed`、`effect` は `partial`。`promote` の結果が残る |
 | 終わるまでに 20 分かかる | 1 秒で `pending`、残りは push |

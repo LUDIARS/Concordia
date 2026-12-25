@@ -1,19 +1,8 @@
-import { isOwnerRepo, normalizeRepoOrigin } from "../pr/normalize.js";
+import { teamRepositoryKey, type TeamDeskProject } from "./team-repository-key.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:671fcb16 */
 import augurContract_ffe5b04c from './team-project-policy.contract.js'; /* augur-inject:contract-predicate:a01bd7b1 */
 
-export interface TeamDeskProject {
-  code: string;
-  repoOrigin: string | null;
-  repoPath: string;
-}
-
-export function teamRepositoryKey(origin: string): string | null {
-  const value = origin.trim().replace(/^ssh:\/\/git@github\.com\//i, "git@github.com:");
-  if (!isOwnerRepo(value) && !/^(?:https:\/\/github\.com\/|git@github\.com:)/i.test(value)) return null;
-  const normalized = normalizeRepoOrigin(value);
-  return isOwnerRepo(normalized) ? normalized.toLowerCase() : null;
-}
+export { teamRepositoryKey, type TeamDeskProject };
 
 export function resolveTeamDeskProject(
   teamRepositories: readonly string[],

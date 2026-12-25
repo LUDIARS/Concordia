@@ -4,8 +4,9 @@ import type { DbQueryable } from "../db/port/types.js";
 import { ChannelType, type Message } from "discord.js";
 import { acceptsDiscussionPost } from "../team-discussion-conversation/policy.js";
 import { describeMessageAttachments } from "./message-attachments.js";
+import { DISCUSSIONS } from "../team-channel-layout/surface-names.js";
 
-export const DISCUSSIONS = ["チーム相談", "企画相談", "プログラマー", "デザイナー", "サウンド", "プランナー"] as const;
+export { DISCUSSIONS };
 
 /** Resolve an actual provisioned surface. Category membership alone never authorizes collection. */
 export async function discussionOwner(db: DbQueryable, channel: string, category: string | null): Promise<string | null> {

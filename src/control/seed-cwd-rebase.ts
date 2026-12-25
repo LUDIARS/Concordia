@@ -24,7 +24,10 @@ export function rebaseSeedCwd(
   for (const root of workspaceRoots) {
     const base = root.trim().replace(/[\\/]+$/, "");
     if (!base) continue;
-    const candidate = relative ? `${base}\\${relative}` : base;
+    // 区切りは workspace root の書き方に合わせる。 `/` 始まりの root (Linux / macOS) に `\` で継ぐと、
+    // 1 つの名前として扱われて実在しない扱いになる。
+    const posixRoot = base.startsWith("/") && !base.includes("\\");
+    const candidate = relative ? (posixRoot ? `${base}/${relative.replace(/\\/g, "/")}` : `${base}\\${relative}`) : base;
     if (exists(candidate)) return candidate;
   }
   return cwd;

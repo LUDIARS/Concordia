@@ -1,10 +1,8 @@
 import type { Guild } from "discord.js";
-import { z } from "zod";
 import { isSafeTeamRole } from "../team-role-assignments/policy.js";
-import { TeamRoleName } from "../team-role-assignments/request.js";
+import { TeamRoleNames } from "../team-role-assignments/request.js";
 
-export const TeamRoleNames = z.array(TeamRoleName)
-  .max(20).refine(names => new Set(names).size === names.length);
+export { TeamRoleNames };
 
 const pending = new Map<string, Promise<void>>();
 

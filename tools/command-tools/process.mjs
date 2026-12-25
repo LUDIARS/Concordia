@@ -52,7 +52,9 @@ export async function executeNode({ cwd, argv, timeoutMs = 60_000, outputLimit =
     child.stdout.on('data', chunk => collect(chunk, 'stdout'));
     child.stderr.on('data', chunk => collect(chunk, 'stderr'));
     child.once('error', error => { spawnError = error; });
-    child.once('close', async (exitCode, signal) => {
+    // 引数の名前を外側の signal (AbortSignal) と分ける。 同じ名前だと、 子が signal で終わったとき (POSIX の SIGKILL) に
+    // 文字列へ removeEventListener を呼んで落ち、 結果が返らない。
+    child.once('close', async (exitCode, exitSignal) => {
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onInterrupt);
       else {
@@ -63,7 +65,7 @@ export async function executeNode({ cwd, argv, timeoutMs = 60_000, outputLimit =
       if (spawnError) { reject(spawnError); return; }
       stdout += decoders.stdout.end();
       stderr += decoders.stderr.end();
-      resolve({ status: stopped ? 'unknown' : exitCode === 0 ? 'success' : 'failed', exitCode, signal, reason: stopped, stdout, stderr });
+      resolve({ status: stopped ? 'unknown' : exitCode === 0 ? 'success' : 'failed', exitCode, signal: exitSignal, reason: stopped, stdout, stderr });
     });
   });
 }

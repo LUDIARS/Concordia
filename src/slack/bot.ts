@@ -205,7 +205,7 @@ export interface SlackBotDeps {
    */
   relayOutputPolicy?: (sessionId: string) => Awaitable<RelayOutputPolicy>;
   /** Slack のナレッジ検索 (spec/feature/slack-knowledge-search.md)。 未注入なら受け付けない。 */
-  knowledgeSearch?: import("../knowledge-search/runtime.js").KnowledgeSearchRuntime;
+  knowledgeSearch?: import("../knowledge-search/runtime-port.js").KnowledgeSearchRuntime;
   /** Unit/integration test boundary. Production constructs official Slack clients. */
   webClient?: WebClient;
   socketClient?: SocketModeClient;

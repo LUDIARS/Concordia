@@ -35,7 +35,7 @@ import {
   type VestigiumRecord,
 } from './vestigium-reader.js';
 import { createVictoriaLogsReader, isServiceCode } from './victorialogs-reader.js';
-import { victoriaLogsUrl } from '../discord/error-watch-source.js';
+import { victoriaLogsUrl } from './victorialogs-url.js';
 
 interface ServiceEntry {
   code: string;

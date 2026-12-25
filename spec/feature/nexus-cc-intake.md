@@ -60,7 +60,7 @@
 Cc は回答の写しを置くだけで、Nexus の AI を起動しない。Nexus がポーリングで取りに来る。
 
 - 持ち主が答える口: `POST /v1/control/cards/:id/answer`、本文 `{"answer": "..."}` (前後の空白を除いて 1〜2000 文字、他の鍵は断る)。`content-type: application/json` でなければ 415 (Cookie だけで送れるフォームからの書き込みを受けない)。
-  - 答えられるのは出所が `nexus-judgment:` で、開いているカードだけ (違えば 409 `not_nexus_card` / `card_not_open`、無ければ 404 `card_not_found`)。出所が `auto-loop:` のカードも同じ口で答えるが、決まりは [auto-loop-cc.md](auto-loop-cc.md) 第 4 章。
+  - 答えられるのは出所が `nexus-judgment:` で、開いているカードだけ (違えば 409 `not_nexus_card` / `card_not_open`、無ければ 404 `card_not_found`)。
   - 答えられるのはカードの持ち主本人だけ (Cernere の SSO で名乗った利用者がカードの `owner_user_id` と一致するとき)。管理者でも持ち主でなければ 403 `owner_only`。対応の無い拠点 (`nexus-site:<拠点 ID>`) のカードには誰も答えられない。
   - 1 枚のカードにつき、まだ渡していない回答は 1 件だけ。渡す前に答え直せば上書きする。応答は 201 `{"ok":true,"answer_id","answered_at"}`。
   - カードは Cc からは閉じない。Nexus が回答で走行を再開し、次のカードの報告で閉じる (出所が正本)。
@@ -414,7 +414,7 @@ Web の画面から、本人が自分の動いているセッションと話す�
 
 ## 10. 承認された作業の印 (`task-assign` の `approval`)
 
-人の権限が要る作業は、Cc が判断カードを出して返事を待ち、承認されてから台帳に載せる (計画の決定 82)。Nexus に届くのは承認の済んだ作業だけで、`assignment` に任意の欄 `approval` が付く。
+Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載せるとき、`assignment` に任意の欄 `approval` が付く (計画の決定 82)。オートループの作業は台帳を通らない (第 11 章)。
 
 ```json
 "approval": {
@@ -424,12 +424,69 @@ Web の画面から、本人が自分の動いているセッションと話す�
 ```
 
 - `scope` は `irreversible` (元に戻せない操作)・`data` (データの削除や移行)・`cost` (費用)・`public` (外への公開)・`secret` (秘密の扱い)・`product` (製品の判断)・`other`。知らない値は `other` と同じに扱う。
-- `approval` が無い作業は、人の権限が要らないと見た作業。Nexus は On なら、どちらも聞き直さずに受ける。Off の間は `task-claim` を送らない (つないだままなら `capacity` を 0 にする)。
+- `approval` が無い作業は、範囲を見た承認の返事が付いていない作業。人の権限が要るかは、受ける側が点検する。Off の間は `task-claim` を送らない (つないだままなら `capacity` を 0 にする)。
 - 個人情報 (`data_class` が `personal-data`) の作業は、`approval` が無ければ個人のランナー (Nexus) へ貸し出さない。待ちの理由は `approval-required` と出る。組織の専用ランナーへは今まで通り渡す。
 - `answer` には人の条件が入ることがある。作業する AI への指示に、そのまま添える。承認はその作業のその範囲だけに効き、Nexus の枠・時間切れ・使用量の上限と、フックの遮断は緩めない。
 - 作業の途中で、承認に無い人の権限が要ると分かったら、走行を待ちにして第 3 章のカードを出す。
 
-## 11. まだ無いもの
+## 11. オートループ
+
+ループは各自の Nexus が回し、Cc は状態の正本を持つ (計画の決定 87)。役割と、取れない理由の一覧は [auto-loop-cc.md](auto-loop-cc.md)。名乗り方と接続元の決まりは第 1 章と同じ。Cc の env `CONCORDIA_NEXUS_LOOP=1` のときだけ受ける (切なら 503 `nexus_loop_disabled`)。1 つの拠点からは 1 本ずつ順に送る。
+
+### 11.1 状況 `POST /v1/nexus/loop`
+
+本文 (256KB まで。知らない鍵があれば報告ごと 400):
+
+```json
+{
+  "schemaVersion": 1,
+  "switchedOn": true, "running": true, "stampede": false,
+  "scope": "owner-personal-only", "stopReasons": [],
+  "projects": [{"code": "Cc", "enabled": true, "counts": {"waiting": 3, "processing": 1, "humanReply": 0, "implementedReview": 0, "failed": 0, "timedOut": 0}}],
+  "categories": [{"label": "運用改善", "enabled": false, "counts": {"waiting": 0, "processing": 0, "humanReply": 0, "implementedReview": 0, "failed": 0, "timedOut": 0}}],
+  "totals": {"waiting": 3, "processing": 1, "humanReply": 0, "implementedReview": 0, "failed": 0, "timedOut": 0},
+  "slots": {"used": 1, "limit": 3}, "tasksState": "ready",
+  "claims": ["c-1"]
+}
+```
+
+| 欄 | 中身 |
+|---|---|
+| `switchedOn`・`running`・`stampede` | スイッチ・いま巡回しているか・スタンピード。`running` が真なら、スイッチは入で、止まっている理由は空 |
+| `scope` | `all-enabled` か `owner-personal-only` |
+| `stopReasons` | 止まっている理由の語。Cc が文を持つのは `switched_off`・`owner_unknown`・`scheduler_not_running`。ほかの語はそのまま見せる。20 件まで |
+| `projects`・`categories` | 500 件・200 件まで。`code` は Cc のプロジェクトのコード、`label` は Actio のカテゴリ。6 つの件数は全部要る |
+| `slots`・`tasksState` | 使っている枠と上限。Actio の写しの具合 (`loading`・`ready`・`stale`) |
+| `claims` | いま持っている届け出 ID の**全部** (200 件まで)。Cc で持っているはずの作業が無ければ「結果が分からない」になる |
+
+- 応答: `{"ok":true,"notHeld":["…"]}`。`notHeld` は、Nexus は持っていると言うが Cc では持っていない届け出。その走行を止め、持ち主に聞く。
+- 送る時機: 変わったら 1 分以内。変わらなくても 5 分ごと。起動したときと、止まるときにも 1 度。OFF の間も送る。
+- 作業の題・本文・会話・フォルダの場所は送らない (欄が無い)。
+
+### 11.2 作業を取る `POST /v1/nexus/loop/claims`
+
+始める直前に 1 件ずつ。先に 11.1 を送っておく。
+
+```json
+{"schemaVersion": 1, "claimId": "c-1", "reference": "actio:<UUID>", "code": "Cc", "taskVersion": "<SHA-256>", "check": {"rulesVersion": 1, "result": "clear"}}
+```
+
+- `claimId` は拠点の中で 1 度だけ使う ID。`taskVersion` は `[題, 本文, 優先度か null]` の JSON の SHA-256 (小文字の 16 進)。
+- `check.rulesVersion` は、写している言葉の規則の版。今は 1。古ければ 400。
+- `check.result` は `clear` (点検して、人の権限は要らないと決まった) か `approved` (人が承認した)。迷った・AI が使えなかった・読み切れなかった作業は `clear` にしない。
+- `approved` のときは `cardId` (自分が第 3 章で出したカードの `cardId`) が要る。Cc は、その拠点のカードへの最後の返事を読み直し、承認と読めなければ断る。
+- 応答は 200 `{"ok":true,"granted":true,"reason":null}` か `{"ok":true,"granted":false,"reason":"held"}`。`granted` が真のときだけ始める。応答が無い・5xx なら始めずに、同じ `claimId` と中身で送り直す。
+
+### 11.3 結果 `POST /v1/nexus/loop/results`
+
+```json
+{"schemaVersion": 1, "results": [{"claimId": "c-1", "outcome": "completed"}]}
+```
+
+- 100 件まで。`outcome` は `completed`・`already_done` (もう実装済み)・`failed`・`timed_out`・`returned` (始めずに返す)。
+- 応答は `{"ok":true,"recorded":N,"notHeld":["…"]}`。送り直しても同じ答え。受け取ってから、11.1 の `claims` から外す。
+
+## 12. まだ無いもの
 
 - 管理者が見る残量 (Nexus の `GET /v1/quotas` を Cc が読む)。Nexus の口ができてから。
 - メモリの取り下げを Nexus から送る口。今は管理者が消す。

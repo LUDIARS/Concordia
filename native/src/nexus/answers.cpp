@@ -86,6 +86,13 @@ std::vector<CardAnswer> AnswerRepository::pending(const std::string& site_id) {
 	return out;
 }
 
+std::optional<CardAnswer> AnswerRepository::latest(const std::string& site_id, const std::string& nexus_card_id) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare(std::string("SELECT ") + kColumns + " FROM nexus_card_answers WHERE site_id = ? AND nexus_card_id = ? ORDER BY answered_at DESC, rowid DESC LIMIT 1");
+	stmt.bind_all(site_id, nexus_card_id);
+	return stmt.first(read_answer);
+}
+
 std::size_t AnswerRepository::ack(const std::string& site_id, const std::vector<std::string>& answer_ids, std::int64_t now) {
 	const std::lock_guard lock(mutex_);
 	lapilli::sqlite::Transaction tx(db_);

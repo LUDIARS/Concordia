@@ -99,10 +99,9 @@ void add_prs(std::vector<Operation>& out) {
 }
 
 void add_auto_loop(std::vector<Operation>& out) {
-	out.push_back(read("auto-loop", "status", "/v1/admin/auto-loop", "オートループの切り替え・件数・枠と、渡せない理由"));
-	out.push_back(human("auto-loop", "project", "PUT", "/v1/admin/auto-loop/:code", "プロジェクトのオートループを入り切りする", {in_path("code", 64), body(flag("enabled"))}));
-	out.push_back(human("auto-loop", "category", "PUT", "/v1/admin/auto-loop/categories/toggle", "Actio のカテゴリのオートループを入り切りする", {body(text("label", 1, 200)), body(flag("enabled"))}));
-	out.push_back(human("auto-loop", "stampede", "PUT", "/v1/admin/auto-loop/mode/stampede", "スタンピードモードを入り切りする", {body(flag("enabled"))}));
+	out.push_back(read("auto-loop", "status", "/v1/admin/auto-loop", "各自の Nexus が回すオートループの状況 (スイッチ・件数・止まっている理由・誰がどの作業を持っているか)"));
+	out.push_back(read("auto-loop", "mine", "/v1/nexus/loop", "自分の Nexus のオートループの状況と、持っている作業"));
+	out.push_back(human("auto-loop", "release", "POST", "/v1/admin/auto-loop/claims/release", "結果の分からない作業を空けて、ほかの Nexus が取れるようにする", {body(text("site_id", 1, 200)), body(text("claim_id", 1, 200))}));
 }
 
 void add_projects(std::vector<Operation>& out) {

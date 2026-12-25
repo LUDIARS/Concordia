@@ -209,7 +209,7 @@
     - 作業:「作業の一覧は見れるようにする。自分だけと組織全体と。Nexusから報告もらって出す感じ。」 → 誰が・どのプロジェクトで・何の作業をして・どの状態かだけを受ける。会話の本文は集めない。
     - 整理:「メモリとスキルの整理はNexusでやってCcに更新提案出来るようにする」 → 提案を受ける口・一覧・人の採用と却下。採用したら辞書の新しい版になる。
     - 「RWFは残し。ただ使い道あるか不明」 → 今の割り当てと入口を写し、実行は台帳へ積む。「ディレクター今使ってないけどステートチェッカーとして機能は残す。」 → 案件と工程の記録・表示・状態の判定だけ。「定時ジョブはリトライで」 → 代役は立てず、返事が無ければ同じ宛先へ送り直す。「Discord点検残し」 → Cc 自身が Discord へ送る物の点検。
-    - 「2のオートループはNexusに移行。」 → Cc には作らない (決定 82 で変えた。ループは Cc、実行の守りは Nexus)。「報告とポエムはセッション分けるようになった今不要で捨てる」 → 写さない。
+    - 「2のオートループはNexusに移行。」 → Cc には作らない (決定 82 で一度 Cc に変え、決定 87 で Nexus に戻した)。「報告とポエムはセッション分けるようになった今不要で捨てる」 → 写さない。
     - 移す: 手引き (inject-manuals)・ユースケース・機械の一覧・GitHub の Issue から作業を始める流れ。
 72. P9 の 9 段め: Cc 自身の AI の口と予算を `ai/`・`app/ai_runtime`・`http/ai_budget_routes` に作った。`CONCORDIA_AI=1` (既定は切) と `CONCORDIA_ANTHROPIC_API_KEY` が要る。
     - 呼び出し (`ai/caller`): Messages API を直接呼ぶ。1 回ごとに最大の費用を予約し、応答の usage で精算する。送り直しはしない。決まった形の答えは `output_config.format` で受ける。道具はサーバー側の Web 検索と Web 取得だけ。安全上の拒否に備えて `fallbacks: "default"` を付け、切り替えが起きた応答は見積もり額で確定する。
@@ -300,6 +300,12 @@
     - Nexus の判断カードは、元に戻せない種類かが Cc に届かないので、毎回確かめてから送る。オートループのカードは「承認」「断る」のボタンで答え、承認のときだけ確かめる。
     - 組織全体の作業は、サーバーの設定に関わらず件数と状態だけを見せる (題と名前を出すかは人が決めてから)。
     - TS 版のセッションの画面は残す。ブラウザでの見た目と、本物の SSO を通した通しは確かめていない。
+87. オートループは Nexus が主で回し、Cc は状態を管理する (決定 82 の「ループは Cc」をこの点で変える)。利用者の指示 (2026-12-25、原文):「オートループはNexusが主。フラグ持ってCcは状態管理する」。直す時期も利用者が決めた (同日、原文):「最後に直す」。
+    - Cc から外した物: 選ぶ・並べる・枠・AI と言葉の規則の点検・台帳への積み込み・スイッチを書く口・Discord の `/auto-loop`・`auto-loop:` の判断カード。旗 `CONCORDIA_AUTO_LOOP`・`CONCORDIA_AUTO_LOOP_OWNER` は無くなった。
+    - Cc に残した物: 状況の画面、日報 (件数だけ)、起動の提案と GitHub Issue の承認の印。判断カードと返事は、今ある `nexus-judgment:` の道を使う。
+    - 足した物: 状況・作業を取る届け出・結果の 3 つの口 (`spec/feature/nexus-cc-intake.md` 第 11 章)。どの Nexus がどの作業を持っているかは Cc が正本で、同じ作業は 1 台にしか渡さない。
+    - 安全弁は緩めない。Nexus に同じ点検が入るまで、作業を取れない (届け出に規則の版が要る)。人の承認は、Cc に残った返事を読み直して確かめる。
+    - 旗は `CONCORDIA_NEXUS_LOOP` (既定は切)。点ける前に人に聞く。形は `spec/feature/auto-loop-cc.md`。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -324,7 +330,7 @@
 | `/v1/bounty/*`・`/v1/admin/bounty/*`・`/v1/projects/public-issues` | あり (決定 64) | — | 書くのは `CONCORDIA_BOUNTY=1`。走行を名乗る送り元か管理トークン |
 | `/v1/service-status`・`/v1/service-status/subsidiaries/*` | あり (決定 60) | — | 子会社に見せるサービスの選び |
 | `/v1/rules*`・`/v1/harness-rules*`・`/v1/skills*` | `http/dictionary_routes` | 移した (P9、決定 69) | 組織の辞書。巡回と LLM の補完は写さない |
-| `/v1/admin/auto-loop` | あり | 移した (P9 の 21 段め) | 決定 82 |
+| `/v1/admin/auto-loop` | あり | 読む口だけ。切り替えは Nexus | 決定 87 |
 | `/v1/reports*` | なし | 理由付き 404 | 報告書とポエムは捨てる (決定 71) |
 | `/v1/admin/inject-*`・`/v1/use-cases*`・`/v1/developer-tools/*`・`/v1/setup`・`/v1/machines`・`/v1/github/issue-runs`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/director/cases`・`/v1/admin/cron-jobs-agent-fallback`・`/v1/discord/relay-health`・`/v1/harness/*`・`/v1/library*`・`/v1/work/repos` | あり | 移した・形を変えた | 決定 73・76〜80。個人の PC の物を動かす口 (整理・道具の実行) とセッションの判定・会話は理由付き 404 |
 
@@ -355,8 +361,8 @@
 - 写していない定時ジョブ 6 つの行き先 (決定 78)
 - Nexus の側の送り手と受け手 (`spec/feature/nexus-cc-intake.md`・`nexus-cc-dictionary.md`)
 - 会話の本文を誰に見せるか・Cc に残すか (決定 83。`nexus-cc-intake.md` 9.6)
-- オートループを動かすか、動かす前に決める 3 点 (決定 82)
-P10 は人の指示を待つ。P9 は決定 59〜86、P8 は次のとおり終わった。
+- オートループの状態を受け始めるか (決定 87。Nexus の側に同じ点検が入ってから)
+P10 は人の指示を待つ。P9 は決定 59〜87、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
@@ -381,7 +387,7 @@ P10 は人の指示を待つ。P9 は決定 59〜86、P8 は次のとおり終�
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
     - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`_AI`・`_NEXUS_USAGE`・`_DAILY_GOALS`・`_TEAM_DISCUSSION`・`_TEAM_DISCUSSION_REPLY`・`_KNOWLEDGE_FLOW`・`_KNOWLEDGE_SEARCH`・`_REACTIONS`・`_DIRECTOR`・`_CRON_AGENTS`・`_RELAY_HEALTH`・`_GITHUB_ISSUE_RUNS`・`_NEXUS_HOOK_LOG`・`_NEXUS_WORK`・`_NEXUS_PROPOSALS`。
-    - C++ 版だけの旗も既定で切: `CONCORDIA_INTERFACES` (CLI・MCP の鍵)・`CONCORDIA_ASSISTANT_CHAT`・`CONCORDIA_SESSION_CHAT`・`CONCORDIA_AUTO_LOOP` (入れる前に人に聞く。決定 82)。
+    - C++ 版だけの旗も既定で切: `CONCORDIA_INTERFACES` (CLI・MCP の鍵)・`CONCORDIA_ASSISTANT_CHAT`・`CONCORDIA_SESSION_CHAT`・`CONCORDIA_NEXUS_LOOP` (入れる前に人に聞く。決定 87)。
     - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
 3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67。ただし Hub は `/glab-unity-token`・GitHub の webhook の受け口・保管庫の掃除・人ごとの削除を TS 版の本体に頼っていて、C++ 版の本体には無い。先に COCOIRU の側を用意するか、その間は新しいトークンの発行と失効ができないことを受け入れるかを人に決めてもらう。写していない定時ジョブ 6 つ (決定 78) は止まるので、行き先を先に決める) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
 4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。

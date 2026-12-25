@@ -26,6 +26,7 @@ const PATH = "/v1/control/cards/c1/answer";
 
 describe("答えられるカード", () => {
   it("出所で決める。閉じたカードと、口の無い出所には欄を出さない", () => {
+    expect(answerForm(card({ source_kind: "auto-loop:Cc" }))).toBeNull();
     expect(answerForm(card({}))?.kind).toBe("text");
     expect(answerForm(card({ source_kind: "actio-triage:2026-12-24" }))?.kind).toBe("options");
     expect(answerForm(card({ owner_user_id: "nexus-site:site-a" }))?.kind).toBe("blocked");
@@ -69,35 +70,14 @@ describe("判断カードへの答え", () => {
     expect(screen.getByRole("button", { name: "保留する" })).toBeDisabled();
   });
 
-  it("オートループのカードは承認・条件付きの承認・断るで答え、渡す前に確かめる", async () => {
-    const user = userEvent.setup();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const server = fakeServer({ [`POST ${PATH}`]: () => json({ ok: true, decision: "approved" }) });
-    const loop = card({ source_kind: "auto-loop:Cc", owner_user_id: null });
-    const view = render(<CardAnswer key="a" card={loop} onAnswered={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "承認" }));
-    await screen.findByRole("status");
-    view.rerender(<CardAnswer key="b" card={loop} onAnswered={vi.fn()} />);
-    await user.type(screen.getByRole("textbox", { name: "承認の条件" }), " 本番には出さない ");
-    expect(screen.getByRole("button", { name: "断る" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "条件付きで承認" }));
-    await screen.findByRole("status");
-    expect(confirm).toHaveBeenCalledTimes(2);
-    view.rerender(<CardAnswer key="c" card={loop} onAnswered={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "断る" }));
-    await screen.findByRole("status");
-    expect(confirm).toHaveBeenCalledTimes(2);
-    expect(server.of("POST", PATH).map((call) => call.body)).toEqual([{ answer: "承認" }, { answer: "承認: 本番には出さない" }, { answer: "断る" }]);
-  });
-
-  it("持ち主の無いオートループのカードは、管理トークンが無ければ入力を求める", async () => {
+  it("棚卸しのカードは、管理トークンが無ければ入力を求める", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.spyOn(window, "prompt").mockReturnValue("admin");
     const server = fakeServer({ [`POST ${PATH}`]: (call: { headers: Record<string, string> }) =>
       call.headers["x-concordia-admin-token"] ? json({ ok: true }) : json({ error: "admin_token_required" }, 401) });
-    render(<CardAnswer card={card({ source_kind: "auto-loop:Cc", owner_user_id: null })} onAnswered={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "承認" }));
+    render(<CardAnswer card={card({ source_kind: "actio-triage:2026-12-24", owner_user_id: null })} onAnswered={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "保留する" }));
     await screen.findByRole("status");
     expect(server.of("POST", PATH)).toHaveLength(2);
   });

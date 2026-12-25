@@ -1,75 +1,63 @@
 // Domain: auto-loop
-// オートループの表 (TS 版 src/auto-loop/repository.ts の写しと、C++ 版で足した auto_loop_asks)。
-//   - auto_loop_projects・_categories・_modes・_days・_tasks・_activity・_delivery は TS 版と同じ形。TS 版と同じ段の名前を使うので、TS 版の行もそのまま数えられる
-//   - runId は渡した作業の印。"reserve:<uuid>" は積む前の確保、"federation:<タスク ID>" は連合の台帳のタスク
-//   - auto_loop_asks (C++ 版だけ) は、人に聞くことと、その返事。TS 版は質問カード (discord_pending_questions) と Actio の追記に残していた
-//     1 つの承認は、聞いたときの中身 (version) の作業を 1 度渡すことだけに効く
+// オートループの状態の表 (計画の決定 87)。ループは各自の Nexus が回し、ここは「どの Nexus が、どの作業を持っているか」の正本だけを持つ。
+//   nexus_loop_sites    拠点ごとの最後の状況 (受けた本文のまま)
+//   nexus_loop_claims   作業 1 つにつき 1 行。いま持っている拠点か、最後の結果
+//   nexus_loop_events   日報に数える出来事 (題は持たない)
+//   nexus_loop_days・nexus_loop_deliveries  日報を出す日と、送った控え
+// TS 版の auto_loop_* の表は読まず、書かない。
+// 同じ作業は 1 つの拠点にしか渡さない。結果の分からない作業は、人が空けるまで誰にも渡さない。
 // Thread-safety: thread-safe (org::Store が守る)。続けて行う読み書きは 1 つのトランザクションの中。
 #pragma once
-#include "auto_loop/gate.hpp"
-#include "auto_loop/policy.hpp"
-#include "federation/protocol.hpp"
+#include "auto_loop/report.hpp"
 #include "org/store.hpp"
 
+#include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace concordia::auto_loop {
 
-using org::Json;
-
-inline constexpr std::string_view kFederationRun = "federation:";
-inline constexpr std::string_view kReservedRun = "reserve:";
+//報告が途絶えたとみなすまで (観測と同じ)
+inline constexpr std::int64_t kSilentAfterMs = 15LL * 60 * 1000;
+//終わった作業と日報の出来事を残す日数
+inline constexpr std::int64_t kKeepDays = 90;
 
 void ensure_schema(lapilli::sqlite::Database& db);
-const std::vector<std::string>& integer_columns();
 
-struct LoopTask {
-	std::string reference;
-	std::string project;
-	std::string title;
-	std::string version;
-	std::string phase;
-	std::string detail;
-	std::optional<std::string> run_id;
-	std::optional<std::string> category;
+struct SiteLoop {
+	std::string site_id;
+	LoopReport report;
+	std::int64_t received_at = 0;
+	[[nodiscard]] bool fresh(std::int64_t now_ms) const { return now_ms - received_at <= kSilentAfterMs; }
 };
 
-struct Ask {
-	enum class State {
-		Queued,	//カードの空きを待っている
-		Waiting,	//カードを出している
-		Approved,
-		Declined,
-		Withdrawn,	//聞くまでもなくなった (中身が変わった・作業が閉じた・切り替えが切)
-	};
-	std::string id;	//管制カードの source_key
-	std::string card_id;	//管制カードの ID。出す前から決めておく
+struct Claim {
 	std::string reference;
 	std::string project;
-	std::string title;
-	std::string version;
-	ApprovalScope scope = ApprovalScope::Other;
-	std::string basis;
-	std::string reason;
-	State state = State::Queued;
-	std::int64_t created_at = 0;
-	std::optional<std::string> answer;
-	std::optional<std::string> answered_by;
-	std::optional<std::int64_t> answered_at;
-	std::optional<std::string> used_run_id;
+	std::string task_version;
+	std::string site_id;
+	std::string claim_id;
+	std::optional<std::string> card_id;
+	std::string state;	//held・unknown (結果が分からない)・released (人が空けた)・Outcome の名前
+	std::int64_t claimed_at = 0;
+	std::int64_t updated_at = 0;
 };
-std::string_view name_of(Ask::State value);
 
-struct ReportLine {
-	std::string project;
-	std::string reference;
-	std::string title;
-	std::string phase;
-	std::string detail;
+//取れなかった理由。取れたら None
+enum class Refusal {
+	None,
+	LoopNotRunning,	//その拠点から「動いている」という状況が 15 分以内に届いていない
+	Held,	//ほかの届け出が持っている
+	ResultUnknown,	//前に持っていた拠点の結果が分からない。人が空けるまで渡さない
+	AlreadyFinished,	//同じ中身のまま、もう終わっている
+	HeldByConcordia,	//依頼窓口・起動の提案・ナレッジフローなどが受け持っている
+	ApprovalUsed,	//承認のカードを、もう使った
+	ClaimIdReused,	//同じ届け出 ID を、別の作業に使った
 };
+std::string_view name_of(Refusal value);
+
 struct Delivery {
 	std::string channel_id;
 	std::int64_t started_at = 0;
@@ -78,75 +66,44 @@ struct Delivery {
 
 class Store {
 public:
-	Store(lapilli::sqlite::Database db, org::Clock clock) : store_(std::move(db), integer_columns()), clock_(std::move(clock)) {}
+	Store(lapilli::sqlite::Database db, org::Clock clock);
 	[[nodiscard]] const org::Clock& clock() const { return clock_; }
 
-	// ---- 切り替え ----
-	struct Scope {
-		Labels projects;
-		Labels categories;
-		bool stampede = false;
-		[[nodiscard]] bool any() const { return stampede || !projects.empty() || !categories.empty(); }
-		[[nodiscard]] bool covers(const std::string& project, const std::optional<std::string>& category) const { return stampede || is_target(project, category, projects, categories); }
+	// ---- 状況 ----
+	//拠点の状況を置き換え、持っている作業の一覧と突き合わせる。Cc では持っていない届け出の ID を返す (その拠点は止めて人に聞く)
+	std::vector<std::string> put_report(const std::string& site_id, std::string_view body, const LoopReport& report);
+	std::vector<SiteLoop> sites();	//拠点 ID の順
+
+	// ---- 作業を取る ----
+	//同じ拠点の同じ届け出は、何度送っても同じ答え。承認の中身は呼ぶ側が確かめておく
+	Refusal claim(const std::string& site_id, const ClaimRequest& request);
+	struct Finished {
+		std::size_t recorded = 0;
+		std::vector<std::string> not_held;	//持っていない届け出
 	};
-	Scope scope();
-	void set_project(const std::string& code, bool enabled);
-	void set_category(const std::string& label, bool enabled);
-	void set_stampede(bool enabled);
+	Finished finish(const std::string& site_id, const std::vector<ClaimResult>& results);
+	std::vector<Claim> open_claims();	//held と unknown。取った順
 
-	//ほかの機能が受け持っている作業の参照。二重に渡さないために選ばない (依頼窓口・起動の提案・ナレッジフローと、TS 版の委託が結んだ物)
-	Labels claimed();
-
-	// ---- 作業 ----
-	std::optional<LoopTask> task(const std::string& reference);
-	//phases が空なら全部
-	std::vector<LoopTask> tasks(const std::vector<std::string>& phases = {});
-	std::int64_t slots_used();
-	//点検の結果を残す (渡した作業の行は変えない)
-	void record(const Candidate& task, const std::string& version, const std::string& phase, const std::string& detail);
-	//枠と切り替えを確かめて確保する。確保できなければ nullopt。limit は枠の上限
-	std::optional<std::string> reserve(const Candidate& task, const std::string& version, std::int64_t limit, const std::optional<Ask>& approval);
-	//確保した作業に台帳のタスクを結ぶ
-	void attach(const std::string& run_id, const std::string& task_id);
-	//渡した作業の段を進める。段が from のときだけ
-	bool advance(const LoopTask& row, const std::string& phase, const std::string& detail);
-	//渡すのを取り消して、点検の済んだ所へ戻す (承認も使う前に戻す)
-	void release(const std::string& run_id);
-	//渡す前の作業の行を消す (点検からやり直す)
-	void forget(const std::string& reference);
-
-	// ---- 人に聞くこと ----
-	//聞くことを足し、作業を「カード待ち」にする。渡した作業なら、渡した印も外す
-	Ask ask(const Candidate& task, const std::string& version, const Verdict& verdict);
-	std::vector<Ask> asks(Ask::State state);	//古い順
-	std::optional<Ask> find_ask_by_card(const std::string& card_id);
-	std::optional<Ask> live_ask(const std::string& reference);	//Queued か Waiting
-	//使う前の承認
-	std::optional<Ask> approval(const std::string& reference, const std::string& version);
-	//中身が変わっても人に聞き直す元になる件: まだ使っていない承認か、渡したことのある作業について聞いた件
-	std::optional<Ask> earlier_say(const std::string& reference);
-	//渡したことのある作業の、まだ使っていない承認 (古い順)。受け手が着手の印を付けていても渡す
-	std::vector<Ask> ready_again();
-	//渡した作業に使った承認
-	std::optional<Ask> used_approval(const std::string& run_id);
-	//待ちが limit 件より少なければ、カードを出す番にする
-	bool begin_waiting(const std::string& id, std::int64_t limit);
-	//出している間だけ決まる。決まれば true
-	bool decide(const std::string& id, bool approved, const std::string& answer, const std::string& actor);
-	//聞くのをやめる。then は作業の段 (空なら行を消して点検からやり直す)
-	void withdraw(const Ask& ask, const std::string& then, const std::string& detail);
+	enum class Release { Released, NotFound, StillHeld };
+	//人が、結果の分からない作業を空ける。動いている拠点が持っている作業は空けない
+	Release release(const std::string& site_id, const std::string& claim_id);
+	//失効した拠点。状況を消し、持っていた作業は結果が分からないとする
+	void forget(const std::string& site_id);
+	std::int64_t sweep();
 
 	// ---- 日報 ----
-	void register_day();
-	std::vector<std::string> report_dates(const std::string& before);
-	std::vector<ReportLine> report(const std::string& date);
+	//日付ごと・プロジェクトごとの出来事の件数
+	using DayCounts = std::map<std::string, std::map<std::string, std::int64_t>>;
+	std::vector<std::string> report_dates(const std::string& before);	//まだ送っていない日
+	DayCounts day(const std::string& date);
 	std::optional<Delivery> delivery(const std::string& key);
 	bool reserve_delivery(const std::string& key, const std::string& channel_id);
 	bool retry_delivery(const std::string& key, std::int64_t previous_start);
 	void delivered(const std::string& key, const std::string& message_id);
 
 private:
-	void activity(org::Tx& tx, const ReportLine& line) const;
+	void event(org::Tx& tx, const std::string& project, const std::string& reference, std::string_view kind) const;
+	void mark(org::Tx& tx, const Claim& claim, std::string_view state) const;
 	org::Store store_;
 	org::Clock clock_;
 };

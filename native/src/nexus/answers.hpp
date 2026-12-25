@@ -41,6 +41,8 @@ public:
 		const std::string& answered_by, std::int64_t now, const std::function<std::string()>& new_id);
 	//拠点へまだ渡していない回答 (古い順、最大 kAnswerBatch 件)
 	std::vector<CardAnswer> pending(const std::string& site_id);
+	//拠点のカード (Nexus 側の ID) への最後の回答。渡した後の物も含む
+	std::optional<CardAnswer> latest(const std::string& site_id, const std::string& nexus_card_id);
 	//その拠点の回答だけを渡し済みにする。渡し済みにした件数
 	std::size_t ack(const std::string& site_id, const std::vector<std::string>& answer_ids, std::int64_t now);
 

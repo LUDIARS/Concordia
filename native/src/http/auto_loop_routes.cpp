@@ -1,13 +1,11 @@
 // Domain: http-interface
 #include "http/auto_loop_routes.hpp"
 
+#include "auto_loop/answer.hpp"
 #include "http/admin_guard.hpp"
-#include "http/staff_routes.hpp"
-#include "shared/iso_time.hpp"
+#include "http/nexus_caller.hpp"
 
-#include <lapilli/text.hpp>
-
-#include <variant>
+#include <utility>
 
 namespace concordia::http {
 
@@ -17,114 +15,95 @@ using lapilli::json::Json;
 
 namespace {
 
-constexpr std::string_view kRoot = "/v1/admin/auto-loop";
-constexpr std::string_view kCardsRoot = "/v1/control/cards";
-constexpr std::size_t kBodyLimit = 1024;
-constexpr std::size_t kAnswerBodyLimit = 16 * 1024;
-constexpr std::size_t kAnswerMax = federation::kApprovalAnswerMax;
+constexpr std::string_view kNexusRoot = "/v1/nexus/loop";
+constexpr std::string_view kAdminRoot = "/v1/admin/auto-loop";
+constexpr std::size_t kReleaseLimit = 4 * 1024;
+constexpr const char* kMoved = "the loop and its switches live in each Nexus; Cc only keeps its state (plan decision 87)";
 
-struct Toggle {
-	bool enabled = false;
-	std::optional<std::string> label;
-};
-
-bool is_cross_site(const ServerRequest& request) { return request.header("sec-fetch-site") == "cross-site"; }
-
-//TS 版と同じく、";" より前が "/json" で終わるか
-bool is_json(const ServerRequest& request) {
-	const auto type = request.header("content-type").value_or("");
-	return lapilli::text::ascii_lower(lapilli::text::js_trim(std::string_view(type).substr(0, type.find(';')))).ends_with("/json");
+ServerResponse private_json(const Json& body) {
+	auto response = json_response(200, body);
+	lapilli::http::set_header(response.headers, "cache-control", "private, no-store");
+	return response;
 }
 
-std::variant<Toggle, ServerResponse> read_toggle(const ServerRequest& request) {
-	if (is_cross_site(request)) return error_response(403, "cross-site request");
-	if (!is_json(request)) return error_response(415, "application/json required");
+//Nexus は「人が承認した」と名乗るだけなので、その拠点のカードへの返事が Cc に残っていて、承認と読めるかを確かめる
+bool is_approved(const AutoLoopRouteDeps& deps, const std::string& site_id, const std::string& card_id) {
+	const auto answer = deps.answers ? deps.answers->latest(site_id, card_id) : std::nullopt;
+	return answer && auto_loop::read_answer(answer->answer) == auto_loop::Decision::Approve;
+}
+
+ServerResponse claim(const AutoLoopRouteDeps& deps, const std::string& site_id, const std::string& body) {
+	const auto parsed = auto_loop::parse_claim(body);
+	if (!parsed.value) return invalid_report(parsed.error);
+	const auto answer = [](bool granted, std::string_view reason) { return json_response(200, Json{{"ok", true}, {"granted", granted}, {"reason", granted ? Json(nullptr) : Json(std::string(reason))}}); };
+	if (parsed.value->card_id && !is_approved(deps, site_id, *parsed.value->card_id)) return answer(false, "approval_not_found");
+	const auto refusal = deps.view.store->claim(site_id, *parsed.value);
+	return answer(refusal == auto_loop::Refusal::None, auto_loop::name_of(refusal));
+}
+
+ServerResponse receive(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
+	auto caller = authenticate_nexus(deps.sites, request, context);
+	if (caller.rejection) return std::move(*caller.rejection);
+	if (!deps.view.enabled) return error_response(503, "nexus_loop_disabled");
+	if (!deps.view.store) return error_response(503, "nexus_loop_unavailable");
+	const auto& site_id = *caller.site_id;
+	if (rest == "/claims") return claim(deps, site_id, request.body);
+	if (rest == "/results") {
+		const auto parsed = auto_loop::parse_results(request.body);
+		if (!parsed.value) return invalid_report(parsed.error);
+		const auto done = deps.view.store->finish(site_id, *parsed.value);
+		return json_response(200, Json{{"ok", true}, {"recorded", done.recorded}, {"notHeld", done.not_held}});
+	}
+	const auto parsed = auto_loop::parse_loop_report(request.body);
+	if (!parsed.value) return invalid_report(parsed.error);
+	return json_response(200, Json{{"ok", true}, {"notHeld", deps.view.store->put_report(site_id, request.body, *parsed.value)}});
+}
+
+ServerResponse release(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
+	if (auto rejected = human_proof(context).rejection) return std::move(*rejected);
+	if (request.body.size() > kReleaseLimit) return error_response(413, "too_large");
 	const auto body = lapilli::json::try_parse(request.body);
-	if (!body || !body->is_object() || !body->contains("enabled") || !body->at("enabled").is_boolean()) return error_response(400, "enabled must be a boolean");
-	Toggle out{body->at("enabled").get<bool>(), std::nullopt};
-	if (body->contains("label") && body->at("label").is_string()) out.label = body->at("label").get<std::string>();
-	return out;
+	const auto text = [&](const char* key) -> std::optional<std::string> {
+		if (!body || !body->is_object() || body->size() != 2 || !body->contains(key) || !body->at(key).is_string()) return std::nullopt;
+		return body->at(key).get<std::string>();
+	};
+	const auto site_id = text("site_id");
+	const auto claim_id = text("claim_id");
+	if (!site_id || !claim_id) return error_response(400, "invalid_body");
+	using Release = auto_loop::Store::Release;
+	switch (deps.view.store->release(*site_id, *claim_id)) {
+	case Release::Released: return json_response(200, Json{{"ok", true}});
+	case Release::StillHeld: return error_response(409, "still_held");
+	case Release::NotFound: break;
+	}
+	return error_response(404, "claim_not_found");
 }
 
-ServerResponse toggle(const AutoLoopRouteDeps& deps, const ServerRequest& request, const std::vector<std::string>& parts) {
-	const bool stampede = parts.size() == 2 && parts[0] == "mode" && parts[1] == "stampede";
-	const bool category = parts.size() == 2 && parts[0] == "categories" && parts[1] == "toggle";
-	if (!stampede && !category && parts.size() != 1) return error_response(404, "not_found");
-	auto value = read_toggle(request);
-	if (auto* refused = std::get_if<ServerResponse>(&value)) return std::move(*refused);
-	const auto& [enabled, raw_label] = std::get<Toggle>(value);
-	if (stampede) {
-		deps.store->set_stampede(enabled);
-		return json_response(200, Json{{"stampede", enabled}});
-	}
-	if (category) {
-		const auto label = raw_label ? auto_loop::category_label(*raw_label) : std::nullopt;
-		if (!label) return error_response(404, "category not found");
-		const auto known = deps.status->has_category(*label);
-		if (!known) return error_response(503, "category list unavailable");
-		if (!*known) return error_response(404, "category not found");
-		deps.store->set_category(*label, enabled);
-		return json_response(200, Json{{"label", *label}, {"enabled", enabled}});
-	}
-	const auto project = deps.projects ? deps.projects->find_by_code(parts[0]) : std::nullopt;
-	if (!project) return error_response(404, "project not found");
-	deps.store->set_project(project->code, enabled);
-	return json_response(200, Json{{"code", project->code}, {"enabled", enabled}});
+ServerResponse admin(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
+	if (auto rejected = admin_rejection(request, context)) return std::move(*rejected);
+	const bool releases = rest == "/claims/release";
+	if (!rest.empty() && !releases) return json_response(404, Json{{"error", "not_ported"}, {"detail", kMoved}});
+	if (request.method != "POST" && releases) return error_response(405, "method_not_allowed");
+	if (!is_read(request) && !releases) return error_response(405, "method_not_allowed");
+	if (!deps.view.store) return error_response(503, "nexus_loop_unavailable");
+	return releases ? release(deps, request, context) : private_json(auto_loop::admin_loop_json(deps.view));
 }
 
 } // namespace
 
 std::optional<ServerResponse> handle_auto_loop(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
-	const auto rest = path_below(request.path, kRoot);
+	if (const auto rest = path_below(request.path, kAdminRoot)) return admin(deps, request, context, *rest);
+	const auto rest = path_below(request.path, kNexusRoot);
 	if (!rest) return std::nullopt;
-	if (auto rejected = admin_rejection(request, context)) return rejected;
-	if (!deps.store || !deps.status) return error_response(503, "auto_loop_unavailable");
-	if (is_read(request)) {
-		if (!rest->empty()) return error_response(404, "not_found");
-		auto response = json_response(200, deps.status->read());
-		lapilli::http::set_header(response.headers, "cache-control", "no-store");
-		return response;
+	const bool known = rest->empty() || *rest == "/claims" || *rest == "/results";
+	if (!known) return error_response(404, "not_found");
+	if (request.method == "POST") return receive(deps, request, context, *rest);
+	if (!rest->empty() || !is_read(request)) return error_response(405, "method_not_allowed");
+	if (!context.viewer.user_id) {
+		if (auto rejected = viewer_rejection(request, context)) return std::move(*rejected);
 	}
-	if (request.method != "PUT") return error_response(405, "method_not_allowed");
-	if (!deps.enabled) return error_response(503, "auto_loop_disabled");
-	if (request.body.size() > kBodyLimit) return ServerResponse::text(413, "Payload Too Large");
-	return toggle(deps, request, path_segments(*rest));
-}
-
-std::optional<ServerResponse> handle_auto_loop_answer(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
-	const auto rest = path_below(request.path, kCardsRoot);
-	if (!rest || request.method != "POST" || !deps.cards) return std::nullopt;
-	const auto parts = path_segments(*rest);
-	if (parts.size() != 2 || parts[1] != "answer") return std::nullopt;
-	const auto card = deps.cards->find(parts[0]);
-	if (!card || !card->source_kind.starts_with(auto_loop::kCardSourcePrefix)) return std::nullopt;
-	//人だけが答える。クライアントの鍵 (AI) と、名乗らない手元の要求からは受けない
-	if (context.client || context.assistant) return error_response(403, "human_only");
-	const bool admin = context.admin_actor == web_sso::AdminActor::Allowed;
-	const bool owner = context.viewer.user_id && card->owner_user_id && *context.viewer.user_id == *card->owner_user_id;
-	//持ち主の無いカードに答えられるのは管理トークンだけ。足りない物が分かるように返す
-	if (!admin && !card->owner_user_id) return admin_actor_rejection(context.admin_actor);
-	if (!admin && !owner) return error_response(403, "owner_only");
-	if (is_cross_site(request)) return error_response(403, "cross-site request");
-	if (!is_json(request)) return error_response(415, "application/json required");
-	if (request.body.size() > kAnswerBodyLimit) return error_response(413, "too_large");
-	const auto body = lapilli::json::try_parse(request.body);
-	if (!body || !body->is_object() || body->size() != 1 || !body->contains("answer") || !body->at("answer").is_string()) return error_response(400, "invalid_body");
-	const auto text = lapilli::text::js_trim(body->at("answer").get<std::string>());
-	if (text.empty() || lapilli::text::js_length(text) > kAnswerMax) return error_response(400, "invalid_body");
-	if (!deps.enabled || !deps.loop) return error_response(503, "auto_loop_disabled");
-	using Kind = auto_loop::AnswerResult::Kind;
-	const auto result = deps.loop->answer(card->id, text, context.viewer.user_id.value_or(federation::kAdminTokenActor));
-	switch (result.kind) {
-	case Kind::NotFound:
-	case Kind::NotOpen: return error_response(409, "card_not_open");
-	case Kind::Unclear:
-		return json_response(422, Json{{"error", "answer_unclear"}, {"message", "承認か断りかを読み取れませんでした。「承認」「断る」「承認: 条件の文」のどれかで答えてください。カードは開いたままです。"}});
-	case Kind::Approved:
-	case Kind::Declined: break;
-	}
-	if (deps.answered) deps.answered();
-	return json_response(200, Json{{"ok", true}, {"decision", result.kind == Kind::Approved ? "approved" : "declined"}, {"answered_at", shared::format_iso_ms(shared::now_ms())}});
+	if (!deps.view.store) return error_response(503, "nexus_loop_unavailable");
+	return private_json(auto_loop::own_loop_json(deps.view, context.viewer));
 }
 
 } // namespace concordia::http

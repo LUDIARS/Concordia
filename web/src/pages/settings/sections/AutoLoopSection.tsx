@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type AutoLoopCounts, type AutoLoopStatus } from "../../../api.js";
 import { AutoLoopEffectiveState } from "./AutoLoopEffectiveState.js";
+import { AutoLoopSites } from "./AutoLoopSites.js";
 
 const COUNTS = {
   waiting: "待ち",
@@ -109,20 +110,27 @@ export function AutoLoopSection() {
     }
   }
 
+  // C++ 版は、 スイッチを各自の Nexus が持つ。 届いた値を見せるだけにする
+  const readOnly = status?.managedBy === "nexus";
+  const locked = saving || readError || readOnly;
+
   return (
     <div className="space-y-4">
       <h2 className="text-base font-semibold">オートループ</h2>
-      <p className="text-sm text-muted-foreground">プロジェクトかカテゴリのどちらかが ON の未着手タスクを点検し、順番に委託します。</p>
+      <p className="text-sm text-muted-foreground">{readOnly
+        ? "作業を選んで進めるのは各自の Nexus です。スイッチは Nexus の設定ファイルで変えます。ここは届いた状況を見るだけです。"
+        : "プロジェクトかカテゴリのどちらかが ON の未着手タスクを点検し、順番に委託します。"}</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {readError && <p role="status" className="text-sm">状況を更新できませんでした。</p>}
       {!status && !readError && <p role="status" className="text-sm">読み込み中</p>}
       {status && <>
-        <AutoLoopEffectiveState effective={status.effective} />
+        <AutoLoopEffectiveState effective={status.effective} readOnly={readOnly} />
+        {readOnly && <AutoLoopSites sites={status.sites ?? []} claims={status.claims ?? []} />}
         <div className="space-y-1.5 rounded-md border border-border p-3">
           <h3 className="text-sm font-medium">全体</h3>
           <label className="flex items-center justify-between gap-3 text-sm">
             <span>スタンピードモード</span>
-            <input type="checkbox" checked={status.stampede} disabled={saving || readError}
+            <input type="checkbox" checked={status.stampede} disabled={locked}
               onChange={event => void updateStampede(event.currentTarget.checked)} />
           </label>
           <p className="text-xs text-muted-foreground">ON の間は Actio 連携済みの全プロジェクトの未着手タスクを、新しい順に 5 件まで同時に委託します。</p>
@@ -130,16 +138,16 @@ export function AutoLoopSection() {
           <p className="text-sm">同時処理 {status.slots.used} / {status.slots.limit} 件</p>
           <p className="text-sm">今日の日報 {status.reportTime} JST</p>
           {status.tasksState === "loading" && <p role="status" className="text-sm">Actio の件数を取得中です。</p>}
-          {status.tasksState === "stale" && <p role="status" className="text-sm">Actio の件数を更新できませんでした。</p>}
+          {status.tasksState === "stale" && <p role="status" className="text-sm">{readOnly ? "件数の届いていない Nexus があります。" : "Actio の件数を更新できませんでした。"}</p>}
         </div>
         <ScopeList title="プロジェクト" emptyMessage="登録済みのプロジェクトがありません。"
           rows={status.projects.map(row => ({ ...row, id: row.code, name: `[${row.code}] ${row.project}` }))}
-          disabled={saving || readError} update={(id, enabled) => void update("projects", id, enabled)} />
+          disabled={locked} update={(id, enabled) => void update("projects", id, enabled)} />
         <ScopeList title="Actio カテゴリ" emptyMessage={status.categoriesState === "ready" ? "カテゴリがありません。" : ""}
           rows={status.categories.map(row => ({ ...row, id: row.label, name: row.label }))}
-          disabled={saving || readError} update={(id, enabled) => void update("categories", id, enabled)} />
+          disabled={locked} update={(id, enabled) => void update("categories", id, enabled)} />
         {status.categoriesState === "loading" && <p role="status" className="text-sm">Actio のカテゴリを取得中です。</p>}
-        {status.categoriesState === "stale" && <p role="status" className="text-sm">Actio のカテゴリを更新できませんでした。</p>}
+        {status.categoriesState === "stale" && !readOnly && <p role="status" className="text-sm">Actio のカテゴリを更新できませんでした。</p>}
       </>}
     </div>
   );

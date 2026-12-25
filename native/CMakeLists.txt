@@ -106,15 +106,12 @@ add_library(concordia_core STATIC
 	src/private_rooms/channel.cpp
 	src/private_rooms/hideout.cpp
 	src/private_rooms/reports.cpp
-	src/auto_loop/actio_source.cpp
-	src/auto_loop/brief.cpp
-	src/auto_loop/discord.cpp
-	src/auto_loop/gate.cpp
-	src/auto_loop/loop.cpp
-	src/auto_loop/policy.cpp
-	src/auto_loop/runners.cpp
-	src/auto_loop/status.cpp
+	src/auto_loop/answer.cpp
+	src/auto_loop/business_day.cpp
+	src/auto_loop/report.cpp
+	src/auto_loop/reporter.cpp
 	src/auto_loop/store.cpp
+	src/auto_loop/view.cpp
 	src/github_issues/domain.cpp
 	src/github_issues/gateway.cpp
 	src/github_issues/service.cpp
@@ -640,7 +637,6 @@ if(CONCORDIA_NATIVE_TESTS)
 		management_remote
 		relay_health
 		auto_loop
-		auto_loop_flow
 		github_issues
 		org_notices
 		unicode

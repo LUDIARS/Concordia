@@ -901,6 +901,33 @@ export interface AutoLoopStatus {
   categoriesState: "loading" | "ready" | "stale";
   /** 実効値: いま本当に巡回しているかと、 止まっている理由 (保存値が ON でも OFF になりうる)。 */
   effective: AutoLoopEffective;
+  /** C++ 版だけ: ループとスイッチは各自の Nexus が持ち、 この画面は読むだけ (spec/feature/auto-loop-cc.md)。 */
+  managedBy?: "nexus";
+  sites?: AutoLoopSite[];
+  claims?: AutoLoopClaim[];
+}
+
+/** 1 つの拠点 (Nexus) から届いた状況。 15 分途絶えたら `unknown`。 */
+export interface AutoLoopSite {
+  siteId: string;
+  siteName: string | null;
+  receivedAt: string;
+  state: "reporting" | "unknown";
+  running: boolean;
+  stampede: boolean;
+  stopReasons: Array<{ code: string; text: string }>;
+  slots: { used: number; limit: number };
+}
+
+/** どの拠点がどの作業を持っているか。 `releasable` は、 人が空けられる (結果が分からない) 作業。 */
+export interface AutoLoopClaim {
+  siteId: string;
+  claimId: string;
+  reference: string;
+  project: string;
+  state: "held" | "unknown";
+  releasable: boolean;
+  claimedAt: string;
 }
 
 /** オートループの実効値 (spec/feature/org-key-budget.md §12 の D9)。 */
@@ -929,6 +956,8 @@ export const api = {
     adminSend<{ label: string; enabled: boolean }>("PUT", "/v1/admin/auto-loop/categories/toggle", { label, enabled }),
   setAutoLoopStampede: (enabled: boolean) =>
     adminSend<{ stampede: boolean }>("PUT", "/v1/admin/auto-loop/mode/stampede", { enabled }),
+  releaseAutoLoopClaim: (siteId: string, claimId: string) =>
+    adminSend<{ ok: boolean }>("POST", "/v1/admin/auto-loop/claims/release", { site_id: siteId, claim_id: claimId }),
   knowledgeChannels: () => get<KnowledgeChannelSettings>("/v1/admin/knowledge-channels"),
   knowledgeChannelSet: (target:string,enabled:boolean) => post<KnowledgeChannelSettings>("/v1/admin/knowledge-channels",{target,enabled}),
   knowledgeAutoReceiveSet: (enabled:boolean) => put<KnowledgeChannelSettings>("/v1/admin/knowledge-channels/auto-receive",{enabled}),

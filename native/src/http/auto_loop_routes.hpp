@@ -1,36 +1,32 @@
 // Domain: http-interface
-// オートループの設定と状況の口 (TS 版 src/api/auto-loop.ts。計画の決定 82、spec/feature/auto-loop-cc.md)。
-//   GET /v1/admin/auto-loop                    切り替え・件数・枠・渡せない理由。管理者か公開側でない loopback。旗が切でも読める
-//   PUT /v1/admin/auto-loop/mode/stampede      {"enabled"}
-//   PUT /v1/admin/auto-loop/categories/toggle  {"enabled","label"}
-//   PUT /v1/admin/auto-loop/:code              {"enabled"}
-//   POST /v1/control/cards/:id/answer          判断カード (auto-loop:) への答え {"answer"}。管理トークンか、カードの持ち主。ほかのカードは次の口へ
-// 書く口は管理トークンと CONCORDIA_AUTO_LOOP=1 (切なら 503 auto_loop_disabled)。
-// Thread-safety: 状態を持たない。
+// オートループの状態の口 (計画の決定 87、spec/feature/auto-loop-cc.md)。ループは各自の Nexus が回し、Cc は状態だけを持つ。
+//   POST /v1/nexus/loop                        Nexus が送る状況。受けた印と、Cc では持っていない届け出の ID を返す
+//   POST /v1/nexus/loop/claims                 Nexus が作業を始める前の届け出。取ってよいかを返す
+//   POST /v1/nexus/loop/results                届け出た作業の終わり方
+//   GET  /v1/nexus/loop                        自分の拠点の状況と、持っている作業
+//   GET  /v1/admin/auto-loop                   全部の拠点を合わせた状況 (形は TS 版と同じ)。管理者か公開側でない loopback
+//   POST /v1/admin/auto-loop/claims/release    結果の分からない作業を人が空ける {"site_id","claim_id"}。管理トークン
+// 送る口は拠点のトークンで名乗り、CONCORDIA_NEXUS_LOOP=1 のときだけ受ける (切なら 503 nexus_loop_disabled)。
+// スイッチを変える口は無い (Nexus の持ち主の設定ファイルが持つ)。
+// Thread-safety: 状態を持たない (Store と AnswerRepository が守る)。
 #pragma once
-#include "auto_loop/loop.hpp"
-#include "auto_loop/status.hpp"
+#include "auto_loop/view.hpp"
+#include "federation/sites_repo.hpp"
 #include "http/access.hpp"
-#include "projects/registry.hpp"
+#include "nexus/answers.hpp"
 
 #include <lapilli/http/server.hpp>
 
-#include <functional>
 #include <optional>
 
 namespace concordia::http {
 
 struct AutoLoopRouteDeps {
-	bool enabled = false;
-	auto_loop::Store* store = nullptr;	//無ければ 503
-	auto_loop::Status* status = nullptr;
-	auto_loop::Loop* loop = nullptr;	//旗が切なら無い
-	const projects::ProjectCodesRepository* projects = nullptr;
-	control_cards::ControlCardRepository* cards = nullptr;
-	std::function<void()> answered;	//答えが決まったとき (次の巡回をすぐ回す)
+	federation::SitesRepo* sites = nullptr;	//無ければ受ける口は 503 nexus_unavailable
+	nexus::AnswerRepository* answers = nullptr;	//承認の返事の写し。無ければ、承認済みの作業は受けない
+	auto_loop::ViewDeps view;	//store が無ければ 503 nexus_loop_unavailable (DB が無い)
 };
 
 std::optional<lapilli::http::ServerResponse> handle_auto_loop(const AutoLoopRouteDeps& deps, const lapilli::http::ServerRequest& request, const RequestContext& context);
-std::optional<lapilli::http::ServerResponse> handle_auto_loop_answer(const AutoLoopRouteDeps& deps, const lapilli::http::ServerRequest& request, const RequestContext& context);
 
 } // namespace concordia::http

@@ -6,6 +6,7 @@ import { AutoLoopSection } from "./AutoLoopSection.js";
 
 vi.mock("../../../api.js", () => ({ api: {
   autoLoopStatus: vi.fn(), setAutoLoopProject: vi.fn(), setAutoLoopCategory: vi.fn(), setAutoLoopStampede: vi.fn(),
+  releaseAutoLoopClaim: vi.fn(),
 } }));
 
 describe("AutoLoopSection", () => {
@@ -72,5 +73,40 @@ describe("AutoLoopSection", () => {
     render(<AutoLoopSection />);
     expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: "スタンピードモード" })).checked).toBe(true);
     expect(await screen.findByText("同時処理 0 / 5 件")).toBeDefined();
+  });
+
+  it("Nexus が回すときは読むだけにして、結果の分からない作業だけを、確かめてから空ける", async () => {
+    const counts = { waiting: 1, processing: 2, humanReply: 0, implementedReview: 0, failed: 0, timedOut: 0 };
+    const site = { receivedAt: "2026-12-25T03:00:00Z", stampede: false, slots: { used: 1, limit: 3 } };
+    vi.mocked(api.autoLoopStatus).mockResolvedValue({
+      projects: [{ code: "Cc", project: "Concordia", enabled: true, counts }], categories: [{ label: "運用改善", enabled: false, available: true, counts }],
+      stampede: false, totals: counts, slots: { used: 1, limit: 3 }, reportTime: "04:00", timeZone: "Asia/Tokyo", tasksState: "stale", categoriesState: "stale",
+      effective: { running: false, reasons: [{ code: "no_report", text: "オートループの状況を知らせている Nexus がありません。" }] }, managedBy: "nexus",
+      sites: [
+        { ...site, siteId: "site-a", siteName: "机のPC", state: "reporting", running: true, stopReasons: [] },
+        { ...site, siteId: "site-b", siteName: null, state: "reporting", running: false, stopReasons: [{ code: "switched_off", text: "Nexus のオートループは OFF です。" }] },
+        { ...site, siteId: "site-c", siteName: "古いPC", state: "unknown", running: false, stopReasons: [] },
+      ],
+      claims: [
+        { siteId: "site-a", claimId: "a-1", reference: "actio:1", project: "Cc", state: "held", releasable: false, claimedAt: "2026-12-25T03:00:00Z" },
+        { siteId: "site-c", claimId: "c-1", reference: "actio:2", project: "Cc", state: "unknown", releasable: true, claimedAt: "2026-12-25T03:00:00Z" },
+      ],
+    });
+    vi.mocked(api.releaseAutoLoopClaim).mockResolvedValue({ ok: true });
+    render(<AutoLoopSection />);
+    for (const name of ["[Cc] Concordia", "運用改善", "スタンピードモード"]) expect((await screen.findByRole<HTMLInputElement>("checkbox", { name })).disabled).toBe(true);
+    expect(screen.queryByText(/下の切り替えは保存した設定です/)).toBeNull();
+    expect(screen.getByText("机のPC: ON (処理中 1 / 3 件)")).toBeDefined();
+    expect(screen.getByText("site-b: OFF: Nexus のオートループは OFF です。")).toBeDefined();
+    expect(screen.getByText(/^古いPC: 不明/)).toBeDefined();
+    const button = screen.getByRole("button", { name: "この作業を空ける" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(button);
+    expect(api.releaseAutoLoopClaim).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByText(/actio:2/)).toBeNull());
+    expect(api.releaseAutoLoopClaim).toHaveBeenCalledWith("site-c", "c-1");
+    expect(screen.getByText(/actio:1/)).toBeDefined();
   });
 });

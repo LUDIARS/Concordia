@@ -1,4 +1,5 @@
 // Domain: auto-loop
+// @spec オートループの状態 (C++ 版)
 #include "auto_loop/store.hpp"
 
 #include "auto_loop/business_day.hpp"

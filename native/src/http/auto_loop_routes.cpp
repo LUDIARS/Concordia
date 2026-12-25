@@ -1,4 +1,5 @@
 // Domain: http-interface
+// @spec Nexus → Cc の観測とカードの受け口 (v1) / 11. オートループ
 #include "http/auto_loop_routes.hpp"
 
 #include "auto_loop/answer.hpp"

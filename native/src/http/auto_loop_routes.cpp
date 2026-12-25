@@ -48,8 +48,8 @@ ServerResponse receive(const AutoLoopRouteDeps& deps, const ServerRequest& reque
 	if (!deps.view.enabled) return error_response(503, "nexus_loop_disabled");
 	if (!deps.view.store) return error_response(503, "nexus_loop_unavailable");
 	const auto& site_id = *caller.site_id;
-	if (rest == "/claims") return claim(deps, site_id, request.body);
-	if (rest == "/results") {
+	if (rest == "claims") return claim(deps, site_id, request.body);
+	if (rest == "results") {
 		const auto parsed = auto_loop::parse_results(request.body);
 		if (!parsed.value) return invalid_report(parsed.error);
 		const auto done = deps.view.store->finish(site_id, *parsed.value);
@@ -82,7 +82,7 @@ ServerResponse release(const AutoLoopRouteDeps& deps, const ServerRequest& reque
 
 ServerResponse admin(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
 	if (auto rejected = admin_rejection(request, context)) return std::move(*rejected);
-	const bool releases = rest == "/claims/release";
+	const bool releases = rest == "claims/release";
 	if (!rest.empty() && !releases) return json_response(404, Json{{"error", "not_ported"}, {"detail", kMoved}});
 	if (request.method != "POST" && releases) return error_response(405, "method_not_allowed");
 	if (!is_read(request) && !releases) return error_response(405, "method_not_allowed");
@@ -96,7 +96,7 @@ std::optional<ServerResponse> handle_auto_loop(const AutoLoopRouteDeps& deps, co
 	if (const auto rest = path_below(request.path, kAdminRoot)) return admin(deps, request, context, *rest);
 	const auto rest = path_below(request.path, kNexusRoot);
 	if (!rest) return std::nullopt;
-	const bool known = rest->empty() || *rest == "/claims" || *rest == "/results";
+	const bool known = rest->empty() || *rest == "claims" || *rest == "results";
 	if (!known) return error_response(404, "not_found");
 	if (request.method == "POST") return receive(deps, request, context, *rest);
 	if (!rest->empty() || !is_read(request)) return error_response(405, "method_not_allowed");

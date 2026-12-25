@@ -290,7 +290,7 @@ LAPILLI_TEST("画面には全部の拠点を TS 版の形で合わせ、本人�
 	LAPILLI_CHECK_EQ(view.at("effective").at("reasons").at(0).at("code").get<std::string>(), std::string("no_report"));
 	LAPILLI_CHECK_EQ(view.at("tasksState").get<std::string>(), std::string("stale"));
 	LAPILLI_CHECK_EQ(view.at("projects").size(), std::size_t{2});
-	w.status("site-a", report(Json::array(), Json{{"projects", Json::array({line("code", "Cc", true, {{"waiting", 4}, {"processing", 1}}), line("code", "Zz", true, {})})},
+	w.status("site-a", report(Json::array(), Json{{"projects", Json::array({line("code", "Cc", true, {{"waiting", 4}, {"processing", 1}}), line("code", "Zz", true, Json::object())})},
 		{"categories", Json::array({line("label", "運用改善", false, {{"waiting", 1}})})}, {"totals", counts({{"waiting", 5}, {"processing", 1}})}, {"slots", Json{{"used", 1}, {"limit", 3}}}}));
 	w.status("site-b", report(Json::array(), Json{{"switchedOn", false}, {"running", false}, {"stopReasons", Json::array({"switched_off"})}, {"stampede", true},
 		{"projects", Json::array({line("code", "Cc", false, {{"waiting", 6}, {"processing", 2}})})}, {"totals", counts({{"waiting", 6}, {"processing", 2}})}, {"slots", Json{{"used", 2}, {"limit", 5}}}}));

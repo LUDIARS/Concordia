@@ -1202,7 +1202,12 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     app.route("/v1/director", directorRouter({ service: deps.director }));
   }
   if (deps.confirmService) {
-    app.route("/v1/confirm", confirmRouter({ service: deps.confirmService, testingClaims: deps.testingClaims }));
+    app.route("/v1/confirm", confirmRouter({
+      service: deps.confirmService,
+      testingClaims: deps.testingClaims,
+      adminActorToken: deps.adminActorToken ?? null,
+      internalActorToken: deps.internalActorToken ?? null,
+    }));
   }
   app.route("/v1/work", workRouter({ sessions: deps.repo, transcriptLogs: deps.transcriptLogs, resolveWorkspaceRoots: () => deps.adminState.getWorkspaceRoots() }));
   // 登録 checkout を前進させてよいかの照会 (読み取り専用)。 Revisor が fast-forward 前に叩く。

@@ -6,8 +6,8 @@
  * - 一致しない: 403 `admin_token_mismatch`。
  */
 
-import type { MiddlewareHandler } from "hono";
-import { ADMIN_TOKEN_HEADER, decideAdminActor } from "../admin/admin-actor.js";
+import type { Context, MiddlewareHandler } from "hono";
+import { ADMIN_TOKEN_HEADER, decideAdminActor, type AdminActorDecision } from "../admin/admin-actor.js";
 
 export type AdminActorGuard = MiddlewareHandler;
 
@@ -29,16 +29,25 @@ const REJECTIONS = {
   },
 } as const;
 
+/** 要求の管理トークンを判定する。 */
+export function adminActorOf(c: Context, configuredToken: string | null): AdminActorDecision {
+  return decideAdminActor(c.req.header(ADMIN_TOKEN_HEADER)?.trim() || null, configuredToken);
+}
+
+/** 断った判定を応答にする。 */
+export function rejectAdminActor(c: Context, decision: Extract<AdminActorDecision, { allowed: false }>): Response {
+  const rejection = REJECTIONS[decision.reason];
+  return c.json(rejection.body, rejection.status);
+}
+
 /** 管理トークンが一致した要求だけを次へ通す middleware を作る。 */
 export function adminActorGuard(configuredToken: string | null): AdminActorGuard {
   return async (c, next) => {
-    const presented = c.req.header(ADMIN_TOKEN_HEADER)?.trim() || null;
-    const decision = decideAdminActor(presented, configuredToken);
+    const decision = adminActorOf(c, configuredToken);
     if (decision.allowed) {
       await next();
       return;
     }
-    const rejection = REJECTIONS[decision.reason];
-    return c.json(rejection.body, rejection.status);
+    return rejectAdminActor(c, decision);
   };
 }

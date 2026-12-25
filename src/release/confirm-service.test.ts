@@ -130,9 +130,19 @@ describe("ConfirmService", () => {
     expect(await repo.listOpen()).toEqual([]);
   });
 
-  it("ok: 確認開始者と同じ principal では昇格しない", async () => {
+  it("ok: 始めた人がそのまま OK を出せて、 どちらも記録に残る", async () => {
+    const service = makeService(makeExcubitor().client);
+    await service.start("concordia", "admin-token");
+    expect((await service.ok("concordia", "admin-token")).ok).toBe(true);
+    expect(await repo.findByPr("LUDIARS/Concordia", 1))
+      .toMatchObject({ status: "confirmed", start_approved_by: "admin-token", promotion_approved_by: "admin-token" });
+  });
+
+  it("ok: 別の人が必要な設定では、 確認開始者と同じ principal では昇格しない", async () => {
     const { client, calls } = makeExcubitor();
-    const service = makeService(client);
+    const service = new ConfirmService({
+      repo, excubitor: client, resolveWorkspaceRoots: () => [root], sleep: async () => {}, separateApprover: true,
+    });
     await service.start("concordia", "operator-a");
     calls.length = 0;
 

@@ -17,6 +17,7 @@ import { developServiceCode } from "../excubitor/client.js";
 import type { MemoriaClient } from "../memoria/client.js";
 import type { TaskStore } from "../taskflow/store.js";
 import { buildClone } from "./build.js";
+import { approvalAccepted } from "./confirm-approval-policy.js";
 import { resolveClonePaths } from "./clone-paths.js";
 import { promoteDevelopToMain, syncDevelopClone, syncMainClone } from "./git-ops.js";
 import { createChildLogger } from "../shared/logger.js";
@@ -33,6 +34,8 @@ export interface ConfirmServiceDeps {
   excubitor: ExcubitorClient;
   memoria?: MemoriaClient;
   resolveWorkspaceRoots: () => string[];
+  /** OK を、 始めた人とは別の人に限る。 既定は 1 人で両方できる。 */
+  separateApprover?: boolean;
   /** テスト用の待機差し替え。 */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -114,8 +117,7 @@ export class ConfirmService {
     if (runs.length === 0) {
       return { ok: false, message: `確認中の変更がありません (${serviceCode})。 先に /confirm start してください`, runs: [] };
     }
-    const firstApprovers = new Set(runs.map((run) => run.start_approved_by).filter(Boolean));
-    if (firstApprovers.size !== 1 || firstApprovers.has(approvedBy)) {
+    if (!approvalAccepted(runs.map((run) => run.start_approved_by), approvedBy, this.deps.separateApprover ?? false)) {
       return {
         ok: false,
         message: "main 反映には、確認開始者とは別 principal の承認が必要です",

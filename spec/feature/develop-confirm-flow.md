@@ -75,7 +75,7 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 | `pr_number` / `pr_title` / `pr_url` | 由来 PR |
 | `develop_sha` | マージ後の develop HEAD |
 | `start_approved_by` | develop版の確認開始を承認した principal |
-| `promotion_approved_by` | main昇格を承認した別 principal |
+| `promotion_approved_by` | main昇格を承認した principal (1 人で両方行ったときは `start_approved_by` と同じ値) |
 | `status` | `pending` → `confirming` → `confirmed` / `rejected` / `failed` |
 | `memoria_task_id` | Memoria に積んだ確認タスク id (null = 連携失敗) |
 | `error` | 起動失敗時の理由 |
@@ -105,6 +105,16 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 | `/confirm ok <service>` | develop → main 反映 → main 版で起動 → 確認タスクを done |
 | `/confirm ng <service>` | 確認中止。 main 版に戻す (confirm_runs は pending に戻す) |
 
+`start` / `ok` / `ng` (`POST /v1/confirm/:action`) は人の操作として受ける。
+
+- Discord からは、社員名簿の `merge_pr` を持つ人だけが使える。だれの操作かは、Bot が内部トークンを付けて送る Discord の利用者で決める。
+- それ以外の経路 (HTTP) は、管理トークン `x-concordia-admin-token` が要る。無ければ 401、違うか Cc に設定が無ければ 403。だれの操作かは `admin-token` の 1 つとして扱う。
+- 本文の `session_id` は testing claim の表示に使う。
+- 既定では、確認を始めた人がそのまま OK を出せる (個人で使う形)。組織で使うときは env `CONCORDIA_CONFIRM_SEPARATE_APPROVER=1` で、
+  OK を始めた人とは別の人に限る。決まりは `src/release/confirm-approval-policy.ts` の `approvalAccepted` にだけ置く。
+- だれが始め、だれが OK を出したかは、どちらの形でも `start_approved_by` と `promotion_approved_by` に残る。
+- 一覧 (`GET /v1/confirm`) は今までどおり読める。
+
 `start` / `ok` / `ng` は必ず `POST /v1/testing/claim` → 作業 → `POST /v1/testing/release` を通す
 (他セッションが同じサービスを触っていたら警告 inject が飛ぶ)。
 
@@ -124,7 +134,7 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 
 `/confirm ok <service>`:
 1. testing claim
-2. 確認開始者とは別 principal の承認を要求する (二者承認)
+2. だれの承認かを記録する。`CONCORDIA_CONFIRM_SEPARATE_APPROVER=1` のときだけ、確認開始者とは別 principal の承認を要求する (二者承認)
 3. 確認開始時に記録した exact `develop_sha` と現在の `origin/develop` が一致することを確認する
 4. fetch時点の `origin/main` を lease 値として、承認済みSHAそのものを
    `--force-with-lease=refs/heads/main:<expected>` で pushする。main/developのどちらかが

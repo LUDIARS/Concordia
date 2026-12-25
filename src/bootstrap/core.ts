@@ -400,6 +400,7 @@ import { TaskflowRuntime } from "../taskflow/runtime.js";
 import { startCheckoutPublishedDeployWatch } from "../deploy/watch.js";
 import { notifyUserDecision } from "../taskflow/notify.js";
 import { ConfirmService } from "../release/confirm-service.js";
+import { separateApproverFromEnv } from "../release/confirm-approval-policy.js";
 import { ServiceMap } from "../release/service-map.js";
 import { intakeDevelopMerge } from "../release/confirm-intake.js";
 import { startPrFullSync } from "../pr/full-sync.js";
@@ -1742,6 +1743,7 @@ export async function startBackend(): Promise<BackendHandle> {
     excubitor: excubitorClient,
     taskStore,
     resolveWorkspaceRoots: () => adminState.getWorkspaceRoots(),
+    separateApprover: separateApproverFromEnv(),
   });
   const taskflowRuntime = new TaskflowRuntime({
     db,

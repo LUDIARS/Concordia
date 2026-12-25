@@ -53,6 +53,11 @@ const confirmCommand: DiscordCommandSpec = {
       return;
     }
 
+    // main への反映につながる操作なので、 PR のマージと同じ権限で受ける。 未注入は断る (fail-closed)。
+    if (!deps.isMergeUserAllowed?.(interaction.user.id)) {
+      await interaction.editReply({ content: "確認の操作には社員名簿の merge_pr 権限 (管理職以上) が必要です。" });
+      return;
+    }
     const service = interaction.options.getString("service", true);
     const reason = interaction.options.getString("reason") ?? undefined;
     const r = await callConcordia<ActionResult>(

@@ -565,7 +565,7 @@ DB が無ければ 503 `nexus_hook_log_unavailable`。
 | 項目 | 型 | 必須 | 値域 |
 |---|---|---|---|
 | `repo` | 文字列 | 必須 | checkout の道、`owner/repo`、プロジェクトの鍵のどれか。最後の名前でも照らす |
-| `branch` | 文字列 | 任意 | 観測は枝を持たないので、**付けると `conflicts` は必ず空になる** |
+| `branch` | 文字列 | 任意 | 観測は枝を持たないので、絞り込みには使わない |
 | `exclude_session` | 文字列 | 任意 | 除く走行 ID (自分) |
 
 応答 200:
@@ -574,10 +574,10 @@ DB が無ければ 503 `nexus_hook_log_unavailable`。
 |---|---|
 | `repo`・`branch` | 渡した値。`branch` は無ければ null |
 | `workspace_root` | 作業の親フォルダを尋ねた。`true` なら、比べずに空を返す |
-| `conflicts[]` | `branch` を付けないとき、同じプロジェクトの動いている走行 ([`sessions.list`](#sessionslist) の行) |
-| `branches[]` | 1 件以上あれば `{"branch":"(detached)","count":N}` の 1 つ。`branch` を付けたときも数える |
+| `conflicts[]` | 同じプロジェクトの動いている走行 ([`sessions.list`](#sessionslist) の行) |
+| `branches[]` | 1 件以上あれば `{"branch":"(detached)","count":N}` の 1 つ |
 
-`branch` を付けて尋ねる側は、`conflicts` でなく `branches[0].count` を見る。`repo` が無ければ 400 で、`error` は語でなく文 (`repo query param required`)。
+`repo` が無ければ 400 で、`error` は語でなく文 (`repo query param required`)。
 
 | 入力・状況 | 期待結果 |
 |---|---|

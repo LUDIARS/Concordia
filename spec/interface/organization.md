@@ -192,18 +192,19 @@ updated: 2026-12-25
 | 項目 | 型 | 内容 |
 |---|---|---|
 | `id`、`name`、`slug`、`rules_text`、`settings_json` | 文字列 | |
-| `settings` | [設定](#チームの設定) | |
+| `settings` | [設定](#チームの設定) か null | 読めない設定は null |
+| `settings_error` | 文字列 | 設定が読めないときだけ。直す所の文 |
 | `subsidiary_id`、`department_id`、`discord_category_id` | 文字列か null | |
 | `repos` | 文字列の配列 | リポジトリの origin |
 | `created_at`、`updated_at` | 整数 | |
 | `suspended_at` / `suspended` | 整数か null / 真偽 | |
 
-エラー: 500 `team_settings_broken`。**1 つのチームの設定が読めないだけで、一覧の全体が失敗する。** `detail` のチームの設定を DB で直す。
+1 つのチームの設定が読めなくても、一覧は返す。そのチームだけ `settings` が null になり、`settings_error` が付く。
 
 | 入力・状況 | 期待結果 |
 |---|---|
 | 正しい行だけ | 200 (テスト済み: `org_registry_test.cpp`) |
-| 設定に知らない鍵がある行が 1 つある | 500 (同上) |
+| 設定に知らない鍵がある行が 1 つある | 200。その行だけ `settings` が null (同上) |
 | Actio の同期 (10 秒で切る) | `id`・`slug`・`name`・`settings` を使う。`repo_ids` も探すが、この口は `repos` しか返さない。失敗したら、Actio は前の写しで続ける |
 
 ### チームの設定

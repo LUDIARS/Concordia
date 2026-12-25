@@ -281,8 +281,7 @@ pr-merge
 | 旗 | `CONCORDIA_GITHUB_ISSUE_RUNS=1` と、設定の `admin.workflow.github.enabled` |
 | 本文の上限 | 1 MiB |
 
-公開ホストを使っていると、SSO の確かめが署名より先に来るので、GitHub からの要求は 401 になる。
-そのときは、取りこぼしの拾い直し (巡回) だけで動く。
+公開ホストでも、この道の `POST` だけは SSO を求めず、署名で確かめる。届かなかった分は、巡回が拾い直す。
 
 | 応答 | status | 条件 |
 |---|---|---|

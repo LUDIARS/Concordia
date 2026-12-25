@@ -72,7 +72,7 @@ C++ 版 (`native/`) が外から受ける口の全部を載せる。書式は AI
 | [`testing.release`](services.md#testingclaim-と-testingrelease) | `POST /v1/testing/release` | 単発 | 1000 / - | あり | `cli`、`mcp` |
 | [`testing.list`](services.md#testinglist) | `GET /v1/testing` | 単発 | 1000 / - | なし | `browser`、`cli`、`mcp` |
 | [`checkouts.lock`](services.md#checkoutslock) | `GET /v1/checkouts/lock` | 単発 | 1000 / - | なし | `revisor` |
-| [`revisor.notice`](services.md#revisornotice) | `POST /v1/revisor/notices` | チェーン (運び方は未確定) | 1000 / 5400000 | あり | `revisor` (送る側はまだ無い) |
+| [`revisor.notice`](services.md#revisornotice) | `POST /v1/revisor/notices` | チェーン (運び方は未確定) | 1000 / 5400000 | あり | `revisor` (C++ 版) |
 | [`events.service-deployed`](services.md#eventsservice-deployed) | `POST /v1/events/service-deployed` | チェーン (運び方は未確定) | 1000 / 60000 | あり | `excubitor` |
 | [`events.release-published`](services.md#eventsrelease-published) | `POST /v1/events/release-published` | チェーン (運び方は未確定) | 1000 / 60000 | あり | `revisor` |
 | [`events.package-updates`](services.md#eventspackage-updates) | `POST /v1/events/package-updates` | チェーン (運び方は未確定) | 1000 / 480000 | あり | `excubitor` |

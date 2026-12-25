@@ -328,7 +328,7 @@ confirm-ng
 | 版 | 1 |
 | 認証と認可 | 見出し `x-hub-token` が、Hub の設定の `revisor` の鍵と一致すること。鍵が未設定なら、いつも 401 |
 | 副作用 | Gen5 の記録、マージの巡回の前倒し。`CONCORDIA_CHECKOUT_DEPLOY=1` なら、ビルドと再起動 |
-| 使う相手 | `revisor`。**今の Revisor は、この口へ送っていない** (前の版の口へ送る) |
+| 使う相手 | `revisor`。Node 版の Revisor は、この口へ送っていない (前の版の口へ送る)。C++ 版は、鍵を入れると審査とマージの結果を送る |
 | `timeoutMs` | 5400000 (90 分)。ビルド 30 分、Excubitor の再起動 40 分、前後の処理 |
 | `retainMs` / `durable` / `cancel` | 86400000 / `true` / `none` |
 | 同時に進める数 | サービスごとに 1。動いていれば `CHAIN_BUSY` で断り、Revisor が送り直す。今は全体で 1、待ちは 8 |
@@ -339,8 +339,13 @@ confirm-ng
 |---|---|---|---|
 | `text` | 文字列 | 必須 | 空白だけでない 64 KiB まで |
 | `ts` | 数 | 任意 | 0 より大きく 1e15 以下 (ms)。省くと受けた時刻 |
+| `event` | 文字列 | 任意 | `merged`、`bypass_merged` (審査を通さないマージ)、`failed`、`action_required`。知らない値なら `text` で読む |
+| `repository` | 文字列 | `event` があれば必須 | 空白と `#` を含まない ASCII、200 文字まで |
+| `prNumber` | 整数 | `event` があれば必須 | 1 以上 |
 
-`text` から、リポジトリ、PR の番号、SHA を文字の並びで拾う。刷新では、種類、`repository`、`prNumber`、`sha` を別々の項目にする。
+`event` があれば、文に依らずに項目で見分ける。無ければ、`text` の 1 行目から種類、リポジトリ、PR の番号を拾う。
+`merged` と `bypass_merged` は、どちらもマージの知らせとして扱う。Gen5 の記録では、審査を通していないことを分けて残す。
+クローンの前進は、今も `text` からリポジトリ、PR の番号、SHA を拾う。刷新では、前進の知らせも種類と `sha` を別々の項目にする。
 
 ### チェーンの形
 
@@ -379,7 +384,7 @@ revisor-notice
 |---|---|---|---|
 | `too_large` | 413 | 本文が 256 KiB 超 | 短くする |
 | `unauthorized` | 401 | 鍵が無い、合わない、未設定 | 鍵を入れる |
-| `invalid_body` | 400 | `text` が無い、長い、`ts` の値域 | 直す |
+| `invalid_body` | 400 | `text` が無い、長い、`ts` の値域、`event` と一緒の項目の形 | 直す |
 
 ### 状態と受け入れケース
 
@@ -393,13 +398,14 @@ revisor-notice
 | 人が確認中のサービス | `checkout-deploy` は `succeeded`、`outcome` は `skipped`。サービスは止まらない。テスト済み: 同じ |
 | `restart` が失敗する | `checkout-deploy` は `failed`、根は `succeeded` (知らせは受け取った)。`trace` で分かる |
 | 鍵が合わない | 401。中身を読まない。テスト済み: `revisor_write_test.cpp` |
+| 審査を通さないマージの知らせ | マージの巡回を前倒しする。文でも項目でも同じ。テスト済み: 同じ |
 
 ### 切り替え
 
 | 項目 | 内容 |
 |---|---|
 | 今の口 | `POST /v1/revisor/notices`。202 だけ |
-| 今の相手 | 無い。Revisor の側に、この口へ送る直しが要る |
+| 今の相手 | C++ 版の Revisor (`text` と `ts` だけを送る) |
 | 変わること | 結果が push で返る。文の解釈をやめる |
 | 並べて動かす間 | Revisor が新しい口へ移り、呼び出しが 14 日間無ければ消す |
 

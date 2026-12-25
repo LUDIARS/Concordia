@@ -202,7 +202,7 @@ pr-merge
 | 単位 | `after` | 必須 | 結果 | 失敗の理由 | 実行する所 | 目安の時間 |
 |---|---|---|---|---|---|---|
 | `check` | - | 必須 | `repository, alreadyMerged:真偽` | `scope-denied` (不可) | `revisor` | 上限 30 秒 |
-| `merge` | `check` | 任意 | `mergeCommitSha?` | `not-open`、`conflict`、`gate-not-passed`、`unauthorized` (不可)、`unreachable`、`timeout` (可) | `revisor` | 上限 180 秒 |
+| `merge` | `check` | 任意 | `mergeCommitSha?` | `not-open`、`conflict`、`gate-not-passed`、`unauthorized`、`not-found`、`security-blocked` (不可)、`review-outdated`、`in-progress`、`publish-failed`、`unreachable`、`timeout` (可) | `revisor` | 上限 180 秒 |
 | `confirm` | `merge` | 必須 | `merged:真偽` | `unknown` | `revisor` | 上限 30 秒 |
 
 - `merge` は任意の単位にする。必須にすると、その失敗で `confirm` が始まらない。`confirm` が要らないとき、根は `merge` の結果で決まる。
@@ -219,9 +219,12 @@ pr-merge
 | `merge_authorizer_unknown` | 403 | 管理トークンも SSO も無い | トークンを付ける |
 | `merge_not_authorized` | 403 | 持ち主でない、別のオリジン | |
 | `merge_project_scope_denied` | 403 | 登録の無いプロジェクト。`reason` と `detail` が付く | プロジェクトを登録する |
-| `local_pr_merge_failed` | 502 | `reason` は `not_open`、`conflict`、`gate_not_passed`、`unauthorized`、`unreachable`、`timeout`、`unknown` | `timeout` と `unknown` は `prs.local` で確かめる |
+| `local_pr_merge_failed` | 502 | `reason` は `not_open`、`conflict`、`gate_not_passed`、`unauthorized`、`unreachable`、`timeout`、`unknown`、`not_found`、`review_outdated`、`in_progress`、`security_blocked`、`publish_failed` | `timeout`、`unknown`、`publish_failed` は `prs.local` で確かめる。`review_outdated` と `in_progress` は、審査かマージが終わってから送り直す |
 | `local_pr_merge_unavailable` | 503 | Revisor が未設定 | |
 | `handler_timeout` | 503 | 30 秒を過ぎた。**マージは続く** | `prs.local` で確かめる |
+
+`reason` は、Revisor の応答の `code` (`REVISOR_…`、4xx のとき) を先に見て決める。`code` が無ければ、409 の文から読む。
+後ろの 5 つの `reason` は、Revisor が `code` を付けたときだけ出る。
 
 送り直してよい。済んでいれば `already_merged` になる。
 
@@ -230,6 +233,7 @@ pr-merge
 | 審査を通った PR | 200。テスト済み: `revisor_write_test.cpp` |
 | トークンの無い loopback | 403。Revisor を呼ばない。テスト済み: 同じ |
 | 60 秒かかる | 今は 30 秒で 503。チェーンでは 1 秒で `pending`、終わりは push |
+| Revisor が 400 と `REVISOR_STALE_REVIEW` を返す | 502、`review_outdated`。文が変わっても同じ。テスト済み: 同じ |
 | 応答が切れたが、マージは済んでいる | 200、`timed_out: true`。テスト済み: 同じ |
 
 切り替え: 画面と CLI は 503 を「断られた」と出すことがある。新しい口は `pending` を返す。画面と CLI が移り、呼び出しが 14 日間無ければ今の口を消す。
@@ -239,19 +243,20 @@ pr-merge
 `POST /v1/prs/local/:id/close`。local PR を、マージせずに閉じる。認証は [`prs.merge`](#prsmerge) と同じ (code は `close_authorizer_unknown`、`close_not_authorized`)。
 
 本文は `session_id` と `reason`。`reason` は前後の空白を落とし、500 文字で切る。
-**今の Revisor は、理由の無い close を断る。** 刷新では `reason` を必須にする。
+`reason` は必須。Revisor が理由の無い close を断るので、Concordia は送る前に断る。
 
 応答は 200 `{"closed": true, "local_pr_id": …}`。
 
 | `code` | status | 条件 | 復旧 |
 |---|---|---|---|
-| `local_pr_close_failed` | 502 | Revisor の失敗。理由は分からない | `reason` を付けて送り直す。前の要求が通っていれば `prs.local` で分かる |
+| `close_reason_required` | 400 | `reason` が無い、空白だけ、文字列でない | 理由を付ける |
+| `local_pr_close_failed` | 502 | Revisor の失敗。Revisor が `code` を付けたときだけ、`reason` (値は [`prs.merge`](#prsmerge) と同じ) が付く | 前の要求が通っていれば `prs.local` で分かる |
 | `local_pr_close_unavailable` | 503 | Revisor が未設定 | |
 
 | 入力・状況 | 期待結果 |
 |---|---|
 | 600 文字の理由 | 500 文字で切って通す。テスト済み: `revisor_write_test.cpp` |
-| 理由なし | 502 |
+| 理由なし | 400。Revisor を呼ばない。テスト済み: 同じ |
 
 ## prs.revisor-config
 

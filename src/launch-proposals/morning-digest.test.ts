@@ -50,6 +50,15 @@ function sampleProposal(patch: Partial<LaunchProposal> = {}): LaunchProposal {
   };
 }
 
+/** tsconfig の lib (ES2023) に無い Promise.withResolvers の代わり。 */
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
 describe("朝のまとめポリシー (morning-digest-policy)", () => {
   it("normalizes digest hour with 0..23 bounds and default 8", () => {
     expect(DEFAULT_MORNING_DIGEST_HOUR).toBe(8);
@@ -335,8 +344,8 @@ describe("朝のまとめランナー (morning-digest-runner)", () => {
 
   it("blocks a new post during shutdown while a proposal read is in progress", async () => {
     const h = setupRunner(localTimeMs(2026, 12, 20, 8));
-    const readStarted = Promise.withResolvers<void>();
-    const releaseRead = Promise.withResolvers<void>();
+    const readStarted = deferred();
+    const releaseRead = deferred();
     const runner = h.buildRunner({
       readPending: async () => {
         readStarted.resolve();

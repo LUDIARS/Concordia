@@ -152,6 +152,19 @@ ServerResponse direct(const RevisorWriteRouteDeps& deps, const ServerRequest& re
 	}
 }
 
+//<owner>/<repo> の形の名前 (空白・制御文字・# を含まない 200 バイトまで)
+bool is_reference(const std::string& value) {
+	if (value.empty() || value.size() > 200) return false;
+	for (const unsigned char c : value) {
+		if (c <= 0x20 || c >= 0x7F || c == '#') return false;
+	}
+	return true;
+}
+
+bool is_pr_number(const Json& value) {
+	return value.is_number_integer() && value.get<double>() > 0 && value.get<double>() <= 1e9;
+}
+
 ServerResponse notice(const RevisorWriteRouteDeps& deps, const ServerRequest& request) {
 	if (request.body.size() > kBodyLimit) return error(413, "too_large");
 	//鍵の合わない知らせは中身を読まない (Hub の合図と同じ)
@@ -168,14 +181,29 @@ ServerResponse notice(const RevisorWriteRouteDeps& deps, const ServerRequest& re
 		if (!raw.is_number() || !(raw.get<double>() > 0) || raw.get<double>() > 1e15) return error(400, "invalid_body");
 		ts = static_cast<std::int64_t>(raw.get<double>());
 	}
+	//種類の項目 (event)。あれば本文の言い回しに依らない。知らない種類は本文で読む (断ると、送り手がその知らせを捨てる)
+	std::string event;
+	std::string headline;
+	if (body.contains("event")) {
+		const auto name = text_field(body, "event");
+		const auto repository = text_field(body, "repository");
+		if (!name || !repository || !is_reference(*repository) || !body.contains("prNumber") || !is_pr_number(body.at("prNumber"))) {
+			return error(400, "invalid_body");
+		}
+		if (*name == "merged" || *name == "bypass_merged" || *name == "failed" || *name == "action_required") {
+			event = *name;
+			headline = pr::revisor_terminal_headline(event, *repository, static_cast<long long>(body.at("prNumber").get<double>()));
+		}
+	}
 	//checkout の公開。記録に残し、deploy (P7g) へ渡す
 	const auto published = pr::parse_checkout_published_notice(*text);
 	if (published) {
 		log(deps, "revisor notice: checkout_published " + pr::checkout_published_json(published).dump());
 		if (deps.on_checkout_published) deps.on_checkout_published(*text);
 	}
-	if (deps.on_notice) deps.on_notice(*text, ts);
-	const bool merged = is_merged_notice(*text);
+	//受け取る側は終局の書式の 1 行目を読む。項目で来た知らせは、その書式に直して渡す
+	if (deps.on_notice) deps.on_notice(event.empty() ? *text : headline, ts);
+	const bool merged = event.empty() ? is_merged_notice(*text) : event == "merged" || event == "bypass_merged";
 	if (merged && deps.on_merged_notice) deps.on_merged_notice();
 	return json(202, Json{{"accepted", true}, {"checkout_published", pr::checkout_published_json(published)}});
 }
@@ -242,6 +270,9 @@ checkouts::RepoContext inspect_implementation_repo(const std::string& cwd) {
 
 bool is_merged_notice(const std::string& text) {
 	const auto line = text.substr(0, text.find('\n'));
+	//審査を通さないマージ。Revisor は「Test OK」と書けないので、別の 1 行目で送る
+	static const std::string bypass = "⚠️ Revisor バイパスマージ: ";
+	if (line.size() > bypass.size() && line.compare(0, bypass.size(), bypass) == 0) return true;
 	static const std::string head = "✅ Revisor レビュー完了: ";
 	static const std::string tail = " は Test OK で自動マージされました。";
 	return line.size() > head.size() + tail.size() && line.compare(0, head.size(), head) == 0 &&

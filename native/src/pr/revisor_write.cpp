@@ -27,9 +27,36 @@ const char* const kDetail[] = {
 	"Revisor に到達できませんでした。",
 	"Revisor の応答を待ち切れませんでした。Revisor 側は処理を継続している可能性があります。",
 	"Revisor がマージを拒否しました。Concordia の管理者に確認してください。",
+	"対象の local PR か、そのリポジトリの登録が Revisor にありません。",
+	"審査の後に中身か main が変わったため、マージしていません。審査の結果を待って、もう一度マージしてください。",
+	"Revisor がこの local PR の審査かマージを進めています。終わってから、もう一度操作してください。",
+	"マージ前の安全の確認を通っていないため、マージしていません。Revisor の画面で所見を確認してください。",
+	"GitHub の main に反映できませんでした。Revisor の画面で状態を確認してください。",
 };
 
-MergeFailure failure(MergeFailureReason reason) { return {reason, kDetail[static_cast<int>(reason)]}; }
+MergeFailure failure(MergeFailureReason reason, bool refused = false) { return {reason, kDetail[static_cast<int>(reason)], refused}; }
+
+//Revisor の native/src/common/failure_code.hpp の値。文が変わっても分類は変わらない
+struct CodeReason {
+	const char* code;
+	MergeFailureReason reason;
+};
+constexpr CodeReason kCodeReasons[] = {
+	{"REVISOR_PR_ALREADY_MERGED", MergeFailureReason::already_merged},
+	{"REVISOR_PR_NOT_OPEN", MergeFailureReason::not_open},
+	{"REVISOR_MERGE_CONFLICT", MergeFailureReason::conflict},
+	{"REVISOR_GATE_NOT_PASSED", MergeFailureReason::gate_not_passed},
+	{"REVISOR_FORBIDDEN", MergeFailureReason::unauthorized},
+	{"REVISOR_REPOSITORY_NOT_FOUND", MergeFailureReason::not_found},
+	{"REVISOR_LOCAL_PR_NOT_FOUND", MergeFailureReason::not_found},
+	{"REVISOR_STALE_REVIEW", MergeFailureReason::review_outdated},
+	{"REVISOR_REVIEW_IN_PROGRESS", MergeFailureReason::in_progress},
+	{"REVISOR_MERGE_IN_PROGRESS", MergeFailureReason::in_progress},
+	{"REVISOR_SECURITY_BLOCKED", MergeFailureReason::security_blocked},
+	{"REVISOR_SCAN_FAILED", MergeFailureReason::security_blocked},
+	{"REVISOR_BASE_MOVED", MergeFailureReason::publish_failed},
+	{"REVISOR_PUSH_REJECTED", MergeFailureReason::publish_failed},
+};
 
 bool contains(const std::string& text, const char* needle) { return text.find(needle) != std::string::npos; }
 
@@ -140,8 +167,22 @@ const char* merge_failure_reason_name(MergeFailureReason reason) {
 	case MergeFailureReason::unreachable: return "unreachable";
 	case MergeFailureReason::timeout: return "timeout";
 	case MergeFailureReason::unknown: return "unknown";
+	case MergeFailureReason::not_found: return "not_found";
+	case MergeFailureReason::review_outdated: return "review_outdated";
+	case MergeFailureReason::in_progress: return "in_progress";
+	case MergeFailureReason::security_blocked: return "security_blocked";
+	case MergeFailureReason::publish_failed: return "publish_failed";
 	}
 	return "unknown";
+}
+
+std::optional<MergeFailureReason> reason_from_code(const RevisorMergeError& error) {
+	//code は Revisor が断った答え (4xx) の契約。5xx の本文は、間の別のものが作ったかもしれないので読まない
+	if (!error.code() || !error.status() || *error.status() < 400 || *error.status() > 499) return std::nullopt;
+	for (const auto& entry : kCodeReasons) {
+		if (*error.code() == entry.code) return entry.reason;
+	}
+	return std::nullopt;
 }
 
 MergeFailure classify_merge_failure(const std::exception* error) {
@@ -149,10 +190,12 @@ MergeFailure classify_merge_failure(const std::exception* error) {
 	if (!merge) return failure(MergeFailureReason::unknown);
 	if (merge->timed_out()) return failure(MergeFailureReason::timeout);
 	if (!merge->status()) return failure(MergeFailureReason::unreachable);
-	if (*merge->status() == 401 || *merge->status() == 403) return failure(MergeFailureReason::unauthorized);
+	//push の失敗は、GitHub に届いた後で答えだけを失ったこともある。断られたとは言い切らない
+	if (const auto reason = reason_from_code(*merge)) return failure(*reason, *reason != MergeFailureReason::publish_failed);
+	if (*merge->status() == 401 || *merge->status() == 403) return failure(MergeFailureReason::unauthorized, true);
 	//状態競合の説明は Revisor の 409 の契約でだけ信用する (5xx の任意の文に "already merged" があっても成功に取らない)
 	if (*merge->status() == 409) {
-		if (const auto reason = reason_from_text(merge->revisor_error().value_or(""))) return failure(*reason);
+		if (const auto reason = reason_from_text(merge->revisor_error().value_or(""))) return failure(*reason, true);
 	}
 	return failure(MergeFailureReason::unknown);
 }
@@ -403,11 +446,13 @@ void RevisorWriter::mutate(const std::string& id, const std::string& action, con
 	}
 	if (!response.ok()) {
 		std::optional<std::string> revisor_error;
+		std::optional<std::string> code;
 		if (const auto parsed = lapilli::json::try_parse(response.body); parsed && parsed->is_object()) {
 			revisor_error = opt_string(*parsed, "error");
+			code = opt_string(*parsed, "code");
 		}
 		throw RevisorMergeError("Revisor local PR " + label + " failed (" + std::to_string(response.status) + ")", response.status,
-			revisor_error);
+			revisor_error, false, code);
 	}
 }
 

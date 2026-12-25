@@ -146,11 +146,19 @@ LocalPrActionResult run_local_pr_merge(const LocalPrActionDeps& deps, const std:
 
 LocalPrActionResult run_local_pr_close(const LocalPrActionDeps& deps, const std::string& local_pr_id, const LocalPrRequester& requester,
 	const std::optional<std::string>& session_id, const std::optional<std::string>& reason) {
+	//Revisor は理由の無い取り下げを必ず断る。送る前に、何が足りないかを返す (C++ 版だけの違い)
+	if (!reason || reason->empty()) {
+		return {400, Json{{"error", "close_reason_required"}, {"detail", "取り下げの理由 (reason) を入れてください。"}}};
+	}
 	try {
 		deps.close(local_pr_id, reason);
-	} catch (const std::exception&) {
-		//Revisor の生の失敗の文は endpoint・設定を含み得るので返さない
-		return {502, Json{{"error", "local_pr_close_failed"}, {"detail", "Revisor local PR close failed"}}};
+	} catch (const std::exception& error) {
+		//Revisor の生の失敗の文は endpoint・設定を含み得るので返さない。code が付いていれば、その理由の名前だけを足す
+		Json body{{"error", "local_pr_close_failed"}, {"detail", "Revisor local PR close failed"}};
+		if (const auto* failure = dynamic_cast<const RevisorMergeError*>(&error)) {
+			if (const auto why = reason_from_code(*failure)) body["reason"] = merge_failure_reason_name(*why);
+		}
+		return {502, body};
 	}
 	emit(deps, "info", "local PR closed with requester authorization",
 		Json{{"local_pr_id", local_pr_id}, {"session_id", opt_json(session_id)}, {"reason", opt_json(reason)},

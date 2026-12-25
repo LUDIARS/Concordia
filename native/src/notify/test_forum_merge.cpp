@@ -5,7 +5,6 @@
 #include "notify/test_forum_controls.hpp"
 #include "pr/revisor_write.hpp"
 
-#include <set>
 
 namespace concordia::notify {
 
@@ -78,10 +77,8 @@ MergeOutcome run_merge(const TestSurfaceRow& surface, const TestForumMergeDeps& 
 		const std::string reason = pr::merge_failure_reason_name(failure.reason);
 		warn_of(deps, "test-forum merge request failed surface=" + std::to_string(surface.id) + " reason=" + reason + " status=" + status);
 		if (failure.reason == pr::MergeFailureReason::already_merged) return {OutcomeKind::merged, "already_merged", ""};
-		//認可の拒否と、Revisor の 409 の契約で分かった拒否だけは、マージが走っていないと言える
-		static const std::set<pr::MergeFailureReason> rejected = {pr::MergeFailureReason::unauthorized, pr::MergeFailureReason::conflict,
-			pr::MergeFailureReason::gate_not_passed, pr::MergeFailureReason::not_open};
-		if (rejected.contains(failure.reason)) return {OutcomeKind::failed, "", failure.detail};
+		//Revisor がマージせずに断ったと分かるときだけは、マージが走っていないと言える
+		if (failure.refused) return {OutcomeKind::failed, "", failure.detail};
 		//応答を失った・届かない・分からない失敗は、Revisor が続けている恐れを否定できない。マージ済みを読めたときだけ確定する
 		const auto current = find_by_id(deps.revisor, target->id);
 		if (current && current->status == "merged") return {OutcomeKind::merged, "confirmed", ""};

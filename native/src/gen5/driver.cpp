@@ -101,6 +101,7 @@ void Driver::on_revisor_notice(std::optional<std::string> source, std::string te
 		const auto project = deps_.projects->by_repository(verdict.repository);
 		if (!project) return;
 		const char* kind_name = verdict.kind == RevisorTerminalKind::Merged ? "merged"
+			: verdict.kind == RevisorTerminalKind::BypassMerged ? "bypass_merged"
 			: verdict.kind == RevisorTerminalKind::Failed ? "failed" : "action_required";
 		EventInput input;
 		input.event_key = gen5_event_key(kReviewVerdictKind, verdict.repository + "#" + std::to_string(verdict.number),

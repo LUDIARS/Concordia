@@ -28,33 +28,44 @@ namespace concordia::pr {
 // ---- マージの失敗の分け方 (revisor-merge-outcome.ts) ----
 
 //呼び出し側の次の行動が変わる単位
-enum class MergeFailureReason { already_merged, not_open, conflict, gate_not_passed, unauthorized, unreachable, timeout, unknown };
+//unknown の後ろは C++ 版だけの分け方。Revisor が応答に code を付けたときだけ返す
+enum class MergeFailureReason {
+	already_merged, not_open, conflict, gate_not_passed, unauthorized, unreachable, timeout, unknown,
+	not_found, review_outdated, in_progress, security_blocked, publish_failed
+};
 
 const char* merge_failure_reason_name(MergeFailureReason reason);
 
 struct MergeFailure {
 	MergeFailureReason reason = MergeFailureReason::unknown;
 	std::string detail;	//返してよい定型文 (パス・URL を含まない)
+	//Revisor がマージせずに断ったと言い切れる。false なら、済んでいるかを読み直して確かめる
+	bool refused = false;
 };
 
-//マージ経路の失敗。分類に要る素材 (status・Revisor の error の原文・打ち切りか) を持つ。what() は開発者向けで応答には使わない
+//マージ経路の失敗。分類に要る素材 (status・Revisor の error の原文・打ち切りか・応答の code) を持つ。what() は開発者向けで応答には使わない
 class RevisorMergeError : public std::runtime_error {
 public:
 	RevisorMergeError(const std::string& message, std::optional<int> status = std::nullopt, std::optional<std::string> revisor_error = std::nullopt,
-		bool timed_out = false)
-		: std::runtime_error(message), status_(status), revisor_error_(std::move(revisor_error)), timed_out_(timed_out) {}
+		bool timed_out = false, std::optional<std::string> code = std::nullopt)
+		: std::runtime_error(message), status_(status), revisor_error_(std::move(revisor_error)), code_(std::move(code)), timed_out_(timed_out) {}
 	[[nodiscard]] std::optional<int> status() const noexcept { return status_; }
 	[[nodiscard]] const std::optional<std::string>& revisor_error() const noexcept { return revisor_error_; }
+	//Revisor の失敗の種類 (REVISOR_…)。Node 版の Revisor は付けない
+	[[nodiscard]] const std::optional<std::string>& code() const noexcept { return code_; }
 	[[nodiscard]] bool timed_out() const noexcept { return timed_out_; }
 
 private:
 	std::optional<int> status_;
 	std::optional<std::string> revisor_error_;
+	std::optional<std::string> code_;
 	bool timed_out_ = false;
 };
 
-//RevisorMergeError 以外 (nullptr を含む) は unknown
+//応答の code を先に見て、無ければ TS 版と同じく 409 の文を読む。RevisorMergeError 以外 (nullptr を含む) は unknown
 MergeFailure classify_merge_failure(const std::exception* error);
+//応答の code だけから読む理由。code が無い・知らない値なら nullopt (マージにも取り下げにも使う)
+std::optional<MergeFailureReason> reason_from_code(const RevisorMergeError& error);
 
 // ---- 提出の口の型 (revisor-local-pr-types.ts・revisor-local-pr-client.ts) ----
 

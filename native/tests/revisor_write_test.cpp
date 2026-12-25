@@ -92,6 +92,61 @@ LAPILLI_TEST("merge failures are classified like the TS edition") {
 	LAPILLI_CHECK(classify_merge_failure(nullptr).reason == MergeFailureReason::unknown);
 }
 
+LAPILLI_TEST("the code of Revisor's answer decides, whatever the text says") {
+	const auto classify = [](int status, const char* code, const char* text) {
+		const RevisorMergeError error("m", status, std::string(text), false, code ? std::optional<std::string>(code) : std::nullopt);
+		return classify_merge_failure(&error);
+	};
+	const std::vector<std::pair<const char*, MergeFailureReason>> known = {
+		{"REVISOR_PR_ALREADY_MERGED", MergeFailureReason::already_merged}, {"REVISOR_PR_NOT_OPEN", MergeFailureReason::not_open},
+		{"REVISOR_MERGE_CONFLICT", MergeFailureReason::conflict}, {"REVISOR_GATE_NOT_PASSED", MergeFailureReason::gate_not_passed},
+		{"REVISOR_FORBIDDEN", MergeFailureReason::unauthorized}, {"REVISOR_LOCAL_PR_NOT_FOUND", MergeFailureReason::not_found},
+		{"REVISOR_REPOSITORY_NOT_FOUND", MergeFailureReason::not_found}, {"REVISOR_STALE_REVIEW", MergeFailureReason::review_outdated},
+		{"REVISOR_REVIEW_IN_PROGRESS", MergeFailureReason::in_progress}, {"REVISOR_MERGE_IN_PROGRESS", MergeFailureReason::in_progress},
+		{"REVISOR_SECURITY_BLOCKED", MergeFailureReason::security_blocked}, {"REVISOR_SCAN_FAILED", MergeFailureReason::security_blocked},
+	};
+	for (const auto& [code, reason] : known) {
+		//文は別の理由に読める物にしておく
+		const auto failure = classify(400, code, "please rebase: already merged");
+		LAPILLI_CHECK(failure.reason == reason);
+		LAPILLI_CHECK(failure.refused);
+		LAPILLI_CHECK(!failure.detail.empty());
+	}
+	//push の失敗は、届いた後で答えだけを失ったこともある
+	for (const char* code : {"REVISOR_BASE_MOVED", "REVISOR_PUSH_REJECTED"}) {
+		LAPILLI_CHECK(classify(400, code, "x").reason == MergeFailureReason::publish_failed);
+		LAPILLI_CHECK(!classify(400, code, "x").refused);
+	}
+	//知らない code と、code の無い答えは今の文で読む。5xx の code は信用しない
+	LAPILLI_CHECK(classify(409, "REVISOR_SOMETHING_NEW", "merge conflict").reason == MergeFailureReason::conflict);
+	LAPILLI_CHECK(classify(409, nullptr, "merge conflict").refused);
+	LAPILLI_CHECK(classify(400, nullptr, "merge conflict").reason == MergeFailureReason::unknown);
+	LAPILLI_CHECK(!classify(400, nullptr, "merge conflict").refused);
+	LAPILLI_CHECK(classify(502, "REVISOR_PR_ALREADY_MERGED", "x").reason == MergeFailureReason::unknown);
+}
+
+LAPILLI_TEST("the writer reads the code from the answer, and a close failure names it") {
+	RevisorWriterOptions options;
+	options.token = [] { return std::string("made-up-token"); };
+	options.resolve_port = [] { return 1; };
+	std::string answer = R"({"error":"文面は何でもよい","code":"REVISOR_REVIEW_IN_PROGRESS"})";
+	options.fetch = [&answer](const lapilli::http::ClientRequest&) {
+		lapilli::http::ClientResponse response;
+		response.status = 400;
+		response.body = answer;
+		return response;
+	};
+	const RevisorWriter writer(options);
+	LocalPrActionDeps deps;
+	deps.close = [&writer](const std::string& id, const std::optional<std::string>& reason) { writer.close_local_pr(id, reason); };
+	const auto named = run_local_pr_close(deps, "lp-2", LocalPrRequester{"admin-token"}, std::nullopt, std::string("不要"));
+	LAPILLI_CHECK_EQ(named.status, 502);
+	LAPILLI_CHECK(same(named.body, Json{{"error", "local_pr_close_failed"}, {"detail", "Revisor local PR close failed"}, {"reason", "in_progress"}}));
+	answer = R"({"error":"文面は何でもよい","code":7})";
+	const auto unnamed = run_local_pr_close(deps, "lp-2", LocalPrRequester{"admin-token"}, std::nullopt, std::string("不要"));
+	LAPILLI_CHECK(same(unnamed.body, Json{{"error", "local_pr_close_failed"}, {"detail", "Revisor local PR close failed"}}));
+}
+
 // ---- プロジェクトの範囲 ----
 
 LAPILLI_TEST("merge project scope matches project-merge-authorization.ts") {
@@ -155,10 +210,18 @@ LAPILLI_TEST("close route trims the reason to 500 UTF-16 units and keeps the TS 
 		deps.log = [](const std::string&, const std::string&, const Json&) {};
 		const auto reason = normalize_close_reason(scenario.at("reason"));
 		const auto result = run_local_pr_close(deps, "lp-2", LocalPrRequester{"admin-token"}, std::nullopt, reason);
+		//C++ 版だけの違い: 理由の無い取り下げは、Revisor へ送らずに断る
+		if (!reason) {
+			LAPILLI_CHECK_EQ(result.status, 400);
+			LAPILLI_CHECK_EQ(result.body.at("error").get<std::string>(), std::string("close_reason_required"));
+			LAPILLI_CHECK(!received.has_value());
+			continue;
+		}
 		const auto& want = scenario.at("response");
 		LAPILLI_CHECK_EQ(result.status, want.at("status").get<int>());
 		LAPILLI_CHECK(same(result.body, want.at("body"), scenario.at("name").get<std::string>()));
 		LAPILLI_CHECK(received.has_value());
+		if (!received) continue;
 		LAPILLI_CHECK(same(*received, scenario.at("received"), "received " + scenario.at("name").get<std::string>()));
 	}
 	LAPILLI_CHECK(!normalize_close_reason(Json(12)).has_value());
@@ -599,4 +662,49 @@ LAPILLI_TEST("revisor notices need the hub token and reach the gen5 driver") {
 	LAPILLI_CHECK_EQ(http::handle_revisor_write(deps, bad, http::RequestContext{})->status, 400);
 	LAPILLI_CHECK(http::is_merged_notice(text));
 	LAPILLI_CHECK(!http::is_merged_notice(revisor_terminal_headline("failed", "o/r", 1)));
+}
+
+LAPILLI_TEST("a merge past the review is a merge notice, read from the text or from the event field") {
+	std::vector<std::string> notices;
+	int merged = 0;
+	http::RevisorWriteRouteDeps deps;
+	deps.notice_token = "hub-secret";
+	deps.on_notice = [&](const std::string& text, std::int64_t) { notices.push_back(text); };
+	deps.on_merged_notice = [&] { ++merged; };
+	const auto send = [&](const Json& body) {
+		auto request = post("/v1/revisor/notices", body.dump());
+		lapilli::http::set_header(request.headers, "x-hub-token", "hub-secret");
+		return http::handle_revisor_write(deps, request, http::RequestContext{})->status;
+	};
+	//今の Revisor の文 (題と理由が続く)
+	const std::string text = "⚠️ Revisor バイパスマージ: LUDIARS/Concordia#12\n題\n理由: 復旧\n審査を通していません。";
+	LAPILLI_CHECK_EQ(send(Json{{"text", text}}), 202);
+	LAPILLI_CHECK_EQ(notices.back(), text);
+	LAPILLI_CHECK_EQ(merged, 1);
+	//項目で来れば、文は見ない
+	const auto event = [](const char* name) {
+		return Json{{"text", "文面は何でもよい"}, {"event", name}, {"repository", "LUDIARS/Concordia"}, {"prNumber", 12}};
+	};
+	LAPILLI_CHECK_EQ(send(event("bypass_merged")), 202);
+	LAPILLI_CHECK_EQ(notices.back(), revisor_terminal_headline("bypass_merged", "LUDIARS/Concordia", 12));
+	LAPILLI_CHECK_EQ(send(event("merged")), 202);
+	LAPILLI_CHECK_EQ(merged, 3);
+	LAPILLI_CHECK_EQ(send(event("failed")), 202);
+	LAPILLI_CHECK_EQ(notices.back(), revisor_terminal_headline("failed", "LUDIARS/Concordia", 12));
+	LAPILLI_CHECK_EQ(merged, 3);
+	//知らない種類は文で読む
+	auto later = event("something_new");
+	later["text"] = text;
+	LAPILLI_CHECK_EQ(send(later), 202);
+	LAPILLI_CHECK_EQ(notices.back(), text);
+	LAPILLI_CHECK_EQ(merged, 4);
+	//項目の形が違えば受けない
+	const auto count = notices.size();
+	for (const auto& [key, value] : std::vector<std::pair<std::string, Json>>{
+			 {"event", 1}, {"repository", "a b"}, {"repository", nullptr}, {"prNumber", "12"}, {"prNumber", 0}, {"prNumber", 1.5}}) {
+		auto bad = event("merged");
+		bad[key] = value;
+		LAPILLI_CHECK_EQ(send(bad), 400);
+	}
+	LAPILLI_CHECK_EQ(notices.size(), count);
 }

@@ -4,6 +4,8 @@
 
 #include <lapilli/text.hpp>
 
+#include <algorithm>
+
 
 namespace concordia::gen5 {
 
@@ -64,6 +66,7 @@ std::optional<RevisorTerminalKind> revisor_terminal_kind(std::optional<std::stri
 	if (!source || *source != "revisor") return std::nullopt;
 	const std::string line = first_line(text);
 	if (match_ref(line, "✅ Revisor レビュー完了: ", " は Test OK で自動マージされました。")) return RevisorTerminalKind::Merged;
+	if (match_ref(line, "⚠️ Revisor バイパスマージ: ", "")) return RevisorTerminalKind::BypassMerged;
 	if (match_ref(line, "⚠️ Revisor レビュー失敗: ", " は審査を完了できませんでした。")) return RevisorTerminalKind::Failed;
 	if (match_ref(line, "🔴 Revisor レビュー完了: ", " はマージできません。")) return RevisorTerminalKind::ActionRequired;
 	return std::nullopt;
@@ -79,8 +82,8 @@ std::optional<ReviewVerdict> read_review_verdict(std::optional<std::string_view>
 	const auto colon = verdict.headline.find(": ");
 	if (colon == std::string::npos) return std::nullopt;
 	const std::size_t from = colon + 2;
-	const auto space = verdict.headline.find(' ', from);
-	if (space == std::string::npos) return std::nullopt;
+	//審査を通さないマージの行は番号で終わる
+	const auto space = std::min(verdict.headline.find(' ', from), verdict.headline.size());
 	const std::string ref = verdict.headline.substr(from, space - from);
 	const auto hash = ref.rfind('#');
 	if (hash == std::string::npos || hash == 0 || hash + 1 >= ref.size() || ref.size() - hash - 1 > 15) return std::nullopt;
@@ -93,6 +96,7 @@ std::string review_verdict_summary(const ReviewVerdict& verdict) {
 	const char* label = "";
 	switch (verdict.kind) {
 	case RevisorTerminalKind::Merged: label = "Test OK で自動マージ"; break;
+	case RevisorTerminalKind::BypassMerged: label = "審査を通さずにマージ (後から審査が要る)"; break;
 	case RevisorTerminalKind::Failed: label = "審査を完了できず"; break;
 	case RevisorTerminalKind::ActionRequired: label = "マージ不可 (要対応)"; break;
 	}

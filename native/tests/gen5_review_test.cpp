@@ -24,6 +24,18 @@ LAPILLI_TEST("3 種類の終局と、CRLF・前後の空白") {
 	LAPILLI_CHECK_EQ(review_verdict_summary(*merged), std::string("x#y#30: Test OK で自動マージ"));
 }
 
+LAPILLI_TEST("審査を通さないマージの知らせを、マージと分けて読む") {
+	const auto verdict = read_review_verdict("revisor", "⚠️ Revisor バイパスマージ: LUDIARS/Concordia#12\n題\n理由: 復旧");
+	LAPILLI_CHECK(verdict.has_value());
+	LAPILLI_CHECK(verdict->kind == RevisorTerminalKind::BypassMerged);
+	LAPILLI_CHECK_EQ(verdict->repository, std::string("LUDIARS/Concordia"));
+	LAPILLI_CHECK_EQ(verdict->number, 12LL);
+	LAPILLI_CHECK_EQ(review_verdict_summary(*verdict), std::string("LUDIARS/Concordia#12: 審査を通さずにマージ (後から審査が要る)"));
+	LAPILLI_CHECK(!revisor_terminal_kind("revisor", "⚠️ Revisor バイパスマージ: LUDIARS/Concordia"));
+	LAPILLI_CHECK(!revisor_terminal_kind("revisor", "⚠️ Revisor バイパスマージ: LUDIARS/Concordia#12 です"));
+	LAPILLI_CHECK(!read_review_verdict("discord:1", "⚠️ Revisor バイパスマージ: LUDIARS/Concordia#12"));
+}
+
 LAPILLI_TEST("revisor 以外の出所・終局でない文・崩れた書式は無し") {
 	LAPILLI_CHECK(!read_review_verdict("discord:1", "✅ Revisor レビュー完了: a/b#1 は Test OK で自動マージされました。"));
 	LAPILLI_CHECK(!read_review_verdict(std::nullopt, "✅ Revisor レビュー完了: a/b#1 は Test OK で自動マージされました。"));

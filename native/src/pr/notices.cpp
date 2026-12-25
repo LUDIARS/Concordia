@@ -44,6 +44,7 @@ Json checkout_published_json(const std::optional<CheckoutPublishedNotice>& notic
 std::string revisor_terminal_headline(const std::string& kind, const std::string& repository, long long number) {
 	const auto ref = repository + "#" + std::to_string(number);
 	if (kind == "merged") return "✅ Revisor レビュー完了: " + ref + " は Test OK で自動マージされました。";
+	if (kind == "bypass_merged") return "⚠️ Revisor バイパスマージ: " + ref;
 	if (kind == "failed") return "⚠️ Revisor レビュー失敗: " + ref + " は審査を完了できませんでした。";
 	return "🔴 Revisor レビュー完了: " + ref + " はマージできません。";
 }

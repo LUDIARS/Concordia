@@ -29,10 +29,10 @@ struct CheckoutPublishedNotice {
 std::optional<CheckoutPublishedNotice> parse_checkout_published_notice(const std::string& text);
 lapilli::Json checkout_published_json(const std::optional<CheckoutPublishedNotice>& notice);
 
-//終局の知らせの先頭行 (Revisor が共有チャットへ出す文と同じ)。kind は merged | failed | action_required
+//終局の知らせの先頭行 (Revisor が共有チャットへ出す文と同じ)。kind は merged | bypass_merged | failed | action_required
 std::string revisor_terminal_headline(const std::string& kind, const std::string& repository, long long number);
 
-//local PR の状態から終局の種類を読む (merged → merged、審査の失敗 → failed、要対応 → action_required、それ以外は nullopt)
+//local PR の状態から終局の種類を読む (merged → merged (要約には印が無いので、審査を通さないマージも merged)、審査の失敗 → failed、要対応 → action_required、それ以外は nullopt)
 std::optional<std::string> terminal_kind_of(const LocalPr& pr);
 
 struct NoticeWatcherDeps {

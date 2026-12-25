@@ -181,6 +181,17 @@ private:
 	std::atomic<bool> open_{false};
 };
 
+//Cernere の error は、断られた (資格が違う) のか、今は答えられない (DB の障害、混雑) のかで扱いが違う。後のほうでログインを捨てない。
+//新しい Cernere は error に {code, retryable} を載せる。載せない版は、障害のときの決まった文だけで見分ける
+bool is_temporary_failure(const Json& msg, const std::string& message) {
+	const auto found = msg.find("error");
+	if (found != msg.end() && found->is_object()) {
+		const auto retryable = found->find("retryable");
+		return retryable != found->end() && retryable->is_boolean() && retryable->get<bool>();
+	}
+	return message == "Enterprise session is temporarily unavailable";
+}
+
 struct Outcome {
 	enum class Kind { Ok, Rejected, Unavailable } kind = Kind::Ok;
 	Json payload;
@@ -298,8 +309,8 @@ struct CernereProjectChannel::Impl {
 			entry->set_value(Outcome{Outcome::Kind::Ok, msg->contains("payload") ? msg->at("payload") : Json(nullptr), ""});
 		} else {
 			const auto m = msg->find("message");
-			entry->set_value(Outcome{Outcome::Kind::Rejected, nullptr,
-				m != msg->end() && m->is_string() ? m->get<std::string>() : "Cernere rejected the request"});
+			const std::string message = m != msg->end() && m->is_string() ? m->get<std::string>() : "Cernere rejected the request";
+			entry->set_value(Outcome{is_temporary_failure(*msg, message) ? Outcome::Kind::Unavailable : Outcome::Kind::Rejected, nullptr, message});
 		}
 	}
 

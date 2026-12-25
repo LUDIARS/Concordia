@@ -161,6 +161,33 @@ LAPILLI_TEST("Cernere の error 応答は CernereRejected (message を持つ)") 
 	channel.close();
 }
 
+LAPILLI_TEST("Cernere の障害の error は、断られたのと分けて CernereUnavailable") {
+	FakeCernere cernere([](Ws& ws, const std::string&) {
+		answer_loop(ws, [](const Json& msg) -> std::optional<Json> {
+			Json reply{{"type", "error"}, {"request_id", msg["request_id"]}, {"code", "command_error"}, {"message", "x"}};
+			const std::string action = msg["action"].get<std::string>();
+			if (action == "outage") reply["error"] = Json{{"code", "enterprise_unavailable"}, {"retryable", true}};
+			if (action == "refused") reply["error"] = Json{{"code", "unauthenticated"}, {"retryable", false}};
+			if (action == "odd") reply["error"] = Json{{"code", "unauthenticated"}, {"retryable", "true"}};
+			//error を載せない版。文は決まったものだけを読む
+			if (action == "old-outage") reply["message"] = "Enterprise session is temporarily unavailable";
+			if (action == "old-refused") reply["message"] = "Enterprise authorization could not be verified";
+			//error があれば、文では決めない
+			if (action == "refused") reply["message"] = "Enterprise session is temporarily unavailable";
+			return reply;
+		});
+	});
+	FetchLog log;
+	CernereProjectChannel channel(options_for(cernere.url(), log));
+	for (const char* action : {"outage", "old-outage"}) {
+		LAPILLI_CHECK_THROWS_AS(channel.request("enterprise", action, Json::object()), CernereUnavailable);
+	}
+	for (const char* action : {"refused", "odd", "old-refused"}) {
+		LAPILLI_CHECK_THROWS_AS(channel.request("enterprise", action, Json::object()), CernereRejected);
+	}
+	channel.close();
+}
+
 LAPILLI_TEST("答えが無ければ時間切れで CernereUnavailable、ping には pong を返す") {
 	std::mutex mutex;
 	std::optional<Json> pong;

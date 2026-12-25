@@ -4,6 +4,7 @@
 //    (Cernere 側の発行上限が 10 回 / 300 秒なので、要求ごとに取り直さない)。
 //  - 要求は module_request に request_id を付けて送り、module_response / error を同じ id で受ける。ping には pong を返す。
 //  - 1 要求の待ちは 10 秒。待ちの切れ・切断・届かないは CernereUnavailable、Cernere の error は CernereRejected。
+//    error でも、時間を置けば通りうるもの (error.retryable、企業セッションの障害) は CernereUnavailable。
 // 接続は自前の I/O の糸 1 本で持ち、request() は呼んだ糸を止めて待つ (HTTP の I/O の糸から呼ばない)。
 #pragma once
 #include "web_sso/session.hpp"

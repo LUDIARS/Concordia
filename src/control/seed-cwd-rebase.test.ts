@@ -15,6 +15,12 @@ describe("rebaseSeedCwd", () => {
     expect(rebaseSeedCwd("e:\\document\\ars", ["D:\\LUDIARS"], existing("D:\\LUDIARS"))).toBe("D:\\LUDIARS");
   });
 
+  it("joins with the root's own separator when the workspace root is a POSIX path", () => {
+    const exists = existing("/srv/ars/Quaestor/tools");
+    expect(rebaseSeedCwd("E:\\Document\\Ars\\Quaestor\\tools", ["/srv/ars/"], exists)).toBe("/srv/ars/Quaestor/tools");
+    expect(rebaseSeedCwd(SEED_ARS_ROOT, ["/srv/ars"], existing("/srv/ars"))).toBe("/srv/ars");
+  });
+
   it("returns the original path when no root has it or it is not a seed path", () => {
     expect(rebaseSeedCwd(`${SEED_ARS_ROOT}\\Vultus`, ["D:\\LUDIARS"], existing())).toBe(`${SEED_ARS_ROOT}\\Vultus`);
     expect(rebaseSeedCwd("C:\\work\\Other", ["D:\\LUDIARS"], existing("D:\\LUDIARS\\Other"))).toBe("C:\\work\\Other");

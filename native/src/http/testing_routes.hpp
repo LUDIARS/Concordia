@@ -6,7 +6,7 @@
 //   GET  /v1/confirm                     src/api/confirm.ts ({confirms: 未決着の確認})
 //   POST /v1/confirm/{start|ok|ng}       {service, session_id?, reason?} → ConfirmActionResult (ok なら 200、違えば 409)
 //                                        起動・停止を伴うので、前後で試験の占有を開け閉めする (宣言者は session_id か confirm:<service>)
-//                                        管理トークンが要る。始めた人と OK を出す人は、session_id でなくその証明で見分ける (http/admin_guard.hpp の human_proof)
+//                                        管理トークンが要る。だれが始め、だれが OK を出したかは、session_id でなくその証明で記録する (http/admin_guard.hpp の human_proof)
 // 書く口 (POST) は TestWorkflow の旗 (CONCORDIA_WORKFLOW_TEST_ENABLED=1) が無ければ TS 版のゲートと同じ 409 workflow_disabled。
 // 読む口 (GET) は旗によらず答える (計画の決定 42)。
 // TS 版は宣言がぶつかったとき両方のセッションへ警告を inject した。C++ 版の Cc にはセッションが無いので、

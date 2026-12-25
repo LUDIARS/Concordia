@@ -218,6 +218,7 @@ LAPILLI_TEST("確認の状態機械: 本物の git と偽の Excubitor で、止
 		Json task_calls = Json::array();
 		ConfirmServiceDeps deps;
 		deps.repo = &repo;
+		deps.separate_approver = true;	//TS 版の前の形で比べる
 		deps.control = [&](const std::string& code, excubitor::ServiceAction action) { return excubitor.control(code, action); };
 		deps.is_alive = [&](const std::string&, std::int64_t) { return excubitor.is_alive(); };
 		deps.git = git_process_command();
@@ -325,7 +326,7 @@ struct FlakyBench {
 	std::vector<std::string> done;
 	std::unique_ptr<ConfirmService> service;
 
-	explicit FlakyBench(int runs = 1) {
+	explicit FlakyBench(int runs = 1, bool separate_approver = false) {
 		for (const char* dir : {"Concordia/.git", "develop/Concordia/.git"}) fs::create_directories(roots.path / dir);
 		for (int i = 1; i <= runs; ++i) {
 			CreateConfirmRunInput input;
@@ -338,6 +339,7 @@ struct FlakyBench {
 		}
 		ConfirmServiceDeps deps;
 		deps.repo = &repo;
+		deps.separate_approver = separate_approver;
 		deps.control = [this](const std::string& code, excubitor::ServiceAction action) { return excubitor.control(code, action); };
 		deps.is_alive = [this](const std::string& code, std::int64_t) { return std::optional<bool>(excubitor.up[code]); };
 		deps.is_running = [this](const std::string& code) { return excubitor.state_known ? std::optional<bool>(excubitor.up[code]) : std::nullopt; };
@@ -452,7 +454,7 @@ LAPILLI_TEST("確認の OK と NG: 途中で失敗しても、済んだ事と残
 	}
 }
 
-LAPILLI_TEST("/v1/confirm の操作: 管理トークンが要り、名前を変えても同じ証明の人は OK を出せない") {
+LAPILLI_TEST("/v1/confirm の操作: 管理トークンが要り、だれの操作かは名前でなく証明で決まる") {
 	FlakyBench bench;
 	http::TestingRouteDeps route;
 	route.workflow_enabled = true;
@@ -476,9 +478,20 @@ LAPILLI_TEST("/v1/confirm の操作: 管理トークンが要り、名前を変�
 	LAPILLI_CHECK_EQ(call("start", "a", tool).status, 403);
 	http::RequestContext manager;
 	manager.admin_actor = web_sso::AdminActor::Allowed;
+	//1 人で始めて OK まで出せる。だれが行ったかは、名前でなく証明で残る
+	LAPILLI_CHECK_EQ(call("start", "a", manager).status, 200);
+	LAPILLI_CHECK_EQ(call("ok", "b", manager).status, 200);
+	const auto done = bench.repo.find("run-1").value();
+	LAPILLI_CHECK_EQ(done.status, std::string("confirmed"));
+	LAPILLI_CHECK_EQ(done.start_approved_by.value_or(""), std::string("admin-token"));
+	LAPILLI_CHECK_EQ(done.promotion_approved_by.value_or(""), std::string("admin-token"));
+
+	//別の人が必要な設定では、名前を変えても同じ証明の人の OK を断る
+	FlakyBench separate(1, true);
+	route.confirm = separate.service.get();
 	LAPILLI_CHECK_EQ(call("start", "a", manager).status, 200);
 	LAPILLI_CHECK_EQ(call("ok", "b", manager).status, 409);
-	LAPILLI_CHECK_EQ(bench.status(), std::string("confirming"));
+	LAPILLI_CHECK_EQ(separate.status(), std::string("confirming"));
 	http::RequestContext other = manager;
 	other.viewer.user_id = "user-2";
 	LAPILLI_CHECK_EQ(call("ok", "a", other).status, 200);
@@ -526,6 +539,7 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 	FakeExcubitor excubitor;
 	ConfirmServiceDeps deps;
 	deps.repo = &repo;
+	deps.separate_approver = true;	//TS 版の前の形で比べる
 	deps.control = [&](const std::string& code, excubitor::ServiceAction action) { return excubitor.control(code, action); };
 	deps.is_alive = [&](const std::string&, std::int64_t) { return excubitor.is_alive(); };
 	deps.git = git_process_command();

@@ -293,6 +293,12 @@ int main() {
 			return 2;
 		}
 	}
+	//確認を始めた人と OK を出す人を分けるか。既定は分けない (個人で使う形)
+	const auto separate_flag = env.get("CONCORDIA_CONFIRM_SEPARATE_APPROVER");
+	if (separate_flag && *separate_flag != "1" && *separate_flag != "0") {
+		std::cerr << "concordia: CONCORDIA_CONFIRM_SEPARATE_APPROVER must be 1 or 0\n";
+		return 2;
+	}
 	std::unique_ptr<checkouts::ClaimsRepository> claims_repo;
 	std::unique_ptr<release::ConfirmRunsRepository> confirm_repo;
 	if (kept_db_path) {
@@ -1591,6 +1597,7 @@ int main() {
 	if (confirm_repo) {
 		release::ConfirmServiceDeps confirm_deps;
 		confirm_deps.repo = confirm_repo.get();
+		confirm_deps.separate_approver = separate_flag == std::optional<std::string>("1");
 		confirm_deps.control = [&actio_excubitor](const std::string& code, excubitor::ServiceAction action) {
 			std::cerr << "concordia: release/confirm: excubitor control service=" << code << " action=" << excubitor::service_action_name(action) << "\n";
 			return actio_excubitor.control(code, action);

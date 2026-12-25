@@ -105,6 +105,8 @@ inline constexpr std::chrono::milliseconds kLivenessInterval{15000};
 
 struct ConfirmServiceDeps {
 	ConfirmRunsRepository* repo = nullptr;
+	//OK を、始めた人とは別の人に限る。個人で使う既定では 1 人で両方できる (TS 版の前の形は、いつも別の人)
+	bool separate_approver = false;
 	//Excubitor の起動・停止。できなかったら ok:false、結果が分からなければ throw。どちらも確認の失敗として扱い、main 版を戻す
 	std::function<excubitor::ControlResult(const std::string& code, excubitor::ServiceAction action)> control;
 	//liveness。since_ms より前の「生きている」は、起動し直す前の記録なので nullopt にする (throw は判定不能として扱う)

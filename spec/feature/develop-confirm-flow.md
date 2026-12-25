@@ -75,7 +75,7 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 | `pr_number` / `pr_title` / `pr_url` | 由来 PR |
 | `develop_sha` | マージ後の develop HEAD |
 | `start_approved_by` | develop版の確認開始を承認した principal |
-| `promotion_approved_by` | main昇格を承認した別 principal |
+| `promotion_approved_by` | main昇格を承認した principal (1 人で両方行ったときは `start_approved_by` と同じ値) |
 | `status` | `pending` → `confirming` → `confirmed` / `rejected` / `failed` |
 | `memoria_task_id` | Memoria に積んだ確認タスク id (null = 連携失敗) |
 | `error` | 起動失敗時の理由 |
@@ -128,7 +128,8 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 
 `/confirm ok <service>`:
 1. testing claim
-2. 確認開始者とは別 principal の承認を要求する (二者承認)
+2. だれの承認かを記録する。既定では開始した人がそのまま OK を出せる (個人で使う形)。組織で使うときは
+   env `CONCORDIA_CONFIRM_SEPARATE_APPROVER=1` で、確認開始者とは別 principal の承認を要求する (二者承認)
 3. 確認開始時に記録した exact `develop_sha` と現在の `origin/develop` が一致することを確認する
 4. fetch時点の `origin/main` を lease 値として、承認済みSHAそのものを
    `--force-with-lease=refs/heads/main:<expected>` で pushする。main/developのどちらかが

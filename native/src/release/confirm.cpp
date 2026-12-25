@@ -208,7 +208,7 @@ ConfirmActionResult ConfirmService::ok(const std::string& service_code, const st
 		if (run.start_approved_by && !run.start_approved_by->empty()) first_approvers.insert(*run.start_approved_by);
 		if (run.develop_sha && !run.develop_sha->empty()) approved_shas.insert(*run.develop_sha);
 	}
-	if (first_approvers.size() != 1 || first_approvers.count(approved_by) > 0) {
+	if (deps_.separate_approver && (first_approvers.size() != 1 || first_approvers.count(approved_by) > 0)) {
 		return {false, "main 反映には、確認開始者とは別 principal の承認が必要です", runs};
 	}
 	if (approved_shas.size() != 1) return fail(runs, "確認対象の exact develop SHA を一意に確定できません");
@@ -251,7 +251,8 @@ ConfirmActionResult ConfirmService::ok(const std::string& service_code, const st
 		}
 	}
 	if (!open_tasks.empty()) warn += "\n⚠️ Actio の確認タスクを完了にできませんでした: " + lapilli::text::js_join(open_tasks, "、");
-	log("confirm ok -> main service=" + service_code + " runs=" + std::to_string(runs.size()) + " main_sha=" + promoted.stdout_text);
+	log("confirm ok -> main service=" + service_code + " runs=" + std::to_string(runs.size()) + " main_sha=" + promoted.stdout_text +
+		" started_by=" + lapilli::text::js_join({first_approvers.begin(), first_approvers.end()}, ",") + " approved_by=" + approved_by);
 	return {true,
 		service_code + ": develop を main に反映し、 main 版で起動しました (" + std::to_string(runs.size()) + " 件の確認を完了)" + warn, {}};
 }

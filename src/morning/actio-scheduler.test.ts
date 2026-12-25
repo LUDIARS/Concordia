@@ -35,7 +35,8 @@ function fixture(tasks: TaskDocument[], invoke = invoker()) {
   const scheduler = startActioMorningScheduler({
     delegationService: { invoke } as unknown as DelegationService,
     store: { scan: async () => tasks } as unknown as TaskStore,
-    now: () => new Date("2026-09-21T08:00:00+09:00"),
+    // 実装は動かしている機械の時刻帯で「今日」を決める。 時刻帯に依らず 9/21 の 8 時になるよう、 その機械の時刻で作る。
+    now: () => new Date(2026, 8, 21, 8, 0, 0),
   });
   stops.push(scheduler);
   return { scheduler, invoke };

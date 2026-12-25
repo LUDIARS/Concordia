@@ -4,6 +4,7 @@
  * 起動時の共通案内は経路と節度を 1 行で伝え、開催中の企画ごとに 1 行添える。
  */
 
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUG_REPORT_STARTUP_LINE, buildSharedStartupContext } from "../src/control/shared-startup-context.js";
 import { workflowContext, workflowGuidance } from "../src/harness/reliability/workflow-guidance.js";
@@ -108,8 +109,11 @@ describe("workflowGuidance: bug-report", () => {
 });
 
 describe("shared startup context", () => {
+  // 実装は動かしている OS の規則で絶対パスを判定する。 ドライブ文字つきの固定値は Linux で相対パス扱いになるので、
+  // どの OS でも絶対パスになる形で作る。
+  const workspaceRoot = resolve("/fixture");
   const input = {
-    repoPath: "E:/fixture/project", projectRoot: "E:/fixture/project", workspaceRoots: ["E:/fixture"],
+    repoPath: join(workspaceRoot, "project"), projectRoot: join(workspaceRoot, "project"), workspaceRoots: [workspaceRoot],
     readableFile: async () => true,
   };
 

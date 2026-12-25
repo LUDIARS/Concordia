@@ -50,9 +50,11 @@ describe("resolveSubmissionRoute", () => {
   });
 
   it("ignores path spelling differences when matching the workspace root", () => {
-    const route = resolveSubmissionRoute({
-      ...base, repoPath: "E:\\Document\\Ars\\", workflow: "github", workspaceRoots: ["E:/Document/Ars"],
-    });
+    // 書き方の揺れは OS ごとに違う (実装は動かしている OS の規則で正規化する)。 `\\` が区切りなのは Windows だけ。
+    const [repoPath, workspaceRoot] = process.platform === "win32"
+      ? ["E:\\Document\\Ars\\", "E:/Document/Ars"]
+      : ["/srv/Document//Ars/./", "/srv/Document/Ars"];
+    const route = resolveSubmissionRoute({ ...base, repoPath, workflow: "github", workspaceRoots: [workspaceRoot] });
     expect(route.route).toBe("direct-main");
   });
 });

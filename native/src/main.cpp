@@ -619,11 +619,12 @@ int main() {
 					return 2;
 				}
 				chain_runtime = std::move(*started);
+				if (auto link = chain_runtime->actio()) actio_runtime->transport().use_link(std::move(link));
 			} catch (const std::exception& error) {
 				std::cerr << "concordia: database (service chain): " << error.what() << "\n";
 				return 2;
 			}
-			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << (chain_runtime->delegations() != nullptr ? "; takes delegations" : "") << ")\n";
+			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << (chain_runtime->actio() ? ", actio" : "") << (chain_runtime->delegations() != nullptr ? "; takes delegations" : "") << ")\n";
 		}
 	}
 	//Revisor の書く側・マージ後の受付・知らせ (計画の決定 41、P7e)。Cc は LLM のセッションを起こさない

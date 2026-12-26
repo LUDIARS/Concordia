@@ -192,6 +192,10 @@ std::optional<std::string> GeniusAdvisor::resolve_url(std::int64_t deadline) con
 AdviceResult GeniusAdvisor::ask(const AdviceQuestion& question) const {
 	const auto query = advice_query(question);
 	if (!query) return none(NoAdviceReason::not_sendable, "Genius に送れない文 (形が違うか、秘密らしい文字列を含む)");
+	if (deps_.search) {
+		const auto found = deps_.search(*query, kGeniusSearchBudgetMs);
+		return found ? read_advice(*found, deps_.score_min, deps_.now_ms()) : none(NoAdviceReason::unavailable, found.error());
+	}
 	if (deps_.excubitor == nullptr) return none(NoAdviceReason::unavailable, "Excubitor が設定されていない");
 	try {
 		const auto deadline = deps_.steady_ms() + kGeniusDiscoveryBudgetMs;

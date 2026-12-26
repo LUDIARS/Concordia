@@ -23,6 +23,8 @@ std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkCo
 	auto link = ServiceLink::start(config, log, operations);
 	if (!link) return std::unexpected(link.error());
 	out->link_ = std::move(*link);
+	if (config.actio) out->actio_ = std::make_shared<ActioLink>(SingleCaller(out->link_, kActioPeer, *config.actio));
+	out->card_search_ = chain::card_search(SingleCaller(out->link_, kGeniusPeer, config.genius));
 	out->ledger_ = std::make_unique<OperationLedger>(std::move(db), shared::now_ms);
 	out->ledger_->sweep();
 	ServiceOperationsOptions options;

@@ -57,18 +57,22 @@ std::expected<std::optional<LinkConfig>, std::string> read_link_config(const con
 	if (!std::ranges::all_of(out.cernere_keys, [](const std::string& item) { return ana::is_hash(item); })) {
 		return std::unexpected("CONCORDIA_SERVICE_LINK_CERNERE_KEYS は SHA-256 の小文字の hex 64 桁");
 	}
-	const auto revisor = env.get("CONCORDIA_SERVICE_LINK_REVISOR").value_or("0");
-	if (revisor != "1" && revisor != "0") return std::unexpected("CONCORDIA_SERVICE_LINK_REVISOR は 1 か 0");
-	const auto delegation = env.get("CONCORDIA_SERVICE_LINK_DELEGATION").value_or("0");
-	if (delegation != "1" && delegation != "0") return std::unexpected("CONCORDIA_SERVICE_LINK_DELEGATION は 1 か 0");
-	out.delegation = delegation == "1";
+	bool revisor = false;
+	bool actio = false;
+	for (const auto& [name, on] : {std::pair{"CONCORDIA_SERVICE_LINK_REVISOR", &revisor}, std::pair{"CONCORDIA_SERVICE_LINK_ACTIO", &actio},
+			 std::pair{"CONCORDIA_SERVICE_LINK_DELEGATION", &out.delegation}}) {
+		const auto value = env.get(name).value_or("0");
+		if (value != "1" && value != "0") return std::unexpected(std::string(name) + " は 1 か 0");
+		*on = value == "1";
+	}
+	if (actio) out.actio.emplace();
 	PeerPlace revisor_place;
 	for (const auto& [name, place] : {std::pair{"CONCORDIA_SERVICE_LINK_CERNERE_URL", &out.cernere}, std::pair{"CONCORDIA_SERVICE_LINK_EXCUBITOR_URL", &out.excubitor},
 			 std::pair{"CONCORDIA_SERVICE_LINK_REVISOR_URL", &revisor_place}}) {
 		place->url = env.get(name).value_or("");
 		if (!place->url.empty() && !is_wss(place->url)) return std::unexpected(std::string(name) + " は wss:// の URL");
 	}
-	if (revisor == "1") out.revisor = std::move(revisor_place);
+	if (revisor) out.revisor = std::move(revisor_place);
 	return out;
 }
 

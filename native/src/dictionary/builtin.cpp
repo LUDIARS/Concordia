@@ -1,13 +1,13 @@
 // Domain: org-dictionary
 #include "dictionary/builtin.hpp"
 
+#include "dictionary/builtin_texts.hpp"
+
 #include <algorithm>
 
 namespace concordia::dictionary {
 
 namespace {
-
-#include "dictionary/builtin_texts.inc"
 
 const Json& texts() {
 	static const Json kTexts = [] {

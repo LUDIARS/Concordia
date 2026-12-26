@@ -114,6 +114,12 @@ const Json kAccepted{{"localPrId", "lp-9"}, {"number", 12}, {"headSha", "abc"}, 
 
 } // namespace
 
+LAPILLI_TEST("chain revisor: the numbers are the ones Revisor listens on") {
+	LAPILLI_CHECK_EQ(kLocalPrSubmit.number, 0x0803);
+	LAPILLI_CHECK_EQ(kLocalPrReview.number, 0x0804);
+	LAPILLI_CHECK_EQ(kLocalPrMerge.number, 0x0805);
+}
+
 LAPILLI_TEST("chain revisor: a merge waits for the real end") {
 	FakeRevisor fake;
 	fake.open();
@@ -159,11 +165,19 @@ LAPILLI_TEST("chain revisor: an unclear publish is not called a failure") {
 }
 
 LAPILLI_TEST("chain revisor: a refusal starts nothing and keeps its reason") {
+	std::uint16_t refusal = 0;
 	FakeRevisor fake;
-	fake.check = [](const Json&) { return celeritas::Refusal{.code = 0x080b}; };
+	fake.check = [&refusal](const Json&) { return celeritas::Refusal{.code = refusal}; };
 	fake.open();
 	Side side(fake);
-	LAPILLI_CHECK_EQ(side.merge().get(), pr::merge_failure_reason_name(MergeFailureReason::already_merged));
+	std::size_t asked = 0;
+	//名前の無い断り (引数の誤りなど) も、マージは走っていないと言い切る
+	for (const auto& [code, reason] : {std::pair{0x080a, MergeFailureReason::already_merged}, std::pair{0x080b, MergeFailureReason::review_outdated},
+			 std::pair{0x0802, MergeFailureReason::unauthorized}, std::pair{0x0803, MergeFailureReason::unauthorized}, std::pair{0x0804, MergeFailureReason::unknown}}) {
+		refusal = static_cast<std::uint16_t>(code);
+		LAPILLI_CHECK_EQ(side.merge().get(), pr::merge_failure_reason_name(reason));
+		LAPILLI_CHECK(side.settled(asked++).failure.refused);
+	}
 	LAPILLI_CHECK_EQ(fake.orders(), std::size_t{0});
 }
 

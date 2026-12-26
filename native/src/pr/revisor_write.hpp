@@ -64,6 +64,8 @@ private:
 
 //Concordia が自分で付ける code。Revisor へ頼みが届いていない (この後に始まることも無い)。status は 408 を添える
 inline constexpr const char* kRevisorNotReceived = "CONCORDIA_NOT_RECEIVED";
+//同じく、Revisor が何もせずに断った。理由の名前は分からない
+inline constexpr const char* kRevisorRefused = "CONCORDIA_REFUSED";
 
 //応答の code を先に見て、無ければ TS 版と同じく 409 の文を読む。RevisorMergeError 以外 (nullptr を含む) は unknown
 MergeFailure classify_merge_failure(const std::exception* error);

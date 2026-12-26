@@ -131,7 +131,8 @@ private:
 	celeritas::ChainEntrance entrance(const chain::RevisorOperation& operation, const std::string& name) {
 		celeritas::ChainEntrance out;
 		out.declaration = declared(operation, name);
-		out.errors = {.version_unsupported = 0x0801, .unauthenticated = chain::kRevisorUnauthenticated, .busy = 0x0806, .unavailable = 0x0807};
+		out.errors = {.version_unsupported = chain::kRevisorVersionUnsupported, .unauthenticated = chain::kRevisorUnauthenticated, .busy = chain::kRevisorBusy,
+			.unavailable = chain::kRevisorInternal};
 		out.check = [this](const celeritas::Request& request) { return check ? check(chain::from_portus(request.params)) : std::nullopt; };
 		out.begin = [this, number = operation.number](const portus::ChainKey& key, const celeritas::Request& request) {
 			const Order order{key, number, chain::from_portus(request.params)};

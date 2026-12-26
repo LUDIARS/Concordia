@@ -15,28 +15,34 @@ struct RevisorOperation {
 	std::int64_t timeout_ms;	//相手の宣言。根の完了の期限
 	int unit_limit;	//Concordia の根の下に、相手が作る単位の数に余りを足した数
 };
-inline constexpr RevisorOperation kLocalPrSubmit{0x0801, 36000000, 64};
-inline constexpr RevisorOperation kLocalPrReview{0x0802, 35160000, 64};
-inline constexpr RevisorOperation kLocalPrMerge{0x0803, 4500000, 16};
+inline constexpr RevisorOperation kLocalPrSubmit{0x0803, 36000000, 64};
+inline constexpr RevisorOperation kLocalPrReview{0x0804, 35160000, 64};
+inline constexpr RevisorOperation kLocalPrMerge{0x0805, 4500000, 16};
 inline constexpr std::int64_t kRevisorWaitMs = 1000;
 
 inline constexpr std::uint16_t kRevisorUnauthenticated = 0x0802;
+
+//error フレームの番号。0x01 (版) から 0x06 (中の失敗) までは Revisor の共通の並び
+inline constexpr std::uint16_t kRevisorVersionUnsupported = 0x0801;
+inline constexpr std::uint16_t kRevisorBusy = 0x0805;
+inline constexpr std::uint16_t kRevisorInternal = 0x0806;
 
 //error フレームの番号 → HTTP の口と同じ失敗の名前 (pr/revisor_write が理由を読む)
 struct RevisorRefusal {
 	std::uint16_t number;
 	const char* code;
 };
-inline constexpr std::array<RevisorRefusal, 9> kRevisorRefusals{{
-	{0x0804, "REVISOR_FORBIDDEN"},
-	{0x0808, "REVISOR_LOCAL_PR_NOT_FOUND"},
-	{0x0809, "REVISOR_REPOSITORY_NOT_FOUND"},
-	{0x080a, "REVISOR_PR_NOT_OPEN"},
-	{0x080b, "REVISOR_PR_ALREADY_MERGED"},
-	{0x080c, "REVISOR_STALE_REVIEW"},	//REVISOR_HEAD_CHANGED。読み直してから押し直すのは同じ
-	{0x080d, "REVISOR_MERGE_IN_PROGRESS"},
-	{0x080e, "REVISOR_REVIEW_IN_PROGRESS"},
-	{0x080f, "REVISOR_FAST_LANE_UNAVAILABLE"},
+inline constexpr std::array<RevisorRefusal, 10> kRevisorRefusals{{
+	{kRevisorUnauthenticated, "REVISOR_FORBIDDEN"},	//取り直しても断られた
+	{0x0803, "REVISOR_FORBIDDEN"},
+	{0x0807, "REVISOR_LOCAL_PR_NOT_FOUND"},
+	{0x0808, "REVISOR_REPOSITORY_NOT_FOUND"},
+	{0x0809, "REVISOR_PR_NOT_OPEN"},
+	{0x080a, "REVISOR_PR_ALREADY_MERGED"},
+	{0x080b, "REVISOR_STALE_REVIEW"},	//REVISOR_HEAD_CHANGED。読み直してから押し直すのは同じ
+	{0x080c, "REVISOR_MERGE_IN_PROGRESS"},
+	{0x080d, "REVISOR_REVIEW_IN_PROGRESS"},
+	{0x080e, "REVISOR_FAST_LANE_UNAVAILABLE"},
 }};
 
 //マージの単位の error.kind → 同じ名前

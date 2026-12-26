@@ -58,6 +58,7 @@ constexpr CodeReason kCodeReasons[] = {
 	{"REVISOR_BASE_MOVED", MergeFailureReason::publish_failed},
 	{"REVISOR_PUSH_REJECTED", MergeFailureReason::publish_failed},
 	{kRevisorNotReceived, MergeFailureReason::unreachable},
+	{kRevisorRefused, MergeFailureReason::unknown},
 };
 
 bool contains(const std::string& text, const char* needle) { return text.find(needle) != std::string::npos; }

@@ -253,7 +253,7 @@ void RevisorOperations::pursue(const std::shared_ptr<Task>& task, const Operatio
 		break;
 	case FollowEnd::refused: {
 		const auto number = followed.refused->code;
-		const auto code = code_in(kRevisorRefusals, [number](const RevisorRefusal& row) { return row.number == number; });
+		const auto code = code_in(kRevisorRefusals, [number](const RevisorRefusal& row) { return row.number == number; }).value_or(pr::kRevisorRefused);
 		ending.error = RevisorMergeError("Revisor refused the local PR request (error " + std::to_string(number) + ")", number == kRevisorUnauthenticated ? 401 : 409,
 			std::nullopt, false, code);
 		break;
@@ -266,7 +266,7 @@ void RevisorOperations::pursue(const std::shared_ptr<Task>& task, const Operatio
 		const auto code = code_in(kRevisorUnitFailures, [&kind](const RevisorUnitFailure& row) { return kind == row.kind; });
 		//取消・期限・再起動での中断と、公開の途中の失敗は、main に入ったかが分からない
 		const bool sure = followed.call.state() == portus::ChainState::failed && kind != "interrupted" && root != nullptr && root->effect == portus::UnitEffect::none;
-		if (sure || code) ending.error = RevisorMergeError("Revisor local PR operation failed: " + (kind.empty() ? "child-failed" : kind), 409, std::nullopt, false, code);
+		if (sure || code) ending.error = RevisorMergeError("Revisor local PR operation failed: " + (kind.empty() ? "child-failed" : kind), 409, std::nullopt, false, code.value_or(pr::kRevisorRefused));
 		else ending.error = RevisorMergeError("Revisor local PR result is unknown", std::nullopt, std::nullopt, true);
 		break;
 	}

@@ -90,6 +90,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_SERVICE_LINK_TENANT`・`CONCORDIA_SERVICE_LINK_PROJECT` | 要求に入れる固定の値 (英数字と `._-`、96 文字まで)。TENANT は開くとき必須、PROJECT の既定は `concordia` |
 | `CONCORDIA_SERVICE_LINK_CERNERE_KEYS` | 開くとき必須。Cernere の公開鍵 (SubjectPublicKeyInfo) の SHA-256 (小文字の hex。Cernere が起動の記録に出す)。カンマで 2 つまで。Excubitor の鍵は書かない (Cernere の一覧で確かめる) |
 | `CONCORDIA_SERVICE_LINK_REVISOR` | `1` で、local PR のマージ・提出・審査のやり直しも同じ通信で Revisor に頼む (`CONCORDIA_SERVICE_LINK=1` のときだけ効く)。`1`・`0` 以外は起動しない。既定は切で、今の HTTP の口のまま (Revisor の側の受け口ができるまで点けない) |
+| `CONCORDIA_SERVICE_LINK_DELEGATION` | `1` で、同じ PC のほかのサービスから委託を受ける (`spec/interface/delegation-service.md`)。頼まれた仕事は、持ち主が承認するまで始まらない。`CONCORDIA_SERVICE_LINK=1`・`CONCORDIA_LAUNCH_PROPOSALS=1`・`CONCORDIA_FEDERATION_LISTEN=1` が要る (欠ければ起動しない)。呼ぶサービスには、Cernere の登録に `delegation:write` か `delegation:read` の権限が要る。既定は切 |
 | `CONCORDIA_SERVICE_LINK_CERNERE_URL`・`CONCORDIA_SERVICE_LINK_EXCUBITOR_URL`・`CONCORDIA_SERVICE_LINK_REVISOR_URL` | 任意。相手が別の PC に居るときの `wss://` の URL。同じ PC に居れば使わない |
 | `CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` | 公開ホストの SSO と同じ値。サービス間の通信を開くときも必須 (Cernere とのセッションを開く) |
 | `CONCORDIA_*_RETENTION_DAYS` | 保存期間の日数 (TS 版と同じ 8 つの名前と既定: LOG_ARCHIVE 30・CHANNEL_ARCHIVE 30・HUMAN_MESSAGE_BODY 30・DELIVERED_INPUT_BODY 3・PERSONAL_METADATA 180・ONE_SHOT_PROMPT 30・ONE_SHOT_AUDIT 180・POLICY_VIOLATION_BLOCK 365)。C++ 版が使うのは今は PERSONAL_METADATA だけだが、旗に関わらず全部を確かめ、正の整数でない・監査の期間が本文の期間より短いときは起動しない (TS 版と同じ文) |

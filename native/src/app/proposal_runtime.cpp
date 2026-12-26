@@ -29,27 +29,23 @@ ProposalRuntime::ProposalRuntime(ProposalRuntimeDeps deps)
 	  service_(store_, {shared::now_ms, shared::random_uuid}, [this] {
 		  proposals::ServicePorts ports;
 		  if (deps_.ledger) {
-			  ports.submit = [ledger = deps_.ledger](const std::string& project, const std::string& provider, const std::string& brief, const federation::TaskApproval& approval) {
-				  federation::SubmitTaskInput input;
-				  input.project = project;
-				  input.provider = provider;
-				  input.brief = brief;	//持ち主が本文を見て実行を押したので、外から来た文とは扱わない
-				  input.approval = approval;
-				  return ledger->submit(input).task_id;
+			  ports.submit = [ledger = deps_.ledger](const federation::SubmitTaskInput& input) { return ledger->submit(input).task_id; };
+			  ports.find_task = [ledger = deps_.ledger](const std::string& origin) -> std::optional<std::string> {
+				  const auto task = ledger->find(origin);
+				  return task ? std::optional(task->task_id) : std::nullopt;
 			  };
 		  }
 		  ports.card_id = [cards = deps_.cards](const std::string& kind, const std::string& source_key) -> std::optional<std::string> {
 			  const auto card = cards ? cards->find_by_source(proposals::card_source(kind), source_key) : std::nullopt;
 			  return card ? std::optional(card->id) : std::nullopt;
 		  };
-		  ports.project_code = [projects = deps_.projects](const std::string& name) -> std::optional<std::string> {
-			  if (!projects) return std::nullopt;
-			  if (const auto row = projects->find_by_code(name)) return row->code;
-			  const auto target = projects::ProjectResolver(projects->list()).target_from_text(name);
-			  return target ? std::optional(target->code) : std::nullopt;
-		  };
+		  ports.data_class = [this](const std::string& source_key) { return delegations_ ? delegations_->data_class(source_key) : std::nullopt; };
+		  ports.project_code = [this](const std::string& name) { return project_code(name); };
 		  ports.expire_days = [this] { return proposals::expire_days(setting(kExpireDaysKey)); };
-		  ports.changed = [this] { sync_cards(); };
+		  ports.changed = [this] {
+			  if (delegation_sync_) delegation_sync_->trigger();
+			  sync_cards();
+		  };
 		  return ports;
 	  }()),
 	  device_keys_(store_, {shared::now_ms, shared::random_uuid}, [this](const std::string& text) {
@@ -72,6 +68,42 @@ ProposalRuntime::ProposalRuntime(ProposalRuntimeDeps deps)
 		digest_ = std::make_unique<proposals::MorningDigest>(store_, std::move(ports));
 	}
 	tick_ = std::make_unique<shared::Periodic>("launch proposals", kTickEvery, [this] { tick(); }, deps_.log, true);
+	if (deps_.service_delegations) open_delegations();
+}
+
+void ProposalRuntime::open_delegations() {
+	if (!deps_.ledger) throw std::runtime_error("service delegations need the federation task ledger (CONCORDIA_FEDERATION_LISTEN=1)");
+	auto db = deps_.open_db();
+	delegation::ensure_schema(db);
+	delegation::DeskPorts ports;
+	ports.now_ms = shared::now_ms;
+	ports.propose = [this](const proposals::Draft& draft) { return service_.create(draft); };
+	ports.proposal = [this](const std::string& id) { return proposals::find_proposal(store_, id); };
+	ports.withdraw_proposal = [this](const std::string& id, const std::string& reason) { return service_.withdraw(id, reason); };
+	//サービスは code か登録した名前で書く。画面の文のように、文の中から拾うことはしない
+	ports.project_code = [projects = deps_.projects](const std::string& name) -> std::optional<std::string> {
+		if (!projects) return std::nullopt;
+		if (const auto row = projects->find_by_code(name)) return row->code;
+		for (const auto& row : projects->list()) {
+			if (row.project == name) return row.code;
+		}
+		return std::nullopt;
+	};
+	ports.task = [ledger = deps_.ledger](const std::string& origin) { return ledger->find(origin); };
+	ports.withdraw_task = [ledger = deps_.ledger](const std::string& id) { return ledger->withdraw(id); };
+	ports.changed = [this](const delegation::Delegation& changed) {
+		if (delegation_changed_) delegation_changed_(changed);
+	};
+	delegations_ = std::make_unique<delegation::Desk>(std::move(db), std::move(ports));
+	delegation_sync_ = std::make_shared<shared::Periodic>("service delegations", kTickEvery, [this] { delegations_->sync(); }, deps_.log, true);
+	deps_.ledger->observe_changes([sync = delegation_sync_](const std::string&) { sync->trigger(); });
+}
+
+std::optional<std::string> ProposalRuntime::project_code(const std::string& name) const {
+	if (!deps_.projects) return std::nullopt;
+	if (const auto row = deps_.projects->find_by_code(name)) return row->code;
+	const auto target = projects::ProjectResolver(deps_.projects->list()).target_from_text(name);
+	return target ? std::optional(target->code) : std::nullopt;
 }
 
 std::optional<std::string> ProposalRuntime::setting(const std::string& key) const {
@@ -86,6 +118,7 @@ void ProposalRuntime::sync_cards() {
 
 void ProposalRuntime::tick() {
 	service_.expire();
+	if (deps_.ledger) service_.recover();
 	sync_cards();
 	if (digest_) digest_->tick(shared::now_ms());
 }
@@ -138,10 +171,12 @@ std::string ProposalRuntime::describe() const {
 
 void ProposalRuntime::start() {
 	if (tick_) tick_->start();
+	if (delegation_sync_) delegation_sync_->start();
 }
 
 void ProposalRuntime::stop() {
 	if (tick_) tick_->stop();
+	if (delegation_sync_) delegation_sync_->stop();
 }
 
 } // namespace concordia::app

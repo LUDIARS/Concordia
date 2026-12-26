@@ -11,11 +11,20 @@ namespace concordia::chain {
 std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkConfig& config, lapilli::sqlite::Database db,
 	std::function<void(const std::string&)> log, pr::RevisorSettledHandler settled) {
 	ensure_operation_ledger_schema(db);
-	auto link = ServiceLink::start(config, log);
+	std::unique_ptr<Runtime> out(new Runtime());
+	ServiceLink::MakeOperations operations;
+	if (config.delegation) {
+		operations = [&](const portus::ServiceTrust& trust) {
+			out->delegations_ = std::make_unique<DelegationService>(DelegationServiceOptions{
+				.has_scope = [&trust](std::string_view service, std::string_view scope) { return trust.has_scope(service, scope); }, .log = log});
+			return out->delegations_->operations();
+		};
+	}
+	auto link = ServiceLink::start(config, log, operations);
 	if (!link) return std::unexpected(link.error());
-	auto ledger = std::make_unique<OperationLedger>(std::move(db), shared::now_ms);
-	ledger->sweep();
-	std::unique_ptr<Runtime> out(new Runtime(std::move(*link), std::move(ledger)));
+	out->link_ = std::move(*link);
+	out->ledger_ = std::make_unique<OperationLedger>(std::move(db), shared::now_ms);
+	out->ledger_->sweep();
 	ServiceOperationsOptions options;
 	options.tenant = config.tenant;
 	options.project = config.project;
@@ -40,13 +49,13 @@ std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkCo
 	return out;
 }
 
-Runtime::Runtime(std::unique_ptr<ServiceLink> link, std::unique_ptr<OperationLedger> ledger) : link_(std::move(link)), ledger_(std::move(ledger)) {}
 Runtime::~Runtime() { stop(); }
 
 void Runtime::stop() {
 	if (operations_) operations_->stop();
 	if (revisor_) revisor_->stop();
-	link_->stop();
+	if (link_) link_->stop();
+	if (delegations_) delegations_->stop();
 }
 
 } // namespace concordia::chain

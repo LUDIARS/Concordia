@@ -56,10 +56,10 @@ struct Fixture {
 			return std::string(text);
 		}};
 		proposals::ServicePorts ports;
-		ports.submit = [this](const std::string& project, const std::string& provider, const std::string& brief, const federation::TaskApproval& approval) {
-			approvals.push_back(approval);
+		ports.submit = [this](const federation::SubmitTaskInput& input) {
+			approvals.push_back(input.approval.value());
 			if (!ledger) throw std::runtime_error("the federation task ledger is not available");
-			briefs.push_back(Json{{"project", project}, {"provider", provider}, {"brief", brief}});
+			briefs.push_back(Json{{"project", input.project}, {"provider", input.provider}, {"brief", input.brief}});
 			return "task-" + std::to_string(++tasks);
 		};
 		ports.project_code = [this](const std::string& name) -> std::optional<std::string> {

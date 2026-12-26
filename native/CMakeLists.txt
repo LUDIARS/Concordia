@@ -189,6 +189,7 @@ add_library(concordia_core STATIC
 	src/federation/protocol.cpp
 	src/federation/task_ledger.cpp
 	src/federation/task_store.cpp
+	src/delegation/desk.cpp
 	src/federation/transport_policy.cpp
 	src/federation/sites_repo.cpp
 	src/federation/listener.cpp
@@ -572,6 +573,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		federation_policy
 		federation_protocol
 		federation_ledger
+		service_delegation
 		federation_listener
 		secret_box
 		mesh

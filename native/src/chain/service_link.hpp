@@ -2,7 +2,7 @@
 // サービス間の通信の入口 (Celeritas の Node) と、相手の確かめ方の置き場。
 // 相手はだれか、呼んでよいか、要求に付ける資格は、Cernere から受け取る一覧で決まる (Cernere spec/interface/service-link.md)。
 // 確かめる処理と Cernere とのセッションは Portus の ServiceTrust・ServiceSession が持つ。
-// 今は Excubitor と Revisor を呼ぶだけで、待ち受けない。ほかのサービスから受ける操作ができたら、ここで載せる。
+// 待ち受けるのは、受ける操作を渡されたときだけ (委託。delegation_service.hpp)。同じ PC からだけ受ける。
 #pragma once
 #include "chain/link_config.hpp"
 
@@ -15,6 +15,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace concordia::chain {
 
@@ -29,7 +30,9 @@ class ServiceLink {
 public:
 	using Log = std::function<void(const std::string&)>;
 	//始められなければ理由 (鍵の値は載せない)。log には資格も中身も渡さない。Cernere には、始めた後に自分の糸からつなぐ
-	static std::expected<std::unique_ptr<ServiceLink>, std::string> start(const LinkConfig& config, const Log& log);
+	//operations は、受ける操作を作る。空なら待ち受けない。渡す trust は ServiceLink と同じだけ生きる
+	using MakeOperations = std::function<std::vector<celeritas::Operation>(const portus::ServiceTrust& trust)>;
+	static std::expected<std::unique_ptr<ServiceLink>, std::string> start(const LinkConfig& config, const Log& log, const MakeOperations& operations = {});
 	~ServiceLink();
 	ServiceLink(const ServiceLink&) = delete;
 	ServiceLink& operator=(const ServiceLink&) = delete;

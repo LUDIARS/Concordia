@@ -623,7 +623,7 @@ int main() {
 				std::cerr << "concordia: database (service chain): " << error.what() << "\n";
 				return 2;
 			}
-			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << ")\n";
+			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << (chain_runtime->delegations() != nullptr ? "; takes delegations" : "") << ")\n";
 		}
 	}
 	//Revisor の書く側・マージ後の受付・知らせ (計画の決定 41、P7e)。Cc は LLM のセッションを起こさない
@@ -2225,9 +2225,18 @@ int main() {
 	}
 	//起動の提案・本人の入口・朝のまとめ (計画の決定 70)。TS 版と同じ表・管制チャンネルに書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::ProposalRuntime> proposal_runtime;
+	//起動の途中でやめるときも、委託を受ける口を窓口より先に止める
+	const std::shared_ptr<void> stop_chain_first(nullptr, [&chain_runtime](void*) {
+		if (chain_runtime) chain_runtime->stop();
+	});
 	try {
 		const bool enabled = config::read_switch(env, "CONCORDIA_LAUNCH_PROPOSALS");
 		if (enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_LAUNCH_PROPOSALS=1 needs CONCORDIA_DB_PATH");
+		//ほかのサービスからの委託は、持ち主の承認を待つ提案になる
+		auto* service_delegations = chain_runtime ? chain_runtime->delegations() : nullptr;
+		if (service_delegations != nullptr && !(enabled && federation_runtime)) {
+			throw std::runtime_error("CONCORDIA_SERVICE_LINK_DELEGATION=1 needs CONCORDIA_LAUNCH_PROPOSALS=1 and CONCORDIA_FEDERATION_LISTEN=1");
+		}
 		if (kept_db_path) {
 			app::ProposalRuntimeDeps proposal;
 			proposal.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
@@ -2244,7 +2253,12 @@ int main() {
 				proposal.post_control = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
 			}
 			proposal.log = log;
+			proposal.service_delegations = service_delegations != nullptr;
 			proposal_runtime = std::make_unique<app::ProposalRuntime>(std::move(proposal));
+			if (service_delegations != nullptr) {
+				proposal_runtime->observe_delegations([service_delegations](const delegation::Delegation& item) { service_delegations->changed(item); });
+				service_delegations->attach(*proposal_runtime->delegations());
+			}
 			deps.proposals = proposal_runtime->routes();
 			deps.owner_entry = proposal_runtime->owner_entry();
 			deps.desk.has_proposal = [runtime = proposal_runtime.get()](const std::string& source_key) { return runtime->has_proposal(source_key); };

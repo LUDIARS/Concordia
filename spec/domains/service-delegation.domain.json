@@ -1,0 +1,15 @@
+{
+  "name": "service-delegation",
+  "description": "ほかのサービスから頼まれた委託の記録。頼んだサービスと鍵を、持ち主の承認を待つ提案 (governance) に結び付け、提案と連合のタスク台帳 (federation) の今から、サービスに見せる状態を作って残す。承認も配分もせず、通信 (service-chain) も知らない。C++ 版 (native/) だけに置く。",
+  "membership": [
+    { "pathPattern": "(^|/)native/src/delegation/" },
+    { "pathPattern": "(^|/)native/tests/(delegation_fixture\\.hpp|service_delegation_test\\.cpp)$" },
+    { "pathPattern": "(^|/)spec/interface/delegation-service\\.md$" }
+  ],
+  "specRefs": [
+    "spec/interface/delegation-service.md"
+  ],
+  "presetRules": [],
+  "templateRules": [],
+  "mechanics": ["owner-approval-gate", "request-key-idempotency", "delegation-state-derivation"]
+}

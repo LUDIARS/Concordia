@@ -44,6 +44,8 @@ Approval approve(org::Store& store, const org::Clock& clock, const std::string& 
 Json mark_launched(org::Store& store, std::int64_t now, const std::string& id, const std::string& launched_as);
 Json mark_launch_failed(org::Store& store, std::int64_t now, const std::string& id, const std::string& error);
 Json dismiss(org::Store& store, std::int64_t now, const std::string& id, const std::optional<std::string>& reason);
+//出し手の取り下げ。pending か launch_failed のときだけ dismissed にする。変えたら true
+bool withdraw(org::Store& store, std::int64_t now, const std::string& id, const std::string& reason);
 //期限の過ぎた pending を expired にした件数
 std::int64_t expire_pending(org::Store& store, std::int64_t now);
 

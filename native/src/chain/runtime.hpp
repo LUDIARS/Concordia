@@ -1,6 +1,7 @@
 // Domain: service-chain
-// サービス間の通信の組み立てと寿命。入口と資格 (ServiceLink)・控え (OperationLedger)・操作 (ServiceOperations) を持つ。
+// サービス間の通信の組み立てと寿命。入口と資格 (ServiceLink)・控え (OperationLedger)・頼む操作 (ServiceOperations・RevisorOperations)・受ける操作 (DelegationService) を持つ。
 #pragma once
+#include "chain/delegation_service.hpp"
 #include "chain/link_config.hpp"
 #include "chain/operation_ledger.hpp"
 #include "chain/revisor_operations.hpp"
@@ -30,12 +31,15 @@ public:
 	excubitor::ServiceWork& excubitor() { return *operations_; }
 	//Revisor への仕事の口。頼まない設定なら nullptr
 	RevisorOperations* revisor() { return revisor_.get(); }
+	//委託を受ける口。受けない設定なら nullptr。窓口 (Desk) は stop まで生かす
+	DelegationService* delegations() { return delegations_.get(); }
 	//待っている操作を起こして (続きは次の起動で行う)、接続を閉じる。使っている糸を止める前に呼ぶ。重ねて呼んでよい
 	void stop();
 
 private:
-	Runtime(std::unique_ptr<ServiceLink> link, std::unique_ptr<OperationLedger> ledger);
+	Runtime() = default;
 
+	std::unique_ptr<DelegationService> delegations_;	//link_ が呼ぶので、link_ より長く生かす
 	std::unique_ptr<ServiceLink> link_;
 	std::unique_ptr<OperationLedger> ledger_;
 	std::unique_ptr<ServiceOperations> operations_;

@@ -1,5 +1,5 @@
 ---
-title: サービス間の通信で Excubitor と Revisor に仕事を頼む
+title: サービス間の通信で Excubitor と Revisor に仕事を頼み、委託を受ける
 type: feature
 id: CC-SERVICE-CHAIN
 service: concordia
@@ -7,12 +7,13 @@ domain: service-chain
 status: draft
 ---
 
-# サービス間の通信で Excubitor と Revisor に仕事を頼む
+# サービス間の通信で Excubitor と Revisor に仕事を頼み、委託を受ける
 
 確認 (`/confirm`)、checkout の前進での配備、`/ex-run`、`/ex-reboot` が、サービスの起動、停止、再起動を Excubitor に頼む時の、
 新しい運び方を定める。C++ 版 (`native/src/chain/`) だけにあり、既定では閉じている。閉じている間は、今の
 `POST /api/v1/services/:code/control` を使う。
-local PR のマージ、提出、審査のやり直しを Revisor に頼む所は、最後の [Revisor に頼む仕事](#revisor-に頼む仕事) に書く。
+local PR のマージ、提出、審査のやり直しを Revisor に頼む所は、[Revisor に頼む仕事](#revisor-に頼む仕事) に、
+ほかのサービスから委託を受ける所は、最後の [受ける委託](#受ける委託) に書く。
 
 正本は次のとおりで、ここには Concordia の側で決めたことだけを書く。
 
@@ -128,7 +129,29 @@ DB (`CONCORDIA_DB_PATH`) に、C++ 版だけの表を二つ足す。資格は書
 - 起動した時に、終わっていない仕事の続きを受け取る。前の回で待っていた人にも、同じ所で知らせる。
 - 審査の終わりを受け取ったら、テスト候補の一覧を読み直す。審査の結果の知らせは、今と同じく Revisor から届く物を使う。
 
+## 受ける委託
+
+`CONCORDIA_SERVICE_LINK=1` に加えて `CONCORDIA_SERVICE_LINK_DELEGATION=1` の時だけ、待ち受ける。
+操作の形は [ほかのサービスからの委託](../interface/delegation-service.md) が正。持ち主の承認を待つ提案にするので、
+`CONCORDIA_LAUNCH_PROPOSALS=1` と `CONCORDIA_FEDERATION_LISTEN=1` も要る。どちらかが無ければ起動しない。
+
+- 接続の相手は、Cernere の一覧にある鍵だけ。要求ごとに資格を確かめ、その後で、登録された権限を見る。
+- 利用者の証明の付いた要求は断る。受ける操作が無いため。
+- 委託の記録と状態は `native/src/delegation/` が持ち、通信の側は要求の形を確かめて渡すだけにする。
+- 見守りのチェーンは DB に残さない。止まれば消え、呼んだ側が同じ番号で見守り直す。
+- 止める時は、待ち受けを先に閉じ、その後で委託の窓口を閉じる。
+
+DB に、C++ 版だけの表を二つ足す。
+
+| 表 | 中身 |
+|---|---|
+| `service_delegations` | 頼んだサービス、鍵、要求の要約値、提案の番号、最後に見せた状態。依頼の本文は書かない |
+| `federation_tasks` | 連合のタスク台帳の行。依頼文は、もう渡さない行からは消す。終わって 30 日で行も消す |
+
+`federation_tasks` は、委託を受けない時も使う。渡す前と、結果を受け取ったと答える前に書く。書けない間は、渡さず、受け取ったとも答えない。
+再起動の後、貸し出し中だった行は、受け手がつなぎ直すのを貸し出し 1 回分 (5 分) だけ待つ。
+
 ## まだしていないこと
 
-- Concordia が受ける側の操作は無く、待ち受けない。
+- 別の PC のサービスからは受けない。
 - 今の HTTP の口は、消さずに並べて残す。

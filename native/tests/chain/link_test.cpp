@@ -106,6 +106,13 @@ LAPILLI_TEST("足りない設定と合わない設定は、名前だけの理由
 	broken("CONCORDIA_SERVICE_LINK_CERNERE_KEYS", std::string(64, 'A'));
 	broken("CONCORDIA_SERVICE_LINK_CERNERE_KEYS", kHash + "," + std::string(64, 'b') + "," + std::string(64, 'c'));
 	broken("CONCORDIA_SERVICE_LINK_EXCUBITOR_URL", "ws://host.example");
+	broken("CONCORDIA_SERVICE_LINK_REVISOR", "yes");
+	broken("CONCORDIA_SERVICE_LINK_REVISOR_URL", "https://host.example");
+	//Revisor に頼むのは、別に入れたときだけ
+	LAPILLI_CHECK(!(*config)->revisor);
+	auto with_revisor = good;
+	with_revisor["CONCORDIA_SERVICE_LINK_REVISOR"] = "1";
+	LAPILLI_CHECK((*read(with_revisor))->revisor && (*read(with_revisor))->revisor->url.empty());
 	LAPILLI_CHECK(!read(good, ""));
 	for (const char* name : {"CONCORDIA_CERNERE_CLIENT_ID", "CONCORDIA_CERNERE_CLIENT_SECRET"}) {
 		auto values = good;
@@ -137,7 +144,8 @@ LAPILLI_TEST("Cernere の一覧と資格で、Excubitor に仕事を頼める") 
 	auto runtime = std::move(*Runtime::start(parties.config(), std::move(db), [&](const std::string& message) {
 		const std::lock_guard lock(mutex);
 		log.push_back(message);
-	}));
+	}, {}));
+	LAPILLI_CHECK(runtime->revisor() == nullptr);
 	auto& work = runtime->excubitor();
 	const auto run = work.open(excubitor::kCheckoutDeployWork, Json::object());
 	auto result = std::async(std::launch::async,
@@ -163,8 +171,9 @@ LAPILLI_TEST("一覧で認めていない相手とは話さず、認めたらす
 	std::string auth;
 	LAPILLI_CHECK(eventually([&] { return !(auth = link->service_auth(kExcubitorService)).empty(); }));
 	LAPILLI_CHECK_EQ(link->service_auth(kExcubitorService), auth);
+	const auto excubitor = link->peer(kExcubitorService, parties.config().excubitor);
 	const auto describe = [&] {
-		return link->excubitor().call({.operation = kDescribe,
+		return excubitor.call({.operation = kDescribe,
 										  .contract_version = kOperationsVersion,
 										  .service_auth = auth,
 										  .subject_auth = {},
@@ -172,12 +181,12 @@ LAPILLI_TEST("一覧で認めていない相手とは話さず、認めたらす
 			std::chrono::seconds(5));
 	};
 	LAPILLI_CHECK(describe().body.has_value());
-	LAPILLI_CHECK(link->excubitor().route().has_value());
+	LAPILLI_CHECK(excubitor.route().has_value());
 	//相手に断られたら、取り直す
 	link->forget_auth(kExcubitorService);
 	LAPILLI_CHECK(link->service_auth(kExcubitorService) != auth);
 	parties.cernere.allow("concordia", "excubitor", false);
-	LAPILLI_CHECK(eventually([&] { return !link->excubitor().route().has_value(); }));
+	LAPILLI_CHECK(eventually([&] { return !excubitor.route().has_value(); }));
 	LAPILLI_CHECK(!describe().body.has_value());
 	LAPILLI_CHECK(link->service_auth(kExcubitorService).empty());
 }

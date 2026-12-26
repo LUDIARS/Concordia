@@ -1,10 +1,12 @@
 // Domain: service-chain
-// 1 つの Execute を、終わりが分かるまで追う。呼んだ糸で待つ。
-//   - 応答を受け取れなかった Execute を送り直さない。ReadChain で確かめる (AIFormat service-operations.md「同じ処理の識別」)。
+// チェーンで答える 1 つの操作を、終わりが分かるまで追う。呼んだ糸で待つ。
+//   - 応答を受け取れなかった要求を、そのまま送り直さない。ReadChain で確かめる (AIFormat service-operations.md「同じ処理の識別」)。
 //     Celeritas の ChainClient は使わない: ctx に tenant と project を載せられず、再起動の後に ReadChain から始められないため
-//   - 送り直すのは、相手へ送っていないと分かっている要求だけ (同じ kick のまま、acceptBy まで)
+//   - 送り直すのは、相手へ送っていないと分かっている要求と、相手が同じ番号を二度動かさない操作 (resend_absent) で、
+//     ReadChain に「無い」と返ったものだけ。どちらも同じ番号のまま、受け付ける期限まで
 //   - 切れた後と、期限を過ぎても終わりが来ないときは、ReadChain で続きを受け取り直す
 #pragma once
+#include "chain/execute.hpp"
 #include "chain/operation_ledger.hpp"
 
 #include <celeritas/node.hpp>
@@ -42,6 +44,14 @@ struct FollowTiming {
 	std::int64_t give_up_ms = 300000;	//deadline からこれを過ぎても分からなければ unknown にする
 };
 
+//何を頼む操作か。既定はサービス共通操作の Execute
+struct FollowSpec {
+	std::uint16_t operation = kExecute;
+	std::uint16_t contract_version = kOperationsVersion;
+	std::uint16_t unauthenticated = kUnauthenticated;	//この契約の、資格を断る番号
+	bool resend_absent = false;	//相手が「無い」と答えたら、同じ番号で送り直してよい (受け付ける期限を持たない操作)
+};
+
 //止めたら、待っている物を全部起こす。Thread-safety: thread-safe
 class StopSwitch {
 public:
@@ -65,9 +75,10 @@ struct FollowDeps {
 	std::function<std::int64_t()> now_ms;
 	std::function<void(const portus::ChainCall& call)> advanced;	//新しい行が入った。ここから戻るまで、次へ進まない (控えを書く所)
 	StopSwitch* stop = nullptr;
+	FollowSpec spec{};
 };
 
-//fresh なら Execute を送って始める。でなければ ReadChain から始める (もう送ってあるかもしれない物の続き)
+//fresh なら要求を送って始める。でなければ ReadChain から始める (もう送ってあるかもしれない物の続き)
 Followed follow(const OperationLedger::Operation& operation, bool fresh, const FollowDeps& deps, const FollowTiming& timing);
 
 //一度だけ答える操作を呼んで待つ。止まる途中なら lost

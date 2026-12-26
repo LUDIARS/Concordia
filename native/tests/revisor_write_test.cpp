@@ -8,6 +8,7 @@
 #include "web_sso/policy.hpp"
 #include "pr/merge.hpp"
 #include "pr/notices.hpp"
+#include "pr/revisor_work.hpp"
 #include "pr/revisor_write.hpp"
 #include "pr/submission.hpp"
 #include "shared/number_text.hpp"
@@ -145,6 +146,71 @@ LAPILLI_TEST("the writer reads the code from the answer, and a close failure nam
 	answer = R"({"error":"文面は何でもよい","code":7})";
 	const auto unnamed = run_local_pr_close(deps, "lp-2", LocalPrRequester{"admin-token"}, std::nullopt, std::string("不要"));
 	LAPILLI_CHECK(same(unnamed.body, Json{{"error", "local_pr_close_failed"}, {"detail", "Revisor local PR close failed"}}));
+}
+
+// ---- サービス間の通信で頼むとき (C++ 版だけ) ----
+
+LAPILLI_TEST("with a work port, the merge names the head that was read, and nothing is posted over HTTP") {
+	struct FakeWork final : RevisorWork {
+		std::vector<std::string> asked;
+		bool continues = false;
+		void merge(const std::string& id, const std::string& head_sha) override {
+			asked.push_back("merge " + id + " " + head_sha);
+			if (continues) throw RevisorWorkContinues("続いています");
+		}
+		LocalPrSummary submit(const SubmitLocalPrInput& input) override {
+			asked.push_back("submit " + input.head_ref);
+			LocalPrSummary out;
+			out.id = "lp-9";
+			return out;
+		}
+		void review(const std::string& id, const std::optional<std::string>& session_id) override { asked.push_back("review " + id + " " + session_id.value_or("-")); }
+	} work;
+	RevisorWriterOptions options;
+	options.now = [] { return std::int64_t{0}; };
+	options.resolve_port = [] { return 1; };
+	options.work = &work;
+	std::vector<std::string> methods;
+	bool down = false;
+	options.fetch = [&](const lapilli::http::ClientRequest& request) {
+		methods.push_back(request.method);
+		lapilli::http::ClientResponse response;
+		response.status = down ? 500 : request.url.ends_with("/lp-none") ? 404 : 200;
+		response.body = R"({"pullRequest":{"id":"lp-1","number":3,"repository":"LUDIARS/Concordia","status":"open","headSha":"abc123","headRef":"feat/x"}})";
+		return response;
+	};
+	const RevisorWriter writer(options);
+	writer.merge_local_pr("lp-1");
+	LAPILLI_CHECK_EQ(writer.submit_local_pull_request({.repository = "r", .title = "t", .body = "b", .author = "a", .session_id = {}, .head_ref = "feat/x", .base_ref = {}}).id,
+		std::string("lp-9"));
+	LAPILLI_CHECK_EQ(writer.retry_local_pull_request("lp-1", std::string("s-1")).number, 3.0);
+	LAPILLI_CHECK(work.asked == std::vector<std::string>({"merge lp-1 abc123", "submit feat/x", "review lp-1 s-1"}));
+	LAPILLI_CHECK(std::ranges::all_of(methods, [](const std::string& method) { return method == "GET"; }));
+
+	const auto reason_of = [&writer](const std::string& id) {
+		try {
+			writer.merge_local_pr(id);
+		} catch (const RevisorMergeError& error) {
+			const auto failure = classify_merge_failure(&error);
+			return std::string(merge_failure_reason_name(failure.reason)) + (failure.refused ? " refused" : "");
+		}
+		return std::string("merged");
+	};
+	LAPILLI_CHECK_EQ(reason_of("lp-none"), std::string("not_found refused"));
+	down = true;	//読めなければ、マージは頼まない
+	LAPILLI_CHECK_EQ(reason_of("lp-1"), std::string("unreachable refused"));
+	LAPILLI_CHECK_EQ(work.asked.size(), std::size_t{3});
+
+	//続いているマージは 202
+	down = false;
+	work.continues = true;
+	LocalPrActionDeps deps;
+	deps.get_local_pr = [](const std::string& id) { return LocalPrTarget{id, "LUDIARS/Concordia", "open"}; };
+	deps.merge = [&writer](const std::string& id) { writer.merge_local_pr(id); };
+	deps.is_registered_project = [](const std::string&) { return true; };
+	const auto result = run_local_pr_merge(deps, "lp-1", LocalPrRequester{"admin-token"}, std::nullopt);
+	LAPILLI_CHECK_EQ(result.status, 202);
+	LAPILLI_CHECK(same(result.body, Json{{"merged", false}, {"pending", true}, {"local_pr_id", "lp-1"}, {"detail", "続いています"}}, "pending"));
 }
 
 // ---- プロジェクトの範囲 ----

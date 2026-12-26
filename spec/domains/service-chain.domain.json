@@ -1,6 +1,6 @@
 {
   "name": "service-chain",
-  "description": "サービス間の通信 (AIFormat の service-transport と service-operations 版 2) で、Excubitor にサービスの起動・停止・再起動を頼む層。通信の入口と、Cernere の一覧による相手の確かめ方と資格 (service_link)・仕事と Execute の控え (operation_ledger)・一つの Execute を終わりまで追う所 (follower)・宣言の受け取りと頼み直しの判断 (service_operations) から成る。確認や配備の状態は持たず、excubitor/service_work.hpp の口でだけ使われる。接続とフレームは Celeritas、操作の意味は Excubitor が持つ。C++ 版 (native/) だけに置く。",
+  "description": "サービス間の通信 (AIFormat の service-transport と service-operations 版 2) で、Excubitor にサービスの起動・停止・再起動を、Revisor に local PR のマージ・提出・審査のやり直しを頼む層。通信の入口と、Cernere の一覧による相手の確かめ方と資格 (service_link)・仕事と Execute の控え (operation_ledger)・一つの Execute を終わりまで追う所 (follower)・宣言の受け取りと頼み直しの判断 (service_operations)・Revisor の仕事を追う糸と理由の読み替え (revisor_operations) から成る。確認や配備の状態は持たず、excubitor/service_work.hpp と pr/revisor_work.hpp の口でだけ使われる。接続とフレームは Celeritas、操作の意味は Excubitor と Revisor が持つ。C++ 版 (native/) だけに置く。",
   "membership": [
     { "pathPattern": "(^|/)native/src/chain/" },
     { "pathPattern": "(^|/)native/tests/chain/" },
@@ -11,9 +11,10 @@
     "spec/feature/service-chain.md",
     "spec/feature/develop-confirm-flow.md",
     "spec/feature/checkout-published-deploy.md",
-    "spec/feature/discord-excubitor-commands.md"
+    "spec/feature/discord-excubitor-commands.md",
+    "spec/feature/local-pr-merge-authorization.md"
   ],
   "presetRules": [],
   "templateRules": [],
-  "mechanics": ["service-link-register-trust", "execute-once-ledger", "read-chain-recovery", "resume-after-restart"]
+  "mechanics": ["service-link-register-trust", "execute-once-ledger", "read-chain-recovery", "resume-after-restart", "late-merge-result"]
 }

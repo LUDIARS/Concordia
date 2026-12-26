@@ -53,5 +53,7 @@ std::string merge_unknown_detail(std::string_view reason);
 std::string merge_succeeded_notice(double pr_number, const std::string& user_id, std::string_view how);	//how: merged | already_merged | confirmed
 std::string merge_failed_notice(double pr_number, const std::string& user_id, const std::string& detail);
 std::string merge_unknown_notice(double pr_number, const std::string& user_id, const std::string& detail);
+//C++ 版だけ: Revisor の仕事が続いているとき (サービス間の通信で頼んだとき)
+std::string merge_continues_notice(double pr_number, const std::string& user_id);
 
 } // namespace concordia::notify

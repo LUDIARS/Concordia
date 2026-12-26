@@ -9,6 +9,7 @@
 // Revisor の原文は秘密を含みうるので、ログには分類と状態コードだけを書く。
 #pragma once
 #include "notify/test_surfaces.hpp"
+#include "pr/revisor_work.hpp"
 
 #include <functional>
 #include <optional>
@@ -59,5 +60,8 @@ struct TestForumMergeDeps {
 
 //surface は押された時点の開いた行 (閉じていれば nullopt)
 void merge_test(const MergeInteraction& interaction, const std::optional<TestSurfaceRow>& surface, const TestForumMergeDeps& deps);
+
+//待つのをやめたマージが後で終わった (C++ 版だけ)。受付のまま残っている投稿へ書き、できなかったのなら受付を戻す。その投稿が無ければ false
+bool settle_late_merge(const pr::RevisorSettled& settled, const TestForumMergeDeps& deps);
 
 } // namespace concordia::notify

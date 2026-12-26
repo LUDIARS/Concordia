@@ -2,6 +2,7 @@
 // Revisor の local PR の書く側と、それを支える読み取り (P7e)。説明は revisor_write.hpp。
 #include "pr/revisor_write.hpp"
 
+#include "pr/revisor_work.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/repo_origin.hpp"
 
@@ -56,6 +57,7 @@ constexpr CodeReason kCodeReasons[] = {
 	{"REVISOR_SCAN_FAILED", MergeFailureReason::security_blocked},
 	{"REVISOR_BASE_MOVED", MergeFailureReason::publish_failed},
 	{"REVISOR_PUSH_REJECTED", MergeFailureReason::publish_failed},
+	{kRevisorNotReceived, MergeFailureReason::unreachable},
 };
 
 bool contains(const std::string& text, const char* needle) { return text.find(needle) != std::string::npos; }
@@ -401,7 +403,18 @@ RevisorWriter::RevisorWriter(RevisorWriterOptions options) : options_(std::move(
 	if (!options_.now) options_.now = system_now_ms;
 }
 
-void RevisorWriter::merge_local_pr(const std::string& id) const { mutate(id, "merge", "merge", std::nullopt); }
+void RevisorWriter::merge_local_pr(const std::string& id) const {
+	if (options_.work == nullptr) return mutate(id, "merge", "merge", std::nullopt);
+	//どの head をマージするかまで頼む。押した後に中身が変わっていたら、Revisor が断る
+	std::optional<LocalPr> target;
+	try {
+		target = get_local_pr_detail(id);
+	} catch (const std::exception&) {
+		throw RevisorMergeError("Revisor local PR could not be read before the merge", 408, std::nullopt, false, kRevisorNotReceived);
+	}
+	if (!target) throw RevisorMergeError("Revisor local PR was not found", 404, std::nullopt, false, "REVISOR_LOCAL_PR_NOT_FOUND");
+	options_.work->merge(id, target->head_sha);
+}
 
 void RevisorWriter::close_local_pr(const std::string& id, const std::optional<std::string>& reason) const {
 	std::optional<Json> body;
@@ -579,6 +592,7 @@ std::vector<LocalPrSummary> RevisorWriter::list_local_pull_requests(const std::o
 }
 
 LocalPrSummary RevisorWriter::submit_local_pull_request(const SubmitLocalPrInput& input) const {
+	if (options_.work != nullptr) return options_.work->submit(input);
 	Json body = Json::object();
 	body["repository"] = input.repository;
 	body["title"] = input.title;
@@ -594,6 +608,12 @@ LocalPrSummary RevisorWriter::submit_local_pull_request(const SubmitLocalPrInput
 }
 
 LocalPrSummary RevisorWriter::retry_local_pull_request(const std::string& id, const std::optional<std::string>& session_id) const {
+	if (options_.work != nullptr) {
+		options_.work->review(id, session_id);
+		auto taken = pull_request_of(submission_request("/v1/local-prs/" + lapilli::url::encode_uri_component(id), "GET", std::nullopt, false));
+		if (!taken) throw std::runtime_error("Revisor returned an invalid retried local PR");
+		return *taken;
+	}
 	std::optional<std::string> body;
 	if (session_id && !session_id->empty()) body = Json{{"session_id", *session_id}}.dump();
 	auto pr = pull_request_of(submission_request("/v1/local-prs/" + lapilli::url::encode_uri_component(id) + "/retry", "POST", body, false));

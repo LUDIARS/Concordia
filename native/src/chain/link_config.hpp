@@ -7,8 +7,10 @@
 //   CONCORDIA_SERVICE_LINK_CERNERE_KEYS     必須。Cernere の公開鍵の SHA-256 (小文字の hex)。カンマで 2 つまで (鍵を替える間だけ 2 つ)
 //   CONCORDIA_SERVICE_LINK_CERNERE_URL      任意。別の PC に居るときだけ書く (wss://…)。同じ PC に居れば使わない
 //   CONCORDIA_SERVICE_LINK_EXCUBITOR_URL    任意。同じく Excubitor の居場所
+//   CONCORDIA_SERVICE_LINK_REVISOR          任意。1 なら、マージ・提出・審査のやり直しもこの通信で Revisor に頼む。0・未設定は今の HTTP の口のまま
+//   CONCORDIA_SERVICE_LINK_REVISOR_URL      任意。Revisor が別の PC に居るときの居場所
 //   CONCORDIA_CERNERE_CLIENT_ID、CONCORDIA_CERNERE_CLIENT_SECRET   必須。Cernere とのセッションを開く (公開ホストの SSO と同じ物)
-// 証明書は持たない。起動のたびに、この鍵から自分で作る。Excubitor の鍵は書かない。Cernere から受け取る一覧で確かめる (service_link.hpp)。
+// 証明書は持たない。起動のたびに、この鍵から自分で作る。相手 (Excubitor・Revisor) の鍵は書かない。Cernere から受け取る一覧で確かめる (service_link.hpp)。
 #pragma once
 #include "config/env.hpp"
 
@@ -36,6 +38,7 @@ struct LinkConfig {
 	std::vector<std::string> cernere_keys;
 	PeerPlace cernere;
 	PeerPlace excubitor;
+	std::optional<PeerPlace> revisor;	//頼まないなら空
 };
 
 //env から秘密を取り出して消す口 (config::take_secret_env)

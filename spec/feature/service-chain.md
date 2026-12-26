@@ -1,5 +1,5 @@
 ---
-title: サービス間の通信で Excubitor に操作を頼む
+title: サービス間の通信で Excubitor と Revisor に仕事を頼む
 type: feature
 id: CC-SERVICE-CHAIN
 service: concordia
@@ -7,11 +7,12 @@ domain: service-chain
 status: draft
 ---
 
-# サービス間の通信で Excubitor に操作を頼む
+# サービス間の通信で Excubitor と Revisor に仕事を頼む
 
 確認 (`/confirm`)、checkout の前進での配備、`/ex-run`、`/ex-reboot` が、サービスの起動、停止、再起動を Excubitor に頼む時の、
 新しい運び方を定める。C++ 版 (`native/src/chain/`) だけにあり、既定では閉じている。閉じている間は、今の
 `POST /api/v1/services/:code/control` を使う。
+local PR のマージ、提出、審査のやり直しを Revisor に頼む所は、最後の [Revisor に頼む仕事](#revisor-に頼む仕事) に書く。
 
 正本は次のとおりで、ここには Concordia の側で決めたことだけを書く。
 
@@ -22,6 +23,7 @@ status: draft
 | 封筒、`ReadChain` | AIFormat `protocol/stateful-process-chain.md` |
 | `service.start`、`service.restart`、`service.stop` の引数、単位、結果 | Excubitor `spec/interface/service-control.md` |
 | 受け口の番号、宣言、断り方 | Excubitor `spec/interface/service-execute.md` |
+| `local-pr.submit`、`local-pr.review`、`local-pr.merge` | Revisor `spec/interface/local-pr.md` |
 | 相手の一覧、要求の資格 | Cernere `spec/interface/service-link.md`。確かめる処理は Portus の `ServiceTrust` と `ServiceSession` |
 
 ## 変わること
@@ -98,11 +100,33 @@ DB (`CONCORDIA_DB_PATH`) に、C++ 版だけの表を二つ足す。資格は書
 
 ## 相手の確かめ方
 
-- 起動すると、Cernere とのセッションを開き、つないでよい相手の一覧を受け取り続ける。Excubitor の鍵は、この一覧で確かめる。
+- 起動すると、Cernere とのセッションを開き、つないでよい相手の一覧を受け取り続ける。Excubitor と Revisor の鍵は、この一覧で確かめる。
 - 一覧で認めていない相手とは話さない。一覧が変わったら、張ってある接続もその場で見直す。
 - 要求の資格 (`serviceAuth`) は、呼ぶ前に、その相手宛ての物を Cernere から受け取る (15 分)。受け取れない間は要求を送らず、始まっていないと答える。
 - Cernere とのセッションが切れている間も、最後の一覧と、期限の内の資格で続ける。
-- 接続で名乗る名前は `concordia`、相手は `excubitor`。Cernere の登録の名前 (`storage_slug`) と同じにする。
+- 接続で名乗る名前は `concordia`、相手は `excubitor` と `revisor`。Cernere の登録の名前 (`storage_slug`) と同じにする。
+
+## Revisor に頼む仕事
+
+`CONCORDIA_SERVICE_LINK=1` に加えて `CONCORDIA_SERVICE_LINK_REVISOR=1` の時だけ、次の三つを新しい運び方で頼む。
+一覧、詳細、取り下げ、優先の枠への切り替えは、今の HTTP の口のまま。
+
+| 操作 | 頼む時 | 人への答え |
+|---|---|---|
+| `local-pr.merge` | マージの口 (`POST /v1/prs/local/:id/merge`) とテスト候補のボタン | 20 秒までに終われば、今と同じ答え。続いていれば、続いていると答え、終わってから結果を知らせる |
+| `local-pr.submit` | 提出 | 受け付けて番号が決まったら答える (60 秒まで)。審査の終わりは待たない |
+| `local-pr.review` | 差し戻しの後の再提出 | 受け付けたら答える |
+
+- 一回の頼みを一つの仕事とし、段は `ask` だけ。控えは同じ表に書く。`ctx` は `chain`、`call`、`unitLimit`、`waitMs`、`deadline`。
+- マージは、押した時に読んだ head を `headSha` に入れる。その後に中身が変わっていれば、Revisor が断る。
+- 三つとも、同じ番号の要求を Revisor が二度動かさない。応答を受け取れなければ `ReadChain` で確かめ、無いと返ったら、30 秒までは同じ要求を同じ番号で送り直す。
+- 同じ PR のマージが続いている間にもう一度頼まれたら、新しく頼まず、続いている物を一緒に待つ。
+- 失敗の理由は、失敗した単位の `error.kind` か、断りの番号で読み、HTTP の口と同じ理由の名前にする。相手の文は人に見せない。
+- 期限、取消、再起動での中断、`effect` が `unknown` の失敗は「結果が分からない」。頼みが届いていないと分かる時だけ、マージは走っていないと言う。
+- 続いているマージの口の答えは `202` で、本文は `merged: false`、`pending: true`、`local_pr_id`、`detail`。
+- 遅れて終わったマージの結果は、ボタンの受付が残っているスレッドへ書き、できなかったのなら受付を戻す。その投稿が無ければ、管制チャンネルに出す。
+- 起動した時に、終わっていない仕事の続きを受け取る。前の回で待っていた人にも、同じ所で知らせる。
+- 審査の終わりを受け取ったら、テスト候補の一覧を読み直す。審査の結果の知らせは、今と同じく Revisor から届く物を使う。
 
 ## まだしていないこと
 

@@ -242,6 +242,7 @@ add_library(concordia_core STATIC
 	src/pr/revisor_config.cpp
 	src/pr/channel.cpp
 	src/pr/commands.cpp
+	src/pr/revisor_work.cpp
 	src/pr/revisor_write.cpp
 	src/pr/revisor_repositories.cpp
 	src/pr/merge.cpp

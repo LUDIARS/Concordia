@@ -31,8 +31,7 @@ portus::ServiceLinkAnswer call_cernere(const celeritas::Peer& cernere, portus::S
 } // namespace
 
 ServiceLink::ServiceLink(const LinkConfig& config)
-	: trust_(kSelfService, {.service = kCernereService, .keys = config.cernere_keys}),
-	  excubitor_{.service = kExcubitorService, .local_name = config.excubitor.local_name, .url = config.excubitor.url} {}
+	: trust_(kSelfService, {.service = kCernereService, .keys = config.cernere_keys}) {}
 
 std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(const LinkConfig& config, const Log& log) {
 	std::string certificate;
@@ -55,7 +54,7 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 	session.client_id = config.client_id;
 	session.client_secret = config.client_secret;
 	session.key_sha256 = portus::tls_key_sha256(certificate).value_or("");
-	session.call = [cernere = out->node_->peer({.service = kCernereService, .local_name = config.cernere.local_name, .url = config.cernere.url})](
+	session.call = [cernere = out->peer(kCernereService, config.cernere)](
 					   portus::ServiceLinkOperation operation, const std::string& service_auth, const portus::Json& params, std::chrono::milliseconds wait) {
 		return call_cernere(cernere, operation, service_auth, params, wait);
 	};
@@ -68,7 +67,9 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 
 ServiceLink::~ServiceLink() { stop(); }
 
-celeritas::Peer ServiceLink::excubitor() const { return node_->peer(excubitor_); }
+celeritas::Peer ServiceLink::peer(const char* service, const PeerPlace& place) const {
+	return node_->peer({.service = service, .local_name = place.local_name, .url = place.url});
+}
 std::string ServiceLink::service_auth(std::string_view service) { return session_ ? session_->token_for(service).value_or("") : std::string(); }
 void ServiceLink::forget_auth(std::string_view service) { session_->forget_token(service); }
 

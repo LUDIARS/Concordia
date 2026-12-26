@@ -1,7 +1,6 @@
 // Domain: service-chain
 #include "chain/follower.hpp"
 
-#include "chain/execute.hpp"
 #include "chain/json_bridge.hpp"
 
 #include <portus/cbor.hpp>
@@ -110,7 +109,7 @@ private:
 		portus::ChainContext out;
 		out.chain = operation.run;
 		out.call = operation.call;
-		out.unit_limit = kUnitLimit;
+		out.unit_limit = operation.order.at("ctx").at("unitLimit").get<std::size_t>();
 		out.wait_ms = operation.wait_ms;
 		out.deadline_ms = operation.deadline;
 		return out;
@@ -167,8 +166,8 @@ private:
 			return !good ? celeritas::Next::Broken : pending ? celeritas::Next::Pending : celeritas::Next::Finished;
 		};
 		tickets_.push_back(deps_.peer.send(
-			{.operation = execute ? kExecute : portus::kReadChainOperation,
-				.contract_version = execute ? kOperationsVersion : portus::kChainContractVersion,
+			{.operation = execute ? deps_.spec.operation : portus::kReadChainOperation,
+				.contract_version = execute ? deps_.spec.contract_version : portus::kChainContractVersion,
 				.service_auth = std::move(auth),
 				.subject_auth = {},
 				.params = std::move(*body)},
@@ -201,7 +200,7 @@ private:
 	void on_refused(const celeritas::Refused& refused, const Heard& heard) {
 		if (heard.turn != turn_) return;
 		asking_ = false;
-		if (refused.code == kUnauthenticated || refused.code == static_cast<std::uint16_t>(portus::ChainError::unauthenticated)) deps_.auth_refused();
+		if (refused.code == deps_.spec.unauthenticated || refused.code == static_cast<std::uint16_t>(portus::ChainError::unauthenticated)) deps_.auth_refused();
 		const auto now = deps_.now_ms();
 		if (asked_ == Ask::execute) {
 			refused_ = refused;
@@ -217,6 +216,7 @@ private:
 		}
 		const bool absent = refused.code == static_cast<std::uint16_t>(portus::ChainError::not_found);
 		if (absent && !answered_) {
+			if (deps_.spec.resend_absent) return plan(Ask::execute, now + back_off());
 			if (now >= closed_at()) end_ = FollowEnd::not_accepted;
 			else plan(Ask::read, std::min(now + back_off(), closed_at()));	//まだ届いていないだけかもしれない
 			return;

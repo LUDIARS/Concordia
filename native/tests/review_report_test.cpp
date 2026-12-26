@@ -544,6 +544,43 @@ LAPILLI_TEST("マージのボタンは TS 版と同じ順で受付・Revisor・�
 	}
 }
 
+LAPILLI_TEST("Revisor が続けているマージは受付を残し、終わったらそのスレッドへ書く (C++ 版だけ)") {
+	using End = pr::RevisorSettled::End;
+	for (const auto& [end, state, word] : {std::tuple{End::done, "merged", "をマージしました"}, std::tuple{End::failed, "candidate", "衝突"},
+			 std::tuple{End::unknown, "merging", "結果が分かりません"}}) {
+		TempDb temp;
+		auto db = temp.open();
+		ensure_test_surface_schema(db);
+		TestSurfaceRepository surfaces(temp.open(), "", [] { return std::int64_t{1000}; });
+		const auto id = seed_surface(db, Json::object());
+		std::vector<std::string> notices;
+		int refreshed = 0;
+		TestForumMergeDeps deps;
+		deps.surfaces = &surfaces;
+		deps.revisor.list = [] { return std::vector<MergeTargetPr>{{"lp-42", "LUDIARS/Concordia", 42, "open"}}; };
+		deps.revisor.merge = [](const std::string&) { throw pr::RevisorWorkContinues("続いています"); };
+		deps.is_merge_user_allowed = [](const std::string&) { return true; };
+		deps.ui = TestForumSurfaceUi{[&](const TestSurfaceRow&) { ++refreshed; }, [&](const TestSurfaceRow&, const std::string& text) { notices.push_back(text); }};
+		MergeInteraction interaction{"111", "600", [](const std::string&) {}, [](MergeView, const TestSurfaceRow&) {}, [](const std::string&) {},
+			[](MergeView, const TestSurfaceRow&) {}};
+		merge_test(interaction, surfaces.find_open(id), deps);
+		LAPILLI_CHECK_EQ(surfaces.find_open(id)->run_state, std::string("merging"));
+		LAPILLI_CHECK(notices.size() == 1 && notices[0].find("続いています") != std::string::npos);
+
+		pr::RevisorSettled settled;
+		settled.end = end;
+		settled.local_pr_id = "lp-other";
+		settled.failure.detail = "衝突しました";
+		LAPILLI_CHECK(!settle_late_merge(settled, deps));
+		settled.local_pr_id = "lp-42";
+		refreshed = 0;
+		LAPILLI_CHECK(settle_late_merge(settled, deps));
+		LAPILLI_CHECK_EQ(surfaces.find_open(id)->run_state, std::string(state));
+		LAPILLI_CHECK(notices.back().find(word) != std::string::npos);
+		LAPILLI_CHECK_EQ(refreshed, end == End::unknown ? 0 : 1);
+	}
+}
+
 LAPILLI_TEST("突き合わせはレポートの投稿と操作面の描画を TS 版と同じ順で呼ぶ") {
 	const auto& source = fixture()["document_source"];
 	const auto all = build_test_forum_candidates(pr::parse_open_local_prs(Json{{"pullRequests", source["pullRequests"]}}, source["repositories"]));

@@ -26,7 +26,13 @@ inline constexpr const char* kCernereService = "cernere";
 
 //Thread-safety: thread-safe。stop は重ねて呼んでよい
 class ServiceLink {
+	//start だけが作れる印
+	struct Started {
+		explicit Started() = default;
+	};
+
 public:
+	ServiceLink(Started, const LinkConfig& config);
 	using Log = std::function<void(const std::string&)>;
 	//始められなければ理由 (鍵の値は載せない)。log には資格も中身も渡さない。Cernere には、始めた後に自分の糸からつなぐ
 	static std::expected<std::unique_ptr<ServiceLink>, std::string> start(const LinkConfig& config, const Log& log);
@@ -43,8 +49,6 @@ public:
 	void stop();
 
 private:
-	ServiceLink(const LinkConfig& config);
-
 	portus::ServiceTrust trust_;	//node_ より長く生かす
 	std::unique_ptr<celeritas::Node> node_;
 	std::unique_ptr<portus::ServiceSession> session_;

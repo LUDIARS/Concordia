@@ -18,7 +18,13 @@ namespace concordia::chain {
 
 //Thread-safety: thread-safe
 class Runtime {
+	//start だけが作れる印
+	struct Started {
+		explicit Started() = default;
+	};
+
 public:
+	Runtime(Started, std::unique_ptr<ServiceLink> link, std::unique_ptr<OperationLedger> ledger);
 	//始められなければ理由 (秘密の値は載せない)。settled は revisor() の仕事が終わるたびに呼ぶ (呼び方は revisor_operations.hpp)
 	static std::expected<std::unique_ptr<Runtime>, std::string> start(const LinkConfig& config, lapilli::sqlite::Database db,
 		std::function<void(const std::string&)> log, pr::RevisorSettledHandler settled);
@@ -34,8 +40,6 @@ public:
 	void stop();
 
 private:
-	Runtime(std::unique_ptr<ServiceLink> link, std::unique_ptr<OperationLedger> ledger);
-
 	std::unique_ptr<ServiceLink> link_;
 	std::unique_ptr<OperationLedger> ledger_;
 	std::unique_ptr<ServiceOperations> operations_;

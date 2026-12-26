@@ -30,7 +30,7 @@ portus::ServiceLinkAnswer call_cernere(const celeritas::Peer& cernere, portus::S
 
 } // namespace
 
-ServiceLink::ServiceLink(const LinkConfig& config)
+ServiceLink::ServiceLink(Started, const LinkConfig& config)
 	: trust_(kSelfService, {.service = kCernereService, .keys = config.cernere_keys}) {}
 
 std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(const LinkConfig& config, const Log& log) {
@@ -40,7 +40,7 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 	} catch (const std::invalid_argument&) {
 		return std::unexpected("CONCORDIA_SERVICE_LINK_KEY を Ed25519 の秘密鍵として読めない");
 	}
-	std::unique_ptr<ServiceLink> out(new ServiceLink(config));
+	auto out = std::make_unique<ServiceLink>(Started(), config);
 	celeritas::NodeOptions options;
 	options.service = kSelfService;
 	options.identity = {.certificate_pem = certificate, .private_key_pem = config.private_key_pem};

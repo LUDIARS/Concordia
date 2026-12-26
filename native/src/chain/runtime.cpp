@@ -15,7 +15,7 @@ std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkCo
 	if (!link) return std::unexpected(link.error());
 	auto ledger = std::make_unique<OperationLedger>(std::move(db), shared::now_ms);
 	ledger->sweep();
-	std::unique_ptr<Runtime> out(new Runtime(std::move(*link), std::move(ledger)));
+	auto out = std::make_unique<Runtime>(Started(), std::move(*link), std::move(ledger));
 	ServiceOperationsOptions options;
 	options.tenant = config.tenant;
 	options.project = config.project;
@@ -40,7 +40,7 @@ std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkCo
 	return out;
 }
 
-Runtime::Runtime(std::unique_ptr<ServiceLink> link, std::unique_ptr<OperationLedger> ledger) : link_(std::move(link)), ledger_(std::move(ledger)) {}
+Runtime::Runtime(Started, std::unique_ptr<ServiceLink> link, std::unique_ptr<OperationLedger> ledger) : link_(std::move(link)), ledger_(std::move(ledger)) {}
 Runtime::~Runtime() { stop(); }
 
 void Runtime::stop() {

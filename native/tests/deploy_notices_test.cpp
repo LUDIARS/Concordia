@@ -13,6 +13,7 @@
 #include "notify/discord_rest.hpp"
 #include "projects/registry.hpp"
 #include "shared/secret_box.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -27,7 +28,11 @@
 #include <sstream>
 #include <thread>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::deploy;

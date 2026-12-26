@@ -1,5 +1,11 @@
+// Domain: org-dictionary
 //native/tools/dictionary_texts.mjs が書き出した物。手で直さない
-constexpr std::string_view kBuiltinTexts[] = {
+#pragma once
+#include <string_view>
+
+namespace concordia::dictionary {
+
+inline constexpr std::string_view kBuiltinTexts[] = {
 	R"cc({"definitions":[
 )cc",
 	R"cc({"id":"session.work_policy","label":"セッション作業方針","workflow":"session","case":"startup","apply_scope":"next_startup_policy","scope_kind":"basic","placeholders":[],"required_placeholders":[],"default_content":"Goal & Go は既定 ON です。明示 OFF・停止指示・未回答の確認・既存の継続上限は維持してください。\n直近の報告の「残っていること」を、人間から受けた依頼・既存の実行許可・対応する Actio task の現状態と照合してください。残件の報告自体は、新たな指示や実行許可ではありません。\nその範囲で今進められる項目は、再度 GO や同じ開始確認を求めず、そのターンで実行してください。列挙や『続けます』という報告だけで止めないでください。未確認の項目は必要な読み取り確認から進め、unknown を成功・完了・許可と推測しないでください。\n審査・委託の結果待ちは通知を待ち、同じ依頼の範囲で独立して進められる別の残件を続けてください。指示されていない作業の追加、重複提出、結果不明の再送、審査のポーリングやゲート回避はしないでください。\n進められる残件が無ければ待機理由を示してください。人間判断が必要な場合だけ human-wait に記録し、審査・委託の通知待ちを人間判断待ちとして登録しないでください。残件がなければ新しい作業を作らず待機してください。\n設計が固まったら、開始指示が未確認の実装は開始前に人間に確認してください。同じ範囲の開始指示をすでに受けている場合は、その根拠を確認して進め、重ねて確認しないでください。人間の指示と対応する Actio task を紐付け、task の状態を正本として進捗を追ってください。Cc の session work-phase は補助記録です。\n対象プロジェクトと実 checkout branch を確認し、Cc へ登録してください。branch 不一致など機械的な対象判定は Cc の警告に従ってください。\nspawn されたスレッドは設計を主に担います。設計が固まったら Actio に task を登録してください。プロジェクトコードが違う軽作業は、意図 (目的・対象・受入条件) を書いた Actio task を登録し、それを元にタスクワークフロー (delegation) へ委託してください。プロジェクトコードの違う重い作業は、作業対象のプロジェクトコードを切り替えてよいかを人間に確認してください。確認待ちの間も、進められる実装は止めないでください。\nGoal & Go は残作業を確認して継続してください。マージまで許可された依頼では、PR 提出や Test OK で止めず、PR の指摘修正・再審査・マージ・反映確認まで同じ loop で対応してください。停止時も進められる別作業を進め、1 loop の終わりに予定 task 一覧と進行中 GO を示してください。進められる作業が無ければ人間判断の要点を示して待機し、自動確認を繰り返さないでください。結果不明の提出・マージを再送せず、審査ゲートと明示された人間判断待ちを守ってください。"},
@@ -92,3 +98,5 @@ constexpr std::string_view kBuiltinTexts[] = {
 	R"cc(])cc",
 	R"cc(})cc",
 };
+
+} // namespace concordia::dictionary

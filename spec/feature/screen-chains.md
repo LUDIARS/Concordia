@@ -24,7 +24,7 @@ HTTP の口は、30 秒で答えられなければ `503 handler_timeout` を返�
 |---|---|
 | 下の表の口に、本文へ `ctx` を足して送る | チェーンとして始め、1 秒までに封筒を返す。`ctx` は `chain` (新しい UUID)、`call` (`1`)、`unitLimit` (`256`) |
 | `GET /api/chains/{chain}/{call}?afterSeq=N` | 続きを読む。2 秒以上空けて繰り返す |
-| `POST /api/chains/{chain}/{call}/cancel` | 取り消せる操作は無いので、いつも `409 CHAIN_CANCEL_UNSUPPORTED` |
+| `POST /api/chains/{chain}/{call}/cancel` | 取り消せる操作は無いので、動いている間は `409 CHAIN_CANCEL_UNSUPPORTED`。終わった後なら `200` で、もう終わっていることを返す |
 | `GET /ws/chains` (WebSocket) | `chain.read` を送ると、続きが `chain.push` で届く |
 
 `ctx` の無い要求は、どの口も今までと同じに動く。

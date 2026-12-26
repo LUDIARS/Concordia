@@ -80,10 +80,12 @@ const text = `${JSON.stringify({ version: 1, native, ...rest }, null, 2)}\n`;
 const key = (unit) => JSON.stringify(unit, Object.keys(unit).sort());
 const before = new Map((paths('ls-tree', '-z', '--name-only', mergeBase, '--', 'praesidium.json').length ? read(git('show', `${mergeBase}:praesidium.json`)) : [])
   .map((unit) => [unit.file, key(unit)]));
-const examined = new Set([...changed].filter((file) => isUnit(file) || /\.(hpp|h|inc)$/.test(file)));
+const examined = new Set([...changed].filter((file) => isUnit(file) || /\.(hpp|h)$/.test(file)));
 for (const unit of native) {
   if (before.get(unit.file) !== key(unit)) examined.add(unit.file);
 }
+// 差し込み (.inc・.def) を変えると、置き場が見える行が全部調べる対象になる。表は頭ファイル (.hpp) にする
+if ([...changed].some((file) => /\.(inc|def)$/.test(file))) for (const unit of native) examined.add(unit.file);
 
 if (check) {
   if (current !== text) {

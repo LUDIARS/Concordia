@@ -1,12 +1,13 @@
 // Domain: service-chain
 // サービス間の通信の組み立てと寿命。入口と資格 (ServiceLink)・控え (OperationLedger)・頼む操作 (ServiceOperations・RevisorOperations・ComputeOperations)・受ける操作 (DelegationService) を持つ。
-// 一度だけ答える操作で呼ぶ相手 (Actio・Genius) の口も、ここから渡す。
+// 一度だけ答える操作で呼ぶ相手 (Actio・Genius・Memoria) の口も、ここから渡す。
 #pragma once
 #include "chain/actio_link.hpp"
 #include "chain/compute_operations.hpp"
 #include "chain/delegation_service.hpp"
 #include "chain/genius_link.hpp"
 #include "chain/link_config.hpp"
+#include "chain/memoria_link.hpp"
 #include "chain/operation_ledger.hpp"
 #include "chain/revisor_operations.hpp"
 #include "chain/service_link.hpp"
@@ -17,6 +18,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace concordia::chain {
@@ -54,14 +56,18 @@ public:
 	[[nodiscard]] std::shared_ptr<actio::Link> actio() const { return actio_; }
 	//Genius の検索の口。初めに使うときにつなぐ。Runtime より長く持ってよい
 	[[nodiscard]] ana::CardSearch card_search() const { return card_search_; }
+	//Memoria の HTTP の口 (base) への要求を、この通信で頼む関数。頼まない設定なら http をそのまま返す。Runtime より長く持ってよい
+	[[nodiscard]] HttpFetch memoria(std::string base, HttpFetch http) const;
+	[[nodiscard]] bool calls_memoria() const { return memoria_.has_value(); }
 	//待っている操作を起こして (続きは次の起動で行う)、接続を閉じる。使っている糸を止める前に呼ぶ。重ねて呼んでよい
 	void stop();
 
 private:
 	std::unique_ptr<DelegationService> delegations_;	//link_ が呼ぶので、link_ より長く生かす
-	std::shared_ptr<ServiceLink> link_;	//Actio・Genius の口も持つ
+	std::shared_ptr<ServiceLink> link_;	//Actio・Genius・Memoria の口も持つ
 	std::shared_ptr<ActioLink> actio_;
 	ana::CardSearch card_search_;
+	std::optional<SingleCaller> memoria_;
 	std::unique_ptr<OperationLedger> ledger_;
 	std::unique_ptr<ServiceOperations> operations_;
 	std::unique_ptr<RevisorOperations> revisor_;

@@ -1,6 +1,8 @@
 // Domain: ana-engine
 // 契約例の fixture (W01) を読む。QA の受入用の入力は別のファイルに分ける。
 #pragma once
+#include "support/test_paths.hpp"
+
 #include <lapilli/json.hpp>
 
 #include <fstream>

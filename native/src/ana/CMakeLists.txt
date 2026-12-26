@@ -32,3 +32,12 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_compile_definitions(concordia_ana_fixture PRIVATE CONCORDIA_ANA_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/ana/fixtures")
 	concordia_configure_test(concordia_ana_fixture)
 endif()
+
+# Explicit acceptance target only. No listener or workflow entry in the application.
+if(CONCORDIA_NATIVE_TESTS)
+	add_executable(concordia_ana_isolated EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/ana/isolated/host.cpp")
+	target_link_libraries(concordia_ana_isolated PRIVATE concordia_ana Lapilli::net)
+	target_include_directories(concordia_ana_isolated PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+	target_compile_definitions(concordia_ana_isolated PRIVATE CONCORDIA_ANA_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/ana/fixtures")
+	concordia_configure_test(concordia_ana_isolated)
+endif()

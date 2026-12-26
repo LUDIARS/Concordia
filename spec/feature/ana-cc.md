@@ -194,3 +194,39 @@ provider 側の一時エラーは Conexus の同じ job で扱う。応答喪失
 汎用履歴・操作ログに残さない。テスト台帳は試験限りで、復旧には元の台帳をそのまま使う。
 この枝で提供者を有効にするのは合成試験だけ。確認済みの本人認証と独立した承認検証を実サービスへ
 適用できるまで、U16 の運用上の制限を保つ。
+
+### 別プロセスでの合成受入（Linux、明示ビルドのみ）
+
+- 通常のアプリと既存の wire の設定は変更しない。U16 のため、テストの提供者だけを登録する。
+  `concordia_ana_isolated` が既存の ANA、権限判断、金額ポート、SQLite 台帳を実行し、
+  Lapilli の HTTP クライアントでループバック上の Conexus に送る。合成入力は 1,280 円に限定する。
+- 同一端末の両端は別プロセスの `concordia_isolated_link`。Celeritas の共有メモリ経路と TLS 1.3 の
+  相互認証、起動ごとの相手の公開鍵、要求ごとのサービス・本人の試験資格を使う。外部 URL は設定しない。
+  Celeritas と既存の Lapilli は Lorica の要求版が異なるため、専用の管で結び、別々にビルドする。
+- SFPC の呼出しは call 1。ReadChain 0x0401・契約版 1 を使用し、Portus が要求と応答の封筒を検査する。
+  受付後に結果が pending なら、一回の呼出しを終え、別の接続で状態を読む。照会時に残りの確認があれば
+  合成時計を進め、GET だけを許す。push 配送の引継ぎは試験していない。
+- AIFormat の Execute は Cc から提供者への操作で、Qs から Cc へイベントを渡す操作番号は未割当。
+  合成受入の両端に限り、試験スロット 0x7f01（合成イベント）と 0x7f02（送信直前の再確認）を使う。
+  正式プロトコルへの採番・登録は行わない。廃止済みの ReportEvent を使わない。
+  本人確認の発行と承認の独立検証は実運用へ持ち込まない。証明できるのは合成主体による処理まで。
+- 取消と同意失効を HTTP での受付後に遡及させない。接続断を模す試験では台帳へ結果を保存した後、
+  応答を送る直前に試験用の通信部を終了する。起動し直して同じイベントを照会し、POST の増加がないことを数える。
+
+#### 再現
+
+Cc、Quaestor、Conexus、Celeritas、Lorica を隣り合わせに置く。
+Celeritas は e59ac62f2c1635d1f325eebc95b90a10e45600d0、
+その CI と同じ Lorica は bf6e494bb709b9c567e1f73c40968e35553dffe1、
+Celeritas が取得する Portus は 2753196cbdb1b20716553c546e0a4fad67d35eb8。
+Cc 側は従来の Lapilli と Lorica を使用する。Cc から次を実行する。
+
+```sh
+cmake -S native -B ../build -DCONCORDIA_NATIVE_TESTS=ON
+cmake --build ../build --target concordia_ana_isolated concordia_ana_fixture
+cmake -S native/tests/ana/isolated -B ../build-isolated -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DCELERITAS_DIR="$PWD/../Celeritas" -DCELERITAS_LORICA_DIR="$PWD/../Lorica"
+cmake --build ../build-isolated --target concordia_isolated_link
+```
+
+続きは Quaestor の spec/feature/receipt-auto-intake.md「プロセス間の合成受入」を参照。

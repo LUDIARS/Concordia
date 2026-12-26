@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // local PR の提出 (P7e)。説明は submission.hpp。
 #include "pr/submission.hpp"
 

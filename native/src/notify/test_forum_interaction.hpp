@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示のボタンの受け口 (計画の決定 46、P7j)。Gateway の INTERACTION_CREATE のうち部品 (type 3) で、customId が
 // "test:<action>:<id>" のものだけを受ける (TS 版 commands.ts の parseTestControlId の分岐と test-forum-actions.ts の写し)。
 //   - 決めたギルドの外からは断る (slash コマンドと同じ)

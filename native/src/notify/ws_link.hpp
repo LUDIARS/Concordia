@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 外へ張る WebSocket の 1 本 (Boost.Beast、TLS か試験用の素の TCP)。Discord の Gateway と Slack の Socket Mode が使う。
 //   - io_context の糸 1 本の上だけで使う (send / close もその糸から呼ぶ)
 //   - 開けたか・受けた文・閉じたことを LinkEvents で返す。失敗の理由は段と Beast の文言だけ (URL やトークンは含めない)

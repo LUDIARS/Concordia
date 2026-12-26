@@ -1,3 +1,4 @@
+// Domain: governance
 // 起動の提案 (launch_proposals) の決まりごと (TS 版 src/launch-proposals/{proposal-domain,commander-prompt}.ts。計画の決定 70、P9-8)。
 // 入力の検査・工程・司令塔・実行先・状態の移り方と、司令塔への依頼文。提案は表の列の順の JSON で持つ (selected_stages は配列)。
 #pragma once

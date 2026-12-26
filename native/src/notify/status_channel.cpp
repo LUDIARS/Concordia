@@ -1,3 +1,4 @@
+// Domain: service-status
 #include "notify/status_channel.hpp"
 
 #include "service_status/selection.hpp"

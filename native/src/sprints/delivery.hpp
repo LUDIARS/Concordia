@@ -1,3 +1,4 @@
+// Domain: sprint-dialogues
 // スプリントの確認カード・段階の知らせ・反映の結果を Discord の「スプリント」フォーラムへ届ける
 // (TS 版 src/discord/sprint-dialogues-{delivery,surface}.ts。計画の決定 62、P9)。
 //   - 作成と投稿は 1 回だけ。応答を失ったときは、印 (受付 ID) を持つ Bot 自身の投稿やスレッドを探し、無ければ「不明」で止める

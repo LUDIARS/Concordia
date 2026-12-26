@@ -1,3 +1,4 @@
+// Domain: governance
 // Revisor の知らせの受け口と、読み直しの代わり (P7e)。説明は notices.hpp。
 #include "pr/notices.hpp"
 

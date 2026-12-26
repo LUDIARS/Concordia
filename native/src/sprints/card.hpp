@@ -1,3 +1,4 @@
+// Domain: sprint-dialogues
 // スプリントの確認カードと知らせの文 (TS 版 src/discord/sprint-dialogues-card.ts。計画の決定 62、P9)
 // Thread-safety: 関数だけ
 #pragma once

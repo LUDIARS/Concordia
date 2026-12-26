@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示の同期の中身 (P7i)。説明は test_forum.hpp。
 #include "notify/test_forum.hpp"
 

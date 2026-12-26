@@ -1,3 +1,4 @@
+// Domain: discord-relay-health
 // 配達の滞りの判定・写し・知らせの文 (TS 版 src/discord/relay-health/{stall-policy,stall-snapshot,stall-notice}.ts、計画の P9-16)。
 // TS 版はセッションごとに見る。C++ 版は Cc 自身の送り先ごと (台帳の種類か、台帳を持たない送信のチャンネル) に、同じ判定で見る。
 // Thread-safety: 関数は thread-safe。NoticeLedger は 1 本の糸から使う

@@ -1,3 +1,4 @@
+// Domain: consultation
 #include "private_rooms/reports.hpp"
 
 #include "notify/discord_rest.hpp"

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示 (Test Forum) の同期の中身 (計画の決定 45、P7i)。TS 版 src/discord/test-forum-reconcile.ts (候補・指紋・突き合わせ)、
 // test-forum-labels.ts の checkStatusLabel、test-forum-status-tags.ts (状態のタグ)、test-forum-discord.ts の本文・スレッド名の写し。
 // Revisor の open な local PR 1 件 = Discord Forum の投稿 1 件。審査が進んだら作り直さず編集し、状態のタグを付け替え、

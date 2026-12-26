@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示のボタンの受け口 (P7j)。説明は test_forum_interaction.hpp。
 #include "notify/test_forum_interaction.hpp"
 

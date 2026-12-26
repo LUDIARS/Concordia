@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // local PR の提出 (P7e)。TS 版の次の写し:
 //   - src/pr/local-pr-submission.ts の planLocalPrSubmission・describe・submitSessionLocalPr
 //     (task md からの本文と、出元のチャットへのリンクはセッションに由来するので写さない。セッション無しの提出だけ)

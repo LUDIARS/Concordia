@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "notify/discord_gateway_session.hpp"
 
 #include <algorithm>

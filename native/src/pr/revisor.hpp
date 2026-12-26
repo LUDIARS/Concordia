@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の local PR の読み取り (TS 版 src/pr/revisor-client.ts の listLocalPrs・listOpenLocalPrs・baseUrl と toLocalPr、
 // src/pr/revisor-http.ts の requestRevisorJson・失敗の分け方、src/pr/revisor-listing-overlay.ts、src/pr/revisor-endpoint.ts の
 // isRevisorHealth と解決できないときの文、src/pr/revisor-read-cache.ts の写し)。

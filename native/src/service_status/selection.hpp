@@ -1,3 +1,4 @@
+// Domain: service-status
 // 子会社に見せるサービスの選び (TS 版 src/service-status/settings.ts。計画の決定 60、P9)。
 // 置き場は discord_config の sub:<子会社の id>::service_status_selection で、TS 版と同じ JSON。
 // 無い・壊れた値は「何も見せない」。

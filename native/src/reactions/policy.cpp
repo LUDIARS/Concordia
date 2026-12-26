@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // リアクション操作の権限と上書き。説明は policy.hpp。
 #include "reactions/policy.hpp"
 

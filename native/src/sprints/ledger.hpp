@@ -1,3 +1,4 @@
+// Domain: sprint-dialogues
 // スプリントの人の判断の台帳 (TS 版 src/sprint-dialogues/{domain,repository}.ts。計画の決定 62、P9)。
 // 正本は Actio。Actio が今の様子 (投影) を置き、Cc は Discord のスレッドで人の答えを受けて、Actio が取りに来るまで持つ。
 //   - 投影は版の番号で前にだけ進む。同じ版で中身が違えば断る

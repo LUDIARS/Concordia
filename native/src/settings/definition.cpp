@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "settings/definition.hpp"
 
 #include "chat_relay/targets.hpp"

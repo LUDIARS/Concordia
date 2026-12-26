@@ -1,3 +1,4 @@
+// Domain: configuration
 // Discord と Slack の接続の設定の状態と更新 (TS 版 src/discord/conn-config.ts・src/slack/config.ts・member-map.ts・session-member-invite.ts の写し。
 // 計画の決定 53)。値は 1 つずつ DB → env の順で決まる。トークンは「設定済みか」だけを返す。
 #pragma once

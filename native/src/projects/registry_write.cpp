@@ -1,3 +1,4 @@
+// Domain: project-code-registry
 // project code の登録簿の書き込み (TS 版 ProjectCodesRepo の register・update・remove・set* と seedDomainReview の写し。計画の決定 54)
 #include "projects/registry.hpp"
 #include "projects/views.hpp"

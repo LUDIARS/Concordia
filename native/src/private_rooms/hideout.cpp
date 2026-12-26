@@ -1,3 +1,4 @@
+// Domain: consultation
 #include "private_rooms/hideout.hpp"
 
 #include <algorithm>

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示のマージのボタン (計画の決定 46、P7j)。TS 版 src/discord/test-forum-merge-action.ts の写し。
 //   - 受付は DB の条件付き更新 (claim_merge) で 1 件に絞り、押された投稿のボタンを外してから Revisor にマージを頼む。
 //     同時に押す・操作面と知らせの両方のボタン・同期中の再押下でも、Revisor へのマージの要求は 1 回だけ

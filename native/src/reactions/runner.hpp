@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // リアクション 1 つを「指示」として扱う (TS 版 src/platform/reaction-workflow.ts の ReactionWorkflowRunner・reaction-workflow-{plan,skill,pr}.ts の写し。
 // 計画の決定 71)。割り当て・予約・権限・二重の抑えの順と、AI へ渡す文は TS 版と同じ。
 // TS 版との違い: C++ 版の Cc はセッションを持たず、手元で LLM も PowerShell も動かさない。

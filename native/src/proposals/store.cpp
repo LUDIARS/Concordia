@@ -1,3 +1,4 @@
+// Domain: governance
 #include "proposals/store.hpp"
 
 #include <array>

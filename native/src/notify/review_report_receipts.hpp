@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートの配送の受領の台帳 (計画の決定 46、P7j)。TS 版 src/db/discord-review-report-receipts-repo.ts の写し。
 // 表は TS 版と同じ discord_review_report_receipts・discord_review_report_threads (移行 107)。無ければ同じ文で作り、あれば列を確かめる
 // (足りなければ起動しない)。受領印を投稿に出さないので、配送済みかどうかは Cc の台帳が正本。

@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の local PR の書く側と、それを支える読み取り (P7e)。TS 版の次の写し:
 //   - src/pr/revisor-client.ts のマージ・取り下げ・昇格 (mutateLocalPr)・対象の 1 件 (getLocalPr)・単一取得 (getLocalPrDetail)・
 //     マージ済みの要約 (listMergedLocalPrFactsSince)・ブランチ / セッションからの照合

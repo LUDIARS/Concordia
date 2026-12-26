@@ -1,3 +1,4 @@
+// Domain: governance
 // local PR のマージと取り下げの判断 (P7e)。説明は merge.hpp。
 #include "pr/merge.hpp"
 

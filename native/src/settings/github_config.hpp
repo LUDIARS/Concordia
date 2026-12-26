@@ -1,3 +1,4 @@
+// Domain: configuration
 // GitHub Issue ワークフローの設定 (TS 版 src/github/config.ts の写し)。値は schema_meta → env → 既定、webhook secret は github_config だけ。
 #pragma once
 #include "config/env.hpp"

@@ -1,3 +1,4 @@
+// Domain: project-code-registry
 // project code の登録簿の読み口の形 (TS 版 src/api/project-codes.ts の GET・src/api/project-code-origin.ts・
 // src/api/project-notification-preferences.ts の toNotificationPreferenceView・src/deploy/notification-target-policy.ts の
 // parseNotificationPolicy・src/api/project-revisor-record.ts の ownerRepoFromOrigin・src/discord/project-code-view.ts の写し)。

@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 機械 (Nexus の拠点) の一覧 (計画の決定 68「報告の届かない機械は『不明』と見せる」)。GET /v1/machines の本文を作る。
 // 欄は TS 版 (sessions を host でまとめた行) と同じで、host は拠点 ID。C++ 版は次を足す:
 //   state   reporting (15 分以内に観測の報告を受けた) か unknown。unknown のとき、動いている・止まっているとは言わない

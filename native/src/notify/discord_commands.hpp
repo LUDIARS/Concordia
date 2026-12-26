@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // C++ 版で残す Discord の slash コマンド (計画の決定 28・30)。
 //   - /budget: TS 版と同じ案内の文 (数値は出さない、依頼者の ID は読まない)
 //   - /stat: TS 版はセッションの集計 (/v1/stat) を出したが、C++ 版の Cc はセッションを持たないので、

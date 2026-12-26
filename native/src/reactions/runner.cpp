@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // リアクションの判断と実行。説明は runner.hpp。
 #include "reactions/runner.hpp"
 

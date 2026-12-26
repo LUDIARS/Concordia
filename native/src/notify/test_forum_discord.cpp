@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示の Discord 側 (P7i)。説明は test_forum_discord.hpp。
 #include "notify/test_forum_discord.hpp"
 

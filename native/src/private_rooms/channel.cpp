@@ -1,3 +1,4 @@
+// Domain: consultation
 #include "private_rooms/channel.hpp"
 
 #include <algorithm>

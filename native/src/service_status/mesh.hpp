@@ -1,3 +1,4 @@
+// Domain: service-status
 // Excubitor の /api/v1/federation/mesh と /api/v1/peers を、死活の表にする (TS 版 client.ts の parseMesh)。
 // 型に合わない・拠点が曖昧なものは MeshError で拒む。ホスト名は外へ出さない (CC-SS-01 CC-SS-04 CC-SS-07)。
 #pragma once

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 絵文字への割り当ての検査・引き当て・移行。説明は entries.hpp。
 #include "reactions/entries.hpp"
 

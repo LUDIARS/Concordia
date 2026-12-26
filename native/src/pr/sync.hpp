@@ -1,3 +1,4 @@
+// Domain: governance
 // gh による PR の取り込み (TS 版 src/pr/full-sync.ts) と状態の同期 (TS 版 src/pr/reconcile.ts) の写し。
 //   - 全体の取り込み: gh search prs --owner <owner> --state open で org の open PR を見つけ、pr_records に無いものだけを入れる
 //     (state / CI / レビューの確定は同期に任せる)

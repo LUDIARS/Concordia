@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "settings/apply.hpp"
 
 #include "settings/registry.hpp"

@@ -1,3 +1,4 @@
+// Domain: governance
 // 確認で使う main 系・develop 系のクローンの場所、git の操作、ビルド (P7f)。TS 版の次の写し:
 //   - src/release/clone-paths.ts (main 系は <root>/<Repo>、develop 系は <root>/develop/<Repo>。.git があるものだけ)
 //   - src/release/git-ops.ts (クローンを書き換えるのはここだけ。main 系のブランチは切り替えない。main への反映は ff だけ)

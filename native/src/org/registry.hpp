@@ -1,3 +1,4 @@
+// Domain: governance
 // 組織の登録簿の読み書き (TS 版 src/db/{departments,teams,requester-profiles,subsidiary}-repo.ts と src/departments の決まりの写し。
 // 計画の決定 59)。セッションの起動に使う部分 (既定の解決・起動の範囲・子会社の Bot・所有する委託の編集) は写さない。
 // 行は表の列の順の JSON。入力の形の検査は http/org_routes、ここは業務の決まりと保存だけ。

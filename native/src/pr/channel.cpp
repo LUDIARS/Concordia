@@ -1,3 +1,4 @@
+// Domain: governance
 // Discord の PR キューのチャンネルの投稿 (TS 版 pr-queue-channel.ts・bot.ts の refreshPrQueue の写し)。説明は channel.hpp。
 #include "pr/channel.hpp"
 

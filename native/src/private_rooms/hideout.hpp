@@ -1,3 +1,4 @@
+// Domain: consultation
 // 個人相談の部屋 (/hideout)。人どうしの相談だけで、AI には何も渡さない
 // (TS 版 src/consultation/hideout/・src/db/hideout-repo.ts・src/discord/hideout-*.ts・commands/hideout.ts。計画の決定 65、P9)。
 //   - 部屋の ID は依頼 (interaction) の ID。作った結果が分からないときは、同じ名前の部屋を探して続け、作り直さない

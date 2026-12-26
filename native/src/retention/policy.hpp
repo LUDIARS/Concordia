@@ -1,3 +1,4 @@
+// Domain: data-retention
 // 保存期間の方針と、掃除を走らせるかの判定 (計画の決定 47、P7k)。TS 版 src/retention/policy.ts と sweep-schedule.ts の写し (純関数)。
 // env の名前・既定・検査の文言は TS 版と同じ (8 つとも読む。C++ 版が手順を持たない期間も、値の誤りは TS 版と同じく起動を止める)。
 #pragma once

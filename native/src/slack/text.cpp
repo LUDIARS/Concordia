@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "slack/text.hpp"
 
 #include <regex>

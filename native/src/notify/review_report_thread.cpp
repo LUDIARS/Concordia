@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートをスレッドへ届ける Discord 側 (P7j)。説明は review_report_thread.hpp。
 #include "notify/review_report_thread.hpp"
 

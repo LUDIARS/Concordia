@@ -1,3 +1,4 @@
+// Domain: governance
 #include "proposals/domain.hpp"
 
 #include <lapilli/text.hpp>

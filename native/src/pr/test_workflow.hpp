@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の Test Workflow の読み取り (TS 版 src/pr/revisor-test-workflow-client.ts の listOpenLocalPrs・listTerminalLocalPrs・
 // getProductDetail・parseLocalPrDetail と、src/pr/revisor-review-report.ts の parseReviewReport の写し、計画の決定 45、P7i)。
 // 審査の掲示 (Test Forum、notify/test_forum.hpp) の候補の元。listProducts (旧 Test OK 一覧) は使う所が無いので写さない。

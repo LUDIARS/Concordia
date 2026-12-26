@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "settings/bot_config.hpp"
 
 #include <lapilli/text.hpp>

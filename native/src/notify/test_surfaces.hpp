@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示 (Test Forum) の投稿の記録 (TS 版 src/db/discord-test-surfaces-repo.ts の写しのうち同期と一括削除が使う分、P7i)。
 // 表は TS 版と同じ discord_test_surfaces (移行 42・43・49・50・51)。無ければ TS 版の移行と同じ文で作り、あれば列を確かめる
 // (足りなければ起動しない。既存の表は変えない)。scope は本社の "" (子会社の掲示は写さない)。

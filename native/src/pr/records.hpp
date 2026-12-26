@@ -1,3 +1,4 @@
+// Domain: governance
 // PR の記録 (pr_records) と Revisor の設定 (revisor_config) の表 (TS 版 src/db/pr-records-repo.ts と
 // src/db/revisor-config-repo.ts の読み書き、src/db/schema.ts の baseline 41・移行 42・47 の写し)。
 //   - 表が無ければ TS 版と同じ DDL で作る (baseline の CREATE TABLE → 移行 42 の head_sha → 索引)。あれば列を確かめるだけ

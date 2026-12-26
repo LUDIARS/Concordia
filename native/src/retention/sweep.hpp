@@ -1,3 +1,4 @@
+// Domain: data-retention
 // 保存期間の掃除と DB の手入れ (計画の決定 47、P7k)。TS 版の次の写しのうち、C++ 版が書く表の分:
 //   - src/retention/retention-sweep.ts (手順をチャンクに割って繰り返す。1 手順の失敗で他を止めない)
 //   - src/db/retention-state-repo.ts (schema_meta の retention.last_success_at)

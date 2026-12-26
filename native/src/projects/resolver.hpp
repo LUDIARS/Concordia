@@ -1,3 +1,4 @@
+// Domain: project-code-registry
 // 登録簿から作業ディレクトリ・文の中のプロジェクトを引く (TS 版 src/projects/project-resolver.ts と
 // src/projects/project-code-case.ts の写し)。
 //   - code は大小を区別する。プロジェクト名は大小を無視する (ASCII だけ、計画の決定 14)

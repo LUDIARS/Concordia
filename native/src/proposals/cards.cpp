@@ -1,3 +1,4 @@
+// Domain: governance
 #include "proposals/cards.hpp"
 
 #include "shared/text.hpp"

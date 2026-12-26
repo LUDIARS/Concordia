@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートの配送の受領の台帳 (P7j)。説明は review_report_receipts.hpp。
 #include "notify/review_report_receipts.hpp"
 

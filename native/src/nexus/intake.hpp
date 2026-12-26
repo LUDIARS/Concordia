@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // Nexus → Cc の観測とカードの受け口の中身 (spec/feature/nexus-cc-intake.md)。
 // 本文の読み取り (形が違えば理由付きで断る)、観測の写し (メモリ)、カードを管制カードへ写す同期。
 // 出所が正本 (CC-V5-INV-02): カードの開け閉めは Nexus の報告に従い、Cc からは閉じない。

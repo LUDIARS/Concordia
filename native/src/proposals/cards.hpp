@@ -1,3 +1,4 @@
+// Domain: governance
 // 確認待ちの提案を管制カードにする (TS 版 src/control-cards/sources.ts と card-sync-policy.ts の、起動の提案の分)。
 #pragma once
 #include "control_cards/repository.hpp"

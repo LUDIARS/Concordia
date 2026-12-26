@@ -21,8 +21,9 @@ describe("excubitorBuildDispatch", () => {
       "http://127.0.0.1:17334/health",
       "http://127.0.0.1:17334/api/v1/revisor-builds/build-1/dispatch",
     ]);
-    expect(fetcher.mock.calls[2]?.[1]).toMatchObject({ method: "POST", redirect: "error" });
-    expect(fetcher.mock.calls[2]?.[1]?.body).toBeUndefined();
+    expect(fetcher.mock.calls[2]?.[1]).toMatchObject({
+      method: "POST", redirect: "error", headers: { "content-type": "application/json" }, body: "{}",
+    });
   });
 
   it("preserves the Linux transport refusal", async () => {

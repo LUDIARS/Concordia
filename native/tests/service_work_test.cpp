@@ -30,9 +30,10 @@ struct FakeWork final : excubitor::ServiceWork {
 	std::vector<excubitor::Work> works;
 	std::vector<std::string> asked;	//"段 操作 サービス [built]"
 	std::map<std::string, WorkResult> kept;	//仕事/段 → 終わった結論
+	int opened = 0;
 
 	std::string open(const std::string& kind, const Json& input) override {
-		works.push_back({"w" + std::to_string(works.size() + 1), kind, input, false});
+		works.push_back({"w" + std::to_string(++opened), kind, input, false});
 		return works.back().id;
 	}
 	WorkResult operate(const std::string& work, const excubitor::WorkStep& step) override {

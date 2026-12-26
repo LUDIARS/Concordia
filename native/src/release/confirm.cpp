@@ -169,13 +169,11 @@ ConfirmActionResult ConfirmService::start(const std::string& service_code, const
 	if (!built.ok) return retryable_failure(runs, "ビルドに失敗: " + built.error.value_or(""));
 
 	return in_work(excubitor::kConfirmStartWork, Json{{"service", service_code}, {"sha", develop_sha}, {"built", built.ran}, {"principal", approved_by}},
-		[&](const WorkId& work) { return switch_to_develop(work, service_code, develop_sha, built.ran); });
+		[&](const WorkId& work) { return switch_to_develop(work, service_code, develop_sha, built.ran, runs); });
 }
 
-ConfirmActionResult ConfirmService::switch_to_develop(const WorkId& work, const std::string& service_code, const std::string& develop_sha, bool built) {
-	//ビルドの間や、再起動をまたぐ間に積まれた変更は、この版に入っていない
-	auto runs = deps_.repo->list_open_for_service(service_code);
-	std::erase_if(runs, [&develop_sha](const ConfirmRun& run) { return run.develop_sha != develop_sha; });
+ConfirmActionResult ConfirmService::switch_to_develop(const WorkId& work, const std::string& service_code, const std::string& develop_sha, bool built,
+	const std::vector<ConfirmRun>& runs) {
 	//排他の切り替え: main 版を止めてから develop 版を起動する
 	if (const auto stopped = stop(work, "stop-main", service_code); !stopped.ok) {
 		if (stopped.stopped) return stopping(runs);
@@ -241,11 +239,11 @@ ConfirmActionResult ConfirmService::ok(const std::string& service_code, const st
 	const Promoted done{approved_by, promoted.stdout_text, warn};
 	return in_work(excubitor::kConfirmOkWork,
 		Json{{"service", service_code}, {"principal", approved_by}, {"sha", promoted.stdout_text}, {"warn", warn}},
-		[&](const WorkId& work) { return switch_to_main(work, service_code, done); });
+		[&](const WorkId& work) { return switch_to_main(work, service_code, done, runs); });
 }
 
-ConfirmActionResult ConfirmService::switch_to_main(const WorkId& work, const std::string& service_code, const Promoted& promoted) {
-	const auto runs = confirming(service_code);
+ConfirmActionResult ConfirmService::switch_to_main(const WorkId& work, const std::string& service_code, const Promoted& promoted,
+	const std::vector<ConfirmRun>& runs) {
 	auto warn = promoted.warn;
 	if (const auto stopped = stop(work, "stop-develop", develop_service_code(service_code)); !stopped.ok) {
 		if (stopped.stopped) return stopping(runs);
@@ -285,11 +283,11 @@ ConfirmActionResult ConfirmService::ng(const std::string& service_code, const st
 	const auto runs = confirming(service_code);
 	if (runs.empty()) return {false, "確認中の変更がありません (" + service_code + ")", {}};
 	return in_work(excubitor::kConfirmNgWork, Json{{"service", service_code}, {"reason", reason ? Json(*reason) : Json(nullptr)}},
-		[&](const WorkId& work) { return switch_back(work, service_code, reason); });
+		[&](const WorkId& work) { return switch_back(work, service_code, reason, runs); });
 }
 
-ConfirmActionResult ConfirmService::switch_back(const WorkId& work, const std::string& service_code, const std::optional<std::string>& reason) {
-	const auto runs = confirming(service_code);
+ConfirmActionResult ConfirmService::switch_back(const WorkId& work, const std::string& service_code, const std::optional<std::string>& reason,
+	const std::vector<ConfirmRun>& runs) {
 	const auto restored = rollback_to_main(work, service_code);
 	if (restored.stopped) return stopping(runs);
 	if (!restored.ok) {
@@ -343,11 +341,15 @@ std::optional<ConfirmService::Resumed> ConfirmService::resume(const excubitor::W
 		//台帳まで書き終えたところで落ちた
 		out.result = {.ok = true, .message = out.service_code + ": 確認の " + out.action + " は終わっています", .runs = {}};
 	} else if (out.action == "start") {
-		out.result = switch_to_develop(work.id, out.service_code, text("sha").value_or(""), work.input.value("built", true));
+		//再起動をまたぐ間に積まれた変更は、この版に入っていない
+		const auto sha = text("sha").value_or("");
+		auto runs = deps_.repo->list_open_for_service(out.service_code);
+		std::erase_if(runs, [&sha](const ConfirmRun& run) { return run.develop_sha != sha; });
+		out.result = switch_to_develop(work.id, out.service_code, sha, work.input.value("built", true), runs);
 	} else if (out.action == "ok") {
-		out.result = switch_to_main(work.id, out.service_code, {out.principal, text("sha").value_or(""), text("warn").value_or("")});
+		out.result = switch_to_main(work.id, out.service_code, {out.principal, text("sha").value_or(""), text("warn").value_or("")}, confirming(out.service_code));
 	} else {
-		out.result = switch_back(work.id, out.service_code, text("reason"));
+		out.result = switch_back(work.id, out.service_code, text("reason"), confirming(out.service_code));
 	}
 	if (!out.result.stopped) deps_.work->close(work.id);
 	return out;

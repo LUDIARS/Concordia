@@ -175,15 +175,17 @@ private:
 	Step operate(const WorkId& work, const excubitor::WorkStep& step);
 
 	//ビルドの後の切り替え。main 版を止めて develop 版を起動する
-	ConfirmActionResult switch_to_develop(const WorkId& work, const std::string& service_code, const std::string& develop_sha, bool built);
+	ConfirmActionResult switch_to_develop(const WorkId& work, const std::string& service_code, const std::string& develop_sha, bool built,
+		const std::vector<ConfirmRun>& runs);
 	//main への反映の後の切り替え。develop 版を止めて main 版を起動する
 	struct Promoted {
 		std::string approved_by;
 		std::string main_sha;
 		std::string warn;	//人に添える注意
 	};
-	ConfirmActionResult switch_to_main(const WorkId& work, const std::string& service_code, const Promoted& promoted);
-	ConfirmActionResult switch_back(const WorkId& work, const std::string& service_code, const std::optional<std::string>& reason);
+	ConfirmActionResult switch_to_main(const WorkId& work, const std::string& service_code, const Promoted& promoted, const std::vector<ConfirmRun>& runs);
+	ConfirmActionResult switch_back(const WorkId& work, const std::string& service_code, const std::optional<std::string>& reason,
+		const std::vector<ConfirmRun>& runs);
 	std::vector<ConfirmRun> confirming(const std::string& service_code);
 
 	//step は仕事の中の段の名前

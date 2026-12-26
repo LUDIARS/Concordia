@@ -1,6 +1,6 @@
-// dictionary/builtin_texts.inc を作る: 組織の辞書が初めから持つ文 (差し込みの文の既定・手引きの既定・参照ファイル・ユースケースの雛形)。
+// dictionary/builtin_texts.hpp を作る: 組織の辞書が初めから持つ文 (差し込みの文の既定・手引きの既定・参照ファイル・ユースケースの雛形)。
 // TS 版 (src/control/major-inject-catalog.ts・inject-manual-seed.ts・src/dialogue/formats.ts と rule/・skills/ のファイル) から書き出す。
-//   ZOD_DIR=<zod の場所> YAML_DIR=<js-yaml の場所> node --experimental-transform-types --no-warnings native/tools/dictionary_texts.mjs > native/src/dictionary/builtin_texts.inc
+//   ZOD_DIR=<zod の場所> YAML_DIR=<js-yaml の場所> node --experimental-transform-types --no-warnings native/tools/dictionary_texts.mjs > native/src/dictionary/builtin_texts.hpp
 // C++ の 1 つの文字列は MSVC の上限 (16KB) より小さく切る。読む側 (dictionary/builtin.cpp) がつないで JSON として読む。
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
@@ -42,5 +42,5 @@ const literal = chunks.map((chunk) => {
   if (chunk.includes(')cc"')) throw new Error("the raw string delimiter appears in a text");
   return `\tR"cc(${chunk})cc",\n`;
 }).join("");
-process.stdout.write(`//native/tools/dictionary_texts.mjs が書き出した物。手で直さない\nconstexpr std::string_view kBuiltinTexts[] = {\n${literal}};\n`);
+process.stdout.write(`// Domain: org-dictionary\n//native/tools/dictionary_texts.mjs が書き出した物。手で直さない\n#pragma once\n#include <string_view>\n\nnamespace concordia::dictionary {\n\ninline constexpr std::string_view kBuiltinTexts[] = {\n${literal}};\n\n} // namespace concordia::dictionary\n`);
 process.exit(0);

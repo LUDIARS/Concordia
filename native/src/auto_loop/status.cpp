@@ -59,6 +59,8 @@ std::vector<CountedTask> classify(const std::vector<Candidate>& tasks, const std
 		const auto found_row = ledger.find(reference);
 		const auto* task = found_task == actio.end() ? nullptr : found_task->second;
 		const auto* row = found_row == ledger.end() ? nullptr : found_row->second;
+		//どちらかの一覧から来た番号なので、両方が無いことはない
+		if (task == nullptr && row == nullptr) continue;
 		const auto project = task ? task->project : row->project;
 		if (project.empty()) continue;
 		const bool waiting = task && task->status == "pending" && !task->assigned && !taskflow::is_human_confirmation(task->title) && scope.covers(task->project, task->category);

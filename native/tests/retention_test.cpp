@@ -10,6 +10,7 @@
 #include "retention/sweep.hpp"
 #include "staff/repository.hpp"
 #include "web_push/repository.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -20,7 +21,11 @@
 #include <map>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using lapilli::json::Json;

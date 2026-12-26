@@ -1,7 +1,7 @@
 #include "ana/contract/cbor.hpp"
 #include "ana/wire/envelope.hpp"
 #include "ana/wire/frame.hpp"
-#include "wire_config.hpp"
+#include "ana/wire/registry.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/test/check.hpp>
@@ -11,7 +11,6 @@
 
 using namespace concordia::ana;
 using namespace concordia::ana::wire;
-using concordia::ana::test::wire_config;
 
 namespace {
 
@@ -131,12 +130,12 @@ LAPILLI_TEST("what does not fit is not written") {
 }
 
 LAPILLI_TEST("the dump names the numbers and hides the values") {
-	const auto registry = parse_registry(wire_config()).value();
-	const auto body = encode_request({0x7f02, 1, "SERVICE-SECRET", "PERSON-SECRET", *cbor::encode(Json{{"note", "PRIVATE"}})});
+	const auto registry = assigned_registry(65536);
+	const auto body = encode_request({0x0302, 1, "SERVICE-SECRET", "PERSON-SECRET", *cbor::encode(Json{{"note", "PRIVATE"}})});
 	const auto line = dump({FrameKind::request, 3, *body}, registry);
 	LAPILLI_CHECK(line.contains("Execute") && line.contains("#3") && line.contains("(14 bytes)"));
 	LAPILLI_CHECK(!line.contains("SECRET") && !line.contains("PRIVATE"));
-	const auto error = dump({FrameKind::error, 3, *encode_error({0x7f02, true, "SERVICE-SECRET", "\x80"})}, registry);
+	const auto error = dump({FrameKind::error, 3, *encode_error({0x0302, true, "SERVICE-SECRET", "\x80"})}, registry);
 	LAPILLI_CHECK(error.contains("UNAUTHENTICATED") && error.contains("retryable") && !error.contains("SECRET"));
 	LAPILLI_CHECK(dump({FrameKind::error, 3, *encode_error({0x7fff, false, "", "\x80"})}, registry).contains("未割り当て"));
 	LAPILLI_CHECK(dump({FrameKind::request, 3, "x"}, registry).contains("配置違反"));
@@ -156,13 +155,13 @@ LAPILLI_TEST("the reply envelope keeps the trace and refuses loose shapes") {
 	failed.error = true;
 	TraceCall coded = failed;
 	coded.call = "c4";
-	coded.code = 0x7f02;
+	coded.code = 0x0302;
 	const auto bytes = encode_reply({Json{{"a", 1}}, "in-progress", {seen, unseen, failed, coded}});
 	const auto reply = decode_reply(*bytes, kMax);
 	LAPILLI_CHECK(reply.has_value());
 	LAPILLI_CHECK_EQ(reply->chain_state, std::string("in-progress"));
 	LAPILLI_CHECK_EQ(reply->trace.size(), std::size_t{4});
-	LAPILLI_CHECK(reply->trace[3].error && reply->trace[3].code == 0x7f02);
+	LAPILLI_CHECK(reply->trace[3].error && reply->trace[3].code == 0x0302);
 	LAPILLI_CHECK_EQ(reply->trace[0].summary, std::string("valid"));
 	LAPILLI_CHECK(!reply->trace[1].observed && reply->trace[1].parent_call == "c1");
 	LAPILLI_CHECK(reply->trace[2].redacted && reply->trace[2].observed && reply->trace[2].to.empty());

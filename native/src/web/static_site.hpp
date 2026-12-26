@@ -25,7 +25,13 @@ public:
 std::optional<std::string> mime_type_for(std::string_view extension);
 
 class StaticSite {
+	//open だけが作れる印
+	struct Opened {
+		explicit Opened() = default;
+	};
+
 public:
+	StaticSite(Opened, std::filesystem::path root, std::string index_html) : root_(std::move(root)), index_html_(std::move(index_html)) {}
 	//root に index.html が無ければ投げる
 	static std::unique_ptr<StaticSite> open(const std::filesystem::path& root);
 
@@ -33,7 +39,6 @@ public:
 	[[nodiscard]] std::optional<lapilli::http::ServerResponse> serve(const lapilli::http::ServerRequest& request) const;
 
 private:
-	StaticSite(std::filesystem::path root, std::string index_html) : root_(std::move(root)), index_html_(std::move(index_html)) {}
 	[[nodiscard]] std::optional<lapilli::http::ServerResponse> file(std::string_view path, bool head) const;
 
 	std::filesystem::path root_;

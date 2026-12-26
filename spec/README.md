@@ -133,6 +133,7 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
 
 - feature:
   - [astra-with-sidecar.md](feature/astra-with-sidecar.md) — Astra With Sidecar (draft)
+  - [daily-guidance-hygiene.md](feature/daily-guidance-hygiene.md) — 日次スキル・メモリ点検 (draft)
   - [daily-vulnerability-intelligence.md](feature/daily-vulnerability-intelligence.md) — 日次CVE・ネイティブ依存・類似処理点検 (draft)
   - [delegation-profile-defaults.md](feature/delegation-profile-defaults.md) — Delegation model versions and adjustable effort (draft)
   - [delegation-spawn-target-validation.md](feature/delegation-spawn-target-validation.md) — 委託 spawn の着地検証とゾンビ回収

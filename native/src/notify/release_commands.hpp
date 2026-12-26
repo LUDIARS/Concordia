@@ -9,6 +9,7 @@
 // どちらも起動・ビルドを待つので、考え中を返した後の仕事は専用の列に積む (SlashCommand::post)。
 #pragma once
 #include "excubitor/client.hpp"
+#include "excubitor/service_work.hpp"
 #include "notify/discord_interactions.hpp"
 
 #include <lapilli/json.hpp>
@@ -56,6 +57,7 @@ struct ExControlResult {
 	std::optional<std::string> stderr_text;
 	std::optional<std::string> command;
 	std::optional<std::string> error;
+	bool stopped = false;	//Concordia が止まるので途中で抜けた
 };
 //POST /api/v1/services/:code/control の答え → 結果 (TS 版 controlExcubitorService。届かなければ error に理由)
 ExControlResult parse_ex_control(int status, const std::string& body);
@@ -67,6 +69,8 @@ struct ExCommandPorts {
 	std::function<std::vector<excubitor::Project>()> projects;
 	//POST /api/v1/services/:code/control (actor discord-command)
 	std::function<ExControlResult(const std::string& code, excubitor::ServiceAction action)> control;
+	//途中で Concordia が再起動しても続けられる仕事の口。あれば、起動と再起動はこれで頼み、control は使わない
+	excubitor::ServiceWork* work = nullptr;
 	//持ち主か (kill_switch)
 	std::function<bool(const std::string& user_id)> allowed;
 	std::function<bool(std::function<void()>)> post;
@@ -74,8 +78,16 @@ struct ExCommandPorts {
 };
 
 //考え中の後の仕事 (edit は途中の「積んだ」の知らせ)
+//channel_id は、再起動の後に結果を出す所
 std::string ex_reply(const ExCommandPorts& ports, excubitor::ServiceAction action, const std::string& project_code,
-	const std::function<void(const std::string&)>& edit);
+	const std::function<void(const std::string&)>& edit, const std::string& channel_id = {});
+
+//前の回が残した仕事の続き。/ex-run・/ex-reboot の仕事でなければ nullopt
+struct ResumedEx {
+	std::string channel_id;
+	std::string text;	//空なら、また途中で抜けた (次の起動で続ける)
+};
+std::optional<ResumedEx> resume_ex(const ExCommandPorts& ports, const excubitor::Work& work);
 
 SlashCommand ex_run_command(ExCommandPorts ports);
 SlashCommand ex_reboot_command(ExCommandPorts ports);

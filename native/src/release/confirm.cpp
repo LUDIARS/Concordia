@@ -168,39 +168,48 @@ ConfirmActionResult ConfirmService::start(const std::string& service_code, const
 	const auto built = build_clone(*paths.develop, deps_.npm);
 	if (!built.ok) return retryable_failure(runs, "ビルドに失敗: " + built.error.value_or(""));
 
+	return in_work(excubitor::kConfirmStartWork, Json{{"service", service_code}, {"sha", develop_sha}, {"built", built.ran}, {"principal", approved_by}},
+		[&](const WorkId& work) { return switch_to_develop(work, service_code, develop_sha, built.ran, runs); });
+}
+
+ConfirmActionResult ConfirmService::switch_to_develop(const WorkId& work, const std::string& service_code, const std::string& develop_sha, bool built,
+	const std::vector<ConfirmRun>& runs) {
 	//排他の切り替え: main 版を止めてから develop 版を起動する
-	if (const auto stopped = stop(service_code); !stopped.ok) {
+	if (const auto stopped = stop(work, "stop-main", service_code); !stopped.ok) {
+		if (stopped.stopped) return stopping(runs);
 		//止まったと確かめられないまま、同じポートの develop 版は起動しない。動いているなら、起動は何も変えずに終わる
-		const bool restored = start_up(service_code).ok;
-		return retryable_failure(runs, "main 版を止められませんでした (" + std::string(restored ? "main 版は動いています" : "main 版が動いているか分かりません。Excubitor で確かめてください") +
-			"): " + stopped.error);
+		const auto restored = start_up(work, "keep-main", service_code);
+		if (restored.stopped) return stopping(runs);
+		return retryable_failure(runs, "main 版を止められませんでした (" +
+			std::string(restored.ok ? "main 版は動いています" : "main 版が動いているか分かりません。Excubitor で確かめてください") + "): " + stopped.error);
 	}
-	const auto started = start_up(develop_service_code(service_code));
+	const auto started = start_up(work, "start-develop", develop_service_code(service_code), built);
+	if (started.stopped) return stopping(runs);
 	if (!started.ok) {
-		const auto message = "develop 版の起動に失敗しました (" + restored_text(rollback_to_main(service_code)) + "): " + started.error;
+		const auto restored = rollback_to_main(work, service_code);
+		if (restored.stopped) return stopping(runs);
+		const auto message = "develop 版の起動に失敗しました (" + restored_text(restored.ok) + "): " + started.error;
 		//答えが切れただけなら、develop の側が悪いとは言えない。待ちのまま残し、もう一度始められるようにする
 		return started.unknown ? retryable_failure(runs, message) : fail(runs, message);
 	}
 
-	const auto alive = wait_for_liveness(develop_service_code(service_code));
+	//仕事の口の成功は、死活の確かめまで済んでいる
+	const auto alive = work.empty() ? wait_for_liveness(develop_service_code(service_code)) : std::optional<bool>(true);
 	if (alive && !*alive) {
-		return fail(runs, "develop 版が起動しませんでした (" + restored_text(rollback_to_main(service_code)) + ")");
+		return fail(runs, "develop 版が起動しませんでした (" + restored_text(rollback_to_main(work, service_code).ok) + ")");
 	}
 
 	for (const auto& run : runs) deps_.repo->set_status(run.id, "confirming", ErrorUpdate::set(std::nullopt));
 	log("confirm started service=" + service_code + " runs=" + std::to_string(runs.size()) + " develop_sha=" + develop_sha);
 	return {true,
 		service_code + " を develop 版で起動しました (" + std::to_string(runs.size()) + " 件の変更 / " + lapilli::text::js_slice(develop_sha, 0, 7) + ")" +
-			(built.ran ? "" : " ※ビルド不要のリポのためビルドはスキップ") + "\n" + "確認できたら `/confirm ok " + service_code +
+			(built ? "" : " ※ビルド不要のリポのためビルドはスキップ") + "\n" + "確認できたら `/confirm ok " + service_code +
 			"`、 やめるなら `/confirm ng " + service_code + "`",
 		deps_.repo->list_open_for_service(service_code)};
 }
 
 ConfirmActionResult ConfirmService::ok(const std::string& service_code, const std::string& approved_by) {
-	std::vector<ConfirmRun> runs;
-	for (auto& run : deps_.repo->list_open_for_service(service_code)) {
-		if (run.status == "confirming") runs.push_back(std::move(run));
-	}
+	const auto runs = confirming(service_code);
 	if (runs.empty()) return {false, "確認中の変更がありません (" + service_code + ")。 先に /confirm start してください", {}};
 	std::set<std::string> first_approvers;
 	std::set<std::string> approved_shas;
@@ -227,18 +236,31 @@ ConfirmActionResult ConfirmService::ok(const std::string& service_code, const st
 		const auto main_sync = sync_main_clone(deps_.git, *paths.main);
 		if (!main_sync.ok) warn = "\n⚠️ main クローンの同期は見送りました: " + main_sync.error.value_or("");
 	}
-	if (const auto stopped = stop(develop_service_code(service_code)); !stopped.ok) {
+	const Promoted done{approved_by, promoted.stdout_text, warn};
+	return in_work(excubitor::kConfirmOkWork,
+		Json{{"service", service_code}, {"principal", approved_by}, {"sha", promoted.stdout_text}, {"warn", warn}},
+		[&](const WorkId& work) { return switch_to_main(work, service_code, done, runs); });
+}
+
+ConfirmActionResult ConfirmService::switch_to_main(const WorkId& work, const std::string& service_code, const Promoted& promoted,
+	const std::vector<ConfirmRun>& runs) {
+	auto warn = promoted.warn;
+	if (const auto stopped = stop(work, "stop-develop", develop_service_code(service_code)); !stopped.ok) {
+		if (stopped.stopped) return stopping(runs);
 		return keep_confirming(runs, "main 反映は済みましたが develop 版を止められませんでした (main 版は起動していません): " + stopped.error);
 	}
-	const auto started = start_up(service_code);
+	const auto started = start_up(work, "start-main", service_code);
+	if (started.stopped) return stopping(runs);
 	if (!started.ok) {
 		const auto message = "main 反映は済みましたが main 版の起動に失敗しました: " + started.error;
 		return started.unknown ? keep_confirming(runs, message) : fail(runs, message);
 	}
 
 	//反映も起動も済んでいる。確認の行を全部閉じてから、Actio のタスクを閉じる (1 件の失敗で、残りを確認中のままにしない)
+	std::set<std::string> first_approvers;
 	for (const auto& run : runs) {
-		deps_.repo->set_promotion_approval(run.id, approved_by);
+		if (run.start_approved_by && !run.start_approved_by->empty()) first_approvers.insert(*run.start_approved_by);
+		deps_.repo->set_promotion_approval(run.id, promoted.approved_by);
 		deps_.repo->set_status(run.id, "confirmed", ErrorUpdate::set(std::nullopt));
 	}
 	std::vector<std::string> open_tasks;
@@ -251,19 +273,24 @@ ConfirmActionResult ConfirmService::ok(const std::string& service_code, const st
 		}
 	}
 	if (!open_tasks.empty()) warn += "\n⚠️ Actio の確認タスクを完了にできませんでした: " + lapilli::text::js_join(open_tasks, "、");
-	log("confirm ok -> main service=" + service_code + " runs=" + std::to_string(runs.size()) + " main_sha=" + promoted.stdout_text +
-		" started_by=" + lapilli::text::js_join({first_approvers.begin(), first_approvers.end()}, ",") + " approved_by=" + approved_by);
+	log("confirm ok -> main service=" + service_code + " runs=" + std::to_string(runs.size()) + " main_sha=" + promoted.main_sha +
+		" started_by=" + lapilli::text::js_join({first_approvers.begin(), first_approvers.end()}, ",") + " approved_by=" + promoted.approved_by);
 	return {true,
 		service_code + ": develop を main に反映し、 main 版で起動しました (" + std::to_string(runs.size()) + " 件の確認を完了)" + warn, {}};
 }
 
 ConfirmActionResult ConfirmService::ng(const std::string& service_code, const std::optional<std::string>& reason) {
-	std::vector<ConfirmRun> runs;
-	for (auto& run : deps_.repo->list_open_for_service(service_code)) {
-		if (run.status == "confirming") runs.push_back(std::move(run));
-	}
+	const auto runs = confirming(service_code);
 	if (runs.empty()) return {false, "確認中の変更がありません (" + service_code + ")", {}};
-	if (!rollback_to_main(service_code)) {
+	return in_work(excubitor::kConfirmNgWork, Json{{"service", service_code}, {"reason", reason ? Json(*reason) : Json(nullptr)}},
+		[&](const WorkId& work) { return switch_back(work, service_code, reason, runs); });
+}
+
+ConfirmActionResult ConfirmService::switch_back(const WorkId& work, const std::string& service_code, const std::optional<std::string>& reason,
+	const std::vector<ConfirmRun>& runs) {
+	const auto restored = rollback_to_main(work, service_code);
+	if (restored.stopped) return stopping(runs);
+	if (!restored.ok) {
 		//確認中のままにする。もう一度 ng を出せば、続きから戻せる
 		const std::string message = "main 版に戻せませんでした。もう一度 `/confirm ng " + service_code + "` を試すか、Excubitor で起動してください";
 		return keep_confirming(runs, service_code + ": " + message);
@@ -276,6 +303,71 @@ ConfirmActionResult ConfirmService::ng(const std::string& service_code, const st
 		deps_.repo->list_open_for_service(service_code)};
 }
 
+std::vector<ConfirmRun> ConfirmService::confirming(const std::string& service_code) {
+	std::vector<ConfirmRun> runs;
+	for (auto& run : deps_.repo->list_open_for_service(service_code)) {
+		if (run.status == "confirming") runs.push_back(std::move(run));
+	}
+	return runs;
+}
+
+// ---- 仕事 (Concordia が途中で再起動しても続けられるようにする) ----
+
+ConfirmActionResult ConfirmService::in_work(const std::string& kind, const Json& input, const std::function<ConfirmActionResult(const WorkId&)>& act) {
+	const WorkId work = deps_.work ? deps_.work->open(kind, input) : WorkId();
+	auto result = act(work);
+	if (!work.empty() && !result.stopped) deps_.work->close(work);
+	return result;
+}
+
+ConfirmActionResult ConfirmService::stopping(const std::vector<ConfirmRun>& runs) {
+	return {.ok = false, .message = excubitor::kWorkStoppedText, .runs = runs, .stopped = true};
+}
+
+std::optional<ConfirmService::Resumed> ConfirmService::resume(const excubitor::Work& work) {
+	const auto text = [&work](const char* key) {
+		const auto found = work.input.find(key);
+		return found != work.input.end() && found->is_string() ? std::optional<std::string>(found->get<std::string>()) : std::nullopt;
+	};
+	Resumed out;
+	out.action = work.kind == excubitor::kConfirmStartWork ? "start" : work.kind == excubitor::kConfirmOkWork ? "ok" : "ng";
+	if (work.kind != excubitor::kConfirmStartWork && work.kind != excubitor::kConfirmOkWork && work.kind != excubitor::kConfirmNgWork) return std::nullopt;
+	out.service_code = text("service").value_or("");
+	out.principal = text("principal").value_or("");
+	log("confirm resumed action=" + out.action + " service=" + out.service_code);
+	if (!work.touched) {
+		out.result.message = "Concordia が途中で再起動しました。サービスは動かしていません。もう一度 `/confirm " + out.action + " " + out.service_code + "` を出してください";
+	} else if (out.action != "start" && confirming(out.service_code).empty()) {
+		//台帳まで書き終えたところで落ちた
+		out.result = {.ok = true, .message = out.service_code + ": 確認の " + out.action + " は終わっています", .runs = {}};
+	} else if (out.action == "start") {
+		//再起動をまたぐ間に積まれた変更は、この版に入っていない
+		const auto sha = text("sha").value_or("");
+		auto runs = deps_.repo->list_open_for_service(out.service_code);
+		std::erase_if(runs, [&sha](const ConfirmRun& run) { return run.develop_sha != sha; });
+		out.result = switch_to_develop(work.id, out.service_code, sha, work.input.value("built", true), runs);
+	} else if (out.action == "ok") {
+		out.result = switch_to_main(work.id, out.service_code, {out.principal, text("sha").value_or(""), text("warn").value_or("")}, confirming(out.service_code));
+	} else {
+		out.result = switch_back(work.id, out.service_code, text("reason"), confirming(out.service_code));
+	}
+	if (!out.result.stopped) deps_.work->close(work.id);
+	return out;
+}
+
+ConfirmService::Step ConfirmService::operate(const WorkId& work, const excubitor::WorkStep& step) {
+	try {
+		const auto result = deps_.work->operate(work, step);
+		using excubitor::WorkEnd;
+		if (result.end == WorkEnd::succeeded) return {.ok = true, .error = {}};
+		return {.ok = false, .unknown = result.end != WorkEnd::failed, .error = lapilli::text::js_slice(result.reason, 0, 300), .stopped = result.end == WorkEnd::stopped};
+	} catch (const std::exception& e) {
+		//控えを書けない。頼みが届いているかもしれない
+		log("operation outcome unknown service=" + step.code + " step=" + step.step + ": " + e.what());
+		return {.ok = false, .unknown = true, .error = "頼んだ結果を控えられませんでした"};
+	}
+}
+
 std::vector<ConfirmRun> ConfirmService::list() { return deps_.repo->list_open(); }
 
 std::optional<bool> ConfirmService::running(const std::string& code) {
@@ -286,46 +378,53 @@ std::optional<bool> ConfirmService::running(const std::string& code) {
 	}
 }
 
-ConfirmService::Step ConfirmService::stop(const std::string& code) {
+ConfirmService::Step ConfirmService::stop(const WorkId& work, const std::string& step, const std::string& code) {
+	if (!work.empty()) {
+		auto result = operate(work, {step, code, excubitor::ServiceAction::stop, false});
+		if (!result.ok && !result.stopped && running(code) == std::optional<bool>(false)) return {.ok = true, .error = {}};
+		return result;
+	}
 	std::string error;
 	try {
 		const auto result = deps_.control(code, excubitor::ServiceAction::stop);
-		if (result.ok) return {true, false, {}};
+		if (result.ok) return {.ok = true, .error = {}};
 		error = lapilli::text::js_slice(result.stderr_text.value_or("停止エラー"), 0, 300);
 	} catch (const std::exception& e) {
 		log("stop outcome unknown service=" + code + ": " + e.what());
 		error = "Excubitor の応答が分かりません";
 	}
 	//止まっているサービスの停止も失敗で返る。止まっていれば、目的は果たしている
-	if (running(code) == std::optional<bool>(false)) return {true, false, {}};
-	return {false, true, error};
+	if (running(code) == std::optional<bool>(false)) return {.ok = true, .error = {}};
+	return {.ok = false, .unknown = true, .error = error};
 }
 
-ConfirmService::Step ConfirmService::start_up(const std::string& code) {
+ConfirmService::Step ConfirmService::start_up(const WorkId& work, const std::string& step, const std::string& code, bool built) {
+	if (!work.empty()) return operate(work, {step, code, excubitor::ServiceAction::start, built});
 	try {
 		const auto result = deps_.control(code, excubitor::ServiceAction::start);
-		if (result.ok) return {true, false, {}};
-		return {false, false, result.stderr_text ? lapilli::text::js_slice(*result.stderr_text, 0, 300) : std::string("起動エラー")};
+		if (result.ok) return {.ok = true, .error = {}};
+		return {.ok = false, .error = result.stderr_text ? lapilli::text::js_slice(*result.stderr_text, 0, 300) : std::string("起動エラー")};
 	} catch (const std::exception& e) {
 		log("start outcome unknown service=" + code + ": " + e.what());
 	}
 	//頼みは届いているかもしれない。送り直さずに、今の状態を読む
-	if (running(code) == std::optional<bool>(true)) return {true, false, {}};
-	return {false, true, "Excubitor の応答が分かりません"};
+	if (running(code) == std::optional<bool>(true)) return {.ok = true, .error = {}};
+	return {.ok = false, .unknown = true, .error = "Excubitor の応答が分かりません"};
 }
 
 std::string ConfirmService::restored_text(bool restored) {
 	return restored ? "main 版に戻しました" : "main 版にも戻せませんでした。Excubitor で起動してください";
 }
 
-bool ConfirmService::rollback_to_main(const std::string& service_code) {
+ConfirmService::Step ConfirmService::rollback_to_main(const WorkId& work, const std::string& service_code) {
 	//develop 版を止められなくても、main 版の起動は試す (ポートが空いていなければ Excubitor が断る)
-	if (const auto stopped = stop(develop_service_code(service_code)); !stopped.ok) {
+	if (const auto stopped = stop(work, "undo-develop", develop_service_code(service_code)); !stopped.ok) {
+		if (stopped.stopped) return stopped;
 		log("develop 版を止められない service=" + service_code + ": " + stopped.error);
 	}
-	const auto started = start_up(service_code);
-	if (!started.ok) log("main 版への切り戻しに失敗した (手動で起動が要る) service=" + service_code + ": " + started.error);
-	return started.ok;
+	const auto started = start_up(work, "restore-main", service_code);
+	if (!started.ok && !started.stopped) log("main 版への切り戻しに失敗した (手動で起動が要る) service=" + service_code + ": " + started.error);
+	return started;
 }
 
 std::optional<bool> ConfirmService::wait_for_liveness(const std::string& code) {

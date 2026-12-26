@@ -3,14 +3,14 @@
 #include "notify/test_forum_merge.hpp"
 
 #include "notify/test_forum_controls.hpp"
+#include "pr/revisor_work.hpp"
 #include "pr/revisor_write.hpp"
-
 
 namespace concordia::notify {
 
 namespace {
 
-enum class OutcomeKind { merged, failed, unknown };
+enum class OutcomeKind { merged, failed, unknown, continues };
 struct MergeOutcome {
 	OutcomeKind kind = OutcomeKind::failed;
 	std::string how;	//merged のとき: merged | already_merged | confirmed
@@ -70,6 +70,8 @@ MergeOutcome run_merge(const TestSurfaceRow& surface, const TestForumMergeDeps& 
 	try {
 		deps.revisor.merge(target->id);
 		return {OutcomeKind::merged, "merged", ""};
+	} catch (const pr::RevisorWorkContinues&) {
+		return {OutcomeKind::continues, "", ""};
 	} catch (const std::exception& error) {
 		const auto failure = pr::classify_merge_failure(&error);
 		const auto* merge_error = dynamic_cast<const pr::RevisorMergeError*>(&error);
@@ -148,6 +150,12 @@ void merge_test(const MergeInteraction& interaction, const std::optional<TestSur
 		}
 		return;
 	}
+	if (outcome.kind == OutcomeKind::continues) {
+		//受付は残す。終わりは settle_late_merge が書く
+		if (deps.info) deps.info("test-forum merge continues in revisor surface=" + std::to_string(id));
+		if (ui) best_effort("continues notice", [&] { ui->post_notice(claimed, merge_continues_notice(pr_number, user)); });
+		return;
+	}
 	if (outcome.kind == OutcomeKind::unknown) {
 		//受付は残す。Revisor で merged / closed に決まれば同期がスレッドを閉じる
 		warn_of(deps, "test-forum merge outcome unknown surface=" + std::to_string(id) + "; keeping the merge claim");
@@ -160,6 +168,27 @@ void merge_test(const MergeInteraction& interaction, const std::optional<TestSur
 	if (released.check_status != std::optional<std::string>("test_ok") || !is_merge_allowed_state(released.run_state)) return;
 	best_effort("pressed controls restore", [&] { interaction.edit_reply(pressed_controls ? MergeView::controls : MergeView::merge_button, released); });
 	if (!pressed_controls && released.controls_message_id && ui) best_effort("controls restore", [&] { ui->refresh_controls(released); });
+}
+
+bool settle_late_merge(const pr::RevisorSettled& settled, const TestForumMergeDeps& deps) {
+	using End = pr::RevisorSettled::End;
+	auto& surfaces = *deps.surfaces;
+	for (const auto& row : surfaces.list_open()) {
+		if (row.run_state != "merging" || row.local_pr_id != std::optional<std::string>(settled.local_pr_id)) continue;
+		if (settled.end == End::done) surfaces.mark_merged(row.id);
+		if (settled.end == End::failed) surfaces.release_merge(row.id);
+		if (!deps.ui) return false;
+		const auto now = surfaces.find_open(row.id).value_or(row);
+		try {
+			deps.ui->post_notice(now, pr::describe_settled(settled));
+			if (settled.end != End::unknown && now.controls_message_id) deps.ui->refresh_controls(now);
+			return true;
+		} catch (const std::exception& error) {
+			warn_of(deps, "test-forum late merge notice failed surface=" + std::to_string(row.id) + ": " + error.what());
+			return false;
+		}
+	}
+	return false;
 }
 
 } // namespace concordia::notify

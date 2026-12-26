@@ -39,7 +39,7 @@ const char* merge_failure_reason_name(MergeFailureReason reason);
 struct MergeFailure {
 	MergeFailureReason reason = MergeFailureReason::unknown;
 	std::string detail;	//返してよい定型文 (パス・URL を含まない)
-	//Revisor がマージせずに断ったと言い切れる。false なら、済んでいるかを読み直して確かめる
+	//Revisor がマージせずに断ったか、頼みが届いていないと言い切れる。false なら、済んでいるかを読み直して確かめる
 	bool refused = false;
 };
 
@@ -61,6 +61,11 @@ private:
 	std::optional<std::string> code_;
 	bool timed_out_ = false;
 };
+
+//Concordia が自分で付ける code。Revisor へ頼みが届いていない (この後に始まることも無い)。status は 408 を添える
+inline constexpr const char* kRevisorNotReceived = "CONCORDIA_NOT_RECEIVED";
+//同じく、Revisor が何もせずに断った。理由の名前は分からない
+inline constexpr const char* kRevisorRefused = "CONCORDIA_REFUSED";
 
 //応答の code を先に見て、無ければ TS 版と同じく 409 の文を読む。RevisorMergeError 以外 (nullptr を含む) は unknown
 MergeFailure classify_merge_failure(const std::exception* error);
@@ -193,6 +198,8 @@ struct LocalPrTarget {
 inline constexpr std::int64_t kRevisorMergeTimeoutMs = 180000;
 inline constexpr std::int64_t kRevisorSubmissionTimeoutMs = 15000;
 
+class RevisorWork;	//revisor_work.hpp
+
 struct RevisorWriterOptions {
 	//マージ・取り下げ・単一取得のポート (TS 版 RevisorClient.resolvePort。Excubitor の観測値 → catalog)。失敗は throw
 	std::function<int()> resolve_port;
@@ -206,13 +213,15 @@ struct RevisorWriterOptions {
 	std::int64_t merge_timeout_ms = kRevisorMergeTimeoutMs;
 	std::int64_t submission_timeout_ms = kRevisorSubmissionTimeoutMs;
 	std::int64_t summary_timeout_ms = kRevisorSummaryTimeoutMs;
+	//マージ・提出・審査のやり直しを、サービス間の通信で頼む口。空なら HTTP の口。RevisorWriter より長く生かす
+	RevisorWork* work = nullptr;
 };
 
 class RevisorWriter {
 public:
 	explicit RevisorWriter(RevisorWriterOptions options);
 
-	//変更系。失敗は RevisorMergeError (token 無しは status 401、届かなければ status 無し、打ち切りは timed_out)
+	//変更系。失敗は RevisorMergeError (token 無しは status 401、届かなければ status 無し、打ち切りは timed_out)。work があれば、マージは RevisorWorkContinues も投げる
 	void merge_local_pr(const std::string& id) const;
 	void close_local_pr(const std::string& id, const std::optional<std::string>& reason) const;
 	void promote_local_pr(const std::string& id, const std::string& session_id) const;

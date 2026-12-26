@@ -91,6 +91,9 @@ repo+sha 単位なので、連続マージのように**別々の sha** が続�
 `spec/feature/testing-traffic.md` と cc-deploy の既存ルールであり、この機構はそれを
 変更しない。
 
+**C++ 版**: サービス間の通信を開くと (`CONCORDIA_SERVICE_LINK=1`)、Excubitor への再起動の依頼は [service-chain.md](service-chain.md) の運び方に変わる。
+ビルドは Concordia が済ませてから頼むので、Excubitor はもう一度ビルドしない。途中で Concordia が再起動しても、結果を受け取って出す。
+
 ## 4. 記録 (無言にしない)
 
 **Requirement ID: `SPEC-CHECKOUT-PUBLISHED-DEPLOY-RECORD`**

@@ -3,6 +3,7 @@
 #include "pr/merge.hpp"
 
 #include "pr/normalize.hpp"
+#include "pr/revisor_work.hpp"
 #include "shared/repo_origin.hpp"
 
 #include <lapilli/text.hpp>
@@ -131,6 +132,11 @@ LocalPrActionResult run_local_pr_merge(const LocalPrActionDeps& deps, const std:
 			emit(deps, "info", "local PR merge timed out on the client but Revisor completed it",
 				Json{{"local_pr_id", local_pr_id}, {"session_id", opt_json(session_id)}});
 			return merged("timed_out");
+		}
+		//待つのをやめただけで、Revisor は続けている (サービス間の通信で頼んだとき)。終わりは管制チャンネルに出る
+		if (const auto* continues = dynamic_cast<const RevisorWorkContinues*>(&error)) {
+			emit(deps, "info", "local PR merge is still running in Revisor", Json{{"local_pr_id", local_pr_id}, {"session_id", opt_json(session_id)}});
+			return {202, Json{{"merged", false}, {"pending", true}, {"local_pr_id", local_pr_id}, {"detail", continues->what()}}};
 		}
 		//生の失敗の文は credentials・endpoint・パスを含み得るので、分類にだけ使い応答にもログにも残さない
 		const auto* merge_error = dynamic_cast<const RevisorMergeError*>(&error);

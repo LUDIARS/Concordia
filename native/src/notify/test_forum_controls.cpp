@@ -105,4 +105,8 @@ std::string merge_unknown_notice(double pr_number, const std::string& user_id, c
 		"Revisor でマージ済みになれば、同期がこのスレッドへ記録して閉じます。";
 }
 
+std::string merge_continues_notice(double pr_number, const std::string& user_id) {
+	return "⏳ #" + js_number(pr_number) + " のマージは Revisor で続いています (" + operator_line(user_id) + ")。終わったらこのスレッドへ投稿します。";
+}
+
 } // namespace concordia::notify

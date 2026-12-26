@@ -4,7 +4,7 @@
 //   - src/deploy/release-published-runtime.ts の SqliteReleaseNoticeLedger (release_notice_ledger、移行 104)
 //   - src/deploy/package-updates-runtime.ts の SqlitePackageUpdateLedger (package_update_ledger、移行 140。失敗した添字は外す)
 //   - src/deploy/project-created-runtime.ts の SqliteProjectNoticeLedger (project_notice_ledger、移行 105)
-// notice_pending と checkout_deploy_queue は C++ 版で足した表 (届いていない宛先と、始めていない配備の控え)。service_notice_ledger も同じ (サービスからの知らせ)。
+// notice_pending・notice_inbox・checkout_deploy_queue は C++ 版で足した表 (届いていない宛先・配り終えていない知らせ・始めていない配備の控え)。service_notice_ledger も同じ (サービスからの知らせ)。
 // 残りの表は TS 版と同じ DDL で、同じ DB のファイルを別の接続で使う。無ければ作り、あれば列を確かめる (足りなければ DeployLedgerSchemaError。
 // 計画の決定 10 と同じ)。received_at はミリ秒 (TS 版の Date.now())。接続 1 本を mutex で守る。
 #pragma once
@@ -45,6 +45,20 @@ public:
 	NoticeLedger release(const std::string& repository, const std::string& tag);
 	//ほかのサービスからの知らせ (sender は鍵の ID)
 	NoticeLedger service(const std::string& sender, const std::string& notice_id);
+
+	//受け付けて、まだ配り終えていない知らせ。再起動しても残る
+	struct InboxNotice {
+		std::int64_t id = 0;
+		std::string kind;
+		std::string body;	//受けた要求の本文 (JSON)
+		std::int64_t received_at = 0;
+		int retries = 0;	//届かなかった宛先へ送り直した回数
+	};
+	InboxNotice keep_notice(const std::string& kind, const std::string& body);
+	void count_notice_retry(std::int64_t id);
+	void drop_notice(std::int64_t id);
+	//古い順
+	std::vector<InboxNotice> kept_notices();
 
 	//checkout の前進で始める配備の待ち。再起動しても残る
 	struct CheckoutJob {

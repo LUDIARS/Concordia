@@ -11,6 +11,7 @@
 // 実行中は試験の占有 (service_test_claims) を concordia:checkout-deploy の名前で取り、終われば外す。
 #pragma once
 #include "checkouts/claims.hpp"
+#include "excubitor/service_work.hpp"
 #include "release/clones.hpp"
 
 #include <lapilli/json.hpp>
@@ -34,7 +35,7 @@ inline constexpr std::int64_t kCheckoutDedupeWindowMs = 10 * 60000;
 // ---- 結果 ----
 
 struct DeployOutcome {
-	std::string kind;	//skipped | deployed | failed
+	std::string kind;	//skipped | deployed | failed | stopped (Concordia が止まるので途中で抜けた。次の起動で続ける。記録しない)
 	std::string reason;	//skipped: no_repository | no_service | no_main_clone | claim_conflict
 	std::string stage;	//failed: build | restart
 	std::optional<std::string> repository;
@@ -65,6 +66,8 @@ struct CheckoutDeployDeps {
 	std::function<std::vector<std::string>()> workspace_roots;
 	//Excubitor の restart (届かない・2xx 以外は throw)
 	std::function<RestartResult(const std::string& code)> restart;
+	//途中で Concordia が再起動しても続けられる仕事の口。あれば、再起動はこれで頼み、restart は使わない
+	excubitor::ServiceWork* work = nullptr;
 	checkouts::ClaimsRepository* claims = nullptr;
 	std::function<release::BuildResult(const std::string& repo_path)> build;
 	std::function<std::int64_t()> now_ms;
@@ -83,8 +86,16 @@ public:
 	explicit CheckoutDeployer(CheckoutDeployDeps deps);
 	DeployOutcome deploy(const CheckoutDeployInput& input);
 
+	//前の回が残した仕事の続き (自分の再起動で終わる配備も、ここで結果が分かる)。配備の仕事でなければ nullopt
+	struct Resumed {
+		CheckoutDeployInput input;
+		DeployOutcome outcome;
+	};
+	std::optional<Resumed> resume(const excubitor::Work& work);
+
 private:
-	DeployOutcome run(const std::string& repo_name, const std::string& service_code, const std::string& main_clone, const std::optional<std::string>& sha);
+	DeployOutcome restart(const std::string& work, const std::string& repo_name, const std::string& service_code, bool built);
+	DeployOutcome run(const std::string& repository, const std::string& repo_name, const std::string& service_code, const std::string& main_clone, const std::optional<std::string>& sha);
 	std::shared_ptr<std::mutex> lock_for(const std::string& service_code);
 
 	CheckoutDeployDeps deps_;

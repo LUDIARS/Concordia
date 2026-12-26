@@ -1,0 +1,29 @@
+# サービス間の通信 (AIFormat protocol/service-transport.md) に載せる部分。説明: spec/feature/service-chain.md。
+# concordia_core の部品 (SQLite・HTTP・設定) と、運営エンジンの契約の型 (ana/contract) を使う側で、どちらからも参照しない。
+add_library(concordia_chain STATIC
+	execute.cpp
+	follower.cpp
+	json_bridge.cpp
+	link_config.cpp
+	operation_ledger.cpp
+	revisor_operations.cpp
+	runtime.cpp
+	service_link.cpp
+	service_operations.cpp
+)
+target_include_directories(concordia_chain PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(concordia_chain PUBLIC concordia_core concordia_ana Celeritas::celeritas)
+concordia_configure_target(concordia_chain)
+
+if(CONCORDIA_NATIVE_TESTS)
+	#使い捨ての鍵と、試験の認証局の署名を作る。取り込んだライブラリの中で見つけた分は、ここからは見えない
+	find_package(OpenSSL 3 REQUIRED)
+	foreach(name link operation_ledger revisor_operations service_operations)
+		add_executable(concordia_test_chain_${name} "${PROJECT_SOURCE_DIR}/tests/chain/${name}_test.cpp")
+		target_link_libraries(concordia_test_chain_${name} PRIVATE concordia_chain Lapilli::test_main OpenSSL::Crypto)
+		target_include_directories(concordia_test_chain_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+		concordia_configure_test(concordia_test_chain_${name})
+		concordia_place_runtime_dlls(concordia_test_chain_${name})
+		add_test(NAME concordia.chain.${name} COMMAND concordia_test_chain_${name})
+	endforeach()
+endif()

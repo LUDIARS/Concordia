@@ -95,6 +95,11 @@ repository の突き合わせは `normalizeRepoOrigin` で `owner/repo` に正�
 
 `project_registered_via` はどの登録で管理下と判定したか (`project_codes` / `team_repos`)。
 
+## 5.1 マージが続いているとき (C++ 版)
+
+C++ 版で Revisor への頼みをサービス間の通信に移すと (`spec/feature/service-chain.md`)、20 秒で終わらないマージは
+`202` と `{"merged": false, "pending": true, "local_pr_id": "…", "detail": "…"}` で答える。認可と監査は変わらない。
+
 ## 6. 現時点の限界
 
 `merge_pr` は社員名簿の役職 (staff / manager / executive) で決まる **全社共通** の権限で、

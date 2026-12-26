@@ -317,6 +317,7 @@
     { "glob": "native/src/projects/**", "layer": "domain-logic" },
     { "glob": "native/src/staff/**", "layer": "domain-logic" },
     { "glob": "native/src/taskflow/**", "layer": "domain-logic" },
+    { "glob": "native/src/chain/**", "layer": "infrastructure" },
     { "glob": "native/src/checkouts/**", "layer": "infrastructure" },
     { "glob": "native/src/config/**", "layer": "infrastructure" },
     { "glob": "native/src/excubitor/**", "layer": "infrastructure" },

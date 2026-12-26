@@ -3,8 +3,9 @@
 #
 # 依存は Lapilli (lib/lapilli のサブモジュール) が許すものだけ:
 #   C++23 (利用者の指示、2026-12-24) / OS API / Boost 1.87 のヘッダ / nlohmann_json 3.11.3 / OpenSSL 3 / Lorica / システムの SQLite3
+# サービス間の通信だけは Celeritas (と、それが使う Portus) を足す (cmake/ConcordiaChainDependencies.cmake)
 # Cc は LLM を起動しないので Lapilli::one_shot は作らない。
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.25)
 project(ConcordiaNative VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -31,12 +32,16 @@ option(CONCORDIA_NATIVE_TESTS "Build the Concordia native tests" ON)
 option(CONCORDIA_NATIVE_FUZZ "Build the libFuzzer targets (clang only)" OFF)
 set(CONCORDIA_LAPILLI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/lapilli" CACHE PATH "Lapilli checkout (default: the submodule)")
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ConcordiaChainDependencies.cmake")
+concordia_provide_lorica()
+
 # Lapilli native: core / crypto / net。one_shot は持たない (Cc は claude -p / codex exec を起動しない)。
 set(LAPILLI_NATIVE_ONE_SHOT OFF CACHE BOOL "" FORCE)
 set(LAPILLI_NATIVE_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${CONCORDIA_LAPILLI_DIR}/native" "${CMAKE_BINARY_DIR}/_lapilli_native")
 # lapilli::sqlite (TS 版と同じ SQLite のファイルを読み書きする)
 add_subdirectory("${CONCORDIA_LAPILLI_DIR}/cpp/sqlite" "${CMAKE_BINARY_DIR}/_lapilli_sqlite")
+concordia_provide_celeritas()
 
 function(concordia_configure_target target)
 	target_compile_features(${target} PUBLIC cxx_std_23)
@@ -234,6 +239,7 @@ add_library(concordia_core STATIC
 	src/pr/revisor_config.cpp
 	src/pr/channel.cpp
 	src/pr/commands.cpp
+	src/pr/revisor_work.cpp
 	src/pr/revisor_write.cpp
 	src/pr/revisor_repositories.cpp
 	src/pr/merge.cpp
@@ -246,6 +252,7 @@ add_library(concordia_core STATIC
 	src/release/confirm.cpp
 	src/deploy/notices.cpp
 	src/deploy/ledgers.cpp
+	src/deploy/notice_desk.cpp
 	src/deploy/checkout_deploy.cpp
 	src/deploy/runtime.cpp
 	src/deploy/subsidiary_targets.cpp
@@ -512,8 +519,9 @@ target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapill
 concordia_configure_target(concordia_core)
 
 add_executable(concordia src/main.cpp)
-target_link_libraries(concordia PRIVATE concordia_core concordia_ana)
+target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain)
 concordia_configure_target(concordia)
+concordia_place_runtime_dlls(concordia)
 
 #dots の PC で動く CDGD のマネジメントの MCP server (stdio)
 add_executable(concordia-management-mcp src/management_mcp_main.cpp)
@@ -640,6 +648,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		github_issues
 		org_notices
 		unicode
+		service_work
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -665,6 +674,9 @@ endif()
 
 # ANA-Cc (運営エンジン)
 add_subdirectory(src/ana)
+
+# サービス間の通信
+add_subdirectory(src/chain)
 
 # 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)
 add_subdirectory(fuzz)

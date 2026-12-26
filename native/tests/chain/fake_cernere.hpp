@@ -1,0 +1,191 @@
+// Domain: service-chain
+// 試験の相手: Cernere のサービス間の口 (spec/interface/service-link.md) のうち、セッション・一覧・資格の発行を、本物の接続の上で答える。
+// 資格は、試験のたびに作る鍵で署名した PASETO v4.public。受ける側は本物の確かめ方 (portus::ServiceTrust) で見る。
+#pragma once
+#include "ana/contract/primitives.hpp"
+#include "chain/service_link.hpp"
+#include "shared/text.hpp"
+#include "throwaway_key.hpp"
+
+#include <celeritas/node.hpp>
+#include <portus/cbor.hpp>
+#include <portus/crypto.hpp>
+
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace concordia::test {
+
+//Thread-safety: thread-safe。登録 (公開の値) は open の前に入れる
+class FakeCernere {
+public:
+	std::string own_key = new_key();
+	std::string local_name = "ce-test-" + shared::random_uuid();
+	std::string client = "id:secret";	//Concordia の登録
+
+	FakeCernere() = default;
+	~FakeCernere() { close(); }
+	FakeCernere(const FakeCernere&) = delete;
+	FakeCernere& operator=(const FakeCernere&) = delete;
+
+	//サービスの鍵を登録する。二度目は入れ替え
+	void enroll(const std::string& service, const std::string& key_pem) {
+		change([&] { keys_[service] = fingerprint(key_pem); });
+	}
+	//from が to を呼んでよいか
+	void allow(const std::string& from, const std::string& to, bool allowed = true) {
+		change([&] {
+			if (allowed) pairs_.emplace(from, to);
+			else pairs_.erase({from, to});
+		});
+	}
+	//service が受け取る一覧
+	portus::Json register_of(const std::string& service) {
+		const std::lock_guard lock(mutex_);
+		return register_for(service);
+	}
+	int opened() {
+		const std::lock_guard lock(mutex_);
+		return opened_;
+	}
+
+	void open() {
+		celeritas::NodeOptions options;
+		options.service = chain::kCernereService;
+		options.identity = identity_of(own_key);
+		options.local_name = local_name;
+		options.peer_check = [this](const celeritas::PeerKey& key) -> std::optional<std::string> {
+			const std::lock_guard lock(mutex_);
+			for (const auto& [service, registered] : keys_) {
+				if (registered == key.sha256) return service;
+			}
+			return std::nullopt;
+		};
+		options.verify = [this](const celeritas::Credentials& credentials) -> std::optional<celeritas::Caller> {
+			const std::lock_guard lock(mutex_);
+			const bool opening = credentials.operation == std::to_underlying(portus::ServiceLinkOperation::open_session);
+			if (credentials.service_auth != (opening ? client : own_token_)) return std::nullopt;
+			return celeritas::Caller{.service = credentials.connected_service, .subject = {}};
+		};
+		const auto operation = [this](portus::ServiceLinkOperation number, auto handle) {
+			return celeritas::Operation{.number = std::to_underlying(number),
+				.contract_versions = {portus::kServiceLinkVersion},
+				.errors = {.version_unsupported = 0x0501, .unauthenticated = 0x0502, .busy = 0x0506, .unavailable = 0x0507},
+				.handle = [this, handle](celeritas::Request&& request, celeritas::Reply reply) { (this->*handle)(request, reply); },
+				.runs_on = celeritas::RunsOn::Worker};
+		};
+		options.operations = {operation(portus::ServiceLinkOperation::open_session, &FakeCernere::open_session),
+			operation(portus::ServiceLinkOperation::issue_service_auth, &FakeCernere::issue), operation(portus::ServiceLinkOperation::wait_register, &FakeCernere::wait)};
+		auto started = celeritas::Node::start(std::move(options));
+		if (!started.node) throw std::runtime_error("fake cernere: " + started.detail);
+		node_ = std::move(started.node);
+	}
+	void close() {
+		if (node_) node_->stop();
+		node_.reset();
+	}
+
+private:
+	template <class Act>
+	void change(const Act& act) {
+		const std::lock_guard lock(mutex_);
+		act();
+		++revision_;
+		if (waiting_) waiting_->finish(bytes(portus::Json::object({{"register", register_for(chain::kSelfService)}})));
+		waiting_.reset();
+	}
+	static std::string bytes(const portus::Json& value) { return portus::cbor_encode(value).bytes.value(); }
+
+	portus::Json register_for(const std::string& service) const {
+		portus::Json::Array peers;
+		for (const auto& [other, key] : keys_) {
+			const bool inbound = pairs_.contains({other, service});
+			const bool outbound = pairs_.contains({service, other});
+			if (other == service || (!inbound && !outbound)) continue;
+			peers.push_back(portus::Json::object({{"service", other}, {"keys", portus::Json::Array{portus::Json(key)}}, {"generation", 1}, {"inbound", inbound},
+				{"outbound", outbound}, {"scopes", portus::Json::Array{}}}));
+		}
+		return portus::Json::object({{"revision", "r" + std::to_string(revision_)},
+			{"signingKeys", portus::Json::Array{portus::Json::object({{"kid", "k1"}, {"publicKey", portus::base64_encode(raw_public_key())}})}},
+			{"peers", std::move(peers)}});
+	}
+	std::string raw_public_key() const {
+		std::string out(32, '\0');
+		std::size_t size = out.size();
+		//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え
+		EVP_PKEY_get_raw_public_key(signing_.get(), reinterpret_cast<unsigned char*>(out.data()), &size);
+		return out;
+	}
+	std::string token(const std::string& audience, const std::string& key) const {
+		const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+		const auto payload = portus::Json::object({{"kind", "service"}, {"sub", chain::kSelfService}, {"aud", audience}, {"scope", ""},
+																	  {"cnf", portus::Json::object({{"spki", key}})}, {"gen", 1}, {"iat", ana::format_time(now)},
+																	  {"exp", ana::format_time(now + kLifeMs)}, {"jti", shared::random_uuid()}})
+									 .dump();
+		//PAE("v4.public.", payload, "", "")
+		std::string signed_text = le64(4);
+		for (const std::string& piece : {std::string("v4.public."), payload, std::string(), std::string()}) signed_text += le64(piece.size()) + piece;
+		const std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+		std::string signature(64, '\0');
+		std::size_t size = signature.size();
+		EVP_DigestSignInit(context.get(), nullptr, nullptr, nullptr, signing_.get());
+		//NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast): 同上
+		EVP_DigestSign(context.get(), reinterpret_cast<unsigned char*>(signature.data()), &size, reinterpret_cast<const unsigned char*>(signed_text.data()),
+			signed_text.size());
+		//NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
+		return "v4.public." + portus::base64url_encode(payload + signature);
+	}
+	static std::string le64(std::uint64_t value) {
+		std::string out;
+		for (int i = 0; i < 8; ++i, value >>= 8U) out.push_back(static_cast<char>(value & 0xffU));
+		return out;
+	}
+
+	void open_session(const celeritas::Request& request, const celeritas::Reply& reply) {
+		const std::lock_guard lock(mutex_);
+		++opened_;
+		key_ = request.params.at("key").as_string();
+		own_token_ = token(chain::kCernereService, key_);
+		reply.finish(bytes(portus::Json::object({{"session", "s" + std::to_string(opened_)}, {"token", own_token_}, {"expiresInMs", kLifeMs},
+			{"register", register_for(chain::kSelfService)}})));
+	}
+	void issue(const celeritas::Request& request, const celeritas::Reply& reply) {
+		const std::lock_guard lock(mutex_);
+		const auto audience = request.params.at("audience").as_string();
+		if (!pairs_.contains({chain::kSelfService, audience})) reply.refuse({.code = 0x0504});
+		else reply.finish(bytes(portus::Json::object({{"token", token(audience, key_)}, {"expiresInMs", kLifeMs}})));
+	}
+	//変わるまで待たせる (本物は 10 秒で空を返す。試験はそれより短い)
+	void wait(const celeritas::Request& request, const celeritas::Reply& reply) {
+		const std::lock_guard lock(mutex_);
+		if (request.params.at("revision").as_string() != "r" + std::to_string(revision_)) {
+			reply.finish(bytes(portus::Json::object({{"register", register_for(chain::kSelfService)}})));
+		} else {
+			waiting_ = reply;
+		}
+	}
+
+	static constexpr std::int64_t kLifeMs = 900000;
+	const OwnedKey signing_ = make_key();
+	std::mutex mutex_;
+	std::map<std::string, std::string> keys_;
+	std::set<std::pair<std::string, std::string>> pairs_;
+	int revision_ = 1;
+	int opened_ = 0;
+	std::string key_;
+	std::string own_token_;
+	std::optional<celeritas::Reply> waiting_;
+	std::unique_ptr<celeritas::Node> node_;
+};
+
+} // namespace concordia::test

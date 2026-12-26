@@ -148,6 +148,9 @@ C++ 版 (`native/`) だけの違い:
 6. `confirm_runs.status = confirmed`。 全部の行を閉じてから確認タスクを done に (閉じられなかった物は答えに書く)
 7. testing release
 
+**C++ 版**: サービス間の通信を開くと (`CONCORDIA_SERVICE_LINK=1`)、ここでの Excubitor への起動と停止は [service-chain.md](service-chain.md) の運び方に変わる。
+死活を自分では待たず、Excubitor が確かめた結果で決める。途中で Concordia が再起動しても、続きから終わらせる。
+
 ## 8. 実装スコープ
 
 - [ ] `src/db/schema.ts`: `confirm_runs` テーブル

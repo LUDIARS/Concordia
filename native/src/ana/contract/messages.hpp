@@ -1,5 +1,5 @@
 // 共通 6 操作のメッセージ (共通 IF 案 §6)。JSON の形で組み立て・検査し、通信では決定的 CBOR に載せる。
-// wire の操作番号・エラー番号は AIFormat で未採番なので、ここには名前だけを持つ (番号は設定で渡されるまで送れない)。
+// ここには名前だけを持つ。wire の番号は wire/registry.hpp (正本は AIFormat の protocol/service-operations.md)。
 #pragma once
 #include "ana/contract/catalog.hpp"
 

@@ -283,7 +283,13 @@ void StopSwitch::remove(std::uint64_t id) {
 void StopSwitch::stop() {
 	const std::lock_guard lock(mutex_);
 	stopped_ = true;
+	changed_.notify_all();
 	for (const auto& [id, wake] : wakes_) wake();
+}
+
+bool StopSwitch::wait_for(std::chrono::milliseconds pause) {
+	std::unique_lock lock(mutex_);
+	return changed_.wait_for(lock, pause, [this] { return stopped_; });
 }
 
 bool StopSwitch::stopped() const {
@@ -293,6 +299,15 @@ bool StopSwitch::stopped() const {
 
 Followed follow(const OperationLedger::Operation& operation, bool fresh, const FollowDeps& deps, const FollowTiming& timing) {
 	return Following(operation, deps, timing).run(fresh);
+}
+
+const portus::ChainProblem* first_failure(const portus::ChainCall& call) {
+	const portus::ChainUnit* first = nullptr;
+	for (const auto& [id, unit] : call.units()) {
+		if (!unit.error || unit.status != portus::UnitStatus::failed || unit.error->kind == "child-failed") continue;
+		if (first == nullptr || unit.seq < first->seq) first = &unit;
+	}
+	return first != nullptr ? &*first->error : nullptr;
 }
 
 celeritas::Answer ask(celeritas::Outgoing request, std::chrono::milliseconds wait, const celeritas::Peer& peer, StopSwitch& stop) {

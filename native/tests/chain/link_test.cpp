@@ -125,6 +125,14 @@ LAPILLI_TEST("足りない設定と合わない設定は、名前だけの理由
 	auto with_actio = good;
 	with_actio["CONCORDIA_SERVICE_LINK_ACTIO"] = "1";
 	LAPILLI_CHECK((*read(with_actio))->actio.has_value());
+	//計算の仕事を頼むのも同じ。Excubitor が別の PC なら、受けてもらえないので始めない
+	broken("CONCORDIA_SERVICE_LINK_COMPUTE", "yes");
+	broken("CONCORDIA_SERVICE_LINK_COMPUTE", "1");
+	LAPILLI_CHECK(!(*config)->compute);
+	auto with_compute = good;
+	with_compute["CONCORDIA_SERVICE_LINK_COMPUTE"] = "1";
+	with_compute.erase("CONCORDIA_SERVICE_LINK_EXCUBITOR_URL");
+	LAPILLI_CHECK((*read(with_compute))->compute);
 	LAPILLI_CHECK(!read(good, ""));
 	for (const char* name : {"CONCORDIA_CERNERE_CLIENT_ID", "CONCORDIA_CERNERE_CLIENT_SECRET"}) {
 		auto values = good;

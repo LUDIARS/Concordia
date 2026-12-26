@@ -40,16 +40,6 @@ double number_of(const Json& value, const char* key) {
 	return value.is_object() && found != value.end() && found->is_number() ? found->get<double>() : 0;
 }
 
-//初めに失敗した単位の理由。子の失敗を写しただけの物は飛ばす
-std::string failure_kind(const portus::ChainCall& call) {
-	const portus::ChainUnit* first = nullptr;
-	for (const auto& [id, unit] : call.units()) {
-		if (!unit.error || unit.status != portus::UnitStatus::failed || unit.error->kind == "child-failed") continue;
-		if (first == nullptr || unit.seq < first->seq) first = &unit;
-	}
-	return first != nullptr ? first->error->kind : std::string();
-}
-
 template <class Table, class Key>
 std::optional<std::string> code_in(const Table& table, const Key& key) {
 	for (const auto& row : table) {
@@ -91,7 +81,7 @@ struct RevisorOperations::Task {
 	}
 };
 
-RevisorOperations::RevisorOperations(RevisorOperationsOptions options, Deps deps) : options_(std::move(options)), deps_(std::move(deps)) {}
+RevisorOperations::RevisorOperations(RevisorOperationsOptions options, Deps deps) : options_(std::move(options)), deps_(std::move(deps)), threads_(options_.max_followed) {}
 RevisorOperations::~RevisorOperations() { stop(); }
 
 void RevisorOperations::log(const std::string& message) const {
@@ -189,38 +179,17 @@ std::shared_ptr<RevisorOperations::Task> RevisorOperations::begin(const char* ki
 }
 
 void RevisorOperations::launch(const std::shared_ptr<Task>& task, OperationLedger::Operation operation, const RevisorOperation& spec, bool fresh) {
-	reap();
-	bool full = false;
-	{
+	if (task->kind == kMergeRun) {
 		const std::lock_guard lock(mutex_);
-		full = !stopping_ && threads_.size() >= options_.max_followed;
-		if (!stopping_ && !full) {
-			if (task->kind == kMergeRun) merges_[task->local_pr_id] = task;
-			const auto number = next_++;
-			threads_.emplace(number, std::jthread([this, number, task, order = std::move(operation), spec, fresh] {
-				pursue(task, order, spec, fresh);
-				const std::lock_guard done(mutex_);
-				finished_.push_back(number);
-			}));
-			return;
-		}
+		std::erase_if(merges_, [](const auto& row) { return row.second.expired(); });
+		merges_[task->local_pr_id] = task;
 	}
+	const auto started = threads_.start([this, task, order = std::move(operation), spec, fresh] { pursue(task, order, spec, fresh); });
+	if (started == WorkThreads::Started::yes) return;
 	Ending ending;
-	ending.stopped = !full;
-	if (full) ending.error = RevisorMergeError("Revisor is busy: too many local PR operations in progress", 503);
+	ending.stopped = started == WorkThreads::Started::stopping;
+	if (!ending.stopped) ending.error = RevisorMergeError("Revisor is busy: too many local PR operations in progress", 503);
 	settle(task, ending);
-}
-
-void RevisorOperations::reap() {
-	std::vector<std::jthread> done;	//錠の外で終わりを待つ
-	const std::lock_guard lock(mutex_);
-	for (const auto number : std::exchange(finished_, {})) {
-		const auto found = threads_.find(number);
-		if (found == threads_.end()) continue;
-		done.push_back(std::move(found->second));
-		threads_.erase(found);
-	}
-	std::erase_if(merges_, [](const auto& row) { return row.second.expired(); });
 }
 
 void RevisorOperations::pursue(const std::shared_ptr<Task>& task, const OperationLedger::Operation& operation, const RevisorOperation& spec, bool fresh) {
@@ -262,7 +231,8 @@ void RevisorOperations::pursue(const std::shared_ptr<Task>& task, const Operatio
 		if (followed.call.data()) ending.data = from_portus(*followed.call.data());
 		if (followed.call.state() == portus::ChainState::succeeded) break;
 		const auto* root = followed.call.root();
-		const auto kind = failure_kind(followed.call);
+		const auto* problem = first_failure(followed.call);
+		const auto kind = problem != nullptr ? problem->kind : std::string();
 		const auto code = code_in(kRevisorUnitFailures, [&kind](const RevisorUnitFailure& row) { return kind == row.kind; });
 		//取消・期限・再起動での中断と、公開の途中の失敗は、main に入ったかが分からない
 		const bool sure = followed.call.state() == portus::ChainState::failed && kind != "interrupted" && root != nullptr && root->effect == portus::UnitEffect::none;
@@ -326,13 +296,7 @@ void RevisorOperations::resume() {
 
 void RevisorOperations::stop() {
 	stop_.stop();
-	std::map<std::uint64_t, std::jthread> threads;
-	{
-		const std::lock_guard lock(mutex_);
-		stopping_ = true;
-		threads.swap(threads_);
-	}
-	threads.clear();	//終わりを待つ
+	threads_.stop();
 }
 
 } // namespace concordia::chain

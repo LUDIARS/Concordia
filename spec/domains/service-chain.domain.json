@@ -1,6 +1,6 @@
 {
   "name": "service-chain",
-  "description": "サービス間の通信 (AIFormat の service-transport と service-operations 版 2) で、Excubitor にサービスの起動・停止・再起動を、Revisor に local PR のマージ・提出・審査のやり直しを頼み、ほかのサービスから委託を受ける層。通信の入口と、Cernere の一覧による相手の確かめ方と資格 (service_link)・仕事と Execute の控え (operation_ledger)・一つの Execute を終わりまで追う所 (follower)・宣言の受け取りと頼み直しの判断 (service_operations)・Revisor の仕事を追う糸と理由の読み替え (revisor_operations)・委託の要求の形と見守りのチェーン (delegation_service)・一度だけ答える操作で Actio と Genius を呼ぶ所 (single_call、actio_link、genius_link)・画面と CLI の時間のかかる操作をチェーンとして受ける所 (screen_chains) から成る。確認や配備や委託の状態は持たず、excubitor/service_work.hpp、pr/revisor_work.hpp、actio/link.hpp、ana/connect/genius_advice.hpp の口でだけ使われる。接続とフレームは Celeritas、操作の意味は相手のサービスが持つ。C++ 版 (native/) だけに置く。",
+  "description": "サービス間の通信 (AIFormat の service-transport と service-operations 版 2) で、Excubitor にサービスの起動・停止・再起動を、Revisor に local PR のマージ・提出・審査のやり直しを頼み、AWS・Colab・Revisor のビルドを Excubitor に頼み、ほかのサービスから委託を受ける層。通信の入口と、Cernere の一覧による相手の確かめ方と資格 (service_link)・仕事と Execute の控え (operation_ledger)・一つの Execute を終わりまで追う所 (follower)・宣言の受け取りと頼み直しの判断 (service_operations)・Revisor の仕事を追う糸と理由の読み替え (revisor_operations)・計算の仕事を追う糸と、Excubitor の再起動の後の聞き直し (compute_operations)・委託の要求の形と見守りのチェーン (delegation_service)・一度だけ答える操作で Actio と Genius を呼ぶ所 (single_call、actio_link、genius_link)・画面と CLI の時間のかかる操作をチェーンとして受ける所 (screen_chains) から成る。確認や配備や委託の状態は持たず、excubitor/service_work.hpp、excubitor/compute.hpp、pr/revisor_work.hpp、actio/link.hpp、ana/connect/genius_advice.hpp の口でだけ使われる。接続とフレームは Celeritas、操作の意味は相手のサービスが持つ。C++ 版 (native/) だけに置く。",
   "membership": [
     { "pathPattern": "(^|/)native/src/chain/" },
     { "pathPattern": "(^|/)native/tests/chain/" },
@@ -19,5 +19,5 @@
   ],
   "presetRules": [],
   "templateRules": [],
-  "mechanics": ["service-link-register-trust", "execute-once-ledger", "read-chain-recovery", "resume-after-restart", "late-merge-result", "delegation-watch", "single-call-mapping", "screen-chain-carriage"]
+  "mechanics": ["service-link-register-trust", "execute-once-ledger", "read-chain-recovery", "resume-after-restart", "late-merge-result", "compute-job-follow", "delegation-watch", "single-call-mapping", "screen-chain-carriage"]
 }

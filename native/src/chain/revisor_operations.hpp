@@ -6,6 +6,7 @@
 #include "chain/follower.hpp"
 #include "chain/operation_ledger.hpp"
 #include "chain/revisor_contract.hpp"
+#include "chain/work_threads.hpp"
 #include "pr/revisor_work.hpp"
 
 #include <celeritas/node.hpp>
@@ -19,8 +20,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <thread>
-#include <vector>
 
 namespace concordia::chain {
 
@@ -68,18 +67,14 @@ private:
 	void launch(const std::shared_ptr<Task>& task, OperationLedger::Operation operation, const RevisorOperation& spec, bool fresh);
 	void pursue(const std::shared_ptr<Task>& task, const OperationLedger::Operation& operation, const RevisorOperation& spec, bool fresh);
 	void settle(const std::shared_ptr<Task>& task, const Ending& ending);
-	void reap();
 	void log(const std::string& message) const;
 
 	const RevisorOperationsOptions options_;
 	const Deps deps_;
 	StopSwitch stop_;
-	std::mutex mutex_;
-	bool stopping_ = false;
-	std::uint64_t next_ = 1;
-	std::map<std::uint64_t, std::jthread> threads_;
-	std::vector<std::uint64_t> finished_;	//終わった糸。次の launch で片付ける
+	std::mutex mutex_;	//merges_ の錠
 	std::map<std::string, std::weak_ptr<Task>> merges_;	//PR → 進んでいるマージ
+	WorkThreads threads_;	//ほかの部分を使うので、先に終わらせる
 };
 
 } // namespace concordia::chain

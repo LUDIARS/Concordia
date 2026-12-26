@@ -51,7 +51,7 @@ bool matches(std::string_view pattern, std::string_view path) {
 std::span<const SlowOperation> slow_operations() { return kOperations; }
 
 const SlowOperation* find_slow_operation(std::string_view method, std::string_view path) {
-	const auto* const found = std::ranges::find_if(kOperations, [&](const SlowOperation& each) { return method == each.method && matches(each.path, path); });
+	const auto found = std::ranges::find_if(kOperations, [&](const SlowOperation& each) { return method == each.method && matches(each.path, path); });
 	return found == kOperations.end() ? nullptr : &*found;
 }
 

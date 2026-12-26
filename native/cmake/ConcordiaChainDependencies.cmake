@@ -1,6 +1,7 @@
 # サービス間の通信 (Celeritas) と、それが使う物。版は commit で固定する。
 #   - Lorica: Celeritas は契約つきの Lorica が要る。Lapilli が固定している版には無いので、Lapilli より先に取り込む (Lapilli は、あるターゲットを使う)
-#   - Celeritas: 同じ PC では共有メモリ、別の PC とは wss。Portus と OpenSSL は Celeritas が取り込む
+#   - Portus: 相手を確かめる部品 (service_trust・service_session) が入った版。Celeritas が固定している版より新しいので、先に宣言する
+#   - Celeritas: 同じ PC では共有メモリ、別の PC とは wss。上の Portus と OpenSSL を取り込む
 # FETCHCONTENT_SOURCE_DIR_LORICA / _CELERITAS / _PORTUS で手元の写しを指せる。
 include_guard(GLOBAL)
 include(FetchContent)
@@ -23,6 +24,10 @@ macro(concordia_provide_celeritas)
 	set(CELERITAS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 	set(CELERITAS_BUILD_BENCH OFF CACHE BOOL "" FORCE)
 	set(PORTUS_BUILD_WEB OFF CACHE BOOL "" FORCE)
+	FetchContent_Declare(portus
+		GIT_REPOSITORY https://github.com/LUDIARS/Portus.git
+		GIT_TAG 92c41857252d036e1107e96edb7fd30f553a9fd5
+		SOURCE_SUBDIR cpp)
 	FetchContent_Declare(celeritas
 		GIT_REPOSITORY https://github.com/LUDIARS/Celeritas.git
 		GIT_TAG e59ac62f2c1635d1f325eebc95b90a10e45600d0)

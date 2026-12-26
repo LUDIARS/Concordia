@@ -20,19 +20,19 @@ namespace {
 //Concordia の側。DB は同じファイルの代わりに、控えの部品ごと次の回へ渡す
 struct Side {
 	std::shared_ptr<OperationLedger> ledger;
-	std::unique_ptr<ServiceLink> link;
+	std::unique_ptr<celeritas::Node> node;
 	std::string auth = test::kTestAuth;
 	int auth_refused = 0;
 	std::unique_ptr<ServiceOperations> operations;
 
 	explicit Side(const FakeExcubitor& fake, std::shared_ptr<OperationLedger> kept = {}, ServiceOperationsOptions options = quick())
-		: ledger(kept ? std::move(kept) : fresh()), link(std::move(*ServiceLink::start(test::link_to(fake), {}))) {
+		: ledger(kept ? std::move(kept) : fresh()), node(test::caller_node(fake)) {
 		operations = std::make_unique<ServiceOperations>(std::move(options),
-			ServiceOperations::Deps{link->excubitor(), [this] { return auth; }, [this] { ++auth_refused; }, ledger.get(), now_ms, shared::random_uuid, {}});
+			ServiceOperations::Deps{node->peer({.service = kExcubitorService, .local_name = fake.local_name}), [this] { return auth; }, [this] { ++auth_refused; }, ledger.get(), now_ms, shared::random_uuid, {}});
 	}
 	~Side() {
 		operations->stop();
-		link->stop();
+		node->stop();
 	}
 	static std::int64_t now_ms() {
 		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();

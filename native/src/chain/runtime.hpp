@@ -1,11 +1,10 @@
 // Domain: service-chain
-// サービス間の通信の組み立てと寿命。入口 (ServiceLink)・資格 (ServiceToken)・控え (OperationLedger)・操作 (ServiceOperations) を持つ。
+// サービス間の通信の組み立てと寿命。入口と資格 (ServiceLink)・控え (OperationLedger)・操作 (ServiceOperations) を持つ。
 #pragma once
 #include "chain/link_config.hpp"
 #include "chain/operation_ledger.hpp"
 #include "chain/service_link.hpp"
 #include "chain/service_operations.hpp"
-#include "chain/service_token.hpp"
 
 #include <lapilli/sqlite.hpp>
 
@@ -32,10 +31,9 @@ public:
 	void stop();
 
 private:
-	Runtime(std::unique_ptr<ServiceLink> link, std::unique_ptr<ServiceToken> token, std::unique_ptr<OperationLedger> ledger);
+	Runtime(std::unique_ptr<ServiceLink> link, std::unique_ptr<OperationLedger> ledger);
 
 	std::unique_ptr<ServiceLink> link_;
-	std::unique_ptr<ServiceToken> token_;
 	std::unique_ptr<OperationLedger> ledger_;
 	std::unique_ptr<ServiceOperations> operations_;
 };

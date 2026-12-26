@@ -22,6 +22,7 @@ status: draft
 | 封筒、`ReadChain` | AIFormat `protocol/stateful-process-chain.md` |
 | `service.start`、`service.restart`、`service.stop` の引数、単位、結果 | Excubitor `spec/interface/service-control.md` |
 | 受け口の番号、宣言、断り方 | Excubitor `spec/interface/service-execute.md` |
+| 相手の一覧、要求の資格 | Cernere `spec/interface/service-link.md`。確かめる処理は Portus の `ServiceTrust` と `ServiceSession` |
 
 ## 変わること
 
@@ -92,12 +93,18 @@ DB (`CONCORDIA_DB_PATH`) に、C++ 版だけの表を二つ足す。資格は書
 
 `native/src/chain/link_config.hpp` に一覧がある。`CONCORDIA_SERVICE_LINK=1` で開き、足りない値や合わない値があれば起動しない。
 
-- 秘密鍵は環境変数で受け取り、読んだら消す。証明書は起動のたびにその鍵から作り、配らない。
-- 相手は、証明書の発行者でなく公開鍵の指紋で確かめる。指紋は二つまで書ける (鍵を替える間のため)。
-- 要求の資格 (`serviceAuth`) は、Cernere の service token (宛先は `excubitor`、15 分) を使う。受け取れない間は送らない。
+- 秘密鍵は Ed25519 で、環境変数で受け取り、読んだら消す。証明書は起動のたびにその鍵から作り、配らない。
+- 設定に書く相手の鍵は、Cernere の指紋だけ。二つまで書ける (鍵を替える間のため)。
+
+## 相手の確かめ方
+
+- 起動すると、Cernere とのセッションを開き、つないでよい相手の一覧を受け取り続ける。Excubitor の鍵は、この一覧で確かめる。
+- 一覧で認めていない相手とは話さない。一覧が変わったら、張ってある接続もその場で見直す。
+- 要求の資格 (`serviceAuth`) は、呼ぶ前に、その相手宛ての物を Cernere から受け取る (15 分)。受け取れない間は要求を送らず、始まっていないと答える。
+- Cernere とのセッションが切れている間も、最後の一覧と、期限の内の資格で続ける。
+- 接続で名乗る名前は `concordia`、相手は `excubitor`。Cernere の登録の名前 (`storage_slug`) と同じにする。
 
 ## まだしていないこと
 
-- 要求の資格を接続の鍵に結び付ける形は、AIFormat で未確定である。決まったら、資格を取る所 (`service_token`) だけを替える。
 - Concordia が受ける側の操作は無く、待ち受けない。
 - 今の HTTP の口は、消さずに並べて残す。

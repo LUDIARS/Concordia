@@ -3,19 +3,16 @@
 #pragma once
 #include "ana/contract/catalog.hpp"
 #include "chain/execute.hpp"
-#include "chain/identity.hpp"
 #include "chain/json_bridge.hpp"
 #include "chain/service_link.hpp"
 #include "shared/text.hpp"
+#include "throwaway_key.hpp"
 
 #include <celeritas/node.hpp>
 #include <portus/cbor.hpp>
 #include <portus/chain_message.hpp>
 
 #include <lapilli/test/check.hpp>
-
-#include <openssl/evp.h>
-#include <openssl/pem.h>
 
 #include <chrono>
 #include <condition_variable>
@@ -35,24 +32,6 @@ using lapilli::Json;
 inline constexpr const char* kTestAuth = "test-service-credential";
 //必ず起きることを待つ上限。来なければ不具合
 inline constexpr std::chrono::seconds kUntilItComes{60};
-
-//使い捨ての秘密鍵 (PEM)
-inline std::string new_key(const char* type = "EC") {
-	EVP_PKEY* key = std::string(type) == "EC" ? EVP_EC_gen("P-256") : EVP_PKEY_Q_keygen(nullptr, nullptr, type);
-	BIO* bio = BIO_new(BIO_s_mem());
-	PEM_write_bio_PrivateKey(bio, key, nullptr, nullptr, 0, nullptr, nullptr);
-	char* data = nullptr;
-	const long size = BIO_get_mem_data(bio, &data);
-	std::string out(data, static_cast<std::size_t>(size));
-	BIO_free(bio);
-	EVP_PKEY_free(key);
-	return out;
-}
-inline std::string fingerprint(const std::string& key_pem) {
-	const auto identity = chain::make_identity(key_pem, "test");
-	LAPILLI_CHECK(identity.has_value());
-	return celeritas::public_key_sha256(identity->certificate_pem).value();
-}
 
 //Excubitor の宣言の見本 (service-control.md の値)
 inline Json service_action(const std::string& subject, const std::string& done, std::int64_t timeout_ms, bool builds) {
@@ -94,6 +73,8 @@ public:
 	std::string caller_key = new_key();
 	std::string local_name = "cc-test-" + shared::random_uuid();
 	std::string accepted_auth = kTestAuth;
+	//相手と資格の確かめ方。空なら caller_key と accepted_auth だけを認める
+	portus::ServiceTrust* trust = nullptr;
 
 	FakeExcubitor() { declare(excubitor_catalog()); }
 	~FakeExcubitor() { close(); }
@@ -108,17 +89,19 @@ public:
 		catalog_ = std::move(catalog);
 	}
 	void open() {
-		auto identity = chain::make_identity(own_key, "excubitor");
 		celeritas::NodeOptions options;
 		options.service = "excubitor";
-		options.identity = std::move(*identity);
+		options.identity = identity_of(own_key);
 		options.local_name = local_name;
 		options.peer_check = [this, known = fingerprint(caller_key)](const celeritas::PeerKey& key) -> std::optional<std::string> {
 			const std::lock_guard lock(mutex_);
+			if (accepting_ && trust != nullptr) return trust->service_for_key(key.sha256);
 			return accepting_ && key.sha256 == known ? std::optional<std::string>("concordia") : std::nullopt;
 		};
 		options.verify = [this](const celeritas::Credentials& credentials) -> std::optional<celeritas::Caller> {
-			if (credentials.service_auth != accepted_auth) return std::nullopt;
+			const bool good = trust != nullptr ? trust->accepts({credentials.service_auth, credentials.connected_service, credentials.connected_key})
+											   : credentials.service_auth == accepted_auth;
+			if (!good) return std::nullopt;
 			return celeritas::Caller{.service = credentials.connected_service, .subject = {}};
 		};
 		const auto operation = [this](std::uint16_t number, std::uint16_t version, celeritas::ContractErrors errors, auto handle) {
@@ -321,13 +304,18 @@ private:
 };
 
 //Concordia の側の設定 (試験の鍵で fake につなぐ)
-inline chain::LinkConfig link_to(const FakeExcubitor& fake) {
-	chain::LinkConfig config;
-	config.private_key_pem = fake.caller_key;
-	config.tenant = "test-tenant";
-	config.excubitor_keys = {fingerprint(fake.own_key)};
-	config.excubitor_local_name = fake.local_name;
-	return config;
+//呼ぶ側の Node。資格の受け取りは通さない (そちらは link_test.cpp)
+inline std::unique_ptr<celeritas::Node> caller_node(const FakeExcubitor& fake) {
+	celeritas::NodeOptions options;
+	options.service = chain::kSelfService;
+	options.identity = identity_of(fake.caller_key);
+	options.peer_check = [known = fingerprint(fake.own_key)](const celeritas::PeerKey& key) {
+		return key.sha256 == known ? std::optional<std::string>(chain::kExcubitorService) : std::nullopt;
+	};
+	options.local = false;
+	auto started = celeritas::Node::start(std::move(options));
+	if (!started.node) throw std::runtime_error("caller: " + started.detail);
+	return std::move(started.node);
 }
 
 } // namespace concordia::test

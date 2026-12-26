@@ -10,6 +10,7 @@
 //   CONCORDIA_SERVICE_LINK_REVISOR          任意。1 なら、マージ・提出・審査のやり直しもこの通信で Revisor に頼む。0・未設定は今の HTTP の口のまま
 //   CONCORDIA_SERVICE_LINK_REVISOR_URL      任意。Revisor が別の PC に居るときの居場所
 //   CONCORDIA_SERVICE_LINK_ACTIO            任意。1 なら、PC の持ち主としてのタスクの読み書きもこの通信で Actio に頼む (actio_link.hpp)。0・未設定は今の HTTP の口のまま
+//   CONCORDIA_SERVICE_LINK_MEMORIA          任意。1 なら、日のまとめと記事の登録もこの通信で同じ PC の Memoria に頼む (memoria_link.hpp)。0・未設定は今の HTTP の口のまま
 //   CONCORDIA_SERVICE_LINK_DELEGATION       任意。1 なら、同じ PC のほかのサービスから委託を受ける (delegation_service.hpp)。0・未設定は待ち受けない
 //   CONCORDIA_CERNERE_CLIENT_ID、CONCORDIA_CERNERE_CLIENT_SECRET   必須。Cernere とのセッションを開く (公開ホストの SSO と同じ物)
 // 証明書は持たない。起動のたびに、この鍵から自分で作る。相手 (Excubitor・Revisor) の鍵は書かない。Cernere から受け取る一覧で確かめる (service_link.hpp)。

@@ -113,8 +113,8 @@ Json review_data(const std::string& date, const Sources& sources) {
 		const char* status = "unknown";
 	};
 	std::vector<Row> rows;
-	for (auto& target : sources.review_targets()) {
-		Row row{std::move(target)};
+	for (auto& found : sources.review_targets()) {
+		Row row{std::move(found)};
 		if (row.target.at("head").is_string() && row.target.at("previousHead").is_string()) {
 			const bool same = row.target.at("head") == row.target.at("previousHead");
 			row.order = same ? 2 : 0;

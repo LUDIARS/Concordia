@@ -10,12 +10,17 @@
 #include "pr/notices.hpp"
 #include "pr/revisor_write.hpp"
 #include "pr/submission.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/test/check.hpp>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <unistd.h>
+#endif
 
 #include <filesystem>
 #include <fstream>

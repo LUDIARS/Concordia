@@ -1,0 +1,39 @@
+# サービス間の通信 (Celeritas) と、それが使う物。版は commit で固定する。
+#   - Lorica: Celeritas は契約つきの Lorica が要る。Lapilli が固定している版には無いので、Lapilli より先に取り込む (Lapilli は、あるターゲットを使う)
+#   - Celeritas: 同じ PC では共有メモリ、別の PC とは wss。Portus と OpenSSL は Celeritas が取り込む
+# FETCHCONTENT_SOURCE_DIR_LORICA / _CELERITAS / _PORTUS で手元の写しを指せる。
+include_guard(GLOBAL)
+include(FetchContent)
+
+macro(concordia_provide_lorica)
+	if(NOT TARGET Lorica::boundary)
+		set(LORICA_BUILD_PROTECTION OFF CACHE BOOL "" FORCE)
+		set(LORICA_BUILD_CONTRACTS ON CACHE BOOL "" FORCE)
+		set(LORICA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+		FetchContent_Declare(lorica
+			GIT_REPOSITORY https://github.com/LUDIARS/Lorica.git
+			GIT_TAG bf6e494bb709b9c567e1f73c40968e35553dffe1)
+		FetchContent_MakeAvailable(lorica)
+	endif()
+	# MSVC 19.52 以降: /std:c++latest でなく /std:c++23 (Celeritas と同じ指定にそろえる)
+	lorica_use_iso_cxx23()
+endmacro()
+
+macro(concordia_provide_celeritas)
+	set(CELERITAS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+	set(CELERITAS_BUILD_BENCH OFF CACHE BOOL "" FORCE)
+	set(PORTUS_BUILD_WEB OFF CACHE BOOL "" FORCE)
+	FetchContent_Declare(celeritas
+		GIT_REPOSITORY https://github.com/LUDIARS/Celeritas.git
+		GIT_TAG e59ac62f2c1635d1f325eebc95b90a10e45600d0)
+	FetchContent_MakeAvailable(celeritas)
+endmacro()
+
+# Windows には rpath が無い。Lorica の契約の実行時 (DLL) を、実行ファイルの隣に置く。無いと、窓を出して起動の時点で止まる
+function(concordia_place_runtime_dlls target)
+	if(WIN32)
+		add_custom_command(TARGET ${target} POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:${target}> $<TARGET_FILE_DIR:${target}>
+			COMMAND_EXPAND_LISTS)
+	endif()
+endfunction()

@@ -1,0 +1,19 @@
+{
+  "name": "service-chain",
+  "description": "サービス間の通信 (AIFormat の service-transport と service-operations 版 2) で、Excubitor にサービスの起動・停止・再起動を頼む層。通信の入口 (service_link)・鍵から作る証明書 (identity)・要求の資格 (service_token)・仕事と Execute の控え (operation_ledger)・一つの Execute を終わりまで追う所 (follower)・宣言の受け取りと頼み直しの判断 (service_operations) から成る。確認や配備の状態は持たず、excubitor/service_work.hpp の口でだけ使われる。接続とフレームは Celeritas、操作の意味は Excubitor が持つ。C++ 版 (native/) だけに置く。",
+  "membership": [
+    { "pathPattern": "(^|/)native/src/chain/" },
+    { "pathPattern": "(^|/)native/tests/chain/" },
+    { "pathPattern": "(^|/)native/cmake/ConcordiaChainDependencies\\.cmake$" },
+    { "pathPattern": "(^|/)spec/feature/service-chain\\.md$" }
+  ],
+  "specRefs": [
+    "spec/feature/service-chain.md",
+    "spec/feature/develop-confirm-flow.md",
+    "spec/feature/checkout-published-deploy.md",
+    "spec/feature/discord-excubitor-commands.md"
+  ],
+  "presetRules": [],
+  "templateRules": [],
+  "mechanics": ["service-link-mutual-tls", "execute-once-ledger", "read-chain-recovery", "resume-after-restart"]
+}

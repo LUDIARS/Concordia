@@ -9,6 +9,7 @@
 #include "control_cards/schema.hpp"
 #include "http/testing_routes.hpp"
 #include "release/confirm.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -18,7 +19,11 @@
 #include <iostream>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::checkouts;

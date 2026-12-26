@@ -8,6 +8,7 @@
 #include "deploy/checkout_deploy.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "support/root_text.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -19,7 +20,11 @@
 #include <sstream>
 #include <thread>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::deploy;
@@ -118,7 +123,7 @@ LAPILLI_TEST("checkout 前進の deploy は TS 版と同じ (台本 17 通り)")
 			if (build.is_null()) return release::BuildResult{true, true, std::nullopt};
 			return release::BuildResult{build.at("ok").get<bool>(), build.at("ran").get<bool>(), build.contains("error") ? opt_text(build.at("error")) : std::nullopt};
 		};
-		deps.now_ms = [now_ms] { return now_ms; };
+		deps.now_ms = [] { return now_ms; };
 		CheckoutDeployer deployer(std::move(deps));
 		const auto& input = scenario.at("input");
 		const auto outcome = deployer.deploy(CheckoutDeployInput{opt_text(input.at("repository")), opt_text(input.at("sha"))});

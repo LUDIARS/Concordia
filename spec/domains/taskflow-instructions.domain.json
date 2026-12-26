@@ -17,7 +17,7 @@
       "pathPattern": "(^|/)src/db/inject-manuals-repo(\\.test)?\\.ts$"
     },
     {
-      "pathPattern": "(^|/)src/taskflow/[^/]+$"
+      "pathPattern": "(^|/)src/taskflow/[^/]+\\.ts$"
     },
     {
       "pathPattern": "(^|/)src/memoria/[^/]+$"

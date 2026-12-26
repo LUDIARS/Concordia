@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio のチャット連携の中継 (TS 版 src/platform/actio-chat-*.ts。CC-ACTIO-CHAT-01/02。計画の決定 61、P9)。
 // Actio はチームの Discord・Slack の Bot の鍵を持たず、Cc が決めた操作だけを、そのチームの会社の Bot で行う。
 //   - 通すのは決めた道だけ。Discord のチャンネルと Slack のワークスペースが、頼まれた会社の物かを先に確かめる

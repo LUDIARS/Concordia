@@ -1,3 +1,4 @@
+// Domain: testing-traffic
 // 試験の占有の台帳と宣言の開け閉め (P7f)。説明は claims.hpp。
 #include "checkouts/claims.hpp"
 

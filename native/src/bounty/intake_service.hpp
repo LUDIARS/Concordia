@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // バグ報告の受付・取り下げ・追記・公開名 (TS 版 src/bounty/intake-service.ts。計画の決定 64、P9)。
 // 台帳へ書いてから答える。受付では外の口を呼ばない。
 // Thread-safety: thread-safe (渡された口が thread-safe なら)

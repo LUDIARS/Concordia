@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // 動いているセッションとの会話 (計画の決定 83) の組み立て。連合の口・中継・画面の口をつなぎ、1 秒ごとに期限を見る。
 //   CONCORDIA_SESSION_CHAT=1  点ける (既定は切)。CONCORDIA_FEDERATION_LISTEN=1 と CONCORDIA_NEXUS_OWNERS が要る
 // 本文はメモリだけで、DB にも記録にも書かない。

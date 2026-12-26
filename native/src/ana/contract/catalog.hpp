@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // サービスが公開する機能の宣言 (共通 IF 案 §3・§4)。読み取り・文法と参照の検査・ダイジェスト。
 // 宣言から権限は増えない。許可との突き合わせは services/registry が行う。
 #pragma once

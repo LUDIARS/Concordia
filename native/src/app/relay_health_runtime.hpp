@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // Discord の配達の点検の組み立てと寿命 (TS 版 stall-monitor.ts と bot.ts のつなぎ。計画の P9-16)。
 // 1 分ごとに台帳とチャンネルごとの送信の成否を見て、滞りを 1 通にまとめて報告チャンネルへ知らせる。
 // 読む口は旗によらず動く。知らせは CONCORDIA_RELAY_HEALTH=1 のときだけ。送り直し・修復はしない。

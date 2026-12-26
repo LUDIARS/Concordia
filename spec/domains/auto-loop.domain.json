@@ -10,7 +10,9 @@
     { "pathPattern": "(^|/)src/bootstrap/auto-loop-stall-observer\\.ts$" },
     { "pathPattern": "(^|/)src/bootstrap/auto-loop-regressions(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/taskflow/actio-categories(\\.test)?\\.ts$" },
-    { "pathPattern": "(^|/)web/src/pages/settings/sections/AutoLoopSection(\\.test)?\\.tsx$" }
+    { "pathPattern": "(^|/)web/src/pages/settings/sections/AutoLoopSection(\\.test)?\\.tsx$" },
+    { "pathPattern": "(^|/)native/src/auto_loop/" },
+    { "pathPattern": "^native/tests/(?:auto_loop|auto_loop_flow)_test\\.cpp$" }
   ],
   "cardTemplate": "Explain which pending task was selected, what the preflight found, who must decide, and which delegation or report was recorded.",
   "specRefs": ["spec/feature/auto-loop-mode.md", "spec/feature/work-modes.md", "spec/feature/task-workflow-v3.md", "spec/feature/delegation-coordination.md", "spec/ux/product.md"]

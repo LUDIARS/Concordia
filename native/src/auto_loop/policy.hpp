@@ -1,3 +1,4 @@
+// Domain: auto-loop
 // オートループの選び方 (TS 版 src/auto-loop/{policy,scope-policy,stampede-policy,effective-state}.ts の写し。計画の決定 82)。
 //   - 普段: 未着手で、プロジェクトかカテゴリが入の作業を、優先度 → 作成の古い順
 //   - 突撃 (スタンピード): 切り替えに関わらず、未着手で未割り当ての作業を作成の新しい順。枠は 5

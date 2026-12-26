@@ -24,6 +24,12 @@
     },
     {
       "pathPattern": "(^|/)src/db/web-push-repo(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/web_push/"
+    },
+    {
+      "pathPattern": "^native/tests/web_push_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the session-message-webui domain: chat and log routing, author_type-driven rendering, in-chat commands, per-client unread state, and Web Push subscription and delivery.",

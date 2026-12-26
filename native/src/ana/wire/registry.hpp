@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // サービス共通操作契約の番号と ALPN。正本は AIFormat の protocol/README.md「番号の割り当て」・service-operations.md・service-transport.md。
 // port とフレームの上限は AIFormat が値を決めていないので、設定で渡す (surface/config.hpp の wire)。
 #pragma once

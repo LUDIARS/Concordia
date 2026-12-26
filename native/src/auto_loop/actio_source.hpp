@@ -1,3 +1,4 @@
+// Domain: auto-loop
 // オートループが見る Actio の作業 (TS 版 src/taskflow/actio-store.ts の listForAutoLoop・read と、src/bootstrap/auto-loop.ts の linkedProjects)。
 // 読むだけで、Actio には書かない (TS 版は人の判断を本文に追記していた。C++ 版は表と approval に残す)。
 // Thread-safety: thread-safe (WorkflowClient と登録簿が守る)。Actio の応答まで待つので、受付の糸からは呼ばない。

@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // デイリーゴールの組み立てと寿命 (TS 版 src/bootstrap/daily-goal-run.ts。計画の決定 71、P9)。
 // 読む口は DB があればいつでも。投稿の受付・確認・締切・Discord への配達は CONCORDIA_DAILY_GOALS=1 のときだけ。
 // Thread-safety: 1 本の糸で作って止める。on_dispatch は Gateway の糸から呼ぶ (重い仕事は列へ回す)

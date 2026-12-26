@@ -1,0 +1,22 @@
+{
+  "name": "service-hub",
+  "description": "サービスの Hub: 各サービスの hub-status v1 を読み、今の状態の表と、注意 (attention) を管制カードへつなぐ分を持つ。届かない・古いときは前の値を出さない (CC-HUB-INV-01)。サービスの状態の正本は各サービス、カードの正本は control-cards が持つ。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/hub/"
+    },
+    {
+      "pathPattern": "^native/tests/(?:attention_tracker|display_state|hub_board|hub_card_sink|hub_config|hub_reader|hub_status|notify_throttle)_test\\.cpp$"
+    },
+    {
+      "pathPattern": "^native/tests/hub_fixture\\.hpp$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"service-hub\" domain: how hub-status is read and validated, how unreachable and stale services are shown, and when an attention opens or closes a control card.",
+  "specRefs": [
+    "spec/design/hub-status.md",
+    "spec/plan/2026-12-14-cpp-rewrite.md"
+  ]
+}

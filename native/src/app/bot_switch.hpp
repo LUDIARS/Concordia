@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // 常駐の接続 (Discord の Gateway・Slack の Socket Mode) の開始・停止・繋ぎ直し (TS 版 src/bootstrap/core.ts の
 // start / stop / restart{Discord,Slack}BotManaged の写し。計画の決定 53)。結果の status の言葉は TS 版と同じ。
 // Thread-safety: 全ての操作を mutex で直列にする。open は繋ぎ始めた接続を返し、返した物を捨てると閉じる

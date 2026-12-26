@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営エンジンを Cc に組み込むときの設定。CONCORDIA_ANA=1 のときだけ読む。
 //   CONCORDIA_ANA          1 で開く。0・未設定は閉じたまま。ほかの値は起動しない
 //   CONCORDIA_ANA_TENANT   必須。全部の識別子に入る固定の値 (Id)

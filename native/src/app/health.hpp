@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // GET /v1/health の応答 (起動確認と、どちらの実装が動いているかの確認に使う)。
 #pragma once
 #include "config/mode.hpp"

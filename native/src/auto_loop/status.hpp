@@ -1,3 +1,4 @@
+// Domain: auto-loop
 // オートループの状況 (TS 版 src/auto-loop/{status,status-policy}.ts の写し)。
 //   - 件数は、作業 1 つにつき 1 度だけ数える。カテゴリはラベルごとに 1 度
 //   - Actio の一覧は裏で読み、口は待たせない。まだ無ければ loading、読めなければ前の値のまま stale (CC-AL-INV-10)

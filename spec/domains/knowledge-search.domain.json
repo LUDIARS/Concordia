@@ -6,6 +6,9 @@
   "membership": [
     {
       "pathPattern": "(^|/)src/knowledge-search/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/knowledge_search/"
     }
   ],
   "specRefs": [

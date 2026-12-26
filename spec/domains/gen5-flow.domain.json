@@ -21,6 +21,12 @@
     },
     {
       "pathPattern": "(^|/)spec/feature/gen5-flow-driver.md$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/gen5/"
+    },
+    {
+      "pathPattern": "^native/tests/(?:gen5_actio|gen5_config|gen5_cycle|gen5_driver|gen5_implement|gen5_jobs|gen5_review|gen5_service|gen5_sources|gen5_status)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Describe the step table (signals as source:kind), the pure state judgment, and the three independently read sources whose failures are reported per source instead of as empty success.",

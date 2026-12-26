@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "config/mode.hpp"
 
 #include <algorithm>

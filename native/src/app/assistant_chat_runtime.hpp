@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // Cc の AI との会話の組み立てと寿命 (計画の決定 83)。旗 CONCORDIA_ASSISTANT_CHAT=1 のときだけ作る。
 // 道具が使う Routes は後からできるので、受付を始める前に connect で結ぶ。
 // Thread-safety: 1 本の糸で作って止める。

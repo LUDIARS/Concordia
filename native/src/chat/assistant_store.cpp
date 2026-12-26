@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "chat/assistant_store.hpp"
 
 #include "shared/text.hpp"

@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // Discord チャット中継を起動の形にまとめる (TS 版 src/discord-chat-relay/runtime.ts と、src/discord/bot.ts のうち
 // 中継面を組み立てて messageCreate を渡す部分・src/bootstrap/core.ts の discordChatRelay にあたる部分)。
 // env CONCORDIA_DISCORD_CHAT_RELAY=1 のときだけ立てる (既定は無効)。Gateway (CONCORDIA_DISCORD_GATEWAY=1) と、

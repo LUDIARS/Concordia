@@ -1,3 +1,4 @@
+// Domain: parttimer-review-scheduling
 // Quaestor のメールの取り込みを 1 回頼み、渡してよい欄だけにする (TS 版 agent-job-sources/quaestor-mail-http.ts・agent-jobs/quaestor-mail-*-data.ts の写し)。
 // 本文・件名・差出人・宛先・内部の URL は出さない。取り込みの頼みは送り直さない (届いたか分からないときは「不明」)。
 #include "cron/sources.hpp"

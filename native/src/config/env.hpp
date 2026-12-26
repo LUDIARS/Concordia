@@ -1,3 +1,4 @@
+// Domain: configuration
 // 環境変数の読み取り口。判定はこの口越しに読み、テストでは表 (MapEnv) を渡す。
 #pragma once
 #include <map>

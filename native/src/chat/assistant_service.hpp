@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Cc の AI との会話の 1 往復 (計画の決定 83、spec/feature/cc-assistant-chat.md)。
 //   - 発言を受けたら書いて返し、答えは裏の糸で作る。1 つの会話で同時に答えるのは 1 つ、全体では kThreads 本、待ちは kWaiting 件まで。
 //   - AI は ai::Caller だけで呼ぶ (組織の API キーと予算)。道具は assistant_tools の 2 つで、本人の見える範囲で Cc の口を動かす。

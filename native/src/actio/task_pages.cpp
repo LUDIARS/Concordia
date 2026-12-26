@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio のタスク一覧のページ送り (TS 版 actio-task-pages.ts の写し)。説明は task_pages.hpp。
 #include "actio/task_pages.hpp"
 

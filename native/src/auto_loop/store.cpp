@@ -1,3 +1,4 @@
+// Domain: auto-loop
 #include "auto_loop/store.hpp"
 
 #include <algorithm>

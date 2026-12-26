@@ -1,3 +1,4 @@
+// Domain: auto-loop
 #include "auto_loop/status.hpp"
 
 #include "taskflow/collation.hpp"

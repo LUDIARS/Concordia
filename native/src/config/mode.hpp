@@ -1,3 +1,4 @@
+// Domain: configuration
 // 動作モード (solo / org) の判定。spec/plan/2026-12-14-operating-modes.md §3 の不変条件を守る。
 //   CC-MODE-INV-01 CONCORDIA_MODE は既定値なし。solo / org 以外は起動を拒む
 //   CC-MODE-INV-02 CONCORDIA_GEN5_MODE があるなら CONCORDIA_MODE と同じ値であること

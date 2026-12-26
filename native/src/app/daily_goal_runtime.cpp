@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 #include "app/daily_goal_runtime.hpp"
 
 #include "notify/discord_config.hpp"

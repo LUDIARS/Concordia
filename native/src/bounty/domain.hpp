@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // バグバウンティの決まり (TS 版 src/bounty/{report-state,intake,project-scope,reporter,public-view,fix-policy,operator-auth}.ts。計画の決定 64、P9)。
 // どれも入出力の無い関数。報告の行は表の列の JSON のまま持つ。
 // Thread-safety: thread-safe

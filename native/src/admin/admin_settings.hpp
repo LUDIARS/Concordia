@@ -1,3 +1,4 @@
+// Domain: governance
 // 運転の設定 (schema_meta の admin.* / harness.* など) の意味付け (TS 版 src/admin/{state,runtime-settings,workflow-settings,workspace-settings}.ts・
 // src/workflow/{toggles,keys}.ts の写し。計画の決定 52)。
 // 読む側は ConfigReader (写し) から、書く側は ConfigOps (トランザクション) へ。値の置き場所と形は TS 版と同じ。

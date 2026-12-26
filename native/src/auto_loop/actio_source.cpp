@@ -1,3 +1,4 @@
+// Domain: auto-loop
 #include "auto_loop/actio_source.hpp"
 
 #include "actio/failure.hpp"

@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // サービス間 transport のフレーム (AIFormat protocol/service-transport.md)。I/O を持たない符号化と復号だけ。
 //   length:u32 | kind:u8 | requestId:u32 | body      (big-endian。length は kind 以降の bytes 数)
 // ここが読むのは固定長の数値と長さ付きの bytes だけ。params・応答・diagnostics の CBOR は解釈せず bytes のまま返す

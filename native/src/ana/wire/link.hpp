@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // TLS の 1 本の接続の上のフレームの読み書き (wire の内部。client と server が共に使う)。
 //   - ping / pong はここで済ませ、要求・応答・エラーだけを渡す
 //   - フレームの違反・切断・pong の無応答では閉じ、closed を一度だけ呼ぶ

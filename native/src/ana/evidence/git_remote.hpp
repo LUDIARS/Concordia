@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 登録済みの remote を読むだけの照会 (共通 IF 案 §8.5.3 の完了条件 3)。push は無い。
 //   - 先端は毎回 git ls-remote で新しく取る。先端が探す commit と違うときだけ、専用の bare な置き場へ対象の ref を fetch して祖先を調べる
 //     (work の clone には触れない。置き場は消してもよい写し)

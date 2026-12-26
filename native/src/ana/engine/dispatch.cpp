@@ -1,3 +1,4 @@
+// Domain: ana-engine
 //提供者との間: 送信・照会・取消の依頼・通知の受領と、返ってきた事実の取り込み (共通 IF 案 §7.2・§7.3)
 #include "ana/engine/engine.hpp"
 

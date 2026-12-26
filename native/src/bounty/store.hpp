@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // バグ報告・報告者・企画の台帳 (TS 版 src/db/bounty-{reports,reporters,events}-repo.ts の写し。計画の決定 64、P9)。
 // 表は TS 版と同じ形。行は表の列の順の JSON で返す。状態の遷移は「今の状態のときだけ書き換える」で、判断の後に別の書き込みが入っても上書きしない。
 // Thread-safety: thread-safe (org::Store)

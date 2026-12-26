@@ -1,3 +1,4 @@
+// Domain: http-interface
 // concordia-cli の入口。端末・ファイル・HTTP をつなぐだけで、中身は interfaces/cli。
 #include "interfaces/cli.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Cc のタスク (concordia.taskflow.v3) を Actio で読み書きする口の芯 (TS 版 src/taskflow/actio-task-client.ts の写しのうち
 // list・get (チームの後付け)・create・setStatus)。
 //   - 読んだタスクは紐付けの範囲 (projectId・ownerId・チーム・source / pluginId) を必ず確かめ、外れていれば止める

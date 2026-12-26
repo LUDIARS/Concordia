@@ -10,7 +10,11 @@
 
 #include <filesystem>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using lapilli::http::ServerRequest;

@@ -6,12 +6,17 @@
 #include "conflux/merge_return.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/repo_origin.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <unistd.h>
+#endif
 
 #include <filesystem>
 #include <fstream>

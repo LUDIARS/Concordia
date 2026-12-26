@@ -355,6 +355,7 @@ add_library(concordia_core STATIC
 	src/interfaces/mcp.cpp
 	src/interfaces/mcp_rpc.cpp
 	src/interfaces/remote.cpp
+	src/interfaces/slow_operations.cpp
 	src/http/discussion_routes.cpp
 	src/discussion/answer.cpp
 	src/discussion/answerer.cpp

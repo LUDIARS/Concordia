@@ -37,6 +37,7 @@
 #include "excubitor/client.hpp"
 #include "excubitor/service_port.hpp"
 #include "chain/runtime.hpp"
+#include "chain/screen_chains.hpp"
 #include "checkouts/lock.hpp"
 #include "conflux/merge_return.hpp"
 #include "federation/ledger_distributor.hpp"
@@ -2918,6 +2919,28 @@ int main() {
 			else general(std::move(request), std::move(responder));
 		};
 	}
+	//時間のかかる操作を、画面と CLI がチェーンとして始められるようにする (spec/feature/screen-chains.md)
+	std::unique_ptr<chain::ScreenChains> screen_chains;
+	if (env.get("CONCORDIA_SCREEN_CHAINS").value_or("0") == "1") {
+		if (!kept_db_path) {
+			std::cerr << "concordia: CONCORDIA_SCREEN_CHAINS=1 needs CONCORDIA_DB_PATH\n";
+			return 2;
+		}
+		chain::ScreenChainsOptions screen_options;
+		screen_options.access = &access;
+		screen_options.answer = answer_request;
+		//確認の操作は、チェーンで頼まれても確認の列で順に動かす
+		screen_options.lane = [confirm_lane = release_lane.get()](const lapilli::http::ServerRequest& request) { return http::is_confirm_action(request) ? confirm_lane : nullptr; };
+		screen_options.log = log;
+		try {
+			screen_chains = std::make_unique<chain::ScreenChains>(std::move(screen_options), lapilli::sqlite::Database::open(*kept_db_path, kept_db_options));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database (screen chains): " << error.what() << "\n";
+			return 2;
+		}
+		handler = screen_chains->wrap(std::move(handler));
+		std::cerr << "concordia: screen chains on (/api/chains, /ws/chains)\n";
+	}
 	//運営エンジン (ANA-Cc、spec/feature/ana-cc.md §5)。CONCORDIA_ANA=1 のときだけ組み立て、/ana と /v1/ana の要求をここで分ける。
 	//  始めるのは待ち受けの後。設定が壊れていれば起動しない
 	std::unique_ptr<ana::surface::Runtime> ana_runtime;
@@ -3071,6 +3094,7 @@ int main() {
 	if (gen5_driver) gen5_driver->stop();
 	reader.stop();
 	if (ana_runtime) ana_runtime->stop();
+	if (screen_chains) screen_chains->stop();
 	lane.stop();
 	revisor_lane.stop();
 	public_lane.stop();

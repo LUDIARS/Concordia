@@ -12,6 +12,7 @@
 #include "desk/router.hpp"
 #include "desk/service.hpp"
 #include "notify/discord_config.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -24,7 +25,11 @@
 #include <iostream>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::desk;

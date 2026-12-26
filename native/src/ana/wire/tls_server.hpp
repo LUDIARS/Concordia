@@ -53,7 +53,11 @@ struct TlsServerOptions {
 };
 
 class TlsServer {
+	struct Impl;
+
 public:
+	//Impl は外から作れないので、start だけが使う
+	explicit TlsServer(std::unique_ptr<Impl> impl);
 	static Checked<std::unique_ptr<TlsServer>> start(TlsServerOptions options, Verifier verify, std::map<Operation, Handler> handlers);
 	~TlsServer();
 	TlsServer(const TlsServer&) = delete;
@@ -64,8 +68,6 @@ public:
 	void stop();
 
 private:
-	struct Impl;
-	explicit TlsServer(std::unique_ptr<Impl> impl);
 	std::unique_ptr<Impl> impl_;
 };
 

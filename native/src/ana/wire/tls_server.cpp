@@ -59,7 +59,7 @@ struct TlsServer::Impl {
 	net::steady_timer accept_timer{ioc};
 	std::uint16_t bound_port = 0;
 	std::set<SessionPtr> sessions;
-	std::optional<net::thread_pool> workers;
+	std::unique_ptr<net::thread_pool> workers;
 	std::thread thread;
 	std::once_flag stopped;
 
@@ -262,11 +262,11 @@ Checked<std::unique_ptr<TlsServer>> TlsServer::start(TlsServerOptions options, V
 	if (!context) return std::unexpected(context.error());
 	impl->tls.emplace(context->release());
 	if (auto error = impl->listen()) return std::unexpected(std::move(*error));
-	impl->workers.emplace(impl->options.workers);
+	impl->workers = std::make_unique<net::thread_pool>(impl->options.workers);
 	impl->guard.emplace(impl->ioc.get_executor());
 	impl->accept();
 	impl->thread = std::thread([&ioc = impl->ioc] { ioc.run(); });
-	return std::unique_ptr<TlsServer>(new TlsServer(std::move(impl)));
+	return std::make_unique<TlsServer>(std::move(impl));
 }
 
 std::uint16_t TlsServer::port() const { return impl_->bound_port; }

@@ -79,6 +79,17 @@ jobs:
       - name: CTest
         run: ctest --test-dir build/native -C Release --output-on-failure --timeout 300 --parallel 4
 
+      # サービス間の通信の最初の試し (spec/feature/service-link-trial.md) の道具。使う PC で組み立てなくてよいように残す
+      - name: Keep the service link trial tool
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: concordia-link-trial-windows
+          path: |
+            build/native/src/chain/Release/concordia-link-trial.exe
+            build/native/src/chain/Release/*.dll
+          if-no-files-found: error
+          retention-days: 14
+
   linux-clang:
     # 規約 (RULE_CODE_CPP §C4.11) が想定するもう 1 つのコンパイラ。std::expected が要るので clang は 19 以上
     # (18 は libstdc++ の <expected> を使えない)。Windows の clang-cl は、置いてある clang より新しい版を MSVC の標準ライブラリが求める

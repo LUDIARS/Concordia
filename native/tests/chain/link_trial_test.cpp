@@ -133,17 +133,18 @@ LAPILLI_TEST("書き込みが通ってしまえば不合格。選んだ番号だ
 LAPILLI_TEST("設定は決まった項目だけを受け、この PC の試し用の物だけを指す") {
 	const Folder folder;
 	folder.write("key.pem", test::new_key());
-	folder.write("secret.txt", "s-value\r\n");
-	const Json good{{"cernereUrl", "wss://127.0.0.1:28091"}, {"cernereKeys", {std::string(64, 'a')}}, {"clientId", "c"}, {"clientSecretFile", "secret.txt"}, {"keyFile", "key.pem"},
+	folder.write("concordia.txt", "client_id=trial-concordia\r\nclient_secret=s-value\r\n");
+	folder.write("half.txt", "client_id=trial-concordia\n");
+	const Json good{{"cernereUrl", "wss://127.0.0.1:28091"}, {"cernereKeys", {std::string(64, 'a')}}, {"credentialFile", "concordia.txt"}, {"keyFile", "key.pem"},
 		{"memoriaUrl", "http://127.0.0.1:28180"}, {"memoriaLog", "m.log"}, {"ports", {28091, 28180}}, {"folders", {"data"}}, {"holdMinutes", 20}};
 	const auto read = [&](const Json& value) {
 		folder.write("settings.json", value.dump());
 		return read_settings(folder.path / "settings.json");
 	};
 	const auto settings = read(good);
-	LAPILLI_CHECK(settings && settings->link.client_secret == "s-value" && settings->memoria_url == "http://127.0.0.1:28180" && settings->memoria_log == folder.path / "m.log");
+	LAPILLI_CHECK(settings && settings->link.client_id == "trial-concordia" && settings->link.client_secret == "s-value" && settings->memoria_url == "http://127.0.0.1:28180" && settings->memoria_log == folder.path / "m.log");
 	for (const auto& [name, value] : {std::pair{"cernereUrl", Json("wss://cernere.example")}, std::pair{"cernereUrl", Json("https://127.0.0.1:1")}, std::pair{"cernereKeys", Json::array({"AA"})},
-			 std::pair{"memoriaUrl", Json("http://127.0.0.1:5180")}, std::pair{"memoriaUrl", Json("http://10.0.0.1:28180")}, std::pair{"keyFile", Json("none.pem")}, std::pair{"holdMinutes", Json(5)},
+			 std::pair{"memoriaUrl", Json("http://127.0.0.1:5180")}, std::pair{"memoriaUrl", Json("http://10.0.0.1:28180")}, std::pair{"credentialFile", Json("half.txt")}, std::pair{"keyFile", Json("none.pem")}, std::pair{"holdMinutes", Json(5)},
 			 std::pair{"ports", Json::array({80})}, std::pair{"clientSecret", Json("s-value")}}) {
 		auto broken = good;
 		broken[name] = value;
@@ -151,9 +152,11 @@ LAPILLI_TEST("設定は決まった項目だけを受け、この PC の試し�
 		LAPILLI_CHECK(!refused && refused.error().contains(name) && refused.error().find("s-value") == std::string::npos);
 	}
 	auto missing = good;
-	missing.erase("clientId");
-	LAPILLI_CHECK_EQ(read(missing).error(), std::string("clientId が要る"));
-	//始める前の点検
+	missing.erase("credentialFile");
+	LAPILLI_CHECK_EQ(read(missing).error(), std::string("credentialFile が要る"));
+	//始める前の点検。鍵も登録もまだ無い
+	folder.write("places.json", Json{{"keyFile", "none.pem"}, {"ports", {28091}}, {"folders", {"data"}}}.dump());
+	LAPILLI_CHECK_EQ(read_settings(folder.path / "places.json", Reading::places)->ports.size(), std::size_t{1});
 	const auto nobody = [](const lapilli::http::ClientRequest&) -> lapilli::http::ClientResponse { throw lapilli::http::FetchError(lapilli::http::FetchErrorKind::connect, "x"); };
 	LAPILLI_CHECK(overlaps(*settings, nobody).empty());
 	stdfs::create_directories(folder.path / "data" / "inside");

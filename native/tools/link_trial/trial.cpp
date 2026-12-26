@@ -47,9 +47,16 @@ std::optional<std::string> read_file(const stdfs::path& path) {
 	return out;
 }
 
-std::string trimmed(std::string text) {
-	while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) text.pop_back();
-	return text;
+//「名前=値」の行の値。無ければ空
+std::string line_value(std::string_view text, std::string_view name) {
+	for (std::size_t at = 0; at < text.size();) {
+		const auto end = std::min(text.find('\n', at), text.size());
+		auto line = text.substr(at, end - at);
+		at = end + 1;
+		while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.remove_suffix(1);
+		if (line.starts_with(name)) return std::string(line.substr(name.size()));
+	}
+	return "";
 }
 
 std::size_t count_of(std::string_view text, std::string_view word) {
@@ -273,7 +280,7 @@ const char* name_of(int step) {
 
 } // namespace
 
-std::expected<Settings, std::string> read_settings(const stdfs::path& file) {
+std::expected<Settings, std::string> read_settings(const stdfs::path& file, Reading reading) {
 	const auto text = read_file(file);
 	if (!text) return std::unexpected("設定のファイルを開けない");
 	const auto json = lapilli::json::try_parse(*text);
@@ -281,6 +288,7 @@ std::expected<Settings, std::string> read_settings(const stdfs::path& file) {
 	const auto place = [&](const std::string& path) { return file.parent_path() / utf8_path(path); };	//相対の場所は、設定のファイルから見る
 	Settings out;
 	for (const auto& [name, value] : json->items()) {
+		if (reading == Reading::places && name != "ports" && name != "folders") continue;
 		const auto problem = [&name] { return std::unexpected(name + " の形が違う"); };
 		if (name == "cernereUrl") {
 			const auto url = value.is_string() ? lapilli::url::parse(value.get<std::string>()) : std::nullopt;
@@ -298,12 +306,15 @@ std::expected<Settings, std::string> read_settings(const stdfs::path& file) {
 			if (!url || url->protocol != "http:" || !is_this_pc(*url)) return std::unexpected("memoriaUrl は、この PC の http:// の URL");
 			if (url->port == std::to_string(kRunningMemoria)) return std::unexpected("memoriaUrl が、今の Memoria の port を指している。試し用の物を書く");
 			out.memoria_url = "http://" + url->host();
-		} else if (name == "clientId" && value.is_string()) {
-			out.link.client_id = value.get<std::string>();
-		} else if ((name == "clientSecretFile" || name == "keyFile") && value.is_string()) {
-			auto secret = read_file(place(value.get<std::string>()));
-			if (!secret || trimmed(*secret).empty()) return std::unexpected(name + " のファイルを読めない");
-			(name == "keyFile" ? out.link.private_key_pem : out.link.client_secret) = name == "keyFile" ? *secret : trimmed(*secret);
+		} else if (name == "credentialFile" && value.is_string()) {
+			const auto lines = read_file(place(value.get<std::string>()));
+			if (!lines) return std::unexpected("credentialFile を開けない");
+			out.link.client_id = line_value(*lines, "client_id=");
+			out.link.client_secret = line_value(*lines, "client_secret=");
+			if (out.link.client_id.empty() || out.link.client_secret.empty()) return std::unexpected("credentialFile に client_id= と client_secret= の行が要る");
+		} else if (name == "keyFile" && value.is_string()) {
+			out.link.private_key_pem = read_file(place(value.get<std::string>())).value_or("");
+			if (out.link.private_key_pem.empty()) return std::unexpected("keyFile を開けない");
 		} else if (name == "memoriaLog" && value.is_string()) {
 			out.memoria_log = place(value.get<std::string>());
 		} else if (name == "ports" && value.is_array()) {
@@ -323,8 +334,9 @@ std::expected<Settings, std::string> read_settings(const stdfs::path& file) {
 			return std::unexpected("知らない項目か、形の違う項目: " + name);
 		}
 	}
-	for (const auto& [name, missing] : {std::pair{"cernereUrl", out.link.cernere.url.empty()}, std::pair{"cernereKeys", out.link.cernere_keys.empty()}, std::pair{"clientId", out.link.client_id.empty()},
-			 std::pair{"clientSecretFile", out.link.client_secret.empty()}, std::pair{"keyFile", out.link.private_key_pem.empty()}, std::pair{"memoriaUrl", out.memoria_url.empty()},
+	if (reading == Reading::places) return out;
+	for (const auto& [name, missing] : {std::pair{"cernereUrl", out.link.cernere.url.empty()}, std::pair{"cernereKeys", out.link.cernere_keys.empty()}, std::pair{"credentialFile", out.link.client_id.empty()},
+			 std::pair{"keyFile", out.link.private_key_pem.empty()}, std::pair{"memoriaUrl", out.memoria_url.empty()},
 			 std::pair{"memoriaLog", out.memoria_log.empty()}}) {
 		if (missing) return std::unexpected(std::string(name) + " が要る");
 	}

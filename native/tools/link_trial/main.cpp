@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
 		if (args[i].size() != 1 || args[i][0] < '1' || args[i][0] > '6') return use();
 		steps.push_back(args[i][0] - '0');
 	}
-	const auto settings = trial::read_settings(argv[1]);
+	const auto settings = trial::read_settings(argv[1], only_check ? trial::Reading::places : trial::Reading::all);
 	if (!settings) {
 		std::cerr << "設定: " << settings.error() << "\n";
 		return 2;

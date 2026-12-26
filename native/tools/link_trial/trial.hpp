@@ -35,8 +35,12 @@ struct Settings {
 	Pace pace;
 };
 
+enum class Reading {
+	all,
+	places,	//port とフォルダだけ。鍵も登録もまだ無いときの点検に使う
+};
 //設定のファイル (JSON)。守れないときは理由 (秘密の値も、鍵の中身も載せない)
-std::expected<Settings, std::string> read_settings(const std::filesystem::path& file);
+std::expected<Settings, std::string> read_settings(const std::filesystem::path& file, Reading reading = Reading::all);
 
 struct Ports {
 	std::function<void(const std::string& line)> say;

@@ -20,8 +20,10 @@ concordia-link-trial <設定の JSON>                1 から 6 まで順に行�
 concordia-link-trial <設定の JSON> 2 3            その番号だけを行う
 ```
 
+- `check` は `ports` と `folders` だけを読むので、鍵と登録がまだ無くても使える。
 - 番号ごとに `[合格]` か `[不合格]` と理由を出す。落ちても次へ進む。
 - `>>>` で始まる行は、人にしてほしいこと。終わったら Enter を押す。
+- Windows の実行ファイルは、GitHub の CI (native の Windows) が `concordia-link-trial-windows` として残す。中の DLL も同じフォルダに置く。
 - 終わりの番号は、0 が全部合格、1 が不合格あり、2 が使い方か設定の間違い。
 
 ## 確かめること
@@ -45,8 +47,7 @@ JSON のファイル。相対の場所は、このファイルから見る。知
 |---|---|---|
 | `cernereUrl` | 必須 | 試し用の Cernere の、サービス間の口。`wss://127.0.0.1:<port>` |
 | `cernereKeys` | 必須 | Cernere の公開鍵の指紋の配列 (小文字の hex 64 桁、2 つまで)。Cernere の起動の記録に出る |
-| `clientId` | 必須 | 試し用の Cernere に登録した `concordia` の client id |
-| `clientSecretFile` | 必須 | その client secret だけを書いたファイル |
+| `credentialFile` | 必須 | 試し用の Cernere に登録した `concordia` の資格のファイル。`client_id=` と `client_secret=` の 2 行 |
 | `keyFile` | 必須 | `concordia` の秘密鍵 (Ed25519 の PEM) のファイル |
 | `memoriaUrl` | 必須 | 試し用の Memoria の HTTP の口。`http://127.0.0.1:<port>`。5180 は受けない |
 | `memoriaLog` | 必須 | 試し用の Memoria の出力を書いているファイル |

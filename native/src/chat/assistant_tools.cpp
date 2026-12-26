@@ -92,8 +92,9 @@ ToolOutcome run_assistant_tool(const ai::ToolCall& call, const std::string& turn
 	const auto given = call.input.value("input", Json::object());
 	const auto wrong = [&](const std::string& why) { return fail("入力が違います: " + why + "\nこの操作の input の形: " + lapilli::json::stringify(interfaces::input_schema(fields))); };
 	if (!given.is_object()) return wrong("input は object です");
-	for (const auto& [key, value] : given.items()) {
-		if (std::none_of(fields.begin(), fields.end(), [&](const Field& field) { return field.name == key; })) return wrong("知らない欄があります");
+	for (const auto& entry : given.items()) {
+		const std::string& key = entry.key();
+		if (std::none_of(fields.begin(), fields.end(), [&key](const Field& field) { return field.name == key; })) return wrong("知らない欄があります");
 	}
 	std::string error;
 	auto input = interfaces::checked_input(fields, &given, error);

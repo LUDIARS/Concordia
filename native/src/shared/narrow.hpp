@@ -1,4 +1,5 @@
 // Domain: persistence
+// @spec Concordia の C++ 化 (新しい役割に合わせて) / 3. 突き合わせ
 // 大きさや件数を、C の口や決まった形式が受ける狭い型にする (RULE_CODE_CPP §C2.6)。
 #pragma once
 

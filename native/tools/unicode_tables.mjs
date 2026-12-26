@@ -1,5 +1,5 @@
-// shared/unicode_tables.inc を作る (計画の決定 61)。Unicode の正規化 (NFKC) と小文字化を JS と同じにするための表で、Node の持つ Unicode の版から書き出す。
-//   node native/tools/unicode_tables.mjs > native/src/shared/unicode_tables.inc
+// shared/unicode_tables.hpp を作る (計画の決定 61)。Unicode の正規化 (NFKC) と小文字化を JS と同じにするための表で、Node の持つ Unicode の版から書き出す。
+//   node native/tools/unicode_tables.mjs > native/src/shared/unicode_tables.hpp
 const chars = [];
 for (let cp = 0x80; cp <= 0x10ffff; cp++) if (cp < 0xd800 || cp > 0xdfff) chars.push(cp);
 const text = (cp) => String.fromCodePoint(cp);
@@ -47,11 +47,35 @@ for (const cp of [...Array(0x80).keys(), ...chars]) {
 }
 pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 
-process.stdout.write(`// 自動生成 (native/tools/unicode_tables.mjs、Unicode ${process.versions.unicode})。手で直さない。
+process.stdout.write(`// Domain: persistence
+// 自動生成 (native/tools/unicode_tables.mjs、Unicode ${process.versions.unicode})。手で直さない。
+#pragma once
+#include <cstdint>
+
+namespace concordia::shared::unicode_tables {
+
+struct Mapping {
+	char32_t from;
+	std::uint16_t offset;
+	std::uint8_t length;
+};
+struct MarkRun {
+	char32_t first;
+	char32_t last;
+	std::uint8_t order;	//結合クラスの大小だけを表す番号 (0 は並べ替えない字)
+};
+struct Composition {
+	char32_t first;
+	char32_t second;
+	char32_t composed;
+};
+
 ${mapping("Decomposition", chars.filter((cp) => !isHangul(cp) && text(cp).normalize("NFKD") !== text(cp)).map((cp) => [cp, points(text(cp).normalize("NFKD"))]))}
 ${mapping("Lower", chars.filter((cp) => text(cp).toLowerCase() !== text(cp)).map((cp) => [cp, points(text(cp).toLowerCase())]))}
 inline constexpr MarkRun kMarks[] = {${rows(runs.map(([a, b, c]) => `{${hex(a)},${hex(b)},${c}}`))}
 };
 inline constexpr Composition kCompositions[] = {${rows(pairs.map((p) => `{${p.map(hex).join(",")}}`))}
 };
+
+} // namespace concordia::shared::unicode_tables
 `);

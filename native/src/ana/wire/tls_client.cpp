@@ -154,14 +154,15 @@ struct TlsClient::Impl {
 
 	void on_frame(Frame frame) {
 		if (frame.kind == FrameKind::request) return link->close("相手が要求を送ってきた");
-		const auto found = waiting.find(frame.request_id);
+		const auto id = frame.request_id;
+		const auto found = waiting.find(id);
 		if (found != waiting.end()) {
 			const auto call = found->second;
 			waiting.erase(found);
 			return settle(call, Answer{std::move(frame), generation});
 		}
 		//待つのをやめた要求の応答は捨てる。それ以外の番号は配置の違反
-		if (abandoned.erase(frame.request_id) == 0) link->close("待っていない requestId の応答");
+		if (abandoned.erase(id) == 0) link->close("待っていない requestId の応答");
 	}
 	void on_closed(const std::string& reason) {
 		ready = false;
@@ -189,7 +190,7 @@ Checked<std::unique_ptr<TlsClient>> TlsClient::create(TlsClientOptions options) 
 	impl->tls.emplace(context->release());
 	impl->guard.emplace(impl->ioc.get_executor());
 	impl->thread = std::thread([&ioc = impl->ioc] { ioc.run(); });
-	return std::unique_ptr<TlsClient>(new TlsClient(std::move(impl)));
+	return std::make_unique<TlsClient>(std::move(impl));
 }
 
 std::expected<TlsClient::Answer, std::string> TlsClient::call(std::string request, std::chrono::milliseconds wait) {

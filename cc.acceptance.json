@@ -6478,5 +6478,8 @@
     ,{"source":"src/control/spawner.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2402"]}
     ,{"source":"src/api/register-core.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2401","session-secret-C-2403","session-secret-C-2405"]}
     ,{"source":"src/bootstrap/core.ts","tests":["tests/lictor-session-secret-integration.test.ts"],"contracts":["session-secret-C-2402"]}
+    ,{"source":"src/delegation/guidance-hygiene-prompt.ts","tests":["src/delegation/guidance-hygiene-prompt.test.ts"],"contracts":["CC-GUIDE-01","CC-GUIDE-02","CC-GUIDE-03","CC-GUIDE-04","CC-GUIDE-05"]}
+    ,{"source":"src/delegation/parttimer-prompts.ts","tests":["src/delegation/guidance-hygiene-prompt.test.ts","src/delegation/vulnerability-intelligence-prompt.test.ts","src/delegation/seed.test.ts"],"contracts":["CC-GUIDE-01","CC-GUIDE-05"]}
+    ,{"source":"src/delegation/seed.ts","tests":["src/delegation/guidance-hygiene-prompt.test.ts","src/delegation/vulnerability-intelligence-prompt.test.ts","src/delegation/seed.test.ts"],"contracts":["CC-GUIDE-01"]}
   ]
 }

@@ -90,12 +90,14 @@ std::optional<ReviewVerdict> read_review_verdict(std::optional<std::string_view>
 }
 
 std::string review_verdict_summary(const ReviewVerdict& verdict) {
-	const char* label = "";
-	switch (verdict.kind) {
-	case RevisorTerminalKind::Merged: label = "Test OK で自動マージ"; break;
-	case RevisorTerminalKind::Failed: label = "審査を完了できず"; break;
-	case RevisorTerminalKind::ActionRequired: label = "マージ不可 (要対応)"; break;
-	}
+	const auto label = [&verdict]() -> std::string {
+		switch (verdict.kind) {
+		case RevisorTerminalKind::Merged: return "Test OK で自動マージ";
+		case RevisorTerminalKind::Failed: return "審査を完了できず";
+		case RevisorTerminalKind::ActionRequired: return "マージ不可 (要対応)";
+		}
+		return "";
+	}();
 	return verdict.repository + "#" + std::to_string(verdict.number) + ": " + label;
 }
 

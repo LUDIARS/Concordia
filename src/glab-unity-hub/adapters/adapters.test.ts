@@ -109,6 +109,7 @@ describe("上流クライアント", () => {
     const praeforma = new PraeformaSpecClient({ request } as never, "https://pf.example/");
     await expect(praeforma.createFragment("pf1", { content: "c", sourceEventId: "e" })).resolves.toEqual({ fragmentId: "f1" });
     await expect(praeforma.requestReconstruction("pf1")).resolves.toEqual({ reconstructionId: "r1", changeCount: 2 });
+    expect(request).toHaveBeenLastCalledWith("praeforma", "POST", "/api/projects/pf1/spec-versions/reconstructions", undefined, 300_000);
     expect((await praeforma.fragmentDispositions("pf1")).get("f1")).toBe("integrated");
     expect(praeforma.linkFor("pf1")).toBe("https://pf.example/projects/pf1/specs");
     const breviarium = new BreviariumClient({ request } as never);

@@ -115,6 +115,7 @@ delegation-watch                 委託が終わる (final) のを待つ
 ## `0x0c03` `delegation.read`
 
 要求は `ids` (1〜50 個、重なり不可)。応答は `delegations` (要求の順) と `missing` (無い番号と、ほかのサービスの番号)。
+番号は 200 byte までの文字列なら、この口の形でなくても `missing` に入れて返す。
 
 ## `0x0c04` `delegation.withdraw`
 
@@ -166,4 +167,5 @@ delegation-watch                 委託が終わる (final) のを待つ
 | 見守りの間に、断られる | `changed` が届き、根は `succeeded`、`data.delegation.state` は `rejected` |
 | `unitLimit` が 1 | `changed` は無く、終わりだけが届く |
 | ほかのサービスの番号を読む | `missing` に入る |
+| この口の形でない番号を混ぜて読む | その番号だけが `missing` に入り、ほかは読める |
 | 権限が `delegation:read` だけのサービスが頼む | `CONCORDIA_FORBIDDEN` |

@@ -67,6 +67,7 @@ std::string text(const Json& params, const char* name, std::size_t max, bool lin
 	if (!value) throw BadParams(std::string(name) + " is required");
 	return std::move(*value);
 }
+constexpr std::size_t kReadMaxIdBytes = 200;
 std::string id_in(const Json& params) { return text(params, "id", 96); }
 
 Json nullable(const std::optional<std::string>& value) { return value ? Json(*value) : Json(nullptr); }
@@ -164,7 +165,9 @@ DelegationService::Answered DelegationService::read(const std::string& service, 
 	Json found = Json::array();
 	Json missing = Json::array();
 	for (const auto& id : *ids) {
-		const auto name = id_in(Json{{"id", id}});
+		//HTTP の口で作った前の委託の番号も混ざる。形の違う番号で、ほかの番号まで読めなくしない
+		if (!id.is_string() || id.get_ref<const std::string&>().size() > kReadMaxIdBytes) throw BadParams("ids must be strings up to " + std::to_string(kReadMaxIdBytes) + " bytes");
+		const auto name = id.get<std::string>();
 		if (!seen.insert(name).second) throw BadParams("ids has the same item twice");
 		if (const auto item = desk_.load()->find(service, name)) found.push_back(delegation_json(*item));
 		else missing.push_back(name);

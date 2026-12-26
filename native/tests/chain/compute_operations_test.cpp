@@ -270,6 +270,13 @@ LAPILLI_TEST("chain compute: once it was taken, a refusal to a new chain is uncl
 	fake.interrupt(fake.order(0));
 	LAPILLI_CHECK(side.settled().end == End::unknown);
 	LAPILLI_CHECK_EQ(side.settled().reason, "launch_disabled");
+	//受け付けたという答えが届く前に切れた時も、予約だけ済んでいるかもしれない
+	closed = false;
+	auto cut = side.run(aws());
+	const auto order = fake.order(1);
+	closed = true;
+	fake.interrupt(order);
+	LAPILLI_CHECK_EQ(cut.get(), "launch_disabled unknown");
 }
 
 LAPILLI_TEST("chain compute: asking again stops at the limit") {

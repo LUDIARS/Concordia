@@ -21,7 +21,7 @@ using End = ComputeSettled::End;
 
 namespace {
 
-//初めの頼みと、聞き直した頼み。聞き直しは、受け付けられた後にだけ kAgain になる
+//初めの頼みと、聞き直した頼み。聞き直しでは、前のチェーンで仕事が始まっているかもしれない
 constexpr const char* kFirst = "ask";
 constexpr const char* kAgain = "again";
 constexpr const char* kInterrupted = "interrupted";
@@ -227,7 +227,7 @@ struct ComputeOperations::Heard {
 	bool retryable = false;
 };
 
-//before: 前のチェーンで受け付けられていた。here: このチェーンで受け付けられた。fresh: 控えの続きではない
+//before: 前のチェーンで始まっているかもしれない。here: このチェーンで受け付けられた。fresh: 控えの続きではない
 ComputeOperations::Heard ComputeOperations::read_end(const Task& task, const Followed& followed, bool before, bool here, bool fresh) {
 	Heard out;
 	auto& settled = out.settled;	//end の初めの値は unknown
@@ -284,7 +284,6 @@ void ComputeOperations::pursue(const std::shared_ptr<Task>& task, OperationLedge
 			[&](const portus::ChainCall& call) { here = hear(task, operation, call) || here; });
 		auto heard = read_end(*task, followed, before, here, fresh);
 		if (heard.stopped) return task->stop_waiting();
-		before = before || here;
 		if (!heard.again || asked >= options_.again_limit || deps_.now_ms() >= task->until) {
 			deps_.ledger->finish(operation.kick, Json{{"end", name_of(heard.settled.end)}, {"reason", heard.settled.reason}});
 			return settle(task, std::move(heard.settled), heard.retryable);
@@ -293,8 +292,8 @@ void ComputeOperations::pursue(const std::shared_ptr<Task>& task, OperationLedge
 		if (stop_.wait_for(std::chrono::milliseconds(options_.again_ms))) return task->stop_waiting();
 		auto params = operation.order;
 		params.erase("ctx");
-		operation = next_order(*task, before ? kAgain : kFirst, std::move(params));
-		fresh = true;
+		operation = next_order(*task, kAgain, std::move(params));
+		before = fresh = true;
 	}
 }
 

@@ -6,6 +6,7 @@
 #include "interfaces/cli.hpp"
 #include "interfaces/mcp.hpp"
 #include "nexus_inbound_support.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/test/check.hpp>
 

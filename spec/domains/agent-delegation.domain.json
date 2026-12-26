@@ -57,6 +57,7 @@
   "specRefs": [
     "spec/feature/periodic-progress-report.md",
     "spec/feature/daily-vulnerability-intelligence.md",
+    "spec/feature/daily-guidance-hygiene.md",
     "spec/feature/delegation-profile-defaults.md",
     "spec/feature/sidecar-lifecycle-model-refresh.md",
     "spec/feature/major-inject-editor.md",

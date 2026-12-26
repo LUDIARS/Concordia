@@ -5,6 +5,7 @@
 #include "http/not_ported_routes.hpp"
 #include "org/registry.hpp"
 #include "settings_support.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/test/check.hpp>
 

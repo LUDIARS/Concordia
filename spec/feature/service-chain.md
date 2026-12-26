@@ -1,5 +1,5 @@
 ---
-title: サービス間の通信で Excubitor と Revisor に仕事を頼み、Actio と Genius を呼び、委託を受ける
+title: サービス間の通信で Excubitor と Revisor に仕事を頼み、Actio・Genius・Memoria を呼び、委託を受ける
 type: feature
 id: CC-SERVICE-CHAIN
 service: concordia
@@ -7,14 +7,14 @@ domain: service-chain
 status: draft
 ---
 
-# サービス間の通信で Excubitor と Revisor に仕事を頼み、Actio と Genius を呼び、委託を受ける
+# サービス間の通信で Excubitor と Revisor に仕事を頼み、Actio・Genius・Memoria を呼び、委託を受ける
 
 確認 (`/confirm`)、checkout の前進での配備、`/ex-run`、`/ex-reboot` が、サービスの起動、停止、再起動を Excubitor に頼む時の、
 新しい運び方を定める。C++ 版 (`native/src/chain/`) だけにあり、既定では閉じている。閉じている間は、今の
 `POST /api/v1/services/:code/control` を使う。
 local PR のマージ、提出、審査のやり直しを Revisor に頼む所は、[Revisor に頼む仕事](#revisor-に頼む仕事) に、
 AWS、Colab、Revisor のビルドを Excubitor に頼む所は、[計算の仕事](#計算の仕事) に、
-一度だけ答える操作は [Actio と Genius を呼ぶ](#actio-と-genius-を呼ぶ) に、ほかのサービスから委託を受ける所は、最後の [受ける委託](#受ける委託) に書く。
+一度だけ答える操作は [Actio・Genius・Memoria を呼ぶ](#actiogeniusmemoria-を呼ぶ) に、ほかのサービスから委託を受ける所は、最後の [受ける委託](#受ける委託) に書く。
 
 正本は次のとおりで、ここには Concordia の側で決めたことだけを書く。
 
@@ -27,7 +27,7 @@ AWS、Colab、Revisor のビルドを Excubitor に頼む所は、[計算の仕�
 | 受け口の番号、宣言、断り方 | Excubitor `spec/interface/service-execute.md` |
 | `aws.*`、`colab.peer.job.*`、`revisor-build.dispatch`、`site.file.read` | Excubitor `spec/interface/` の `service-link.md`、`aws-compute.md`、`colab.md`、`operations.md` |
 | `local-pr.submit`、`local-pr.review`、`local-pr.merge` | Revisor `spec/interface/local-pr.md` |
-| Actio と Genius の操作、断り方 | Actio `spec/interface/service-link.md`、Genius `spec/interface/service-link.md` |
+| Actio、Genius、Memoria の操作、断り方 | それぞれのリポの `spec/interface/service-link.md` |
 | 相手の一覧、要求の資格 | Cernere `spec/interface/service-link.md`。確かめる処理は Portus の `ServiceTrust` と `ServiceSession` |
 
 ## 変わること
@@ -153,7 +153,7 @@ Cernere の登録では、`concordia` に `compute:control` が要る。
 - AWS の一覧、照会、停止と、Colab の照会、停止、成果の一覧は、その場で答えを待つ。Colab の成果は 512 KiB ずつ受け取り、大きさと SHA-256 が合った時だけ渡す (1 件 16 MiB まで)。
 - C++ 版には、この仕事を使う機能 (クラウドでの作業、OS 別のビルドの受付) がまだ無い。それを移すまで、終わりはログに出るだけになる。TS 版は今の HTTP の口を使い続ける。
 
-## Actio と Genius を呼ぶ
+## Actio・Genius・Memoria を呼ぶ
 
 一度だけ答える操作で、今の HTTP の口と同じ中身を頼む。チェーンではないので、控えは持たない。
 
@@ -173,6 +173,24 @@ Cernere の登録では、`concordia` に `compute:control` が要る。
 **Genius** は、参考意見の検索 (`card.search`) だけ。`Runtime::card_search()` を `ana::GeniusAdvisor` に渡すと、発見と生存確認をせずにこの通信で探す。
 百万分率の点 (`scorePpm`) は 0〜1 に戻して、今と同じ読み方をする。
 断りと切断は「意見なし」にする。参考意見は、まだどの画面からも使っていないので、設定は置いていない。
+
+**Memoria** は、`CONCORDIA_SERVICE_LINK=1` に加えて `CONCORDIA_SERVICE_LINK_MEMORIA=1` の時だけ、この通信で呼ぶ。
+
+| 使う所 | 今の HTTP の口 | 操作 | 待つ時間 |
+|---|---|---|---|
+| 日のまとめがあるかを見る | `GET /api/diary/{date}/sections/concordia-daily-goal` | `diary.section.read` | 15 秒 |
+| 日のまとめを書く | `PUT /api/diary/{date}/sections/concordia-daily-goal` | `diary.section.put` | 15 秒 |
+| 日のまとめのノートを作る | `POST /api/notes/from-text` | `note.import.text` | 15 秒 |
+| 採用した記事を登録する | `PUT /api/ai/articles/imports/{key}` | `ai.article.import` | 10 秒 |
+
+- 断りは HTTP の口と同じ status に読み替える。混んでいる、中の失敗、Tabula が答えない時は 5xx と同じ「分からない」になり、今までどおり後で送り直す。
+- ノートの場所は path だけで返るので、`CONCORDIA_MEMORIA_URL` を付けて、HTTP の口と同じ URL にする。
+- どの操作も、送り直して二つにならない。日記は日付、ノートは日付の入った鍵、記事は登録の鍵で一つに決まる。
+- 資格とヘッダーを除いて 960 KiB を超える要求は、1 フレームに入らないので、今の HTTP の口で送る。
+- 通信がつながらない時に、HTTP の口へ切り替えることはしない。次の送り直しまで待つ。
+- 受けるのは同じ PC の Memoria だけ。`CONCORDIA_MEMORIA_URL` が別の PC を指していれば起動しない。
+- Cernere の登録では、`concordia` に `diary:read`、`diary:write`、`note:write`、`article:write` が要る。
+- LINE への中継は対になる操作が無いので、今の HTTP の口のまま。
 
 ## 受ける委託
 

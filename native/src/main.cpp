@@ -625,7 +625,7 @@ int main() {
 				std::cerr << "concordia: database (service chain): " << error.what() << "\n";
 				return 2;
 			}
-			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << (chain_runtime->actio() ? ", actio" : "") << (chain_runtime->compute() != nullptr ? ", compute" : "") << (chain_runtime->delegations() != nullptr ? "; takes delegations" : "") << ")\n";
+			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << (chain_runtime->actio() ? ", actio" : "") << (chain_runtime->compute() != nullptr ? ", compute" : "") << (chain_runtime->calls_memoria() ? ", memoria" : "") << (chain_runtime->delegations() != nullptr ? "; takes delegations" : "") << ")\n";
 		}
 	}
 	//Revisor の書く側・マージ後の受付・知らせ (計画の決定 41、P7e)。Cc は LLM のセッションを起こさない
@@ -2119,6 +2119,11 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//Memoria への要求。CONCORDIA_SERVICE_LINK_MEMORIA=1 なら、サービス間の通信で頼む
+	const auto memoria_fetch = [&chain_runtime](const std::string& base) -> chain::HttpFetch {
+		chain::HttpFetch http = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
+		return chain_runtime ? chain_runtime->memoria(base, std::move(http)) : http;
+	};
 	//デイリーゴール (計画の決定 71)。TS 版と同じ表・チャンネル・日記に書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::DailyGoalRuntime> daily_goals;
 	app::DailyGoalRuntime* goal_channel = nullptr;	//投稿とボタンを受けるとき (旗が入) だけ
@@ -2140,6 +2145,7 @@ int main() {
 			goals.staff = staff_repo.get();
 			goals.ai = &ai_runtime->caller();
 			goals.memoria_url = env.get("CONCORDIA_MEMORIA_URL").value_or("http://127.0.0.1:5180");
+			goals.fetch = memoria_fetch(goals.memoria_url);
 			goals.log = log;
 			std::optional<app::DailyGoalDiscordDeps> discord;
 			if (enabled) discord = {std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id};
@@ -2210,7 +2216,7 @@ int main() {
 			knowledge.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
 			knowledge.trial_project = env.get("CONCORDIA_KNOWLEDGE_TRIAL_PROJECT").value_or("Cc");
 			knowledge.memoria_url = env.get("CONCORDIA_MEMORIA_URL").value_or("http://127.0.0.1:5180");
-			knowledge.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
+			knowledge.fetch = memoria_fetch(knowledge.memoria_url);
 			knowledge.log = log;
 			const bool wanted = knowledge.flow || knowledge.search;
 			try {

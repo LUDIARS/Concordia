@@ -133,6 +133,16 @@ LAPILLI_TEST("足りない設定と合わない設定は、名前だけの理由
 	with_compute["CONCORDIA_SERVICE_LINK_COMPUTE"] = "1";
 	with_compute.erase("CONCORDIA_SERVICE_LINK_EXCUBITOR_URL");
 	LAPILLI_CHECK((*read(with_compute))->compute);
+	//Memoria を呼ぶのも同じ。別の PC の Memoria は受けない
+	broken("CONCORDIA_SERVICE_LINK_MEMORIA", "on");
+	LAPILLI_CHECK(!(*config)->memoria);
+	auto with_memoria = good;
+	with_memoria["CONCORDIA_SERVICE_LINK_MEMORIA"] = "1";
+	LAPILLI_CHECK((*read(with_memoria))->memoria.has_value());
+	with_memoria["CONCORDIA_MEMORIA_URL"] = "http://localhost:5180";
+	LAPILLI_CHECK((*read(with_memoria))->memoria.has_value());
+	with_memoria["CONCORDIA_MEMORIA_URL"] = "https://memoria.example";
+	LAPILLI_CHECK(read(with_memoria).error().starts_with("CONCORDIA_SERVICE_LINK_MEMORIA"));
 	LAPILLI_CHECK(!read(good, ""));
 	for (const char* name : {"CONCORDIA_CERNERE_CLIENT_ID", "CONCORDIA_CERNERE_CLIENT_SECRET"}) {
 		auto values = good;

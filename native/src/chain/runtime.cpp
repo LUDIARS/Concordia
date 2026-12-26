@@ -25,6 +25,7 @@ std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkCo
 	out->link_ = std::move(*link);
 	if (config.actio) out->actio_ = std::make_shared<ActioLink>(SingleCaller(out->link_, kActioPeer, *config.actio));
 	out->card_search_ = chain::card_search(SingleCaller(out->link_, kGeniusPeer, config.genius));
+	if (config.memoria) out->memoria_.emplace(out->link_, kMemoriaPeer, *config.memoria);
 	out->ledger_ = std::make_unique<OperationLedger>(std::move(db), shared::now_ms);
 	out->ledger_->sweep();
 	ServiceOperationsOptions options;
@@ -65,6 +66,8 @@ std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkCo
 }
 
 Runtime::~Runtime() { stop(); }
+
+HttpFetch Runtime::memoria(std::string base, HttpFetch http) const { return memoria_ ? memoria_fetch(*memoria_, std::move(base), std::move(http)) : http; }
 
 void Runtime::stop() {
 	if (operations_) operations_->stop();

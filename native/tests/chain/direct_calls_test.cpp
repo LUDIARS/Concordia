@@ -1,9 +1,11 @@
 // Domain: service-chain
-// 一度だけ答える操作で、Actio と Genius を呼ぶ所。C++ 版だけにある。
+// 一度だけ答える操作で、Actio・Genius・Memoria を呼ぶ所。C++ 版だけにある。
 #include "actio/acting_for.hpp"
 #include "actio/transport.hpp"
 #include "chain/actio_link.hpp"
 #include "chain/genius_link.hpp"
+#include "chain/memoria_link.hpp"
+#include "daily_goals/journal.hpp"
 #include "fake_service.hpp"
 
 #include <lapilli/test/check.hpp>
@@ -19,6 +21,7 @@ namespace {
 
 constexpr celeritas::ContractErrors kActioErrors{.version_unsupported = 0x0b01, .unauthenticated = 0x0b02, .busy = 0x0b08, .unavailable = 0x0b09};
 constexpr celeritas::ContractErrors kGeniusErrors{.version_unsupported = 0x0701, .unauthenticated = 0x0702, .busy = 0x0705, .unavailable = 0x0706};
+constexpr celeritas::ContractErrors kMemoriaErrors{.version_unsupported = 0x0e01, .unauthenticated = 0x0e02, .busy = 0x0e05, .unavailable = 0x0e06};
 const std::vector<std::uint16_t> kActioOperations{0x0b01, 0x0b02, 0x0b03, 0x0b10, 0x0b11, 0x0b12, 0x0b13, 0x0b18};
 constexpr int kFits = 100;	//偽の Actio の 1 回の答えに入る件数
 
@@ -101,6 +104,29 @@ struct GeniusWorld : World {
 		deps.now_ms = [] { return std::int64_t{1000}; };
 		deps.search = card_search(caller(kGeniusPeer));
 		return ana::GeniusAdvisor(std::move(deps)).ask({ana::AdviceCategory::parttimer, "公開を許可", "対象の版が決まった"});
+	}
+};
+
+struct MemoriaWorld : World {
+	int http = 0;	//HTTP の口へ出た数
+	std::string base = "http://127.0.0.1:5180";
+	HttpFetch fetch;
+
+	MemoriaWorld() : World(kMemoriaService, kMemoriaErrors) {}
+	void start() {
+		open({0x0e01, 0x0e02, 0x0e03, 0x0e04});
+		fetch = memoria_fetch(caller(kMemoriaPeer), base, [this](const lapilli::http::ClientRequest&) {
+			++http;
+			return lapilli::http::ClientResponse{};
+		});
+	}
+	[[nodiscard]] const char* service_name() const override { return kMemoriaService; }
+	[[nodiscard]] int put_article(const Json& body, const std::string& to = "http://127.0.0.1:5180") const {
+		lapilli::http::ClientRequest request;
+		request.method = "PUT";
+		request.url = to + "/api/ai/articles/imports/kf-1";
+		request.body = body.dump();
+		return fetch(request).status;
 	}
 };
 
@@ -250,4 +276,69 @@ LAPILLI_TEST("Genius の検索は、HTTP の口と同じ本文で頼み、点を
 	LAPILLI_CHECK(world.ask().error().reason == ana::NoAdviceReason::unreadable);
 	world.service.close();
 	LAPILLI_CHECK(world.ask().error().reason == ana::NoAdviceReason::unavailable);
+}
+
+LAPILLI_TEST("Memoria の HTTP の口は、対になる操作に読み替える") {
+	const auto is = [](const std::optional<MemoriaCall>& call, std::uint16_t operation, const Json& params) { return call && call->operation == operation && call->params == params; };
+	const Json text{{"title", "題"}, {"markdown", "本文"}};
+	LAPILLI_CHECK(is(memoria_call("GET", "/api/diary/2026-12-26/sections/concordia-daily-goal", ""), 0x0e01, Json{{"date", "2026-12-26"}, {"source", "concordia-daily-goal"}}));
+	LAPILLI_CHECK(is(memoria_call("PUT", "/api/diary/2026-12-26/sections/a%20b", text.dump()), 0x0e02, Json{{"title", "題"}, {"markdown", "本文"}, {"date", "2026-12-26"}, {"source", "a b"}}));
+	LAPILLI_CHECK(is(memoria_call("POST", "/api/notes/from-text", text.dump()), 0x0e03, text));
+	LAPILLI_CHECK(is(memoria_call("PUT", "/api/ai/articles/imports/kf%2F1", Json{{"title", "題"}}.dump()), 0x0e04, Json{{"title", "題"}, {"key", "kf/1"}}));
+	//対になる操作の無い物は、HTTP の口に残す
+	for (const char* path : {"/api/diary/2026-12-26", "/api/diary/2026-12-26/sections/", "/api/diary//sections/x", "/api/diary/2026-12-26/sections/x/y", "/api/diary/2026-12-26/sections/x?a=1", "/api/notes", "/api/ai/articles/imports/k"}) {
+		LAPILLI_CHECK(!memoria_call("GET", path, ""));
+	}
+	LAPILLI_CHECK(!memoria_call("DELETE", "/api/diary/2026-12-26/sections/x", "{}") && !memoria_call("PUT", "/api/ai/articles/imports/", "{}"));
+	LAPILLI_CHECK(!memoria_call("PUT", "/api/ai/articles/imports/k", Json{{"title", nullptr}}.dump()) && !memoria_call("POST", "/api/notes/from-text", "x"));
+	LAPILLI_CHECK(!memoria_call("PUT", "/api/ai/articles/imports/k", Json{{"key", "other"}}.dump()));
+}
+
+LAPILLI_TEST("日のまとめは Memoria に通信で書き、断りと「分からない」を HTTP の口と同じに分ける") {
+	using Kind = daily_goals::JournalResult::Kind;
+	MemoriaWorld world;
+	test::FakeService::Answered next = Json{{"note", {{"id", "n-1"}}}, {"url", "/tabula/#page=n-1"}, {"external_id", "x"}, {"created", true}};
+	world.service.answer = [&next](const auto&) { return next; };
+	world.start();
+	const auto journal = daily_goals::memoria_journal(world.base + "/", world.fetch);
+	const auto note = journal.create_note("2026-12-26", "題", "本文");
+	LAPILLI_CHECK(note.kind == Kind::ok && note.note_id == "n-1" && note.url == "http://127.0.0.1:5180/tabula/#page=n-1");
+	const auto asked = world.service.asked().back();
+	LAPILLI_CHECK(asked.operation == 0x0e03 && asked.params.size() == 4 && asked.params["external_id"] == Json("concordia-daily-goal:2026-12-26") && asked.params["markdown"] == Json("本文"));
+	LAPILLI_CHECK(journal.put_diary("2026-12-26", "題", "本文").kind == Kind::ok);
+	LAPILLI_CHECK_EQ(world.service.asked().back().params["date"], Json("2026-12-26"));
+	LAPILLI_CHECK(journal.check_diary("2026-12-26").exists);
+	next = refused(0x0e07);
+	const auto none = journal.check_diary("2026-12-26");
+	LAPILLI_CHECK(none.kind == Kind::ok && !none.exists);
+	for (const auto code : {0x0e01, 0x0e03, 0x0e04}) {
+		next = refused(static_cast<std::uint16_t>(code));
+		LAPILLI_CHECK(journal.put_diary("2026-12-26", "題", "本文").kind == Kind::rejected);
+	}
+	for (const auto code : {0x0e05, 0x0e06, 0x0e08}) {
+		next = refused(static_cast<std::uint16_t>(code), true);
+		LAPILLI_CHECK(journal.create_note("2026-12-26", "題", "本文").kind == Kind::unknown);
+	}
+	//資格は一度だけ取り直す
+	next = Json{{"date", "2026-12-26"}};
+	world.service.refuse_auth_once();
+	LAPILLI_CHECK(journal.put_diary("2026-12-26", "題", "本文").kind == Kind::ok);
+	//相手が居なければ、HTTP へ逃げずに「分からない」
+	world.service.close();
+	LAPILLI_CHECK(journal.put_diary("2026-12-26", "題", "本文").kind == Kind::unknown);
+	LAPILLI_CHECK_EQ(world.http, 0);
+}
+
+LAPILLI_TEST("Memoria への大きすぎる記事と、ほかの宛先は、HTTP の口で送る") {
+	MemoriaWorld world;
+	world.service.answer = [](const auto&) { return Json{{"id", 7}, {"created", true}}; };
+	world.start();
+	const auto article = [](std::size_t size) { return Json{{"title", "題"}, {"body_md", std::string(size, 'x')}, {"source_url", "https://example.test/a"}}; };
+	LAPILLI_CHECK_EQ(world.put_article(article(kLargestMemoriaRequest - 1024)), 200);
+	LAPILLI_CHECK_EQ(world.put_article(article(100), "HTTP://127.0.0.1:5180"), 200);
+	LAPILLI_CHECK_EQ(world.http, 0);
+	(void)world.put_article(article(kLargestMemoriaRequest));
+	(void)world.put_article(article(100), "http://127.0.0.1:51800");
+	LAPILLI_CHECK_EQ(world.http, 2);
+	LAPILLI_CHECK_EQ(world.service.count(0x0e04), std::int64_t{2});
 }

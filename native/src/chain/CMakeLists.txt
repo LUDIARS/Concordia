@@ -9,6 +9,7 @@ add_library(concordia_chain STATIC
 	genius_link.cpp
 	json_bridge.cpp
 	link_config.cpp
+	memoria_link.cpp
 	operation_ledger.cpp
 	revisor_operations.cpp
 	runtime.cpp

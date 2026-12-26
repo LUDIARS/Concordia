@@ -30,6 +30,11 @@ bool is_wss(const std::string& text) {
 	return url && url->protocol == "wss:";
 }
 
+bool is_this_pc(const std::string& text) {
+	const auto url = lapilli::url::parse(text);
+	return url && (url->hostname == "localhost" || url->hostname == "127.0.0.1" || url->hostname == "[::1]");
+}
+
 } // namespace
 
 std::expected<std::optional<LinkConfig>, std::string> read_link_config(const config::Env& env, const SecretReader& take_secret) {
@@ -59,13 +64,21 @@ std::expected<std::optional<LinkConfig>, std::string> read_link_config(const con
 	}
 	bool revisor = false;
 	bool actio = false;
+	bool memoria = false;
 	for (const auto& [name, on] : {std::pair{"CONCORDIA_SERVICE_LINK_REVISOR", &revisor}, std::pair{"CONCORDIA_SERVICE_LINK_ACTIO", &actio},
-			 std::pair{"CONCORDIA_SERVICE_LINK_DELEGATION", &out.delegation}, std::pair{"CONCORDIA_SERVICE_LINK_COMPUTE", &out.compute}}) {
+			 std::pair{"CONCORDIA_SERVICE_LINK_DELEGATION", &out.delegation}, std::pair{"CONCORDIA_SERVICE_LINK_COMPUTE", &out.compute},
+			 std::pair{"CONCORDIA_SERVICE_LINK_MEMORIA", &memoria}}) {
 		const auto value = env.get(name).value_or("0");
 		if (value != "1" && value != "0") return std::unexpected(std::string(name) + " は 1 か 0");
 		*on = value == "1";
 	}
 	if (actio) out.actio.emplace();
+	if (memoria) {
+		if (const auto url = env.get("CONCORDIA_MEMORIA_URL"); url && !is_this_pc(*url)) {
+			return std::unexpected("CONCORDIA_SERVICE_LINK_MEMORIA=1 は、Memoria が同じ PC にあるときだけ (CONCORDIA_MEMORIA_URL の宛先が localhost)");
+		}
+		out.memoria.emplace();
+	}
 	PeerPlace revisor_place;
 	for (const auto& [name, place] : {std::pair{"CONCORDIA_SERVICE_LINK_CERNERE_URL", &out.cernere}, std::pair{"CONCORDIA_SERVICE_LINK_EXCUBITOR_URL", &out.excubitor},
 			 std::pair{"CONCORDIA_SERVICE_LINK_REVISOR_URL", &revisor_place}}) {

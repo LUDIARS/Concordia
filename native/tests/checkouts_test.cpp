@@ -5,6 +5,7 @@
 // (native/parity/fixtures/revisor_write.json)。同じ入力で C++ 版の答えが同じかを見る (口の本文は一字一句)。
 // service_test_claims の読み取り (表が無ければ 503 の材料) は C++ 版だけのテスト
 #include "checkouts/lock.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>

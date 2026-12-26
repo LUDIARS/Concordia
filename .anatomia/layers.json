@@ -286,6 +286,7 @@
     { "glob": "native/src/control_cards/**", "layer": "application" },
     { "glob": "native/src/cron/**", "layer": "application" },
     { "glob": "native/src/daily_goals/**", "layer": "application" },
+    { "glob": "native/src/delegation/**", "layer": "application" },
     { "glob": "native/src/deploy/**", "layer": "application" },
     { "glob": "native/src/desk/**", "layer": "application" },
     { "glob": "native/src/dictionary/**", "layer": "application" },

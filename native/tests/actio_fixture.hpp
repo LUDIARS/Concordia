@@ -2,6 +2,7 @@
 // JSON の鍵の順を問わない比べ方、期待値の binding の読み方、本物の HTTP で答える偽の Actio。
 #pragma once
 #include "actio/binding.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/http/server.hpp>
 #include <lapilli/json.hpp>

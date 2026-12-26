@@ -182,8 +182,9 @@ LAPILLI_TEST("委託を頼み、送り直しても一つで、番号で読める
 	LAPILLI_CHECK(!item.contains("body"));
 	const auto again = world.actio.ok(kDelegationSubmit, World::request());
 	LAPILLI_CHECK(again["created"] == Json(false) && again["delegation"] == item);
-	const auto read = world.actio.ok(kDelegationRead, Json{{"ids", {"dlg_none", item["id"]}}});
-	LAPILLI_CHECK(read["delegations"] == Json::array({item}) && read["missing"] == Json::array({"dlg_none"}));
+	//前の口の番号など、形の違う番号が混ざっても、ほかの番号は読める
+	const auto read = world.actio.ok(kDelegationRead, Json{{"ids", {"dlg_none", "前の 番号/1", item["id"]}}});
+	LAPILLI_CHECK(read["delegations"] == Json::array({item}) && read["missing"] == Json::array({"dlg_none", "前の 番号/1"}));
 	//ほかのサービスには見えない
 	LAPILLI_CHECK(world.praeforma.ok(kDelegationRead, Json{{"ids", {item["id"]}}})["missing"] == Json::array({item["id"]}));
 	const auto taken = world.actio.ok(kDelegationWithdraw, Json{{"id", item["id"]}, {"reason", "要らなくなった"}});

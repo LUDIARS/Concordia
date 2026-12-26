@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 投稿を読んで、登録・下書き・目標なしにする (TS 版 src/daily-goal-run/post-intake.ts)。
 #include "daily_goals/service.hpp"
 

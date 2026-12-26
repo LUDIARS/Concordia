@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // 議論の中の質問に、設定した資料から返事をする (TS 版 src/team-discussion-conversation/answer-question.ts。計画の決定 71、P9-11)。
 //   - 投稿ごとの判定と下書きは並べて進め、送るのはチャンネルごとに受け取った順・60 秒おき
 //   - 送る直前に、投稿が変わっていないか・設定と所有が同じかを確かめ直す

@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // 静かになった議論の差分をまとめて AI通知 へ出す (TS 版 src/team-discussion-conversation/conversation.ts。計画の決定 71、P9-11)。
 // 1 回の tick で 1 つだけ進める。最後の投稿から 5 分たった範囲を確保して AI に渡し、差分があれば次の tick から 1 分割ずつ届ける。
 // 失敗した範囲は、次の投稿が来たときに一緒に見直す。届いたか分からない投稿は送り直さない。

@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // 組織の辞書が初めから持つ文 (計画の決定 71)。文そのものは builtin_texts.inc (TS 版から書き出した物) に入っている。
 //   definitions 差し込みの文 (TS 版 src/control/major-inject-catalog.ts)。files 参照ファイル (rule/・skills/ の 4 つ。C++ 版はリポジトリのファイルを読まない)
 //   manuals kind 別の手引き (TS 版 src/control/inject-manual-seed.ts)。formats ユースケースの雛形 (TS 版 src/dialogue/formats.ts)

@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 進み具合の判定の扱い (TS 版 src/daily-goal-run/{judgment-policy,stop-policy,alert-policy}.ts)。
 //   - AI の答えは信用しない。知らない状態は捨て、根拠は Cc が集めた証跡に実在するキーだけを残す。根拠の無い「到達」は「見込みあり」に落とす
 //   - 知らせるのは遅れ気味・停滞のときだけ。1 続きの不調につき最初の 1 回と、3 時間続いたときの 1 回まで (CC-DG-INV-12)

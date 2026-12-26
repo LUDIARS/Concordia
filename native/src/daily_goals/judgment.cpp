@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 #include "daily_goals/judgment.hpp"
 
 #include "desk/policy.hpp"

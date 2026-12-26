@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // 組織の辞書のうちルール (計画の決定 68・69、P9-7)。
 //   共通ルール  表 harness_rules (TS 版 src/db/harness-rules-repo.ts)。全体・部署・チームの範囲を持つ
 //   運用ルール  表 rules・rules_log・rule_versions (TS 版 src/db/{rules,rule-versions}-repo.ts)。編集のたびに版が増え、前の版へ戻せる

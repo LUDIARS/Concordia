@@ -1,3 +1,4 @@
+// Domain: federation
 #include "federation/ledger_distributor.hpp"
 
 namespace concordia::federation {

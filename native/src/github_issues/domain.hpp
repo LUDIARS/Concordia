@@ -1,3 +1,4 @@
+// Domain: github-issue-workflow
 // GitHub の Issue から作業を始める流れの判断 (TS 版 src/github/{issue-event,authorization,dispatch-state,tracker,publish}.ts の純関数。計画の P9-16)。
 // Issue は誰でも書ける外の入力なので、判断できない物はすべて断る側へ倒す。
 // Thread-safety: 関数は thread-safe

@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 1 時間ごとの確認 (TS 版 src/daily-goal-run/checkpoint.ts)。判定できなければ記録だけして、知らせも続き具合の変更もしない。
 #include "daily_goals/service.hpp"
 

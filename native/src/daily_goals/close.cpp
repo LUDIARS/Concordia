@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 止まる条件と締切 (TS 版 src/daily-goal-run/{finish,day-close}.ts)。締切停止 → まとめ → Memoria への記載 → チャンネルへの投稿。
 #include "daily_goals/service.hpp"
 

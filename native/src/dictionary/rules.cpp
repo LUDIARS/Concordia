@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 #include "dictionary/rules.hpp"
 
 #include <lapilli/text.hpp>

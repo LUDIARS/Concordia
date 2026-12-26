@@ -1,3 +1,4 @@
+// Domain: request-desk
 // 依頼窓口の業務判断 (spec/feature/request-desk.md)。I/O を持たない純関数だけを置く。TS 版の次の写し:
 //   src/desk/desk-request-policy.ts  受付キー・本文の検査・状態遷移・再送の判定
 //   src/desk/routing-policy.ts       対象プロジェクトの決め方・Actio タスクの題

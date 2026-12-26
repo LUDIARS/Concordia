@@ -1,3 +1,4 @@
+// Domain: federation
 #include "federation/sites_repo.hpp"
 
 #include <lapilli/crypto.hpp>

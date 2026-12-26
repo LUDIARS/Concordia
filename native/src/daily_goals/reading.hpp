@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 投稿の読み取りの判断 (TS 版 src/daily-goal-run/{no-goal-policy,structured-post-parser,extraction-guard,draft-policy,confirmation-policy}.ts)。
 //   - 書式どおりの投稿は AI を通さずに読む。AI が読んだ物は、本文に実在する引用のある項目だけを採る (CC-DG-INV-04・09)
 //   - 許可は本文に書かれ、投稿した人の役職で認められる物だけ

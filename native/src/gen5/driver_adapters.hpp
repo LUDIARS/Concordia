@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 送り手の口の実装: 登録プロジェクト × CONCORDIA_GEN5_PROJECTS、変更列 (EventLog) の読み書き
 // (TS 版 adapters/project-directory.ts と management-ledger.ts の写し)。
 #pragma once

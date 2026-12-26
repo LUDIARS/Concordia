@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 段階の切り替わりと周回の判定 (純関数、spec/feature/gen5-flow-driver.md CC-GEN5-DRIVE-02)。
 // TS 版 src/gen5-flow/domain/cycle.ts の写し。summary の書式と読み方をここで 1 か所に持つ。
 #pragma once

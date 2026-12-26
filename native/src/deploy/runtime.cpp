@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの I/O の側 (P7g)。説明は runtime.hpp。
 #include "deploy/runtime.hpp"
 

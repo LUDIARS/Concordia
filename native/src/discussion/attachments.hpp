@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // 議論の投稿の添付を取り直す (TS 版 src/discord/{team-attachment-reader,team-attachment-fetcher,image-inbox,attachment-inbox}.ts と
 // src/team-discussion-conversation/discord-evaluation-images.ts。計画の決定 71、P9-11)。
 //   - 取りに行くのは Discord の CDN だけ。転送はたどらない。大きさと件数に上限がある

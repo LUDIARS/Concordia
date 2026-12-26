@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // デイリーゴールの表の読み書き (TS 版 src/daily-goal-run/{repository,draft-repository,day-repository,alert-repository}.ts)。
 // 表と、後から足した列・索引は TS 版と同じ形。状態の移り変わりは今の値を条件にした UPDATE で行い、変えられたかを返す。
 // 外への書き込みは、claim_* で「これから送る」を先に置いてから行う (結果が分からなければ unknown のまま残る)。

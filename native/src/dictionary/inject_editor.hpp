@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // 差し込みの文の一覧・編集・履歴・戻し (TS 版 src/control/major-inject-editor.ts と src/db/{major-inject,inject-manuals}-repo.ts。計画の決定 71)。
 // 対象は 4 種類: builder (既定の文と上書き major_inject_overrides)・manual (表 inject_manuals)・template (表 delegation_templates の本文)・
 //   file (rule/ と skills/ の 4 つ)。file は C++ 版ではリポジトリのファイルを読み書きせず、履歴 major_inject_history の最新の版を今の文とする。

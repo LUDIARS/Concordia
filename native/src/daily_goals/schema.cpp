@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // デイリーゴールの表 (TS 版 src/db/first-use-tables-migration.ts と src/daily-goal-run/*-repository.ts)。
 #include "daily_goals/store.hpp"
 

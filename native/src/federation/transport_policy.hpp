@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合の口の接続元の決まり (TS 版 src/federation/transport-policy.ts のうち管制側の分)。
 // 拠点との間は tailnet (WireGuard) を正とし、管制の listener は loopback か tailnet の IP からだけ受ける (CC-FED-T2)。
 #pragma once

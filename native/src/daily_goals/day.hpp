@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 業務日・締切・設定・9 時の知らせの判断 (TS 版 src/daily-goal-run/{business-day,deadline-policy,config,reminder-policy}.ts)。
 // 業務日は境界 (既定 04:00) から翌日の境界まで。日付は始まりの境界の日付で、時刻はこの機械の現地時刻。
 // Thread-safety: 純関数だけ

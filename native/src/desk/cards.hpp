@@ -1,3 +1,4 @@
+// Domain: request-desk
 // 依頼窓口の確認の要る依頼を管制カードにする (TS 版 src/control-cards/sources.ts の deskIssues の 2 つの出所と
 // card-sync.ts の開閉の写し)。
 //   desk-project-selection  routing_issue = project (人間の判断: 対象プロジェクトを選ぶ)

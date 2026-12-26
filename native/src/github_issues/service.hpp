@@ -1,3 +1,4 @@
+// Domain: github-issue-workflow
 // Issue の受け付け → 承認 → 作業を台帳へ積む → 審査を待つ → GitHub に PR を出す (TS 版 src/github/{dispatch,tracker,publish,worker}.ts。計画の P9-16)。
 // TS 版は委託でセッションを起こす。C++ 版は連合のタスク台帳へ、信頼できない入力として積む。モデルの選び方は写さない (ランナーの側で決める)。
 // 状態の移り変わりは表の「今の状態が同じなら書く」で 1 度だけ通す。GitHub へのコメントの失敗では状態を戻さない。

@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // チームの議論の表 (TS 版 src/team-discussion-conversation/{repository,daily-repository,answer-repository,link-cache}.ts と
 // src/discord/team-discussion.ts の記録の部分。計画の決定 71、P9-11)。表は TS 版と同じ形 (team_discussion_*)。
 //   - 判定の範囲は (サーバー・チーム・チャンネル) ごとに 1 度だけ確保する。確保できた側だけが AI を呼ぶ

@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Revisor の終局通知 (CC-RV-TERMINAL-01) と、そこから読む審査の判定 (CC-GEN5-DRIVE-06)。
 // TS 版 src/shared/revisor-terminal-notice.ts と src/gen5-flow/domain/review.ts の写し。
 #pragma once

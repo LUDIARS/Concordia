@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // スキルの frontmatter の metadata.rwf (絵文字への割り当て) の読み取り。説明は skills.hpp。
 // YAML は使われている書き方だけを読む (字下げの入れ子・「- 」の並び・[..]・引用符・裸の値)。ほかの書き方なら割り当て無しとみなす。
 #include "dictionary/skills.hpp"

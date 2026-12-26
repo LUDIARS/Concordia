@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合のフレームの欄を読む道具 (protocol.cpp と chat_frames.cpp が使う)。
 // 誤りの文には欄の道と種類だけを書き、値は書かない (記録に本文を出さないため)。
 // Thread-safety: 状態を持たない (Reader は渡された値を見るだけ)。

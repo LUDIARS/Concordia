@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの中身 (P7g、計画の決定 43)。I/O を持たない部分。TS 版の次の写し:
 //   - src/deploy/service-deployed.ts (配備の知らせの本文・宛先ごとの配送・1 件の扱い。台帳で同じ版は 1 回だけ)
 //   - src/deploy/release-published.ts (リリースの知らせの本文と 1 件の扱い。台帳で同じタグは 1 回だけ)

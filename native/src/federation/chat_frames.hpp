@@ -1,3 +1,4 @@
+// Domain: federation
 // セッションの会話のフレーム (spec/feature/nexus-cc-intake.md 第 9 章、計画の決定 83)。
 //   Cc → Nexus (書き出すだけ): chat-watch / chat-unwatch / chat-send / chat-reply / chat-control
 //   Nexus → Cc (読むだけ):     chat-snapshot / chat-messages / chat-ack / chat-closed

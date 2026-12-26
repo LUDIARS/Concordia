@@ -1,3 +1,4 @@
+// Domain: github-issue-workflow
 // GitHub の読み書きと枝の送り出し (TS 版 src/github/gh-cli.ts と branch-push.ts。計画の P9-16)。
 // GitHub は gh CLI だけで読み書きし、Cc は GitHub のトークンを持たない。枝は素の git push でなく `revisor push` で送る (認めるのは Revisor)。
 // 本文は引数に書かず、使い捨てのファイルで渡す。

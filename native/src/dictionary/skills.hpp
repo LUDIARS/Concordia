@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // 組織の辞書のうちスキル (計画の決定 68・69、P9-7)。
 //   解析    TS 版 src/skills/analyzer.ts。中身から危なさ (poison) と育ち (growth) の点を決まった規則で付ける
 //   記録    表 skill_snapshots (TS 版 src/db/skills-repo.ts)。リポジトリごとのスキルの本文を、変わったときだけ残す

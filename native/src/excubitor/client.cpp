@@ -1,3 +1,4 @@
+// Domain: observability
 #include "excubitor/client.hpp"
 
 #include <lapilli/text.hpp>

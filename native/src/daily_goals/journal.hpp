@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 日のまとめを Memoria の日記とノートへ書く口 (TS 版 src/daily-goal-run/memoria-journal.ts)。
 // 結果は 3 通り: 書けた・届いて断られた (4xx)・分からない (通信の失敗と 5xx。確かめてからもう一度送る)。
 // Thread-safety: thread-safe (値を持つだけ)

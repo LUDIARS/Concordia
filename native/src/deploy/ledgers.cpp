@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの台帳 (P7g)。説明は ledgers.hpp。
 #include "deploy/ledgers.hpp"
 

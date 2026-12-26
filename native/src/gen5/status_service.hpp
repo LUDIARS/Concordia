@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の流れの状態を読む use case (spec/feature/gen5-flow-status.md 契約 C1)。
 // TS 版 src/gen5-flow/application/project-status.ts と ports.ts の写し。
 // 3 つの源 (変更列と受付台帳・Excubitor・Actio) を並行して独立に読み、失敗した源だけ error に理由を入れる。

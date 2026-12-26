@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 実装のジョブ (TS 版 application/implement-job.ts の C++ 版、CC-GEN5-DRIVE-09)。
 // TS 版は Cc がセッションを起こしていた。C++ 版は作業をタスク台帳に積み、ランナーの結果を待つ (計画の決定 21)。
 // - 積んだら cc:gen5-implement-started (ステップ 7 のシグナル) を積む

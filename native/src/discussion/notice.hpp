@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // まとめを AI通知 へ出す (TS 版 src/discord/{team-discussion-delivery,team-discussion-daily-delivery,team-discussion-notice}.ts。計画の決定 71、P9-11)。
 //   - 出す前に、元の相談面と AI通知 の両方が同じチームの物かを確かめる。メンションは鳴らさない
 //   - 日 (JST 04:00 区切り) とチャンネルごとの投稿へ追記する。2000 文字ごとに分け、投稿には配信の鍵を付ける

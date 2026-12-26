@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // ユースケース (部署の仕事の型) と、人の訂正 (TS 版 src/db/{use-cases,use-case-corrections}-repo.ts・src/dialogue/use-case-service.ts。計画の決定 71)。
 // 表 use_cases・use_case_corrections は TS 版と同じ形。部署が使っているユースケースは消せず、廃止だけができる。
 // Thread-safety: org::Store が守る

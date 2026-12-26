@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 ループを回すプロジェクトの設定 CONCORDIA_GEN5_PROJECTS
 // (TS 版 src/gen5-flow/domain/project-config.ts の写し、spec/feature/gen5-flow-driver.md CC-GEN5-DRIVE-01)。
 // 未設定・空は「どのプロジェクトも無効」。値が壊れていれば投げる (黙って無効にしない)。

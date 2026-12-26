@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手の組み立て (TS 版 driver-runtime.ts の写しのうち C++ 版に作る分)。
 // CONCORDIA_GEN5_PROJECTS が空なら作らない (他のプロジェクトに影響しない)。
 // 変更列は seq で見張る (起動したときの最後の seq より後を、間隔ごとに読む)。TS 版の購読と同じく、起動前の記録は拾わない。

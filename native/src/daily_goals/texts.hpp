@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // デイリーゴールの文面 (TS 版 src/daily-goal-run/{post-replies,card,day-summary}.ts と src/discord/daily-goal-card-render.ts)。
 // Discord の投稿の本文は 1900 字に収め、末尾の印で投稿を見分ける。メンションが動くのは不調の知らせの投稿者 1 人だけ。
 // Thread-safety: 純関数だけ

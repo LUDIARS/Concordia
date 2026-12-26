@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack をつなぐ (計画の決定 35、P6e)。TS 版 src/slack/bot.ts のうち残す部分 (決定 28 の A) だけ:
 //   - 管制カードの催促の写しを Hub のチャンネルへ chat.postMessage で出す (持ち主の付いたカードは出さない)
 //   - Socket Mode に繋ぎ (CONCORDIA_SLACK_SOCKET_MODE=1 のときだけ)、`/concordia` の stat / prs / help に答える

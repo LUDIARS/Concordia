@@ -1,3 +1,4 @@
+// Domain: governance
 // 確認 (develop に入った変更を人が動かして確かめる) の台帳 (P7f)。TS 版の次の写し:
 //   - src/db/confirm-runs-repo.ts (confirm_runs の読み書き。1 PR に 1 行で、同じ merge を何度見ても 1 行)
 //   - src/inbox/read-model.ts の confirmPendingItems (確認待ちの要約。管制カード「確認待ち」の本文)

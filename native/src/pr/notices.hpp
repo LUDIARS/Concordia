@@ -1,3 +1,4 @@
+// Domain: governance
 // Revisor の知らせの受け口と、受け口が使われるまでの読み直しの代わり (P7e、決定 41 の C4)。
 //   - TS 版は Revisor の知らせを共有チャット (Discord) の投稿として受け、src/shared/revisor-terminal-notice.ts の書式で終局を読む。
 //     C++ 版は Revisor 専用の受け口 (POST /v1/revisor/notices、Hub のサービスごとの鍵 x-hub-token) で同じ本文を受ける

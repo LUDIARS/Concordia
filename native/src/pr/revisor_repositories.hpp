@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の登録 (リポジトリと登録テスト) の読み書き (TS 版 src/pr/revisor-repository-client.ts・revisor-repository-snapshot.ts・
 // src/api/project-revisor-record.ts の写し。計画の決定 54)。
 // Revisor の登録の口は全項目の upsert なので、読んだ登録の 1 か所だけを変えて送り返す。workflow を送らなければ Revisor の今の値が残る。

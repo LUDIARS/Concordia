@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定の更新の検査 (TS 版 src/config/settings/apply.ts の写し)。受けられない更新は黙って捨てず、理由付きで断る
 // (知らないキー・編集できない・型の違い・範囲の外)。ここは純関数で、書くのは ConfigTables::transaction の中の persist。
 #pragma once

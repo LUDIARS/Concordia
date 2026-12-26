@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack に出す文の整え方 (TS 版 src/slack/render.ts の truncateForSlack・sanitizeSlackMentions・parseSlashCommand の写し)。
 //   - Slack の特別な書き方 (<!channel>・<!here>・<!everyone>・<!subteam^..>・<@U..>) を素の文字にして、誰も呼ばない
 //   - C++ 版はさらに & < > を Slack の決まりどおり &amp; &lt; &gt; にする (リンクや呼び出しの書き方が一切残らない)

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示のマージのボタン (P7j)。説明は test_forum_merge.hpp。
 #include "notify/test_forum_merge.hpp"
 

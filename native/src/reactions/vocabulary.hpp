@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // リアクション操作 (RWF) の語彙: 操作の一覧・既定の絵文字・予約の絵文字
 // (TS 版 src/platform/reaction-workflow{,-action,-plan,-answer,-powershell,-knowledge}.ts の写し。計画の決定 71)。
 // 操作・絵文字・説明の文は TS 版のまま (設定の画面が同じ文を描く)。説明の「inject」「headless」は TS 版の実行手段で、C++ 版の実行は runner.hpp。

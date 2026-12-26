@@ -1,3 +1,4 @@
+// Domain: governance
 // gh による PR の取り込みと状態の同期 (TS 版 full-sync.ts・reconcile.ts の写し)。説明は sync.hpp。
 #include "pr/sync.hpp"
 

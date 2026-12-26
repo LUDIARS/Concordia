@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示の操作面とマージの文面 (計画の決定 46、P7j)。TS 版の次の写し:
 //   - src/discord/test-forum-controls.ts のうち customId の組み立てと読み方・マージを受けてよい状態 (isMergeAllowedState)
 //   - src/discord/test-forum-discord.ts の mergeButtonRows・statusChangeComponents・renderTestForumControls (状態の行)

@@ -1,3 +1,4 @@
+// Domain: service-status
 // 死活の表から、見せる分を選ぶ (TS 版 policy.ts の projectStatus / statusCandidates / statusChanges)。
 // 選ぶのは名前や数を数える前 (CC-SS-02 CC-SS-03 CC-SS-04)。変化は前後の両方にあるものだけ (CC-SS-05)。
 #pragma once

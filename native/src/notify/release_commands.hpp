@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 確認と Excubitor の起動の slash コマンド (P7f)。TS 版の次の写し:
 //   - src/discord/commands/confirm.ts (/confirm list|start|ok|ng)。TS 版は自分の /v1/confirm を HTTP で叩いたが、C++ 版は同じ口を
 //     手元で呼び、同じ status と本文から同じ文を作る。考え中と答えはチャンネルの皆に見せる (deferReply())。

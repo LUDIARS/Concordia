@@ -1,3 +1,4 @@
+// Domain: consultation
 // 報告用のプライベートチャンネル (TS 版 src/platform/private-channel-request.ts・src/db/private-channels-repo.ts・
 // src/discord/private-channel-provisioner.ts。計画の決定 65、P9)。受け付けて台帳に書き、Bot が指定した人だけに見えるチャンネルを作る。
 //   - 同じ key は同じ行。チャンネルの ID を書いた行は作り直さない

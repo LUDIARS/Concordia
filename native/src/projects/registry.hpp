@@ -1,3 +1,4 @@
+// Domain: project-code-registry
 // project code の登録簿 (TS 版 src/db/project-codes-repo.ts・src/db/project-code-renames.ts・src/db/domain-review-seed.ts の写し)。
 // 表 project_codes と project_code_renames は TS 版と同じ形で、同じ DB のファイルを別の接続で使う。
 //   - 表が無ければ TS 版の移行 (71・89・91・97・99・100・103・108・109、改名は 133) の後と同じ形で作る。あれば要る列を確かめる

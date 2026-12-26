@@ -1,3 +1,4 @@
+// Domain: persistence
 // リポジトリの origin を owner/repo に寄せる (TS 版 src/pr/normalize.ts normalizeRepoOrigin の写し)。
 #pragma once
 #include <string>

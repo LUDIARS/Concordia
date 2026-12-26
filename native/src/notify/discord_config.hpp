@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Discord の Bot の設定と台帳の key/value (TS 版 discord_config 表と同じ形・同じキー)。
 // 本社のキーは前置き無し (TS 版 makeDiscordConfigRepo(db, "") と同じ)。入れ替え (P10) の後も TS 版の台帳をそのまま読める。
 #pragma once

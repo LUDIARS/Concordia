@@ -1,3 +1,4 @@
+// Domain: sprint-dialogues
 // スプリントの確認カードのボタンと、理由を書く窓 (TS 版 src/discord/sprint-dialogues-input.ts。計画の決定 62、P9)。
 // 答えは台帳に置くだけで、本人とチームの権限は Actio が確かめてから反映する。
 // Thread-safety: handle は thread-safe

@@ -1,3 +1,4 @@
+// Domain: service-status
 // サービスの死活の表 (Excubitor の観測から作る)。TS 版 src/service-status/policy.ts の型を写す。
 #pragma once
 #include <optional>

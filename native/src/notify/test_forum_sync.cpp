@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示の同期 1 回分 (P7i)。説明は test_forum_sync.hpp。
 #include "notify/test_forum_sync.hpp"
 

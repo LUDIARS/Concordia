@@ -1,3 +1,4 @@
+// Domain: governance
 // PR の記録と Revisor の設定の表 (TS 版 pr-records-repo.ts・revisor-config-repo.ts・schema.ts の写し)。説明は records.hpp。
 #include "pr/records.hpp"
 

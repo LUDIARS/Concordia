@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の local PR の読み取り (TS 版 revisor-client.ts の読み取り・revisor-http.ts・revisor-listing-overlay.ts・
 // revisor-endpoint.ts の一部の写し)。説明は revisor.hpp。
 #include "pr/revisor.hpp"

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack の Web API の最小の送り手 (TS 版は @slack/web-api の WebClient に任せていた。計画の決定 35、P6e)。
 //   - chat.postMessage (Hub のチャンネルへの催促の写し)、auth.test (Bot のワークスペースを知る)、
 //     apps.connections.open (Socket Mode の URL をもらう。app-level token で呼ぶ)、ファイルの添付 (files.*External)

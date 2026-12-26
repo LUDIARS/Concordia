@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定の登録簿の項目の一覧 (セクションの組ごと)。集めて検査するのは registry.cpp。
 #pragma once
 #include "settings/definition.hpp"

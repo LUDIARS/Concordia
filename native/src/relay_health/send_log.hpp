@@ -1,3 +1,4 @@
+// Domain: discord-relay-health
 // Discord の REST で送った物の、送り先ごとの成否 (計画の P9-16。TS 版 src/discord/relay-health/drop-recorder.ts の集計を、Cc 自身の送信に使う)。
 // 台帳を持たない送信 (催促・配備の知らせ・稼働の表・PR の一覧など) の滞りは、ここだけが知っている。プロセスの中だけにあり、再起動で消える。
 // 残すのはチャンネルの ID・時刻・HTTP の状態と Discord のエラーコードだけ。本文・トークン・応答の文は持たない。

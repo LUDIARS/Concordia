@@ -1,3 +1,4 @@
+// Domain: governance
 #include "proposals/digest.hpp"
 
 #include "shared/redact.hpp"

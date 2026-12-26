@@ -1,3 +1,4 @@
+// Domain: governance
 // gh CLI を呼ぶ最小の口 (TS 版 src/github/gh-cli.ts の写し)。説明は gh.hpp。
 #include "pr/gh.hpp"
 

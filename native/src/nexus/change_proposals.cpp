@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 #include "nexus/change_proposals.hpp"
 
 #include "nexus/secret_shapes.hpp"

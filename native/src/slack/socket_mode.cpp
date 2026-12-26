@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "slack/socket_mode.hpp"
 
 #include "notify/ws_link.hpp"

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack の設定を決める (TS 版 src/slack/types.ts の readSlackEnv と src/slack/config.ts の resolveSlackConfig の写し。計画の決定 35、P6e)。
 //   - 出所は TS 版と同じ 2 つ: DB の slack_config (enabled・channel_id・bot_token_enc・app_token_enc) が優先、
 //     無いキーは env (CONCORDIA_SLACK_ENABLED・CONCORDIA_SLACK_BOT_TOKEN・CONCORDIA_SLACK_APP_TOKEN・CONCORDIA_SLACK_CHANNEL_ID)

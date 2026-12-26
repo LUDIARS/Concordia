@@ -1,3 +1,4 @@
+// Domain: governance
 // /prs・/rv-prs・/concordia prs の答えの文 (TS 版 discord/commands/prs.ts・rv-prs.ts・slack/slash.ts の写し)。説明は commands.hpp。
 #include "pr/commands.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査レポートを審査の掲示のスレッドへ届ける Discord 側 (計画の決定 46、P7j)。TS 版 src/discord/test-forum-report-thread.ts の写し。
 // 受領は Cc の台帳 (review_report_receipts) が正本で、投稿には受領印もハッシュも出さない。本文・添付からのメンションは常に止める
 // (allowed_mentions は空)。応答を失った送り直しは Discord の nonce (鍵の先頭 24 文字、enforce_nonce) でも束ねる。

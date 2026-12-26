@@ -1,3 +1,4 @@
+// Domain: service-status
 // サービスの稼働の表を 1 つのチャンネルの投稿として持ち続ける (TS 版 src/service-status/publisher.ts の StatusPublisher)。
 //   - 自分の投稿 (pages) は書き換えるだけで、通知を鳴らす新しい投稿は増やさない
 //   - 送ったが応答が失われた投稿は、送る前に覚えた nonce で探して台帳へ戻す。見つからなければ手で直すまで止まる

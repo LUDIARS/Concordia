@@ -1,3 +1,4 @@
+// Domain: governance
 // Discord の PR キューのチャンネルの投稿 (TS 版 src/discord/pr-queue-channel.ts と bot.ts の refreshPrQueue の写し)。
 //   - チャンネルは TS 版と同じ discord_config の pr_queue_channel_id (C++ 版はチャンネルを作らない。無ければ warn だけ)
 //   - 投稿は 1 通を書き換える。覚えた投稿 (discord_config の pr_queue_status_message_id) を書き換えられなければ新しく出して覚え直す

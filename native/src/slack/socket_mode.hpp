@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack の Socket Mode に 1 本つなぎ続ける (Boost.Beast の WebSocket、TLS)。判断は SocketModeSession に任せ、ここは I/O だけ
 // (計画の決定 35、P6e。TS 版は @slack/socket-mode に任せていた。Discord の Gateway と同じ分け方)。
 //   - 繋ぐたびに open_url (apps.connections.open) で新しい URL をもらう。URL には ticket が載るので、ログには出さない

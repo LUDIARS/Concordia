@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定の登録簿の項目: GLab-UnityHub・PowerShell 実行・Io の声・持ち主の識別 (TS 版 src/config/settings/definitions/glab-unity-hub・powershell・io-voice・owner-principal.ts の写し)。
 // 項目を足す・変えるときはここを直し、ほかの矛盾は registry.cpp の validate が起動時に弾く。
 #include "settings/definitions/definitions.hpp"

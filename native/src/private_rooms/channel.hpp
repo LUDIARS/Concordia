@@ -1,3 +1,4 @@
+// Domain: consultation
 // 閉じた Discord チャンネルの作成と閲覧者の付け外し (TS 版 src/discord/private-channel-discord.ts。計画の決定 65、P9)。
 // 個人相談 (/hideout) と報告用のプライベートチャンネルが共有する唯一の作成経路。
 //   - 作成の要求に権限を含める (作ってから閉じる隙間を作らない)。カテゴリの権限の同期には頼らない

@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "settings/resolve.hpp"
 
 #include "settings/registry.hpp"

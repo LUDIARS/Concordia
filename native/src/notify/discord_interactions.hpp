@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Discord の slash コマンドの受け口 (Gateway の INTERACTION_CREATE を受けて、REST で答える)。計画の決定 30、P6b。
 //   - 決めたギルド (CONCORDIA_DISCORD_GUILD_ID) の外 (DM・別のギルド) からは断る
 //   - 答えは既定で本人にだけ見せる (ephemeral)。メンションはしない

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack の Socket Mode の 1 本の接続の判断だけ (I/O は持たない)。TS 版は @slack/socket-mode の SocketModeClient に任せていた
 // (計画の決定 35、P6e)。Slack の Socket Mode の取り決めどおりに書く。
 //   - hello を受けたら繋がった (hello の前に来た envelope も受けるが、hello が来ないまま時間が過ぎたら繋ぎ直す。I/O の側で数える)

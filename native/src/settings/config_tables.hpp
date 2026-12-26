@@ -1,3 +1,4 @@
+// Domain: configuration
 // 設定を置く 5 つの表 (schema_meta・discord_config・slack_config・revisor_config・github_config) の読み書き
 // (TS 版 src/admin/settings-store.ts・src/config/settings/db-bindings.ts・src/db/kv-config-table.ts の写し)。
 //   - 表はどれも key / value で、TS 版と同じ形。無ければ同じ形で作り、あれば列を確かめる。

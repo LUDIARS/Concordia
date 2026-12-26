@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // Nexus の観測を、画面が読む TS 版のセッションの形に直す (計画の決定 49・57)。
 //   - 監視の画面 (`/v1/monitor`) の行は src/api/sessions/shared.ts の serializeSession と同じ形
 //   - 管制の画面 (`/v1/control/sessions`) の行は src/control-session の進捗ボードの行 + プランと進捗

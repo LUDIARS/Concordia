@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // 審査の掲示の Discord 側 (TS 版 src/discord/test-forum-discord.ts の createTestForumDiscordAdapter のうち作成・編集・状態の知らせ・
 // マージの知らせ・閉じる・操作面を外す、src/discord/thread-archive.ts、src/discord/test-forum-purge.ts の写し、P7i)。
 // discord.js の代わりに REST (notify::DiscordRest) を使う。Forum は作らない (discord_config の test_forum_id を読むだけ。タグも作らない)。

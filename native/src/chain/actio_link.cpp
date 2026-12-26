@@ -73,7 +73,7 @@ std::optional<ActioCall> actio_call(const std::string& method, const std::string
 		}
 	}
 	if (method == "GET") {
-		if (const auto* const read = std::ranges::find(kReads, place, &Read::path); read != kReads.end()) return ActioCall{read->operation, std::move(params)};
+		if (const auto read = std::ranges::find(kReads, place, &Read::path); read != kReads.end()) return ActioCall{read->operation, std::move(params)};
 		if (place == kTasks) {
 			const int page = whole_number(params, "limit");
 			return ActioCall{kTaskList, std::move(params), page};

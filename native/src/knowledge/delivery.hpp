@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 // 予約した返信をスレッドへ届け、採用した記事を Memoria に登録する (TS 版 src/knowledge-flow/{thread-delivery,memoria-publication}.ts と
 // src/discord/knowledge-flow.ts の配達。計画の決定 71、P9-13)
 //   - 送る前に sending と書き、届いたか分からない返信は unknown のまま送り直さない。断られた物は failed (画面から送り直せる)

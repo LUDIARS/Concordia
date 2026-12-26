@@ -1,3 +1,4 @@
+// Domain: http-interface
 // セットアップの案内・道具の一覧・整理の画面の口。説明は sharing_routes.hpp。
 // TS 版は Cc の機械のファイルと道具を調べて答えていた。C++ 版は、組織の辞書にある物の一覧と中身だけを、同じ形で返す。
 #include "dictionary/sharing.hpp"

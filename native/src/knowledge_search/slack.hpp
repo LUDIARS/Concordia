@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 // ナレッジ検索の Slack の入出力 (TS 版 src/knowledge-search/slack-adapter.ts。計画の決定 71、P9-13)
 //   - メンション (`@Bot ナレッジ検索 <語>`) は元の投稿のスレッドへ返す
 //   - ワークフローのステップ knowledge_search は、チャンネルに起点を投稿して以降をそのスレッドへ返し、最後の本文を出力にする

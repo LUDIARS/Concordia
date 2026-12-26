@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 起動の提案の口 (TS 版 src/api/{launch-proposals,owner-tickets,owner-device-keys,desk-agent-intake}.ts。計画の決定 70、P9-8)。
 //   GET /v1/launch-proposals[/targets]・POST /v1/launch-proposals/:id/{run|dismiss}  提案の一覧と、実行・見送り
 //   GET /v1/owner-tickets  本人の券の一覧 (券を作る口は無い)

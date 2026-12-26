@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/prs と /v1/admin/revisor/config の読み口 (TS 版 src/api/prs.ts の GET と src/api/revisor-admin.ts の GET の写し)。
 //   GET /v1/prs                      PR のキュー ({ generated_at, counts, grouped, queue })。repo / author で絞る (数は絞った後で数え直す)
 //   GET /v1/prs/digest               キューの Markdown ({ markdown })

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/inbox — 受信箱を空で返す口 (計画の決定 48、C11、P8)。受信箱は写さない (出所の大半がセッション由来で、確認待ちは管制カードに
 // 一本化した) ので、Web の Inbox 画面が壊れないよう TS 版と同じ形の空の一覧を返す:
 //   GET  /v1/inbox?client_id=…   {count: 0, active_count: 0, items: []} (cache-control: no-store)。client_id の形が違えば TS 版と同じ 400

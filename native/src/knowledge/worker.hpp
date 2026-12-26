@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 // 記事を 1 件ずつ進める (TS 版 src/knowledge-flow/{article-worker,article-stages,stage-delegation}.ts。計画の決定 71、P9-13)
 //   本文の取得 → 本文の重複の確認 → 裏付けの検索 (支持) → (反例) → 評価 → 引用の照合 → レビュー待ち
 //   - 記事の Actio のタスクが進み具合の正本。人が blocked にすれば止まり、open に戻せば数え直す

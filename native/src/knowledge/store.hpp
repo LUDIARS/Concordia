@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 // ナレッジフローの台帳: 監視先・記事・受付・仕事・判断・採用文書・返信の予約 (TS 版 src/knowledge-flow/{slack-receipt,receipt-notification,article-ledger,
 // thread-materials,watched-channels}.ts。計画の決定 71、P9-13)
 //   - 表は TS 版と同じ形。段の結果を置く knowledge_flow_stages だけが C++ 版の物 (TS 版は保存先のファイルだった)

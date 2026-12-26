@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 辞書の更新の提案の口 (計画の決定 71)。組織モードのときだけ。
 //   Nexus が使う (拠点のトークンで名乗る)
 //     POST /v1/nexus/proposals              提案を送る

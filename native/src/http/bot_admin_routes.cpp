@@ -1,3 +1,4 @@
+// Domain: http-interface
 #include "http/bot_admin_routes.hpp"
 
 #include "http/admin_guard.hpp"

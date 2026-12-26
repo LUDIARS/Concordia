@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/nexus — Nexus から観測とカードを受ける口と、観測を見る口 (spec/feature/nexus-cc-intake.md)。
 //   POST /v1/nexus/observations   走行の観測 (拠点のトークンで名乗る)
 //   POST /v1/nexus/cards          人の判断が要るカード (管制カードへ写す。出所 nexus-judgment:<拠点 ID>)

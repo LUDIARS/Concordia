@@ -1,3 +1,4 @@
+// Domain: management
 // CDGD のマネジメントの use case と保存 (TS 版 src/management/{service,repository,status-snapshot}.ts。計画の決定 63、P9)。
 // 誰が呼んでよいかは HTTP の口が分ける。ここは「任務の範囲で受けてよいか」「状態をどう進めるか」を決めて保存する。
 //   - 任務・変更・判断・依頼・処理済み位置は Cc が持つ。表は TS 版と同じ形で、無ければ作る

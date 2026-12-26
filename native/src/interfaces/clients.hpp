@@ -1,3 +1,4 @@
+// Domain: http-interface
 // クライアントの鍵 (CLI・MCP が管理トークンの代わりに使う) と、鍵で書いた操作の記録。表は C++ 版だけの物。
 // 平文は発行の答えにだけ出て、DB には SHA-256 だけを残す。人の権限 (human) は与えられない。
 // Thread-safety: thread-safe (org::Store が守る)。

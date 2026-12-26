@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/staff — 社員名簿 (役職権限登録リスト) の口 (TS 版 src/api/staff.ts の写し)。
 //   GET    /v1/staff[?platform=discord|slack]  名簿・件数・役職と操作の凡例
 //   POST   /v1/staff                           手動登録 (まだ発言していない人に役職を先付け)

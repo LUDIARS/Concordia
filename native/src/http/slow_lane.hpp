@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 外の源を読む口 (今は /v1/gen5/...) を HTTP の I/O の糸から外して答える小さな作業の列。
 // 糸の数と待ち行列の長さに上限を持ち、溢れたら 503 busy をすぐ返す (I/O の糸を止めない)。
 #pragma once

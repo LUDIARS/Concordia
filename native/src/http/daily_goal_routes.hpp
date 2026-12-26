@@ -1,3 +1,4 @@
+// Domain: http-interface
 // デイリーゴールの口 (TS 版 src/api/daily-goal-run.ts。計画の決定 71、P9)。読むだけ。
 //   GET /v1/daily-goals?date=YYYY-MM-DD・/v1/daily-goals/:id・/v1/daily-goals/days/:date
 // この機械の中のサービスからだけ受ける (公開側・ブラウザ・中継を通った要求は 403)。設定の workflow.daily_goal が切なら 409。

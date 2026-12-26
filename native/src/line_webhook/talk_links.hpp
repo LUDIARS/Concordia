@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // トークごとの紐付け (TS 版 src/line-webhook/talk-links.ts の写し。spec/feature/line-webhook-relay.md §トークごとの紐付け)。
 // どのトーク (group / room / user) にどのサービスがつながっているか、そのうち「ふだんの相手」は誰か。
 // 「つなぐ」の応答で linked が返ったときに足し、unlinked / ボットの退出で消す。

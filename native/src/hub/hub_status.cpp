@@ -1,3 +1,4 @@
+// Domain: service-hub
 #include "hub/hub_status.hpp"
 
 #include "shared/iso_time.hpp"

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 操作の一覧の中身。並びは CLI の help と仕様書の表の順。
 // 足すときの決まり: 1 つの動作を 1 行にする (action を渡す形にしない)。承認・却下・答え・マージ・設定・予算・削除・作業を直に渡す物は Human。
 // 直したら `concordia-cli catalog --markdown` で spec/feature/cc-interfaces.md の表を書き直す。

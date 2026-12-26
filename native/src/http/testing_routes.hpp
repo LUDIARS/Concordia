@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 試験の占有と確認の口 (P7f)。TS 版の次の写し:
 //   GET  /v1/testing                     src/api/testing.ts ({claims: 生きている宣言})
 //   POST /v1/testing/claim               宣言。{session_id, service, branch?, note?} → {ok, claim, conflicts}

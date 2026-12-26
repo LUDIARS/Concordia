@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 動いているセッションと話す口 (計画の決定 83、spec/feature/nexus-cc-intake.md 9.4)。
 //   GET  /v1/chat/sessions                              自分の拠点の、終わっていない走行
 //   GET  /v1/chat/sessions/:site/:run?after=<印>        文を読む。読んでいる間だけ Nexus から流れる

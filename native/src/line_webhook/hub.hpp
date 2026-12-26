@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // LINE webhook の受け口 `POST /hooks/line/:channel` と、サービスから LINE のトークへ送る口
 // `POST /hooks/line/:channel/push/:service` (TS 版 src/line-webhook/route.ts・dispatch.ts・push-route.ts・http.ts の写し。
 // spec/feature/line-webhook-relay.md §受け口・§転送・§サービスの応答と LINE への返信・§LINE push の受け口)。

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // GitHub の Issue から作業を始める流れの口 (TS 版 src/api/github.ts。計画の P9-16)。
 //   POST /v1/github/webhook                             GitHub からの知らせ。署名 (X-Hub-Signature-256) だけで認める。1 MiB まで
 //   GET  /v1/github/issue-runs[?status=a,b&limit=n]     run の一覧 (旗によらず読める)

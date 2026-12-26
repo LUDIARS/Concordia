@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 設定の登録簿と運転の設定の口 (TS 版 src/api/settings.ts と register-core.ts・register-chat.ts の /v1/admin/* の写し。計画の決定 52)。
 //   GET|PUT /v1/admin/settings                 登録簿の全項目 (秘密は set だけ)・キーごとの更新 { updates: { <key>: <value> } }
 //   GET     /v1/admin/state                    運転の設定のまとめ

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/push — Web Push の購読の口 (TS 版 src/api/push.ts の写し、spec/feature/session-message-webui-chat.md §1.4)。
 //   GET    /v1/push/vapid-public-key   {"public_key": <VAPID の公開鍵の base64url>}
 //   POST   /v1/push/subscriptions      {client_id, subscription: {endpoint, keys: {p256dh, auth}}} → {"ok":true}

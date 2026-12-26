@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Hub の attention → 管制カード (DB) (計画 P2、hub-status §4)。
 //  - 開く: (hub:<code>, attention の id) のカードを作る。閉じていたら開き直す
 //  - 変わる: 開いたカードの表示を写す

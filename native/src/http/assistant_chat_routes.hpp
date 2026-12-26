@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Web で Cc の AI と話す口 (計画の決定 83、spec/feature/cc-assistant-chat.md)。
 //   GET    /v1/chat/assistant                      使えるか (使えない理由) と、自分の会話の一覧
 //   POST   /v1/chat/assistant/threads              新しい会話

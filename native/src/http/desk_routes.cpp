@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 依頼窓口の口と管制カードの人の捌きの口 (P7h)。説明は desk_routes.hpp。
 #include "http/desk_routes.hpp"
 

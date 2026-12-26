@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 依頼窓口の口と管制カードの人の捌きの口 (P7h、計画の決定 44)。TS 版の次の写し:
 //   POST  /v1/desk/requests                    src/api/desk.ts (受付。受付キーで冪等)
 //   GET   /v1/desk/requests                    一覧 (新しい順、?limit=1〜200、既定 50)

@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 // ナレッジ検索の台帳とタグの保存 (TS 版 src/knowledge-search/{request-store,tag-store}.ts。計画の決定 71、P9-13)。表は TS 版と同じ形。時刻は秒。
 // Thread-safety: thread-safe (org::Store の鍵で守る)
 #pragma once

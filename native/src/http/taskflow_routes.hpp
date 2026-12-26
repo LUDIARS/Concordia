@@ -1,3 +1,4 @@
+// Domain: http-interface
 // P7c の HTTP の口 (TS 版 src/api/taskflow-triage.ts・taskflow-confirmations.ts・taskflow.ts の GET /overview の写し)。
 //   GET  /v1/admin/taskflow-triage[?date=YYYY-MM-DD]   棚卸しの 1 日分 (無ければ 404)
 //   POST /v1/admin/taskflow-triage/run                 今日の棚卸しを始める (202。動かせなければ 409)

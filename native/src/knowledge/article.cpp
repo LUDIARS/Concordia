@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 #include "knowledge/article.hpp"
 
 #include "desk/policy.hpp"

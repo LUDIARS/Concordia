@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 外部エージェント (dots・duet・muse・grok・gemini) が定時ジョブの指令を取りに来る口 (TS 版 src/api/agent-instructions.ts のうち、
 // 定時ジョブに要る分の写し。計画の決定 71)。
 //   GET  /v1/instructions?agent=…[&status&limit]・POST /v1/instructions/:id/{ack|result}  公開側からは専用の鍵が要る

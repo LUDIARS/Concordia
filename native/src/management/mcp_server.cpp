@@ -1,3 +1,4 @@
+// Domain: management
 #include "management/mcp_server.hpp"
 
 #include "interfaces/mcp_rpc.hpp"

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // concordia-mcp の中身。操作の一覧の read と write を MCP の道具として見せる (spec/feature/cc-interfaces.md)。
 // 人の権限が要る操作は道具にしない。管理トークンは読まない。
 // Thread-safety: fetch が thread-safe なら複数の糸から呼べる。

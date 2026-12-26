@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 // ナレッジフローの記事の受付と評価の判断 (TS 版 src/knowledge-flow/{slack-article,watched-channels,notion-article-source,article-analysis}.ts のうち
 // 純関数と、段の指示文 src/delegation/knowledge-article-templates.ts。計画の決定 71、P9-13)
 //   - 評価は AI が行い、ここでは引用が記事の原文と資料の本文に実際にあるか、試算の数字が引用にあるかを確かめて採否を絞る

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // zod (v3) の既定の検査と文言の写し (TS 版の API が invalid_body で返す detail = flatten() の形)。
 // /v1/staff と /v1/federation が使う。
 #pragma once

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Nexus の観測から作る、監視の画面とセッションの一覧の口 (計画の決定 49・57)。形は TS 版と同じ。
 //   GET /v1/monitor                       動いている・途絶えた・終わった走行と、プロジェクトごとの数
 //   GET /v1/monitor/conflicts?repo=       同じプロジェクトで動いている走行 (repo は必須)

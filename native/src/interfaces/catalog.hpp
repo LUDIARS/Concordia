@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 操作の一覧 (計画の決定 81、spec/feature/cc-interfaces.md)。CLI の命令・MCP の道具・クライアントの鍵の権限は、全部この表から作る。
 // 1 行が 1 つの操作で、処理は /v1 の口が持つ。ここには名前・段・道・入力の型だけを書く。
 // Thread-safety: 起動の後は変えない表と純関数だけ。

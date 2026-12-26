@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 要求ごとの「誰が見ているか」と入口の判定 (P5)。
 //  - 公開ホスト (CONCORDIA_WEB_PUBLIC_HOST) を有効にしていれば、公開側の要求は Cernere の SSO で判定する
 //    (web_sso/gate。TS 版と同じ文言・status・Cookie)。通った人は Cernere の利用者 ID と組織ロールで見る。

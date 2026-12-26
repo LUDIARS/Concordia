@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 #include "knowledge_search/slack.hpp"
 
 #include "shared/unicode.hpp"

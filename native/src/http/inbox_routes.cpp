@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/inbox を空で返す口 (P8)。説明は inbox_routes.hpp。
 #include "http/inbox_routes.hpp"
 

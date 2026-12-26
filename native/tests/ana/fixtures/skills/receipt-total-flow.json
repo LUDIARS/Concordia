@@ -1,0 +1,154 @@
+{
+  "flow": "receipt-total",
+  "rev": 1,
+  "summary": "Synthetic receipt-total",
+  "start": {
+    "by": [],
+    "on": [
+      "qs.receipt.committed"
+    ],
+    "once": "entity"
+  },
+  "inputs": {
+    "event": {
+      "type": "id",
+      "required": true
+    }
+  },
+  "initial": "extract",
+  "states": [
+    {
+      "id": "extract",
+      "summary": "確認済み合計の参照を取得する",
+      "ask": "qs.receipt.summary.read",
+      "with": {
+        "event": {
+          "input": "event"
+        }
+      },
+      "result": {
+        "ready": "check",
+        "excluded": "stop",
+        "failed": "error",
+        "cancelled": "stop",
+        "timed_out": "timeout"
+      }
+    },
+    {
+      "id": "check",
+      "summary": "確定・私用・円を照合する",
+      "ask": "cc.predicate.check",
+      "with": {
+        "summary": {
+          "ref": "summary"
+        }
+      },
+      "result": {
+        "eligible": "render",
+        "excluded": "stop",
+        "failed": "error",
+        "cancelled": "stop",
+        "timed_out": "timeout"
+      }
+    },
+    {
+      "id": "render",
+      "summary": "円単位の合計だけを整形する",
+      "ask": "cc.format.money",
+      "with": {
+        "approved": {
+          "ref": "approved"
+        }
+      },
+      "result": {
+        "formatted": "send",
+        "failed": "error",
+        "cancelled": "stop",
+        "timed_out": "timeout"
+      }
+    },
+    {
+      "id": "send",
+      "summary": "登録先へ一件だけ依頼する",
+      "ask": "conexus.message.send",
+      "with": {
+        "rendered": {
+          "ref": "rendered"
+        },
+        "route": {
+          "const": "shopping-line"
+        }
+      },
+      "result": {
+        "accepted": "verify",
+        "uncertain": "error",
+        "denied": "stop",
+        "expired": "timeout",
+        "failed": "error",
+        "cancelled": "stop",
+        "timed_out": "timeout"
+      },
+      "decision": {
+        "role": "owner",
+        "command": "買い物LINEに合計金額だけを投稿",
+        "reason": "本人がプレビューした版を確認",
+        "expiresMs": 300000
+      }
+    },
+    {
+      "id": "verify",
+      "summary": "受理結果を照合する",
+      "ask": "conexus.message.status",
+      "with": {
+        "message": {
+          "ref": "message"
+        }
+      },
+      "result": {
+        "sent": "done",
+        "pending": "error",
+        "uncertain": "error",
+        "rejected": "error",
+        "failed": "error",
+        "cancelled": "stop",
+        "timed_out": "timeout"
+      },
+      "repoll": {
+        "on": [
+          "pending"
+        ],
+        "everyMs": 1000,
+        "maxRounds": 6,
+        "exceeded": "waiting-person",
+        "reason": "pending"
+      }
+    },
+    {
+      "id": "done",
+      "summary": "done",
+      "end": "completed"
+    },
+    {
+      "id": "error",
+      "summary": "error",
+      "end": "failed"
+    },
+    {
+      "id": "stop",
+      "summary": "stop",
+      "end": "cancelled"
+    },
+    {
+      "id": "timeout",
+      "summary": "timeout",
+      "end": "timed_out"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "verified",
+      "state": "verify",
+      "outcome": "sent"
+    }
+  ]
+}

@@ -139,3 +139,94 @@ surface (HTTP・カード・画面・計測)   connect (Actio・Genius・Nexus) 
 | 公開受領証・push した SHA・統合時の base を返す口 | Revisor | 実装ワークの自動の完了判定 (今は必ず「未確認」で止まる) |
 | 承認を提供者が独立に確かめる方法 (U16) | Cernere と各サービス | 承認つきの書込 |
 | 名前付きの束を持つ保存の口 | Horreum | SQLite の台帳からの移行 (D18) |
+
+## 逐次イベント連結 v1（合成受入用、draft）
+
+対象は UX-CC-W2/W4/W5、CC-INV-02/03/04/06/07、CC-NODE-03/07、U7/U13/U16。
+正本は ana-engine の既存 FlowDefinition、Catalog、ServiceRegistry、Engine と SQLite 台帳。
+C++23 の connect にイベント受付の版固定、SFPC の現在状態への投影、金額の変換と制限付きの提供者ポートを置く。
+実サービスの書込を許す設定、エージェントの起動、新たな HTTP 入口は追加しない。
+
+### 定義の読み方
+
+[native/tests/ana/fixtures/skills](../../native/tests/ana/fixtures/skills/) の
+`*-manifest.json` が承認対象の固定表。構造は `manifest.schema.json` を参照。
+ホストが審査済みの定義を選び、イベントから定義・権限・実行先を指定させない。
+SkillDescriptor はこの表の skills と既存の各 Catalog.answers の組で読む。
+service、subject、version、宣言ダイジェスト、effect、evidence に、needs、outcomes、errors、
+exec（待ち・期限・保持・試行数・取消）、auth（scope・対象・承認）、lifecycle が対応する。
+cost は runtimeAI=false、maxWrites は 0 または 1。AI が候補を提案した後の検査も
+`compile_skills` で行う。実行は固定された宣言だけを参照する。
+
+- `receipt-total` は確定イベント → 要約参照 → 条件 → 円表示 → 承認 → 送信依頼 → 照会。
+  入力は不透明な event だけ。Qs が所有する同じ版を承認後にも照合し、私用の確定済みレシート、
+  done/manual、JPY、整数 1〜9007199254740991 のときだけ使う。合計は円、補助単位は使わない。
+  参照の中身はポートで一時的に扱い、preview も送信前に失われたら書き込まない。
+- `build-count` は別の通知 → 件数読取 → 正整数の検査。外部書込なし。両方で同じ実行器を使う。
+- 版や提供元の相違、未知フィールド、任意コマンド、循環、動的 route、型不一致、予算超過を拒否。
+  固定表の差替えは人がコードと同じく審査し、動作中の run を変更しない。固定表自体は権限を発行しない。
+
+### 入口と復旧
+
+| 操作 | 契約 | 副作用 |
+|---|---|---|
+| compile_skills | ホストが別途許可したデータ種別・宛先、固定表、定義、登録簿を照合する dry-run | なし |
+| execute | 認証済み tenant・project・service・actor、trigger、chain（event）、call は 1 固定 | run と受付を同一取引で記録 |
+| read_chain | 同じ主体と chain、afterSeq（既定 0） | なし |
+
+[AIFormat SFPC](https://github.com/LUDIARS/AIFormat/blob/b126866b191180ff9a7b4c0b3157fc464d0530f1/protocol/stateful-process-chain.md) の
+単一の根のローカル投影。durable=true。既存の ANA 台帳の保持期間に従い、期限で再送を解禁しない。
+呼出元と chain・call で受付を一意にし、主体または版の相違は conflict。別主体の照会は CHAIN_NOT_FOUND。
+根は workflow。記録済み工程の結果を発生順に子とし、単位番号、after、seq を履歴から再現する。
+pending のまま切断したら read_chain で差分照会する。成功は完了条件を満たした時だけ。
+実サービス間の SFPC フレーム送受信、push の引継ぎ、複数 call、任意の deadline は対象外。
+
+Conexus の POST /v1/messages は Idempotency-Key と route・operation・text だけ。
+キーは tenant、project、flow と版、event、許可した route と binding 版から決める。
+202 と同一キーの重複 200 は受付まで。GET /v1/messages/:id が同じ ID で sent かつ
+provider_accepted のときだけ LINE 受付済みとする。端末への到着は未確認。
+pending は 1 秒間隔で最大 6 回読み、超過は人に渡す。401/403/429 は Cc で再投稿しない。
+provider 側の一時エラーは Conexus の同じ job で扱う。応答喪失、結果不明、照合不能は再投稿せず確認する。
+取消は未送信分を止める。受諾済みの外部副作用を取り消さない。
+
+データは device_local、user、personal-data、cache 禁止。ANA の event-chain は run の参照と
+主体のハッシュだけ。run は不透明な参照、宣言版、判断と結果を保持する。金額や本文、実宛先、認証値は
+汎用履歴・操作ログに残さない。テスト台帳は試験限りで、復旧には元の台帳をそのまま使う。
+この枝で提供者を有効にするのは合成試験だけ。確認済みの本人認証と独立した承認検証を実サービスへ
+適用できるまで、U16 の運用上の制限を保つ。
+
+### 別プロセスでの合成受入（Linux、明示ビルドのみ）
+
+- 通常のアプリと既存の wire の設定は変更しない。U16 のため、テストの提供者だけを登録する。
+  `concordia_ana_isolated` が既存の ANA、権限判断、金額ポート、SQLite 台帳を実行し、
+  Lapilli の HTTP クライアントでループバック上の Conexus に送る。合成入力は 1,280 円に限定する。
+- 同一端末の両端は別プロセスの `concordia_isolated_link`。Celeritas の共有メモリ経路と TLS 1.3 の
+  相互認証、起動ごとの相手の公開鍵、要求ごとのサービス・本人の試験資格を使う。外部 URL は設定しない。
+  Celeritas と既存の Lapilli は Lorica の要求版が異なるため、専用の管で結び、別々にビルドする。
+- SFPC の呼出しは call 1。ReadChain 0x0401・契約版 1 を使用し、Portus が要求と応答の封筒を検査する。
+  受付後に結果が pending なら、一回の呼出しを終え、別の接続で状態を読む。照会時に残りの確認があれば
+  合成時計を進め、GET だけを許す。push 配送の引継ぎは試験していない。
+- AIFormat の Execute は Cc から提供者への操作で、Qs から Cc へイベントを渡す操作番号は未割当。
+  合成受入の両端に限り、試験スロット 0x7f01（合成イベント）と 0x7f02（送信直前の再確認）を使う。
+  正式プロトコルへの採番・登録は行わない。廃止済みの ReportEvent を使わない。
+  本人確認の発行と承認の独立検証は実運用へ持ち込まない。証明できるのは合成主体による処理まで。
+- 取消と同意失効を HTTP での受付後に遡及させない。接続断を模す試験では台帳へ結果を保存した後、
+  応答を送る直前に試験用の通信部を終了する。起動し直して同じイベントを照会し、POST の増加がないことを数える。
+
+#### 再現
+
+Cc、Quaestor、Conexus、Celeritas、Lorica を隣り合わせに置く。
+Celeritas は e59ac62f2c1635d1f325eebc95b90a10e45600d0、
+その CI と同じ Lorica は bf6e494bb709b9c567e1f73c40968e35553dffe1、
+Celeritas が取得する Portus は 2753196cbdb1b20716553c546e0a4fad67d35eb8。
+Cc 側は従来の Lapilli と Lorica を使用する。Cc から次を実行する。
+
+```sh
+cmake -S native -B ../build -DCONCORDIA_NATIVE_TESTS=ON
+cmake --build ../build --target concordia_ana_isolated concordia_ana_fixture
+cmake -S native/tests/ana/isolated -B ../build-isolated -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DCELERITAS_DIR="$PWD/../Celeritas" -DCELERITAS_LORICA_DIR="$PWD/../Lorica"
+cmake --build ../build-isolated --target concordia_isolated_link
+```
+
+続きは Quaestor の spec/feature/receipt-auto-intake.md「プロセス間の合成受入」を参照。

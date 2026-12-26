@@ -1,3 +1,4 @@
+import { GUIDANCE_HYGIENE_PROMPT } from "./guidance-hygiene-prompt.js";
 import { VULNERABILITY_INTELLIGENCE_PROMPT } from "./vulnerability-intelligence-prompt.js";
 
 /**
@@ -514,7 +515,7 @@ export const TEAM_STANDUP_DAILY_PROMPT = [
 
 export const VULNERABILITY_RESPONSE_DAILY_PROMPT = [
   "毎日 CVE を取得し、C++ を含む全リポの依存関係と類似処理を脆弱性観点でスキャンし (${date})、安全に直せるものは委託して",
-  "マージまで見届ける回です。 設計・実装・品質などの他観点は扱いません。",
+  "マージまで見届ける回です。 リポのレビューでは設計・実装・品質などの他観点は扱いません。 最後にスキル・メモリを点検します。",
   "",
   "### 正本 (最初に必ず読む)",
   "",
@@ -558,6 +559,8 @@ export const VULNERABILITY_RESPONSE_DAILY_PROMPT = [
   "9. 各委託 run の completed を待つ。 local PR 作成は完了ではなく、 委託先が Revisor の merged を",
   "   確認した completed だけを対応完了として数える。",
   "",
+  GUIDANCE_HYGIENE_PROMPT,
+  "",
   "### 詰まったときの扱い",
   "",
   "JSON 契約を満たせないリポは failed として記録し、 他リポを続行します。",
@@ -565,7 +568,7 @@ export const VULNERABILITY_RESPONSE_DAILY_PROMPT = [
   "",
   "### 報告",
   "",
-  "対象数 / 変更なし数 / 自動修正委託数 / マージ完了数 / Critical・High 件数 / 未対応日数。",
+  "対象数 / 変更なし数 / 自動修正委託数 / マージ完了数 / Critical・High 件数 / 未対応日数 / スキル・メモリの新規・継続・解消・未確認数。",
   "Critical/High が 1 件でもあれば報告の冒頭で明示します。",
   "件数の合計ではなくパッケージ・箇所単位で読める形にします。",
 ].join("\n");

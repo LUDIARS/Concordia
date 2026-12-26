@@ -190,6 +190,12 @@ Json dismiss(org::Store& store, std::int64_t now, const std::string& id, const s
 	});
 }
 
+bool withdraw(org::Store& store, std::int64_t now, const std::string& id, const std::string& reason) {
+	return store.write([&](Tx& tx) {
+		return tx.exec("UPDATE launch_proposals SET state='dismissed',dismiss_reason=?,updated_at=? WHERE id=? AND state IN ('pending','launch_failed')", {reason, now, id}) == 1;
+	});
+}
+
 std::int64_t expire_pending(org::Store& store, std::int64_t now) {
 	return store.write([&](Tx& tx) { return tx.exec("UPDATE launch_proposals SET state='expired',updated_at=? WHERE state='pending' AND expires_at <= ?", {now, now}); });
 }

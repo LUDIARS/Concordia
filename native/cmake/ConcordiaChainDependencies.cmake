@@ -26,7 +26,7 @@ macro(concordia_provide_celeritas)
 	set(PORTUS_BUILD_WEB OFF CACHE BOOL "" FORCE)
 	FetchContent_Declare(portus
 		GIT_REPOSITORY https://github.com/LUDIARS/Portus.git
-		GIT_TAG 92c41857252d036e1107e96edb7fd30f553a9fd5
+		GIT_TAG d92a3c3467f4f57aa41d2ba07fbbf77d4f0293e1
 		SOURCE_SUBDIR cpp)
 	FetchContent_Declare(celeritas
 		GIT_REPOSITORY https://github.com/LUDIARS/Celeritas.git

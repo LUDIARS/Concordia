@@ -59,6 +59,9 @@ std::expected<std::optional<LinkConfig>, std::string> read_link_config(const con
 	}
 	const auto revisor = env.get("CONCORDIA_SERVICE_LINK_REVISOR").value_or("0");
 	if (revisor != "1" && revisor != "0") return std::unexpected("CONCORDIA_SERVICE_LINK_REVISOR は 1 か 0");
+	const auto delegation = env.get("CONCORDIA_SERVICE_LINK_DELEGATION").value_or("0");
+	if (delegation != "1" && delegation != "0") return std::unexpected("CONCORDIA_SERVICE_LINK_DELEGATION は 1 か 0");
+	out.delegation = delegation == "1";
 	PeerPlace revisor_place;
 	for (const auto& [name, place] : {std::pair{"CONCORDIA_SERVICE_LINK_CERNERE_URL", &out.cernere}, std::pair{"CONCORDIA_SERVICE_LINK_EXCUBITOR_URL", &out.excubitor},
 			 std::pair{"CONCORDIA_SERVICE_LINK_REVISOR_URL", &revisor_place}}) {

@@ -16,6 +16,8 @@ std::string failure_text(const std::string& raw) {
 
 } // namespace
 
+std::string task_origin(const std::string& proposal_id) { return "launch-proposal:" + proposal_id; }
+
 Created Service::create(const Draft& draft) {
 	auto created = create_or_find(store_, clock_, draft, ports_.expire_days ? ports_.expire_days() : expire_days(std::nullopt));
 	if (created.created) changed();
@@ -39,8 +41,15 @@ std::string Service::submit(const Json& proposal, const RunRequest& request, con
 	const auto code = ports_.project_code ? ports_.project_code(project) : std::nullopt;
 	if (!code) throw std::runtime_error("project " + project + " is not registered");
 	if (!ports_.submit) throw std::runtime_error("the federation task ledger is not available");
-	return ports_.submit(*code, request.commander == "neon" ? "agy" : "claude", commander_prompt(request.stages, proposal),
-		approval_of(proposal, request, approved_by, ports_.card_id ? ports_.card_id(proposal.at("kind").get<std::string>(), proposal.at("source_key").get<std::string>()) : std::nullopt));
+	const auto source_key = proposal.at("source_key").get<std::string>();
+	federation::SubmitTaskInput input;
+	input.project = *code;
+	input.provider = request.commander == "neon" ? "agy" : "claude";
+	input.brief = commander_prompt(request.stages, proposal);	//持ち主が本文を見て実行を押したので、外から来た文とは扱わない
+	if (ports_.data_class) input.data_class = ports_.data_class(source_key).value_or(input.data_class);
+	input.origin = task_origin(proposal.at("id").get<std::string>());
+	input.approval = approval_of(proposal, request, approved_by, ports_.card_id ? ports_.card_id(proposal.at("kind").get<std::string>(), source_key) : std::nullopt);
+	return ports_.submit(input);
 }
 
 RunOutcome Service::run(const std::string& id, const Json& body, OwnerProof proof, const std::string& issued_by) {
@@ -90,6 +99,33 @@ Json Service::dismiss(const std::string& id, const Json* reason) {
 	auto row = proposals::dismiss(store_, clock_.now_ms(), id, normalize_text("reason", reason, kReasonMax));
 	changed();
 	return row;
+}
+
+bool Service::withdraw(const std::string& id, const std::string& reason) {
+	{
+		const std::lock_guard lock(run_mutex_);	//実行の途中には割り込まない
+		if (!proposals::withdraw(store_, clock_.now_ms(), id, lapilli::text::js_slice(reason, 0, kReasonMax))) return false;
+	}
+	changed();
+	return true;
+}
+
+std::int64_t Service::recover() {
+	std::int64_t count = 0;
+	{
+		const std::lock_guard lock(run_mutex_);
+		ListQuery query;
+		query.state = "approved";
+		query.limit = 500;
+		for (const auto& row : list_proposals(store_, query)) {
+			const auto id = row.at("id").get<std::string>();
+			if (const auto task = ports_.find_task ? ports_.find_task(task_origin(id)) : std::nullopt) mark_launched(store_, clock_.now_ms(), id, std::string(kFederationPrefix) + *task);
+			else mark_launch_failed(store_, clock_.now_ms(), id, "台帳にこの提案の作業がありません (積む前に Concordia が止まったなど)。もう一度実行できます。");
+			++count;
+		}
+	}
+	if (count > 0) changed();
+	return count;
 }
 
 std::int64_t Service::expire() {

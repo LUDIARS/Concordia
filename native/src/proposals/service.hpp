@@ -4,7 +4,7 @@
 // "federation:<task_id>" で残す。積めなければ launch_failed と理由を残し、pending には戻さない。
 // Thread-safety: thread-safe (実行は 1 本ずつ)
 #pragma once
-#include "federation/protocol.hpp"
+#include "federation/task_ledger.hpp"
 #include "proposals/store.hpp"
 
 #include <functional>
@@ -14,9 +14,16 @@ namespace concordia::proposals {
 
 inline constexpr std::string_view kFederationPrefix = "federation:";
 
+//提案から積むタスクの origin。同じ提案からは 1 件しか積まれない
+std::string task_origin(const std::string& proposal_id);
+
 struct ServicePorts {
-	//台帳へ積む。返すのは task_id。だめなら例外 (その文が launch_error になる)
-	std::function<std::string(const std::string& project_code, const std::string& provider, const std::string& brief, const federation::TaskApproval& approval)> submit;
+	//台帳へ積む。返すのは task_id。だめなら例外 (その文が launch_error になる)。origin は task_origin の値
+	std::function<std::string(const federation::SubmitTaskInput& input)> submit;
+	//origin で積んだタスクの ID。無ければ nullopt
+	std::function<std::optional<std::string>(const std::string& origin)> find_task;
+	//出し手が決めた機密の段。無ければ internal
+	std::function<std::optional<federation::TaskDataClass>(const std::string& source_key)> data_class;
 	//提案の管制カードの ID。無ければ nullopt
 	std::function<std::optional<std::string>(const std::string& kind, const std::string& source_key)> card_id;
 	//プロジェクトの名前か code から、登録された code
@@ -45,6 +52,10 @@ public:
 	//body は { stages?, commander, target?, note?, request_id? }
 	RunOutcome run(const std::string& id, const Json& body, OwnerProof proof, const std::string& issued_by = "owner");
 	Json dismiss(const std::string& id, const Json* reason);
+	//出し手が取り下げる。まだ台帳に積まれていなければ true
+	bool withdraw(const std::string& id, const std::string& reason);
+	//積む途中で止まって approved のまま残った提案を、積めていれば launched に、いなければ launch_failed (押し直せる) にする。変えた件数
+	std::int64_t recover();
 	std::int64_t expire();
 	void changed() const;
 

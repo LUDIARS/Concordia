@@ -33,7 +33,7 @@ portus::ServiceLinkAnswer call_cernere(const celeritas::Peer& cernere, portus::S
 ServiceLink::ServiceLink(Started, const LinkConfig& config)
 	: trust_(kSelfService, {.service = kCernereService, .keys = config.cernere_keys}) {}
 
-std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(const LinkConfig& config, const Log& log) {
+std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(const LinkConfig& config, const Log& log, const MakeOperations& operations) {
 	std::string certificate;
 	try {
 		certificate = portus::tls_self_signed(config.private_key_pem);
@@ -45,7 +45,17 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 	options.service = kSelfService;
 	options.identity = {.certificate_pem = certificate, .private_key_pem = config.private_key_pem};
 	options.peer_check = [&trust = out->trust_](const celeritas::PeerKey& key) { return trust.service_for_key(key.sha256); };
-	options.local = false;
+	options.local = static_cast<bool>(operations);
+	if (operations) {
+		options.local_name = config.own_local_name;
+		options.operations = operations(out->trust_);
+		options.verify = [&trust = out->trust_](const celeritas::Credentials& credentials) -> std::optional<celeritas::Caller> {
+			//利用者の証明を受ける操作は無い。付いていたら、確かめられないので断る
+			if (!credentials.subject_auth.empty()) return std::nullopt;
+			if (!trust.accepts({credentials.service_auth, credentials.connected_service, credentials.connected_key})) return std::nullopt;
+			return celeritas::Caller{.service = credentials.connected_service, .subject = {}};
+		};
+	}
 	options.log = log;
 	auto started = celeritas::Node::start(std::move(options));
 	if (!started.node) return std::unexpected("サービス間の通信を始められない (" + std::string(celeritas::to_string(started.error)) + ")");

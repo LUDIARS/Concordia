@@ -49,6 +49,15 @@ public:
 			else pairs_.erase({from, to});
 		});
 	}
+	//サービスに登録した権限 (資源:動作)
+	void grant(const std::string& service, std::vector<std::string> scopes) {
+		change([&] { scopes_[service] = std::move(scopes); });
+	}
+	//service が audience を呼ぶときの資格。本物は service のセッションから取る
+	std::string service_token(const std::string& service, const std::string& key_pem, const std::string& audience) {
+		const std::lock_guard lock(mutex_);
+		return token(audience, fingerprint(key_pem), service);
+	}
 	//service が受け取る一覧
 	portus::Json register_of(const std::string& service) {
 		const std::lock_guard lock(mutex_);
@@ -112,8 +121,12 @@ private:
 			const bool inbound = pairs_.contains({other, service});
 			const bool outbound = pairs_.contains({service, other});
 			if (other == service || (!inbound && !outbound)) continue;
+			portus::Json::Array scopes;
+			if (const auto granted = scopes_.find(other); granted != scopes_.end()) {
+				for (const auto& scope : granted->second) scopes.push_back(portus::Json(scope));
+			}
 			peers.push_back(portus::Json::object({{"service", other}, {"keys", portus::Json::Array{portus::Json(key)}}, {"generation", 1}, {"inbound", inbound},
-				{"outbound", outbound}, {"scopes", portus::Json::Array{}}}));
+				{"outbound", outbound}, {"scopes", std::move(scopes)}}));
 		}
 		return portus::Json::object({{"revision", "r" + std::to_string(revision_)},
 			{"signingKeys", portus::Json::Array{portus::Json::object({{"kid", "k1"}, {"publicKey", portus::base64_encode(raw_public_key())}})}},
@@ -126,9 +139,9 @@ private:
 		EVP_PKEY_get_raw_public_key(signing_.get(), reinterpret_cast<unsigned char*>(out.data()), &size);
 		return out;
 	}
-	std::string token(const std::string& audience, const std::string& key) const {
+	std::string token(const std::string& audience, const std::string& key, const std::string& service = chain::kSelfService) const {
 		const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-		const auto payload = portus::Json::object({{"kind", "service"}, {"sub", chain::kSelfService}, {"aud", audience}, {"scope", ""},
+		const auto payload = portus::Json::object({{"kind", "service"}, {"sub", service}, {"aud", audience}, {"scope", ""},
 																	  {"cnf", portus::Json::object({{"spki", key}})}, {"gen", 1}, {"iat", ana::format_time(now)},
 																	  {"exp", ana::format_time(now + kLifeMs)}, {"jti", shared::random_uuid()}})
 									 .dump();
@@ -179,6 +192,7 @@ private:
 	const OwnedKey signing_ = make_key();
 	std::mutex mutex_;
 	std::map<std::string, std::string> keys_;
+	std::map<std::string, std::vector<std::string>> scopes_;
 	std::set<std::pair<std::string, std::string>> pairs_;
 	int revision_ = 1;
 	int opened_ = 0;

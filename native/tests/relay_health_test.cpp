@@ -63,7 +63,8 @@ struct World {
 	std::unique_ptr<app::RelayHealth> health;
 
 	void open(std::set<Feature> active) {
-		health = std::make_unique<app::RelayHealth>(app::RelayHealthDeps{sends, std::make_unique<relay_health::Ledgers>(files.open(), std::move(active)),
+		auto ledgers = std::make_unique<relay_health::Ledgers>(files.open(), std::move(active));
+		health = std::make_unique<app::RelayHealth>(app::RelayHealthDeps{sends, std::move(ledgers),
 			[this](const std::string& text) { posts.push_back(text); return true; }, [this] { return now; }, {}});
 	}
 	void sql(const std::string& text) { files.open().exec(text); }

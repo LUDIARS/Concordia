@@ -9,6 +9,7 @@
 #include "desk/service.hpp"
 #include "http/desk_routes.hpp"
 #include "http/routes.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -19,7 +20,11 @@
 #include <map>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::desk;

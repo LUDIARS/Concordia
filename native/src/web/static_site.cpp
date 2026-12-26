@@ -75,7 +75,7 @@ std::unique_ptr<StaticSite> StaticSite::open(const std::filesystem::path& root) 
 	if (ec) throw StaticSiteError("web dist root is not readable: " + ec.message());
 	const auto index = lapilli::fs::read_file(canonical / "index.html", kMaxFileBytes);
 	if (index.status != lapilli::fs::ReadStatus::ok) throw StaticSiteError("web dist root has no readable index.html: " + index.error);
-	return std::unique_ptr<StaticSite>(new StaticSite(canonical, index.bytes));
+	return std::make_unique<StaticSite>(Opened(), canonical, index.bytes);
 }
 
 std::optional<lapilli::http::ServerResponse> StaticSite::file(std::string_view path, bool head) const {

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Discord と Slack の接続の設定と操作 (TS 版 src/api/register-chat.ts の /v1/admin/discord/*・src/api/slack-admin.ts の写し。計画の決定 53)。
 //   GET|PUT /v1/admin/{discord|slack}/config            状態 (トークンは set だけ) と更新
 //   POST    /v1/admin/{discord|slack}/{start|stop|restart}   常駐の接続 (Gateway・Socket Mode) の操作

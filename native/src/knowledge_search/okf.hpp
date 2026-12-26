@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 // 文書に付ける OKF (Open Knowledge Format) のタグの正規化と検査 (TS 版 src/knowledge-search/okf.ts。計画の決定 71、P9-13)
 // Thread-safety: 関数だけ
 #pragma once

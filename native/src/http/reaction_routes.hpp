@@ -1,3 +1,4 @@
+// Domain: http-interface
 // リアクション操作 (RWF) の設定の口 (TS 版 src/api/register-chat.ts の /v1/admin/reaction-*・src/api/reaction-skill-workflows.ts の写し。計画の決定 71)。
 //   GET|PUT /v1/admin/reaction-workflow                入切と、権限の要る操作を行える人の数
 //   GET|PUT /v1/admin/reaction-mappings・DELETE …/:emoji  絵文字 → 操作の上書き

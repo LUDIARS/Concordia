@@ -1,3 +1,4 @@
+// Domain: http-interface
 // オートループの設定と状況の口 (TS 版 src/api/auto-loop.ts。計画の決定 82、spec/feature/auto-loop-cc.md)。
 //   GET /v1/admin/auto-loop                    切り替え・件数・枠・渡せない理由。管理者か公開側でない loopback。旗が切でも読める
 //   PUT /v1/admin/auto-loop/mode/stampede      {"enabled"}

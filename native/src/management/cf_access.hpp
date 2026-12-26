@@ -1,3 +1,4 @@
+// Domain: management
 // Cloudflare Access の application token (Cf-Access-Jwt-Assertion) の検証 (TS 版 src/management/cf-access.ts、CC-MGMT-08)。
 // チームの公開鍵 (JWKS) で RS256 の署名と iss・aud・exp・nbf を確かめる。鍵は 10 分持ち、知らない鍵なら 1 分おきに取り直す。
 // Thread-safety: thread-safe (mutex を持ったまま鍵を取りに行く。1 回 5 秒まで)

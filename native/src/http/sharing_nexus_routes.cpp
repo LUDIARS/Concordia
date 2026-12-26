@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 本人の Nexus が辞書を取りに来る口と、入れた・断ったの返事を受ける口。説明は sharing_routes.hpp、約束は spec/feature/nexus-cc-dictionary.md。
 #include "dictionary/sharing.hpp"
 #include "http/admin_guard.hpp"

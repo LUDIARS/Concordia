@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 #include "knowledge_search/rank.hpp"
 
 #include "desk/policy.hpp"

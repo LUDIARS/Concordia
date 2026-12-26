@@ -1,3 +1,4 @@
+// Domain: service-hub
 // 各サービスの GET /v1/hub/status を読む (hub-status §5)。
 //  - pull が正本: 既定 60 秒ごと、待つ上限 5 秒
 //  - POST /v1/hub/notify は合図だけ: request_refresh で、そのサービスを早めに読み直す

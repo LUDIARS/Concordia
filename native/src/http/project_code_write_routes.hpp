@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/project-codes の書く口と登録テストの口 (TS 版 src/api/project-codes.ts の POST・PATCH・DELETE・PUT と src/api/project-revisor-tests.ts の写し。
 // 計画の決定 54)。
 //   POST   /v1/project-codes                              登録 (repo_path は作業の根の中の git だけ。名前と origin は省けば実物から取る)

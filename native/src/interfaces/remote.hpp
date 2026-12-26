@@ -1,3 +1,4 @@
+// Domain: http-interface
 // CLI と MCP が Cc の口を呼ぶ側。設定は env から読み、鍵はヘッダーにだけ載せる (答え・ログ・誤りの文には出さない)。
 // Thread-safety: fetch が thread-safe なら複数の糸から呼べる。
 #pragma once

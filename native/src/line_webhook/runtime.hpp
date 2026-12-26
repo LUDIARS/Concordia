@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // LINE の中継を起動の形にまとめる (TS 版 src/bootstrap/core.ts の lineWebhook と src/app.ts の登録にあたる部分)。
 // env CONCORDIA_LINE_WEBHOOK=1 のときだけ立てる (既定は無効)。TS 版と同じ DB (CONCORDIA_DB_PATH) の
 // schema_meta (サービスの登録 `services.line_webhook_targets`・秘密値) と line_talk_links を、TS 版と同じ鍵

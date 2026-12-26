@@ -1,3 +1,4 @@
+// Domain: http-interface
 // GitHub Issue ワークフローの設定と Revisor の workflow token の管理の口 (TS 版 src/api/github-admin.ts・revisor-admin.ts の PUT の写し。計画の決定 53)。
 //   GET        /v1/admin/github                  設定の値・opt-in のプロジェクト・観測した login の名簿 (secret は set だけ)
 //   PUT|DELETE /v1/admin/github/webhook-secret   共通かリポジトリ別の webhook secret (PUT で省くと作って 1 度だけ返す)

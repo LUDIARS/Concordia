@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 // 記事レビューの画面 (TS 版 src/knowledge-flow/review-server.ts。計画の決定 71、P9-13)
 //   TS 版は別のプロセスが 127.0.0.1:8787 に出していた。C++ 版は Cc の口の中に置き、書く操作には管理トークンを付けて送る
 // Thread-safety: 関数だけ

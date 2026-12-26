@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Revisor の書く側・Revisor の知らせ・チェックアウトの錠・サービスの版の口 (P7e)。TS 版の次の写し:
 //   POST /v1/prs/local/:id/merge     src/api/prs.ts (マージ。要求者は下の通り)
 //   POST /v1/prs/local/:id/close     src/api/prs.ts (取り下げ)

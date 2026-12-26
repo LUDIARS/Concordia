@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Hub が読むサービスの一覧 (CONCORDIA_HUB_CONFIG が指す JSON ファイル)。
 //   {
 //     "intervalMs": 60000,            任意。既定 60 秒 (hub-status §5)

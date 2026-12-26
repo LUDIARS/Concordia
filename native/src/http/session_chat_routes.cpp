@@ -1,3 +1,4 @@
+// Domain: http-interface
 #include "http/session_chat_routes.hpp"
 
 #include "http/admin_guard.hpp"

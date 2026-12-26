@@ -1,3 +1,4 @@
+// Domain: service-hub
 #include "hub/hub_card_sink.hpp"
 
 #include "shared/iso_time.hpp"

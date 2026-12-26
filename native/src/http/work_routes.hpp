@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 作業の一覧の口 (計画の決定 71)。
 //   POST /v1/nexus/work                 Nexus が送る (拠点のトークンで名乗る。CONCORDIA_NEXUS_WORK=1 のときだけ。切なら 503 nexus_work_disabled)
 //   GET  /v1/nexus/work?scope=mine|org  自分の作業 (既定) か、組織全体のプロジェクトごとの件数

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Cc 自身の AI の予算の口 (計画の決定 71。TS 版 src/api/org-budgets.ts のうち、組織と Cc 自身の段・停止・記録)。
 //   GET /v1/admin/budgets/org[/:vendor]・PUT /org/:vendor・GET|PUT /self・GET|PUT /stop・GET /{ledger|refusals|log}
 // 読み出しを含めて管理トークンを求める。金額は USD で受け、USD で返す。

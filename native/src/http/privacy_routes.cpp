@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/privacy の口 (P7k)。説明は privacy_routes.hpp。
 #include "http/privacy_routes.hpp"
 

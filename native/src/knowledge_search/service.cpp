@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 #include "knowledge_search/service.hpp"
 
 #include "shared/iso_time.hpp"

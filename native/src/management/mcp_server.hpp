@@ -1,3 +1,4 @@
+// Domain: management
 // CDGD のマネジメントの MCP server (stdio)。dots の PC で動き、Cc の口を 7 つの道具として見せる
 // (TS 版 src/mcp/management-server.ts と @modelcontextprotocol/sdk 1.30.0 の受け答え。計画の決定 66、P9)。
 // サービスへの書き込み・受入・承認の道具は持たない (CC-MGMT-INV-01)。トークンはヘッダーにだけ載せ、答えとログには出さない。

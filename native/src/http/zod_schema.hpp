@@ -1,3 +1,4 @@
+// Domain: http-interface
 // zod v3 の型の組み立ての写し (TS 版の口の入力の検査を、同じ文言・同じ形で行うため。計画の決定 52)。
 // 組み立てた型で値を検査すると、通った値 (知らない鍵を落とし、trim・既定を当てたもの) か、ZodError と同じ issues を返す。
 // 断るときの本文は TS 版の口ごとに 2 通りある: `error.message` (issues の JSON、2 字下げ) と `error.flatten()`。

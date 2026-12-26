@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // サービスから LINE のトークへ送る口の判定 (TS 版 src/line-webhook/push-request.ts・push-token.ts (照合)・
 // push-recipients.ts・push-retry-key.ts・push-limits.ts の写し。spec/feature/line-webhook-relay.md §LINE push の受け口)。
 //  - 本文は {"requestId","messages":[{"text"}]} だけ (text だけ・1〜3 件・各 1〜1000 字、未知のキーは形違い)

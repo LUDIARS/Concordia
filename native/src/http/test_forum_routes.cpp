@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 審査の掲示の運用の口 (P7i)。説明は test_forum_routes.hpp。
 #include "http/test_forum_routes.hpp"
 

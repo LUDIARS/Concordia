@@ -1,3 +1,4 @@
+// Domain: http-interface
 // dots 専用の入口 (TS 版 src/management/remote-{config,listener}.ts と auth-failure-limiter.ts、CC-MGMT-07・08)。
 // Cc 本体とは別のポートで、dots 向けの 7 操作だけを通す。ほかの道はすべて 404。既定は切。
 //   - 認証の失敗は接続元ごとに 1 分 5 回まで。超えればその窓の間は 429

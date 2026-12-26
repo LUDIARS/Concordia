@@ -1,3 +1,4 @@
+// Domain: http-interface
 // HTTP の口 (P1 まで)。
 //   GET  /v1/health        起動確認
 //   GET  /v1/hub/services  Hub の表 (見る人に合わせて owner 付きの要件を絞る)

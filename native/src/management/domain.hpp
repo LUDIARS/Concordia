@@ -1,3 +1,4 @@
+// Domain: management
 // CDGD のマネジメント (dots サイドカー) の入力の規則と状態の移り方 (TS 版 src/management/domain.ts。計画の決定 63、P9)。
 // 任務・依頼・変更は TS 版の応答と同じ形の JSON で持つ。入出力の無い関数だけ。
 // Thread-safety: 関数だけ

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 試験の占有と確認の口 (P7f)。説明は testing_routes.hpp。
 #include "http/testing_routes.hpp"
 

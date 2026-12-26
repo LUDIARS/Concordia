@@ -1,3 +1,4 @@
+// Domain: knowledge-search
 // 検索する手元の文書の読み出し (TS 版 src/knowledge-search/corpus.ts。計画の決定 71、P9-13)
 //   - ナレッジフローの採用文書・Notion 記事マップ・巡回チャットの知識の断片。表はほかの機能の物で、読むだけ。まだ無ければ空として扱う
 //   - Notion 記事マップと断片を作る取り込みは、C++ 版にはまだ無い

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Actio のチャット連携の口 (TS 版 src/api/actio-chat.ts。計画の決定 61、P9)。
 //   POST /v1/actio-chat/request  決めた操作だけを、チームの会社の Bot で Discord・Slack へ中継する (Authorization: Bearer <共有秘密>)
 //   POST /v1/actio-chat/review   LLM でバックログを読む口。Cc は LLM のセッションを起こさないので 503 と理由 (決定 1)

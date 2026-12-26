@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 費用の画面が呼ぶ /v1/cost/* (計画の §9)。形は TS 版と同じで、中身は全員の Nexus の報告の集計に置き換えた。
 //   GET /v1/cost/overview               今日と直近 7 日 (日本時間) の拠点ごとのトークン数、Cc 自身の AI、動いている走行
 //   GET /v1/cost/timeseries?since&bucket  使用量の折れ線

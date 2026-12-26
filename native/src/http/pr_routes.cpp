@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/prs と /v1/admin/revisor/config の読み口 (TS 版 api/prs.ts・api/revisor-admin.ts の GET の写し)。説明は pr_routes.hpp。
 #include "http/pr_routes.hpp"
 

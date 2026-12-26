@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Nexus が拠点のトークンで名乗る口の守り (spec/feature/nexus-cc-intake.md 第 1 章)。受ける口は全部これを通す。
 //   公開側 → 403 not_public、loopback・tailnet でない接続元 → 403 remote_not_allowed、連合の口が無い → 503 nexus_unavailable、
 //   ヘッダーが無い・合わない・失効した拠点 → 401 unauthorized

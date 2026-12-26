@@ -1,3 +1,4 @@
+// Domain: http-interface
 // MCP の server の受け答え (stdio。1 行に 1 通の JSON-RPC)。道具の中身は呼ぶ側が渡す。
 // 形は @modelcontextprotocol/sdk 1.30.0 の受け答えの写し (計画の決定 66)。
 // Thread-safety: 状態を持たない。渡された call が thread-safe なら複数の糸から呼べる。

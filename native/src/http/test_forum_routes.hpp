@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 審査の掲示 (Test Forum) の運用の口 (P7i)。TS 版 src/api/test-forum-admin.ts の写し:
 //   POST /v1/discord/test-forum/purge-closed  {"subsidiary_id": string(1..100) | null}  (strict。ほかの鍵があれば 400)
 //     閉じた投稿のスレッドを一括で消す。受付だけを返し (202 {"accepted":true,"subsidiary_id":...})、消すのは掲示の糸が後で行う。

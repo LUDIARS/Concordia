@@ -1,3 +1,4 @@
+// Domain: management
 // 変更列 (management_events) の読み書きのうち、Gen5 の送り手が使う分
 // (TS 版 src/management/repository.ts と service.ts の recordInternalEvent の写し)。
 // 表は TS 版 (migration 「cdgd-management」) と同じ形。無ければ同じ形で作り、あれば要る列を確かめる。

@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // LINE の署名の検証と、サービスへの転送 (TS 版 src/line-webhook/signature.ts・relay-headers.ts・relay.ts の写し。
 // spec/feature/line-webhook-relay.md §署名の検証・§転送)。
 // 署名は受けた本文バイト列のチャネルシークレットによる HMAC-SHA256 の base64 (JSON を読み直した値ではない)。

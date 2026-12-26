@@ -1,3 +1,4 @@
+// Domain: http-interface
 #include "http/assistant_chat_routes.hpp"
 
 #include "chat/assistant_service.hpp"

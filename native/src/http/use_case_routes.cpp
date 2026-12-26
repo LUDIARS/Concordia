@@ -1,3 +1,4 @@
+// Domain: http-interface
 // ユースケースと人の訂正の口。説明は sharing_routes.hpp。
 #include "dictionary/use_cases.hpp"
 #include "http/admin_guard.hpp"

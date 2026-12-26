@@ -1,3 +1,4 @@
+// Domain: http-interface
 // concordia-mcp: Cc の操作を MCP の道具として見せる server の入口 (stdio。1 行に 1 通の JSON-RPC)。
 // 標準出力は MCP だけが使う。知らせは標準エラーへ出す。
 #include "interfaces/mcp.hpp"

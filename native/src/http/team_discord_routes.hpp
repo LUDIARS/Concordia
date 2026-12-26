@@ -1,3 +1,4 @@
+// Domain: http-interface
 // チームの Discord を動かす口 (TS 版 src/api/team-role-assignment.ts・teams.ts の cards。計画の決定 61、P9)。http/org_routes が呼ぶ。
 //   POST /v1/teams/:id/role-assignments[/by-tag]  登録した役職の付け外し (管理トークン)
 //   POST /v1/teams/:id/cards  チームの面への報告カード (管理者か公開側でない loopback。朝礼などの道具が投げる)

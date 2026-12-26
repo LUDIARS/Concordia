@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 組織の辞書へ書く本文の検査 (PUT /v1/dictionary/:kind/:name)。種類ごとの形は spec/feature/nexus-cc-dictionary.md の第 3 章。
 // Thread-safety: 純関数
 #pragma once

@@ -1,3 +1,4 @@
+// Domain: management
 #include "management/breaker.hpp"
 
 namespace concordia::management::breaker {

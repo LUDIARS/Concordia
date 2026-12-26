@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 組織の登録簿の口 (TS 版 src/api/{departments,teams,requester-profiles,subsidiary}.ts の写し。計画の決定 59、P9)。
 //   GET|POST /v1/departments・GET|PATCH /v1/departments/:id・POST /v1/departments/:id/{archive|restore}
 //   GET|POST /v1/teams・PATCH /v1/teams/:id・POST /v1/teams/:id/{suspend|resume}

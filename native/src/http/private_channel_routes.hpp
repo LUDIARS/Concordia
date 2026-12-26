@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 報告用のプライベートチャンネルの口 (TS 版 src/api/private-channels.ts。計画の決定 65、P9)。
 //   POST /v1/discord/private-channels      受け付けて Bot に作らせる (新規 202、同じ key は 200)。管理トークン
 //   GET  /v1/discord/private-channels/:id  状態・チャンネル・URL。管理者か公開側でない loopback

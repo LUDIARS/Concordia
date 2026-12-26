@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 // Discord と Slack の投稿・編集・📚 を記事の受付へ渡す (TS 版 src/knowledge-flow/article-triggers.ts・src/discord/{knowledge-flow,knowledge-reaction}.ts・
 // src/slack/knowledge-reaction.ts。計画の決定 71、P9-13)
 //   - 📚 はどのチャンネルでも効く。押せるのは knowledge_intake の権限を持つ人だけ。非公開スレッドは個別に登録した物だけ

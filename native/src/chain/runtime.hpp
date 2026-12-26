@@ -1,7 +1,10 @@
 // Domain: service-chain
 // サービス間の通信の組み立てと寿命。入口と資格 (ServiceLink)・控え (OperationLedger)・頼む操作 (ServiceOperations・RevisorOperations)・受ける操作 (DelegationService) を持つ。
+// 一度だけ答える操作で呼ぶ相手 (Actio・Genius) の口も、ここから渡す。
 #pragma once
+#include "chain/actio_link.hpp"
 #include "chain/delegation_service.hpp"
+#include "chain/genius_link.hpp"
 #include "chain/link_config.hpp"
 #include "chain/operation_ledger.hpp"
 #include "chain/revisor_operations.hpp"
@@ -39,12 +42,18 @@ public:
 	RevisorOperations* revisor() { return revisor_.get(); }
 	//委託を受ける口。受けない設定なら nullptr。窓口 (Desk) は stop まで生かす
 	DelegationService* delegations() { return delegations_.get(); }
+	//Actio を呼ぶ口。頼まない設定なら空。Runtime より長く持ってよい (止めた後は、届かないと答える)
+	[[nodiscard]] std::shared_ptr<actio::Link> actio() const { return actio_; }
+	//Genius の検索の口。初めに使うときにつなぐ。Runtime より長く持ってよい
+	[[nodiscard]] ana::CardSearch card_search() const { return card_search_; }
 	//待っている操作を起こして (続きは次の起動で行う)、接続を閉じる。使っている糸を止める前に呼ぶ。重ねて呼んでよい
 	void stop();
 
 private:
 	std::unique_ptr<DelegationService> delegations_;	//link_ が呼ぶので、link_ より長く生かす
-	std::unique_ptr<ServiceLink> link_;
+	std::shared_ptr<ServiceLink> link_;	//Actio・Genius の口も持つ
+	std::shared_ptr<ActioLink> actio_;
+	ana::CardSearch card_search_;
 	std::unique_ptr<OperationLedger> ledger_;
 	std::unique_ptr<ServiceOperations> operations_;
 	std::unique_ptr<RevisorOperations> revisor_;

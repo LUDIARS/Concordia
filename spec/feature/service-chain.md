@@ -1,5 +1,5 @@
 ---
-title: サービス間の通信で Excubitor と Revisor に仕事を頼み、委託を受ける
+title: サービス間の通信で Excubitor と Revisor に仕事を頼み、Actio と Genius を呼び、委託を受ける
 type: feature
 id: CC-SERVICE-CHAIN
 service: concordia
@@ -7,13 +7,13 @@ domain: service-chain
 status: draft
 ---
 
-# サービス間の通信で Excubitor と Revisor に仕事を頼み、委託を受ける
+# サービス間の通信で Excubitor と Revisor に仕事を頼み、Actio と Genius を呼び、委託を受ける
 
 確認 (`/confirm`)、checkout の前進での配備、`/ex-run`、`/ex-reboot` が、サービスの起動、停止、再起動を Excubitor に頼む時の、
 新しい運び方を定める。C++ 版 (`native/src/chain/`) だけにあり、既定では閉じている。閉じている間は、今の
 `POST /api/v1/services/:code/control` を使う。
 local PR のマージ、提出、審査のやり直しを Revisor に頼む所は、[Revisor に頼む仕事](#revisor-に頼む仕事) に、
-ほかのサービスから委託を受ける所は、最後の [受ける委託](#受ける委託) に書く。
+一度だけ答える操作は [Actio と Genius を呼ぶ](#actio-と-genius-を呼ぶ) に、ほかのサービスから委託を受ける所は、最後の [受ける委託](#受ける委託) に書く。
 
 正本は次のとおりで、ここには Concordia の側で決めたことだけを書く。
 
@@ -25,6 +25,7 @@ local PR のマージ、提出、審査のやり直しを Revisor に頼む所�
 | `service.start`、`service.restart`、`service.stop` の引数、単位、結果 | Excubitor `spec/interface/service-control.md` |
 | 受け口の番号、宣言、断り方 | Excubitor `spec/interface/service-execute.md` |
 | `local-pr.submit`、`local-pr.review`、`local-pr.merge` | Revisor `spec/interface/local-pr.md` |
+| Actio と Genius の操作、断り方 | Actio `spec/interface/service-link.md`、Genius `spec/interface/service-link.md` |
 | 相手の一覧、要求の資格 | Cernere `spec/interface/service-link.md`。確かめる処理は Portus の `ServiceTrust` と `ServiceSession` |
 
 ## 変わること
@@ -105,7 +106,7 @@ DB (`CONCORDIA_DB_PATH`) に、C++ 版だけの表を二つ足す。資格は書
 - 一覧で認めていない相手とは話さない。一覧が変わったら、張ってある接続もその場で見直す。
 - 要求の資格 (`serviceAuth`) は、呼ぶ前に、その相手宛ての物を Cernere から受け取る (15 分)。受け取れない間は要求を送らず、始まっていないと答える。
 - Cernere とのセッションが切れている間も、最後の一覧と、期限の内の資格で続ける。
-- 接続で名乗る名前は `concordia`、相手は `excubitor` と `revisor`。Cernere の登録の名前 (`storage_slug`) と同じにする。
+- 接続で名乗る名前は `concordia`、相手は `excubitor`、`revisor`、`actio`、`genius`。Cernere の登録の名前 (`storage_slug`) と同じにする。
 
 ## Revisor に頼む仕事
 
@@ -128,6 +129,27 @@ DB (`CONCORDIA_DB_PATH`) に、C++ 版だけの表を二つ足す。資格は書
 - 遅れて終わったマージの結果は、ボタンの受付が残っているスレッドへ書き、できなかったのなら受付を戻す。その投稿が無ければ、管制チャンネルに出す。
 - 起動した時に、終わっていない仕事の続きを受け取る。前の回で待っていた人にも、同じ所で知らせる。
 - 審査の終わりを受け取ったら、テスト候補の一覧を読み直す。審査の結果の知らせは、今と同じく Revisor から届く物を使う。
+
+## Actio と Genius を呼ぶ
+
+一度だけ答える操作で、今の HTTP の口と同じ中身を頼む。チェーンではないので、控えは持たない。
+
+**Actio** は、`CONCORDIA_SERVICE_LINK=1` に加えて `CONCORDIA_SERVICE_LINK_ACTIO=1` の時だけ、この通信で呼ぶ。
+
+- 対象は、PC の持ち主としての要求。自分、チーム、プロジェクト、タスクの一覧、詳細、作成、更新と、種類の一覧。毎回、持ち主とチームの leader かを確かめるのも同じ。
+- 次の要求は、この通信では伝えられないので、今の HTTP の口のまま頼む。
+  - トークンで名乗る要求
+  - だれの指示かを付ける書き込み (`x-actio-acting-for`)
+  - 対になる操作が無い要求と、整数でない数の入った本文
+- 失敗は HTTP の口と同じ名前に読み替える。読み取りは一度だけやり直し、書き込みは送り直さない。答えの無かった書き込みは「結果が分からない」。
+- 一回の答えは 1 MiB まで。大きすぎると断られた一覧は、件数を 4 分の 1 にして同じ所から読み直す。続きは今までどおり `nextCursor` で読む。
+- 通信がつながらない時に、HTTP の口へ切り替えることはしない。
+- Excubitor には Actio の居場所を聞かない。Actio は同じ PC からだけ受ける。
+- Cernere の登録では、`concordia` に `actio-team:read`、`actio-task:read`、`actio-task:write` が要る。
+
+**Genius** は、参考意見の検索 (`card.search`) だけ。`Runtime::card_search()` を `ana::GeniusAdvisor` に渡すと、発見と生存確認をせずにこの通信で探す。
+百万分率の点 (`scorePpm`) は 0〜1 に戻して、今と同じ読み方をする。
+断りと切断は「意見なし」にする。参考意見は、まだどの画面からも使っていないので、設定は置いていない。
 
 ## 受ける委託
 

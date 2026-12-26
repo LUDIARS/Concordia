@@ -119,6 +119,12 @@ LAPILLI_TEST("足りない設定と合わない設定は、名前だけの理由
 	auto with_delegation = good;
 	with_delegation["CONCORDIA_SERVICE_LINK_DELEGATION"] = "1";
 	LAPILLI_CHECK((*read(with_delegation))->delegation);
+	//Actio を呼ぶのも同じ
+	broken("CONCORDIA_SERVICE_LINK_ACTIO", "true");
+	LAPILLI_CHECK(!(*config)->actio);
+	auto with_actio = good;
+	with_actio["CONCORDIA_SERVICE_LINK_ACTIO"] = "1";
+	LAPILLI_CHECK((*read(with_actio))->actio.has_value());
 	LAPILLI_CHECK(!read(good, ""));
 	for (const char* name : {"CONCORDIA_CERNERE_CLIENT_ID", "CONCORDIA_CERNERE_CLIENT_SECRET"}) {
 		auto values = good;
@@ -153,6 +159,7 @@ LAPILLI_TEST("Cernere の一覧と資格で、Excubitor に仕事を頼める") 
 	}, {}));
 	LAPILLI_CHECK(runtime->revisor() == nullptr);
 	LAPILLI_CHECK(runtime->delegations() == nullptr);
+	LAPILLI_CHECK(runtime->actio() == nullptr);
 	auto& work = runtime->excubitor();
 	const auto run = work.open(excubitor::kCheckoutDeployWork, Json::object());
 	auto result = std::async(std::launch::async,

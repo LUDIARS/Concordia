@@ -77,10 +77,34 @@ Json Transport::request(const Binding& access, const std::string& method, const 
 		}
 	}
 	if (!local && !token) throw ActioError("Actio task credential is required");
-	const int port = resolve_port();
-	const std::string base = "http://127.0.0.1:" + std::to_string(port);
+	//人の代わりに話せるのはローカルの持ち主だけ (Actio はこのヘッダを loopback からしか信じない)
+	const auto extra = local && method != "GET" ? acting_for_headers() : lapilli::http::Headers{};
+	if (local && extra.empty()) {
+		std::shared_ptr<Link> link;
+		{
+			const std::lock_guard lock(mutex_);
+			link = link_;
+		}
+		if (link) {
+			const Route route{std::move(link), {}, std::nullopt};
+			verify_owner(route, access);
+			if (auto answer = send("resource", route, method, path, body, extra)) return std::move(*answer);
+		}
+	}
+	const Route route{nullptr, "http://127.0.0.1:" + std::to_string(resolve_port()), std::move(token)};
+	verify_owner(route, access);
+	return send("resource", route, method, path, body, extra).value();
+}
+
+void Transport::use_link(std::shared_ptr<Link> link) {
+	const std::lock_guard lock(mutex_);
+	link_ = std::move(link);
+}
+
+void Transport::verify_owner(const Route& route, const Binding& access) {
+	const bool local = access.local();
 	//Actio は無効なトークンを匿名として扱うことがあるので、作成も含めて毎回、本当の持ち主を確かめる
-	const auto identity = send("identity", base, token, "GET", "/api/auth/me", std::nullopt, {});
+	const auto identity = send("identity", route, "GET", "/api/auth/me", std::nullopt, {}).value();
 	const auto id = identity.is_object() ? identity.find("id") : identity.end();
 	if (!identity.is_object() || id == identity.end() || !id->is_string() || id->get<std::string>() != access.owner_id) {
 		throw scope_failure("identity", "Actio task identity mismatch");
@@ -93,15 +117,12 @@ Json Transport::request(const Binding& access, const std::string& method, const 
 		throw scope_failure("identity", "Actio task authentication mode mismatch");
 	}
 	if (local && access.team_id) {
-		const auto teams = parse_teams(send("team", base, token, "GET", "/api/teams", std::nullopt, {}));
+		const auto teams = parse_teams(send("team", route, "GET", "/api/teams", std::nullopt, {}).value());
 		if (!teams) throw scope_failure("team", "Invalid Actio team list response");
 		if (std::none_of(teams->begin(), teams->end(), [&](const auto& team) { return team.first == *access.team_id && team.second == "leader"; })) {
 			throw scope_failure("team", "Actio task team access mismatch");
 		}
 	}
-	//人の代わりに話せるのはローカルの持ち主だけ (Actio はこのヘッダを loopback からしか信じない)
-	const auto extra = local && method != "GET" ? acting_for_headers() : lapilli::http::Headers{};
-	return send("resource", base, token, method, path, body, extra);
 }
 
 std::optional<int> Transport::recent_port() {
@@ -182,8 +203,35 @@ bool Transport::is_live(int port) {
 	}
 }
 
-Json Transport::send(const char* stage, const std::string& base, const std::optional<std::string>& token, const std::string& method,
-	const std::string& path, const std::optional<Json>& body, const lapilli::http::Headers& extra) {
+std::optional<Transport::Received> Transport::exchange(const Route& route, const std::string& method, const std::string& path, const std::optional<Json>& body,
+	const lapilli::http::Headers& extra, std::chrono::milliseconds timeout) const {
+	Received out;
+	if (route.link) {
+		auto reply = route.link->call(method, path, body, timeout);
+		if (!reply) return std::nullopt;
+		out.status = reply->status;
+		out.body = std::move(reply->body);
+		return out;
+	}
+	lapilli::http::ClientRequest request;
+	request.method = method;
+	request.url = route.base + path;
+	request.redirect = lapilli::http::RedirectMode::error;
+	request.timeout = timeout;
+	request.connect_timeout = timeout;
+	request.user_agent = "concordia";
+	request.headers = extra;
+	if (route.token) lapilli::http::set_header(request.headers, "authorization", "Bearer " + *route.token);
+	lapilli::http::set_header(request.headers, "content-type", "application/json");
+	if (body) request.body = lapilli::json::stringify(*body);
+	const auto response = options_.fetch(request);
+	out.status = response.status;
+	if (response.ok()) out.body = lapilli::json::try_parse(response.body);
+	return out;
+}
+
+std::optional<Json> Transport::send(const char* stage, const Route& route, const std::string& method, const std::string& path, const std::optional<Json>& body,
+	const lapilli::http::Headers& extra) {
 	const double deadline = steady_ms() + static_cast<double>(options_.timeout_ms);
 	//1 回目が詰まっても読み取りの持ち時間を残す
 	const std::int64_t first_timeout = method == "GET" && options_.timeout_ms > 300 ? (options_.timeout_ms + 1) / 2 : options_.timeout_ms;
@@ -191,27 +239,16 @@ Json Transport::send(const char* stage, const std::string& base, const std::opti
 		const std::int64_t timeout = attempt == 1 ? first_timeout
 												  : std::max<std::int64_t>(0, static_cast<std::int64_t>(deadline - steady_ms()));
 		if (timeout == 0) throw ActioError(kReadTimedOut);
-		lapilli::http::ClientRequest request;
-		request.method = method;
-		request.url = base + path;
-		request.redirect = lapilli::http::RedirectMode::error;
-		request.timeout = std::chrono::milliseconds(timeout);
-		request.connect_timeout = std::chrono::milliseconds(timeout);
-		request.user_agent = "concordia";
-		request.headers = extra;
-		if (token) lapilli::http::set_header(request.headers, "authorization", "Bearer " + *token);
-		lapilli::http::set_header(request.headers, "content-type", "application/json");
-		if (body) request.body = lapilli::json::stringify(*body);
 		std::optional<int> status;
 		std::string failure;
 		std::string cause = "none";
 		try {
-			const auto response = options_.fetch(request);
-			status = response.status;
-			if (!response.ok()) failure = rejected_message(response.status);
+			auto received = exchange(route, method, path, body, extra, std::chrono::milliseconds(timeout));
+			if (!received) return std::nullopt;
+			status = received->status;
+			if (received->status < 200 || received->status >= 300) failure = rejected_message(received->status);
 			else {
-				std::string why;
-				if (auto parsed = lapilli::json::try_parse(response.body, {}, &why)) return std::move(*parsed);
+				if (received->body) return std::move(*received->body);
 				failure = classify_request_failure(method, false, true);
 				cause = "invalid_json";
 			}
@@ -224,7 +261,7 @@ Json Transport::send(const char* stage, const std::string& base, const std::opti
 		}
 		const auto reason = describe_failure(failure).code;
 		const auto delay = read_retry_delay(method, reason, attempt, deadline - steady_ms(), status);
-		warn(std::string("Actio HTTP request failed: stage=") + stage + " method=" + method + " attempt=" + std::to_string(attempt)
+		warn(std::string(route.link ? "Actio link request failed: stage=" : "Actio HTTP request failed: stage=") + stage + " method=" + method + " attempt=" + std::to_string(attempt)
 			+ " reason=" + reason + " http_status=" + (status ? std::to_string(*status) : std::string("none")) + " cause_code=" + cause
 			+ " retry_delay_ms=" + (delay ? std::to_string(*delay) : std::string("none")));
 		if (!delay) throw ActioError(failure);

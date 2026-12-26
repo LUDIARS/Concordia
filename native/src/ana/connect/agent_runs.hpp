@@ -1,7 +1,7 @@
 // Domain: ana-engine
 // エージェントに作業を頼む主題 agent.task.run を、管制のタスク台帳 (federation/task_ledger) に載せる内蔵の提供者 (W08)。
 // 走行 (エージェントの起動・担当・終わり方) の正本は Nexus、配布の正本は台帳。ここが持つのは受付と結果の記録だけ。
-//   - 受付は表 ana_agent_runs に残してから台帳へ渡す。台帳はメモリなので、渡した後に Cc が落ちた実行は「不明」になる。
+//   - 受付は表 ana_agent_runs に残してから台帳へ渡す。渡した後に Cc が落ちた実行は「不明」になる (台帳の行は残って進むが、前の世代とは結び付けない)。
 //     不明は CallFailure::unreachable で返し、失敗とも未受付とも言わない。勝手に出し直さない (人が確かめる)
 //   - 業務の終わりにするのは、貸出の持ち主が届けた結果と精査の結論だけ。貸出の期限切れ・上限までの貸し直し・セッションの終了は
 //     終わりにしない (上限まで貸し直した行は台帳では failed だが、誰も結果を届けていないので不明)
@@ -101,7 +101,7 @@ public:
 	//受付は台帳へ渡す前に SQLite に残るので、NOT_FOUND は受け付けていない証拠になる
 	[[nodiscard]] bool durable_ledger() const override { return true; }
 
-	//進行中の全件を台帳と照らして保存する。台帳の結果はメモリにしか無いので、照会を待たずに定期的に呼ぶ。変わった件数を返す
+	//進行中の全件を台帳と照らして保存する。Cc が落ちると結び付けられなくなるので、照会を待たずに定期的に呼ぶ。変わった件数を返す
 	std::size_t sync();
 	std::optional<AgentRunView> view(const std::string& execution);
 	std::vector<AgentSession> agent_sessions_for(const std::string& execution);

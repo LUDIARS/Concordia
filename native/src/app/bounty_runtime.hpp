@@ -16,7 +16,6 @@
 
 #include <map>
 #include <memory>
-#include <mutex>
 
 namespace concordia::app {
 
@@ -76,8 +75,6 @@ private:
 
 	BountyRuntimeDeps deps_;
 	std::optional<BountyDiscordDeps> discord_;
-	std::mutex runs_mutex_;
-	std::map<std::string, std::string> runs_;	//走行 ID → 台帳のタスク ID。台帳もメモリの中なので、Cc の再起動で両方とも消える
 	std::unique_ptr<bounty::Bounty> bounty_;
 	std::unique_ptr<shared::Periodic> tick_;
 };

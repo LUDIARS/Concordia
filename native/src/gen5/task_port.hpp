@@ -30,7 +30,7 @@ public:
 	virtual ~TaskDistributor() = default;
 	//積んだタスクの ID
 	virtual std::string submit(const DistributedTaskRequest& request) = 0;
-	//知らない ID (管制が再起動して台帳が消えた) なら nullopt
+	//知らない ID (行が消えた) なら nullopt
 	virtual std::optional<DistributedTaskStatus> status(const std::string& task_id) const = 0;
 };
 

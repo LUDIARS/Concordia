@@ -135,7 +135,7 @@ Transition decide(const TransitionInput& input) {
 		if (!run.issue_body_sha256) return mark("dispatch_unknown", "旧バージョンの委託起動結果が不明です。重複起動を避けて照合を継続します", "failed");
 		return mark("failed", "Issue 本文の永続化を確認できないまま復旧期限を超えました。自動起動しません", "failed");
 	}
-	//TS 版は委託の記録と照らし続ける (dispatch_unknown)。C++ 版の台帳は止まると消えて照らせないので、人がやり直しを決める
+	//TS 版は委託の記録と照らし続ける (dispatch_unknown)。C++ 版は ID を控える前に止まると照らせないので、人がやり直しを決める
 	if (run.status == "dispatching") {
 		return stale ? mark("failed", "作業を台帳に積めたか確かめられません。重複を避けて自動では積み直しません", "failed") : Transition{};
 	}

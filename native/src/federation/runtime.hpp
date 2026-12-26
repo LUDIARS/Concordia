@@ -5,13 +5,14 @@
 //   CONCORDIA_FEDERATION_LISTEN_HOST              既定 127.0.0.1
 //   CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE=1       接続元の制限 (loopback / tailnet) を外す
 //   CONCORDIA_FEDERATION_DEDICATED_RUNNERS        組織の専用ランナーとして扱う拠点 ID (カンマ区切り)
-//   CONCORDIA_DB_PATH                             拠点の登録簿 (federation_sites) を読む DB。必須
+//   CONCORDIA_DB_PATH                             拠点の登録簿 (federation_sites) と台帳 (federation_tasks) の DB。必須
 //   CONCORDIA_SECRET_KEY / ./concordia.secret.key トークンを復号する鍵 (TS 版と同じ鍵)。C++ 版は鍵を作らない
 // TS 版は口の設定を DB (設定画面) からも読むが、C++ 版は env だけ (計画の決定 20)。
 #pragma once
 #include "federation/listener.hpp"
 #include "federation/sites_repo.hpp"
 #include "federation/task_ledger.hpp"
+#include "federation/task_store.hpp"
 
 #include <condition_variable>
 #include <functional>
@@ -51,7 +52,9 @@ struct ChatPort {
 //Thread-safety: thread-safe (送信と台帳は、口・見回りの糸から呼べる)。例外は set_chat_port・start・stop で、持ち主の 1 本の糸から呼ぶ。再入: stop を見回りの中から呼ばない (自分の糸を待つ)
 class FederationRuntime {
 public:
-	FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version);
+	//tasks は台帳の置き場。無ければメモリだけ
+	FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version,
+		std::unique_ptr<TaskStore> tasks = nullptr);
 	~FederationRuntime();
 	FederationRuntime(const FederationRuntime&) = delete;
 	FederationRuntime& operator=(const FederationRuntime&) = delete;
@@ -72,6 +75,7 @@ public:
 private:
 	FederationEnv env_;
 	std::unique_ptr<SitesRepo> sites_;
+	std::unique_ptr<TaskStore> tasks_;	//ledger_ より長く生かす
 	std::function<void(const std::string&)> log_;
 	ChatPort chat_;	//start の後は変えない
 	std::unique_ptr<FederationListener> listener_;

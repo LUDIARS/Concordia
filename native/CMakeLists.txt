@@ -185,6 +185,7 @@ add_library(concordia_core STATIC
 	src/federation/chat_frames.cpp
 	src/federation/protocol.cpp
 	src/federation/task_ledger.cpp
+	src/federation/task_store.cpp
 	src/federation/transport_policy.cpp
 	src/federation/sites_repo.cpp
 	src/federation/listener.cpp

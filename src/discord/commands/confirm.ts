@@ -62,7 +62,7 @@ const confirmCommand: DiscordCommandSpec = {
       { service, session_id: `discord:${interaction.user.id}`, reason },
     );
     if ("error" in r) {
-      await interaction.editReply({ content: `/confirm ${sub} に失敗: ${r.error}` });
+      await interaction.editReply({ content: `/confirm ${sub} に失敗: ${r.error}\n処理は続いていることがあります。 \`/confirm list\` で今の状態を確かめてください` });
       return;
     }
     await interaction.editReply({ content: r.message.slice(0, 1900) });

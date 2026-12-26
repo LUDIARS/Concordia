@@ -112,7 +112,7 @@ std::optional<ContractError> read_peer(const Json& value, const std::string& pat
 	if (peer.service == "revisor" || peer.service == "nexus") r.fail("service", "内蔵の提供者と同じ名前");
 	if (std::ranges::contains(out.peers, peer.service, &WirePeer::service)) r.fail("service", "同じサービスが 2 つある");
 	peer.host = r.text("host");
-	peer.port = static_cast<std::uint16_t>(r.optional_integer("port", 1, 65535).value_or(out.registry.port));
+	peer.port = static_cast<std::uint16_t>(r.integer("port", 1, 65535));
 	peer.keys = read_set(r, "keys", is_hash, "公開鍵の指紋 (SHA-256 の小文字 hex)");
 	peer.subjects = read_set(r, "subjects", is_subject, "Subject");
 	peer.projects = read_set(r, "projects", is_project, "プロジェクトか \"*\"");
@@ -125,12 +125,8 @@ std::optional<ContractError> read_peer(const Json& value, const std::string& pat
 }
 
 std::optional<ContractError> read_wire(const Json& value, const fs::path& base, const SecretReader& take_secret, WireConfig& out) {
-	ObjectReader r(value, "config.wire", {"registry", "identity", "listen", "peers"});
-	if (const Json* registry = r.member("registry")) {
-		auto parsed = wire::parse_registry(*registry);
-		if (parsed) out.registry = std::move(*parsed);
-		else r.adopt(parsed.error());
-	}
+	ObjectReader r(value, "config.wire", {"maxFrameBytes", "identity", "listen", "peers"});
+	out.registry = wire::assigned_registry(static_cast<std::uint32_t>(r.integer("maxFrameBytes", wire::kMinMaxFrameBytes, wire::kMaxMaxFrameBytes)));
 	if (const Json* identity = r.member("identity")) {
 		ObjectReader i(*identity, r.at("identity"), {"certificateFile", "privateKeyEnv"});
 		const auto file = i.text("certificateFile");
@@ -147,7 +143,7 @@ std::optional<ContractError> read_wire(const Json& value, const fs::path& base, 
 	}
 	if (const Json* listen = r.optional_member("listen")) {
 		ObjectReader l(*listen, r.at("listen"), {"address", "port"});
-		out.listen = WireListen{l.text("address"), static_cast<std::uint16_t>(l.optional_integer("port", 1, 65535).value_or(out.registry.port))};
+		out.listen = WireListen{l.text("address"), static_cast<std::uint16_t>(l.integer("port", 1, 65535))};
 		if (!l.ok()) r.adopt(*l.error());
 	}
 	each(r, "peers", [&out](const Json& item, const std::string& path) { return read_peer(item, path, out); });

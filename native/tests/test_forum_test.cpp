@@ -11,6 +11,7 @@
 #include "notify/test_surfaces.hpp"
 #include "pr/test_workflow.hpp"
 #include "shared/redact.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -26,7 +27,11 @@
 #include <set>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::notify;

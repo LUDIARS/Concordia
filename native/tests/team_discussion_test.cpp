@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // P9 のチームの議論 (計画の決定 71、P9-11): 決まり・文面・答えの検査・資料の読み取り・手元の検索・判定の進行・返事の進行・口が
 // TS 版 (native/parity/tools/team-discussion.mjs) と同じかを見る。AI・Notion・Web・Discord は偽物。
 // Notion の REST の守り (親ページの外を読まない)・旗・全体の流れは C++ 版だけのテストで見る。

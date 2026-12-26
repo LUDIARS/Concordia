@@ -1,3 +1,4 @@
+// Domain: management
 // P9 の 5 段め (計画の決定 63): CDGD のマネジメントの口・遮断器・カードが TS 版 (native/parity/tools/management.mjs) と同じか。
 // タスク台帳への払い出しと Discord への配達は、C++ 版のテストで見る。
 #include "http/management_routes.hpp"

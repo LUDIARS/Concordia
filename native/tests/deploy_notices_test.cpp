@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // P7g: 配備とリリースの知らせ (台帳・本文・宛先・3 つの口・新規プロジェクトの控え・Cc 自身の配備)。
 // 期待値は TS 版 (src/deploy/・src/api/service-deployed.ts・release-published.ts・package-updates.ts) を
 // native/parity/tools/deploy_notices.mjs で動かして書き出したもの (native/parity/fixtures/deploy_notices.json)。

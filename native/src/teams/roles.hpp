@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // チームに登録した Discord の役職をメンバーに付け外しする (TS 版 src/team-role-assignments・src/discord/team-role-*.ts。計画の決定 61、P9)。
 //   - 扱えるのはチームの設定 discord_role_names に挙げた名前で、権限が無く目立たない役職だけ
 //   - 依頼ごとに監査の行を書き、1 人ずつ結果を残す。同じサーバーの依頼は 1 つずつ行う

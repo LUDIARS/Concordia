@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しの日次の記録と、その要約の文 (TS 版 src/taskflow/triage-report.ts の写し)。
 // 記録は TS 版と同じ JSON の形で actio_triage_days.report に置く (TS 版が書いた記録もそのまま読める)。
 #pragma once

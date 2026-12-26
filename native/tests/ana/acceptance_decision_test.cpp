@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 受入 (QA): 始める・人の判断・結論での分岐。中継案 §12 の #15 #20 #23〜26 #36 #49〜52 と、縦断ケース 1〜3。
 #include "ana/acceptance/rig.hpp"
 

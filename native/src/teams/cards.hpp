@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // チームの面へ出すカード (TS 版 src/discord/team-audit-card.ts・team-post-card.ts。計画の決定 61、P9)。
 //   - 監査カード (作成・設定の変更・役職の付け外し) は「AI通知」の面へ、同じ出来事につき 1 回だけ
 //   - 報告カードは種別ごとの面へ。面が無ければ出さない。どちらもメンションはしない

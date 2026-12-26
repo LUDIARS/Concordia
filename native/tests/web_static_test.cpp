@@ -1,3 +1,4 @@
+// Domain: http-interface
 // P8: Web の画面の配り方 (TS 版 register-web.ts の写し) と、受信箱を空で返す口 (C11)。
 // 小さな dist を一時フォルダに作って確かめる (npm の build はしない)。
 #include "http/empty_routes.hpp"

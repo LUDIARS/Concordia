@@ -1,3 +1,4 @@
+// Domain: taskflow
 // P9 の 3 段め (計画の決定 61): Actio のチャット連携の中継が TS 版 (native/parity/tools/actio_chat.mjs) と同じか。
 // 鍵の選び方 (TS 版は起動の配線の中にあって単独では動かせない)・入口の守り・同時の数は C++ 版のテストで見る。
 #include "actio/chat_proxy.hpp"

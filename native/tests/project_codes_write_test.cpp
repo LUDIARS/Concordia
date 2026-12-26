@@ -1,3 +1,4 @@
+// Domain: project-code-registry
 // P8 の登録簿の書き込みと登録テスト (計画の決定 54): 同じ手順を流して、応答・表・Revisor の登録が TS 版
 // (native/parity/tools/project_codes_write.mjs) と同じかを見る。守り・旗・Revisor の読み書き・写し・Discord の add は C++ 版のテストで見る。
 #include "http/project_code_routes.hpp"

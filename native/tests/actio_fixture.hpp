@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の口のテストの共通の道具: Node 版が書き出した期待値 (native/parity/fixtures/actio.json) の読み込みと、
 // JSON の鍵の順を問わない比べ方、期待値の binding の読み方、本物の HTTP で答える偽の Actio。
 #pragma once

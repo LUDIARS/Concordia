@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // Genius の参考意見 (要求の形・棄権・矛盾・停止)。偽の HTTP で Excubitor と Genius の両方を答える
 #include "ana/connect/genius_advice.hpp"
 

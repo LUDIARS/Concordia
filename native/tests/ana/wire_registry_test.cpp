@@ -1,3 +1,4 @@
+// Domain: ana-engine
 #include "ana/wire/registry.hpp"
 
 #include <lapilli/test/check.hpp>

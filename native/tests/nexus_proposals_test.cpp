@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // Nexus からの辞書の更新の提案 (計画の決定 71): 受ける形の検査・再送・見せる範囲・差分・採用と却下・結果の受け渡し・メモリの承諾。
 // TS 版に同じ物は無いので、突き合わせは無い。辞書の側の版の進み方は dictionary_test が TS 版と照らしている。
 #include "app/nexus_inbound.hpp"

@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push を起動の形にまとめる (TS 版 src/bootstrap/core.ts の WebPushService.create / start にあたる部分)。
 // env CONCORDIA_WEB_PUSH=1 のときだけ立てる (既定は無効)。CONCORDIA_DB_PATH が要る。
 //   - 表は TS 版と同じ web_push_config / web_push_subscriptions (repository.hpp)

@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Hub のテストで使う、型に合う hub-status の応答 (spec/design/hub-status.md §2 の例と同じ形)
 #pragma once
 #include <lapilli/json.hpp>

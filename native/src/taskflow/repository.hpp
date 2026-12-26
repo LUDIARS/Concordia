@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しの日次の予約・人の判断・確認チェックシートの保存 (TS 版 src/taskflow/triage-repository.ts・
 // confirmation-repository.ts の写し)。表は TS 版の移行 181 (actio_triage_*) と 184 (actio_checksheet_*) と同じ形:
 // 無ければ作り、あれば要る列があるかを確かめる (足りなければ TriageSchemaError で起動を止める)。

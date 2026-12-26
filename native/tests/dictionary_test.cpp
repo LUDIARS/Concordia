@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // P9 の 7 段め、組織の辞書 (計画の決定 69): 共通ルール・運用ルール・スキルの口に同じ手順を流して、応答と表の形が
 // TS 版 (native/parity/tools/dictionary.mjs) と同じかを見る。巡回のルールの扱い・守り・旗・リンクは C++ 版だけのテストで見る。
 #include "dictionary/rules.hpp"

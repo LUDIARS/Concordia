@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // P9 の 3 段め (計画の決定 61): チームの置き場・役職の付け外し・目標の告知・カード・管理の操作面が TS 版 (native/parity/tools/team_discord.mjs) と同じか。
 // Discord は期待値と同じ状態を REST の形で返す偽物。守り・管理の操作面のボタン・子会社の扱いは C++ 版のテストで見る。
 #include "http/org_routes.hpp"

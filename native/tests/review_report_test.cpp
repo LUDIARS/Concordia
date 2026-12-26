@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // P7j: 審査レポート。語・時刻・分割・記録の読み方・文書と投稿・受領の照合・受領の台帳・スレッドへの配送。
 // 期待値は TS 版 (src/discord/test-forum-report*.ts・src/db/discord-review-report-receipts-repo.ts) を
 // native/parity/tools/review_report.mjs で動かして書き出したもの (native/parity/fixtures/review_report.json)。

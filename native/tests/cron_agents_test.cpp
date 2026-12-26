@@ -1,3 +1,4 @@
+// Domain: parttimer-review-scheduling
 // P9 の 17 段め (計画の決定 71): 定時ジョブの予定・材料・指令の口・結果の文が TS 版 (native/parity/tools/cron-agents.mjs) と同じかを見る。
 #include "cron/instructions.hpp"
 #include "cron/jobs.hpp"

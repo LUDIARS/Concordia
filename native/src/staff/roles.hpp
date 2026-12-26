@@ -1,3 +1,4 @@
+// Domain: governance
 // 社員名簿の役職 → 権限 (TS 版 src/staff/roles.ts の写し。純関数だけ)。
 // 役職は上位が下位を包含する (executive は manager の権限も持つ)。未登録 (nullopt) は staff 相当。
 // 操作の表は TS 版と同じに保つ (Web UI の権限表がこの凡例を描く)。C++ 版の Cc はセッションを起動しないが、

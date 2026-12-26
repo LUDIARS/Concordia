@@ -1,3 +1,4 @@
+// Domain: http-interface
 // HTTP の口 (受入条件 5: notify の中身は読み直しの合図にだけなる)
 #include "control_cards/schema.hpp"
 #include "http/routes.hpp"

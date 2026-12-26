@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // wire の相手役。製品側の Link を使わず、OpenSSL だけで鍵を作り、生のフレームをやり取りする。
 #pragma once
 #include "ana/wire/frame.hpp"

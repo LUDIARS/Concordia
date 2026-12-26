@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Web で Cc の AI と話す (計画の決定 83、spec/feature/cc-assistant-chat.md)。
 //   AI の応答はどれも偽物で、本物の API は呼ばない。道具は本物の Routes をたどる。
 #include "ai/budget.hpp"

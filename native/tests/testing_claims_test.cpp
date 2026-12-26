@@ -1,3 +1,4 @@
+// Domain: testing-traffic
 // P7f: テストの占有 (service_test_claims) と /v1/testing の口、交通整備の知らせ、占有と確認待ちのカード。
 // 期待値は TS 版 (src/db/testing-claims-repo.ts・api/testing.ts・testing/notify.ts の文面) を
 // native/parity/tools/confirm_testing.mjs で動かして書き出したもの (native/parity/fixtures/confirm_testing.json)。
@@ -8,6 +9,7 @@
 #include "control_cards/schema.hpp"
 #include "http/testing_routes.hpp"
 #include "release/confirm.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -17,7 +19,11 @@
 #include <iostream>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::checkouts;

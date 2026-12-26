@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Discord のサーバー (ギルド) を REST で読み書きする口 (計画の決定 61、P9)。TS 版は discord.js の Guild の写しを使ったが、
 // C++ 版は写しを持たず、要るときに読む。権限と役職の上下の決まりは discord.js と同じ。
 // Thread-safety: 値のように使う (状態を持たない)。1 つの Guild を複数の糸で使ってよい

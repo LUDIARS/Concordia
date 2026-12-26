@@ -1,3 +1,4 @@
+// Domain: web-access
 // Cernere の project WS の口 (TS 版 src/web-sso/cernere-project-channel.test.ts と同じ場合)。
 // Cernere の側は Beast の WebSocket で手元に立て、project token の HTTP は偽物を渡す。
 #include "web_sso/project_channel.hpp"

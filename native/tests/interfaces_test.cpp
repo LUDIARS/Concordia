@@ -1,3 +1,4 @@
+// Domain: http-interface
 // CLI・MCP・クライアントの鍵 (計画の決定 81、spec/feature/cc-interfaces.md)。
 #include "federation/task_ledger.hpp"
 #include "http/routes.hpp"

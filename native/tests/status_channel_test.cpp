@@ -1,3 +1,4 @@
+// Domain: service-status
 // サービスの稼働のチャンネル (TS 版 render.test.ts / publisher.test.ts の写しと、Discord の REST の口)
 #include "notify/discord_config.hpp"
 #include "notify/discord_rest.hpp"

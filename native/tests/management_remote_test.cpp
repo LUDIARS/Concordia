@@ -1,3 +1,4 @@
+// Domain: management
 // P9 の 5 段め (計画の決定 63): dots 専用の入口の設定・認証の失敗の数え方・Cloudflare Access の JWT の検証 (CC-MGMT-07・08)。
 #include "http/management_remote.hpp"
 #include "management/event_log.hpp"

@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Revisor の終局通知と審査の判定 (TS 版 review.test.ts と revisor-terminal-notice)
 #include "gen5/review.hpp"
 

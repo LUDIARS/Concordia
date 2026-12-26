@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // チームの Discord の置き場 (カテゴリ・面・役職・追加のチャンネル) を登録に合わせる (TS 版 src/discord/team-provision.ts・
 // team-management-access.ts・team-role-setup.ts。計画の決定 61、P9)。何度行っても同じ形になる。
 //   - 覚えているチャンネルが無くなったときだけ、カテゴリの下の同じ名前の物を使うか新しく作る。名前の同じほかのカテゴリは使わない

@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // 組織の辞書の続き (計画の決定 71): 差し込みの文・手引き・ユースケースの口に同じ手順を流して、応答と表の形が
 // TS 版 (native/parity/tools/dictionary-more.mjs) と同じかを見る。C++ 版だけの所 (守り・旗・鍵の形・種まきをしないこと) も見る。
 #include "app/sharing_runtime.hpp"

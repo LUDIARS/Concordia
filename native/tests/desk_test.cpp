@@ -1,3 +1,4 @@
+// Domain: request-desk
 // P7h: 依頼窓口の判断・保存・受付と人の操作・振り分け (台帳)・依頼のカード・Discord の窓口。
 // 期待値は TS 版 (src/desk/desk-request-policy.ts・routing-policy.ts・discord/desk-notices.ts・desk/repository.ts・
 // desk/service.ts・control-cards/sources.ts) を native/parity/tools/desk.mjs で動かして書き出したもの
@@ -11,6 +12,7 @@
 #include "desk/router.hpp"
 #include "desk/service.hpp"
 #include "notify/discord_config.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -23,7 +25,11 @@
 #include <iostream>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::desk;

@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 応答の消失・再起動・取消・知らせの逆順。
 #include "ana/engine_bench.hpp"
 

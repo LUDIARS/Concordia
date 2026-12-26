@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営エンジンの設定: 既定は閉じる・必須と形の検査・秘密を書かせない・別の DB。
 #include "ana/surface_bench.hpp"
 #include "ana/wire_peer.hpp"

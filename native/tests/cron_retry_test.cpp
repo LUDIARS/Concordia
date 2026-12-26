@@ -1,3 +1,4 @@
+// Domain: parttimer-review-scheduling
 // P9 の 17 段め (計画の決定 71「定時ジョブはリトライで」): C++ 版だけの、送り直しと結果の反映を見る。
 //   受領済み・結果が遅れて届く・再起動・回数切れ・管制に届かない・材料が集まらない・同じ回を 2 度出さない
 #include "admin/admin_settings.hpp"

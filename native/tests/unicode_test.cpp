@@ -1,3 +1,4 @@
+// Domain: persistence
 // shared/unicode が JS の normalize("NFKC")・toLowerCase と同じか (期待値は native/parity/tools/unicode.mjs)
 #include "settings_support.hpp"
 #include "shared/unicode.hpp"

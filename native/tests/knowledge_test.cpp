@@ -1,3 +1,4 @@
+// Domain: knowledge-flow
 // ナレッジフローとナレッジ検索 (計画の決定 71、P9-13)。期待値は parity/tools/knowledge.mjs が TS 版で書き出した物。
 // AI・Web・Notion・Actio・Memoria・Discord・Slack は全部偽の応答。
 #include "app/knowledge_runtime.hpp"

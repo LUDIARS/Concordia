@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合のフレーム (TS 版 protocol.test.ts のタスク配布の場合と、hello / 版 / 未知の type)
 #include "federation/protocol.hpp"
 

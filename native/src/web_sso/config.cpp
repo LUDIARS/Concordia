@@ -1,3 +1,4 @@
+// Domain: web-access
 #include "web_sso/config.hpp"
 
 #include <lapilli/text.hpp>

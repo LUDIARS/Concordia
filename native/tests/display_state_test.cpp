@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Cc の表示の状態 (受入条件 2)
 #include "hub/display_state.hpp"
 #include "hub_fixture.hpp"

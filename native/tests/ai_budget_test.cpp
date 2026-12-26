@@ -1,3 +1,4 @@
+// Domain: org-key-budget
 // Cc 自身の AI の予算と呼び出しの口 (計画の決定 71)。
 //   予算: 単価・見積もり・精算・期間・予約と精算の手順・画面の口を、TS 版 (native/parity/tools/ai-budget.mjs) と照らす。
 //   呼び出し: 偽の応答で確かめる。本物の API は呼ばない。

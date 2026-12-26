@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // VAPID (RFC 8292) の名乗り。TS 版は web-push パッケージの setVapidDetails / getVapidHeaders に任せていた。
 // 形は web-push の既定と同じ:
 //   JWT のヘッダーは {"typ":"JWT","alg":"ES256"}、本体は {"aud":<押し出し先の origin>,"exp":<今 + 12 時間>,"sub":<連絡先>}

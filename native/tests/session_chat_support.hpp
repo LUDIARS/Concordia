@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 会話の中継のテスト (session_chat・session_chat_link) で使う道具: フレームと要求の作り方。
 #pragma once
 #include "federation/protocol.hpp"

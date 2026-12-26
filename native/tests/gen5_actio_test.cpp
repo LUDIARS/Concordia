@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // P7b: Gen5 の Actio の口・採用のジョブ・Conflux の口 (TS 版 gen5-flow/adapters/actio-tasks.ts・actio-task-writer.ts・
 // application/adoption-job.ts・adapters/conflux-client.ts の場合を写す)。
 // 純粋な部分は Node 版が書き出した期待値 (native/parity/fixtures/actio.json) と突き合わせ、

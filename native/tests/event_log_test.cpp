@@ -1,3 +1,4 @@
+// Domain: management
 // 変更列 (management_events) の Cc の記録 (TS 版 service.ts recordInternalEvent と domain.ts の検査)
 #include "management/event_log.hpp"
 #include "shared/repo_origin.hpp"

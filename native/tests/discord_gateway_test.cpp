@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Discord の Gateway の判断 (GatewaySession)、slash コマンドの受け口、残すコマンドの文、
 // それに手元に立てた偽の Gateway (Beast の WebSocket) との往復 (計画の決定 30)。
 #include "notify/discord_commands.hpp"

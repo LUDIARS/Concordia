@@ -1,3 +1,4 @@
+// Domain: checkout-published-deploy
 // P7g: checkout 前進の deploy (claim → build → Excubitor 経由の再起動) と、Revisor の知らせの重複の抑止。
 // 期待値は TS 版 (src/deploy/deploy-service.ts・outcome.ts・watch.ts) を native/parity/tools/deploy_notices.mjs で
 // 動かして書き出したもの (native/parity/fixtures/deploy_notices.json の checkout_deploy と watch)。

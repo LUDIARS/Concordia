@@ -1,3 +1,4 @@
+// Domain: taskflow
 // P7b: Actio の口 (TS 版 src/taskflow/actio-*.ts・failure.ts の場合を写す)。
 // 純粋な部分と運び口の場合は Node 版が書き出した期待値 (native/parity/fixtures/actio.json、
 // native/parity/tools/actio.mjs) と突き合わせる。読み取りのやり直しと失敗の扱いは本物の HTTP (偽の Actio) でも見る。

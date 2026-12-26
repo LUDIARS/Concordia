@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "teams/goal.hpp"
 
 #include "org/registry.hpp"

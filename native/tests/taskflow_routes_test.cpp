@@ -1,3 +1,4 @@
+// Domain: taskflow
 // P7c の HTTP の口 (TS 版 src/api/taskflow-triage.ts・taskflow-confirmations.ts の場合と、C++ 版で足した棚卸しのカードへの答え)。
 // 口の答えは Node 版が偽の runtime で書き出した期待値 (native/parity/fixtures/taskflow.json の routes) と突き合わせる。
 #include "control_cards/repository.hpp"

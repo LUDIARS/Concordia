@@ -1,3 +1,4 @@
+// Domain: persistence
 // 表示用の文字列 (TS 版 clipText と同じ詰め方) と ID
 #include "shared/text.hpp"
 

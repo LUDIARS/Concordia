@@ -1,3 +1,4 @@
+// Domain: tooling
 #pragma once
 
 // MSVC でテストをビルドするときだけ全テストへ先に読み込む、POSIX の関数の置き換え。

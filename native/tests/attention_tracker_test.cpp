@@ -1,3 +1,4 @@
+// Domain: service-hub
 // attention → 管制カード (受入条件 3)
 #include "hub/attention_tracker.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営の計測: 履歴だけから、別々の終わり方・待ち時間・理由ごとの数を出す。
 #include "ana/surface/metrics.hpp"
 #include "ana/surface/views.hpp"

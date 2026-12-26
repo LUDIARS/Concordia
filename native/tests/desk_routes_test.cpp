@@ -1,3 +1,4 @@
+// Domain: request-desk
 // P7h: /v1/desk の口と PATCH /v1/control/cards/:id (管制カードの人の捌き)。
 // 期待値は TS 版 (src/api/desk.ts・api/control-cards.ts・control-cards/service.ts) を native/parity/tools/desk.mjs で
 // 動かして書き出したもの (native/parity/fixtures/desk.json の routes・card_patch)。状態・error・応答の本体を突き合わせる。
@@ -8,6 +9,7 @@
 #include "desk/service.hpp"
 #include "http/desk_routes.hpp"
 #include "http/routes.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -18,7 +20,11 @@
 #include <map>
 #include <sstream>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::desk;

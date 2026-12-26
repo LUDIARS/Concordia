@@ -1,3 +1,4 @@
+// Domain: governance
 // P7f: develop の確認 (confirm_runs・確認の状態機械・develop マージの取り込み・クローンの場所・ビルド・/v1/confirm の口・
 // Discord の /confirm・/ex-run・/ex-reboot)。
 // 期待値は TS 版 (src/release/*・db/confirm-runs-repo.ts・api/confirm.ts・inbox/read-model.ts の confirmPendingItems・

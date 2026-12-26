@@ -1,3 +1,4 @@
+// Domain: governance
 // P9 の 8 段め (計画の決定 70): 起動の提案・本人の券・端末の鍵・本人の入口・朝のまとめに同じ手順を流して、応答・台帳に積む依頼文・
 // Actio に作るタスク・表の形が TS 版 (native/parity/tools/launch-proposals.mjs) と同じかを見る。管制カード・旗・まとめの出し方は C++ 版だけのテストで見る。
 #include "control_cards/schema.hpp"

@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // バグバウンティの組み立て (計画の決定 64): 連合のタスク台帳・Nexus の観測・設定の表・配備の知らせとのつなぎ。
 #include "app/bounty_runtime.hpp"
 #include "deploy/runtime.hpp"

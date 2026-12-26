@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 受入試験の台 (QA)。Cc (Engine) と提供者を分け、台帳を「ディスク」として Cc の停止をまたいで残す。
 //   - FaultyStore は台帳の n 回目の取引の直前・直後で Cc を落とす。落ちた後は boot() まで何も書けない
 //   - Execute が出た瞬間と、audit() を呼ぶたびに、設計の不変条件を確かめる

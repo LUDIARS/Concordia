@@ -1,3 +1,4 @@
+// Domain: web-access
 // 管理操作をする人の確認 (TS 版 src/admin/admin-actor.ts と同じ)。
 // 本人だけが知る管理トークン (CONCORDIA_ADMIN_TOKEN) をヘッダー x-concordia-admin-token で受け、一致したときだけ通す。
 //  - トークンが Cc に設定されていなければ全て断る (fail-closed)。

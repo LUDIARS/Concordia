@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 のステップ表と状態の判定 (TS 版 src/gen5-flow/domain/status.test.ts と同じ場合)
 #include "gen5/status.hpp"
 

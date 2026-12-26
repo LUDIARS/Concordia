@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // surface のテストの台: 一時の台帳の上に Runtime を組み、時刻を手で進める。進める糸は回さず tick() を呼ぶ。
 #pragma once
 #include "ana/fixture.hpp"

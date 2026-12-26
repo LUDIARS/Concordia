@@ -1,3 +1,4 @@
+// Domain: control-cards
 // 管制カードの催促 (TS 版 policies.test.ts / use-cases.test.ts の催促の場合) と Discord の REST の送り手 (計画の決定 28)
 #include "control_cards/reminder.hpp"
 #include "control_cards/schema.hpp"

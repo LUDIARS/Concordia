@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push で知らせる中身を選ぶ (TS 版 src/push/service.ts の notificationFor の置き換え)。
 // TS 版のきっかけはセッションのイベント (発言・終了・異常終了) だけで、C++ 版の Cc はセッションを持たないので、
 // 計画の決定 28 (P6d) どおり「管制カードが開いた」と「管制カードの催促」に変える。

@@ -1,3 +1,4 @@
+// Domain: taskflow
 // localeCompare と Date.parse の近似。説明は collation.hpp。
 #include "taskflow/collation.hpp"
 

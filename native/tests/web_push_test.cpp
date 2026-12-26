@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push (計画の決定 34、P6d)。TS 版 src/db/web-push-repo.test.ts の場合、RFC 8291 付録 A の値、
 // 受け手の側で OpenSSL だけを使って復号する確かめ、VAPID の JWT の署名の検証、購読の口、送り手と後始末、
 // 管制カードが開いたとき・催促のきっかけを試す。

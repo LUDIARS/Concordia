@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // P9 の 15 段め (計画の決定 71): リアクション操作の語彙・権限・割り当て・設定の口・判断の順と AI へ渡す文が TS 版 (native/parity/tools/reactions.mjs) と同じかを見る。
 // 台帳へ積むところ・受ける場所・旗は C++ 版だけのテストで見る。
 #include "app/reaction_runtime.hpp"

@@ -1,3 +1,4 @@
+// Domain: governance
 // 社員名簿 (staff_members) の保存 (TS 版 src/db/staff-repo.ts の写し)。
 // 役職は人間が設定するもので、自動記録 (touch) では上書きしない。役職の列に想定外の値があれば staff に丸める。
 // 表は TS 版と同じ形 (migration の後の形)。無ければ同じ形で作り、あれば要る列を確かめる (足りなければ起動しない)。

@@ -1,3 +1,4 @@
+// Domain: configuration
 // 動作モードの判定 (operating-modes §3 CC-MODE-INV-01〜04)
 #include "config/mode.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 各自の Nexus から受けたフックの記録 (計画の決定 71)。
 //   画面が読む形は native/parity/fixtures/hook_log.json (native/parity/tools/hook_log.mjs で TS 版を動かした物) と照らす。
 //   受ける形の検査・再送・見せる範囲・保存期間はここで確かめる。

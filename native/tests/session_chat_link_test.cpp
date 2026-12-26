@@ -1,3 +1,4 @@
+// Domain: nexus-intake
 // 会話の通し: 本物の連合の口に WebSocket でつなぎ、画面の口から Nexus の役まで往復する (計画の決定 83)。
 #include "app/session_chat_runtime.hpp"
 #include "session_chat_support.hpp"

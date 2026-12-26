@@ -1,3 +1,4 @@
+// Domain: http-interface
 // Web の画面を配る (P8)。説明は static_site.hpp。
 #include "web/static_site.hpp"
 

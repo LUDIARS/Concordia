@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // P7e: Revisor の書く側 (マージ・取り下げ・提出・直指定の提出)・Revisor の知らせ (checkout の公開と終局の見出し・巡回の代わり)。
 // 期待値は TS 版 (src/pr/revisor-merge-outcome.ts・project-merge-authorization.ts・api/prs.ts の POST /local/:id/merge・/close・
 // local-pr-submission.ts・submission-reconcile.ts・deploy/notice.ts) を native/parity/tools/revisor_write.mjs で動かして書き出したもの

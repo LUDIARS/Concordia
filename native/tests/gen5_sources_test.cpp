@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の状態が読む DB と Excubitor の源 (TS 版 signal-source.test.ts と同じ場合を中心に)
 #include "gen5/excubitor_services.hpp"
 #include "gen5/sqlite_sources.hpp"

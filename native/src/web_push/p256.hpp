@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push で使う P-256 (prime256v1) の小さな包み。OpenSSL 3 の EVP と EC_POINT だけを使い、自前の暗号の計算はしない。
 // TS 版は web-push パッケージ (Node の crypto) に任せていた部分 (src/push/service.ts)。
 //   - 鍵の表し方は web-push と同じ: 公開鍵は非圧縮の点 65 バイト (0x04 || X || Y)、秘密鍵は 32 バイトのスカラー

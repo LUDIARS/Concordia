@@ -13,6 +13,7 @@
 #include <portus/chain_call.hpp>
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -60,9 +61,12 @@ public:
 	void remove(std::uint64_t id);
 	void stop();
 	[[nodiscard]] bool stopped() const;
+	//間を置く。その前に止まったら (もう止まっていれば、すぐに) true
+	[[nodiscard]] bool wait_for(std::chrono::milliseconds pause);
 
 private:
 	mutable std::mutex mutex_;
+	std::condition_variable changed_;
 	bool stopped_ = false;
 	std::uint64_t next_ = 1;
 	std::map<std::uint64_t, std::function<void()>> wakes_;
@@ -80,6 +84,9 @@ struct FollowDeps {
 
 //fresh なら要求を送って始める。でなければ ReadChain から始める (もう送ってあるかもしれない物の続き)
 Followed follow(const OperationLedger::Operation& operation, bool fresh, const FollowDeps& deps, const FollowTiming& timing);
+
+//初めに失敗した単位の理由。子の失敗を写しただけの物は飛ばす。無ければ nullptr
+const portus::ChainProblem* first_failure(const portus::ChainCall& call);
 
 //一度だけ答える操作を呼んで待つ。止まる途中なら lost
 celeritas::Answer ask(celeritas::Outgoing request, std::chrono::milliseconds wait, const celeritas::Peer& peer, StopSwitch& stop);

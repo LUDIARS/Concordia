@@ -1,8 +1,9 @@
 // Domain: service-chain
-// サービス間の通信の組み立てと寿命。入口と資格 (ServiceLink)・控え (OperationLedger)・頼む操作 (ServiceOperations・RevisorOperations)・受ける操作 (DelegationService) を持つ。
+// サービス間の通信の組み立てと寿命。入口と資格 (ServiceLink)・控え (OperationLedger)・頼む操作 (ServiceOperations・RevisorOperations・ComputeOperations)・受ける操作 (DelegationService) を持つ。
 // 一度だけ答える操作で呼ぶ相手 (Actio・Genius) の口も、ここから渡す。
 #pragma once
 #include "chain/actio_link.hpp"
+#include "chain/compute_operations.hpp"
 #include "chain/delegation_service.hpp"
 #include "chain/genius_link.hpp"
 #include "chain/link_config.hpp"
@@ -23,9 +24,14 @@ namespace concordia::chain {
 //Thread-safety: thread-safe
 class Runtime {
 public:
-	//始められなければ理由 (秘密の値は載せない)。settled は revisor() の仕事が終わるたびに呼ぶ (呼び方は revisor_operations.hpp)
+	//頼んだ仕事が終わるたびに呼ぶ。呼び方は revisor_operations.hpp と compute_operations.hpp
+	struct Settled {
+		pr::RevisorSettledHandler revisor{};
+		excubitor::ComputeSettledHandler compute{};
+	};
+	//始められなければ理由 (秘密の値は載せない)
 	static std::expected<std::unique_ptr<Runtime>, std::string> start(const LinkConfig& config, lapilli::sqlite::Database db,
-		std::function<void(const std::string&)> log, pr::RevisorSettledHandler settled);
+		std::function<void(const std::string&)> log, Settled settled);
 	~Runtime();
 	Runtime(const Runtime&) = delete;
 	Runtime& operator=(const Runtime&) = delete;
@@ -34,6 +40,8 @@ public:
 	excubitor::ServiceWork& excubitor() { return *operations_; }
 	//Revisor への仕事の口。頼まない設定なら nullptr
 	RevisorOperations* revisor() { return revisor_.get(); }
+	//計算の仕事 (AWS、Colab、Revisor のビルド) の口。頼まない設定なら nullptr
+	ComputeOperations* compute() { return compute_.get(); }
 	//委託を受ける口。受けない設定なら nullptr。窓口 (Desk) は stop まで生かす
 	DelegationService* delegations() { return delegations_.get(); }
 	//Actio を呼ぶ口。頼まない設定なら空。Runtime より長く持ってよい (止めた後は、届かないと答える)
@@ -53,6 +61,7 @@ private:
 	std::unique_ptr<OperationLedger> ledger_;
 	std::unique_ptr<ServiceOperations> operations_;
 	std::unique_ptr<RevisorOperations> revisor_;
+	std::unique_ptr<ComputeOperations> compute_;
 };
 
 } // namespace concordia::chain

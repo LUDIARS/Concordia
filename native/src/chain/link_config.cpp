@@ -60,7 +60,7 @@ std::expected<std::optional<LinkConfig>, std::string> read_link_config(const con
 	bool revisor = false;
 	bool actio = false;
 	for (const auto& [name, on] : {std::pair{"CONCORDIA_SERVICE_LINK_REVISOR", &revisor}, std::pair{"CONCORDIA_SERVICE_LINK_ACTIO", &actio},
-			 std::pair{"CONCORDIA_SERVICE_LINK_DELEGATION", &out.delegation}}) {
+			 std::pair{"CONCORDIA_SERVICE_LINK_DELEGATION", &out.delegation}, std::pair{"CONCORDIA_SERVICE_LINK_COMPUTE", &out.compute}}) {
 		const auto value = env.get(name).value_or("0");
 		if (value != "1" && value != "0") return std::unexpected(std::string(name) + " は 1 か 0");
 		*on = value == "1";
@@ -71,6 +71,9 @@ std::expected<std::optional<LinkConfig>, std::string> read_link_config(const con
 			 std::pair{"CONCORDIA_SERVICE_LINK_REVISOR_URL", &revisor_place}}) {
 		place->url = env.get(name).value_or("");
 		if (!place->url.empty() && !is_wss(place->url)) return std::unexpected(std::string(name) + " は wss:// の URL");
+	}
+	if (out.compute && !out.excubitor.url.empty()) {
+		return std::unexpected("CONCORDIA_SERVICE_LINK_COMPUTE=1 は、Excubitor が同じ PC にあるときだけ (CONCORDIA_SERVICE_LINK_EXCUBITOR_URL を書かない)");
 	}
 	if (revisor) out.revisor = std::move(revisor_place);
 	return out;

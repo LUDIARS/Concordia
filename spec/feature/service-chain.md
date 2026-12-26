@@ -13,6 +13,7 @@ status: draft
 新しい運び方を定める。C++ 版 (`native/src/chain/`) だけにあり、既定では閉じている。閉じている間は、今の
 `POST /api/v1/services/:code/control` を使う。
 local PR のマージ、提出、審査のやり直しを Revisor に頼む所は、[Revisor に頼む仕事](#revisor-に頼む仕事) に、
+AWS、Colab、Revisor のビルドを Excubitor に頼む所は、[計算の仕事](#計算の仕事) に、
 一度だけ答える操作は [Actio と Genius を呼ぶ](#actio-と-genius-を呼ぶ) に、ほかのサービスから委託を受ける所は、最後の [受ける委託](#受ける委託) に書く。
 
 正本は次のとおりで、ここには Concordia の側で決めたことだけを書く。
@@ -24,6 +25,7 @@ local PR のマージ、提出、審査のやり直しを Revisor に頼む所�
 | 封筒、`ReadChain` | AIFormat `protocol/stateful-process-chain.md` |
 | `service.start`、`service.restart`、`service.stop` の引数、単位、結果 | Excubitor `spec/interface/service-control.md` |
 | 受け口の番号、宣言、断り方 | Excubitor `spec/interface/service-execute.md` |
+| `aws.*`、`colab.peer.job.*`、`revisor-build.dispatch`、`site.file.read` | Excubitor `spec/interface/` の `service-link.md`、`aws-compute.md`、`colab.md`、`operations.md` |
 | `local-pr.submit`、`local-pr.review`、`local-pr.merge` | Revisor `spec/interface/local-pr.md` |
 | Actio と Genius の操作、断り方 | Actio `spec/interface/service-link.md`、Genius `spec/interface/service-link.md` |
 | 相手の一覧、要求の資格 | Cernere `spec/interface/service-link.md`。確かめる処理は Portus の `ServiceTrust` と `ServiceSession` |
@@ -129,6 +131,27 @@ DB (`CONCORDIA_DB_PATH`) に、C++ 版だけの表を二つ足す。資格は書
 - 遅れて終わったマージの結果は、ボタンの受付が残っているスレッドへ書き、できなかったのなら受付を戻す。その投稿が無ければ、管制チャンネルに出す。
 - 起動した時に、終わっていない仕事の続きを受け取る。前の回で待っていた人にも、同じ所で知らせる。
 - 審査の終わりを受け取ったら、テスト候補の一覧を読み直す。審査の結果の知らせは、今と同じく Revisor から届く物を使う。
+
+## 計算の仕事
+
+`CONCORDIA_SERVICE_LINK=1` に加えて `CONCORDIA_SERVICE_LINK_COMPUTE=1` の時だけ、次の仕事を Excubitor に頼む口 (`native/src/excubitor/compute.hpp`) を開く。
+Excubitor は同じ PC の `concordia` からだけ受けるので、`CONCORDIA_SERVICE_LINK_EXCUBITOR_URL` を書いた時は起動しない。
+Cernere の登録では、`concordia` に `compute:control` が要る。
+
+| 仕事 | 頼む操作 | 受け付けられたと答える時 | 終わり |
+|---|---|---|---|
+| AWS の runner を起動する | `aws.job.submit` | 台帳に予約できた (`reserve`)。`operationId` を返す | 起動を確かめた所。その後は `aws.job.read` で読む |
+| 別の拠点の Colab で動かす | `colab.peer.job.submit` | 拠点が受け付けた (`accept`)。`id` を返す | 成果を集め、解放を確かめた所 |
+| 別の OS で Revisor のビルドをする | `revisor-build.dispatch` | チェーンを受けた | 結果を Revisor に渡した所。`verdict` を返す |
+
+- 頼んだ人が待つのは、受け付けられるまで (60 秒まで)。終わりは、別に一度だけ渡す。Concordia が途中で再起動しても、控えから続きを受け取って渡す。
+- 受け付けられなかった理由は、Excubitor の語 (`target-busy`、`launch_disabled` など) のまま、頼んだ人へ返す。
+- Excubitor が途中で再起動すると、仕事は続くがチェーンは切れる。その時は、同じ仕事の番号 (`job_id`、`idempotencyKey`、`requestId`) のまま新しいチェーンで聞き直す。
+  Excubitor はその番号の仕事で答えるので、二度は動かない。聞き直すのは 5 秒おきに 20 回まで。
+- 一度受け付けられた後で、期限、答えの消失、聞き直しの断りで終わった時は「結果が分からない」。失敗とは言わない。別の番号で頼み直さない。
+- 進んでいる仕事と同じ番号で同じ中身をもう一度頼まれたら、新しく頼まず、同じ答えを返す。中身が違えば断る。
+- AWS の一覧、照会、停止と、Colab の照会、停止、成果の一覧は、その場で答えを待つ。Colab の成果は 512 KiB ずつ受け取り、大きさと SHA-256 が合った時だけ渡す (1 件 16 MiB まで)。
+- C++ 版には、この仕事を使う機能 (クラウドでの作業、OS 別のビルドの受付) がまだ無い。それを移すまで、終わりはログに出るだけになる。TS 版は今の HTTP の口を使い続ける。
 
 ## Actio と Genius を呼ぶ
 

@@ -44,6 +44,7 @@ struct LinkConfig {
 	std::optional<PeerPlace> actio;	//頼まないなら空。Actio は同じ PC からだけ受けるので、env に居場所は無い
 	PeerPlace genius;	//同じく同じ PC だけ
 	bool delegation = false;	//委託を受ける
+	bool compute = false;	//AWS、Colab、Revisor のビルドを Excubitor に頼む。同じ PC の Excubitor だけ
 	std::string own_local_name;	//待ち受ける名前。空なら concordia (試験だけが替える。env には無い)
 };
 

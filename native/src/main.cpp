@@ -612,9 +612,9 @@ int main() {
 			}
 			try {
 				auto started = chain::Runtime::start(**link_config, lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), log,
-					[revisor_settled](const pr::RevisorSettled& settled) {
+					{.revisor = [revisor_settled](const pr::RevisorSettled& settled) {
 						if (*revisor_settled) (*revisor_settled)(settled);
-					});
+					}});
 				if (!started) {
 					std::cerr << "concordia: " << started.error() << "\n";
 					return 2;
@@ -625,7 +625,7 @@ int main() {
 				std::cerr << "concordia: database (service chain): " << error.what() << "\n";
 				return 2;
 			}
-			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << (chain_runtime->actio() ? ", actio" : "") << (chain_runtime->delegations() != nullptr ? "; takes delegations" : "") << ")\n";
+			std::cerr << "concordia: service link on (excubitor" << (chain_runtime->revisor() != nullptr ? ", revisor" : "") << (chain_runtime->actio() ? ", actio" : "") << (chain_runtime->compute() != nullptr ? ", compute" : "") << (chain_runtime->delegations() != nullptr ? "; takes delegations" : "") << ")\n";
 		}
 	}
 	//Revisor の書く側・マージ後の受付・知らせ (計画の決定 41、P7e)。Cc は LLM のセッションを起こさない
@@ -1653,6 +1653,8 @@ int main() {
 		};
 		chain_runtime->revisor()->resume();
 	}
+	//Excubitor に頼んだ計算の仕事。C++ 版にはまだ頼む側 (AWS・Colab・OS 別のビルドの機能) が無いので、終わりはログにだけ出る
+	if (chain_runtime && chain_runtime->compute() != nullptr) chain_runtime->compute()->resume();
 	//確認と試験の占有 (P7f、計画の決定 42)
 	//  確認の状態機械。起動・停止は必ず Excubitor 経由 (main 版と develop 版を同時に動かさない)。確認の操作は 1 本の列で順に答える
 	std::unique_ptr<release::ConfirmService> confirm_service;

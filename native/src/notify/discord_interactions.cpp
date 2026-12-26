@@ -2,6 +2,7 @@
 #include "notify/discord_interactions.hpp"
 
 #include <charconv>
+#include <memory>
 
 namespace concordia::notify {
 
@@ -162,7 +163,8 @@ void InteractionRouter::handle(const Json& data) const {
 		const InteractionContext base = *context;
 		context->edit = [this, base](const std::string& content) { send_original(base, InteractionReply{content, false, Json::array()}); };
 		if (command->post) {
-			auto job = [this, context = *context] { send_original(context, decide(context)); };
+			const auto held = std::make_shared<const InteractionContext>(*context);
+			auto job = [this, held] { send_original(*held, decide(*held)); };
 			bool queued = false;
 			try {
 				queued = command->post(*context, job);

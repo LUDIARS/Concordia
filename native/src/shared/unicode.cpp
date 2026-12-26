@@ -2,6 +2,8 @@
 // @spec Concordia の C++ 化 (新しい役割に合わせて) / 3. 突き合わせ
 #include "shared/unicode.hpp"
 
+#include "shared/unicode_tables.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <iterator>
@@ -11,27 +13,7 @@ namespace concordia::shared {
 
 namespace {
 
-struct Mapping {
-	char32_t from;
-	std::uint16_t offset;
-	std::uint8_t length;
-};
-struct MarkRun {
-	char32_t first;
-	char32_t last;
-	std::uint8_t order;	//結合クラスの大小だけを表す番号 (0 は並べ替えない字)
-};
-struct Range {
-	char32_t first;
-	char32_t last;
-};
-struct Composition {
-	char32_t first;
-	char32_t second;
-	char32_t composed;
-};
-
-#include "shared/unicode_tables.inc"
+using namespace unicode_tables;
 
 constexpr char32_t kHangulBase = 0xAC00;
 constexpr char32_t kLeadBase = 0x1100;

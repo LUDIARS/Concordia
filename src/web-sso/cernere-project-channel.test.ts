@@ -63,6 +63,27 @@ describe("CernereProjectChannel", () => {
     await expect(channel.request("enterprise", "verify", {})).rejects.toBeInstanceOf(CernereRejectedError);
   });
 
+  it("Cernere の障害の error は、断られたのと分けて CernereUnavailableError", async () => {
+    const outage = "Enterprise session is temporarily unavailable";
+    const answers: Record<string, Record<string, unknown>> = {
+      outage: { message: "x", error: { code: "enterprise_unavailable", retryable: true } },
+      refused: { message: outage, error: { code: "unauthenticated", retryable: false } },
+      odd: { message: "x", error: { code: "unauthenticated", retryable: "true" } },
+      "old-outage": { message: outage },
+      "old-refused": { message: "Enterprise authorization could not be verified" },
+    };
+    const cernere = await fakeCernere((msg, ws) => {
+      ws.send(JSON.stringify({ type: "error", request_id: msg.request_id, code: "command_error", ...answers[String(msg.action)] }));
+    });
+    const channel = channelFor(cernere.url, loginFetch());
+    for (const action of ["outage", "old-outage"]) {
+      await expect(channel.request("enterprise", action, {})).rejects.toBeInstanceOf(CernereUnavailableError);
+    }
+    for (const action of ["refused", "odd", "old-refused"]) {
+      await expect(channel.request("enterprise", action, {})).rejects.toBeInstanceOf(CernereRejectedError);
+    }
+  });
+
   it("答えが無ければ時間切れで CernereUnavailableError", async () => {
     const cernere = await fakeCernere(() => undefined);
     const channel = channelFor(cernere.url, loginFetch(), 100);

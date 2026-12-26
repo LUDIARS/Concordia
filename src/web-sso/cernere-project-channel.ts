@@ -6,7 +6,7 @@
  * 要求は `module_request` に request_id を付けて送り、`module_response` / `error` を同じ id で受ける。
  *
  * 失敗は 2 種類に分ける。Cernere が拒否した (CernereRejectedError) のか、
- * 届かなかった (CernereUnavailableError) のか。どちらでも公開側は拒否するが、応答の status と記録が違う。
+ * 今は確かめられない (CernereUnavailableError。届かない、Cernere の障害や混雑) のか。どちらでも公開側は拒否するが、応答の status と記録が違う。
  */
 
 import { randomUUID } from "node:crypto";
@@ -29,6 +29,19 @@ interface Pending {
   resolve: (payload: unknown) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Cernere の error を、断られた (資格が違う) のか、今は答えられない (DB の障害、混雑) のかに分ける。
+ * 新しい Cernere は `error: { code, retryable }` を載せる。載せない版は、障害のときの決まった文だけで見分ける。
+ */
+function failureOf(msg: Record<string, unknown>): Error {
+  const message = typeof msg.message === "string" ? msg.message : "Cernere rejected the request";
+  const detail = msg.error;
+  const temporary = detail !== null && typeof detail === "object"
+    ? (detail as Record<string, unknown>).retryable === true
+    : message === "Enterprise session is temporarily unavailable";
+  return temporary ? new CernereUnavailableError(message) : new CernereRejectedError(message);
 }
 
 /** project token をこの秒数だけ早めに取り直す (接続中に期限で切られないように)。 */
@@ -137,7 +150,7 @@ export class CernereProjectChannel {
     this.pending.delete(requestId);
     clearTimeout(entry.timer);
     if (msg.type === "module_response") entry.resolve(msg.payload);
-    else entry.reject(new CernereRejectedError(typeof msg.message === "string" ? msg.message : "Cernere rejected the request"));
+    else entry.reject(failureOf(msg));
   }
 
   private failPending(error: Error): void {

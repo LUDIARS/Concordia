@@ -43,7 +43,7 @@ status: draft
 | U18 出版の証跡の取得元 | remote と ref は work に固定した対象から引く。Revisor が返さない値は「未確認」のまま残し、完了にしない | 推定で埋めない | — |
 | 束縛項目 `effect` | 論理効果の `idem` と同じものとして扱う | 設計 (PR #12) の読み替え。利用者の答えはまだ | `ApprovalBinding` に項目を足す |
 
-AIFormat で未採番の操作番号・エラー番号・ALPN・port はコードに書かない。設定で渡されるまで新しい通信は開かない (`wire/`)。
+操作・エラーの番号と ALPN は、AIFormat の割り当て ([番号の割り当て](https://github.com/LUDIARS/AIFormat/blob/main/protocol/README.md)・[サービス共通操作契約](https://github.com/LUDIARS/AIFormat/blob/main/protocol/service-operations.md)) をコードに持つ (`wire/registry.cpp`)。設定では変えられない。port はサービスごとに PORT-MAP から、フレームの上限は合意が無いので、どちらも設定で渡す。書かなければ起動しない。
 
 ### 2.1 受入試験で決めた線引き
 
@@ -134,7 +134,7 @@ surface (HTTP・カード・画面・計測)   connect (Actio・Genius・Nexus) 
 
 | 揃うもの | 持ち主 | 開くもの |
 |---|---|---|
-| 操作番号・エラー番号・ALPN・port の採番 | AIFormat | 他のサービスとの通信 |
+| 相手のサービスごとの port (PORT-MAP) と、互いの公開鍵の登録 | 各サービスの運用 | 他のサービスとの通信 |
 | サービス間の資格の発行と検証、区間ごとの本人の委譲 | Cernere | 同上と、本人の操作が要る主題 |
 | 公開受領証・push した SHA・統合時の base を返す口 | Revisor | 実装ワークの自動の完了判定 (今は必ず「未確認」で止まる) |
 | 承認を提供者が独立に確かめる方法 (U16) | Cernere と各サービス | 承認つきの書込 |

@@ -80,7 +80,8 @@ KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 		knowledge::widen_limits(fetch.link);
 		fetch.notion = notion_.get();
 		fetch.now_iso = [] { return shared::format_iso_ms(shared::now_ms()); };
-		worker_ = std::make_unique<knowledge::Worker>(store_, knowledge::WorkerPorts{task_ports(), [fetch](const std::string& url) { return knowledge::fetch_article(url, fetch); }, ask, clock_});
+		auto tasks = task_ports();
+		worker_ = std::make_unique<knowledge::Worker>(store_, knowledge::WorkerPorts{std::move(tasks), [fetch](const std::string& url) { return knowledge::fetch_article(url, fetch); }, ask, clock_});
 		if (deps_.discord) {
 			discord_ = std::make_unique<knowledge::DiscordIntake>(store_, knowledge::DiscordIntakeDeps{std::make_shared<const teams::Guild>(deps_.discord, deps_.guild_id),
 				[allowed = deps_.allowed](const std::string& user) { return allowed(staff::Platform::discord, user, staff::StaffCapability::knowledge_intake); }, deps_.log});

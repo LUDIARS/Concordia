@@ -30,11 +30,13 @@ export class ToolServiceHttp {
       ? resolveServicePort({ port: service.catalog_snapshot.port }) : resolveServicePort(service);
     if (!service || port === null) unavailable("service_not_registered", `${serviceCode} の所有 Excubitor catalog を登録してください。`);
     if (!["running", "healthy"].includes(service.state)) unavailable("service_stopped", `${serviceCode} を本体から Excubitor 経由で起動してください。`);
+    const origin = `http://127.0.0.1:${port}`;
     let response: Response;
     try {
-      response = await this.fetchImpl(`http://127.0.0.1:${port}${path}`, {
+      response = await this.fetchImpl(`${origin}${path}`, {
         method: body === undefined ? "GET" : "POST", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
-        headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body),
+        // 個人用モードの Praeforma は、 書き込みに同じ loopback の Origin を求める。
+        headers: { "content-type": "application/json", ...(body === undefined ? {} : { origin }) }, body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch { return unavailable("service_unreachable", `${serviceCode} の接続と準備状態を確認してください。`); }
     if (!response.ok) {

@@ -140,6 +140,9 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
    - develop 版を止められない・main 版の起動の答えが分からないときは `confirming` のまま残し、もう一度 `/confirm ok` を出せる。
 7. testing release
 
+**C++ 版**: サービス間の通信を開くと (`CONCORDIA_SERVICE_LINK=1`)、ここでの Excubitor への起動と停止は [service-chain.md](service-chain.md) の運び方に変わる。
+死活を自分では待たず、Excubitor が確かめた結果で決める。途中で Concordia が再起動しても、続きから終わらせる。
+
 ## 8. 実装スコープ
 
 - [ ] `src/db/schema.ts`: `confirm_runs` テーブル

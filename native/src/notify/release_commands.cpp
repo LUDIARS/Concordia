@@ -234,8 +234,46 @@ std::string format_control_summary(const std::string& title, const std::vector<s
 	return lapilli::text::js_slice(lapilli::text::js_join(lines, "\n"), 0, kReplyLimit);
 }
 
+namespace {
+
+//仕事の中の段の名前。順番は控えた一覧と同じなので、続きでも変わらない
+ExControlResult control_one(const ExCommandPorts& ports, const std::string& work, std::size_t index, const std::string& code, excubitor::ServiceAction action) {
+	ExControlResult out;
+	try {
+		if (work.empty()) return ports.control(code, action);
+		const auto result = ports.work->operate(work, {.step = "target-" + std::to_string(index + 1), .code = code, .action = action});
+		out.ok = result.end == excubitor::WorkEnd::succeeded;
+		out.stopped = result.end == excubitor::WorkEnd::stopped;
+		if (out.ok) out.stdout_text = result.outcome;
+		else out.error = result.reason;
+	} catch (const std::exception& error) {
+		out.error = error.what();
+	}
+	return out;
+}
+
+//順に頼み、結果の文を返す。止まる途中で抜けたら nullopt (仕事は閉じない)
+std::optional<std::string> control_all(const ExCommandPorts& ports, const std::string& work, excubitor::ServiceAction action, const std::string& project,
+	const std::vector<std::string>& codes) {
+	std::vector<std::pair<std::string, ExControlResult>> results;
+	std::size_t failed = 0;
+	for (std::size_t index = 0; index < codes.size(); ++index) {
+		auto result = control_one(ports, work, index, codes[index], action);
+		if (result.stopped) return std::nullopt;
+		if (!result.ok) ++failed;
+		results.emplace_back(codes[index], std::move(result));
+	}
+	if (!work.empty()) ports.work->close(work);
+	const std::string name = action_name(action);
+	const auto title = failed == 0 ? "Ex " + name + " requested for `" + project + "`."
+								   : "Ex " + name + " completed with " + std::to_string(failed) + " failure(s) for `" + project + "`.";
+	return format_control_summary(title, results);
+}
+
+} // namespace
+
 std::string ex_reply(const ExCommandPorts& ports, excubitor::ServiceAction action, const std::string& project_code,
-	const std::function<void(const std::string&)>& edit) {
+	const std::function<void(const std::string&)>& edit, const std::string& channel_id) {
 	const std::string name = action_name(action);
 	std::vector<excubitor::Project> projects;
 	try {
@@ -252,21 +290,28 @@ std::string ex_reply(const ExCommandPorts& ports, excubitor::ServiceAction actio
 	if (ports.log) ports.log("ex-" + std::string(action == excubitor::ServiceAction::restart ? "reboot" : "run") + " execute project=" + project->project_code +
 		" action=" + name);
 	if (edit) edit("Ex " + name + " queued for `" + project->project_code + "`: " + lapilli::text::js_join(codes, ", "));
-	std::vector<std::pair<std::string, ExControlResult>> results;
-	std::size_t failed = 0;
-	for (const auto& target : targets) {
-		ExControlResult result;
-		try {
-			result = ports.control(target.code, action);
-		} catch (const std::exception& error) {
-			result.error = error.what();
-		}
-		if (!result.ok) ++failed;
-		results.emplace_back(target.code, std::move(result));
+	std::vector<std::string> plain;
+	for (const auto& target : targets) plain.push_back(target.code);
+	std::string work;
+	if (ports.work) {
+		work = ports.work->open(action == excubitor::ServiceAction::restart ? excubitor::kExRebootWork : excubitor::kExRunWork,
+			Json{{"project", project->project_code}, {"codes", plain}, {"channel", channel_id}});
 	}
-	const auto title = failed == 0 ? "Ex " + name + " requested for `" + project->project_code + "`."
-								   : "Ex " + name + " completed with " + std::to_string(failed) + " failure(s) for `" + project->project_code + "`.";
-	return format_control_summary(title, results);
+	return control_all(ports, work, action, project->project_code, plain).value_or(excubitor::kWorkStoppedText);
+}
+
+std::optional<ResumedEx> resume_ex(const ExCommandPorts& ports, const excubitor::Work& work) {
+	const bool reboot = work.kind == excubitor::kExRebootWork;
+	if (!reboot && work.kind != excubitor::kExRunWork) return std::nullopt;
+	std::vector<std::string> codes;
+	if (const auto list = work.input.find("codes"); list != work.input.end() && list->is_array()) {
+		for (const auto& code : *list) {
+			if (code.is_string()) codes.push_back(code.get<std::string>());
+		}
+	}
+	const auto action = reboot ? excubitor::ServiceAction::restart : excubitor::ServiceAction::start;
+	return ResumedEx{string_at(work.input, "channel").value_or(""),
+		control_all(ports, work.id, action, string_at(work.input, "project").value_or(""), codes).value_or("")};
 }
 
 namespace {
@@ -285,7 +330,7 @@ SlashCommand ex_command(const std::string& name, excubitor::ServiceAction action
 	};
 	command.run = [shared_ports, action](const InteractionContext& context) {
 		const auto code = lapilli::text::js_trim(option_value(context.options, "project").value_or(""));
-		return InteractionReply{ex_reply(*shared_ports, action, code, context.edit), false, Json::array()};
+		return InteractionReply{ex_reply(*shared_ports, action, code, context.edit, context.channel_id), false, Json::array()};
 	};
 	command.post = [shared_ports](const InteractionContext&, std::function<void()> job) {
 		if (!shared_ports->post) {

@@ -50,6 +50,7 @@ Json deploy_outcome_json(const DeployOutcome& outcome) {
 		return Json{{"kind", "deployed"}, {"repository", nullable(outcome.repository)}, {"serviceCode", nullable(outcome.service_code)},
 			{"built", outcome.built}};
 	}
+	if (outcome.kind == "stopped") return Json{{"kind", "stopped"}, {"repository", nullable(outcome.repository)}, {"serviceCode", nullable(outcome.service_code)}};
 	return Json{{"kind", "failed"}, {"stage", outcome.stage}, {"repository", nullable(outcome.repository)}, {"serviceCode", nullable(outcome.service_code)},
 		{"detail", outcome.detail}};
 }
@@ -102,10 +103,10 @@ DeployOutcome CheckoutDeployer::deploy(const CheckoutDeployInput& input) {
 	//同じサービスへの deploy は 1 本ずつ (別々の sha が続けて降りてきても build と claim を重ねない)
 	const auto lock = lock_for(*service_code);
 	const std::lock_guard guard(*lock);
-	return run(repo_name, *service_code, *main_clone, input.sha);
+	return run(*input.repository, repo_name, *service_code, *main_clone, input.sha);
 }
 
-DeployOutcome CheckoutDeployer::run(const std::string& repo_name, const std::string& service_code, const std::string& main_clone,
+DeployOutcome CheckoutDeployer::run(const std::string& repository, const std::string& repo_name, const std::string& service_code, const std::string& main_clone,
 	const std::optional<std::string>& sha) {
 	const auto now_sec = [this] { return (deps_.now_ms ? deps_.now_ms() : 0) / 1000; };
 	//claim は一報だが、再起動は他の起動テストを巻き込む。ぶつかっている間は自動の deploy を見送り、人の手順に任せる
@@ -135,6 +136,12 @@ DeployOutcome CheckoutDeployer::run(const std::string& repo_name, const std::str
 		build = release::BuildResult{false, true, std::string(error.what())};
 	}
 	if (!build.ok) return failed("build", repo_name, service_code, build.error.value_or("build failed"));
+	if (deps_.work) {
+		//控えは、頼む前に書く。sha と repository は、続きのときに待ちの列と突き合わせる
+		const auto work = deps_.work->open(excubitor::kCheckoutDeployWork,
+			Json{{"repository", repository}, {"sha", sha ? Json(*sha) : Json(nullptr)}, {"service", service_code}, {"built", build.ran}});
+		return restart(work, repo_name, service_code, build.ran);
+	}
 	RestartResult control;
 	try {
 		control = deps_.restart(service_code);
@@ -156,6 +163,45 @@ DeployOutcome CheckoutDeployer::run(const std::string& repo_name, const std::str
 	out.repository = repo_name;
 	out.service_code = service_code;
 	out.built = build.ran;
+	return out;
+}
+
+DeployOutcome CheckoutDeployer::restart(const std::string& work, const std::string& repo_name, const std::string& service_code, bool built) {
+	excubitor::WorkResult result;
+	try {
+		result = deps_.work->operate(work, {.step = "restart", .code = service_code, .action = excubitor::ServiceAction::restart, .built = built});
+	} catch (const std::exception& error) {
+		//控えを書けない。頼みが届いているかもしれない
+		result.end = excubitor::WorkEnd::unknown;
+		result.reason = "頼んだ結果を控えられませんでした: " + std::string(error.what());
+	}
+	DeployOutcome out;
+	out.repository = repo_name;
+	out.service_code = service_code;
+	if (result.end == excubitor::WorkEnd::stopped) {
+		out.kind = "stopped";
+		return out;
+	}
+	deps_.work->close(work);
+	if (result.end != excubitor::WorkEnd::succeeded) return failed("restart", repo_name, service_code, lapilli::text::js_slice(result.reason, -500));
+	out.kind = "deployed";
+	out.built = built;
+	return out;
+}
+
+std::optional<CheckoutDeployer::Resumed> CheckoutDeployer::resume(const excubitor::Work& work) {
+	if (work.kind != excubitor::kCheckoutDeployWork) return std::nullopt;
+	const auto text = [&work](const char* key) {
+		const auto found = work.input.find(key);
+		return found != work.input.end() && found->is_string() ? std::optional<std::string>(found->get<std::string>()) : std::nullopt;
+	};
+	Resumed out;
+	out.input = {text("repository"), text("sha")};
+	const auto service_code = text("service").value_or("");
+	const auto lock = lock_for(service_code);
+	const std::lock_guard guard(*lock);
+	//ビルドは終わっているので、まだ頼んでいなくても続けてよい
+	out.outcome = restart(work.id, release::repo_name_from_origin(out.input.repository.value_or("")), service_code, work.input.value("built", false));
 	return out;
 }
 

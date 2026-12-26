@@ -149,7 +149,7 @@
       "pathPattern": "(^|/)native/src/pr/(?!(?:revisor|revisor_config|revisor_repositories|revisor_write|submission|test_workflow)\\.)"
     },
     {
-      "pathPattern": "^native/tests/(?:launch_proposals|org_registry|pr|release_confirm|staff)_test\\.cpp$"
+      "pathPattern": "^native/tests/(?:launch_proposals|org_registry|pr|release_confirm|service_work|staff)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"governance\" domain: Policy and workflow steering: a rule engine that proposes/enacts actions, PR queue reconciliation, role prediction, and admin configuration toggles.",

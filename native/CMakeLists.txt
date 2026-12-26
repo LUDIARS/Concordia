@@ -650,6 +650,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		github_issues
 		org_notices
 		unicode
+		service_work
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

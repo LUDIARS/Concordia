@@ -65,6 +65,9 @@ base URL は `CONCORDIA_EXCUBITOR_URL`、次に `EXCUBITOR_URL`、未指定時�
 project が cache に無い、または初回取得が empty の場合は cache を invalidate して 1 回再取得する。
 依然見つからなければ control を行わず error reply。
 
+**C++ 版**: サービス間の通信を開くと (`CONCORDIA_SERVICE_LINK=1`)、部品ごとの制御は [service-chain.md](service-chain.md) の運び方に変わる。
+ビルドが長くても終わりまで待って結果を出し、途中で Concordia が再起動したら、残りの部品も続けて、打たれたチャンネルに結果を出す。
+
 ## project cache
 
 - TTL は 5 分。

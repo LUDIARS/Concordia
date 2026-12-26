@@ -36,6 +36,7 @@
 #include "dictionary/skills.hpp"
 #include "excubitor/client.hpp"
 #include "excubitor/service_port.hpp"
+#include "chain/runtime.hpp"
 #include "checkouts/lock.hpp"
 #include "conflux/merge_return.hpp"
 #include "federation/ledger_distributor.hpp"
@@ -1590,6 +1591,44 @@ int main() {
 		deps.discord_chat_relay.settings = &runtime->settings();
 		deps.discord_chat_relay.targets = [runtime] { return runtime->targets(); };
 	}
+	//サービス間の通信 (spec/feature/service-chain.md)。CONCORDIA_SERVICE_LINK=1 のときだけ開き、確認・配備・/ex-run・/ex-reboot の
+	//  起動と停止を、途中で Concordia が再起動しても続けられる仕事として Excubitor に頼む。開かなければ、今の HTTP の口のまま
+	std::unique_ptr<chain::Runtime> chain_runtime;
+	{
+		const auto link_config = chain::read_link_config(env, config::take_secret_env);
+		if (!link_config) {
+			std::cerr << "concordia: " << link_config.error() << "\n";
+			return 2;
+		}
+		if (*link_config) {
+			if (!kept_db_path) {
+				std::cerr << "concordia: CONCORDIA_SERVICE_LINK=1 needs CONCORDIA_DB_PATH\n";
+				return 2;
+			}
+			try {
+				auto started = chain::Runtime::start(**link_config, lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), log);
+				if (!started) {
+					std::cerr << "concordia: " << started.error() << "\n";
+					return 2;
+				}
+				chain_runtime = std::move(*started);
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: database (service chain): " << error.what() << "\n";
+				return 2;
+			}
+			std::cerr << "concordia: service link on (excubitor)\n";
+		}
+	}
+	excubitor::ServiceWork* const service_work = chain_runtime ? &chain_runtime->excubitor() : nullptr;
+	const std::vector<excubitor::Work> unfinished = service_work ? service_work->pending() : std::vector<excubitor::Work>{};
+	//再起動の前に待っていた人へは、もう答えられない。続きの結果は管制チャンネルに出す
+	const std::function<void(const std::string&, const std::string&)> tell_resumed = [rest = discord_rest.get(),
+		control = discord_notify ? discord_notify->control_channel_id : std::string()](const std::string& channel, const std::string& text) {
+		std::cerr << "concordia: resumed work finished\n";
+		if (rest == nullptr) return;
+		const auto sent = rest->send_message(channel.empty() ? control : channel, "Concordia が再起動する前の仕事の続き:\n" + text);
+		if (!sent.ok) std::cerr << "concordia: resumed work result not posted: " << sent.error << "\n";
+	};
 	//確認と試験の占有 (P7f、計画の決定 42)
 	//  確認の状態機械。起動・停止は必ず Excubitor 経由 (main 版と develop 版を同時に動かさない)。確認の操作は 1 本の列で順に答える
 	std::unique_ptr<release::ConfirmService> confirm_service;
@@ -1602,6 +1641,7 @@ int main() {
 			std::cerr << "concordia: release/confirm: excubitor control service=" << code << " action=" << excubitor::service_action_name(action) << "\n";
 			return actio_excubitor.control(code, action, excubitor::kConfirmEntry);
 		};
+		confirm_deps.work = service_work;
 		confirm_deps.is_alive = [&actio_excubitor](const std::string& code, std::int64_t since_ms) -> std::optional<bool> {
 			const auto last = actio_excubitor.last_liveness(code);
 			if (!last || (last->ok && last->at_ms < since_ms)) return std::nullopt;
@@ -1625,6 +1665,15 @@ int main() {
 		confirm_deps.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 		confirm_service = std::make_unique<release::ConfirmService>(std::move(confirm_deps));
 		if (test_workflow) release_lane = std::make_unique<http::SlowLane>(1, 8);
+		for (const auto& work : unfinished) {
+			if (!release_lane) break;
+			(void)release_lane->post([service = confirm_service.get(), work, tell_resumed, changed = &release_changed] {
+				const auto resumed = service->resume(work);
+				if (!resumed || resumed->result.stopped) return;
+				if (*changed) (*changed)();
+				tell_resumed({}, "/confirm " + resumed->action + " " + resumed->service_code + "\n" + resumed->result.message);
+			});
+		}
 	}
 	//  管制カード「確認待ち」(confirm-pending) と交通整備 (testing-conflict)。期限切れ (1 時間) の宣言を閉じてから写す (1 分ごと)
 	std::unique_ptr<shared::Periodic> release_cards;
@@ -1778,6 +1827,7 @@ int main() {
 			}
 			return result;
 		};
+		deployer.work = service_work;
 		deployer.claims = claims_repo.get();
 		deployer.build = [](const std::string& repo_path) { return release::build_clone(repo_path, release::npm_process_command()); };
 		deployer.now_ms = shared::now_ms;
@@ -1803,6 +1853,8 @@ int main() {
 				const auto job = queue->start_checkout();
 				if (!job) return;
 				const auto outcome = deployer_ptr->deploy({job->repository, job->sha});
+				//止まる途中。続きは、控えた仕事から次の起動で行う
+				if (outcome.kind == "stopped") return;
 				queue->finish_checkout(job->id);
 				std::cerr << "concordia: checkout deploy " << deploy::deploy_outcome_json(outcome).dump() << "\n";
 				if (*changed) (*changed)();
@@ -1821,8 +1873,19 @@ int main() {
 			(void)lane_ptr->post(drain);
 		};
 		//前の回が残した待ちを続ける。途中だった物はやり直さず、人に確かめてもらう
-		(void)lane_ptr->post([queue = deploy_ledgers.get(), drain, record] {
+		(void)lane_ptr->post([queue = deploy_ledgers.get(), drain, record, deployer_ptr, unfinished] {
+			//仕事として控えてある物は、続きの結果を出す
+			std::set<std::pair<std::string, std::optional<std::string>>> resumed_jobs;
+			for (const auto& work : unfinished) {
+				const auto resumed = deployer_ptr->resume(work);
+				if (!resumed) continue;
+				resumed_jobs.emplace(resumed->input.repository.value_or(""), resumed->input.sha);
+				if (resumed->outcome.kind == "stopped") return;
+				std::cerr << "concordia: checkout deploy (resumed) " << deploy::deploy_outcome_json(resumed->outcome).dump() << "\n";
+				record(deploy::describe_deploy_outcome(resumed->outcome));
+			}
 			for (const auto& job : queue->take_interrupted_checkouts()) {
+				if (resumed_jobs.contains({job.repository, job.sha})) continue;
 				const auto name = release::repo_name_from_origin(job.repository);
 				std::cerr << "concordia: checkout deploy interrupted repository=" << name << "\n";
 				//自分の配備は、自分の再起動で終わる (結果は「Cc 自身の配備」の知らせに出る)
@@ -2488,9 +2551,16 @@ int main() {
 				return failed;
 			}
 		};
+		ex_ports.work = service_work;
 		ex_ports.allowed = is_owner;
 		ex_ports.post = [lane = ex_lane.get()](std::function<void()> job) { return lane->post(std::move(job)); };
 		ex_ports.log = warn;
+		for (const auto& work : unfinished) {
+			(void)ex_lane->post([ex_ports, work, tell_resumed] {
+				const auto resumed = notify::resume_ex(ex_ports, work);
+				if (resumed && !resumed->text.empty()) tell_resumed(resumed->channel_id, resumed->text);
+			});
+		}
 		commands.push_back(notify::ex_run_command(ex_ports));
 		commands.push_back(notify::ex_reboot_command(ex_ports));
 		//TestWorkflow が有効なときだけ /confirm を出す (TS 版の COMMAND_WORKFLOWS と同じ)
@@ -2903,6 +2973,8 @@ int main() {
 	}
 	if (slack_switch.available()) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
 	server.run();
+	//Excubitor の終わりを待っている列を起こす。続きは、控えた仕事から次の起動で行う
+	if (chain_runtime) chain_runtime->stop();
 	slack_switch.stop();
 	discord_switch.stop();
 	if (interaction_lane) interaction_lane->stop();

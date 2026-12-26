@@ -11,6 +11,7 @@
 #include "taskflow/scan.hpp"
 
 #include "actio_fixture.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/url.hpp>
 

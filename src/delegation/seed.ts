@@ -808,7 +808,7 @@ function seedTemplates(identifiers: SeedIdentifiers): CreateTemplateInput[] {
   {
     call_name: "vulnerability-response-daily",
     title: "脆弱性対応 (毎朝)",
-    description: "毎朝 5:10 に CVE を取得し、C++ を含む全リポの依存・類似処理を点検。まず system にアラート一覧を投稿し、確認済み High/Critical と安全カテゴリを自動修正委託して Revisor のマージまで追跡。未確認は安全と扱わず、途中・最終レポートも system へ投稿する。",
+    description: "毎朝 5:10 に CVE を取得し、C++ を含む全リポの依存・類似処理を点検。まず system にアラート一覧を投稿し、確認済み High/Critical と安全カテゴリを自動修正委託して Revisor のマージまで追跡。未確認は安全と扱わず、途中・最終レポートも system へ投稿する。最後にスキル・メモリの参照切れ・矛盾・写しのずれを点検して同じレポートに載せる (書き換えはしない)。",
     target_provider: "claude",
     model: "sonnet",
     category: "parttimer",

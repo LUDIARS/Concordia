@@ -16,16 +16,25 @@ import * as build from "./build.js";
 /** Excubitor の代役。 呼ばれた control の順序を記録する。 */
 function makeExcubitor(overrides: {
   controlFails?: string[];
+  /** 答えが返らない操作 (時間切れ・切断)。 */
+  controlThrows?: string[];
   alive?: boolean | null;
+  /** Excubitor が見ている今の状態。 書かなければ「分からない」。 */
+  states?: Record<string, string>;
 } = {}) {
   const calls: string[] = [];
   const client = {
     control: async (code: string, action: ServiceAction): Promise<ControlResult> => {
       calls.push(`${action}:${code}`);
+      if ((overrides.controlThrows ?? []).includes(`${action}:${code}`)) throw new Error("timeout");
       const ok = !(overrides.controlFails ?? []).includes(`${action}:${code}`);
       return { ok, action, exit_code: ok ? 0 : 1, stderr: ok ? "" : "boom" };
     },
     isAlive: async () => overrides.alive ?? true,
+    findService: async (code: string) => {
+      const state = overrides.states?.[code];
+      return state ? { code, name: code, port: null, state } : null;
+    },
   } as unknown as ExcubitorClient;
   return { client, calls };
 }
@@ -170,6 +179,95 @@ describe("ConfirmService", () => {
     const row = (await repo.findByPr("LUDIARS/Concordia", 1))!;
     expect(row.status).toBe("pending");
     expect(row.error).toBe("表示が崩れる");
+  });
+
+  it("start: main を止められなければ develop を起動せず、 待ちのまま残す", async () => {
+    const { client, calls } = makeExcubitor({ controlFails: ["stop:concordia"] });
+    const r = await makeService(client).start("concordia", "operator-a");
+
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("main 版は動いています");
+    expect(calls).toEqual(["stop:concordia", "start:concordia"]);
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("pending");
+  });
+
+  it("start: 停止が失敗でも、 もう止まっていれば続ける", async () => {
+    const { client } = makeExcubitor({ controlFails: ["stop:concordia"], states: { concordia: "stopped" } });
+    const r = await makeService(client).start("concordia", "operator-a");
+    expect(r.ok).toBe(true);
+  });
+
+  it("start: develop の起動の答えが切れたら、 今の状態で決める", async () => {
+    const throws = { controlThrows: ["start:concordia-develop"] };
+    const running = makeExcubitor({ ...throws, states: { "concordia-develop": "running" } });
+    expect((await makeService(running.client).start("concordia", "operator-a")).ok).toBe(true);
+    expect((await makeService(running.client).ng("concordia")).ok).toBe(true);
+
+    const unclear = makeExcubitor(throws);
+    const r = await makeService(unclear.client).start("concordia", "operator-a");
+    expect(r.ok).toBe(false);
+    expect(r.message).toContain("main 版に戻しました");
+    expect(unclear.calls).toEqual(["stop:concordia", "start:concordia-develop", "stop:concordia-develop", "start:concordia"]);
+    // develop が悪いとは言えないので、 もう一度始められる。
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("pending");
+  });
+
+  it("start: main にも戻せなければ、 戻したとは言わない", async () => {
+    const { client } = makeExcubitor({ controlFails: ["start:concordia-develop", "start:concordia"] });
+    const r = await makeService(client).start("concordia", "operator-a");
+    expect(r.message).toContain("main 版にも戻せませんでした");
+  });
+
+  it("ok: main 版の起動の答えが切れたら確認中のまま残し、 もう一度 ok で続けられる", async () => {
+    const first = makeExcubitor();
+    await makeService(first.client).start("concordia", "operator-a");
+    const lost = makeExcubitor({ controlThrows: ["start:concordia"] });
+    const r = await makeService(lost.client).ok("concordia", "operator-b");
+    expect(r.ok).toBe(false);
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("confirming");
+
+    expect((await makeService(first.client).ok("concordia", "operator-b")).ok).toBe(true);
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("confirmed");
+  });
+
+  it("ok: タスクを閉じられなくても、 確認の行は全部閉じる", async () => {
+    await repo.createIfAbsent({
+      repo_origin: "LUDIARS/Concordia", repo_name: "Concordia", service_code: "concordia", pr_number: 2, pr_title: "もう一つ",
+    });
+    const { client } = makeExcubitor();
+    const service = new ConfirmService({
+      repo, excubitor: client, resolveWorkspaceRoots: () => [root], sleep: async () => {},
+      taskStore: { updateStatus: async () => { throw new Error("actio down"); } } as never,
+    });
+    await service.start("concordia", "operator-a");
+    const r = await service.ok("concordia", "operator-b");
+    expect(r.ok).toBe(true);
+    expect(r.message).toContain("確認タスクを完了にできませんでした");
+    expect(await repo.listOpen()).toEqual([]);
+  });
+
+  it("ng: main に戻せなければ確認中のまま残す", async () => {
+    const first = makeExcubitor();
+    await makeService(first.client).start("concordia", "operator-a");
+    const { client } = makeExcubitor({ controlFails: ["start:concordia"] });
+    const r = await makeService(client).ng("concordia");
+    expect(r.ok).toBe(false);
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("confirming");
+  });
+
+  it("同じサービスの操作が進んでいる間は、 次の操作を断る", async () => {
+    let release = (): void => {};
+    vi.spyOn(build, "buildClone").mockImplementation(() => new Promise((done) => {
+      release = () => done({ ok: true, ran: true });
+    }));
+    const { client } = makeExcubitor();
+    const service = makeService(client);
+    const first = service.start("concordia", "operator-a");
+    await vi.waitFor(() => expect(build.buildClone).toHaveBeenCalled());
+    expect((await service.start("concordia", "operator-c")).message).toContain("別の確認操作の途中");
+    release();
+    expect((await first).ok).toBe(true);
+    expect((await service.ng("concordia")).ok).toBe(true);
   });
 
   it("start: 確認待ちが無ければ何もしない", async () => {

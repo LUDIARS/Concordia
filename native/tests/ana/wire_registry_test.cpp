@@ -1,87 +1,65 @@
-#include "wire_config.hpp"
+#include "ana/wire/registry.hpp"
 
 #include <lapilli/test/check.hpp>
 
+#include <set>
+#include <string_view>
+
 using namespace concordia::ana;
 using namespace concordia::ana::wire;
-using concordia::ana::test::wire_config;
 
-LAPILLI_TEST("the assignment is read as written") {
-	const auto registry = parse_registry(wire_config());
-	LAPILLI_CHECK(registry.has_value());
-	LAPILLI_CHECK_EQ(registry->alpn, std::string("wire-test/1"));
-	LAPILLI_CHECK_EQ(registry->port, 45999);
-	LAPILLI_CHECK_EQ(registry->max_frame_bytes, 65536u);
-	LAPILLI_CHECK_EQ(registry->contract_version, 1);
-	LAPILLI_CHECK_EQ(registry->number_of(Operation::execute).value_or(0), 0x7f02);
-	LAPILLI_CHECK(registry->operation_of(0x7f06) == Operation::report_event);
-	LAPILLI_CHECK(registry->error_of(0x7f02) == ErrorCode::unauthenticated);
-}
+namespace {
 
-LAPILLI_TEST("the two transport errors are fixed") {
-	auto config = wire_config();
-	config["errors"] = Json::object();
-	const auto registry = parse_registry(config);
-	LAPILLI_CHECK(registry.has_value());
-	LAPILLI_CHECK_EQ(registry->number_of(ErrorCode::transport_malformed).value_or(0), 0x0001);
-	LAPILLI_CHECK_EQ(registry->number_of(ErrorCode::transport_operation_unknown).value_or(0), 0x0002);
-	config["errors"] = {{"TRANSPORT_MALFORMED", "0x7f09"}};
-	LAPILLI_CHECK(!parse_registry(config));
-}
+struct RowView {
+	std::uint16_t number;
+	std::string_view name;
+};
+//AIFormat c03a9d7 の protocol/README.md「番号の割り当て」。一度割り当てた番号は変わらない
+constexpr RowView kOperationRows[] = {{0x0301, "Describe"}, {0x0302, "Execute"}, {0x0303, "GetStatus"}, {0x0304, "GetResult"}, {0x0305, "Cancel"}, {0x0306, "ReportEvent"}};
+constexpr RowView kErrorRows[] = {{0x0001, "TRANSPORT_MALFORMED"}, {0x0002, "TRANSPORT_OPERATION_UNKNOWN"}, {0x0301, "VERSION_UNSUPPORTED"}, {0x0302, "UNAUTHENTICATED"},
+	{0x0303, "INVALID_ARGUMENT"}, {0x0304, "FORBIDDEN"}, {0x0305, "APPROVAL_REQUIRED"}, {0x0306, "ORIGIN_REJECTED"}, {0x0307, "PIN_MISMATCH"}, {0x0308, "EXPIRED"},
+	{0x0309, "IDEM_CONFLICT"}, {0x030a, "EVENT_CONFLICT"}, {0x030b, "NOT_FOUND"}, {0x030c, "GONE"}, {0x030d, "STALE_CANCEL"}, {0x030e, "CANCEL_UNSUPPORTED"},
+	{0x030f, "PRECONDITION_FAILED"}, {0x0310, "NOT_READY"}, {0x0311, "BUSY"}, {0x0312, "UNAVAILABLE"}};
 
-LAPILLI_TEST("what is not assigned stays unassigned") {
-	auto config = wire_config();
-	config["operations"].erase("Cancel");
-	config["errors"].erase("BUSY");
-	const auto registry = parse_registry(config);
-	LAPILLI_CHECK(registry.has_value());
-	LAPILLI_CHECK(!registry->number_of(Operation::cancel));
-	LAPILLI_CHECK(!registry->operation_of(0x7f05));
-	LAPILLI_CHECK(!registry->number_of(ErrorCode::busy));
-}
+} // namespace
 
-LAPILLI_TEST("there is no default for any item") {
-	LAPILLI_CHECK(!parse_registry(Json::object()));
-	for (const char* key : {"alpn", "port", "maxFrameBytes", "contractVersion", "operations", "errors"}) {
-		auto config = wire_config();
-		config.erase(key);
-		LAPILLI_CHECK(!parse_registry(config));
+LAPILLI_TEST("every number is the one in the AIFormat ledger") {
+	const auto registry = assigned_registry(65536);
+	LAPILLI_CHECK_EQ(registry.operations.size(), std::size(kOperationRows));
+	LAPILLI_CHECK_EQ(registry.errors.size(), std::size(kErrorRows));
+	for (const auto& [number, name] : kOperationRows) {
+		const auto operation = parse_operation(name);
+		LAPILLI_CHECK(operation.has_value());
+		LAPILLI_CHECK_EQ(registry.number_of(*operation).value_or(0), number);
+		LAPILLI_CHECK(registry.operation_of(number) == operation);
+	}
+	for (const auto& [number, name] : kErrorRows) {
+		const auto code = parse_error_code(name);
+		LAPILLI_CHECK(code.has_value());
+		LAPILLI_CHECK_EQ(registry.number_of(*code).value_or(0), number);
+		LAPILLI_CHECK(registry.error_of(number) == code);
 	}
 }
 
-LAPILLI_TEST("numbers of other contracts, duplicates and loose forms are refused") {
-	const auto refused = [](const char* table, const char* name, const Json& number) {
-		auto config = wire_config();
-		config[table][name] = number;
-		return !parse_registry(config).has_value();
-	};
+LAPILLI_TEST("the link identity is the one in the transport document") {
+	const auto registry = assigned_registry(65536);
+	LAPILLI_CHECK_EQ(registry.alpn, std::string("ludiars-service/1"));
+	LAPILLI_CHECK_EQ(registry.contract_version, 1);
+	LAPILLI_CHECK_EQ(registry.max_frame_bytes, 65536u);
+}
+
+LAPILLI_TEST("no number is used twice and other numbers have no name") {
+	const auto registry = assigned_registry(65536);
+	std::set<std::uint16_t> operations;
+	std::set<std::uint16_t> errors;
+	for (const auto& [name, number] : registry.operations) LAPILLI_CHECK(operations.insert(number).second);
+	for (const auto& [name, number] : registry.errors) LAPILLI_CHECK(errors.insert(number).second);
 	//0x0101 は ux.documents.read と UX_UNAUTHENTICATED
-	LAPILLI_CHECK(refused("operations", "Execute", "0x0101"));
-	LAPILLI_CHECK(refused("errors", "FORBIDDEN", "0x0101"));
-	for (const char* number : {"0x0000", "0x0001", "0x0002", "0x0010", "0x00ff", "0x0102", "0x0201"}) {
-		LAPILLI_CHECK(refused("operations", "Execute", number));
-		LAPILLI_CHECK(refused("errors", "FORBIDDEN", number));
-	}
-	LAPILLI_CHECK(refused("operations", "Execute", "0x7f01"));
-	LAPILLI_CHECK(refused("errors", "FORBIDDEN", "0x7f01"));
-	for (const Json& number : {Json(0x7f02), Json("7f02"), Json("0x7f2"), Json("0x7f020"), Json("0x-7f2"), Json("0x7g02"), Json("")}) LAPILLI_CHECK(refused("operations", "Execute", number));
-	LAPILLI_CHECK(refused("operations", "Tell", "0x7f20"));
-	LAPILLI_CHECK(refused("errors", "OOPS", "0x7f20"));
+	for (const std::uint16_t number : {0x0000, 0x0101, 0x0300, 0x0307, 0x7f01}) LAPILLI_CHECK(!registry.operation_of(number));
+	for (const std::uint16_t number : {0x0000, 0x0101, 0x0300, 0x0313, 0x7f01}) LAPILLI_CHECK(!registry.error_of(number));
 }
 
-LAPILLI_TEST("limits and names have a range") {
-	const auto refused = [](const char* key, const Json& value) {
-		auto config = wire_config();
-		config[key] = value;
-		return !parse_registry(config).has_value();
-	};
-	LAPILLI_CHECK(refused("port", 0));
-	LAPILLI_CHECK(refused("port", 65536));
-	LAPILLI_CHECK(refused("maxFrameBytes", 5));
-	LAPILLI_CHECK(refused("maxFrameBytes", 1 << 30));
-	LAPILLI_CHECK(refused("contractVersion", 0));
-	LAPILLI_CHECK(refused("alpn", ""));
-	LAPILLI_CHECK(refused("alpn", "a b"));
-	LAPILLI_CHECK(refused("alpn", std::string(256, 'a')));
-	LAPILLI_CHECK(refused("extra", 1));
+LAPILLI_TEST("a number is written in one form") {
+	LAPILLI_CHECK_EQ(number_text(0x0301), std::string("0x0301"));
+	LAPILLI_CHECK_EQ(number_text(0x030a), std::string("0x030a"));
 }

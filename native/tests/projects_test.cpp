@@ -9,6 +9,7 @@
 #include "projects/registry.hpp"
 #include "projects/resolver.hpp"
 #include "projects/views.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>

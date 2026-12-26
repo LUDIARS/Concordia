@@ -15,6 +15,12 @@
 #include <filesystem>
 #include <mutex>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
+#include <unistd.h>
+#endif
+
 using namespace concordia;
 using namespace concordia::chat_relay;
 using lapilli::Json;

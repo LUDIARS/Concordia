@@ -1,3 +1,4 @@
+// Domain: org-key-budget
 #include "ai/budget.hpp"
 
 #include <lapilli/text.hpp>

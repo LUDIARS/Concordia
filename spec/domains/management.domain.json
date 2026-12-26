@@ -11,7 +11,10 @@
     { "pathPattern": "(^|/)src/mcp/management-server(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/discord/management(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/Management(\\.test)?\\.tsx$" },
-    { "pathPattern": "(^|/)tests/management-wiring\\.test\\.ts$" }
+    { "pathPattern": "(^|/)tests/management-wiring\\.test\\.ts$" },
+    { "pathPattern": "(^|/)native/src/management/" },
+    { "pathPattern": "(^|/)native/src/management_mcp_main\\.cpp$" },
+    { "pathPattern": "^native/tests/(?:event_log|management|management_mcp|management_remote)_test\\.cpp$" }
   ],
   "specRefs": ["spec/feature/cdgd-management.md", "spec/ux/product.md", "spec/architecture/ddd.md"]
 }

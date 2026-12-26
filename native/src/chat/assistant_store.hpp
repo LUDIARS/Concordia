@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Cc の AI との会話の表 (計画の決定 83、spec/feature/cc-assistant-chat.md)。C++ 版だけの表。
 //   assistant_chat_threads: 会話 1 つ。running_* は AI が答えている途中の発言
 //   assistant_chat_messages: 発言と答えと知らせの文。道具の結果は残さず、使った操作の名前と成否だけを残す

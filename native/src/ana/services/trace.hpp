@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 1 回の要求に由来する呼び出しの記録 (共通 IF 案 §9)。提供者が返した下位の呼び出しを、親子の形を確かめてから残す。
 #pragma once
 #include "ana/services/provider.hpp"

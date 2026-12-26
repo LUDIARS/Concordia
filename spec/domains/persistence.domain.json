@@ -15,6 +15,9 @@
     },
     {
       "pathPattern": "(^|/)tests/harness-reliability/conflux.*\\.test\\.ts$"
+    },
+    {
+      "pathPattern": "^native/tests/(?:iso_time|secret_box|text|unicode)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"persistence\" domain: Durable state and cross-cutting infrastructure: SQLite repositories for all entities plus shared config, secrets, and auth helpers.",

@@ -72,7 +72,10 @@
     },
     {
       "pathPattern": "(^|/)src/discord/taskworkflow-orphan-reconcile(\\.test)?\\.ts$"
-    }
+    },
+    { "pathPattern": "(^|/)native/src/notify/(?!status_channel\\.)" },
+    { "pathPattern": "(^|/)native/src/(?:reactions|teams)/" },
+    { "pathPattern": "^native/tests/(?:assistant_chat|discord_gateway|reactions|review_report|slack|team_discord|test_forum)_test\\.cpp$" }
   ],
   "cardTemplate": "Summarise the \"chat-platforms\" domain: Discord / Slack のチャット面と、そこから駆動する操作 (Test Forum のテスト開始 / マージ) の責務。",
   "mechanics": [

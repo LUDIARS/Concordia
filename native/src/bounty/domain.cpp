@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 #include "bounty/domain.hpp"
 
 #include <lapilli/crypto.hpp>

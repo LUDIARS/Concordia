@@ -1,3 +1,4 @@
+// Domain: org-key-budget
 // Anthropic Messages API (`POST /v1/messages`) の要求と応答の形 (計画の決定 71。TS 版 src/consultation/api/anthropic-consult-client.ts と
 // src/org-budget/one-shot-usage.ts に当たる)。
 //   - thinking は送らない (今のモデルは既定で adaptive)。深さは output_config.effort で決める。

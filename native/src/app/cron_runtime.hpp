@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // 定時ジョブの組み立てと寿命 (TS 版 src/scheduler/{cron-scheduler,agent-dispatch*,agent-fallback,agent-result-intake}.ts と
 // agent-jobs/kaizen-runtime.ts。計画の決定 71「定時ジョブはリトライで」)。1 分ごとに次の順で動く:
 //   1. 前の見回りから今までに来た予定を、宛先のあるジョブだけ指令にする (落ちていた間の分は出さない)

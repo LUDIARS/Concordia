@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の紐付け (どのリポジトリ・プロジェクトを、どの Actio のプロジェクト・持ち主・チームとして読むか)。
 // TS 版 src/taskflow/actio-binding.ts・actio-binding-scope.ts・actio-project-binding.ts・actio-projects.ts・
 // actio-projects-cache.ts・actio-team-selection.ts の写し。

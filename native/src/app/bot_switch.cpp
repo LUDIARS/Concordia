@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 #include "app/bot_switch.hpp"
 
 namespace concordia::app {

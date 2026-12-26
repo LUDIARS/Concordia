@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 #include "bounty/discord.hpp"
 
 #include <lapilli/text.hpp>

@@ -1,3 +1,4 @@
+// Domain: org-key-budget
 // 組織の API キーで呼ぶモデルの単価と、費用の見積もり・精算 (計画の決定 71。TS 版 src/cost/price-table.ts・src/org-budget/budget-{estimate,settlement}.ts の写し)。
 //   - 費用は整数の micro-USD (1 USD = 1,000,000)。1 トークンの USD / 100 万トークンの単価は、そのまま 1 トークンの micro-USD になる。
 //   - 単価の無いモデルは nullopt。費用を確かめられないので呼ばない。

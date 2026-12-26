@@ -1,3 +1,4 @@
+// Domain: testing-traffic
 // 試験の占有 (service_test_claims) の台帳と、宣言の開け閉め (P7f)。TS 版の次の写し:
 //   - src/db/testing-claims-repo.ts (宣言・解放・一覧。1 時間より古い未解放の宣言は放置とみなして数えない)
 //   - src/testing/claim-lifecycle.ts (宣言の開け閉めを 1 か所で行う。TS 版は開け閉めのイベントを出し、宣言したセッションの

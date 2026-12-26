@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // バグバウンティの文 (TS 版 src/bounty/{messages,fix-task,triage-prompt,triage-result}.ts と src/deploy/service-deployed.ts の報告の節。計画の決定 64、P9)。
 // 報告者の書いた文はメンションとリンクにならない形へ崩し、ランナーへ渡すときは使い捨ての区切りの中に資料として置く。
 // Thread-safety: thread-safe (入出力なし)

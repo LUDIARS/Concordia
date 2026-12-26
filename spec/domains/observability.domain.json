@@ -51,6 +51,9 @@
     },
     {
       "pathPattern": "(^|/)tests/repo-change-watcher\\.test\\.ts$"
+    },
+    {
+      "pathPattern": "^native/tests/excubitor_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"observability\" domain: Concordia 自身の function metric / host metric / Vg ログ / bounded operational logs / サービス監視レイヤー。",

@@ -9,6 +9,12 @@
     },
     {
       "pathPattern": "(^|/)src/checkouts/[^/]+(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/checkouts/lock\\."
+    },
+    {
+      "pathPattern": "^native/tests/checkouts_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"checkout-lock\" domain: 登録 checkout の前進可否照会 — 掴み手の判定、拒否理由、資格情報を受け取らない入力検証、読み取り専用の保証。",

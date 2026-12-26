@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 四つの層の状態と許す遷移 (共通 IF 案 §7.1、中継改訂案 §6.10)。純関数だけ。
 //   提供者の実行 ExecStatus / Cc の kick の観測 KickObservation と処分 KickDisposition / Cc の run RunStatus / 判断 DecisionStatus
 // 取消・失敗・期限停止・観測不能は別の値で、互いに読み替えない (CC-RELAY-INV-23)。

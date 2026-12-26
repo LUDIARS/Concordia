@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 運営エンジンの入口の型と、外から渡す口。
 #pragma once
 #include "ana/ledger/ledger.hpp"

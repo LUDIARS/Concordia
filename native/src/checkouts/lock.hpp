@@ -1,3 +1,4 @@
+// Domain: checkout-lock
 // チェックアウトの錠の判断と、サービスの版の照会 (P7e)。TS 版の次の写し:
 //   - src/checkouts/origin-identity.ts・lock-evaluator.ts・src/control/conflict-scope.ts の repo キー
 //   - src/api/checkouts.ts の GET /v1/checkouts/lock の手順と応答の本文

@@ -1,3 +1,4 @@
+// Domain: auto-loop
 #include "auto_loop/gate.hpp"
 
 #include "desk/policy.hpp"

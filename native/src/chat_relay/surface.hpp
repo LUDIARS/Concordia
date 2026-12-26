@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // Discord チャット中継の Discord 面 (TS 版 src/discord/chat-relay-surface.ts・chat-relay-notice.ts と、
 // bot.ts の messageCreate のうち中継に渡す部分の写し。spec/feature/discord-chat-relay.md §受信・§サービスの応答と
 // Discord への投稿・§お知らせチャンネル、DCR-INV-02・05・08・13〜15)。

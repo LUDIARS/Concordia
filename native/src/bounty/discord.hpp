@@ -1,3 +1,4 @@
+// Domain: bug-bounty
 // Discord の /bug (TS 版 src/discord/commands/bug.ts・bounty-{flow,followup,modal,report-channel}.ts。計画の決定 64、P9)。
 //   report・amend: 入力の窓を開く (最初の応答でしか出せない) → 送信を受けて台帳へ書く
 //   name・withdraw・appeal: 本人だけ。close: 権限者 (本社の管理職以上) だけ

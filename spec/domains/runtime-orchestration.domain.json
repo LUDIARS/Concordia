@@ -33,6 +33,12 @@
     },
     {
       "pathPattern": "(^|/)tools/ensure-develop-clones.mjs$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/app/"
+    },
+    {
+      "pathPattern": "(^|/)native/src/main\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the runtime-orchestration domain: periodic runtime loops and their lifecycle ownership.",

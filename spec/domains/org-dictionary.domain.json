@@ -1,0 +1,19 @@
+{
+  "name": "org-dictionary",
+  "description": "組織の辞書: 共通ルール・運用ルール・スキル・差し込みの文・ユースケースと人の訂正・組織に出したメモリの、版と編集の履歴を持つ。各自の Nexus へ配る分の版と差分、保存も配布もしない鍵の形の検査もここが持つ。提案の受け取りと審査は nexus-intake、HTTP の口は http-interface が持つ。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/dictionary/"
+    },
+    {
+      "pathPattern": "^native/tests/(?:dictionary|dictionary_more|dictionary_sharing)_test\\.cpp$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"org-dictionary\" domain: which kind of entry changed (rule, skill, inject text, use case, memory), its version and history, what is distributed to each Nexus, and what the secret check refuses.",
+  "specRefs": [
+    "spec/feature/nexus-cc-dictionary.md",
+    "spec/plan/2026-12-14-cpp-rewrite.md"
+  ]
+}

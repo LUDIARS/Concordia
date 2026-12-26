@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // 冪等の記録 → 中継トークン → 転送 → 応答の検証 → LINE への push の依頼
 // (TS 版 src/discord-chat-relay/message-ledger.ts・relay-service.ts の写し。
 // spec/feature/discord-chat-relay.md §転送・§サービスの応答と Discord への投稿・§お知らせチャンネル、DCR-INV-03・07・09・15)。

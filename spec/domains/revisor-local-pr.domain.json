@@ -72,6 +72,12 @@
     },
     {
       "pathPattern": "(^|/)tests/blocks/revisor-local-pr/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/pr/(?:revisor|revisor_repositories|revisor_write|submission|test_workflow)\\."
+    },
+    {
+      "pathPattern": "^native/tests/revisor_write_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the revisor-local-pr domain: local PR review submission and session-authorized merge.",

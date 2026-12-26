@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // リアクション操作 (RWF) の組み立て (TS 版 src/discord/{reactions,rwf-panel}.ts と bootstrap の配線。計画の決定 71)。
 //   - Discord のリアクションを受け、依頼窓口のスレッドか、TS 版が作ったセッションのスレッドの中なら操作として扱う。ほかの場所では何も起こさない
 //   - Concordia の投稿 (discord_message_map にある物) への反応は chat_message_reactions に残す

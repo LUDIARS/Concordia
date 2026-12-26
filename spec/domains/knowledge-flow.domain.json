@@ -7,7 +7,9 @@
     {"pathPattern":"(^|/)pc/probe(?:\\.test)?\\.mjs$"},
     {
       "pathPattern": "(^|/)src/knowledge-flow/[^/]+$"
-    }
+    },
+    {"pathPattern":"(^|/)native/src/knowledge/"},
+    {"pathPattern":"^native/tests/knowledge_test\\.cpp$"}
   ],
   "specRefs": [
     "spec/feature/slack-knowledge-flow.md"

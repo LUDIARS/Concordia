@@ -20,7 +20,7 @@
       "pathPattern": "(^|/)src/db/pending-question-lifecycle(?:\\.test)?\\.ts$"
     },
     {
-      "pathPattern": "(^|/)src/pr/[^/]+$"
+      "pathPattern": "(^|/)src/pr/[^/]+\\.ts$"
     },
     {
       "pathPattern": "(^|/)src/rules/[^/]+$"
@@ -92,7 +92,7 @@
       "pathPattern": "(^|/)src/release/[^/]+$"
     },
     {
-      "pathPattern": "(^|/)src/projects/[^/]+$"
+      "pathPattern": "(^|/)src/projects/[^/]+\\.ts$"
     },
     {
       "pathPattern": "(^|/)src/staff/[^/]+$"
@@ -138,6 +138,15 @@
     },
     {
       "pathPattern": "(^|/)web/src/pages/rules/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/(?:org|proposals)/"
+    },
+    {
+      "pathPattern": "(^|/)native/src/pr/(?!(?:revisor|revisor_config|revisor_repositories|revisor_write|submission|test_workflow)\\.)"
+    },
+    {
+      "pathPattern": "^native/tests/(?:launch_proposals|org_registry|pr|release_confirm|staff)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"governance\" domain: Policy and workflow steering: a rule engine that proposes/enacts actions, PR queue reconciliation, role prediction, and admin configuration toggles.",

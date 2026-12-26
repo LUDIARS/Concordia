@@ -1,3 +1,4 @@
+// Domain: ana-engine
 // 両端の TLS の設定。TLS 1.3 だけ・相互認証・専用 ALPN・early data と再開なし。
 // 相手は、登録した公開鍵 (証明書の SPKI の SHA-256) に一致し、有効期間内の証明書を示したものだけを通す。検証を切る口は無い。
 #pragma once

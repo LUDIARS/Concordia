@@ -1,3 +1,4 @@
+// Domain: parttimer-review-scheduling
 // 定時ジョブの予定の時刻 (日本時間)。TS 版は croner を Asia/Tokyo で使う。日本時間は夏時間が無いので、9 時間のずれだけで計算する。
 // 読むのは 5 欄 (分 時 日 月 曜日) の、* と数と , の並びだけ。使わない書き方は受けない。
 // Thread-safety: 純関数だけ

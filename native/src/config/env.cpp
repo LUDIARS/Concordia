@@ -1,3 +1,4 @@
+// Domain: configuration
 #include "config/env.hpp"
 
 #include <cstdlib>

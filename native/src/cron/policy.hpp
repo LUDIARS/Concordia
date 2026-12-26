@@ -1,3 +1,4 @@
+// Domain: parttimer-review-scheduling
 // 定時ジョブを外部エージェントへ回すときの判断と文 (TS 版 src/scheduler/agent-dispatch-policy.ts・agent-jobs/result-post.ts・
 // agent-instructions/instruction-{policy,posts}.ts の写し)。送り直しの決まりは C++ 版だけ (計画の決定 71「定時ジョブはリトライで」)。
 // Thread-safety: 純関数だけ

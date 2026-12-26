@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 #include "app/assistant_chat_runtime.hpp"
 
 #include "shared/iso_time.hpp"

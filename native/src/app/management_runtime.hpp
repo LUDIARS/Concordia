@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // CDGD のマネジメントの組み立てと寿命 (計画の決定 63、P9): 保存・払い出し・Discord のカード・dots 専用の入口。
 // 読む口は DB があればいつでも、書く側と動く側は CONCORDIA_MANAGEMENT=1 のときだけ。
 // Thread-safety: 1 本の糸で作って止める

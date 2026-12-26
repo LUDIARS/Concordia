@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // バグバウンティの組み立てと寿命 (TS 版 src/bootstrap/bounty-runtime.ts。計画の決定 64、P9)。
 // 読む口は DB があればいつでも、受け付け・仕分け・知らせは CONCORDIA_BOUNTY=1 のときだけ。
 // Thread-safety: 1 本の糸で作って止める

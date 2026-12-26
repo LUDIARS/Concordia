@@ -1,3 +1,4 @@
+// Domain: ana-engine
 //人の判断: 開く・答える・置き換える・期限切れ、許可の消費 (共通 IF 案 §5.2.1、提案 C1〜C6)
 #include "ana/engine/engine.hpp"
 

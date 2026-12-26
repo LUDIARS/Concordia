@@ -1,3 +1,4 @@
+// Domain: conflux-integration
 // Revisor のマージの観測と、Conflux へのフック・マージ後の再試遊の受付 (P7e)。説明は merge_return.hpp。
 #include "conflux/merge_return.hpp"
 

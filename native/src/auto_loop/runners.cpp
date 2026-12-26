@@ -1,3 +1,4 @@
+// Domain: auto-loop
 #include "auto_loop/runners.hpp"
 
 #include <algorithm>

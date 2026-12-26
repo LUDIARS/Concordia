@@ -1,3 +1,4 @@
+// Domain: runtime-orchestration
 // 差し込みの文・ユースケース・配布の口を組み立てる (計画の決定 71)。組織モードで DB があるときだけ中身を持つ。
 // Thread-safety: 起動のとき、口を開く前に 1 度だけ作る。つないだ口はどの糸からも呼べる (org::Store が守る)。
 #pragma once

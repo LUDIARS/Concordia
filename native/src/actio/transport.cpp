@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio への認証つきの HTTP (TS 版 actio-transport.ts の写し)。説明は transport.hpp。
 #include "actio/transport.hpp"
 

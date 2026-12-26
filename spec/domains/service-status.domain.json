@@ -8,7 +8,10 @@
     { "pathPattern": "(^|/)web/src/pages/subsidiaries/ServiceStatusField(\\.test)?\\.tsx$" },
     { "pathPattern": "(^|/)web/src/pages/subsidiaries/SubsidiariesSection(\\.test)?\\.tsx$" },
     { "pathPattern": "(^|/)web/src/api\\.ts$" },
-    { "pathPattern": "(^|/)src/api/register-core\\.ts$" }
+    { "pathPattern": "(^|/)src/api/register-core\\.ts$" },
+    { "pathPattern": "(^|/)native/src/service_status/" },
+    { "pathPattern": "(^|/)native/src/notify/status_channel\\." },
+    { "pathPattern": "^native/tests/(?:mesh|projection|status_channel)_test\\.cpp$" }
   ],
   "specRefs": ["spec/feature/service-status-channel.md", "spec/ux/product.md#UX-CC-W1", "spec/ux/product.md#UX-CC-W4", "spec/ux/product.md#UX-CC-W5"],
   "presetRules": [],

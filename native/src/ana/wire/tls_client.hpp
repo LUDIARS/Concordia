@@ -30,7 +30,11 @@ struct TlsClientOptions {
 };
 
 class TlsClient {
+	struct Impl;
+
 public:
+	//Impl は外から作れないので、create だけが使う
+	explicit TlsClient(std::unique_ptr<Impl> impl);
 	struct Answer {
 		Frame frame;	//response か error
 		std::uint64_t generation = 0;
@@ -49,8 +53,6 @@ public:
 	void stop();
 
 private:
-	struct Impl;
-	explicit TlsClient(std::unique_ptr<Impl> impl);
 	std::unique_ptr<Impl> impl_;
 };
 

@@ -1,0 +1,152 @@
+{
+  "schema": "1.0.0",
+  "service": "conexus",
+  "revision": 1,
+  "summary": "conexus synthetic provider",
+  "answers": [
+    {
+      "subject": "conexus.message.send",
+      "version": "1.0.0",
+      "summary": "登録先へ一件だけ依頼する",
+      "needs": {
+        "rendered": {
+          "type": "id",
+          "required": true
+        },
+        "route": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "shopping-line"
+          ]
+        }
+      },
+      "outcomes": [
+        {
+          "name": "accepted",
+          "gives": {
+            "message": {
+              "type": "id",
+              "required": true
+            }
+          },
+          "touches": []
+        },
+        {
+          "name": "uncertain",
+          "gives": {},
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "refused",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "manual"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "write",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 5000,
+        "retainMs": 86400000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "conexus.message.send"
+        ],
+        "resource": [
+          "project",
+          "rendered",
+          "route"
+        ],
+        "approval": "human",
+        "role": "owner"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    },
+    {
+      "subject": "conexus.message.status",
+      "version": "1.0.0",
+      "summary": "受理結果を照合する",
+      "needs": {
+        "message": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "pending",
+          "gives": {},
+          "touches": []
+        },
+        {
+          "name": "rejected",
+          "gives": {},
+          "touches": []
+        },
+        {
+          "name": "sent",
+          "gives": {},
+          "touches": []
+        },
+        {
+          "name": "uncertain",
+          "gives": {},
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "refused",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "manual"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 5000,
+        "retainMs": 86400000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "conexus.message.status"
+        ],
+        "resource": [
+          "project",
+          "message"
+        ],
+        "approval": "none"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [],
+  "machines": []
+}

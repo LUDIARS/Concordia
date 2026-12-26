@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ANA structured skill lock v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "flow", "version", "flowDigest", "provider", "trigger", "triggerDigest", "skills", "binding", "runtimeAI", "maxWrites"],
+  "properties": {
+    "schema": { "const": "1.0.0" },
+    "flow": { "$ref": "#/$defs/name" },
+    "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "flowDigest": { "$ref": "#/$defs/digest" },
+    "provider": { "$ref": "#/$defs/id" },
+    "trigger": { "$ref": "#/$defs/subject" },
+    "triggerDigest": { "$ref": "#/$defs/digest" },
+    "runtimeAI": { "const": false },
+    "maxWrites": { "enum": [0, 1] },
+    "skills": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/subject" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "required": ["service", "version", "declRev", "effect", "evidence"],
+        "properties": {
+          "service": { "$ref": "#/$defs/id" },
+          "version": { "type": "string", "pattern": "^[1-9][0-9]*[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$" },
+          "declRev": { "$ref": "#/$defs/digest" },
+          "effect": { "enum": ["read", "pure", "external-send"] },
+          "evidence": { "type": "array", "items": { "$ref": "#/$defs/name" }, "minItems": 1, "uniqueItems": true }
+        }
+      }
+    },
+    "binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["revision", "data"],
+      "properties": {
+        "revision": { "const": 1 },
+        "data": { "type": "array", "items": { "$ref": "#/$defs/name" }, "minItems": 1, "maxItems": 1 },
+        "route": { "$ref": "#/$defs/name" },
+        "optIn": { "const": "explicit" }
+      }
+    }
+  },
+  "if": { "properties": { "maxWrites": { "const": 1 } } },
+  "then": { "properties": { "binding": { "required": ["route", "optIn"] } } },
+  "else": { "properties": { "binding": { "maxProperties": 2 } } },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}$" },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$" },
+    "subject": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,47}([.][a-z][a-z0-9-]{0,47}){1,3}$" },
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

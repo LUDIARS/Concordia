@@ -23,3 +23,12 @@ if(CONCORDIA_NATIVE_TESTS)
 		add_test(NAME concordia.ana.${name} COMMAND concordia_test_ana_${name})
 	endforeach()
 endif()
+
+# Offline contract test port. No HTTP listener, token or provider connection.
+if(CONCORDIA_NATIVE_TESTS)
+	add_executable(concordia_ana_fixture "${PROJECT_SOURCE_DIR}/tests/ana/skills_fixture.cpp")
+	target_link_libraries(concordia_ana_fixture PRIVATE concordia_ana)
+	target_include_directories(concordia_ana_fixture PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+	target_compile_definitions(concordia_ana_fixture PRIVATE CONCORDIA_ANA_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/ana/fixtures")
+	concordia_configure_test(concordia_ana_fixture)
+endif()

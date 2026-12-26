@@ -1,0 +1,72 @@
+{
+  "schema": "1.0.0",
+  "flow": "receipt-total",
+  "version": 1,
+  "flowDigest": "ea4edc7af0b8160a1a662cbe5252b602001871b992ad7e1b768d915f158ed800",
+  "provider": "qs",
+  "trigger": "qs.receipt.committed",
+  "triggerDigest": "d212c05f721efc7f14f875d77f1c330e5ee9d22e45f0d2531b9ba85639ecb4bf",
+  "skills": {
+    "qs.receipt.summary.read": {
+      "service": "qs",
+      "version": "1.0.0",
+      "declRev": "d212c05f721efc7f14f875d77f1c330e5ee9d22e45f0d2531b9ba85639ecb4bf",
+      "effect": "read",
+      "evidence": [
+        "excluded",
+        "ready"
+      ]
+    },
+    "cc.format.money": {
+      "service": "cc",
+      "version": "1.0.0",
+      "declRev": "50e501b7b0352f305098e2bd3b1864d9b098017d50e63ac4aae39a0296ce2115",
+      "effect": "pure",
+      "evidence": [
+        "formatted"
+      ]
+    },
+    "cc.predicate.check": {
+      "service": "cc",
+      "version": "1.0.0",
+      "declRev": "50e501b7b0352f305098e2bd3b1864d9b098017d50e63ac4aae39a0296ce2115",
+      "effect": "pure",
+      "evidence": [
+        "eligible",
+        "excluded"
+      ]
+    },
+    "conexus.message.send": {
+      "service": "conexus",
+      "version": "1.0.0",
+      "declRev": "8bacda9b5c9524cca00814c905e0d95417346787275e82f89aab4d286f84f2af",
+      "effect": "external-send",
+      "evidence": [
+        "accepted",
+        "uncertain"
+      ]
+    },
+    "conexus.message.status": {
+      "service": "conexus",
+      "version": "1.0.0",
+      "declRev": "8bacda9b5c9524cca00814c905e0d95417346787275e82f89aab4d286f84f2af",
+      "effect": "read",
+      "evidence": [
+        "pending",
+        "rejected",
+        "sent",
+        "uncertain"
+      ]
+    }
+  },
+  "binding": {
+    "revision": 1,
+    "route": "shopping-line",
+    "data": [
+      "committed-total-jpy"
+    ],
+    "optIn": "explicit"
+  },
+  "runtimeAI": false,
+  "maxWrites": 1
+}

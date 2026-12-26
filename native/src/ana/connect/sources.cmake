@@ -4,9 +4,12 @@ list(APPEND CONCORDIA_ANA_SOURCES
 	connect/actio_basis.cpp
 	connect/genius_advice.cpp
 	connect/agent_runs.cpp
+	connect/skill_chain.cpp
+	connect/money_message.cpp
 )
 list(APPEND CONCORDIA_ANA_TESTS
 	connect_actio
 	connect_genius
 	connect_agent_runs
+	connect_skills
 )

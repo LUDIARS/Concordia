@@ -1,0 +1,133 @@
+{
+  "schema": "1.0.0",
+  "service": "cc",
+  "revision": 1,
+  "summary": "cc synthetic provider",
+  "answers": [
+    {
+      "subject": "cc.format.money",
+      "version": "1.0.0",
+      "summary": "円単位の合計だけを整形する",
+      "needs": {
+        "approved": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "formatted",
+          "gives": {
+            "rendered": {
+              "type": "id",
+              "required": true
+            }
+          },
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "refused",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "manual"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 5000,
+        "retainMs": 86400000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "cc.format.money"
+        ],
+        "resource": [
+          "project",
+          "approved"
+        ],
+        "approval": "none"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    },
+    {
+      "subject": "cc.predicate.check",
+      "version": "1.0.0",
+      "summary": "確定・私用・円を照合する",
+      "needs": {
+        "summary": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "eligible",
+          "gives": {
+            "approved": {
+              "type": "id",
+              "required": true
+            }
+          },
+          "touches": []
+        },
+        {
+          "name": "excluded",
+          "gives": {},
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "refused",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "manual"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 5000,
+        "retainMs": 86400000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "cc.predicate.check"
+        ],
+        "resource": [
+          "project",
+          "summary"
+        ],
+        "approval": "none"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [],
+  "machines": []
+}

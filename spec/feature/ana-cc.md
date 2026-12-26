@@ -139,3 +139,58 @@ surface (HTTP・カード・画面・計測)   connect (Actio・Genius・Nexus) 
 | 公開受領証・push した SHA・統合時の base を返す口 | Revisor | 実装ワークの自動の完了判定 (今は必ず「未確認」で止まる) |
 | 承認を提供者が独立に確かめる方法 (U16) | Cernere と各サービス | 承認つきの書込 |
 | 名前付きの束を持つ保存の口 | Horreum | SQLite の台帳からの移行 (D18) |
+
+## 逐次イベント連結 v1（合成受入用、draft）
+
+対象は UX-CC-W2/W4/W5、CC-INV-02/03/04/06/07、CC-NODE-03/07、U7/U13/U16。
+正本は ana-engine の既存 FlowDefinition、Catalog、ServiceRegistry、Engine と SQLite 台帳。
+C++23 の connect にイベント受付の版固定、SFPC の現在状態への投影、金額の変換と制限付きの提供者ポートを置く。
+実サービスの書込を許す設定、エージェントの起動、新たな HTTP 入口は追加しない。
+
+### 定義の読み方
+
+[native/tests/ana/fixtures/skills](../../native/tests/ana/fixtures/skills/) の
+`*-manifest.json` が承認対象の固定表。構造は `manifest.schema.json` を参照。
+ホストが審査済みの定義を選び、イベントから定義・権限・実行先を指定させない。
+SkillDescriptor はこの表の skills と既存の各 Catalog.answers の組で読む。
+service、subject、version、宣言ダイジェスト、effect、evidence に、needs、outcomes、errors、
+exec（待ち・期限・保持・試行数・取消）、auth（scope・対象・承認）、lifecycle が対応する。
+cost は runtimeAI=false、maxWrites は 0 または 1。AI が候補を提案した後の検査も
+`compile_skills` で行う。実行は固定された宣言だけを参照する。
+
+- `receipt-total` は確定イベント → 要約参照 → 条件 → 円表示 → 承認 → 送信依頼 → 照会。
+  入力は不透明な event だけ。Qs が所有する同じ版を承認後にも照合し、私用の確定済みレシート、
+  done/manual、JPY、整数 1〜9007199254740991 のときだけ使う。合計は円、補助単位は使わない。
+  参照の中身はポートで一時的に扱い、preview も送信前に失われたら書き込まない。
+- `build-count` は別の通知 → 件数読取 → 正整数の検査。外部書込なし。両方で同じ実行器を使う。
+- 版や提供元の相違、未知フィールド、任意コマンド、循環、動的 route、型不一致、予算超過を拒否。
+  固定表の差替えは人がコードと同じく審査し、動作中の run を変更しない。固定表自体は権限を発行しない。
+
+### 入口と復旧
+
+| 操作 | 契約 | 副作用 |
+|---|---|---|
+| compile_skills | ホストが別途許可したデータ種別・宛先、固定表、定義、登録簿を照合する dry-run | なし |
+| execute | 認証済み tenant・project・service・actor、trigger、chain（event）、call は 1 固定 | run と受付を同一取引で記録 |
+| read_chain | 同じ主体と chain、afterSeq（既定 0） | なし |
+
+[AIFormat SFPC](https://github.com/LUDIARS/AIFormat/blob/b126866b191180ff9a7b4c0b3157fc464d0530f1/protocol/stateful-process-chain.md) の
+単一の根のローカル投影。durable=true。既存の ANA 台帳の保持期間に従い、期限で再送を解禁しない。
+呼出元と chain・call で受付を一意にし、主体または版の相違は conflict。別主体の照会は CHAIN_NOT_FOUND。
+根は workflow。記録済み工程の結果を発生順に子とし、単位番号、after、seq を履歴から再現する。
+pending のまま切断したら read_chain で差分照会する。成功は完了条件を満たした時だけ。
+実サービス間の SFPC フレーム送受信、push の引継ぎ、複数 call、任意の deadline は対象外。
+
+Conexus の POST /v1/messages は Idempotency-Key と route・operation・text だけ。
+キーは tenant、project、flow と版、event、許可した route と binding 版から決める。
+202 と同一キーの重複 200 は受付まで。GET /v1/messages/:id が同じ ID で sent かつ
+provider_accepted のときだけ LINE 受付済みとする。端末への到着は未確認。
+pending は 1 秒間隔で最大 6 回読み、超過は人に渡す。401/403/429 は Cc で再投稿しない。
+provider 側の一時エラーは Conexus の同じ job で扱う。応答喪失、結果不明、照合不能は再投稿せず確認する。
+取消は未送信分を止める。受諾済みの外部副作用を取り消さない。
+
+データは device_local、user、personal-data、cache 禁止。ANA の event-chain は run の参照と
+主体のハッシュだけ。run は不透明な参照、宣言版、判断と結果を保持する。金額や本文、実宛先、認証値は
+汎用履歴・操作ログに残さない。テスト台帳は試験限りで、復旧には元の台帳をそのまま使う。
+この枝で提供者を有効にするのは合成試験だけ。確認済みの本人認証と独立した承認検証を実サービスへ
+適用できるまで、U16 の運用上の制限を保つ。

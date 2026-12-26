@@ -44,6 +44,7 @@
 #include "control_cards/reminder.hpp"
 #include "cron/sources.hpp"
 #include "deploy/checkout_deploy.hpp"
+#include "deploy/notice_desk.hpp"
 #include "deploy/runtime.hpp"
 #include "deploy/subsidiary_targets.hpp"
 #include "notify/discord_config.hpp"
@@ -1757,6 +1758,7 @@ int main() {
 	std::unique_ptr<notify::DiscordConfigRepository> deploy_config;
 	std::unique_ptr<deploy::DeployLedgers> deploy_ledgers;
 	std::unique_ptr<deploy::DeployNoticeRuntime> deploy_runtime;
+	std::unique_ptr<deploy::NoticeDesk> notice_desk;
 	std::unique_ptr<shared::Periodic> self_deployment;
 	std::unique_ptr<deploy::CheckoutDeployer> checkout_deployer;
 	std::unique_ptr<deploy::CheckoutNoticeWatch> checkout_watch;
@@ -1799,6 +1801,9 @@ int main() {
 		if (!discord_rest) std::cerr << "concordia: deploy notices: CONCORDIA_DISCORD_ENABLED is not 1, so channel notices fail (webhooks still work)\n";
 	}
 	if (deploy_notices) {
+		//受けた知らせは裏で配り、送ってきたサービスを 1 秒より長く待たせない。残りがあれば、待ち受けを始めるときに続ける
+		notice_desk = std::make_unique<deploy::NoticeDesk>(deploy::NoticeDeskOptions{}, deploy_ledgers.get(), shared::now_ms,
+			[runtime = deploy_runtime.get(), log](const std::string& kind, const lapilli::Json& body) { return deploy::run_notice(*runtime, kind, body, log); }, log);
 		//Cc 自身の配備 (TS 版 startSelfDeploymentReport)。起動の 15 秒後に 1 回だけ
 		auto* runtime = deploy_runtime.get();
 		auto done = std::make_shared<std::atomic<bool>>(false);
@@ -2790,6 +2795,7 @@ int main() {
 	deps.testing = testing_deps;
 	deps.deploy.enabled = deploy_notices;
 	deps.deploy.runtime = deploy_runtime.get();
+	deps.deploy.desk = notice_desk.get();
 	deps.deploy.loopback_host = app::is_loopback_host(host);
 	deps.deploy.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 	deps.test_forum.enabled = test_forum_sync != nullptr;
@@ -2988,6 +2994,7 @@ int main() {
 	if (conflux_tick) conflux_tick->start();
 	if (notice_poll) notice_poll->start();
 	if (self_deployment) self_deployment->start();
+	if (notice_desk) notice_desk->resume();
 	if (desk_runtime) desk_runtime->start();
 	for (auto* bot : {&discord_switch, &slack_switch}) {
 		if (const auto started = bot->start(); !started.ok) std::cerr << "concordia: bot connection failed: " << started.error.value_or(started.status) << "\n";
@@ -3025,6 +3032,7 @@ int main() {
 	checkout_stopping->store(true);
 	if (checkout_lane) checkout_lane->stop();
 	if (self_deployment) self_deployment->stop();
+	if (notice_desk) notice_desk->stop();
 	if (release_cards) release_cards->stop();
 	if (chat_relay_runtime) chat_relay_runtime->stop();
 	if (status_channel) status_channel->stop();

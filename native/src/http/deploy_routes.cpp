@@ -62,46 +62,11 @@ ServerResponse service_notice(const DeployRouteDeps& deps, const ServerRequest& 
 	}
 }
 
-Json targets_only(const std::vector<deploy::DeliveryResult>& results) {
-	Json out = Json::array();
-	for (const auto& result : results) out.push_back(deploy::target_json(result.target));
-	return out;
-}
-
-ServerResponse service_deployed(const DeployRouteDeps& deps, const Json& body) {
-	const auto event = deploy::parse_service_deployed(body);
-	if (!event) return error(400, "invalid_body");
-	const auto outcome = deps.runtime->service_deployed(*event);
-	const Json detail{{"code", event->code}, {"currentHash", event->current_hash}, {"delivered", deploy::delivery_results_json(outcome.results.delivered)},
-		{"failed", deploy::delivery_results_json(outcome.results.failed)}};
-	log(deps, std::string(outcome.results.failed.empty() ? "service.deployed delivery completed " : "service.deployed delivery partially failed ") +
-		detail.dump());
-	return json(outcome.duplicate ? 200 : 202, deploy::deployment_outcome_json(outcome));
-}
-
-ServerResponse release_published(const DeployRouteDeps& deps, const Json& body) {
-	const auto event = deploy::parse_release_published(body);
-	if (!event) return error(400, "invalid_body");
-	const auto outcome = deps.runtime->release_published(*event);
-	const Json detail{{"repository", event->repository}, {"tag", event->tag}, {"duplicate", outcome.duplicate}, {"unconfigured", outcome.unconfigured},
-		{"delivered", targets_only(outcome.results.delivered)}, {"failed", deploy::delivery_results_json(outcome.results.failed)}};
-	const char* message = !outcome.results.failed.empty() ? "release-published delivery failed "
-		: outcome.unconfigured							  ? "release-published delivery skipped because no destination is configured "
-														  : "release-published delivery completed ";
-	log(deps, message + detail.dump());
-	return json(outcome.duplicate ? 200 : 202, deploy::release_outcome_json(outcome));
-}
-
-ServerResponse package_updates(const DeployRouteDeps& deps, const Json& body) {
-	const auto event = deploy::parse_package_updates(body);
-	if (!event) return error(400, "invalid_body");
-	if (!deps.runtime->deploy_channel_configured()) return error(503, "not_configured");
-	const auto outcome = deps.runtime->package_updates(*event);
-	const auto result = deploy::package_outcome_json(outcome);
-	const Json detail{{"runId", event->run_id}, {"messages", event->messages.size()}, {"delivered", outcome.delivered}, {"failed", result.at("failed")},
-		{"duplicate", outcome.duplicate}};
-	log(deps, std::string(outcome.failed.empty() ? "package-updates delivery completed " : "package-updates delivery partially failed ") + detail.dump());
-	return json(202, result);
+//知らせの種類。知らせの道でなければ空
+std::string notice_kind(std::string_view path) {
+	if (path == kServiceDeployedPath) return deploy::kDeployedNotice;
+	if (path == kReleasePublishedPath) return deploy::kReleaseNotice;
+	return path == kPackageUpdatesPath ? deploy::kPackageNotice : "";
 }
 
 } // namespace
@@ -120,9 +85,12 @@ std::optional<ServerResponse> handle_deploy_events(const DeployRouteDeps& deps, 
 			return error(401, "unauthorized");
 		}
 		const auto body = zod::read_body(request, kBodyLimit);
-		if (path == kServiceDeployedPath) return service_deployed(deps, body);
-		if (path == kReleasePublishedPath) return release_published(deps, body);
-		return package_updates(deps, body);
+		const auto kind = notice_kind(path);
+		if (!deploy::is_notice(kind, body)) return error(400, "invalid_body");
+		if (kind == deploy::kPackageNotice && !deps.runtime->deploy_channel_configured()) return error(503, "not_configured");
+		const auto answer = deps.desk != nullptr ? deps.desk->submit(kind, body) : deploy::run_notice(*deps.runtime, kind, body, deps.log);
+		if (!answer) return json(202, Json{{"pending", true}});
+		return json(answer->status, answer->body);
 	} catch (const std::exception& e) {
 		log(deps, "deploy event " + std::string(path) + " failed: " + e.what());
 		return error(500, "internal_error");

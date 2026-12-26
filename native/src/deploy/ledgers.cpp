@@ -47,6 +47,13 @@ constexpr const char* kCreatePending = R"SQL(CREATE TABLE IF NOT EXISTS notice_p
       queued_at INTEGER NOT NULL,
       PRIMARY KEY (kind, subject, version, target)
     ))SQL";
+constexpr const char* kCreateInbox = R"SQL(CREATE TABLE IF NOT EXISTS notice_inbox (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      body TEXT NOT NULL,
+      received_at INTEGER NOT NULL,
+      retries INTEGER NOT NULL DEFAULT 0
+    ))SQL";
 constexpr const char* kCreateServiceNotice = R"SQL(CREATE TABLE IF NOT EXISTS service_notice_ledger (
       sender TEXT NOT NULL,
       notice_id TEXT NOT NULL,
@@ -74,6 +81,7 @@ const std::vector<TableShape>& tables() {
 		{"project_notice_ledger", kCreateProject, {"repository", "code", "project", "repo_url", "armed_at", "notified_at"}},
 		{"package_update_ledger", kCreatePackage, {"run_id", "message_index", "received_at"}},
 		{"notice_pending", kCreatePending, {"kind", "subject", "version", "target", "queued_at"}},
+		{"notice_inbox", kCreateInbox, {"id", "kind", "body", "received_at", "retries"}},
 		{"service_notice_ledger", kCreateServiceNotice, {"sender", "notice_id", "received_at"}},
 		{"checkout_deploy_queue", kCreateCheckoutQueue, {"id", "repository", "sha", "queued_at", "started_at"}},
 	};
@@ -182,6 +190,39 @@ NoticeLedger DeployLedgers::service(const std::string& sender, const std::string
 		insert.bind_all(sender, notice_id, now_ms_());
 		return insert.run().changes == 1;
 	});
+}
+
+DeployLedgers::InboxNotice DeployLedgers::keep_notice(const std::string& kind, const std::string& body) {
+	const std::lock_guard lock(mutex_);
+	InboxNotice out{.kind = kind, .body = body, .received_at = now_ms_()};
+	auto insert = db_.prepare("INSERT INTO notice_inbox(kind, body, received_at) VALUES (?, ?, ?)");
+	insert.bind_all(kind, body, out.received_at);
+	out.id = insert.run().last_insert_rowid;
+	return out;
+}
+
+void DeployLedgers::count_notice_retry(std::int64_t id) {
+	const std::lock_guard lock(mutex_);
+	auto update = db_.prepare("UPDATE notice_inbox SET retries = retries + 1 WHERE id = ?");
+	update.bind_all(id);
+	update.run();
+}
+
+void DeployLedgers::drop_notice(std::int64_t id) {
+	const std::lock_guard lock(mutex_);
+	auto remove = db_.prepare("DELETE FROM notice_inbox WHERE id = ?");
+	remove.bind_all(id);
+	remove.run();
+}
+
+std::vector<DeployLedgers::InboxNotice> DeployLedgers::kept_notices() {
+	const std::lock_guard lock(mutex_);
+	std::vector<InboxNotice> out;
+	auto select = db_.prepare("SELECT id, kind, body, received_at, retries FROM notice_inbox ORDER BY id");
+	select.for_each([&out](const lapilli::sqlite::Statement& s) {
+		out.push_back({s.column_int64(0), s.column_text(1), s.column_text(2), s.column_int64(3), static_cast<int>(s.column_int64(4))});
+	});
+	return out;
 }
 
 void DeployLedgers::queue_checkout(const std::string& repository, const std::optional<std::string>& sha) {

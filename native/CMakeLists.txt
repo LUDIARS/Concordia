@@ -255,6 +255,7 @@ add_library(concordia_core STATIC
 	src/release/confirm.cpp
 	src/deploy/notices.cpp
 	src/deploy/ledgers.cpp
+	src/deploy/notice_desk.cpp
 	src/deploy/checkout_deploy.cpp
 	src/deploy/runtime.cpp
 	src/deploy/subsidiary_targets.cpp

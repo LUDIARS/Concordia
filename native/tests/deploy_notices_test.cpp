@@ -5,6 +5,7 @@
 // 同じ入力で C++ 版の答えと外へ送った中身 (Discord の REST の宛先と本文、webhook の URL と本文、Revisor への要求) が同じかを見る。
 // 鍵が無いときの loopback の扱い・公開側の拒否・旗が切のときの 503・確認の結果の本文は C++ 版だけのテスト
 #include "deploy/ledgers.hpp"
+#include "deploy/notice_desk.hpp"
 #include "deploy/notices.hpp"
 #include "deploy/runtime.hpp"
 #include "http/deploy_routes.hpp"
@@ -16,11 +17,15 @@
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
 
+#include <chrono>
+#include <condition_variable>
 #include <filesystem>
-#include <set>
 #include <fstream>
 #include <iostream>
+#include <mutex>
+#include <set>
 #include <sstream>
+#include <thread>
 
 #include <stdlib.h>
 
@@ -498,6 +503,118 @@ LAPILLI_TEST("知らせの台帳: 届かなかった宛先だけを、送り直�
 	LAPILLI_CHECK(!outcome.duplicate && outcome.results.failed.empty());
 	LAPILLI_CHECK(sent == (std::vector<std::string>{"slack"}));
 	LAPILLI_CHECK(publish().duplicate && sent.empty());
+}
+
+namespace {
+
+//配る所の代わり。hold の間は、どの知らせも終わらない
+struct SlowRun {
+	std::mutex mutex;
+	std::condition_variable changed;
+	bool hold = false;
+	int fails = 0;	//この回数だけ、届かなかった宛先を残す
+	std::vector<std::string> ran;
+
+	std::optional<NoticeAnswer> operator()(const std::string& kind, const Json& body) {
+		std::unique_lock lock(mutex);
+		ran.push_back(kind + " " + body.dump());
+		changed.notify_all();
+		changed.wait(lock, [this] { return !hold; });
+		return NoticeAnswer{202, Json{{"ok", true}}, fails-- > 0};
+	}
+	void release() {
+		{
+			const std::lock_guard lock(mutex);
+			hold = false;
+		}
+		changed.notify_all();
+	}
+	bool ran_times(std::size_t count) {
+		std::unique_lock lock(mutex);
+		return changed.wait_for(lock, std::chrono::seconds(60), [&] { return ran.size() >= count; });
+	}
+};
+
+} // namespace
+
+LAPILLI_TEST("知らせの受け付け: 1 秒で終わらなければ先に答え、残りは裏で配り、再起動の後も続ける (C++ 版だけの違い)") {
+	TempDb temp;
+	auto db = temp.open();
+	ensure_deploy_ledger_schema(db);
+	DeployLedgers ledgers(std::move(db), [] { return g_now; });
+	SlowRun run;
+	const auto call = [&run](const std::string& kind, const Json& body) { return run(kind, body); };
+	NoticeDeskOptions options;
+	options.retry_after = {std::chrono::milliseconds(1), std::chrono::milliseconds(1), std::chrono::milliseconds(1)};
+	const auto empties = [&ledgers] {
+		for (int i = 0; i < 6000 && !ledgers.kept_notices().empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+		return ledgers.kept_notices().empty();
+	};
+	{
+		options.wait = std::chrono::seconds(60);
+		NoticeDesk desk(options, &ledgers, [] { return g_now; }, call, {});
+		//間に合えば、その答え。届かなかった宛先は相手が知るので、こちらから送り直さない
+		run.fails = 1;
+		const auto answer = desk.submit("a", Json{{"n", 1}});
+		LAPILLI_CHECK(answer && answer->left && answer->status == 202);
+		LAPILLI_CHECK(empties());
+		LAPILLI_CHECK_EQ(run.ran.size(), std::size_t{1});
+	}
+	{
+		options.wait = std::chrono::milliseconds(20);
+		NoticeDesk desk(options, &ledgers, [] { return g_now; }, call, {});
+		run.hold = true;
+		run.fails = 9;
+		LAPILLI_CHECK(!desk.submit("b", Json{{"n", 2}}));
+		//配っている途中の物があっても、次の知らせを待たせない
+		LAPILLI_CHECK(!desk.submit("c", Json{{"n", 3}}));
+		LAPILLI_CHECK(run.ran_times(3));
+		LAPILLI_CHECK_EQ(ledgers.kept_notices().size(), std::size_t{2});
+		run.release();
+		//先に答えた知らせは、届かなかった宛先へ 3 回まで送り直す
+		LAPILLI_CHECK(empties());
+		LAPILLI_CHECK_EQ(run.ran.size(), std::size_t{1 + 2 * 4});
+	}
+	//配る前に落ちた物は続け、古すぎる物は捨てる
+	run.fails = 0;
+	run.ran.clear();
+	ledgers.keep_notice("old", "{}");
+	g_now += options.keep_ms + 1;
+	ledgers.keep_notice("d", R"({"n":4})");
+	NoticeDesk desk(options, &ledgers, [] { return g_now; }, call, {});
+	desk.resume();
+	LAPILLI_CHECK(empties());
+	desk.stop();
+	LAPILLI_CHECK(run.ran == std::vector<std::string>({R"(d {"n":4})"}));
+}
+
+LAPILLI_TEST("知らせの口は、裏で配る所があれば、間に合わないときに受け付けたことだけを答える (C++ 版だけの違い)") {
+	RouteStage stage;
+	SlowRun run;
+	run.hold = true;
+	NoticeDeskOptions options;
+	options.wait = std::chrono::milliseconds(20);
+	NoticeDesk desk(options, stage.ledgers.get(), [] { return g_now; },
+		[&](const std::string& kind, const Json& body) {
+			run(kind, body);
+			return run_notice(*stage.runtime, kind, body, {});
+		},
+		{});
+	http::DeployRouteDeps deps;
+	deps.enabled = true;
+	deps.runtime = stage.runtime.get();
+	deps.desk = &desk;
+	const Json token = fixture().at("route_settings").at("token");
+	const Json body{{"source", "ergo-watch"}, {"runId", "desk-1"}, {"messages", Json::array({Json{{"text", "更新"}, {"private", false}}})}};
+	const auto send = [&](const Json& value) { return http::handle_deploy_events(deps, post("/v1/events/package-updates", token, value), http::RequestContext{}); };
+	LAPILLI_CHECK_EQ(send(Json::object())->status, 400);
+	const auto accepted = send(body);
+	LAPILLI_CHECK_EQ(accepted->status, 202);
+	LAPILLI_CHECK_EQ(accepted->body, std::string(R"({"pending":true})"));
+	run.release();
+	desk.stop();
+	LAPILLI_CHECK_EQ(stage.sent.size(), std::size_t{1});
+	LAPILLI_CHECK(stage.ledgers->kept_notices().empty());
 }
 
 LAPILLI_TEST("サービスの知らせ: 鍵の名前で管制のチャンネルへ 1 回だけ出し、届かなければ同じ ID で送り直せる") {

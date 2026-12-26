@@ -1,5 +1,6 @@
 // http/zod_schema: 組み立てた型の答えを、本物の zod v3 の答え (native/parity/tools/zod_schema.mjs) と全部の組で突き合わせる。
 #include "http/zod_schema.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/test/check.hpp>
 

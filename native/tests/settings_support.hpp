@@ -4,6 +4,7 @@
 #include "config/env.hpp"
 #include "settings/config_tables.hpp"
 #include "shared/secret_box.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/json.hpp>
@@ -18,7 +19,11 @@
 #include <string>
 #include <utility>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 namespace concordia::test {
 

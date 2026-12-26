@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <stdexcept>
 
 namespace concordia::federation {
 
@@ -20,12 +21,78 @@ std::int64_t system_now() {
 	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
+//もう配らない
+bool is_settled(AssignmentState state) { return state != AssignmentState::Queued && state != AssignmentState::Leased; }
+
 } // namespace
 
 TaskLedger::TaskLedger(TaskLedgerDeps deps) : deps_(std::move(deps)) {
 	if (!deps_.now) deps_.now = system_now;
 	if (!deps_.new_id) deps_.new_id = [](std::string_view prefix) { return std::string(prefix) + "-" + shared::random_uuid(); };
 	if (!deps_.is_dedicated_runner) deps_.is_dedicated_runner = [](const std::string&) { return false; };
+	for (auto& task : deps_.saved) {
+		TaskRow row;
+		static_cast<LedgerTask&>(row) = std::move(task);
+		//止まっていた間は、延ばす知らせを受けられなかった。持ち主がつなぎ直して延ばすのを、貸出 1 回分だけ待つ
+		if (row.record.state == AssignmentState::Leased) row.record.lease_expires_at = deps_.now() + deps_.lease_ms;
+		row.order = next_order_++;
+		const auto id = row.record.task_id;
+		if (row.origin) origins_.emplace(*row.origin, id);
+		tasks_.emplace(id, std::move(row));
+	}
+	deps_.saved.clear();
+}
+
+template <class F>
+auto TaskLedger::locked(F&& run) {
+	std::vector<FinishedAssignment> finished;
+	std::set<std::string> changed;
+	auto out = [&] {
+		std::lock_guard lock(mutex_);
+		auto result = std::forward<F>(run)();
+		finished.swap(finished_);
+		changed.swap(changed_);
+		return result;
+	}();
+	if (observer_) {
+		for (const auto& item : finished) observer_(item);
+	}
+	if (change_observer_) {
+		for (const auto& id : changed) change_observer_(id);
+	}
+	return out;
+}
+
+bool TaskLedger::keep(const std::vector<TaskRow*>& rows) {
+	const auto now = deps_.now();
+	std::vector<const LedgerTask*> tasks;
+	for (TaskRow* row : rows) {
+		row->updated_at = now;
+		tasks.push_back(row);
+		changed_.insert(row->record.task_id);
+	}
+	try {
+		if (deps_.save) deps_.save(tasks);
+	} catch (const std::exception& error) {
+		if (deps_.log) deps_.log(std::string("federation task ledger could not be saved: ") + error.what());
+		return false;
+	}
+	return true;
+}
+
+void TaskLedger::prune(std::int64_t now) {
+	std::vector<std::string> old;
+	for (const auto& [id, row] : tasks_) {
+		if (is_settled(row.record.state) && row.updated_at < now - kTaskRetentionMs) old.push_back(id);
+	}
+	if (old.empty()) return;
+	try {
+		if (deps_.forget) deps_.forget(old);
+	} catch (const std::exception& error) {
+		if (deps_.log) deps_.log(std::string("federation task ledger could not be pruned: ") + error.what());
+		return;
+	}
+	for (const auto& id : old) erase(id);
 }
 
 bool TaskLedger::is_runner_frame(const Frame& frame) {
@@ -102,6 +169,7 @@ void TaskLedger::dispatch() {
 		return a->record.task_id < b->record.task_id;
 	});
 	std::map<std::string, std::vector<TaskRow*>> batches;
+	std::vector<std::pair<TaskRow*, TaskRow>> before;	//残せなかったときに戻す
 	for (TaskRow* row : queued) {
 		std::vector<RunnerCapability> candidates;
 		for (const auto& [runner_id, runner] : runners_) {
@@ -111,11 +179,23 @@ void TaskLedger::dispatch() {
 		if (!chosen) continue;
 		const auto next = grant_lease(row->record, {deps_.new_id("asg"), chosen->runner_id, deps_.now(), deps_.lease_ms});
 		if (!next) continue;
+		before.emplace_back(row, *row);
 		row->record = *next;
 		row->sent_at = deps_.now();
 		auto& runner = runners_.at(chosen->runner_id);
 		runner.free = std::max(0, runner.free - 1);
 		batches[chosen->runner_id].push_back(row);
+	}
+	if (before.empty()) return;
+	//渡す前に残す。残さずに渡して止まると、次の起動でもう一度渡してしまう
+	std::vector<TaskRow*> granted;
+	for (const auto& [row, old] : before) granted.push_back(row);
+	if (!keep(granted)) {
+		for (auto& [row, old] : before) {
+			++runners_.at(*row->record.runner_id).free;
+			*row = std::move(old);
+		}
+		return;	//次の見回りでやり直す
 	}
 	for (auto& [runner_id, batch] : batches) {
 		auto& runner = runners_.at(runner_id);
@@ -129,6 +209,8 @@ void TaskLedger::dispatch() {
 		if (!deps_.send(runner_id, frame)) {
 			runner.connected = false;
 			for (TaskRow* row : batch) row->record = return_undelivered(row->record);
+			//残せなければ、DB では貸し出したままになる。次の起動では結果が不明な物として人へ返り、二度は渡らない
+			keep(batch);
 		}
 	}
 }
@@ -160,8 +242,16 @@ void TaskLedger::settle(const std::string& runner_id, const std::string& assignm
 		ack(runner_id, assignment_id, true, std::string("duplicate"));
 		return;
 	}
+	const auto old = *row;
+	const auto finished = finished_.size();
 	row->record = *decision.next;
 	apply(*row);
+	if (!keep({row})) {
+		//受け取ったと答えない。相手は結果を持ち続け、また送ってくる
+		*row = old;
+		finished_.resize(finished);
+		return;
+	}
 	ack(runner_id, assignment_id, true, std::nullopt);
 	dispatch();
 }
@@ -228,7 +318,19 @@ void TaskLedger::on_result(const std::string& runner_id, const TaskResultFrame& 
 }
 
 TaskView TaskLedger::submit(const SubmitTaskInput& input) {
-	std::lock_guard lock(mutex_);
+	return locked([&] { return add(input); });
+}
+
+void TaskLedger::erase(const std::string& task_id) {
+	const auto it = tasks_.find(task_id);
+	if (it->second.origin) origins_.erase(*it->second.origin);
+	tasks_.erase(it);
+}
+
+TaskView TaskLedger::add(const SubmitTaskInput& input) {
+	if (input.origin) {
+		if (const auto known = origins_.find(*input.origin); known != origins_.end()) return view_of(tasks_.at(known->second));
+	}
 	TaskRow row;
 	row.record = new_assignment_record(deps_.new_id("task"));
 	row.stage = input.stage;
@@ -238,6 +340,7 @@ TaskView TaskLedger::submit(const SubmitTaskInput& input) {
 	row.untrusted_input = input.untrusted_input;
 	row.brief = input.brief;
 	row.approval = input.approval;
+	row.origin = input.origin;
 	row.created_at = deps_.now();
 	//受け手が読めない長さは配らない (フレームごと捨てられ、待ち続ける)。積んだ側は、作業の失敗として受け取る
 	if (const auto length = lapilli::text::js_length(input.brief); length < 1 || length > kBriefMaxChars) {
@@ -245,22 +348,29 @@ TaskView TaskLedger::submit(const SubmitTaskInput& input) {
 		row.result = TaskResultView{std::string(name_of(TaskOutcome::Failed)), "依頼文が " + std::to_string(length) + " 文字あり、渡せる長さ (1〜" + std::to_string(kBriefMaxChars) +
 			" 文字) に収まらないので、作業を始めていません。短くして出し直してください。", std::nullopt, std::nullopt};
 	}
+	if (!keep({&row})) throw std::runtime_error("the federation task ledger could not be saved");
 	row.order = next_order_++;
 	const auto task_id = row.record.task_id;
+	if (row.origin) origins_.emplace(*row.origin, task_id);
 	tasks_.emplace(task_id, std::move(row));
 	dispatch();
 	return view_of(tasks_.at(task_id));
 }
 
 bool TaskLedger::withdraw(const std::string& task_id) {
-	std::lock_guard lock(mutex_);
+	return locked([&] { return take_back(task_id); });
+}
+
+bool TaskLedger::take_back(const std::string& task_id) {
 	const auto it = tasks_.find(task_id);
 	if (it == tasks_.end() || it->second.record.state != AssignmentState::Queued) return false;
 	const auto& row = it->second;
 	const bool untouched = !row.record.assignment_id;
 	const bool declined = row.record.settled && row.record.assignment_id == row.record.settled->assignment_id && row.result && row.result->outcome == name_of(TaskOutcome::Declined);
 	if (!untouched && !declined) return false;
-	tasks_.erase(it);
+	if (deps_.forget) deps_.forget({task_id});
+	erase(task_id);
+	changed_.insert(task_id);
 	return true;
 }
 
@@ -269,6 +379,12 @@ std::optional<TaskView> TaskLedger::get(const std::string& task_id) const {
 	const auto it = tasks_.find(task_id);
 	if (it == tasks_.end()) return std::nullopt;
 	return view_of(it->second);
+}
+
+std::optional<TaskView> TaskLedger::find(const std::string& origin) const {
+	std::lock_guard lock(mutex_);
+	const auto it = origins_.find(origin);
+	return it == origins_.end() ? std::nullopt : std::optional(view_of(tasks_.at(it->second)));
 }
 
 std::vector<TaskView> TaskLedger::list() const {
@@ -307,16 +423,13 @@ std::vector<PendingReason> TaskLedger::pending_reasons(const TaskView& task) con
 }
 
 void TaskLedger::handle_frame(const std::string& runner_id, const Frame& frame) {
-	std::vector<FinishedAssignment> finished;
-	{
-		std::lock_guard lock(mutex_);
+	locked([&] {
 		if (const auto* f = std::get_if<TaskClaimFrame>(&frame)) on_claim(runner_id, *f);
 		else if (const auto* f = std::get_if<TaskHeartbeatFrame>(&frame)) on_heartbeat(runner_id, *f);
 		else if (const auto* f = std::get_if<TaskVerdictFrame>(&frame)) on_verdict(runner_id, *f);
 		else if (const auto* f = std::get_if<TaskResultFrame>(&frame)) on_result(runner_id, *f);
-		finished.swap(finished_);
-	}
-	for (const auto& item : finished) observer_(item);
+		return true;
+	});
 }
 
 void TaskLedger::detach(const std::string& runner_id) {
@@ -325,10 +438,21 @@ void TaskLedger::detach(const std::string& runner_id) {
 }
 
 void TaskLedger::tick() {
-	std::lock_guard lock(mutex_);
-	const auto at = deps_.now();
-	for (auto& [id, row] : tasks_) row.record = expire_lease(row.record, at);
-	dispatch();
+	locked([&] {
+		const auto at = deps_.now();
+		std::vector<TaskRow*> expired;
+		for (auto& [id, row] : tasks_) {
+			auto next = expire_lease(row.record, at);
+			if (next == row.record) continue;
+			row.record = std::move(next);
+			expired.push_back(&row);
+		}
+		//残せなくても人へ返す。DB では貸し出したままで、次の起動でまた期限が切れる
+		if (!expired.empty()) keep(expired);
+		prune(at);
+		dispatch();
+		return true;
+	});
 }
 
 } // namespace concordia::federation

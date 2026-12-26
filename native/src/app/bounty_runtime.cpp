@@ -15,6 +15,7 @@ namespace concordia::app {
 namespace {
 
 constexpr std::chrono::milliseconds kTickEvery{120000};
+const std::string kRunOrigin = "bounty:";	//台帳のタスクの origin。後ろは走行 ID
 constexpr const char* kLimitKey = "bounty.hotfix_daily_limit";
 constexpr const char* kCocoiruKey = "bounty.cocoiru_operator_key_enc";
 
@@ -79,9 +80,8 @@ bounty::FlowPorts BountyRuntime::flow_ports() {
 		input.provider = "claude";
 		input.untrusted_input = true;	//報告者の書いた文を含むので、組織の専用ランナーだけが受け取る
 		input.brief = brief;
-		const auto task_id = deps_.ledger->submit(input).task_id;
-		const std::lock_guard lock(runs_mutex_);
-		runs_[run_id] = task_id;
+		input.origin = kRunOrigin + run_id;
+		deps_.ledger->submit(input);
 	};
 	ports.run = [this](const std::string& run_id) { return find_run(run_id); };
 	const auto* projects = deps_.projects;
@@ -107,17 +107,10 @@ bounty::FlowPorts BountyRuntime::flow_ports() {
 
 std::optional<bounty::Run> BountyRuntime::find_run(const std::string& run_id) {
 	using federation::AssignmentState;
-	std::string task_id;
-	{
-		const std::lock_guard lock(runs_mutex_);
-		const auto it = runs_.find(run_id);
-		if (it == runs_.end()) return std::nullopt;
-		task_id = it->second;
-	}
-	const auto task = deps_.ledger ? deps_.ledger->get(task_id) : std::nullopt;
+	const auto task = deps_.ledger ? deps_.ledger->find(kRunOrigin + run_id) : std::nullopt;
 	if (!task) return std::nullopt;
 	bounty::Run run;
-	run.runner_id = task->runner_id.value_or("federation:" + task_id);
+	run.runner_id = task->runner_id.value_or("federation:" + task->task_id);
 	if (task->state == AssignmentState::Queued || task->state == AssignmentState::Leased) return run;
 	run.state = task->state == AssignmentState::Done ? bounty::Run::State::done : bounty::Run::State::failed;
 	if (task->result) {

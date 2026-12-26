@@ -3,7 +3,7 @@
 // TS 版は Cc がセッションを起こしていた。C++ 版は作業をタスク台帳に積み、ランナーの結果を待つ (計画の決定 21)。
 // - 積んだら cc:gen5-implement-started (ステップ 7 のシグナル) を積む
 // - 済めば cc:gen5-implement-finished、精査で断られたら cc:gen5-implement-refused、失敗は cc:gen5-implement-failed
-// - 台帳が答えを持たない (管制の再起動で消えた) ときは積み直す。作業ブランチは元の記録から決まるので同じ名前になる
+// - 台帳が答えを持たない (行が消えた) ときは積み直す。作業ブランチは元の記録から決まるので同じ名前になる
 #pragma once
 #include "gen5/driver_ports.hpp"
 #include "gen5/job_runner.hpp"

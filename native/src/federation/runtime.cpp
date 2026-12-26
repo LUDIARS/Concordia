@@ -50,13 +50,20 @@ std::optional<FederationEnv> read_federation_env(const EnvLookup& env) {
 	return out;
 }
 
-FederationRuntime::FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version)
-	: env_(std::move(env)), sites_(std::move(sites)), log_(std::move(log)) {
+FederationRuntime::FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version,
+	std::unique_ptr<TaskStore> tasks)
+	: env_(std::move(env)), sites_(std::move(sites)), tasks_(std::move(tasks)), log_(std::move(log)) {
 	const std::set<std::string> dedicated(env_.dedicated_runner_ids.begin(), env_.dedicated_runner_ids.end());
 	TaskLedgerDeps ledger_deps;
 	ledger_deps.send = [this](const std::string& id, const Frame& frame) { return listener_ && listener_->send(id, frame); };
 	//専用ランナーは管制が登録した拠点だけ。失効した拠点は専用として扱わない
 	ledger_deps.is_dedicated_runner = [this, dedicated](const std::string& id) { return dedicated.count(id) > 0 && sites_->is_active(id); };
+	ledger_deps.log = log_;
+	if (tasks_) {
+		ledger_deps.saved = tasks_->load(log_);
+		ledger_deps.save = [store = tasks_.get()](const std::vector<const LedgerTask*>& changed) { store->save(changed); };
+		ledger_deps.forget = [store = tasks_.get()](const std::vector<std::string>& ids) { store->forget(ids); };
+	}
 	ledger_ = std::make_unique<TaskLedger>(std::move(ledger_deps));
 
 	ListenerOptions options;
@@ -148,7 +155,8 @@ std::unique_ptr<FederationRuntime> create_federation_runtime(const EnvLookup& en
 		auto sites = std::make_unique<SitesRepo>(lapilli::sqlite::Database::open(*db_path, options), shared::SecretBox(std::move(*key)), [] {
 			return static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
 		});
-		return std::make_unique<FederationRuntime>(*config, std::move(sites), std::move(log), std::move(hq_version));
+		return std::make_unique<FederationRuntime>(*config, std::move(sites), std::move(log), std::move(hq_version),
+			std::make_unique<TaskStore>(lapilli::sqlite::Database::open(*db_path, options)));
 	} catch (const FederationConfigError&) {
 		throw;
 	} catch (const std::exception& error) {

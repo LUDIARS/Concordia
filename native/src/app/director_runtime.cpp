@@ -81,7 +81,7 @@ std::optional<std::string> DirectorRuntime::run_status(const std::string& run_id
 		return row ? org::text_of(*row, "status") : std::nullopt;
 	});
 	if (stored) return stored;
-	//台帳はメモリにだけあり、再起動で消える。消えたタスクを失敗とみなして工程を止めない (人か作業者の更新を待つ)
+	//終わって 30 日たった行は台帳に無い。無いタスクを失敗とみなして工程を止めない (人か作業者の更新を待つ)
 	if (prefixed || id.starts_with("task-")) return "running";
 	return std::nullopt;
 }

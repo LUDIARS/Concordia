@@ -1,8 +1,15 @@
 // Domain: federation
 // 管制のタスク台帳 (TS 版 task-ledger.test.ts と同じ場合)
 #include "federation/task_ledger.hpp"
+#include "federation/task_store.hpp"
+
+#include "shared/text.hpp"
 
 #include <lapilli/test/check.hpp>
+
+#include <filesystem>
+#include <memory>
+#include <stdexcept>
 
 using namespace concordia::federation;
 
@@ -406,4 +413,185 @@ LAPILLI_TEST("個人情報の作業は、承認の印が無ければ個人のラ
 	LAPILLI_CHECK(t.ledger.submit(input).state == AssignmentState::Leased);
 	t.ledger.handle_frame("dedicated", claim(personal, 1));
 	LAPILLI_CHECK_EQ(t.ledger.get(bare.task_id)->runner_id.value_or(""), std::string("dedicated"));
+}
+
+// ---- DB に残す分 (C++ 版だけ) ----
+
+namespace {
+
+//同じ DB の上で台帳を作り直す (管制の再起動)
+struct Kept {
+	TaskStore store{lapilli::sqlite::Database::open(":memory:", {.create = true})};
+	std::vector<Sent> sent;
+	std::vector<std::string> changed;
+	std::int64_t clock = 1'000'000;
+	int counter = 0;
+	bool writable = true;
+	std::unique_ptr<TaskLedger> ledger;
+
+	Kept() { restart(); }
+	void restart() {
+		TaskLedgerDeps d;
+		d.send = [this](const std::string& runner_id, const Frame& frame) {
+			sent.push_back({runner_id, frame});
+			return true;
+		};
+		d.now = [this] { return clock; };
+		d.new_id = [this](std::string_view prefix) { return std::string(prefix) + "-" + std::to_string(++counter); };
+		d.save = [this](const std::vector<const LedgerTask*>& tasks) {
+			if (!writable) throw std::runtime_error("disk full");
+			store.save(tasks);
+		};
+		d.forget = [this](const std::vector<std::string>& ids) { store.forget(ids); };
+		d.saved = store.load({});
+		ledger = std::make_unique<TaskLedger>(std::move(d));
+		ledger->observe_changes([this](const std::string& id) { changed.push_back(id); });
+	}
+	std::vector<Sent> take() { return std::exchange(sent, {}); }
+	TaskAssignment lease(TaskStage stage = TaskStage::Work) {
+		ledger->submit(task(stage));
+		ledger->handle_frame("runner-a", claim());
+		return assignments(take()).at(0).assignment;
+	}
+};
+
+} // namespace
+
+LAPILLI_TEST("待っていたタスクは、管制が再起動しても待ち続けて、配られる") {
+	Kept t;
+	auto input = task();
+	input.origin = "test:1";
+	input.approval = TaskApproval{"card-1", ApprovalScope::Data, "渡してよい", "owner", 5};
+	const auto view = t.ledger->submit(input);
+	t.restart();
+	LAPILLI_CHECK(t.ledger->get(view.task_id)->state == AssignmentState::Queued);
+	LAPILLI_CHECK_EQ(t.ledger->find("test:1")->task_id, view.task_id);
+	t.ledger->handle_frame("runner-a", claim());
+	const auto assigned = assignments(t.take()).at(0).assignment;
+	LAPILLI_CHECK_EQ(assigned.brief, std::string("README を確認する"));
+	LAPILLI_CHECK(assigned.approval == input.approval);
+	LAPILLI_CHECK(assigned.data_class == TaskDataClass::Internal && assigned.stage == TaskStage::Review);
+}
+
+LAPILLI_TEST("渡したタスクは、管制が再起動しても持ち主の物のままで、二度は配らない") {
+	Kept t;
+	const auto work = t.lease();
+	t.clock += kTaskLeaseMs * 10;	//長く止まっていた
+	t.restart();
+	t.ledger->tick();
+	LAPILLI_CHECK(t.ledger->get(work.task_id)->state == AssignmentState::Leased);
+	//ほかのランナーが来ても渡さない
+	t.ledger->handle_frame("runner-b", claim());
+	LAPILLI_CHECK(assignments(t.take()).empty());
+	//持ち主はつなぎ直して、延ばして、結果を返せる
+	t.ledger->handle_frame("runner-a", TaskHeartbeatFrame{{work.assignment_id}});
+	const auto beat = t.take();
+	LAPILLI_CHECK(std::get<TaskLeaseFrame>(beat.at(0).frame).leases.at(0).lease_expires_at.has_value());
+	t.ledger->handle_frame("runner-a", TaskResultFrame{work.assignment_id, TaskOutcome::Done, "済み", "https://example.test/pr/1", TaskUsage{3, 4}});
+	LAPILLI_CHECK(ack_of(t.take())->accepted);
+	t.restart();
+	const auto done = *t.ledger->get(work.task_id);
+	LAPILLI_CHECK(done.state == AssignmentState::Done);
+	LAPILLI_CHECK(done.result == TaskResultView({"done", "済み", "https://example.test/pr/1", TaskUsage{3, 4}}));
+	//結果の送り直しは、再起動の後でも重複として受け取る
+	t.ledger->handle_frame("runner-a", TaskResultFrame{work.assignment_id, TaskOutcome::Done, "済み", std::nullopt, std::nullopt});
+	const auto again = t.take();
+	LAPILLI_CHECK(ack_of(again)->accepted && ack_of(again)->reason == std::optional<std::string>("duplicate"));
+}
+
+LAPILLI_TEST("再起動の後も持ち主が戻らなければ、渡し直さず人へ返す") {
+	Kept t;
+	const auto work = t.lease();
+	t.restart();
+	t.clock += kTaskLeaseMs;
+	t.ledger->tick();
+	const auto view = *t.ledger->get(work.task_id);
+	LAPILLI_CHECK(view.state == AssignmentState::NeedsHuman && view.result_unknown);
+	t.restart();
+	LAPILLI_CHECK(t.ledger->get(work.task_id)->result_unknown);
+}
+
+LAPILLI_TEST("精査を通った段と、断ったランナーは、再起動の後も覚えている") {
+	Kept t;
+	const auto review = t.lease(TaskStage::Review);
+	t.ledger->handle_frame("runner-a", TaskVerdictFrame{review.assignment_id, TaskVerdict::Proceed, "未着手"});
+	t.ledger->handle_frame("runner-a", claim());
+	const auto work = assignments(t.take()).at(0).assignment;
+	t.ledger->handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Declined, "空きが無い"));
+	t.restart();
+	t.take();
+	t.ledger->handle_frame("runner-a", claim());
+	LAPILLI_CHECK(assignments(t.take()).empty());
+	t.ledger->handle_frame("runner-b", claim());
+	LAPILLI_CHECK(assignments(t.take()).at(0).assignment.stage == TaskStage::Work);
+	LAPILLI_CHECK_EQ(t.ledger->get(review.task_id)->verdict->reason, std::string("未着手"));
+}
+
+LAPILLI_TEST("残せない間は、積まず、配らず、結果を受け取ったと答えない") {
+	Kept t;
+	t.ledger->handle_frame("runner-a", claim());
+	t.take();
+	t.writable = false;
+	LAPILLI_CHECK_THROWS(t.ledger->submit(task()));
+	LAPILLI_CHECK(t.ledger->list().empty());
+	t.writable = true;
+	t.ledger->detach("runner-a");
+	const auto id = t.ledger->submit(task(TaskStage::Work)).task_id;
+	t.writable = false;
+	t.ledger->handle_frame("runner-a", claim());
+	LAPILLI_CHECK(assignments(t.take()).empty());
+	LAPILLI_CHECK(t.ledger->get(id)->state == AssignmentState::Queued);
+	t.writable = true;
+	t.ledger->tick();
+	const auto work = assignments(t.take()).at(0).assignment;
+	t.writable = false;
+	t.ledger->handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Done, "済み"));
+	LAPILLI_CHECK(!ack_of(t.take()));
+	LAPILLI_CHECK(t.ledger->get(id)->state == AssignmentState::Leased);
+	t.writable = true;
+	t.ledger->handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Done, "済み"));
+	LAPILLI_CHECK(ack_of(t.take())->accepted);
+}
+
+LAPILLI_TEST("同じ鍵では二度積まず、変わるたびに知らせ、終わった行は 30 日で消える") {
+	Kept t;
+	auto input = task(TaskStage::Work);
+	input.origin = "test:1";
+	const auto id = t.ledger->submit(input).task_id;
+	LAPILLI_CHECK_EQ(t.ledger->submit(input).task_id, id);
+	LAPILLI_CHECK_EQ(t.ledger->list().size(), std::size_t{1});
+	LAPILLI_CHECK(t.changed == std::vector<std::string>{id});
+	t.ledger->handle_frame("runner-a", claim());
+	t.ledger->handle_frame("runner-a", result(assignments(t.take()).at(0).assignment.assignment_id, TaskOutcome::Done, "済み"));
+	LAPILLI_CHECK_EQ(t.changed.size(), std::size_t{3});
+	//依頼文は、もう配らないので消えている
+	LAPILLI_CHECK(t.store.load({}).at(0).brief.empty());
+	t.clock += kTaskRetentionMs;
+	t.ledger->tick();
+	LAPILLI_CHECK(t.ledger->get(id).has_value());
+	t.clock += 1;
+	t.ledger->tick();
+	LAPILLI_CHECK(!t.ledger->get(id) && !t.ledger->find("test:1"));
+	LAPILLI_CHECK(t.store.load({}).empty());
+	//外した行も消える
+	const auto taken = t.ledger->submit(input).task_id;
+	LAPILLI_CHECK(t.ledger->withdraw(taken) && t.store.load({}).empty() && !t.ledger->find("test:1"));
+}
+
+LAPILLI_TEST("読めない行は飛ばして知らせ、ほかの行は戻す") {
+	const auto dir = std::filesystem::temp_directory_path() / ("cc-ledger-" + concordia::shared::random_uuid());
+	std::filesystem::create_directories(dir);
+	{
+		const auto open = [&] { return lapilli::sqlite::Database::open((dir / "cc.db").string(), {.create = true}); };
+		TaskStore store(open());
+		LedgerTask row;
+		row.record = new_assignment_record("task-1");
+		store.save({&row});
+		auto raw = open();
+		raw.exec("INSERT INTO federation_tasks (task_id, state, created_at, updated_at, task_json) VALUES ('task-2', 'later', 0, 0, '{}')");
+		std::vector<std::string> log;
+		LAPILLI_CHECK_EQ(store.load([&](const std::string& line) { log.push_back(line); }).size(), std::size_t{1});
+		LAPILLI_CHECK(log.size() == 1 && log[0].find("task-2") != std::string::npos);
+	}
+	std::filesystem::remove_all(dir);
 }

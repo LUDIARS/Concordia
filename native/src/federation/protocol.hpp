@@ -99,6 +99,7 @@ struct TaskVerdictFrame {
 struct TaskUsage {
 	std::int64_t input_tokens = 0;
 	std::int64_t output_tokens = 0;
+	bool operator==(const TaskUsage&) const = default;
 };
 struct TaskResultFrame {
 	std::string assignment_id;

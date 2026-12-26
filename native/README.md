@@ -119,7 +119,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_NEXUS_PROPOSALS` | `1` で、Nexus からの辞書の更新の提案 (`POST /v1/nexus/proposals`、決定 71) を受け、人が採用か却下を決められるようにする。`CONCORDIA_MODE=org` と `CONCORDIA_DB_PATH` が要り、受けるには連合の口、採用には `CONCORDIA_ORG_WRITE=1` も要る。既定は切。切でも見る口・メモリの取り下げ・掃除は動く |
 | `CONCORDIA_NEXUS_PROPOSALS_RETENTION_DAYS` | 決まった提案を残す日数 (既定 180、1〜3650)。待っている提案は消さない |
 | `CONCORDIA_SESSION_CHAT` | `1` で、動いているセッションと Web の画面から話す中継 (`/v1/chat/...`、決定 83) を点ける。`CONCORDIA_FEDERATION_LISTEN=1` と `CONCORDIA_NEXUS_OWNERS` が要る (欠ければ起動しない)。使えるのは SSO で名乗った拠点の持ち主本人だけなので、公開ホスト (`CONCORDIA_WEB_PUBLIC_HOST`) が無い間は誰も使えない。本文はメモリだけに置き、DB にも記録にも書かない。既定は切で、切の間は口が 503 `session_chat_disabled`、Nexus から届いた会話のフレームは静かに捨てる |
-| `CONCORDIA_FEDERATION_LISTEN` | `1` で連合の口 (タスクの配分と、`CONCORDIA_SESSION_CHAT=1` のときの会話だけ、WebSocket `/federation/ws`) を立てる。org だけ。`CONCORDIA_DB_PATH` と鍵が要る |
+| `CONCORDIA_FEDERATION_LISTEN` | `1` で連合の口 (タスクの配分と、`CONCORDIA_SESSION_CHAT=1` のときの会話だけ、WebSocket `/federation/ws`) を立てる。org だけ。`CONCORDIA_DB_PATH` と鍵が要る。配るタスクは表 `federation_tasks` に残り、再起動の後も続く (TS 版はメモリだけ) |
 | `CONCORDIA_FEDERATION_LISTEN_PORT` / `_HOST` | 口の場所。ポートは必須 (既定のポートは無い)、ホストの既定は `127.0.0.1` |
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
 | `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |

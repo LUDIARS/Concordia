@@ -2776,13 +2776,12 @@ int main() {
 				current_gateway->gateway = created.get();
 			}
 			return {created.release(), [current_gateway](void* raw) {
-						auto* gateway = static_cast<notify::DiscordGateway*>(raw);
+						const std::unique_ptr<notify::DiscordGateway> gateway(static_cast<notify::DiscordGateway*>(raw));
 						{
 							const std::lock_guard lock(current_gateway->mutex);
 							current_gateway->gateway = nullptr;
 						}
 						gateway->stop();
-						delete gateway;
 					}};
 		};
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<

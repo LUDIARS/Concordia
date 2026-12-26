@@ -1,3 +1,4 @@
+// Domain: federation
 #include "federation/protocol.hpp"
 
 #include "federation/frame_reader.hpp"

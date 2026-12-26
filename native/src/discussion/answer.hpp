@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // 質問への返事の組み立て (TS 版 src/team-discussion-conversation/{answer-settings,answer-policy,answer-references,answer-prompts,
 // answer-notion-search}.ts のうち純関数。計画の決定 71、P9-11)。資料に載っている引用だけを通し、2000 文字に収める。
 // Thread-safety: 関数だけ

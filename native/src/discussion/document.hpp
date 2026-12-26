@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // リンク先の文書から本文を取り出す (TS 版 src/team-discussion-conversation/linked-document.ts・src/shared/html-markup.ts・
 // src/rules/notion-source-public.ts の本文の取り出し。計画の決定 71、P9-11)。
 //   - HTML は閉じていないタグがあっても入力の長さに比例する時間で終える

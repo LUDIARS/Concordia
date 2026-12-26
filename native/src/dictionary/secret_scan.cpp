@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 #include "dictionary/secret_scan.hpp"
 
 #include <lapilli/text.hpp>

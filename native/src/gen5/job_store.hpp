@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 送り手の永続ジョブの表 gen5_jobs (TS 版 migration 185 / 186 の後の形、adapters/job-store.ts の写し)。
 // 表が無ければ同じ形で作る。あれば要る列と kind の implement を確かめる (足りなければ投げる。TS 版の移行を先に当てる)。
 #pragma once

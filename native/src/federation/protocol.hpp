@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合リンク wire protocol v1 のうち、C++ 版の管制が扱うフレーム (TS 版 protocol.ts の写し)。
 // 扱うもの: hello / welcome / error と、タスクの配布 (SPEC-FED-TASK-ASSIGN) の 7 種。
 // セッションの会話の chat-* (決定 83) は C++ 版で足したもの。形と読み方は chat_frames.hpp。

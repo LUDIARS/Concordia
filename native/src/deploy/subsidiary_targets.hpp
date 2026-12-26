@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 子会社の通知先の候補を組織の登録簿から作る (TS 版 src/deploy/subsidiary-notification-candidates.ts。計画の決定 60、P9)。
 #pragma once
 #include "deploy/notices.hpp"

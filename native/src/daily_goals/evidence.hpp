@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // 証跡の収集 (TS 版 src/daily-goal-run/evidence.ts)。commit・GitHub の PR の記録・Revisor の local PR・Actio のタスクの状態を読むだけ。
 // 読めなかった情報源は unavailable に入れ、空の成功にしない (CC-DG-INV-03)。
 //   - commit は Cc の機械にある、プロジェクトの repo のローカル branch 全体から取る。個人の PC にだけある commit は見えない

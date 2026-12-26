@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // 議論の返事に使う Notion の資料を、Notion の REST で読む (計画の決定 71、P9-11)。
 // TS 版 (answer-notion.ts・answer-notion-search.ts・src/rules/notion-source-mcp.ts) は claude.ai のコネクタを AI に使わせていた。
 // C++ 版は AI に道具を渡さず、読む専用の連携トークンで Cc が直接読む。

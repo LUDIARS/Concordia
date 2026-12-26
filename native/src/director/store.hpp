@@ -1,3 +1,4 @@
+// Domain: director-patrol
 // Director の案件・工程・判断の表 (TS 版 src/director/repo.ts の写し。計画の決定 71)。
 //   表は TS 版と同じ形: director_cases・director_steps・director_decisions。run・PR・確認の正本はほかにあり、ここは参照だけを持つ。
 // 書くのは store.write の中の Tx、読むのは Store。行は列の順の JSON。

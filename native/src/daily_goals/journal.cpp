@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 #include "daily_goals/journal.hpp"
 
 #include "org/store.hpp"

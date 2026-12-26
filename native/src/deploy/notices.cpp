@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの中身 (P7g)。説明は notices.hpp。
 #include "deploy/notices.hpp"
 

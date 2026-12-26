@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 // スキルのカタログの走査と frontmatter の読み取り。説明は skills.hpp。
 #include "dictionary/skills.hpp"
 #include "taskflow/collation.hpp"

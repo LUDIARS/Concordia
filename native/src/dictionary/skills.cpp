@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 #include "dictionary/skills.hpp"
 
 #include <lapilli/crypto.hpp>

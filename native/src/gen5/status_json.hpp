@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の状態の JSON (TS 版 GET /v1/gen5/projects/:code/status と同じ形)
 #pragma once
 #include "gen5/status_service.hpp"

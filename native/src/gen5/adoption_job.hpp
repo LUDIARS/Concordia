@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 採用のジョブ (TS 版 src/gen5-flow/application/adoption-job.ts の写し、CC-GEN5-DRIVE-05)。
 // Conflux の採用 (cf:adoption) から Actio のタスクを作り、cc:gen5-actio-task (ステップ 7 の元) を積む。
 // 紐付けが無い・1 つに決まらないときは理由を cc:gen5-actio-task-failed に残して終える (ループは止めない、人の作業を待たない)。

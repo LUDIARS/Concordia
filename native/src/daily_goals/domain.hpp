@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // デイリーゴールの言葉と値 (TS 版 src/daily-goal-run/{domain,labels}.ts。計画の決定 71、P9)。
 // 状態・判定・種類は TS 版の表と口の文字列のまま持つ。JSON にすると TS 版の口と同じ鍵になる。
 // Thread-safety: 値と純関数だけ

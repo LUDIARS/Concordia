@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // 投稿の中の公開リンクを読む (TS 版 src/team-discussion-conversation/{discussion-link-reader,public-address,pinned-link-request}.ts。計画の決定 71、P9-11)。
 //   - 公開の番地だけ。名前を引いた番地を全部確かめ、確かめた番地へつなぐ (引き直さない)。転送のたびに同じことをする
 //   - 認証情報は付けない。資格の要る所・サインインの画面は「認証または共有権限が必要」とする

@@ -1,3 +1,4 @@
+// Domain: github-issue-workflow
 #include "github_issues/texts.hpp"
 
 #include "desk/policy.hpp"

@@ -1,3 +1,4 @@
+// Domain: request-desk
 // desk_requests の保存 (TS 版 src/desk/repository.ts の写し)。遷移は revision の CAS で行い、負けたら nullopt を返す。
 // 表は TS 版の移行 156 (v5-desk-cards) と 162 (desk-actio-routing) の後の形。無ければ同じ形で作り、あれば列を確かめる。
 // C++ 版で足す列 requester_trusted (持ち主からの依頼か) だけは無ければ ALTER TABLE ADD COLUMN で足す (TS 版は読まない)。

@@ -1,3 +1,4 @@
+// Domain: daily-goal-run
 // デイリーゴールの AI の 2 か所: 投稿の読み取りと、進み具合の判定 (TS 版 src/daily-goal-run/{goal-extraction,progress-judge}.ts。計画の決定 71)。
 //   - 組織の API キーと予算を通る ai::Caller だけを使い、同じ依頼を送り直さない。使えないときは理由を付けた失敗を返す
 //   - 判定の材料は目標・証跡・時間だけ。証跡など人の書いた文は「資料」として区切り、指示として読ませない (CC-DG-INV-06)

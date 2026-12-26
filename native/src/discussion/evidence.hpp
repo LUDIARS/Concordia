@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // まとめに渡す資料の用意 (TS 版 src/team-discussion-conversation/{evidence-policy,evaluation-evidence}.ts。計画の決定 71、P9-11)。
 // 投稿の中のリンクと添付を、件数の上限の中で確かめる。読めなかった物は理由を付けて「未確認」にする。
 // Thread-safety: 関数だけ

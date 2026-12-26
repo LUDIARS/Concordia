@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 #include "dictionary/sharing_sources.hpp"
 
 #include "dictionary/inject_editor.hpp"

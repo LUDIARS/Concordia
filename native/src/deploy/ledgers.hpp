@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの台帳 (P7g)。TS 版の次の写し:
 //   - src/deploy/service-deployed-runtime.ts の SqliteDeploymentLedger (service_deployment_ledger、移行 101。同じ版は 1 回だけ)
 //   - src/deploy/release-published-runtime.ts の SqliteReleaseNoticeLedger (release_notice_ledger、移行 104)

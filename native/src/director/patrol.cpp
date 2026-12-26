@@ -1,3 +1,4 @@
+// Domain: director-patrol
 // Director の状態の判定。説明は patrol.hpp。
 #include "director/patrol.hpp"
 

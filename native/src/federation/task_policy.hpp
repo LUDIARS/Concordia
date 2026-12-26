@@ -1,3 +1,4 @@
+// Domain: federation
 // 管制がランナーへタスクを配る判断 (SPEC-FED-TASK-ASSIGN、TS 版 task-assignment-policy.ts の写し)。純関数だけを置く。
 // - 管制は LLM を動かさない。ここでの判断は表引き・数値比較・状態遷移だけ (CC-TASK-INV-01)
 // - 1 つのタスクに有効な貸出は 1 つだけ。結果を受け付けるのは貸出の持ち主だけ (CC-TASK-INV-03)

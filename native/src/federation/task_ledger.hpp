@@ -1,3 +1,4 @@
+// Domain: federation
 // 管制のタスク台帳 (SPEC-FED-TASK-ASSIGN の配線、TS 版 task-ledger.ts の写し)。
 // 判断は task_policy の純関数に任せ、ここは行の置き場と、ランナーとのやり取り (フレームの組み立て) だけを持つ。
 // - 管制は LLM を動かさない (CC-TASK-INV-01)

@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合の口と台帳を env から組み立てる (TS 版 src/federation/runtime.ts のうち管制のタスク配分の分)。
 //   CONCORDIA_FEDERATION_LISTEN=1                 口を立てる (既定は立てない)
 //   CONCORDIA_FEDERATION_LISTEN_PORT              口のポート。必須 (暗黙の既定ポートで外の面を立てない)

@@ -1,3 +1,4 @@
+// Domain: org-dictionary
 #include "dictionary/builtin.hpp"
 
 #include <algorithm>

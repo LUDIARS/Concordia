@@ -1,3 +1,4 @@
+// Domain: team-discussion-conversation
 // チームの議論の決まり (TS 版 src/team-discussion-conversation/{policy,daily-window,notice-policy,question-policy,answer-recovery-policy,
 // evaluation-prompt}.ts。計画の決定 71、P9-11)。静かになるまでの待ち・日の区切り・まとめの答えの検査・質問の分け方。
 // Thread-safety: 関数だけ

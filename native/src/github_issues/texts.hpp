@@ -1,3 +1,4 @@
+// Domain: github-issue-workflow
 // GitHub の Issue と PR に出す文、ランナーへ渡す依頼の文、保存する本文の形 (TS 版 src/github/text.ts と dispatch.ts の本文の置き方、
 // src/delegation/parttimer-prompts.ts の GITHUB_ISSUE_FIX_PROMPT)。
 // GitHub に出す自由な文は、資格情報・手元のパス・内部の宛先を必ず伏せる。

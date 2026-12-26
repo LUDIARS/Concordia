@@ -1,3 +1,4 @@
+// Domain: request-desk
 // Discord の依頼窓口 (TS 版 src/discord/desk.ts の写しのうち、投稿の受付・依頼スレッド・スレッドへの知らせ・催促)。
 // 依頼窓口のチャンネルは TS 版と同じ discord_config の chores_channel_id。C++ 版はチャンネルを作らない・改名しない
 // (無ければ受付をしないで起動時に知らせる)。チームの AI 依頼チャンネル (team-ai-requests) は写さない。

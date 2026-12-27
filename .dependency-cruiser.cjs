@@ -84,6 +84,10 @@ module.exports = {
           "^src/api/slack-admin\\.ts$",
           // 試遊動画を Discord / Slack の同じ投稿に添付するため、添付の上限 (DISCORD_ATTACH_MAX_BYTES) を共有する
           "^src/playtest-review/playtest-review-video\\.ts$",
+          // Discord への配達の状態を返す読み取り専用の口。 判定と集計は discord/relay-health/ が持ち、
+          // 両方とも同じドメイン (spec/domains/discord-relay-health.domain.json) に属する。
+          // 口はその結果を返すだけなので、 置き場所を動かさずここで許す。
+          "^src/api/relay-health\\.ts$",
         ],
       },
       to: {

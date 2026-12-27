@@ -8,6 +8,7 @@
 
 import { listVestigiumServices, recent, type VestigiumRecord } from "../mcp/vestigium-reader.js";
 import { createVictoriaLogsReader, type FetchLike } from "../mcp/victorialogs-reader.js";
+import { victoriaLogsUrl } from "../mcp/victorialogs-url.js";
 
 export interface ErrorWatchSource {
   readonly label: string;
@@ -18,11 +19,7 @@ export interface ErrorWatchSource {
 const ERROR_LEVELS: VestigiumRecord["level"][] = ["error", "fatal"];
 const ERROR_BATCH = 200;
 
-/** VictoriaLogs の URL。Concordia 専用の名前を優先し、Vestigium の catalog が配る名前も受ける。 */
-export function victoriaLogsUrl(env: Record<string, string | undefined>): string | null {
-  const value = (env.CONCORDIA_LOGS_VICTORIALOGS_URL ?? env.VESTIGIUM_VICTORIALOGS_URL ?? "").trim();
-  return value || null;
-}
+export { victoriaLogsUrl };
 
 export function fileErrorWatchSource(root: string): ErrorWatchSource {
   return {

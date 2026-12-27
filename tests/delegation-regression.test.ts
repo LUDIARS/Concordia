@@ -238,7 +238,7 @@ function seedRelative(cwd: string): string | null {
 
 function mirrorSeedCwd(cwd: string | undefined): void {
   const relative = cwd ? seedRelative(cwd) : null;
-  if (relative !== null) mkdirSync(join(WORKSPACE_ROOT, relative), { recursive: true });
+  if (relative !== null) mkdirSync(join(WORKSPACE_ROOT, ...relative.split("\\")), { recursive: true });
 }
 
 function argsFor(template: Template): Record<string, unknown> {
@@ -281,7 +281,8 @@ function expectedCwd(template: Template, args: Record<string, unknown>): string 
   const seedCwd = expectedSeedCwd(template, args);
   const relative = seedCwd ? seedRelative(seedCwd) : null;
   if (!seedCwd || relative === null || existsSync(seedCwd)) return seedCwd;
-  return relative ? `${WORKSPACE_ROOT}\\${relative.replace(/\\+$/, "")}` : WORKSPACE_ROOT;
+  // 読み替えは workspace root の書き方 (この OS の区切り) で継ぐ。
+  return relative ? join(WORKSPACE_ROOT, ...relative.replace(/\\+$/, "").split("\\")) : WORKSPACE_ROOT;
 }
 
 async function withFastFamulusFallback<T>(fn: () => Promise<T>): Promise<T> {

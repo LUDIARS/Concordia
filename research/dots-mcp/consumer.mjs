@@ -37,8 +37,9 @@ export async function consumer(dir,f) {
   }
   async function progress(j,fault,times) {
     const {id,k,fp}=j;
-    if(!allowed(id,fp))return;
+    // An expired approval forbids new effects. The outcome of an earlier launch must stay readable.
     if(j.state==='ack-intent'){
+      if(!allowed(id,fp))return stamp(id,'blocked');
       const a=await f.ack(id);
       if(fault==='ack-lost')return;
       if(![200,202].includes(a.status)||a.data.instruction.status!=='acked'||a.data.instruction.id!==id)
@@ -48,7 +49,6 @@ export async function consumer(dir,f) {
       if(!allowed(id,fp))return stamp(id,'blocked');
       // submitCloudWork reserves durably below.
     }
-    if(!allowed(id,fp))return;
     let receipt;
     if(j.state==='launch-intent'){
       stats.lookups++;

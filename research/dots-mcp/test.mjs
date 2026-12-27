@@ -64,17 +64,27 @@ async function faults(){
     const unknown=await f.issue('before'); c.approve(unknown,'before');
     await c.drain({fault:'before-submit'});await c.drain();
     assert.equal(c.row(unknown.id).state,'launch-intent');assert.equal(c.count(),10);
+    // Approval ends while the reply is unknown: reconcile by lookup only, never submit or ACK again.
+    for(const [fault,state,added] of [['admit-lost','admitted',1],['ack-lost','blocked',0]]){
+      const x=await f.issue('late-'+fault),before=c.count();c.approve(x,'late-'+fault);
+      await c.drain({fault});
+      c.db.prepare('DELETE FROM approvals WHERE id=?').run(x.id);
+      const {submits,lookups}=c.stats;
+      await c.drain();assert.equal(c.row(x.id).state,state);
+      assert.equal(c.stats.submits,submits);assert(c.stats.lookups>=lookups+added);
+      assert.equal(c.count(),before+added);
+    }
     const revoked=await f.issue('revoke'); c.approve(revoked,'revoke');
     await c.drain({fault:'revoke'});assert.equal(c.row(revoked.id).state,'blocked');
     const wrong=await f.issue('wrong');c.approve(wrong,'different-input');
     const expired=await f.issue('expired');c.approve(expired,'expired',-100);
     await f.issue('triage','card_triage');
     const replay=await f.issue('batch0');c.approve(replay,'batch0');
-    await c.drain();assert.equal(c.count(),10);
+    await c.drain();assert.equal(c.count(),11);
     assert.equal((await f.pending()).length,4);
     s.revoke();await check(s.post('server/discover'),401);
     const next=await f.issue('offline');c.approve(next,'offline');
-    await c.drain(); assert.equal(c.count(),11);
+    await c.drain(); assert.equal(c.count(),12);
     await f.issue('held');
     await c.drain();assert(c.stats.stalled>0);
     console.log('PASS bridge + POST/SSE: ACL, reconnect, 8 queued, cursor/reopen, duplicate + gap, ACK/result loss, requeue, expiry, deny, unknown launch, 5 held, fallback');

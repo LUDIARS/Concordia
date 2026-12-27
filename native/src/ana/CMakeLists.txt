@@ -8,11 +8,18 @@ foreach(part contract ledger engine services wire evidence connect surface)
 endforeach()
 
 add_library(concordia_ana STATIC ${CONCORDIA_ANA_SOURCES})
+target_include_directories(concordia_ana PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_include_directories(concordia_ana PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(concordia_ana PUBLIC concordia_core PRIVATE lapilli_boost)
 concordia_configure_target(concordia_ana)
 
 if(CONCORDIA_NATIVE_TESTS)
+	add_executable(concordia_ana_studio_test_host EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/ana/studio_host.cpp")
+	target_link_libraries(concordia_ana_studio_test_host PRIVATE concordia_ana)
+	target_include_directories(concordia_ana_studio_test_host PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+	target_compile_definitions(concordia_ana_studio_test_host PRIVATE CONCORDIA_ANA_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/ana/fixtures")
+	concordia_configure_test(concordia_ana_studio_test_host)
+
 	foreach(name IN LISTS CONCORDIA_ANA_TESTS)
 		add_executable(concordia_test_ana_${name} "${PROJECT_SOURCE_DIR}/tests/ana/${name}_test.cpp")
 		target_link_libraries(concordia_test_ana_${name} PRIVATE concordia_ana Lapilli::test_main)

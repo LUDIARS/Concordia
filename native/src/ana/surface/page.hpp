@@ -6,6 +6,7 @@
 namespace concordia::ana::surface {
 
 //nonce は CSP の値と同じもの
+std::string workflow_html(const std::string& nonce);
 std::string page_html(const std::string& nonce);
 
 } // namespace concordia::ana::surface

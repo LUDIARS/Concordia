@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "uid": "receipt-total",
+  "group": "personal",
+  "title": "receipt-total-line",
+  "rev": 1,
+  "active": false,
+  "binding": "receipt-total",
+  "access": "owner",
+  "order": ["start", "extract", "check", "render", "owner", "send", "verify"],
+  "links": {"extract":"start", "check":"extract", "render":"check", "send":"render", "verify":"send"},
+  "excluded": "stop",
+  "notes": {}
+}

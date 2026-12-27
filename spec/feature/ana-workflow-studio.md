@@ -1,0 +1,45 @@
+# ワークフローの分類・個別起動・照会 v1（設計草案）
+
+2026-12-27。基点 feat/cpp-p7i-p8 458afb37dcca1755c5cb2a4f704d21d5fddf92d1。
+編集・合成履歴は [ana-cc §5.5](ana-cc.md) で先に定義した。追加の名前空間は設計先行の追加指示が
+届いた時点で ID・表示・絞り込みの一部に着手済み。ここで残りの実装前に境界を固定する。
+UX-CC-W2/W4/W5、CC-INV-02/03/04/06/07、U12/U16。所有は ana-engine の surface。
+
+## 分類と同一性
+
+- グループ名 / ワークフロー名は表示と検索に使う。どちらの一覧でも両方で絞り込める。
+  グループから起動しない。役割・権限・tenant・project は名前から推定しない。
+- 安定キーは flow（下書きの uid）、版は rev。新規と文章案は独立 ID。保存済みを読み込んだ編集は
+  ID を維持して追記保存。別グループの同名は可。同一の組は NFKC・前後空白除去・小文字化後に
+  別 ID へ重複割当しない。旧名も予約する。実行開始時の名前と版は固定し、後日の改名は遡及しない。
+- 端末保存は同じ origin 内の Web Locks と未使用キーに限定。保存拒否・競合時は上書きせず編集を残す。
+  保存済みの選択・ファイル読込・検査には起動の副作用がない。
+
+## 一件限定の起動要求
+
+既存の surface/routes.cpp Operator::start、engine/engine.cpp Engine::start、surface/views.cpp run_view、
+contract/state.cpp が正本。現基点で ANA の安全な MCP 起動契約は確認できない。新しい RPC やサービスを追加しない。
+MCP 担当への境界は以下の request と結果の run.id。採番・権限・起動・状態永続化は担当外。
+
+- 定義一覧で保存済みか合成サンプルの ID と版を一つ選び、その定義専用の JSON 例を出力できる。
+  ファイルは UTF-8、最大 4 KiB、閉じたスキーマ cc.studio.start.v1。
+  許容値全体を選択版から導いた JSON Schema の const に固定する。余分なキー、版・型・対象違い、
+  重複キー、複数要求、任意の指示・資格・実データを許可しない。ファイルの内容はログに残さない。
+  検査済みの request として合成値から再構成したものだけを扱う。
+- 外枠は schema、rev、request。request だけが POST /v1/ana/runs の既存フィールド。
+  project は p1、flow は選択 ID、startKey は synthetic-<flow>-<rev>、entity は receipt-1280、
+  inputs は event（id 型、synthetic-1280）、title は固定の合成タイトル。
+  外枠の rev は UI 側で照合し API に流さない。実接続には担当側で登録版の同一性保証が別途必要。
+- 検査後に入力・版・operator 権限の確認チェックと明示的な模擬起動ボタンを分離する。
+  本人承認ゲートは別に残す。同じタブで同じ開始キーなら元の run を表示し、再送しない。
+  UI は実資格の照合・発行をしない。本人起動は登録済みの by.person、検証済み本人と project の operator
+  が前提。#25 の原本は start.by が空のイベント専用。手動起動は実 API では許可されず、模擬の範囲に留める。
+
+## 結果照会
+
+POST 応答の run.id と existing に続いて GET /v1/ana/runs/{id} の run、steps、history を読む契約。
+Pending は UI 表示上の非終端。ANA の running / waiting_person / blocked / paused / cancelling を含む。
+完了は completed のみ。failed / cancelled / timed_out は別の終端。未確認、404、権限拒否時に再起動しない。
+照会は観測のみとし、承認や合成結果の追加とは別操作にする。プロバイダー受付と実到着は別に扱う。
+合成 UI では同じタブの run を読み取って模擬結果を表示し、既存 ANA のルートは隔離 C++ テストで検査する。
+実 API への通信、SFPC ReadChain の新配線、運用切替、HQ 起動、外部送信は対象外。

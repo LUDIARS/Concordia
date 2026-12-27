@@ -129,3 +129,5 @@ dialog>.bar { margin-bottom:14px; }
 .checkline { display:flex; align-items:center; gap:10px; }
 .checkline input { width:20px; min-height:20px; flex:none; accent-color:var(--act); }
 .narrow .sheet.bar > div { min-width:0; }
+.grant { padding:4px 0; border-bottom:1px solid var(--line); }
+.grant + .soft { margin-top:8px; }

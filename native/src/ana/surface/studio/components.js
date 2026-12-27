@@ -48,6 +48,15 @@ function input(label,value,max,update) {
 	node.oninput = () => update(node.value);
 	return node;
 }
+function permissionDetails(d,stepId=null) {
+	const rows = requirements(d).filter(r=>!stepId || states[stepId]?.ask===r.operation);
+	if (!rows.length && !isGame(d)) return null;
+	return fold('必要な権限',false,
+		isGame(d) && div('soft','参照・scope 未設定 ・ 実行不可'),
+		rows.map(r=>div('grant',pair('操作',r.operation),pair('scope',r.scope.join(' / ')),
+			pair('credentialRef',r.credentialRef),pair('承認',r.approval==='human'?'本人承認が必要':'不要'))),
+		div('soft','合成参照 ・ 資格未発行 ・ 有効期限なし'));
+}
 function modelInfo(game=false) {
 	if (game) return div('model',pair('提供元','未設定'),pair('モデル','未設定'),pair('目的',steps.evaluate[3]),
 		pair('結果型','評価・良点・改善点・不確実性'),pair('再検証','4欄と観測の根拠が必要'),div('soft','合成結果のみ ・ 呼び出しなし'));

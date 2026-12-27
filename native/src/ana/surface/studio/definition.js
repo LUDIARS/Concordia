@@ -29,7 +29,8 @@ for (const [id, s] of Object.entries(states)) {
 }
 const actionIds = d => d.order.filter(id => own(states, id));
 const sample = () => structuredClone(receipt_total_line);
-const reserved = d => d?.uid===foundation.uid && d.binding===null && d.access===null &&
+const reserved = d => d?.uid===foundation.uid &&
+	sameValue({...d,title:foundation.title,group:foundation.group,rev:1},foundation) && d.binding===null && d.access===null &&
 	Array.isArray(d.order) && !d.order.length && d.schema===1 && d.active===false &&
 	Number.isSafeInteger(d.rev) && d.rev>0 && validName(d.group) && validName(d.title);
 const describe = (d,id) => d.notes[id] || steps[id][3];
@@ -61,7 +62,7 @@ function accepted(d) {
 	if (isGame(d)) return sameValue({...d,title:autoplay.title,group:autoplay.group,rev:1,notes:{}},autoplay) &&
 		validName(d.group) && validName(d.title) && Number.isSafeInteger(d.rev) && d.rev>0 &&
 		d.notes?.constructor===Object && Object.entries(d.notes).every(([id,v])=>autoplay.order.includes(id) && typeof v==='string' && v.length<=80);
-	return d?.schema === 1 && d.uid!==foundation.uid && d.uid!==autoplay.uid && d.active===false && d.binding==='receipt-total' && d.access==='owner' && validName(d.title) && validName(d.group) &&
+	return d?.schema === 1 && Object.keys(d).every(k=>own(receipt_total_line,k)) && d.uid!==foundation.uid && d.uid!==autoplay.uid && d.active===false && d.binding==='receipt-total' && d.access==='owner' && validName(d.title) && validName(d.group) &&
 		typeof d.uid==='string' && /^[a-z][a-z0-9-]{0,47}$/.test(d.uid) &&
 		Number.isSafeInteger(d.rev) && d.rev > 0 && d.rev < 1000000 &&
 		Array.isArray(d.order) && d.order[0] === 'start' &&
@@ -70,6 +71,14 @@ function accepted(d) {
 		d.notes?.constructor === Object && Object.entries(d.notes).every(([id,v]) => own(steps,id) && typeof v === 'string' && v.length <= 80) &&
 		d.links?.constructor === Object && Object.entries(d.links).every(([id,v]) => own(states,id) && typeof v === 'string' && (!v || own(outputs,v))) &&
 		!Object.keys(problems(d)).length;
+}
+// Opaque, non-resolvable UI fixtures only. Never accept references from the start file.
+const refs = {extract:'mock-71c3',check:'mock-ea65',render:'mock-9874',send:'mock-b4d7',verify:'mock-561a'};
+function requirements(d) {
+	return actionIds(d).map(id=>{
+		const a = actions[states[id].ask];
+		return {credentialRef:refs[id],operation:a.subject,scope:a.auth.scopes,approval:a.auth.approval,expiresAt:null};
+	});
 }
 function projection(d) {
 	if (!accepted(d)) return null;
@@ -92,7 +101,7 @@ function projection(d) {
 	flow.states = chain.concat(flow.states.filter(s => s.end));
 	const last = ids.at(-1);
 	flow.criteria = [{id:'verified',state:last,outcome:success[last]}];
-	return {draft:d, flow, pins:Object.fromEntries(chain.map(s => [s.ask,example.pins[s.ask]])), active:false};
+	return {draft:d, flow, accessRequirements:requirements(d), pins:Object.fromEntries(chain.map(s => [s.ask,example.pins[s.ask]])), active:false};
 }
 function propose(text) {
 	if (!/レシート|合計|金額/.test(text)) return null;

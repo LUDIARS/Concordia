@@ -64,7 +64,15 @@ def exercise(host, page, url):
         return page.locator(".run").first
 
     fits()
-    initial = check_contract(host, page)["flow"]
+    data = check_contract(host, page)
+    initial = data["flow"]
+    policy = data["accessRequirements"][3]
+    assert policy == {"operation": "conexus.message.send", "credentialRef": "mock-b4d7",
+                      "scope": ["conexus.message.send"], "approval": "human", "expiresAt": None}
+    page.locator("[data-step=send]").click()
+    page.get_by_text("必要な権限", exact=True).click()
+    assert "資格未発行" in page.locator("aside").inner_text()
+    page.locator("[data-step=check]").click()
     assert initial["states"][3]["decision"]["role"] == "owner"
     assert initial == json.loads((Path(__file__).parents[2] / "src/ana/surface/studio/example.json").read_text(encoding="utf-8"))["flow"]
     page.get_by_label("入力元").select_option("")
@@ -201,6 +209,7 @@ def namespace_and_file(page, url):
     for invalid in [b"{", b" " * 4097, b'{"rev":1,' + raw[1:],
                     json.dumps({**payload, "rev": 99}).encode(),
                     json.dumps({**payload, "extra": True}).encode(),
+                    json.dumps({**payload, "credentialRef": "mock-9874"}).encode(),
                     json.dumps([payload]).encode(),
                     json.dumps({**payload, "request": {**payload["request"], "inputs": {"event": 1280}}}).encode()]:
         upload(invalid)
@@ -268,7 +277,7 @@ def namespace_and_file(page, url):
     print("autoplay input, version, file, Pending, synthetic trace, AI evaluation and result OK")
     assert not requests, requests
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    print("identity, rename, duplicate, filters, unbound Revisor, 7 invalid files, consent, idempotency, status OK")
+    print("identity, rename, duplicate, filters, unbound Revisor, 8 invalid files, consent, idempotency, status OK")
 
 
 if __name__ == "__main__":

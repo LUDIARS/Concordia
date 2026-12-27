@@ -72,7 +72,7 @@ function confirmStart(d,request) {
 		el('h3',{},pathOf(d)+' ・ v'+d.rev),pair('定義 ID',d.uid),pair('入力',isGame(d)?steps.game[3]:'synthetic-1280 ・ id ・ 1,280円'),
 		pair('必要な権限',isGame(d)?'p1 の operator（模擬）':'本人限定 ・ p1 の operator（模擬）'),
 		div('notice',isGame(d)?'Ingenium 未接続 ・ 合成結果のみ':'原本はイベント専用です。実 API の手動起動は不可。同じ開始キーはこのタブの履歴を開きます。'),
-		fold('POST /v1/ana/runs の形式',false,pre(request)),
+		permissionDetails(d),fold('POST /v1/ana/runs の形式',false,pre(request)),
 		el('label',{class:'checkline'},confirm,'版・入力と必要な権限を確認しました'),
 		div('actions',btn('キャンセル',close),start));
 }

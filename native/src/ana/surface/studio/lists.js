@@ -110,6 +110,7 @@ function historyView(r) {
 	};
 	const canResume = ['play','evaluate','model','error','dependency','ai','time','running','input'].includes(r.status);
 	return div('history',div('bar',tag('soft','定義 ID ・ '+r.definition.uid),btn('状態照会',()=>inspectRun(r),'','eye')),
+		r.status==='owner' && permissionDetails(r.definition,'send'),
 		r.status==='owner' && div('confirm',el('strong',{},'模擬送信 ・ 1,280円 → shopping-line'),
 			div('actions',btn('却下',()=>more(true)),btn('模擬承認して再開',()=>more(),'main','person'))),
 		canResume && div('actions',btn((r.status==='play'?'合成観測を追加':r.status==='evaluate'?'合成評価を確認':r.status==='error'?'照合':r.status==='model'?'型を再検証':'確認')+'して模擬再開',()=>more(),'main','play')),

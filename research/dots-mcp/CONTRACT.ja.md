@@ -6,7 +6,7 @@
 
 1. 管理者があらかじめ検査済みの FlowDefinition を登録する。既存の parse_flow、check_flow、rev、digest、inputs、状態遷移・判断を正本とする。設定の flows にあるファイル参照は管理用。利用者のファイルから登録・パス解決しない。名前空間は tenant/project 内の「group/name」。各節は既存 Name 形式 [a-z][a-z0-9-]{0,47}、区切りは ASCII / 一つだけ。大文字変換、URL 復号、パス正規化を行わない。グループは分類専用。別 group の同名は可。全名重複は起動前に拒否。#25 の内部 flow は単一 Name、登録時にも重複禁止なので、全名→一意の既存内部 flow の明示対応表を使う。連結で内部名を推測しない。
 2. UI または正規クライアントで選択した単一 JSON のバイト列だけを import する。例は下記。UTF-8、上限 4096 バイト、深さ 2、未知・重複キー、配列、欠落、型変換、URL、命令、パス、別定義を拒否。全フィールド必須。schema は整数 1、workflow は全名、rev は正整数、inputs は登録済み型で検査。このスモークは reviewer 判断だけの release-check の build という安全な短い識別子のみ。承認・宛先・主体・鍵・実行種別をファイルから指定できない。
-   
+
    ```json
    {"schema":1,"workflow":"qa/release-check","rev":1,"inputs":{"build":"b7"}}
    ```

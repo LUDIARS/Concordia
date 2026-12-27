@@ -18,6 +18,7 @@
 #include "app/knowledge_runtime.hpp"
 #include "app/proposal_runtime.hpp"
 #include "app/sharing_runtime.hpp"
+#include "app/gate_facts_runtime.hpp"
 #include "app/cron_runtime.hpp"
 #include "app/director_runtime.hpp"
 #include "app/reaction_runtime.hpp"
@@ -1055,6 +1056,21 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//各自の Nexus の編集ゲートが読む事実 (計画の決定 88)。Cc は判定しない
+	app::GateFactsOptions gate_options;
+	gate_options.projects = project_codes.get();
+	gate_options.org = org_store.get();
+	gate_options.tables = config_tables.get();
+	gate_options.env = &env;
+	gate_options.prs = pr_records.get();
+	gate_options.repositories = repository_admin.list;
+	gate_options.local_pr_status = [&revisor_writer](const std::string& id) -> std::optional<std::string> {
+		const auto target = pr::find_local_pr_by_id([&revisor_writer](const std::string& key) { return revisor_writer.get_local_pr(key); }, id);
+		return target ? std::optional(target->status) : std::nullopt;
+	};
+	gate_options.now_ms = shared::now_ms;
+	app::GateFacts gate_facts(std::move(gate_options));
+	gate_facts.connect(deps, log);
 	//動いているセッションとの会話 (計画の決定 83)。旗は CONCORDIA_SESSION_CHAT
 	std::unique_ptr<app::SessionChatRuntime> session_chat;
 	try {

@@ -306,6 +306,11 @@
     - 足した物: 状況・作業を取る届け出・結果の 3 つの口 (`spec/feature/nexus-cc-intake.md` 第 11 章)。どの Nexus がどの作業を持っているかは Cc が正本で、同じ作業は 1 台にしか渡さない。
     - 安全弁は緩めない。Nexus に同じ点検が入るまで、作業を取れない (届け出に規則の版が要る)。人の承認は、Cc に残った返事を読み直して確かめる。
     - 旗は `CONCORDIA_NEXUS_LOOP` (既定は切)。点ける前に人に聞く。形は `spec/feature/auto-loop-cc.md`。
+88. 編集ゲートと push の直前の確かめは Nexus が持ち、Cc は判定の材料になる事実だけを答える (決定 71 の「各自の Nexus が自分のフックを判定する」の続き)。利用者の指示 (2026-12-27、原文):「2つともおすすめどおり」(編集ゲートは C++ 版の Cc に移さず Nexus に置く)・「ゲートは3つともおすすめ」・「pushについてはワークフローによるので一概には言えない」・「CcはLLM以外はワークフローエンジンなので基本的に停止を考えない」。
+    - 足した口は 2 つ: `GET /v1/nexus/gate-facts` (Revisor に登録された流れ、プロジェクトの旗、チームと部署の設定、許可リスト、強いモデルの名前) と `GET /v1/nexus/pr-state` (その PR が入ったか)。どちらも拠点のトークンで名乗る、読むだけの口。形は `spec/feature/nexus-cc-gate-facts.md`。
+    - 応答に、通す・止めるを表す欄は無い。push の可否は、流れごとの表を Nexus の設定に置いて決める。
+    - 前からある、local PR を出すときの受け入れ条件の確かめ と AI の予算の上限 (決定 71) は、そのまま残す。
+    - 切り替えは、Nexus の側の編集ゲートが動いてから。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -359,10 +364,11 @@
 - 決定 1 を理由に写していない AI の機能 (知識の取り込みと記事の地図・相談・Actio の見直し・スプリントの相談・ルールの下書きの補完) を戻すか
 - 作業の一覧で、組織全体に題と名前を出すか (決定 80)
 - 写していない定時ジョブ 6 つの行き先 (決定 78)
-- Nexus の側の送り手と受け手 (`spec/feature/nexus-cc-intake.md`・`nexus-cc-dictionary.md`)
+- Nexus の側の送り手と受け手 (`spec/feature/nexus-cc-intake.md`・`nexus-cc-dictionary.md`・`nexus-cc-gate-facts.md`)
+- Nexus の側の編集ゲートと、push の直前の確かめ (決定 88。切り替えの前に要る)
 - 会話の本文を誰に見せるか・Cc に残すか (決定 83。`nexus-cc-intake.md` 9.6)
 - オートループの状態を受け始めるか (決定 87。Nexus の側に同じ点検が入ってから)
-P10 は人の指示を待つ。P9 は決定 59〜87、P8 は次のとおり終わった。
+P10 は人の指示を待つ。P9 は決定 59〜88、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。

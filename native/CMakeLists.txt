@@ -334,6 +334,7 @@ add_library(concordia_core STATIC
 	src/http/hook_log_routes.cpp
 	src/http/session_chat_routes.cpp
 	src/http/work_routes.cpp
+	src/http/gate_facts_routes.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
@@ -472,6 +473,7 @@ add_library(concordia_core STATIC
 	src/nexus/line_diff.cpp
 	src/nexus/proposal_review.cpp
 	src/nexus/work_view.cpp
+	src/nexus/gate_facts.cpp
 	src/nexus/intake.cpp
 	src/nexus/session_view.cpp
 	src/nexus/machine_view.cpp
@@ -503,6 +505,7 @@ add_library(concordia_core STATIC
 	src/app/ai_runtime.cpp
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
+	src/app/gate_facts_runtime.cpp
 	src/app/nexus_inbound.cpp
 	src/app/session_chat_runtime.cpp
 	src/app/proposal_dictionary.cpp
@@ -586,6 +589,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		nexus_usage
 		nexus_hook_log
 		nexus_work
+		nexus_gate_facts
 		session_chat
 		session_chat_link
 		nexus_proposals

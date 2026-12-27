@@ -491,4 +491,5 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 - 管理者が見る残量 (Nexus の `GET /v1/quotas` を Cc が読む)。Nexus の口ができてから。
 - メモリの取り下げを Nexus から送る口。今は管理者が消す。
 
+編集ゲートと push の直前の確かめで Nexus が読む事実は [編集ゲートの事実を Nexus が読む約束](nexus-cc-gate-facts.md)。
 カードに答える欄と、作業の一覧・更新の提案・会話の画面は [Cc の Web の画面](cc-web-screens.md)。

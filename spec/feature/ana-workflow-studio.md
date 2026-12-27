@@ -43,3 +43,17 @@ Pending は UI 表示上の非終端。ANA の running / waiting_person / blocke
 照会は観測のみとし、承認や合成結果の追加とは別操作にする。プロバイダー受付と実到着は別に扱う。
 合成 UI では同じタブの run を読み取って模擬結果を表示し、既存 ANA のルートは隔離 C++ テストで検査する。
 実 API への通信、SFPC ReadChain の新配線、運用切替、HQ 起動、外部送信は対象外。
+
+## 追加指定の定義例（12/27 10:45 JST）
+
+- 共通の表示索引は schema 1、uid、group、title、rev、active、access、binding。
+  既存 ANA 契約の語彙と衝突させず、UI では group/title を表示し、登録の有無は binding で区別する。
+  active は false に固定。端末での分類・編集は認証済みの実運用を保証しない。
+- personal/receipt-total-line は安定 ID receipt-total、access は owner、binding は receipt-total。
+  定義ファイルの order、links、excluded、notes と example.json の正本から flow を組み立て、
+  初期版の flow が #25 と同値であることを照合する。本人限定の意図と operator の両方を模擬確認する。
+  AI 判断は同じ合成例を編集した観測用の変種。独立した第三の例としては登録しない。
+- foundation/revisor-test-review は同じ表示型の予約枠。binding と access は null。
+  担当の承認済み定義・必要権限・入力スキーマが届くまで名称の編集・別版保存だけ許し、
+  レシートの処理を流用しない。起動・処理編集・実行履歴の捏造をしない。
+  3本目は指定を待つ。

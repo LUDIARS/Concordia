@@ -80,6 +80,21 @@ describe("archiveAndPurgeOlderThan", () => {
     expect(readdirSync(archiveDir)).toHaveLength(2);
   });
 
+  it("keeps the earlier archive when two runs share the same millisecond", async () => {
+    // 行は退避のたびに消えるので、 同名の zip へ上書きすると先の退避分がどこにも残らない。
+    const db = makeDb(10);
+    const archiveDir = makeArchiveDir();
+    const now = (): Date => new Date(2026, 11, 27, 5, 0, 0, 123);
+
+    const first = await archiveAndPurgeOlderThan(testDbPort(db), spec, 10, { ...options, archiveDir, now, maxRowsPerRun: 4 });
+    const second = await archiveAndPurgeOlderThan(testDbPort(db), spec, 10, { ...options, archiveDir, now });
+
+    expect(second.archivePath).not.toBe(first.archivePath);
+    const archived = [first, second].flatMap((run) =>
+      readFirstEntry(readFileSync(run.archivePath!)).trim().split("\n").map((line) => JSON.parse(line).ts as number));
+    expect(archived).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
   it("writes nothing when no row is old enough", async () => {
     const db = makeDb(3);
     const archiveDir = makeArchiveDir();

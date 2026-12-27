@@ -23,8 +23,8 @@ const EXTENSION: Readonly<Record<ArchiveFileKind, string>> = {
   "delegation-prompt": ".md",
 };
 
-/** `transcript_logs-20260820-101500-123.zip` (log-archive.ts の archiveFileName、ローカル時刻)。 */
-const LOG_ARCHIVE_STAMP = /-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-\d{3})?\.zip$/;
+/** `transcript_logs-20260820-101500-123.zip` (log-archive.ts の archiveFileName、ローカル時刻)。同じミリ秒に重なった退避は末尾に `-2` などが付く。 */
+const LOG_ARCHIVE_STAMP = /-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(?:-\d{3}(?:-\d+)?)?\.zip$/;
 /** `<チャンネル名>-<チャンネル ID>-2026-08-20.md` (session-channel.ts の exportChannelLog、UTC の日付)。 */
 const CHANNEL_ARCHIVE_DAY = /-(\d{4})-(\d{2})-(\d{2})\.md$/;
 

@@ -18,12 +18,12 @@ namespace {
 
 constexpr std::int64_t kMinuteMs = 60'000;
 
-struct Turn {
+struct TurnView {
 	std::string_view who;
 	std::string_view what;
 };
 //Gen5 の段ごとの、だれの番か (1〜8)
-constexpr std::array<Turn, 8> kGen5Turns = {{
+constexpr std::array<TurnView, 8> kGen5Turns = {{
 	{"Ingenium", "自動で遊んだ感想が届くのを待っています。"},
 	{"Ingenium", "感想がまとまり、議論へ進むのを待っています。"},
 	{"Discutere", "議論がまとまり、改善の提案が出るのを待っています。"},

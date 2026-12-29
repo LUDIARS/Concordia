@@ -100,7 +100,7 @@ function span(ms) {
 const now = () => Date.now() + state.skew;
 const since = (item) => item.enteredAt === null ? "" : span(Math.max(0, now() - item.enteredAt)) + (item.enteredExactly ? "" : "以上");
 const sinceTag = (item) => item.enteredAt === null ? "" : `<span data-at="${Number(item.enteredAt)}" data-exact="${item.enteredExactly ? 1 : 0}">${since(item)}</span>`;
-const lapText = (loop, item) => loop.lapUnit ? item.lap + loop.lapUnit : loop.lapAbout;
+const lapText = (loop, item) => !loop.lapUnit ? loop.lapAbout : item.lap > 0 ? item.lap + loop.lapUnit : "0" + loop.lapUnit.replace(/め$/, "");
 const total = (loop) => loop.counts.reduce((a, b) => a + b, 0);
 const idOf = (loop, item) => loop.id + "|" + item.key;
 

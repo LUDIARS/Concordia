@@ -8,7 +8,7 @@ namespace concordia::loops {
 
 namespace {
 
-bool holds(const std::vector<std::string_view>& list, std::string_view value) { return std::ranges::find(list, value) != list.end(); }
+bool holds(const std::vector<std::string>& list, std::string_view value) { return std::ranges::find(list, value) != list.end(); }
 
 std::int64_t lap_after(const Workflow& workflow, const Recorded& last, const Item& item) {
 	if (item.lap) return *item.lap;

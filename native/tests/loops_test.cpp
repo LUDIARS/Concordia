@@ -83,10 +83,10 @@ LAPILLI_TEST("段の表は 8 つと 8 つで、段の名前は 1 つのワーク
 		LAPILLI_CHECK(workflow.steps.size() >= 3);
 		std::set<std::string_view> codes;
 		for (const auto& step : workflow.steps) {
-			for (const auto code : step.codes) LAPILLI_CHECK(codes.insert(code).second);
+			for (const auto& code : step.codes) LAPILLI_CHECK(codes.insert(code).second);
 		}
 		for (const auto& list : {workflow.lap_ends, workflow.lap_begins}) {
-			for (const auto code : list) LAPILLI_CHECK(workflow.position(code).has_value());
+			for (const auto& code : list) LAPILLI_CHECK(workflow.position(code).has_value());
 		}
 	}
 	LAPILLI_CHECK_EQ(round, 8u);

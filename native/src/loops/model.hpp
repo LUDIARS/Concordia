@@ -14,35 +14,35 @@
 namespace concordia::loops {
 
 struct Step {
-	std::string_view label;	//画面の短い名前
-	std::vector<std::string_view> codes;	//この段とみなす、元の台帳の状態の名前
-	std::string_view next;	//次へ進む条件
-	std::string_view source;	//画面に出すコードの名前。空なら codes を並べる
+	std::string label;	//画面の短い名前
+	std::vector<std::string> codes;	//この段とみなす、元の台帳の状態の名前
+	std::string next;	//次へ進む条件
+	std::string source;	//画面に出すコードの名前。空なら codes を並べる
 };
 
 //段を戻る道 (画面の点線)
 struct Detour {
 	std::size_t from = 0;
 	std::size_t to = 0;
-	std::string_view label;
+	std::string label;
 };
 
 struct Workflow {
-	std::string_view id;
-	std::string_view title;
+	std::string id;
+	std::string title;
 	bool loops = true;	//false は 1 件ごとに終わる物
 	std::vector<Step> steps;
-	std::string_view lap_unit;	//「回め」「周め」
-	std::string_view lap_about;	//何の数か
-	std::string_view back;	//戻るときの説明
-	std::string_view source;	//元のデータ
-	std::string_view link;	//今ある画面の道。無ければ空
-	std::string_view link_label;
-	std::string_view warning;	//C++ 版で欠けている所
+	std::string lap_unit;	//「回め」「周め」
+	std::string lap_about;	//何の数か
+	std::string back;	//戻るときの説明
+	std::string source;	//元のデータ
+	std::string link;	//今ある画面の道。無ければ空
+	std::string link_label;
+	std::string warning;	//C++ 版で欠けている所
 	std::optional<Detour> detour;
 	//元の台帳が周を数えていない物は、ここの状態から次の状態へ移ったら 1 周とする
-	std::vector<std::string_view> lap_ends;
-	std::vector<std::string_view> lap_begins;
+	std::vector<std::string> lap_ends;
+	std::vector<std::string> lap_begins;
 	std::optional<std::size_t> person;	//人の返事を待つ段 (通り抜ける物)
 
 	//code の段。知らない状態なら nullopt

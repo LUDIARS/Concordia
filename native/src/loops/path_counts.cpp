@@ -19,13 +19,13 @@ namespace {
 constexpr std::int64_t kDayMs = 24LL * 60 * 60 * 1000;
 
 struct Outside {
-	std::string_view label;
+	std::string label;
 	bool waiting = false;	//人か次の手を待っている物。古くても数える
 };
 using Outsides = std::map<std::string, Outside, std::less<>>;
 
 struct Source {
-	std::string_view workflow;
+	std::string workflow;
 	const char* table;
 	//state・changed_at (ミリ秒) の 2 列を返す SELECT
 	const char* rows;
@@ -35,16 +35,16 @@ struct Source {
 const std::vector<Source>& sources() {
 	static const std::vector<Source> kSources = {
 		//配られた物は、精査と作業のどちらの段かで分ける
-		{id::kTask, "federation_tasks",
+		{std::string(id::kTask), "federation_tasks",
 			"SELECT CASE state WHEN 'leased' THEN COALESCE(json_extract(task_json, '$.stage'), 'review') ELSE state END AS state, updated_at AS changed_at FROM federation_tasks",
 			{{"needs-human", {"人へ回した", true}}, {"failed", {"失敗"}}, {"rejected", {"精査で断った"}}}},
-		{id::kIssue, "github_issue_runs", "SELECT status AS state, updated_at AS changed_at FROM github_issue_runs", {{"failed", {"失敗"}}, {"skipped", {"見送り"}}}},
-		{id::kBounty, "bounty_reports", "SELECT status AS state, updated_at AS changed_at FROM bounty_reports", {{"rejected", {"見送り"}}, {"duplicate", {"重複"}}, {"withdrawn", {"取り下げ"}}}},
-		{id::kDesk, "desk_requests", "SELECT state, updated_at AS changed_at FROM desk_requests", {{"launch_failed", {"起動の失敗", true}}}},
-		{id::kProposal, "launch_proposals", "SELECT state, updated_at AS changed_at FROM launch_proposals", {{"launch_failed", {"起動の失敗", true}}, {"dismissed", {"見送り"}}, {"expired", {"期限切れ"}}}},
-		{id::kConfirm, "confirm_runs", "SELECT status AS state, updated_at AS changed_at FROM confirm_runs", {{"failed", {"失敗"}}, {"rejected", {"だめ"}}}},
+		{std::string(id::kIssue), "github_issue_runs", "SELECT status AS state, updated_at AS changed_at FROM github_issue_runs", {{"failed", {"失敗"}}, {"skipped", {"見送り"}}}},
+		{std::string(id::kBounty), "bounty_reports", "SELECT status AS state, updated_at AS changed_at FROM bounty_reports", {{"rejected", {"見送り"}}, {"duplicate", {"重複"}}, {"withdrawn", {"取り下げ"}}}},
+		{std::string(id::kDesk), "desk_requests", "SELECT state, updated_at AS changed_at FROM desk_requests", {{"launch_failed", {"起動の失敗", true}}}},
+		{std::string(id::kProposal), "launch_proposals", "SELECT state, updated_at AS changed_at FROM launch_proposals", {{"launch_failed", {"起動の失敗", true}}, {"dismissed", {"見送り"}}, {"expired", {"期限切れ"}}}},
+		{std::string(id::kConfirm), "confirm_runs", "SELECT status AS state, updated_at AS changed_at FROM confirm_runs", {{"failed", {"失敗"}}, {"rejected", {"だめ"}}}},
 		//案件 1 つを、いちばん進んでいる工程の状態で数える
-		{id::kDirector, "director_steps",
+		{std::string(id::kDirector), "director_steps",
 			"SELECT CASE WHEN SUM(status='blocked')>0 THEN 'blocked' WHEN SUM(status='active')>0 THEN 'active' WHEN SUM(status NOT IN ('completed','cancelled'))>0 THEN 'pending' "
 			"ELSE 'completed' END AS state, MAX(updated_at) AS changed_at FROM director_steps GROUP BY case_id", {}},
 	};

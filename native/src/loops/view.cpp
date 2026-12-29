@@ -19,7 +19,7 @@ Json text(std::string_view value) { return Json(std::string(value)); }
 std::string code_text(const Step& step) {
 	if (!step.source.empty()) return std::string(step.source);
 	std::string out;
-	for (const auto code : step.codes) out += (out.empty() ? "" : " / ") + std::string(code);
+	for (const auto& code : step.codes) out += (out.empty() ? "" : " / ") + code;
 	return out;
 }
 

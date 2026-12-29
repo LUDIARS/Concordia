@@ -561,6 +561,19 @@ add_executable(concordia-mcp src/mcp_main.cpp)
 target_link_libraries(concordia-mcp PRIVATE concordia_core)
 concordia_configure_target(concordia-mcp)
 
+# 届ける 1 組 (native/tools/package.mjs)。実行ファイルと、OS の部品でない共有ライブラリを 1 つのフォルダに並べる
+set(CONCORDIA_PROGRAMS concordia concordia-cli concordia-mcp concordia-management-mcp)
+if(UNIX)
+	set_target_properties(${CONCORDIA_PROGRAMS} PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+install(TARGETS ${CONCORDIA_PROGRAMS} RUNTIME DESTINATION . COMPONENT package)
+if(WIN32)
+	# vcpkg の DLL は、ビルドが実行ファイルの隣に写している
+	install(DIRECTORY "$<TARGET_FILE_DIR:concordia>/" DESTINATION . COMPONENT package FILES_MATCHING PATTERN "*.dll")
+else()
+	install(TARGETS lorica_contracts LIBRARY DESTINATION . COMPONENT package NAMELINK_SKIP)
+endif()
+
 
 if(CONCORDIA_NATIVE_TESTS)
 	enable_testing()

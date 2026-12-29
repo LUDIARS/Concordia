@@ -14,6 +14,19 @@ ctest --test-dir build/native --output-on-failure
 
 Boost のアーカイブを展開するときに文字コードで失敗する環境では、`LC_ALL=C.UTF-8` を付けて cmake を実行する。
 
+## 届ける 1 組
+
+CI (`.github/workflows/native.yml`) は、テストに通ったビルドを画面 (`web/dist`) と合わせて 1 組にし、別のフォルダに広げて起動まで確かめてから成果物に残す。名前は `concordia-native-linux-x64` と `concordia-native-windows-x64`。main の物は 90 日、枝の物は 7 日で消える。
+
+受け取った PC では、使うコミットを自分で書いて確かめる。コミット・OS・CPU・SHA-256 のどれかが違うと広げない。
+
+```sh
+node native/tools/package.mjs check --from <成果物のフォルダ> --revision <コミットの 40 桁> --to <無いか空のフォルダ>
+node native/tools/package.mjs smoke --dir <広げたフォルダ>
+```
+
+`smoke` は空の DB と仮の設定で起動して止めるだけで、外のサービスにも本番の DB にもつながない。動かす PC に要る物は、Linux は OpenSSL 3 と SQLite3 (Ubuntu 24.04 の `libssl3t64`・`libsqlite3-0`)、Windows は Visual C++ の再頒布可能パッケージ (2015-2022、x64)。広げたフォルダの中の実行ファイルと共有ライブラリは、分けて置かない。
+
 ## 起動 (確認用)
 
 | env | 意味 |

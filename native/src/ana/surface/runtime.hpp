@@ -41,6 +41,7 @@ struct RuntimeDeps {
 	control_cards::ControlCardRepository* cards = nullptr;	//空ならカードを作らない
 	std::function<std::expected<ActioBasis, BasisFailure>(const TaskRef&)> basis;
 	std::string web_base;	//カードのリンクの頭
+	bool loops_page = false;	//画面 /loops がある (上の帯に道を出す)
 	std::vector<ProviderEntry> providers;	//設定のほかに足す提供者
 	std::function<std::int64_t()> now;	//空なら壁時計
 	std::function<void(const std::string&)> log;
@@ -73,6 +74,7 @@ public:
 	Engine& engine() { return *engine_; }
 	http::SlowLane& lane() { return lane_; }
 	std::int64_t now() const { return deps_.now(); }
+	[[nodiscard]] bool loops_page() const { return deps_.loops_page; }
 	void log(const std::string& message) const { deps_.log(message); }
 	void read(const std::function<void(LedgerTx&)>& body) { store_->transact(body); }
 	std::shared_ptr<const Action> action(const Pin& pin) const { return services_.action(pin); }

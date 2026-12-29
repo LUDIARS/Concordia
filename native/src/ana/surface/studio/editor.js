@@ -2,13 +2,25 @@ function edit(change,id=selected) {
 	change(draft);
 	selected = id;
 	latest = null;
+	unfolded = true;
 	draw();
 }
+// On a phone the detail opens under its card, and starts folded so that the whole flow is seen first.
+const narrow = matchMedia('(max-width: 780px)');
+let unfolded = !narrow.matches;
+narrow.addEventListener('change',()=>{unfolded=unfolded || !narrow.matches; draw();});
 function focusStep(id) {
+	unfolded = true;
 	selected = id;
 	draw();
-	const narrow = matchMedia('(max-width: 780px)').matches;
-	const target = document.querySelector(narrow ? '.detail' : '.mine');
+	const target = document.querySelector('.mine');
+	target.focus({preventScroll:true});
+	target.scrollIntoView({block:narrow.matches?'start':'nearest'});
+}
+function foldStep() {
+	unfolded = false;
+	draw();
+	const target = document.querySelector('.mine');
 	target.focus({preventScroll:true});
 	target.scrollIntoView({block:'nearest'});
 }
@@ -84,9 +96,7 @@ function micro(bad) {
 		id==='ai' ? {simulationOnly:true,model:null,provider:null} : id==='owner' ? states.send.decision : example.flow.start;
 	const events = latest?.history.filter(e=>e.step===id) || [];
 	return el('aside',{class:'sheet detail',tabindex:-1},
-		div('bar',tag('eyebrow','ステップ '+numbered(pos)),btn('全体に戻る',()=>{
-			document.querySelector('.mine').focus();
-		},'mobile ghost','up')),
+		div('bar',tag('eyebrow','ステップ '+numbered(pos)),btn('たたむ',foldStep,'mobile ghost','up')),
 		div('inline section',tile(id),div('',typeTag(id),el('h3',{},nameOf(id)))),
 		bad[id] && div('issue',bad[id]),
 		el('label',{},'要約',note),
@@ -103,12 +113,12 @@ function macro(bad) {
 		const last = latest?.history.findLast(e=>e.step===id);
 		const card = btn([tag('number',numbered(i)),tile(id),div('grow',
 			div('inline',tag('type '+kind(id),steps[id][1]),last && mark(last.kind)),
-			el('strong',{},nameOf(id)),el('div',{class:valid?'soft':'issue',id:'desc-'+id},bad[id]||describe(draft,id))),icon('right')],
-			()=>focusStep(id),'sheet card '+(active?'mine ':'')+(valid?'':'invalid'),'',{'aria-current':active?'step':null,'data-step':id});
+			el('strong',{},nameOf(id)),el('div',{class:valid?'soft':'issue',id:'desc-'+id},bad[id]||describe(draft,id))),icon(!narrow.matches?'right':active && unfolded?'up':'down')],
+			()=>narrow.matches && active && unfolded?foldStep():focusStep(id),'sheet card '+(active?'mine ':'')+(valid?'':'invalid'),'',{'aria-current':active?'step':null,'aria-expanded':narrow.matches?String(active && unfolded):null,'data-step':id});
 		const at = list.indexOf(id)+1;
 		const gap = div('gap',id!=='owner' && !isGame(draft) && draft.order.length < receiptIds.length && btn('',()=>insert(at),'plus','add',{'aria-label':nameOf(id)+'の後に追加'}),
 			id==='check' && tag('branch','条件外 → '+(draft.excluded==='stop'?'中止':'失敗')));
-		return [card,gap];
+		return [card,narrow.matches && active && unfolded && micro(bad),gap];
 	});
 	return div('column',div('bar',title('ワークフロー'),tag('soft',draft.order.length+' ステップ')),cards,div('end','完了'));
 }
@@ -133,5 +143,5 @@ function editor() {
 			div('inline',valid?tag('valid',icon('check'),'接続確認済み'):tag('issue',Object.keys(bad).length+' 件の接続エラー'),
 				btn('プレビュー',()=>review(draft),'ghost','eye'))),
 		isGame(draft)?div('notice','合成テスト専用 ・ Ingenium とモデルは未接続'):div('prompt',icon('spark'),prompt,btn('カード案を作る（模擬）',suggest,'tinted')),
-		div('grid',macro(bad),micro(bad)));
+		div('grid',macro(bad),!narrow.matches && micro(bad)));
 }

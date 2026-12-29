@@ -335,11 +335,12 @@ ServerResponse api(Runtime& runtime, const config::ModeDecision& mode, const Ser
 	return response;
 }
 
-ServerResponse page(const ServerRequest& request) {
+ServerResponse page(const Runtime& runtime, const ServerRequest& request) {
 	if (request.method != "GET" && request.method != "HEAD") return error(405, "method_not_allowed", "GET だけ");
 	const auto nonce = shared::random_uuid();
 	const bool studio = request.path == "/ana/workflows";
-	auto response = ServerResponse::text(200, studio ? workflow_html(nonce) : page_html(nonce), "text/html; charset=utf-8");
+	const web::Screens screens{runtime.loops_page(), true};
+	auto response = ServerResponse::text(200, studio ? workflow_html(nonce, screens) : page_html(nonce, screens), "text/html; charset=utf-8");
 	const std::pair<const char*, std::string> headers[] = {{"cache-control", "no-store"},
 		{"content-security-policy", "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce +
 			"'; connect-src '" + (studio ? "none" : "self") + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
@@ -365,7 +366,7 @@ ServerResponse handle(Runtime& runtime, const config::ModeDecision& mode, const 
 	//公開側には、組み込んでいないときと同じ答えを返す
 	if (context.public_side && !(runtime.config().public_host && context.web_identity)) return ServerResponse::json(404, R"({"error":"not_found"})");
 	try {
-		if (request.path == "/ana" || request.path == "/ana/workflows") return page(request);
+		if (request.path == "/ana" || request.path == "/ana/workflows") return page(runtime, request);
 		if (under(request.path, "/v1/ana")) return api(runtime, mode, request, context);
 		return not_found();
 	} catch (const std::exception& failure) {

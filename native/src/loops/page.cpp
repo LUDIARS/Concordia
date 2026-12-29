@@ -2,6 +2,8 @@
 // @spec ワークフローのループの見える化 / 5. 口と画面
 #include "loops/page.hpp"
 
+#include "web/screen_bar.hpp"
+
 #include <lapilli/crypto.hpp>
 
 namespace concordia::loops {
@@ -10,13 +12,12 @@ namespace {
 
 //MSVC の 1 つの文字列の上限 (約 16 KB) があるので、いくつかに分けて置く
 constexpr const char* kStyle = R"CSS(
-:root{color-scheme:light dark;--ground:#f4f5f2;--sheet:#fff;--ink:#1c2326;--soft:#566166;--line:#d3d8d6;--act:#0b5c6b;--on:#fff;--wash:#e3eff1;--bad:#a32a1d;--hold:#8a5300;--holdwash:#fbefd9}
-@media(prefers-color-scheme:dark){:root{--ground:#14191b;--sheet:#1d2427;--ink:#e8ecea;--soft:#a3aeb1;--line:#374246;--act:#7cc7d6;--on:#0c2127;--wash:#213a41;--bad:#f29a8d;--hold:#ecbb6a;--holdwash:#3a2f1b}}
+:root{color-scheme:light dark;--ground:#f4f5f2;--sheet:#fff;--ink:#1c2326;--soft:#566166;--line:#d3d8d6;--act:#0b5c6b;--on:#fff;--wash:#e3eff1;--bad:#a32a1d;--hold:#8a5300;--holdwash:#fbefd9;--shade:0 2px 3px #14252c0a}
+@media(prefers-color-scheme:dark){:root{--ground:#14191b;--sheet:#1d2427;--ink:#e8ecea;--soft:#a3aeb1;--line:#374246;--act:#7cc7d6;--on:#0c2127;--wash:#213a41;--bad:#f29a8d;--hold:#ecbb6a;--holdwash:#3a2f1b;--shade:none}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.6 system-ui,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;line-break:strict;overflow-wrap:anywhere}
 .wrap{max-width:72rem;margin:0 auto;padding:16px 16px 64px}
-header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between}
-h1{font-size:1.5rem;line-height:1.2;margin:0}h2{font-size:1.15rem;margin:36px 0 4px}h3{font-size:1.1rem;margin:0}
+h1{font-size:1.5rem;line-height:1.2;margin:8px 0 0}h2{font-size:1.15rem;margin:36px 0 4px}h3{font-size:1.1rem;margin:0}
 p{margin:4px 0}.soft{color:var(--soft);font-size:.875rem}a{color:var(--act)}
 .notice{border:2px solid var(--bad);padding:8px 12px;border-radius:6px;font-size:.875rem;margin:12px 0}.notice:empty{display:none}
 button,.btn{font:inherit;min-height:44px;color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:6px;padding:4px 14px;cursor:pointer}
@@ -30,7 +31,8 @@ button[aria-pressed=true]{background:var(--ink);color:var(--ground);border-color
 #sum .human b{color:var(--hold)}#sum .moving b{color:var(--act)}#sum .late b{color:var(--bad)}#sum [aria-pressed=true] b{color:inherit}
 .cols{display:grid;gap:16px}
 ul{list-style:none;margin:0;padding:0}
-#list{background:var(--sheet);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#list,.path,aside .detail,#sum button{box-shadow:var(--shade)}
+#list{background:var(--sheet);border:1px solid var(--line);border-radius:13px;overflow:hidden}
 #list>li+li{border-top:1px solid var(--line)}.none{padding:16px}
 .row{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:start;border:0;border-radius:0;padding:10px 12px;background:none}
 .row[aria-expanded=true]{background:var(--wash)}
@@ -39,7 +41,7 @@ ul{list-style:none;margin:0;padding:0}
 .human{--c:var(--hold)}.moving{--c:var(--act)}.late{--c:var(--bad)}.unknown,.resting{--c:var(--soft)}
 .st{color:var(--c);font-weight:700}
 .detail{padding:14px 14px 18px}
-aside .detail{background:var(--sheet);border:1px solid var(--line);border-radius:10px}
+aside .detail{background:var(--sheet);border:1px solid var(--line);border-radius:13px}
 .ring{display:block;width:100%;max-width:420px;margin:0 auto}
 .ring text{fill:var(--ink);font-size:16px}.ring .big{font-size:34px;font-weight:700}.ring .cur{font-weight:700}.ring .dim{fill:var(--soft)}
 @keyframes p{0%{r:16px;opacity:.55}100%{r:28px;opacity:0}}
@@ -52,7 +54,7 @@ code{font:.8125rem/1.5 ui-monospace,Consolas,monospace;color:var(--soft)}
 .moves li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;font-size:.875rem;padding:4px 0;border-top:1px solid var(--line)}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--act)}summary::before{content:"▸";margin-inline-end:8px}[open]>summary::before{content:"▾"}
 #paths{display:grid;gap:12px;margin-top:10px}
-.path{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:12px}
+.path{background:var(--sheet);border:1px solid var(--line);border-radius:13px;padding:12px}
 .path ol{list-style:none;display:flex;margin:10px 0 0;padding:0}.path ol li{flex:1;text-align:center;font-size:.8125rem;line-height:1.3;position:relative}
 .path ol li+li::before{content:"";position:absolute;top:17px;right:calc(50% + 17px);width:calc(100% - 34px);height:2px;background:var(--line)}
 .path b{display:grid;place-items:center;min-width:34px;width:max-content;height:34px;padding:0 6px;margin:0 auto 4px;border-radius:17px;border:2px solid var(--line);font-size:1rem;color:var(--soft);position:relative;background:var(--sheet)}
@@ -64,7 +66,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var
 
 constexpr const char* kBody = R"HTML(
 <div class="wrap">
-<header><h1>ループ</h1><a href="/">Concordia</a></header>
+<h1>ループ</h1>
 <p class="notice" id="notice" role="status"></p>
 <div class="seg" id="seg" role="group" aria-label="見え方" hidden><button id="v1" type="button">1件ずつ</button><button id="v2" type="button">件数だけ</button></div>
 <p class="soft" id="vnote">読み込んでいます。</p>
@@ -118,11 +120,13 @@ const point = (angle, radius, x = 200, y = 165) => [x + radius * Math.cos(angle)
 const angleOf = (index, count) => -Math.PI / 2 + index * 2 * Math.PI / count;
 const arc = (a, b, radius, x, y) => { const p = point(a, radius, x, y), q = point(b, radius, x, y); return `M${p}A${radius} ${radius} 0 ${b - a > Math.PI ? 1 : 0} 1 ${q}`; };
 
+const passed = (loop, item, i) => Boolean(item) && loop.ordered && item.step !== null && i < item.step;
+
 function mini(loop, item) {
 	const n = loop.steps.length, gap = .16;
 	let out = "";
 	for (let i = 0; i < n; i++) {
-		const on = item ? i === item.step : loop.counts[i] > 0, past = item && item.step !== null && i < item.step;
+		const on = item ? i === item.step : loop.counts[i] > 0, past = passed(loop, item, i);
 		out += `<path d="${arc(angleOf(i, n) - Math.PI / n + gap / 2, angleOf(i, n) + Math.PI / n - gap / 2, 22, 28, 28)}" fill="none" stroke-width="${on ? 9 : 4}" style="stroke:${on ? "var(--c)" : past ? "var(--act)" : "var(--line)"}"/>`;
 	}
 	return `<svg viewBox="0 0 56 56" width="100%" aria-hidden="true">${out}<text x="28" y="34" text-anchor="middle" style="fill:var(--ink);font-size:16px;font-weight:700">${item ? MARK[item.condition][1] : total(loop)}</text></svg>`;
@@ -140,7 +144,7 @@ function detour(loop, n) {
 
 function node(loop, item, i, n) {
 	const angle = angleOf(i, n), [x, y] = point(angle, 95), [u, v] = point(angle, 119), c = Math.cos(angle);
-	const here = item ? i === item.step : loop.counts[i] > 0, past = item && item.step !== null && i < item.step;
+	const here = item ? i === item.step : loop.counts[i] > 0, past = passed(loop, item, i);
 	let out = here && item && item.condition !== "resting" ? `<circle class="halo" cx="${x}" cy="${y}" r="16" style="fill:var(--c)"/>` : "";
 	out += here
 		? `<circle cx="${x}" cy="${y}" r="17" style="fill:var(--c)"/><text x="${x}" y="${y + 6}" text-anchor="middle" style="fill:var(--on);font-weight:700">${item ? MARK[item.condition][1] : loop.counts[i]}</text>`
@@ -153,7 +157,7 @@ function ring(loop, item) {
 	const n = loop.steps.length, gap = .2;
 	let out = '<defs><marker id="ar" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0 0L8 4L0 8Z" style="fill:var(--soft)"/></marker></defs>';
 	for (let i = 0; i < n; i++) {
-		const past = item && item.step !== null && i < item.step;
+		const past = passed(loop, item, i);
 		out += `<path d="${arc(angleOf(i, n) + gap, angleOf(i + 1, n) - gap, 95)}" fill="none" stroke-width="${past ? 6 : 3}" style="stroke:${past ? "var(--act)" : "var(--line)"}" ${past ? "" : 'marker-end="url(#ar)"'}/>`;
 	}
 	out += detour(loop, n);
@@ -211,7 +215,7 @@ function detail(loop, item) {
 		(item ? `<div class="wait ${item.condition}"><span class="st">${MARK[item.condition][0]}</span>　${esc(item.who)}<br>${esc(item.what)}</div>` : "") +
 		(loop.warning ? `<p class="off">${esc(loop.warning)}</p>` : "") + facts(loop, item, run) + (item ? lapBars(loop, run) + moves(loop, run) : "") +
 		fold("steps", "段の一覧とコードの名前", `<ul class="steps">${steps}</ul>`) +
-		(item && loop.link ? `<p><a class="btn" href="${esc(loop.link.href)}">${esc(loop.link.label)}</a></p>` : "") + "</div>";
+		(item && loop.link ? `<p><a class="btn" href="${esc(loop.link.item ? loop.link.item + encodeURIComponent(item.key) : loop.link.href)}">${esc(loop.link.label)}</a></p>` : "") + "</div>";
 }
 
 //---- 一覧 ----
@@ -245,7 +249,7 @@ function notes() {
 	$("notice").textContent = broken.length ? "いま読めない元のデータがあります: " + broken.map((row) => row.title + (row.readAt ? " (最後に読めたのは " + when(row.readAt) + ")" : "")).join("、") + "。ほかの物は今の様子です。" : "";
 	$("vnote").textContent = state.items ? "管理者と手元の画面で見える形です。" : maySeeItems ? "組織のほかの人に見える形です。題、人、拠点の名前は出しません。" : "段ごとの件数だけを見せています。自分の拠点のオートループは、1件ずつ見られます。";
 	const names = (rows) => rows.map((row) => row.title).join("、");
-	const idle = loops.filter((loop) => loop.used && !total(loop)), off = all.filter((row) => !row.used);
+	const idle = loops.filter((loop) => loop.used && loop.readable && !total(loop)), off = all.filter((row) => !row.used);
 	$("quiet").textContent = [state.items && idle.length ? "いま対象が無い: " + names(idle) + "。" : "", off.length ? "この Cc でまだ使っていない: " + names(off) + "。" : ""].join(" ");
 }
 
@@ -255,6 +259,8 @@ function draw() {
 	if (!rows.some((row) => row.id === state.open)) state.open = wide.matches && rows.length ? rows[0].id : "";
 	const current = rows.find((row) => row.id === state.open);
 	$("seg").hidden = !state.data.maySeeItems;
+	const operations = state.data.loops.some((loop) => loop.id === "ana-flow" && loop.used);
+	for (const link of document.querySelectorAll('.screens a[href^="/ana"]')) link.hidden = !operations;
 	$("v1").ariaPressed = String(state.items);
 	$("v2").ariaPressed = String(!state.items);
 	$("sum").hidden = !state.items;
@@ -343,7 +349,7 @@ const std::string& script() {
 const std::string& page() {
 	static const std::string kPage = std::string("<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n"
 												 "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>ループ — Concordia</title>\n<style>") +
-		kStyle + "</style>\n</head>\n<body>" + kBody + "<script>" + script() + "</script>\n</body>\n</html>\n";
+		kStyle + std::string(web::screen_bar_style()) + "</style>\n</head>\n<body>" + web::screen_bar(web::Screen::loops, {}) + kBody + "<script>" + script() + "</script>\n</body>\n</html>\n";
 	return kPage;
 }
 

@@ -69,7 +69,15 @@ def exercise(host, page, url):
     policy = data["accessRequirements"][3]
     assert policy == {"operation": "conexus.message.send", "credentialRef": "mock-b4d7",
                       "scope": ["conexus.message.send"], "approval": "human", "expiresAt": None}
+    phone = page.viewport_size["width"] < 780
+    assert page.locator("aside").count() == (0 if phone else 1)
     page.locator("[data-step=send]").click()
+    if phone:
+        # The detail opens right under its card and folds again.
+        assert page.evaluate("document.querySelector('[data-step=send]').nextElementSibling.tagName") == "ASIDE"
+        click("たたむ")
+        assert page.locator("aside").count() == 0
+        page.locator("[data-step=send]").click()
     page.get_by_text("必要な権限", exact=True).click()
     assert "資格未発行" in page.locator("aside").inner_text()
     page.locator("[data-step=check]").click()

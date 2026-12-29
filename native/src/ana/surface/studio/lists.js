@@ -62,6 +62,7 @@ function loadCopy(d) {
 	draft = structuredClone(d);
 	selected = draft.order.includes('ai')?'ai':draft.order[1] || 'start';
 	latest = null;
+	unfolded = true;
 	navigate('エディター');
 }
 function definitions() {
@@ -144,7 +145,6 @@ function runList() {
 function draw() {
 	const disabled = !accepted(draft);
 	root.replaceChildren(div('mast',div('bar nav',
-		el('a',{href:'/ana',class:'brand'},icon('logo'),'Concordia'),
 		el('nav',{},['エディター','定義一覧','実行一覧'].map(k=>btn(k,()=>navigate(k),'ghost','',{'aria-current':k===page?'page':null}))),
 		div('inline',tag('pill','模擬専用'),page==='エディター' && btn('保存',save,'','save',{disabled:disabled && !reserved(draft)}),
 			page==='エディター' && btn('テスト',testDialog,'main','play',{disabled})))),

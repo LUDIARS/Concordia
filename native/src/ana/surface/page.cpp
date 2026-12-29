@@ -81,7 +81,6 @@ constexpr const char* kBody = R"HTML(
 <div class="wrap">
 	<header>
 		<h1>運営</h1>
-		<a href="/ana/workflows">ワークフロー</a>
 		<p class="soft" id="who"></p>
 	</header>
 	<div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -401,20 +400,20 @@ arrive();
 
 } // namespace
 
-std::string workflow_html(const std::string& nonce) {
+std::string workflow_html(const std::string& nonce, const web::Screens& screens) {
 	std::string out = "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\">"
 					  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>ワークフロー — Concordia</title>";
-	out += "<style nonce=\"" + nonce + "\">" + kStyle;
+	out += "<style nonce=\"" + nonce + "\">" + kStyle + std::string(web::screen_bar_style());
 #include "studio_style.inc"
-	out += "</style></head><body><main id=\"studio\"></main><dialog></dialog><script nonce=\"" + nonce + "\">" + kElements;
+	out += "</style></head><body>" + web::screen_bar(web::Screen::workflows, screens) + "<main id=\"studio\"></main><dialog></dialog><script nonce=\"" + nonce + "\">" + kElements;
 #include "studio_script.inc"
 	return out + "</script></body></html>";
 }
 
-std::string page_html(const std::string& nonce) {
+std::string page_html(const std::string& nonce, const web::Screens& screens) {
 	std::string out = "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n"
 					  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>運営 — Concordia</title>\n";
-	out += "<style nonce=\"" + nonce + "\">" + kStyle + "</style>\n</head>\n<body>" + kBody;
+	out += "<style nonce=\"" + nonce + "\">" + kStyle + ":root{--screens-width:56rem}" + std::string(web::screen_bar_style()) + "</style>\n</head>\n<body>" + web::screen_bar(web::Screen::operations, screens) + kBody;
 	out += "<script nonce=\"" + nonce + "\">" + kElements + kScriptBase + kScriptHome + kScriptDetail + "</script>\n</body>\n</html>\n";
 	return out;
 }

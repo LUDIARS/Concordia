@@ -346,6 +346,8 @@ LAPILLI_TEST("運営エンジンの一覧を写す") {
 	LAPILLI_CHECK(seen == expected);
 	LAPILLI_CHECK_EQ(items[0].lap.value(), 2);
 	LAPILLI_CHECK_EQ(items[0].since.value(), kNoon - kHour);
+	LAPILLI_CHECK(items[0].what.ends_with("。") && !items[0].what.ends_with("。。"));
+	LAPILLI_CHECK(!flow(loops::id::kAna).ordered);	//段の順はフローごとに違うので、通ったようには塗らない
 }
 
 LAPILLI_TEST("通り抜ける物を段ごとに数え、外れた物を別に数える") {

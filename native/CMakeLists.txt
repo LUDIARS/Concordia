@@ -478,6 +478,7 @@ add_library(concordia_core STATIC
 	src/http/privacy_routes.cpp
 	src/http/inbox_routes.cpp
 	src/http/not_ported_routes.cpp
+	src/web/screen_bar.cpp
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
 	src/nexus/hook_log.cpp

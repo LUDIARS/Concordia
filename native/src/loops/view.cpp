@@ -30,11 +30,12 @@ Json workflow_json(const Workflow& workflow) {
 	Json out{{"id", text(workflow.id)}, {"title", text(workflow.title)}, {"steps", std::move(steps)}};
 	if (workflow.person) out["person"] = *workflow.person;
 	if (!workflow.loops) return out;
+	out["ordered"] = workflow.ordered;
 	out["lapUnit"] = text(workflow.lap_unit);
 	out["lapAbout"] = text(workflow.lap_about);
 	out["back"] = text(workflow.back);
 	out["source"] = text(workflow.source);
-	if (!workflow.link.empty()) out["link"] = Json{{"href", text(workflow.link)}, {"label", text(workflow.link_label)}};
+	if (!workflow.link.empty()) out["link"] = Json{{"href", text(workflow.link)}, {"label", text(workflow.link_label)}, {"item", text(workflow.item_link)}};
 	if (!workflow.warning.empty()) out["warning"] = text(workflow.warning);
 	if (workflow.detour) out["detour"] = Json{{"from", workflow.detour->from}, {"to", workflow.detour->to}, {"label", text(workflow.detour->label)}};
 	return out;

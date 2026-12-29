@@ -367,6 +367,10 @@ LAPILLI_TEST("workflow drafts stay separate from registered flows and live runs"
 	LAPILLI_CHECK(h.send(get("/ana")).body.contains("href=\"/ana/workflows\""));
 	const auto response = h.send(get("/ana/workflows"));
 	LAPILLI_CHECK_EQ(response.status, 200);
+	//上の帯: いまの画面に印を付け、開けない /loops は隠す
+	LAPILLI_CHECK(response.body.contains("href=\"/ana/workflows\" aria-current=\"page\""));
+	LAPILLI_CHECK(response.body.contains("href=\"/loops\" hidden"));
+	LAPILLI_CHECK(web::screen_bar(web::Screen::operations, {true, true}).contains("href=\"/loops\">"));
 	const auto policy = lapilli::http::header_value(response.headers, "content-security-policy").value();
 	LAPILLI_CHECK(policy.contains("connect-src 'none'"));
 	LAPILLI_CHECK(!response.body.contains("concordia-admin-token"));

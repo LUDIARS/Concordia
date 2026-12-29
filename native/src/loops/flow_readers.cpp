@@ -111,6 +111,7 @@ Item run_item(const Json& run) {
 	for (const auto& more : {text("why"), text("next")}) {
 		if (!more.empty()) item.what += "。" + more;
 	}
+	if (!item.what.empty()) item.what += "。";
 	if (status == "completed" || status == "failed" || status == "cancelled" || status == "timed_out") {
 		item.code = status;
 		item.ended = true;

@@ -24,9 +24,14 @@ constexpr const char* kNamesEnv = "CONCORDIA_LOCAL_HOST_NAMES";
 constexpr std::size_t kMaxHostName = 253;
 constexpr std::array<std::string_view, 3> kLocalSuffixes = {".localhost", ".local", ".ts.net"};
 
-//Host の見出しの名前だけを、小文字で、終わりの点を除いて返す
+//Host の見出しの名前だけを、小文字で、終わりの点を除いて返す。名前に見えなければ空
 std::string request_name(const ServerRequest& request) {
-	auto name = web_sso::host_without_port(request.header("host"));
+	const auto host = request.header("host");
+	auto name = web_sso::host_without_port(host);
+	if (name.starts_with('[')) {	//番地の後ろに続いてよいのはポートだけ
+		const auto rest = lapilli::text::js_trim(*host).substr(name.size());
+		return rest.empty() || (rest.front() == ':' && rest.find_first_not_of("0123456789", 1) == std::string::npos) ? name : std::string();
+	}
 	if (name.ends_with('.')) name.pop_back();
 	return name;
 }

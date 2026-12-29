@@ -4,7 +4,7 @@
 //   GET /v1/loops?view=&workflow=       一覧。view は items (1 件ずつ) か counts (件数だけ)。省くと、見てよい方
 //   GET /v1/loops/:workflow/:key        1 件の、前の周と段の移り
 // items と 1 件は、管理者 (公開ホストの owner / admin か管理トークン) と、公開側でない loopback だけ。ほかの人には件数と、
-// 本人が持ち主の拠点のオートループだけ。旗 CONCORDIA_LOOPS が切なら、どれも無い道として扱う。
+// 本人が持ち主の拠点のオートループだけ。旗 CONCORDIA_LOOPS が切なら、画面は無い道、読む口は 503。
 // Thread-safety: 状態を持たない (渡された関数が守る)。
 #pragma once
 #include "http/access.hpp"

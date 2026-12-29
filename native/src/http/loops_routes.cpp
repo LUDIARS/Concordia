@@ -82,7 +82,8 @@ ServerResponse show(const LoopRouteDeps& deps, const ServerRequest& request, con
 std::optional<ServerResponse> handle_loops(const LoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const bool screen = request.path == "/loops";
 	const auto rest = path_below(request.path, kRoot);
-	if ((!screen && !rest) || !deps.snapshot) return std::nullopt;
+	if (!screen && !rest) return std::nullopt;
+	if (!deps.snapshot) return screen ? std::nullopt : std::optional(error_response(503, "loops_unavailable"));
 	if (!is_read(request)) return error_response(405, "method_not_allowed");
 	if (screen) return page();
 	return rest->empty() ? list(deps, request, context) : show(deps, request, context, path_segments(*rest));

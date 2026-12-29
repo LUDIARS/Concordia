@@ -88,7 +88,7 @@ updated: 2026-12-30
 
 | 口 | できる人 |
 |---|---|
-| `GET /v1/nexus/settings` | 見る人が持ち主の拠点の分。管理者と、公開側でない loopback は全部 |
+| `GET /v1/nexus/settings` | 見る人が持ち主の拠点の分。管理者は全部。名乗らない手元には空の一覧 |
 | `POST /v1/nexus/settings/:site/approve`・`/decline` `{"requestId"}` | その拠点の持ち主 (`CONCORDIA_NEXUS_OWNERS`) が、Cernere の SSO で画面にログインしているときだけ |
 | `POST /v1/nexus/settings/:site/revoke` | 上の持ち主か、管理トークン |
 

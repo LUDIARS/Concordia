@@ -94,9 +94,9 @@ dialog>.bar { margin-bottom:14px; }
 	.nav { gap:4px; padding-top:10px; }
 	.nav nav { order:3; width:100%; justify-content:space-around; }
 	.nav .ghost { min-height:46px; }
-	.nav .inline { gap:5px; }
+	.nav .inline { gap:8px; width:100%; }
 	.nav button,.heading .ghost { padding:6px 8px; gap:4px; }
-	.nav .pill { font-size:11px; padding:2px 4px; }
+	.nav .pill { font-size:12px; margin-right:auto; }
 	.heading { margin:18px 0 12px; gap:4px; }
 	h1 { font-size:19px; }
 	.heading>.inline { gap:5px; width:100%; }
@@ -116,7 +116,6 @@ dialog>.bar { margin-bottom:14px; }
 	.history .list li { padding:10px; }
 	.times { font-size:12px; }
 }
-@media(max-width:375px) { .nav .pill { display:none; } .nav button svg { display:none; } }
 .card .soft,.runHeader .soft,.times,.choice .soft { font-weight:400; }
 @media(max-width:780px) { .detail { scroll-margin:12px; } }
 .group { color:var(--soft); font-weight:500; }

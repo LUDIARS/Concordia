@@ -2,6 +2,7 @@
 // 運営の HTTP: 本人の決め方と権限の表、書込の守り、読む口の中身。要求の構造体を直接渡す。
 #include "ana/surface/routes.hpp"
 #include "ana/surface_bench.hpp"
+#include "web/screen_bar.hpp"
 
 using namespace concordia;
 using namespace concordia::ana;
@@ -370,7 +371,7 @@ LAPILLI_TEST("workflow drafts stay separate from registered flows and live runs"
 	//上の帯: いまの画面に印を付け、開けない /loops は隠す
 	LAPILLI_CHECK(response.body.contains("href=\"/ana/workflows\" aria-current=\"page\""));
 	LAPILLI_CHECK(response.body.contains("href=\"/loops\" hidden"));
-	LAPILLI_CHECK(web::screen_bar(web::Screen::operations, {true, true}).contains("href=\"/loops\">"));
+	LAPILLI_CHECK(concordia::web::screen_bar(concordia::web::Screen::operations, {true, true}).contains("href=\"/loops\">"));
 	const auto policy = lapilli::http::header_value(response.headers, "content-security-policy").value();
 	LAPILLI_CHECK(policy.contains("connect-src 'none'"));
 	LAPILLI_CHECK(!response.body.contains("concordia-admin-token"));

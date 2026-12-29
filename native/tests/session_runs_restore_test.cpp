@@ -248,10 +248,11 @@ LAPILLI_TEST("手順の順番をどう変えても、1 つの依頼で製品が�
 					backups.restore(pick(backups.files.size()));
 					++restored;
 					//人が全部片付けて、すぐ再開する (いちばん危ない場合)
-					for (const auto& run : w.admin_view().at("runs")) {
+					const auto shown = w.admin_view();
+					for (const auto& run : shown.at("runs")) {
 						if (run.at("state") == "unknown") (void)w.human("requests/" + run.at("requestId").get<std::string>() + "/resolve", Json{{"conclusion", "not_started"}});
 					}
-					(void)w.human("ledger/resume");
+					LAPILLI_CHECK_EQ(w.human("ledger/resume").status, 200);
 				}
 			}
 			if (w.starts > 1 || provider.calls > 1) throw lapilli::test::Failure("started twice with seed " + std::to_string(seed) + " step " + std::to_string(step));

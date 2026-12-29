@@ -104,6 +104,17 @@ void add_auto_loop(std::vector<Operation>& out) {
 	out.push_back(human("auto-loop", "release", "POST", "/v1/admin/auto-loop/claims/release", "結果の分からない作業を空けて、ほかの Nexus が取れるようにする", {body(text("site_id", 1, 200)), body(text("claim_id", 1, 200))}));
 }
 
+//登録と起動先の本文は大きいので、CLI には出さない (口へ直に送る)。ここには、見る物と、人がその場で決める物だけ
+void add_session_runs(std::vector<Operation>& out) {
+	out.push_back(read("session-runs", "status", "/v1/admin/session-runs", "クラウドのセッションで 1 回だけ動かす台帳 (世代・起動先・登録したワークフロー・最近の要求と理由)"));
+	out.push_back(human("session-runs", "set-workflow", "POST", "/v1/admin/session-runs/workflows/:id/state", "登録したワークフローを動かす・止める", {in_path("id", 64), body(flag("enabled"))}));
+	out.push_back(human("session-runs", "set-target", "POST", "/v1/admin/session-runs/targets/:id/state", "起動先を、鍵の値を LLM に見せずに渡せると確かめた・取り消す", {in_path("id", 64), body(flag("verified"))}));
+	out.push_back(human("session-runs", "resolve", "POST", "/v1/admin/session-runs/requests/:id/resolve", "結果の分からない要求の結論を書く",
+		{in_path("id"), body(choice("conclusion", {"succeeded", "failed", "not_started"}))}));
+	out.push_back(human("session-runs", "restored", "POST", "/v1/admin/session-runs/ledger/restored", "DB を前の控えに戻したと届ける。台帳は止まる"));
+	out.push_back(human("session-runs", "resume", "POST", "/v1/admin/session-runs/ledger/resume", "DB を戻した後の照合が済んだので、台帳を再開する"));
+}
+
 void add_projects(std::vector<Operation>& out) {
 	out.push_back(read("projects", "list", "/v1/project-codes", "プロジェクトのコードの一覧"));
 	out.push_back(read("projects", "origin", "/v1/project-codes/:code/origin", "コードの登録元", {in_path("code", 64)}));
@@ -187,6 +198,7 @@ const std::vector<Operation>& catalog() {
 		add_desk(out);
 		add_prs(out);
 		add_auto_loop(out);
+		add_session_runs(out);
 		add_projects(out);
 		add_records(out);
 		add_dictionary(out);

@@ -45,6 +45,7 @@
 //   POST /v1/nexus/hooks・GET /v1/harness/audit  各自の Nexus のフックの記録 (http/hook_log_routes.hpp。P9)
 //   POST|GET /v1/nexus/work・GET /v1/work/repos  各自の Nexus が報告する作業 (http/work_routes.hpp。P9)
 //   GET /v1/nexus/{gate-facts|pr-state}  各自の Nexus の編集ゲートが読む事実 (http/gate_facts_routes.hpp。P9)
+//   /v1/session-runs …・/v1/nexus/session-runs …・/v1/admin/session-runs …  クラウドのセッションで 1 回だけ動かす台帳 (http/session_run_routes.hpp)
 //   /v1/nexus/proposals …・/v1/dictionary-proposals …・/v1/shared-memories …  辞書の更新の提案 (http/change_proposal_routes.hpp。P9)
 //   /v1/chat/sessions …・GET /v1/chat/requests/:id  動いているセッションとの会話。拠点の持ち主本人だけ (http/session_chat_routes.hpp。P9)
 //   /v1/admin/interface-clients …・GET /v1/interfaces/self  CLI と MCP が使うクライアントの鍵 (http/interface_routes.hpp。P9)
@@ -89,6 +90,7 @@
 #include "http/reaction_routes.hpp"
 #include "http/service_status_routes.hpp"
 #include "http/session_chat_routes.hpp"
+#include "http/session_run_routes.hpp"
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
 #include "http/project_code_write_routes.hpp"
@@ -155,6 +157,7 @@ struct RouteDeps {
 	HookLogRouteDeps hook_log;	//各自の Nexus のフックの記録 (決定 71)
 	WorkRouteDeps work;	//各自の Nexus が報告する作業 (決定 71)
 	GateFactsRouteDeps gate_facts;	//各自の Nexus の編集ゲートが読む事実 (決定 88)
+	SessionRunRouteDeps session_runs;	//クラウドのセッションで 1 回だけ動かす台帳。CONCORDIA_SESSION_RUNS=1 のときだけ
 	SessionChatRouteDeps session_chat;	//動いているセッションとの会話 (決定 83)。relay が無ければ 503
 	ChangeProposalRouteDeps change_proposals;	//Nexus からの辞書の更新の提案 (決定 71)
 	MonitorRouteDeps monitor;

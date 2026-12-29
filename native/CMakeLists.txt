@@ -117,6 +117,11 @@ add_library(concordia_core STATIC
 	src/auto_loop/reporter.cpp
 	src/auto_loop/store.cpp
 	src/auto_loop/view.cpp
+	src/session_runs/catalog.cpp
+	src/session_runs/claims.cpp
+	src/session_runs/contract.cpp
+	src/session_runs/epoch.cpp
+	src/session_runs/ledger.cpp
 	src/github_issues/domain.cpp
 	src/github_issues/gateway.cpp
 	src/github_issues/service.cpp
@@ -335,6 +340,7 @@ add_library(concordia_core STATIC
 	src/http/session_chat_routes.cpp
 	src/http/work_routes.cpp
 	src/http/gate_facts_routes.cpp
+	src/http/session_run_routes.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
@@ -518,6 +524,7 @@ add_library(concordia_core STATIC
 	src/app/management_runtime.cpp
 	src/app/relay_health_runtime.cpp
 	src/app/auto_loop_runtime.cpp
+	src/app/session_run_runtime.cpp
 	src/app/github_issue_runtime.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -653,6 +660,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		management_remote
 		relay_health
 		auto_loop
+		session_runs_rules
+		session_runs_flow
+		session_runs_restore
 		github_issues
 		org_notices
 		unicode

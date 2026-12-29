@@ -1,0 +1,23 @@
+{
+  "name": "session-runs",
+  "description": "登録したワークフローの仕事を、短命のクラウドのセッションで 1 回だけ動かすための台帳 (C++ 版だけ)。要求・1 回限りの鍵・実行権・台帳の世代・ワークフローの登録を所有する。起動口の呼び出し (Nexus の起動役)・製品のプロセス (ランナー)・成果物の中身は所有しない。UX-CC-W2/W5、CC-RUN-INV-01〜12。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/session_runs/"
+    },
+    {
+      "pathPattern": "^native/tests/session_runs?(?:_[a-z]+)?_test\\.cpp$"
+    },
+    {
+      "pathPattern": "^native/tests/session_runs_support\\.hpp$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"session-runs\" domain: which registration allowed the run, whether a key was issued or why not, who holds the run, and what is unknown and waits for a person.",
+  "specRefs": [
+    "spec/feature/session-runs.md",
+    "spec/feature/cloud-work-eligibility.md",
+    "spec/feature/personal-contract-auto-stop.md"
+  ]
+}

@@ -157,6 +157,12 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `auto-loop.status` | read | `GET /v1/admin/auto-loop` | 各自の Nexus が回すオートループの状況 (スイッチ・件数・止まっている理由・誰がどの作業を持っているか) | ○ | ○ | ○ |
 | `auto-loop.mine` | read | `GET /v1/nexus/loop` | 自分の Nexus のオートループの状況と、持っている作業 | ○ | ○ | ○ |
 | `auto-loop.release` | human | `POST /v1/admin/auto-loop/claims/release` | 結果の分からない作業を空けて、ほかの Nexus が取れるようにする | ○ | — | ○ |
+| `session-runs.status` | read | `GET /v1/admin/session-runs` | クラウドのセッションで 1 回だけ動かす台帳 (世代・起動先・登録したワークフロー・最近の要求と理由) | ○ | ○ | ○ |
+| `session-runs.set-workflow` | human | `POST /v1/admin/session-runs/workflows/:id/state` | 登録したワークフローを動かす・止める | ○ | — | ○ |
+| `session-runs.set-target` | human | `POST /v1/admin/session-runs/targets/:id/state` | 起動先を、鍵の値を LLM に見せずに渡せると確かめた・取り消す | ○ | — | ○ |
+| `session-runs.resolve` | human | `POST /v1/admin/session-runs/requests/:id/resolve` | 結果の分からない要求の結論を書く | ○ | — | ○ |
+| `session-runs.restored` | human | `POST /v1/admin/session-runs/ledger/restored` | DB を前の控えに戻したと届ける。台帳は止まる | ○ | — | ○ |
+| `session-runs.resume` | human | `POST /v1/admin/session-runs/ledger/resume` | DB を戻した後の照合が済んだので、台帳を再開する | ○ | — | ○ |
 | `loops.list` | read | `GET /v1/loops` | ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ | ○ | ○ | ○ |
 | `loops.show` | read | `GET /v1/loops/:workflow/:key` | 1 件のループの、前の周と段の移り | ○ | ○ | ○ |
 | `projects.list` | read | `GET /v1/project-codes` | プロジェクトのコードの一覧 | ○ | ○ | ○ |

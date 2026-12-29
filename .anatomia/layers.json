@@ -310,6 +310,7 @@
     { "glob": "native/src/release/**", "layer": "application" },
     { "glob": "native/src/retention/**", "layer": "application" },
     { "glob": "native/src/service_status/**", "layer": "application" },
+    { "glob": "native/src/session_runs/**", "layer": "application" },
     { "glob": "native/src/sprints/**", "layer": "application" },
     { "glob": "native/src/teams/**", "layer": "application" },
     { "glob": "native/src/web/**", "layer": "application" },

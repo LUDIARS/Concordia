@@ -14,6 +14,7 @@
 #include "app/ai_runtime.hpp"
 #include "app/assistant_chat_runtime.hpp"
 #include "app/auto_loop_runtime.hpp"
+#include "app/session_run_runtime.hpp"
 #include "app/loops_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
 #include "app/discussion_runtime.hpp"
@@ -2522,6 +2523,18 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//クラウドのセッションで 1 回だけ動かす台帳 (spec/feature/session-runs.md)。Cc からは起動しない。既定は切
+	std::unique_ptr<app::SessionRunRuntime> session_run_runtime;
+	try {
+		if (auto runs = app::read_session_run_config(env, config::take_secret_env, kept_db_path)) {
+			session_run_runtime = std::make_unique<app::SessionRunRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(*runs),
+				org::Clock{shared::now_ms, shared::random_uuid}, log);
+			session_run_runtime->connect(deps);
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//ワークフローのループの見える化 (計画の決定 89)。読むだけで、書くのは自分の表 loop_steps だけ。旗が切なら表も作らない
 	std::unique_ptr<app::LoopsRuntime> loops_runtime;
 	try {
@@ -3050,6 +3063,7 @@ int main() {
 	if (delivery_health) delivery_health->start();
 	if (issue_runs) issue_runs->start();
 	if (auto_loop_runtime) auto_loop_runtime->start();
+	if (session_run_runtime) session_run_runtime->start();
 	if (loops_runtime) loops_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
@@ -3081,6 +3095,7 @@ int main() {
 	if (bounty_runtime) bounty_runtime->stop();
 	if (ai_runtime) ai_runtime->stop();
 	if (assistant_chat) assistant_chat->stop();	//道具が使う物を止める前に、動いている往復を終わらせる
+	if (session_run_runtime) session_run_runtime->stop();
 	if (loops_runtime) loops_runtime->stop();
 	if (auto_loop_runtime) auto_loop_runtime->stop();
 	if (daily_goals) daily_goals->stop();

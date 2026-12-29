@@ -98,7 +98,8 @@ function span(ms) {
 	return Math.floor(ms / 86400000) + "日";
 }
 const now = () => Date.now() + state.skew;
-const since = (item) => item.enteredAt === null ? "" : span(Math.max(0, now() - item.enteredAt)) + (item.enteredExactly ? "" : "以上");
+const sinceText = (at, exact) => { const ms = Math.max(0, now() - at); return span(ms) + (exact || ms < 60000 ? "" : "以上"); };
+const since = (item) => item.enteredAt === null ? "" : sinceText(item.enteredAt, item.enteredExactly);
 const sinceTag = (item) => item.enteredAt === null ? "" : `<span data-at="${Number(item.enteredAt)}" data-exact="${item.enteredExactly ? 1 : 0}">${since(item)}</span>`;
 const lapText = (loop, item) => !loop.lapUnit ? loop.lapAbout : item.lap > 0 ? item.lap + loop.lapUnit : "0" + loop.lapUnit.replace(/め$/, "");
 const total = (loop) => loop.counts.reduce((a, b) => a + b, 0);
@@ -324,7 +325,7 @@ function schedule() {
 	if (document.hidden) return;
 	load();
 	timer = setInterval(() => {
-		for (const at of document.querySelectorAll("[data-at]")) at.textContent = span(Math.max(0, now() - Number(at.dataset.at))) + (at.dataset.exact === "1" ? "" : "以上");
+		for (const at of document.querySelectorAll("[data-at]")) at.textContent = sinceText(Number(at.dataset.at), at.dataset.exact === "1");
 		load();
 	}, EVERY);
 }

@@ -1,0 +1,50 @@
+// Domain: service-chain
+#include "chain/run_relay_client.hpp"
+
+#include "chain/delegation_contract.hpp"
+#include "chain/json_bridge.hpp"
+
+#include <utility>
+
+namespace concordia::chain {
+
+using http::ControlAnswer;
+using lapilli::Json;
+
+namespace {
+
+constexpr SinglePeer kControlPeer{.service = kSelfService, .contract_version = kRunRelayVersion, .unauthenticated = std::to_underlying(DelegationError::unauthenticated)};
+
+ControlAnswer failed(int status, const char* error) { return {status, lapilli::json::stringify(Json{{"error", error}})}; }
+
+} // namespace
+
+RunRelayClient::RunRelayClient(const std::shared_ptr<ServiceLink>& link, const PeerPlace& control) : caller_(link, kControlPeer, control), peer_(link->peer(kSelfService, control)) {}
+
+ControlAnswer RunRelayClient::ask(std::uint16_t operation, const Json& params) const {
+	if (!SingleCaller::carries(params)) return failed(400, "invalid_body");	//UTF-8 でない本文など
+	const auto answer = caller_.call(operation, params, kRunRelayWait);
+	if (answer.body) {
+		const auto body = from_portus(*answer.body);
+		const auto status = body.find("status");
+		const auto text = body.find("body");
+		if (status == body.end() || !status->is_number_integer() || text == body.end() || !text->is_string()) return failed(504, "control_no_answer");
+		return {status->get<int>(), text->get<std::string>()};
+	}
+	if (answer.refused) {
+		//どの断りでも、台帳は何も変えていない
+		if (answer.refused->code == std::to_underlying(DelegationError::invalid_argument)) return failed(400, "invalid_body");
+		if (answer.refused->code == std::to_underlying(DelegationError::busy) || answer.refused->code == std::to_underlying(DelegationError::unavailable)) return failed(503, "control_unavailable");
+		return failed(503, "control_refused");
+	}
+	return answer.lost == celeritas::Lost::NotSent ? failed(503, "control_unreachable") : failed(504, "control_no_answer");
+}
+
+ControlAnswer RunRelayClient::launcher(session_runs::LauncherCall call, const std::string& site, const std::string& token, const std::string& body) {
+	return ask(kRunRelayLauncher, Json{{"call", std::string(session_runs::name_of(call))}, {"site", site}, {"token", token}, {"body", body}});
+}
+ControlAnswer RunRelayClient::attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) {
+	return ask(kRunRelayAttempt, Json{{"call", std::string(session_runs::name_of(call))}, {"proof", proof}, {"body", body}});
+}
+
+} // namespace concordia::chain

@@ -2,7 +2,7 @@
 // サービス間の通信の入口 (Celeritas の Node) と、相手の確かめ方の置き場。
 // 相手はだれか、呼んでよいか、要求に付ける資格は、Cernere から受け取る一覧で決まる (Cernere spec/interface/service-link.md)。
 // 確かめる処理と Cernere とのセッションは Portus の ServiceTrust・ServiceSession が持つ。
-// 待ち受けるのは、受ける操作を渡されたときだけ (委託。delegation_service.hpp)。同じ PC からだけ受ける。
+// 待ち受けるのは、受ける操作を渡されたときだけ。委託 (delegation_service.hpp) は同じ PC から、ワーカーの取り次ぎ (run_relay_service.hpp) は config.remote の番地で受ける。
 #pragma once
 #include "chain/link_config.hpp"
 
@@ -10,6 +10,7 @@
 #include <portus/service_session.hpp>
 #include <portus/service_trust.hpp>
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -45,6 +46,8 @@ public:
 
 	//その相手への口。最初の要求でつなぎ、切れたら次の要求でつなぎ直す
 	[[nodiscard]] celeritas::Peer peer(const char* service, const PeerPlace& place) const;
+	//別の PC からの待ち受けの、実際の port。待ち受けていなければ 0
+	[[nodiscard]] std::uint16_t remote_port() const;
 	//そのサービスを呼ぶときの serviceAuth。取りに行く間は待つ。呼んでよい相手でない・取れないなら空
 	std::string service_auth(std::string_view service);
 	//相手に断られた資格を捨てる。次の service_auth が取り直す

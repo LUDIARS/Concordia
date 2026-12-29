@@ -90,6 +90,8 @@ public:
 	std::optional<Refusal> receipt(const std::string& site_id, const Receipt& receipt);
 
 	// ---- ランナー ----
+	//その交換用の資格の起動先を任せた拠点。知らない資格なら空
+	std::optional<std::string> launcher_site_of(const std::string& credential);
 	ClaimAnswer claim(const std::string& credential, const ClaimAsk& ask);
 	ReportAnswer report(const std::string& key, const Report& report);
 	FinishAnswer finish(const std::string& key, const Finish& finish);

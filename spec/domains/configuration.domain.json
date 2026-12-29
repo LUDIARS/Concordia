@@ -23,7 +23,7 @@
       "pathPattern": "(^|/)web/src/pages/settings/(?:.*/)?[^/]+$"
     },
     {
-      "pathPattern": "(^|/)native/src/settings/"
+      "pathPattern": "(^|/)native/src/(?:settings|config)/"
     },
     {
       "pathPattern": "^native/tests/(?:bot_config|mode|settings)_test\\.cpp$"

@@ -68,6 +68,7 @@ endfunction()
 add_library(concordia_core STATIC
 	src/config/mode.cpp
 	src/config/env.cpp
+	src/config/role.cpp
 	src/settings/definition.cpp
 	src/settings/definitions/core.cpp
 	src/settings/definitions/chat.cpp
@@ -117,6 +118,7 @@ add_library(concordia_core STATIC
 	src/auto_loop/reporter.cpp
 	src/auto_loop/store.cpp
 	src/auto_loop/view.cpp
+	src/session_runs/answers.cpp
 	src/session_runs/catalog.cpp
 	src/session_runs/claims.cpp
 	src/session_runs/contract.cpp
@@ -353,6 +355,7 @@ add_library(concordia_core STATIC
 	src/http/work_routes.cpp
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
+	src/http/worker_routes.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
@@ -544,7 +547,7 @@ target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
 concordia_configure_target(concordia_core)
 
-add_executable(concordia src/main.cpp)
+add_executable(concordia src/main.cpp src/worker_main.cpp)
 target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
@@ -689,6 +692,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		session_runs_rules
 		session_runs_flow
 		session_runs_restore
+		worker_routes
 		loops
 		loops_view
 		local_names

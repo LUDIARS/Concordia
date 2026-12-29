@@ -37,24 +37,14 @@ bool is_this_pc(const std::string& text) {
 
 } // namespace
 
-std::expected<std::optional<LinkConfig>, std::string> read_link_config(const config::Env& env, const SecretReader& take_secret) {
-	//閉じていても、置いてある鍵は子プロセスに渡さない
-	const auto key = take_secret("CONCORDIA_SERVICE_LINK_KEY");
-	const auto flag = env.get("CONCORDIA_SERVICE_LINK");
-	if (!flag || *flag == "0") return std::nullopt;
-	if (*flag != "1") return std::unexpected("CONCORDIA_SERVICE_LINK は 1 か 0");
-	LinkConfig out;
-	out.private_key_pem = key.value_or("");
+std::expected<void, std::string> read_identity(const config::Env& env, const std::optional<std::string>& private_key, std::string_view needed_by, LinkConfig& out) {
+	out.private_key_pem = private_key.value_or("");
 	out.client_id = env.get("CONCORDIA_CERNERE_CLIENT_ID").value_or("");
 	out.client_secret = env.get("CONCORDIA_CERNERE_CLIENT_SECRET").value_or("");
 	for (const auto& [name, value] : {std::pair{"CONCORDIA_SERVICE_LINK_KEY", &out.private_key_pem}, std::pair{"CONCORDIA_CERNERE_CLIENT_ID", &out.client_id},
 			 std::pair{"CONCORDIA_CERNERE_CLIENT_SECRET", &out.client_secret}}) {
-		if (value->empty()) return std::unexpected("CONCORDIA_SERVICE_LINK=1 には " + std::string(name) + " が要る");
+		if (value->empty()) return std::unexpected(std::string(needed_by) + " には " + std::string(name) + " が要る");
 	}
-	out.tenant = env.get("CONCORDIA_SERVICE_LINK_TENANT").value_or("");
-	if (!ana::is_id(out.tenant)) return std::unexpected("CONCORDIA_SERVICE_LINK_TENANT は英数字と . _ - の 96 文字まで");
-	out.project = env.get("CONCORDIA_SERVICE_LINK_PROJECT").value_or(out.project);
-	if (!ana::is_id(out.project)) return std::unexpected("CONCORDIA_SERVICE_LINK_PROJECT は英数字と . _ - の 96 文字まで");
 	out.cernere_keys = split_keys(env.get("CONCORDIA_SERVICE_LINK_CERNERE_KEYS").value_or(""));
 	if (out.cernere_keys.empty() || out.cernere_keys.size() > kMaxKeys) {
 		return std::unexpected("CONCORDIA_SERVICE_LINK_CERNERE_KEYS には公開鍵の指紋を 1 つか 2 つ書く");
@@ -62,6 +52,23 @@ std::expected<std::optional<LinkConfig>, std::string> read_link_config(const con
 	if (!std::ranges::all_of(out.cernere_keys, [](const std::string& item) { return ana::is_hash(item); })) {
 		return std::unexpected("CONCORDIA_SERVICE_LINK_CERNERE_KEYS は SHA-256 の小文字の hex 64 桁");
 	}
+	out.cernere.url = env.get("CONCORDIA_SERVICE_LINK_CERNERE_URL").value_or("");
+	if (!out.cernere.url.empty() && !is_wss(out.cernere.url)) return std::unexpected("CONCORDIA_SERVICE_LINK_CERNERE_URL は wss:// の URL");
+	return {};
+}
+
+std::expected<std::optional<LinkConfig>, std::string> read_link_config(const config::Env& env, const SecretReader& take_secret) {
+	//閉じていても、置いてある鍵は子プロセスに渡さない
+	const auto key = take_secret("CONCORDIA_SERVICE_LINK_KEY");
+	const auto flag = env.get("CONCORDIA_SERVICE_LINK");
+	if (!flag || *flag == "0") return std::nullopt;
+	if (*flag != "1") return std::unexpected("CONCORDIA_SERVICE_LINK は 1 か 0");
+	LinkConfig out;
+	if (auto identity = read_identity(env, key, "CONCORDIA_SERVICE_LINK=1", out); !identity) return std::unexpected(std::move(identity.error()));
+	out.tenant = env.get("CONCORDIA_SERVICE_LINK_TENANT").value_or("");
+	if (!ana::is_id(out.tenant)) return std::unexpected("CONCORDIA_SERVICE_LINK_TENANT は英数字と . _ - の 96 文字まで");
+	out.project = env.get("CONCORDIA_SERVICE_LINK_PROJECT").value_or(out.project);
+	if (!ana::is_id(out.project)) return std::unexpected("CONCORDIA_SERVICE_LINK_PROJECT は英数字と . _ - の 96 文字まで");
 	bool revisor = false;
 	bool actio = false;
 	bool memoria = false;
@@ -80,7 +87,7 @@ std::expected<std::optional<LinkConfig>, std::string> read_link_config(const con
 		out.memoria.emplace();
 	}
 	PeerPlace revisor_place;
-	for (const auto& [name, place] : {std::pair{"CONCORDIA_SERVICE_LINK_CERNERE_URL", &out.cernere}, std::pair{"CONCORDIA_SERVICE_LINK_EXCUBITOR_URL", &out.excubitor},
+	for (const auto& [name, place] : {std::pair{"CONCORDIA_SERVICE_LINK_EXCUBITOR_URL", &out.excubitor},
 			 std::pair{"CONCORDIA_SERVICE_LINK_REVISOR_URL", &revisor_place}}) {
 		place->url = env.get(name).value_or("");
 		if (!place->url.empty() && !is_wss(place->url)) return std::unexpected(std::string(name) + " は wss:// の URL");

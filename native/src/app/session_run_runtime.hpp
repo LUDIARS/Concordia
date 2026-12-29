@@ -33,6 +33,8 @@ public:
 
 	//deps.nexus.sites を組み終えた後に 1 度だけ
 	void connect(http::RouteDeps& deps);
+	//ワーカーの取り次ぎにつなぐ。Runtime より長く持たない
+	session_runs::Ledger& ledger() { return ledger_; }
 	void start() { sweeper_.start(); }
 	void stop() { sweeper_.stop(); }
 

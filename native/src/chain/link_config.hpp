@@ -14,8 +14,10 @@
 //   CONCORDIA_CERNERE_CLIENT_ID、CONCORDIA_CERNERE_CLIENT_SECRET   必須。Cernere とのセッションを開く (公開ホストの SSO と同じ物)
 // 証明書は持たない。起動のたびに、この鍵から自分で作る。相手 (Excubitor・Revisor) の鍵は書かない。Cernere から受け取る一覧で確かめる (service_link.hpp)。
 #pragma once
+#include "chain/run_relay_service.hpp"
 #include "config/env.hpp"
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -29,9 +31,17 @@ namespace concordia::chain {
 struct PeerPlace {
 	std::string url;	//空なら同じ PC だけ
 	std::string local_name;	//同じ PC での名前。空ならサービスの名前 (試験を並べて動かすときだけ替える。env には無い)
+	bool remote_only = false;	//同じ PC の同じ名前を探さず、いつも url へつなぐ (ワーカーから管制)
+};
+
+//別の PC からの待ち受け
+struct RemotePlace {
+	std::string address;	//loopback か tailnet の番地
+	std::uint16_t port = 0;	//0 なら空いている port (試験だけ)
 };
 
 struct LinkConfig {
+	std::string own_service = "concordia";	//自分の名前 (Cernere の登録の名前)。ワーカーだけが替える
 	std::string private_key_pem;	//秘匿値
 	std::string client_id;
 	std::string client_secret;	//秘匿値
@@ -46,11 +56,17 @@ struct LinkConfig {
 	std::optional<PeerPlace> memoria;	//頼まないなら空。同じ PC の Memoria だけ
 	bool delegation = false;	//委託を受ける
 	bool compute = false;	//AWS、Colab、Revisor のビルドを Excubitor に頼む。同じ PC の Excubitor だけ
+	std::optional<RemotePlace> remote;	//ワーカー用 Cc の取り次ぎを受ける。role=control だけ (worker_config.hpp)
+	WorkerSites workers;	//受けてよいワーカーと、その拠点
 	std::string own_local_name;	//待ち受ける名前。空なら concordia (試験だけが替える。env には無い)
 };
 
 //env から秘密を取り出して消す口 (config::take_secret_env)
 using SecretReader = std::function<std::optional<std::string>(std::string_view name)>;
+
+//鍵、Cernere とのセッションの資格、Cernere の指紋と居場所。ワーカーも同じ物を使う。守れないときは理由 (秘密の値は載せない)
+//needed_by は、足りないときの理由の頭 (どの設定がこれを要るか)
+std::expected<void, std::string> read_identity(const config::Env& env, const std::optional<std::string>& private_key, std::string_view needed_by, LinkConfig& out);
 
 //閉じていれば nullopt。守れないときは理由 (秘密の値は載せない)
 std::expected<std::optional<LinkConfig>, std::string> read_link_config(const config::Env& env, const SecretReader& take_secret);

@@ -16,7 +16,7 @@ status: draft
 価値は UX-CC-W2 (重複せずに再開できる) と UX-CC-W5 (中断しても安全に続けられる)。
 
 ここにあるのは台帳と、起動役・ランナーが呼ぶ口まで。起動口を実際に呼ぶ起動役 (Nexus) とランナー (Excubitor) は含まない。
-試験は、どちらも偽物で行う。
+試験は、どちらも偽物で行う。別の PC で動かすときの取り次ぎは [session-run-relay](session-run-relay.md)。
 
 ## 1. 利用者の決定 (2026-12-29、原文)
 
@@ -85,6 +85,7 @@ status: draft
 | 自動で進めてよい操作である | `needs_human_decision` |
 | profile・起動先・入力の欄が登録の範囲に入る | `profile_out_of_scope`・`target_out_of_scope`・`input_out_of_scope` |
 | 起動先が登録されていて、鍵の値を LLM に見せずに渡せると人が確かめてある | `target_not_registered`・`target_not_verified` |
+| クラウドの起動先なら、操作の登録に委託条件の証拠がある | `not_cloud_eligible` |
 | 起動先の使用量の上限に達していない | `usage_limit` |
 | 同じ中身の依頼が動いていない | `same_request_active` |
 | 同じ中身の依頼に、人が片付けていない `unknown` が無い | `same_request_unknown` |
@@ -215,9 +216,9 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 | `limits` | `maxConcurrent`・`maxPerDay`・`maxConsecutiveFailures`。どれも既定値なし |
 | `operations[].kind` | `one-shot` か `service` |
 | `operations[].automatic`・`effects` | 自動で進めてよいか。`effects` (`payment`・`publish`・`merge`・`production-change`・`delete`) が 1 つでもあれば `automatic: true` にできない |
-| `operations[].eligibility` | [委託条件](cloud-work-eligibility.md) の証拠。大きさ 50,000,000 バイト以下・標準の環境で準備できる・大きい別のリポジトリが要らない、は必ず。負荷と LLM の指示の 2 つは、撮影 (`capture: true`) なら要らない |
+| `operations[].eligibility` | [委託条件](cloud-work-eligibility.md) の証拠。大きさ 50,000,000 バイト以下・標準の環境で準備できる・大きい別のリポジトリが要らない、は必ず。負荷と LLM の指示の 2 つは、撮影 (`capture: true`) なら要らない。クラウドへ出さない操作では省ける |
 
-起動先の提供元は `claude-cloud` だけ。dots (Codex Cloud) は、規約と鍵の渡し方を確かめるまで登録できない。
+起動先の種類 (`provider`) は `claude-cloud` と `worker` ([各環境のワーカー](session-run-relay.md))。dots (Codex Cloud) は、規約と鍵の渡し方を確かめるまで登録できない。
 
 ## 10. 設定
 

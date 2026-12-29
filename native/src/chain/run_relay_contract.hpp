@@ -1,0 +1,23 @@
+// Domain: service-chain
+// ワーカー用 Cc が、台帳の口 (起動役とランナー) を管制の Cc へ取り次ぐ操作 (契約 0x0c)。形は spec/feature/session-run-relay.md。
+// 要求 {call, site, token, body} か {call, proof, body}、応答 {status, body}。body は口の本文の文字列のままで、間では読まない。
+#pragma once
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+
+namespace concordia::chain {
+
+inline constexpr std::uint16_t kRunRelayVersion = 1;
+inline constexpr std::uint16_t kRunRelayLauncher = 0x0c10;
+inline constexpr std::uint16_t kRunRelayAttempt = 0x0c11;
+
+//Cernere の登録で、ワーカーに要る権限
+inline constexpr const char* kRunRelayScope = "session-run:relay";
+//ワーカーの名前 (Cernere の登録の名前) の頭
+inline constexpr const char* kWorkerPrefix = "concordia-worker-";
+
+inline constexpr std::size_t kRunRelayMaxBody = std::size_t{256} * 1024;	//口の本文 1 つ
+inline constexpr std::chrono::milliseconds kRunRelayWait{15000};	//管制の答えを待つ上限
+
+} // namespace concordia::chain

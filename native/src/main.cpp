@@ -3,6 +3,7 @@
 // 動作モードを確かめ、Hub の設定を読み、HTTP の口と Hub の読み取りを始める。
 // 本番の Concordia と入れ替える作業 (P10) は人の指示を待つ。ここでは起動の形だけを用意する。
 #include "admin/admin_settings.hpp"
+#include "worker_main.hpp"
 #include "app/bot_switch.hpp"
 #include "ana/surface/routes.hpp"
 #include "ana/surface/views.hpp"
@@ -34,6 +35,7 @@
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
 #include "config/mode.hpp"
+#include "config/role.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
 #include "dictionary/rules.hpp"
@@ -41,6 +43,7 @@
 #include "excubitor/client.hpp"
 #include "excubitor/service_port.hpp"
 #include "chain/runtime.hpp"
+#include "chain/worker_config.hpp"
 #include "chain/screen_chains.hpp"
 #include "checkouts/lock.hpp"
 #include "conflux/merge_return.hpp"
@@ -151,6 +154,15 @@
 int main() {
 	using namespace concordia;
 	const config::ProcessEnv env;
+	//この Cc の役 (spec/feature/session-run-relay.md)。ワーカーは取り次ぎだけで、ここから下は何も開かない
+	config::Role role = config::Role::single;
+	try {
+		role = config::read_role(env);
+	} catch (const std::invalid_argument& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	if (role == config::Role::worker) return run_worker(env);
 	config::ModeDecision mode;
 	try {
 		mode = config::resolve_mode(env);
@@ -614,10 +626,23 @@ int main() {
 	const auto revisor_settled = std::make_shared<pr::RevisorSettledHandler>();
 	std::unique_ptr<chain::Runtime> chain_runtime;
 	{
-		const auto link_config = chain::read_link_config(env, config::take_secret_env);
+		auto link_config = chain::read_link_config(env, config::take_secret_env);
 		if (!link_config) {
 			std::cerr << "concordia: " << link_config.error() << "\n";
 			return 2;
+		}
+		auto worker_listen = chain::read_worker_listen(env, role);
+		if (!worker_listen) {
+			std::cerr << "concordia: " << worker_listen.error() << "\n";
+			return 2;
+		}
+		if (*worker_listen) {
+			if (!*link_config) {
+				std::cerr << "concordia: CONCORDIA_ROLE=control needs CONCORDIA_SERVICE_LINK=1\n";
+				return 2;
+			}
+			(*link_config)->remote = std::move((*worker_listen)->place);
+			(*link_config)->workers = std::move((*worker_listen)->workers);
 		}
 		if (*link_config) {
 			if (!kept_db_path) {
@@ -2541,6 +2566,13 @@ int main() {
 			session_run_runtime = std::make_unique<app::SessionRunRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(*runs),
 				org::Clock{shared::now_ms, shared::random_uuid}, log);
 			session_run_runtime->connect(deps);
+		}
+		//ワーカー用 Cc からの取り次ぎを、台帳と拠点の登録につなぐ
+		if (auto* relay = chain_runtime ? chain_runtime->run_relay() : nullptr) {
+			if (!session_run_runtime || deps.nexus.sites == nullptr) throw std::runtime_error("CONCORDIA_ROLE=control needs CONCORDIA_SESSION_RUNS=1 and CONCORDIA_FEDERATION_LISTEN=1");
+			relay->attach({.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites});
+			deps.session_runs.workers = [relay] { return relay->workers(); };
+			std::cerr << "concordia: takes session run relays from workers on port " << chain_runtime->worker_port() << "\n";
 		}
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";

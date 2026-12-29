@@ -265,3 +265,21 @@ LAPILLI_TEST("手順の順番をどう変えても、1 つの依頼で製品が�
 	LAPILLI_CHECK(started > 20);
 	LAPILLI_CHECK(restored > 60);
 }
+
+LAPILLI_TEST("起動先の種類を足す前の表は、前の行をクラウドとして開き、ワーカーを足せる") {
+	RunWorld world;
+	world.ready();
+	world.close();
+	{
+		auto db = world.data.open();
+		db.exec("ALTER TABLE session_run_targets DROP COLUMN provider");
+	}
+	world.open();
+	const auto made = world.human("targets", Json{{"schemaVersion", 1}, {"id", "head-office"}, {"provider", "worker"}, {"environmentId", "concordia-worker-a"}, {"launcherSite", "site-a"}});
+	LAPILLI_CHECK_EQ(made.status, 200);
+	std::map<std::string, std::string> providers;
+	const auto view = world.admin_view();
+	for (const auto& target : view.at("targets")) providers[target.at("id").get<std::string>()] = target.at("provider").get<std::string>();
+	LAPILLI_CHECK(providers == (std::map<std::string, std::string>{{"claude-a", "claude-cloud"}, {"claude-b", "claude-cloud"}, {"head-office", "worker"}}));
+	LAPILLI_CHECK_EQ(view.at("workers").size(), std::size_t{0});
+}

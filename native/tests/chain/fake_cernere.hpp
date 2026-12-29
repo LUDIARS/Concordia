@@ -1,5 +1,6 @@
 // Domain: service-chain
 // 試験の相手: Cernere のサービス間の口 (spec/interface/service-link.md) のうち、セッション・一覧・資格の発行を、本物の接続の上で答える。
+// セッションは、つないだサービスごとに 1 つ持つ (Concordia と、ワーカー用 Cc など)。
 // 資格は、試験のたびに作る鍵で署名した PASETO v4.public。受ける側は本物の確かめ方 (portus::ServiceTrust) で見る。
 #pragma once
 #include "ana/contract/primitives.hpp"
@@ -31,7 +32,8 @@ class FakeCernere {
 public:
 	std::string own_key = new_key();
 	std::string local_name = "ce-test-" + shared::random_uuid();
-	std::string client = "id:secret";	//Concordia の登録
+	std::string client = "id:secret";	//どのサービスも同じ ID と秘密でセッションを開く
+	std::optional<std::uint16_t> remote_port{};	//入れると、127.0.0.1 の wss でも受ける (別のプロセスとの試験)
 
 	FakeCernere() = default;
 	~FakeCernere() { close(); }
@@ -73,6 +75,7 @@ public:
 		options.service = chain::kCernereService;
 		options.identity = identity_of(own_key);
 		options.local_name = local_name;
+		if (remote_port) options.remote = celeritas::RemoteListener{.address = "127.0.0.1", .port = *remote_port};
 		options.peer_check = [this](const celeritas::PeerKey& key) -> std::optional<std::string> {
 			const std::lock_guard lock(mutex_);
 			for (const auto& [service, registered] : keys_) {
@@ -83,7 +86,9 @@ public:
 		options.verify = [this](const celeritas::Credentials& credentials) -> std::optional<celeritas::Caller> {
 			const std::lock_guard lock(mutex_);
 			const bool opening = credentials.operation == std::to_underlying(portus::ServiceLinkOperation::open_session);
-			if (credentials.service_auth != (opening ? client : own_token_)) return std::nullopt;
+			const auto session = sessions_.find(credentials.connected_service);
+			const auto expected = opening ? client : session == sessions_.end() ? std::string() : session->second.token;
+			if (expected.empty() || credentials.service_auth != expected) return std::nullopt;
 			return celeritas::Caller{.service = credentials.connected_service, .subject = {}};
 		};
 		const auto operation = [this](portus::ServiceLinkOperation number, auto handle) {
@@ -110,8 +115,10 @@ private:
 		const std::lock_guard lock(mutex_);
 		act();
 		++revision_;
-		if (waiting_) waiting_->finish(bytes(portus::Json::object({{"register", register_for(chain::kSelfService)}})));
-		waiting_.reset();
+		for (auto& [service, session] : sessions_) {
+			if (session.waiting) session.waiting->finish(bytes(portus::Json::object({{"register", register_for(service)}})));
+			session.waiting.reset();
+		}
 	}
 	static std::string bytes(const portus::Json& value) { return portus::cbor_encode(value).bytes.value(); }
 
@@ -139,7 +146,7 @@ private:
 		EVP_PKEY_get_raw_public_key(signing_.get(), reinterpret_cast<unsigned char*>(out.data()), &size);
 		return out;
 	}
-	std::string token(const std::string& audience, const std::string& key, const std::string& service = chain::kSelfService) const {
+	std::string token(const std::string& audience, const std::string& key, const std::string& service) const {
 		const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 		const auto payload = portus::Json::object({{"kind", "service"}, {"sub", service}, {"aud", audience}, {"scope", ""},
 																	  {"cnf", portus::Json::object({{"spki", key}})}, {"gen", 1}, {"iat", ana::format_time(now)},
@@ -167,24 +174,27 @@ private:
 	void open_session(const celeritas::Request& request, const celeritas::Reply& reply) {
 		const std::lock_guard lock(mutex_);
 		++opened_;
-		key_ = request.params.at("key").as_string();
-		own_token_ = token(chain::kCernereService, key_);
-		reply.finish(bytes(portus::Json::object({{"session", "s" + std::to_string(opened_)}, {"token", own_token_}, {"expiresInMs", kLifeMs},
-			{"register", register_for(chain::kSelfService)}})));
+		const auto& service = request.caller.service;
+		auto& session = sessions_[service];
+		session.key = request.params.at("key").as_string();
+		session.token = token(chain::kCernereService, session.key, service);
+		reply.finish(bytes(portus::Json::object({{"session", "s" + std::to_string(opened_)}, {"token", session.token}, {"expiresInMs", kLifeMs},
+			{"register", register_for(service)}})));
 	}
 	void issue(const celeritas::Request& request, const celeritas::Reply& reply) {
 		const std::lock_guard lock(mutex_);
 		const auto audience = request.params.at("audience").as_string();
-		if (!pairs_.contains({chain::kSelfService, audience})) reply.refuse({.code = 0x0504});
-		else reply.finish(bytes(portus::Json::object({{"token", token(audience, key_)}, {"expiresInMs", kLifeMs}})));
+		const auto& service = request.caller.service;
+		if (!pairs_.contains({service, audience})) reply.refuse({.code = 0x0504});
+		else reply.finish(bytes(portus::Json::object({{"token", token(audience, sessions_.at(service).key, service)}, {"expiresInMs", kLifeMs}})));
 	}
 	//変わるまで待たせる (本物は 10 秒で空を返す。試験はそれより短い)
 	void wait(const celeritas::Request& request, const celeritas::Reply& reply) {
 		const std::lock_guard lock(mutex_);
 		if (request.params.at("revision").as_string() != "r" + std::to_string(revision_)) {
-			reply.finish(bytes(portus::Json::object({{"register", register_for(chain::kSelfService)}})));
+			reply.finish(bytes(portus::Json::object({{"register", register_for(request.caller.service)}})));
 		} else {
-			waiting_ = reply;
+			sessions_.at(request.caller.service).waiting = reply;
 		}
 	}
 
@@ -196,9 +206,12 @@ private:
 	std::set<std::pair<std::string, std::string>> pairs_;
 	int revision_ = 1;
 	int opened_ = 0;
-	std::string key_;
-	std::string own_token_;
-	std::optional<celeritas::Reply> waiting_;
+	struct Session {
+		std::string key;
+		std::string token;
+		std::optional<celeritas::Reply> waiting{};
+	};
+	std::map<std::string, Session> sessions_;	//つないだサービス → 今のセッション
 	std::unique_ptr<celeritas::Node> node_;
 };
 

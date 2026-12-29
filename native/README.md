@@ -86,6 +86,9 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_SESSION_RUNS` | `1` で、登録したワークフローの仕事をクラウドのセッションで 1 回だけ動かす台帳 (`/v1/session-runs`・`/v1/nexus/session-runs`・`/v1/admin/session-runs`) を開く。Cc は実行権と 1 回限りの鍵を出すだけで、セッションは起こさない。`CONCORDIA_DB_PATH` と下の 2 つが要る (欠ければ起動しない)。起動役が呼ぶ口には `CONCORDIA_FEDERATION_LISTEN=1` も要る。`1`・`0` 以外は起動しない。既定は切 (切なら 503 `session_runs_disabled`)。形は `spec/feature/session-runs.md` |
 | `CONCORDIA_SESSION_RUN_SECRET` | 鍵を計算するための Cc の秘密 (32 バイト以上)。起動時に読み取って環境から外し、ログ・応答に出さない。変えると、動いている実行の送り直しに答えられなくなる |
 | `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 台帳の世代の控えのファイル (DB のフォルダの外の絶対パス)。DB が前の控えに戻されたことを、これと比べて見つける。DB と一緒に控え・復元の対象にしない |
+| `CONCORDIA_ROLE` | 書かなければ 1 台で全部やる。`control` は各環境のワーカー用 Cc からの取り次ぎも受ける管制、`worker` は取り次ぎだけをする Cc (画面・DB・ほかの口は開かない)。ほかの値なら起動しない。形は `spec/feature/session-run-relay.md` |
+| `CONCORDIA_WORKER_LISTEN`・`CONCORDIA_WORKERS` | `control` のとき必須。ワーカーを待ち受ける `<番地>:<port>` (loopback か Tailscale の数字の番地だけ) と、受けてよいワーカーと任せる拠点の JSON の配列。`CONCORDIA_SERVICE_LINK=1`・`CONCORDIA_SESSION_RUNS=1`・`CONCORDIA_FEDERATION_LISTEN=1` も要る |
+| `CONCORDIA_WORKER_NAME`・`CONCORDIA_WORKER_CONTROL_URL`・`CONCORDIA_WORKER_EXCHANGE_CREDENTIAL` | `worker` のとき必須。Cernere の登録の名前 (`concordia-worker-…`)、管制の居場所 (`wss://…`)、この環境の起動先の交換用の資格 (秘匿値。読んだら環境から消す)。サービス間の通信の鍵・Cernere の登録と指紋も要る |
 | `CONCORDIA_LOOPS` | `1` で、ワークフローのループを見せる画面 `/loops` と `/v1/loops` を開き、段の移りを表 `loop_steps` に残す (P9、決定 89)。`CONCORDIA_DB_PATH` が要る。ほかの台帳は読むだけで、ワークフローを止める・進める口は無い。既定は切で、切なら表も作らない。約束は `spec/feature/workflow-loops.md` |
 | `CONCORDIA_INSTRUCTIONS_PUBLIC_HOST` | `/v1/instructions` を外へ出すホスト名。この宛先とトンネル経由の要求は、設定 `agent_instructions.intake_token` の鍵が要る |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |

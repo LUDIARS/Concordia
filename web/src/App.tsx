@@ -42,6 +42,7 @@ import { Bounty } from "./pages/Bounty.js";
 import { ProjectCodes } from "./pages/ProjectCodes.js";
 import { DeveloperTools } from "./pages/DeveloperTools.js";
 import { Rules } from "./pages/Rules.js";
+import { useLoopsPage } from "./lib/use-loops-page.js";
 import { TeamFilterProvider, TeamSelect } from "./lib/TeamFilterContext.js";
 
 const NAV: NavItem[] = [
@@ -84,7 +85,11 @@ const NAV: NavItem[] = [
   { to: "/settings", label: "設定", section: "設定" },
 ];
 
+/** C++ 版だけの画面。無いときはメニューに出さない */
+const LOOPS: NavItem = { to: "/loops", label: "ループ", section: "チーム", outside: true };
+
 export function App() {
+  const hasLoops = useLoopsPage();
   const isChat = useMatch("/sessions/:id") !== null;
   const isWorkplace = useMatch("/workplace/*") !== null;
   const isPeerChat = useMatch("/chat/*") !== null;
@@ -101,7 +106,7 @@ export function App() {
         <span className="ml-auto"><TeamSelect /></span>
       </header>
       <div className="flex min-h-0 flex-1">
-        <Nav items={NAV} />
+        <Nav items={hasLoops ? [...NAV, LOOPS] : NAV} />
       <main className={`min-h-0 min-w-0 flex-1 ${isConversation ? "flex overflow-hidden" : "px-3 sm:px-6 py-4"}`}>
         <Routes>
           <Route path="/" element={<Monitor />} />

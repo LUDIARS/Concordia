@@ -70,6 +70,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_DIRECTOR` | `1` で Director の案件・工程を書く口と、30 分ごとの状態の確かめ (済み・止まり・停滞の記録、目標の面の状態カード、人の判断が要るときの管制への知らせ) を動かす (決定 71)。工程は起動しない。`CONCORDIA_DB_PATH` が要る。切のとき書く口は 503 `director_disabled` |
 | `CONCORDIA_CRON_AGENTS` | `1` で定時ジョブ (決定 71) を動かす: 宛先 (dots・duet・muse・grok・gemini) を決めたジョブだけを日本時間の予定で指令にし、返事が無ければ同じ指令 ID のまま送り直す (全部で 3 回。使い切ったら失敗にして管制へ知らせる)。指令の口 `/v1/instructions` もこれで開く。`CONCORDIA_DB_PATH` と設定の鍵が要る。切のとき宛先の書く口は 503 `cron_agents_disabled` |
 | `CONCORDIA_NEXUS_LOOP` | `1` で、各自の Nexus が回すオートループの状態 (`POST /v1/nexus/loop`・`/claims`・`/results`、決定 87) を受け、日報を出す。`CONCORDIA_DB_PATH` が要り、受けるには連合の口も要る。既定は切。切でも見る口と掃除は動く。点ける前に、Nexus の側に同じ点検が入っていることを確かめる。形は `spec/feature/auto-loop-cc.md` |
+| `CONCORDIA_LOOPS` | `1` で、ワークフローのループを見せる画面 `/loops` と `/v1/loops` を開き、段の移りを表 `loop_steps` に残す (P9、決定 89)。`CONCORDIA_DB_PATH` が要る。ほかの台帳は読むだけで、ワークフローを止める・進める口は無い。既定は切で、切なら表も作らない。約束は `spec/feature/workflow-loops.md` |
 | `CONCORDIA_INSTRUCTIONS_PUBLIC_HOST` | `/v1/instructions` を外へ出すホスト名。この宛先とトンネル経由の要求は、設定 `agent_instructions.intake_token` の鍵が要る |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |
 | `CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID` / `_SECRET` | 別の実行ファイル `concordia-management-mcp` (dots の PC で動く CDGD の MCP server、stdio、決定 66) だけが読む。任務のトークンが要り、Cloudflare Access のサービストークンは両方か無し |
@@ -175,6 +176,7 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `/v1/admin/inject-sources` (`/:id`・`/:id/history[/:version[/restore]]`・`/:id/restore`)・`/v1/admin/inject-manuals[/:kind]` (差し込みの文の編集・履歴・戻し)・`/v1/use-cases` (`/formats`・`/:id/{archive|restore|corrections}`) (TS 版と同じ形。参照ファイルの編集はリポジトリに書かず、版として DB に残す。計画の決定 71)
 - `/v1/dictionary[/:kind/:name[/versions/:version|/restore]]`・`GET /v1/dictionary/installs` (各自へ配る物の版と、誰がどの版か)、Nexus の口 `GET /v1/nexus/dictionary?since=`・`GET /v1/nexus/dictionary/:kind/:name/:version`・`POST /v1/nexus/dictionary/installs` (名乗りは `/v1/nexus/*` と同じ)。種類は hook・inject・rule・setting・skill・template・tool。約束は `spec/feature/nexus-cc-dictionary.md`。表 `org_dictionary_versions`・`org_dictionary_installs`
 - `GET /v1/nexus/gate-facts`・`GET /v1/nexus/pr-state?pr=` (各自の Nexus の編集ゲートと push の直前の確かめが読む事実。名乗りは `/v1/nexus/*` と同じ。通す・止めるは答えない。約束は `spec/feature/nexus-cc-gate-facts.md`。計画の決定 88)
+- `GET /loops` (画面)・`GET /v1/loops?view=items|counts&workflow=`・`GET /v1/loops/:workflow/:key` (ワークフローのループの今と、段の移り。1 件ずつは管理者か公開側でない loopback、ほかの人には段ごとの件数と自分の拠点の分だけ。`CONCORDIA_LOOPS=1` のとき。計画の決定 89)
 - `GET /v1/setup`・`GET /v1/developer-tools/{catalog|commands|scripts|scripts/projects}`・`GET /v1/library[/content|/archived]` (辞書にある物から作る一覧。この機械のファイルや道具は調べない。道具の実行と、個人のスキル・メモリの整理は理由付き 404)
 - `POST /v1/teams/:id/role-assignments[/by-tag]` (登録した役職の付け外し。管理トークン)・`POST /v1/teams/:id/cards` (チームの面への報告カード。管理者か公開側でない loopback)。`CONCORDIA_TEAM_DISCORD=1` のとき。計画の決定 61
 - `GET /v1/teams/:id/discussion/messages/:messageId/attachments` (記録したチームの議論の添付を Discord から保存し、手元の場所を返す。TS 版と同じ形。管理者か公開側でない loopback。Discord に繋いでいなければ 503 `discord_read_unavailable`)

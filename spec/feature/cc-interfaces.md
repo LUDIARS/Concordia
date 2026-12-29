@@ -157,6 +157,8 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `auto-loop.status` | read | `GET /v1/admin/auto-loop` | 各自の Nexus が回すオートループの状況 (スイッチ・件数・止まっている理由・誰がどの作業を持っているか) | ○ | ○ | ○ |
 | `auto-loop.mine` | read | `GET /v1/nexus/loop` | 自分の Nexus のオートループの状況と、持っている作業 | ○ | ○ | ○ |
 | `auto-loop.release` | human | `POST /v1/admin/auto-loop/claims/release` | 結果の分からない作業を空けて、ほかの Nexus が取れるようにする | ○ | — | ○ |
+| `loops.list` | read | `GET /v1/loops` | ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ | ○ | ○ | ○ |
+| `loops.show` | read | `GET /v1/loops/:workflow/:key` | 1 件のループの、前の周と段の移り | ○ | ○ | ○ |
 | `projects.list` | read | `GET /v1/project-codes` | プロジェクトのコードの一覧 | ○ | ○ | ○ |
 | `projects.origin` | read | `GET /v1/project-codes/:code/origin` | コードの登録元 | ○ | ○ | ○ |
 | `projects.gen5` | read | `GET /v1/gen5/projects/:code/status` | Gen5 の 8 ステップの進み具合 | ○ | ○ | ○ |

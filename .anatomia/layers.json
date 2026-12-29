@@ -298,6 +298,7 @@
     { "glob": "native/src/knowledge/**", "layer": "application" },
     { "glob": "native/src/knowledge_search/**", "layer": "application" },
     { "glob": "native/src/line_webhook/**", "layer": "application" },
+    { "glob": "native/src/loops/**", "layer": "application" },
     { "glob": "native/src/management/**", "layer": "application" },
     { "glob": "native/src/nexus/**", "layer": "application" },
     { "glob": "native/src/notify/**", "layer": "application" },

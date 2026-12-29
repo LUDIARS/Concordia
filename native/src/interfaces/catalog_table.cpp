@@ -104,6 +104,11 @@ void add_auto_loop(std::vector<Operation>& out) {
 	out.push_back(human("auto-loop", "release", "POST", "/v1/admin/auto-loop/claims/release", "結果の分からない作業を空けて、ほかの Nexus が取れるようにする", {body(text("site_id", 1, 200)), body(text("claim_id", 1, 200))}));
 }
 
+void add_loops(std::vector<Operation>& out) {
+	out.push_back(read("loops", "list", "/v1/loops", "ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ", {query(choice("view", {"items", "counts"})), query(text("workflow", 1, 40))}));
+	out.push_back(read("loops", "show", "/v1/loops/:workflow/:key", "1 件のループの、前の周と段の移り", {in_path("workflow", 40), in_path("key", 500)}));
+}
+
 void add_projects(std::vector<Operation>& out) {
 	out.push_back(read("projects", "list", "/v1/project-codes", "プロジェクトのコードの一覧"));
 	out.push_back(read("projects", "origin", "/v1/project-codes/:code/origin", "コードの登録元", {in_path("code", 64)}));
@@ -187,6 +192,7 @@ const std::vector<Operation>& catalog() {
 		add_desk(out);
 		add_prs(out);
 		add_auto_loop(out);
+		add_loops(out);
 		add_projects(out);
 		add_records(out);
 		add_dictionary(out);

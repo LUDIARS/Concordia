@@ -5,6 +5,7 @@
 #include "admin/admin_settings.hpp"
 #include "app/bot_switch.hpp"
 #include "ana/surface/routes.hpp"
+#include "ana/surface/views.hpp"
 #include "app/desk_runtime.hpp"
 #include "app/health.hpp"
 #include "app/retention_runtime.hpp"
@@ -13,6 +14,7 @@
 #include "app/ai_runtime.hpp"
 #include "app/assistant_chat_runtime.hpp"
 #include "app/auto_loop_runtime.hpp"
+#include "app/loops_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
 #include "app/discussion_runtime.hpp"
 #include "app/knowledge_runtime.hpp"
@@ -2520,6 +2522,27 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//ワークフローのループの見える化 (計画の決定 89)。読むだけで、書くのは自分の表 loop_steps だけ。旗が切なら表も作らない
+	std::unique_ptr<app::LoopsRuntime> loops_runtime;
+	try {
+		if (config::read_switch(env, "CONCORDIA_LOOPS")) {
+			app::LoopsRuntimeDeps view;
+			if (kept_db_path) view.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			view.config = config_tables.get();
+			view.reviews = [&revisor_reader] { return revisor_reader.list_local_prs(); };
+			view.now_ms = shared::now_ms;
+			view.log = log;
+			loops_runtime = std::make_unique<app::LoopsRuntime>(std::move(view));
+			loops_runtime->connect(deps);
+			*local_pr_changed = [before = *local_pr_changed, loops = loops_runtime.get()] {
+				if (before) before();
+				loops->review_changed();
+			};
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: loops: " << error.what() << "\n";
+		return 2;
+	}
 	//Discord の配達の点検 (計画の P9-16)。読む口は旗によらず動き、報告チャンネルへの知らせは CONCORDIA_RELAY_HEALTH=1 のときだけ
 	std::unique_ptr<app::RelayHealth> delivery_health;
 	try {
@@ -2967,6 +2990,7 @@ int main() {
 			ana_deps.log = log;
 			try {
 				ana_runtime = std::make_unique<ana::surface::Runtime>(std::move(**ana_config), std::move(ana_deps));
+				if (loops_runtime) loops_runtime->use_ana([runtime = ana_runtime.get()] { return ana::surface::runs_view(*runtime, 50); });
 			} catch (const std::exception& error) {
 				std::cerr << "concordia: ana: " << error.what() << "\n";
 				return 2;
@@ -3026,6 +3050,7 @@ int main() {
 	if (delivery_health) delivery_health->start();
 	if (issue_runs) issue_runs->start();
 	if (auto_loop_runtime) auto_loop_runtime->start();
+	if (loops_runtime) loops_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
@@ -3056,6 +3081,7 @@ int main() {
 	if (bounty_runtime) bounty_runtime->stop();
 	if (ai_runtime) ai_runtime->stop();
 	if (assistant_chat) assistant_chat->stop();	//道具が使う物を止める前に、動いている往復を終わらせる
+	if (loops_runtime) loops_runtime->stop();
 	if (auto_loop_runtime) auto_loop_runtime->stop();
 	if (daily_goals) daily_goals->stop();
 	if (discussion_runtime) discussion_runtime->stop();	//AI の呼び出しを先に止めてから

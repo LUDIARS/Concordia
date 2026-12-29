@@ -51,6 +51,7 @@
 //   /v1/chat/assistant …  Web で Cc の AI と話す (http/assistant_chat_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
+//   GET /loops・/v1/loops[/:workflow/:key]  ワークフローのループを見る画面と口。読むだけ (http/loops_routes.hpp。P9)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -114,6 +115,7 @@
 #include "http/testing_routes.hpp"
 #include "http/web_push_routes.hpp"
 #include "http/gate_facts_routes.hpp"
+#include "http/loops_routes.hpp"
 #include "http/work_routes.hpp"
 
 #include <lapilli/http/server.hpp>
@@ -178,6 +180,7 @@ struct RouteDeps {
 	PrivateChannelRouteDeps private_channels;
 	RelayHealthRouteDeps relay_health;	//Discord の配達の点検 (P9)
 	AutoLoopRouteDeps auto_loop;	//各自の Nexus が回すオートループの状態。受けるのは CONCORDIA_NEXUS_LOOP=1 のときだけ (決定 87)
+	LoopRouteDeps loops;	//ワークフローのループの見える化。CONCORDIA_LOOPS=1 のときだけ (決定 89)
 	GithubRouteDeps github;	//GitHub の Issue から作業を始める流れ (P9)
 	ManagementRouteDeps management;
 	ServiceStatusRouteDeps service_status;

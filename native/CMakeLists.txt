@@ -117,6 +117,16 @@ add_library(concordia_core STATIC
 	src/auto_loop/reporter.cpp
 	src/auto_loop/store.cpp
 	src/auto_loop/view.cpp
+	src/loops/definitions.cpp
+	src/loops/transition.cpp
+	src/loops/step_store.cpp
+	src/loops/work_readers.cpp
+	src/loops/schedule_readers.cpp
+	src/loops/flow_readers.cpp
+	src/loops/path_counts.cpp
+	src/loops/watcher.cpp
+	src/loops/view.cpp
+	src/loops/page.cpp
 	src/github_issues/domain.cpp
 	src/github_issues/gateway.cpp
 	src/github_issues/service.cpp
@@ -209,6 +219,7 @@ add_library(concordia_core STATIC
 	src/http/management_routes.cpp
 	src/http/relay_health_routes.cpp
 	src/http/auto_loop_routes.cpp
+	src/http/loops_routes.cpp
 	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
 	src/http/access.cpp
@@ -518,6 +529,7 @@ add_library(concordia_core STATIC
 	src/app/management_runtime.cpp
 	src/app/relay_health_runtime.cpp
 	src/app/auto_loop_runtime.cpp
+	src/app/loops_runtime.cpp
 	src/app/github_issue_runtime.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -653,6 +665,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		management_remote
 		relay_health
 		auto_loop
+		loops
+		loops_view
 		github_issues
 		org_notices
 		unicode

@@ -311,6 +311,11 @@
     - 応答に、通す・止めるを表す欄は無い。push の可否は、流れごとの表を Nexus の設定に置いて決める。
     - 前からある、local PR を出すときの受け入れ条件の確かめ と AI の予算の上限 (決定 71) は、そのまま残す。
     - 切り替えは、Nexus の側の編集ゲートが動いてから。
+89. ワークフローのループを 1 つの画面で見せる。利用者の指示 (2026-12-27、原文):「ワークフローのループを可視化する」、(2026-12-29、原文):「この形で入れる」。
+    - 足した物: 画面 `/loops`・読む口 `/v1/loops`・段の移りを残す表 `loop_steps` (C++ 版だけの表。題と人と拠点の名前は入れず、90 日で消す)。TS 版に同じ物は無い。
+    - 読むだけ。止める・進める口は作らない (決定 88 の「Cc は停止を考えない」と同じ)。段の表は `native/src/loops/definitions.cpp` の 1 つだけが持つ。
+    - 組織全体には段ごとの件数だけを見せる。1 件ずつは管理者と、公開側でない手元だけ。
+    - 旗は `CONCORDIA_LOOPS` (既定は切)。形は `spec/feature/workflow-loops.md`。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -336,6 +341,7 @@
 | `/v1/service-status`・`/v1/service-status/subsidiaries/*` | あり (決定 60) | — | 子会社に見せるサービスの選び |
 | `/v1/rules*`・`/v1/harness-rules*`・`/v1/skills*` | `http/dictionary_routes` | 移した (P9、決定 69) | 組織の辞書。巡回と LLM の補完は写さない |
 | `/v1/admin/auto-loop` | あり | 読む口だけ。切り替えは Nexus | 決定 87 |
+| `/loops`・`/v1/loops*` | あり | — | C++ 版だけの画面と読む口。`CONCORDIA_LOOPS=1` (決定 89) |
 | `/v1/reports*` | なし | 理由付き 404 | 報告書とポエムは捨てる (決定 71) |
 | `/v1/admin/inject-*`・`/v1/use-cases*`・`/v1/developer-tools/*`・`/v1/setup`・`/v1/machines`・`/v1/github/issue-runs`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/director/cases`・`/v1/admin/cron-jobs-agent-fallback`・`/v1/discord/relay-health`・`/v1/harness/*`・`/v1/library*`・`/v1/work/repos` | あり | 移した・形を変えた | 決定 73・76〜80。個人の PC の物を動かす口 (整理・道具の実行) とセッションの判定・会話は理由付き 404 |
 
@@ -368,7 +374,7 @@
 - Nexus の側の編集ゲートと、push の直前の確かめ (決定 88。切り替えの前に要る)
 - 会話の本文を誰に見せるか・Cc に残すか (決定 83。`nexus-cc-intake.md` 9.6)
 - オートループの状態を受け始めるか (決定 87。Nexus の側に同じ点検が入ってから)
-P10 は人の指示を待つ。P9 は決定 59〜88、P8 は次のとおり終わった。
+P10 は人の指示を待つ。P9 は決定 59〜89、P8 は次のとおり終わった。
 1. (済、決定 52) `config/settings` (設定の登録簿) と `admin` (AdminState) を写し、`/v1/admin/settings`・`/v1/admin/state` の読み書き。TS 版 `src/config/settings*.ts`・`src/admin/*`・`src/api/admin*.ts`。書く側は旗 (既定は切) の後ろ。
 2. (済、決定 53) `/v1/admin/*` の設定の書き込み: discord/config と start・stop・restart・slack/config・workspace-roots・revisor/config の PUT・github・github-org・cron-jobs・rules-enabled・workflows・mention-user-id・chat-mute。決定 33・35 で後回しにした targets と `slack_config` の書き込みを含む。
 3. (済、決定 54) `/v1/project-codes` の書き込み (登録・更新・削除・revisor-workflow・github-issue-workflow・public-issues・通知の設定) と `/:code/revisor-tests` の書き込み、Discord の /project-code add。管理トークン (決定 23)。
@@ -393,7 +399,7 @@ P10 は人の指示を待つ。P9 は決定 59〜88、P8 は次のとおり終�
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
     - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`_AI`・`_NEXUS_USAGE`・`_DAILY_GOALS`・`_TEAM_DISCUSSION`・`_TEAM_DISCUSSION_REPLY`・`_KNOWLEDGE_FLOW`・`_KNOWLEDGE_SEARCH`・`_REACTIONS`・`_DIRECTOR`・`_CRON_AGENTS`・`_RELAY_HEALTH`・`_GITHUB_ISSUE_RUNS`・`_NEXUS_HOOK_LOG`・`_NEXUS_WORK`・`_NEXUS_PROPOSALS`。
-    - C++ 版だけの旗も既定で切: `CONCORDIA_INTERFACES` (CLI・MCP の鍵)・`CONCORDIA_ASSISTANT_CHAT`・`CONCORDIA_SESSION_CHAT`・`CONCORDIA_NEXUS_LOOP` (入れる前に人に聞く。決定 87)。
+    - C++ 版だけの旗も既定で切: `CONCORDIA_INTERFACES` (CLI・MCP の鍵)・`CONCORDIA_ASSISTANT_CHAT`・`CONCORDIA_SESSION_CHAT`・`CONCORDIA_NEXUS_LOOP` (入れる前に人に聞く。決定 87)・`CONCORDIA_LOOPS` (読むだけの画面。決定 89)。
     - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
 3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67。ただし Hub は `/glab-unity-token`・GitHub の webhook の受け口・保管庫の掃除・人ごとの削除を TS 版の本体に頼っていて、C++ 版の本体には無い。先に COCOIRU の側を用意するか、その間は新しいトークンの発行と失効ができないことを受け入れるかを人に決めてもらう。写していない定時ジョブ 6 つ (決定 78) は止まるので、行き先を先に決める) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。
 4. 戻し方: C++ 版を止め、catalog の行を戻して TS 版を起こす。DB は続きから使うか、写しに戻すかをそのとき決める。

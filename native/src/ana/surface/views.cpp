@@ -54,7 +54,11 @@ Json summary_of(LedgerTx& tx, Flows& flows, const Run& run, std::int64_t now) {
 		{"stateText", state != nullptr ? place_text(run, *state) : ""}, {"stalled", late}, {"unsure", run.step.lost_at.has_value()}, {"needsPerson", needs_attention(run, late)},
 		{"createdAt", format_time(run.created_at)}, {"updatedAt", format_time(run.updated_at)}};
 	put_time(out, "finishedAt", run.finished_at);
+	//ループの画面 (spec/feature/workflow-loops.md) が、何周めかと、いつからこの段かを出すのに使う
+	const auto visits = run.visits.find(run.state);
+	out["visits"] = visits == run.visits.end() ? 0 : visits->second;
 	if (!is_terminal(run.status)) {
+		out["enteredAt"] = format_time(run.step.entered_at);
 		const auto reason = reason_of(run);
 		put(out, "why", reason.why);
 		put(out, "next", reason.next);

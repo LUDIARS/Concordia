@@ -181,7 +181,7 @@ std::vector<Workflow> build() {
 			{{"受付", {"accepted"}, "", ""}, {"起動", {"launching", "launch_unknown"}, "", ""}, {"作業", {"running"}, "", ""}, {"終わり", {"finished"}, "", ""}}),
 		path(id::kProposal, "起動の提案", {{"返事待ち", {"pending", "site_pending"}, "", ""}, {"承認", {"approved"}, "", ""}, {"起動", {"launched"}, "", ""}}, 0),
 		path(id::kKnowledge, "ナレッジフロー",
-			{{"取得", {"fetch"}, "", ""}, {"裏付け", {"evidence"}, "", ""}, {"評価", {"evaluate"}, "", ""}, {"判断", {"review"}, "", ""}, {"済み", {"done"}, "", ""}}, 3),
+			{{"取得", {"fetch"}, "", ""}, {"裏付け", {"evidence"}, "", ""}, {"評価", {"evaluate"}, "", ""}, {"判断", {"review"}, "", ""}, {"済み (全部)", {"done"}, "", ""}}, 3),
 		path(id::kConfirm, "動作確認", {{"起動待ち", {"pending"}, "", ""}, {"確認中", {"confirming"}, "", ""}, {"確認済み", {"confirmed"}, "", ""}}, 1),
 		path(id::kDirector, "Director の案件",
 			{{"待ち", {"pending"}, "", ""}, {"進行中", {"active"}, "", ""}, {"止まり", {"blocked"}, "", ""}, {"完了", {"completed"}, "", ""}}, 2)};

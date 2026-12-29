@@ -21,11 +21,13 @@ namespace {
 //契約に合わない封筒を続けて送る相手に、確かめ直しを続けない
 constexpr int kMaxBroken = 3;
 
+struct Leaving {};	//続きを待っている接続が畳まれる
+
 struct Heard {
 	std::uint64_t turn = 0;	//送った回
 	bool push = false;
-	//封筒、断り、切れた。空は契約に合わない封筒
-	std::variant<std::monostate, portus::ChainEnvelope, celeritas::Refused, celeritas::Lost> what;
+	//封筒、断り、切れた、畳まれる。空は契約に合わない封筒
+	std::variant<std::monostate, portus::ChainEnvelope, celeritas::Refused, celeritas::Lost, Leaving> what;
 };
 
 //接続の糸から、待っている糸へ渡す。Thread-safety: thread-safe
@@ -165,6 +167,8 @@ private:
 			box->put(std::move(heard));
 			return !good ? celeritas::Next::Broken : pending ? celeritas::Next::Pending : celeritas::Next::Finished;
 		};
+		//答えが来たら、続きの届け先はこの要求へ移る。前の要求は終わりの印が来ないので、ここで渡さないと番号が空かない
+		auto replaces = tickets_;
 		tickets_.push_back(deps_.peer.send(
 			{.operation = execute ? deps_.spec.operation : portus::kReadChainOperation,
 				.contract_version = execute ? deps_.spec.contract_version : portus::kChainContractVersion,
@@ -175,13 +179,20 @@ private:
 			{.response = [envelope](const portus::Json& json) { return envelope(json, false); },
 				.error = [box = box_, turn](const celeritas::Refused& refused) { box->put({turn, false, refused}); },
 				.push = [envelope](const portus::Json& json) { return envelope(json, true); },
-				.lost = [box = box_, turn](celeritas::Lost lost, const std::string&) { box->put({turn, false, lost}); }}));
+				.lost = [box = box_, turn](celeritas::Lost lost, const std::string&) { box->put({turn, false, lost}); },
+				.leaving = [box = box_, turn] { box->put({turn, false, Leaving{}}); }},
+			std::move(replaces)));
 	}
 
 	void hear(const Heard& heard) {
 		if (const auto* envelope = std::get_if<portus::ChainEnvelope>(&heard.what)) return on_envelope(*envelope, heard);
 		if (const auto* refused = std::get_if<celeritas::Refused>(&heard.what)) return on_refused(*refused, heard);
 		if (const auto* lost = std::get_if<celeritas::Lost>(&heard.what)) return on_lost(*lost, heard);
+		if (std::holds_alternative<Leaving>(heard.what)) {
+			//続きはこの接続でも届くが、長く続きうるので、新しい接続で受け取り直す
+			if (heard.turn == turn_ && !asking_ && ask_ == Ask::none) plan(Ask::read, deps_.now_ms());
+			return;
+		}
 		on_broken();
 	}
 	void on_broken() {

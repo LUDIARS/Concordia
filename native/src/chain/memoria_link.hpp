@@ -18,7 +18,7 @@ namespace concordia::chain {
 
 inline constexpr const char* kMemoriaService = "memoria";
 inline constexpr SinglePeer kMemoriaPeer{.service = kMemoriaService, .contract_version = 1, .unauthenticated = 0x0e02};
-//要求の上限。1 フレーム (1 MiB) から、資格とヘッダーの分を引いた。超えたら HTTP の口で送る
+//要求の上限。1 つの要求で送れる大きさ (1 MiB) から、資格とヘッダーの分を引いた。超えたら HTTP の口で送る
 inline constexpr std::size_t kLargestMemoriaRequest = std::size_t{960} * 1024;
 
 struct MemoriaCall {

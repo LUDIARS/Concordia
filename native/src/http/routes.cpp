@@ -165,6 +165,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (auto facts = handle_gate_facts(deps_.gate_facts, request, context)) return std::move(*facts);
 	if (auto runs = handle_session_runs(deps_.session_runs, request, context)) return std::move(*runs);
 	if (auto loops = handle_loops(deps_.loops, request, context)) return std::move(*loops);
+	if (auto settings = handle_nexus_settings(deps_.nexus_settings, request, context)) return std::move(*settings);
 	if (auto loop = handle_auto_loop(deps_.auto_loop, request, context)) return std::move(*loop);
 	if (auto chat = handle_session_chat(deps_.session_chat, request, context)) return std::move(*chat);
 	if (auto changes = handle_change_proposals(deps_.change_proposals, request, context)) return std::move(*changes);

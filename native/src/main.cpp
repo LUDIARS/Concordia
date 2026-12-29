@@ -14,6 +14,7 @@
 #include "app/ai_runtime.hpp"
 #include "app/assistant_chat_runtime.hpp"
 #include "app/auto_loop_runtime.hpp"
+#include "app/nexus_settings_runtime.hpp"
 #include "app/session_run_runtime.hpp"
 #include "app/loops_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
@@ -2517,12 +2518,28 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//各自の Nexus の設定を、持ち主が認める所 (計画の決定 90)。オートループより先に作る
+	std::unique_ptr<app::NexusSettingsRuntime> nexus_settings;
+	try {
+		app::NexusSettingsRuntimeDeps settings;
+		if (kept_db_path) settings.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+		settings.enabled = config::read_switch(env, "CONCORDIA_NEXUS_SETTINGS");
+		settings.sso = sso_config.has_value();
+		settings.cards = card_repo.get();
+		settings.log = log;
+		nexus_settings = std::make_unique<app::NexusSettingsRuntime>(std::move(settings));
+		nexus_settings->connect(deps);
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
 	//各自の Nexus が回すオートループの状態 (計画の決定 87)。受けるのは旗が入のときだけ
 	std::unique_ptr<app::AutoLoopRuntime> auto_loop_runtime;
 	try {
 		app::AutoLoopRuntimeDeps loop;
 		if (kept_db_path) loop.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 		loop.enabled = config::read_switch(env, "CONCORDIA_NEXUS_LOOP");
+		loop.settings_approved = nexus_settings->loop_approved();
 		loop.config = config_tables.get();
 		loop.projects = project_codes.get();
 		loop.discord = discord_rest.get();

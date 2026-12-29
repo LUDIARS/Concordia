@@ -17,13 +17,16 @@
 
 #include <lapilli/http/server.hpp>
 
+#include <functional>
 #include <optional>
+#include <string>
 
 namespace concordia::http {
 
 struct AutoLoopRouteDeps {
 	federation::SitesRepo* sites = nullptr;	//無ければ受ける口は 503 nexus_unavailable
 	nexus::AnswerRepository* answers = nullptr;	//承認の返事の写し。無ければ、承認済みの作業は受けない
+	std::function<bool(const std::string& site_id)> settings_approved;	//その拠点のオートループを、持ち主が認めているか (計画の決定 90)。無ければ、どの作業も渡さない
 	auto_loop::ViewDeps view;	//store が無ければ 503 nexus_loop_unavailable (DB が無い)
 };
 

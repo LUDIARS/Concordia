@@ -3,6 +3,7 @@ import { SlackSettingsSection } from "./SlackConfig.js";
 import { DiscordSettingsSection } from "./DiscordConfig.js";
 import { RevisorSettingsSection } from "./RevisorConfig.js";
 import { ModelCatalogSection } from "./ModelCatalog.js";
+import { NexusSettings } from "./nexus-settings/NexusSettings.js";
 import { AutoLoopSection } from "./settings/sections/AutoLoopSection.js";
 import {
   AllSettingsSection,
@@ -73,6 +74,17 @@ const SECTIONS: SettingsSection[] = [
     label: "オートループ",
     hint: "プロジェクト別の Actio 自動処理",
     render: () => <section className="border border-border rounded p-4"><AutoLoopSection /></section>,
+  },
+  {
+    id: "nexus-settings",
+    label: "Nexus の設定",
+    hint: "各自の Nexus の設定のうち、持ち主が認めるまで効かない変更と、認めた分の取り消し",
+    render: () => (
+      <section className="space-y-3 rounded border border-border p-4">
+        <h2 className="text-base font-semibold">Nexus の設定</h2>
+        <NexusSettings />
+      </section>
+    ),
   },
   {
     id: "reaction",

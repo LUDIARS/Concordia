@@ -224,6 +224,7 @@ add_library(concordia_core STATIC
 	src/http/management_routes.cpp
 	src/http/relay_health_routes.cpp
 	src/http/auto_loop_routes.cpp
+	src/http/nexus_settings_routes.cpp
 	src/http/loops_routes.cpp
 	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
@@ -492,6 +493,9 @@ add_library(concordia_core STATIC
 	src/nexus/proposal_review.cpp
 	src/nexus/work_view.cpp
 	src/nexus/gate_facts.cpp
+	src/nexus/settings_grants.cpp
+	src/nexus/settings_store.cpp
+	src/nexus/settings_approval.cpp
 	src/nexus/intake.cpp
 	src/nexus/session_view.cpp
 	src/nexus/machine_view.cpp
@@ -536,6 +540,7 @@ add_library(concordia_core STATIC
 	src/app/management_runtime.cpp
 	src/app/relay_health_runtime.cpp
 	src/app/auto_loop_runtime.cpp
+	src/app/nexus_settings_runtime.cpp
 	src/app/session_run_runtime.cpp
 	src/app/loops_runtime.cpp
 	src/app/github_issue_runtime.cpp
@@ -686,6 +691,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		management_remote
 		relay_health
 		auto_loop
+		nexus_settings
 		session_runs_rules
 		session_runs_flow
 		session_runs_restore

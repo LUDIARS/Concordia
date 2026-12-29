@@ -18,7 +18,7 @@ TS 版の仕様は [auto-loop-mode.md](auto-loop-mode.md)。送る形は [nexus-
 
 | | Nexus | Cc |
 |---|---|---|
-| スイッチと対象 | 持つ (持ち主の設定ファイル) | 届いた値を見せるだけ。変える口は無い |
+| スイッチと対象 | 持つ (持ち主の設定ファイル) | 緩める変更は、持ち主が Cc で認めるまで効かせない。値を変える口は無い |
 | 選ぶ・並べる・枠 | する | しない |
 | 人の権限が要るかの点検 | する | しない。点検の版と、承認の返事だけを確かめる |
 | 判断カード | 出す (`POST /v1/nexus/cards`)。返事を読む | 見せて、返事を預かる |
@@ -36,6 +36,7 @@ Nexus は、始める直前に 1 件ずつ届け出る。「取ってよい」�
 
 | 理由 | 中身 |
 |---|---|
+| `settings_not_approved` | その拠点の持ち主が、オートループを動かす設定を Cc で認めていない ([nexus-cc-settings.md](nexus-cc-settings.md)) |
 | `loop_not_running` | その拠点から「動いている」という状況が 15 分以内に届いていない |
 | `held` | ほかの届け出が持っている |
 | `result_unknown` | 前に持っていた拠点の結果が分からない。人が空けるまで誰にも渡さない |
@@ -72,7 +73,7 @@ Nexus は、始める直前に 1 件ずつ届け出る。「取ってよい」�
 
 ## 5. 旗
 
-`CONCORDIA_NEXUS_LOOP=1` (既定は切) のときだけ受けて、日報を出す。`CONCORDIA_DB_PATH` が要り、受けるには連合の口も要る。切の間、送る口は 503 `nexus_loop_disabled`。
+`CONCORDIA_NEXUS_LOOP=1` (既定は切) のときだけ受けて、日報を出す。`CONCORDIA_DB_PATH` が要り、`CONCORDIA_NEXUS_SETTINGS=1` も要る (どちらかが欠ければ起動しない)。受けるには連合の口も要る。切の間、送る口は 503 `nexus_loop_disabled`。
 点けるのは、Nexus の側に同じ点検 (言葉の規則) が入り、人の返事をもらってから。
 
 表は `nexus_loop_sites`・`nexus_loop_claims`・`nexus_loop_events`・`nexus_loop_days`・`nexus_loop_deliveries` (どれも C++ 版だけ)。TS 版の `auto_loop_*` は読まず、書かない。終わった作業と出来事は 90 日で消える。

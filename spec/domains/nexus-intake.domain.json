@@ -1,6 +1,6 @@
 {
   "name": "nexus-intake",
-  "description": "各自の Nexus から受ける物の境界: 観測・カード・使用量・作業・フックの記録・辞書の更新の提案の読み取りと検査、見せる範囲、動いているセッションとの会話の中継。実行と会話の正本は Nexus が持ち、ここは受けた写しと、持ち主の回答・送った物の控えだけを持つ。",
+  "description": "各自の Nexus から受ける物の境界: 観測・カード・使用量・作業・フックの記録・辞書の更新の提案・設定が許している事の一覧の読み取りと検査、設定を緩める変更を持ち主が認めた控え、見せる範囲、動いているセッションとの会話の中継。実行と会話の正本は Nexus が持ち、ここは受けた写しと、持ち主の回答・送った物の控えだけを持つ。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
@@ -8,7 +8,7 @@
       "pathPattern": "(^|/)native/src/nexus/"
     },
     {
-      "pathPattern": "^native/tests/(?:monitor|nexus_gate_facts|nexus_hook_log|nexus_intake|nexus_proposals|nexus_usage|nexus_work|session_chat|session_chat_link)_test\\.cpp$"
+      "pathPattern": "^native/tests/(?:monitor|nexus_gate_facts|nexus_hook_log|nexus_intake|nexus_proposals|nexus_settings|nexus_usage|nexus_work|session_chat|session_chat_link)_test\\.cpp$"
     },
     {
       "pathPattern": "^native/tests/(?:nexus_inbound|session_chat)_support\\.hpp$"
@@ -18,6 +18,7 @@
   "specRefs": [
     "spec/feature/nexus-cc-intake.md",
     "spec/feature/nexus-cc-gate-facts.md",
+    "spec/feature/nexus-cc-settings.md",
     "spec/plan/2026-12-14-nexus-split.md"
   ]
 }

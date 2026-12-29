@@ -22,6 +22,7 @@ namespace concordia::app {
 struct AutoLoopRuntimeDeps {
 	std::function<lapilli::sqlite::Database()> open_db;	//空なら DB は無い。旗が入なら std::runtime_error
 	bool enabled = false;	//CONCORDIA_NEXUS_LOOP=1
+	std::function<bool(const std::string&)> settings_approved;	//拠点のオートループを、持ち主が認めているか。旗が入なのに空なら std::runtime_error
 	settings::ConfigTables* config = nullptr;
 	const projects::ProjectCodesRepository* projects = nullptr;
 	const notify::DiscordRest* discord = nullptr;	//日報の送り先。無ければ送らない

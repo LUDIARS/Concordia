@@ -132,6 +132,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
 | `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |
 | `CONCORDIA_SECRET_KEY` | 拠点のトークン・LINE の秘密値・Discord のチャットの中継トークン・Revisor の workflow token (`revisor_config`) を復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
+| `CONCORDIA_LOCAL_HOST_NAMES` | 任意。手元の口を開く名前 (カンマ区切り、ホスト名だけ)。数字の番地・`localhost`・1 語の名前 (PC の名前)・`.localhost`・`.local`・`.ts.net` は書かなくても答える。ほかの名前で来た要求は 403 `host_not_allowed` (公開ホストとトンネルからの要求は別)。書き間違いがあれば起動しない |
 | `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (欠ければ起動しない) |
 | `CONCORDIA_ADMIN_TOKEN` | 管理トークン。ヘッダー `x-concordia-admin-token` が一致した要求だけ管理者として見る (owner 付きの要件・タスク台帳)。起動時に env から消す |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |

@@ -199,6 +199,16 @@ int main() {
 	//管理トークンは取り出したら env から消す (TS 版 admin-token-env.ts と同じ)
 	access_options.admin_token = config::take_secret_env(web_sso::kAdminTokenEnv);
 	const http::Access access(std::move(access_options));
+	//手元の口が答える名前 (http/local_names)
+	http::NameGateOptions name_options;
+	try {
+		name_options.names = http::LocalNames::read(env);
+	} catch (const std::invalid_argument& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	if (sso_config) name_options.public_hosts.push_back(sso_config->public_host);
+	if (const auto name = env.get("CONCORDIA_INSTRUCTIONS_PUBLIC_HOST")) name_options.public_hosts.push_back(lapilli::text::ascii_lower(lapilli::text::js_trim(*name)));
 
 	int port = 0;
 	try {
@@ -2112,6 +2122,7 @@ int main() {
 			assistant_chat = std::make_unique<app::AssistantChatRuntime>(
 				app::AssistantChatRuntimeDeps{lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), &ai_runtime->caller(), log});
 			deps.assistant_chat = assistant_chat->routes();
+			deps.assistant_chat.names = name_options.names;
 			std::cerr << "concordia: assistant chat on (/v1/chat/assistant)\n";
 		}
 	} catch (const std::exception& error) {
@@ -3014,6 +3025,8 @@ int main() {
 	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
 	if (cron_runtime) handler = cron_runtime->wrap(std::move(handler));	//外部エージェントは専用の鍵で来るので、SSO より前
+	name_options.log = log;
+	handler = http::name_gate(std::move(name_options), std::move(handler));	//知らない名前の要求は、どの口にも着く前に断る
 	lapilli::http::Server server(options, std::move(handler));
 	try {
 		const auto bound = server.listen();

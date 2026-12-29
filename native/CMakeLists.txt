@@ -228,6 +228,7 @@ add_library(concordia_core STATIC
 	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
 	src/http/access.cpp
+	src/http/local_names.cpp
 	src/http/actio_chat_routes.cpp
 	src/web_sso/policy.cpp
 	src/web_sso/config.cpp
@@ -677,6 +678,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		session_runs_restore
 		loops
 		loops_view
+		local_names
 		github_issues
 		org_notices
 		unicode

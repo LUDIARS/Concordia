@@ -17,7 +17,7 @@ describe("useLoopsPage", () => {
     await waitFor(() => expect(result.current).toBe(true));
   });
 
-  it.each([[404, "application/json"], [200, "text/html"]])("%i %s なら載せない", async (status, type) => {
+  it.each([[404, "application/json"], [503, "application/json"], [200, "text/html"]])("%i %s なら載せない", async (status, type) => {
     const fetching = answer(status, type);
     vi.stubGlobal("fetch", fetching);
     const { result } = renderHook(() => useLoopsPage());

@@ -87,9 +87,14 @@ void add_site(Ledgers& db, const std::string& id) {
 
 } // namespace
 
-LAPILLI_TEST("旗が切なら、口も画面も無い道のまま") {
+LAPILLI_TEST("旗が切なら、画面は無い道のまま、口は 503") {
 	const http::LoopRouteDeps off;
-	for (const char* path : {"/loops", "/v1/loops", "/v1/loops/revisor-pr/x"}) LAPILLI_CHECK(!http::handle_loops(off, InboundSites::request("GET", path), InboundSites::admin()));
+	LAPILLI_CHECK(!http::handle_loops(off, InboundSites::request("GET", "/loops"), InboundSites::admin()));
+	for (const char* path : {"/v1/loops", "/v1/loops/revisor-pr/x"}) {
+		const auto answer = http::handle_loops(off, InboundSites::request("GET", path), InboundSites::admin());
+		LAPILLI_CHECK_EQ(answer.value().status, 503);
+		LAPILLI_CHECK(answer->body.find("loops_unavailable") != std::string::npos);
+	}
 	app::LoopsRuntimeDeps bare;
 	bare.now_ms = [] { return kNoon; };
 	LAPILLI_CHECK_THROWS(app::LoopsRuntime(std::move(bare)));

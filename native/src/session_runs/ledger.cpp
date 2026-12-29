@@ -8,6 +8,7 @@
 #include <lapilli/fs.hpp>
 
 #include <algorithm>
+#include <concepts>
 #include <array>
 #include <stdexcept>
 #include <utility>
@@ -285,46 +286,51 @@ void Ledger::remember(Turn& turn) const {
 	file_.write(turn.mark);
 }
 
-template <std::invocable<Ledger::Turn&> F>
-auto Ledger::write(F&& run) {
-	const std::lock_guard lock(write_mutex_);
-	std::optional<LedgerMark> before;
-	bool remembered = false;
-	try {
-		return store_.write([&](org::Tx& tx) {
-			Turn turn{tx, options_.clock.now_ms(), {}, false, {}};
-			before = file_.read();
-			synchronize(turn, before);
-			expire_due(turn);
-			auto result = std::forward<F>(run)(turn);
-			if (turn.advances) {
-				remembered = true;
-				remember(turn);
+//メンバーのテンプレートを外で定義すると MSVC が宣言と結び付けられないので、入れ子の型の中で定義する
+struct Ledger::Writing {
+	Ledger& ledger;
+
+	template <std::invocable<Turn&> F>
+	auto operator()(F&& run) {
+		const std::lock_guard lock(ledger.write_mutex_);
+		std::optional<LedgerMark> before;
+		bool remembered = false;
+		try {
+			return ledger.store_.write([&](org::Tx& tx) {
+				Turn turn{tx, ledger.options_.clock.now_ms(), {}, false, {}};
+				before = ledger.file_.read();
+				ledger.synchronize(turn, before);
+				ledger.expire_due(turn);
+				auto result = std::forward<F>(run)(turn);
+				if (turn.advances) {
+					remembered = true;
+					ledger.remember(turn);
+				}
+				return result;
+			});
+		} catch (const std::exception&) {
+			//DB は元に戻った。控えも戻せなければ、次に開いたときに止まる
+			if (remembered && before) {
+				try {
+					ledger.file_.write(*before);
+				} catch (const lapilli::fs::FsError&) {
+					throw std::runtime_error("the session run epoch file could not be put back");
+				}
 			}
-			return result;
-		});
-	} catch (const std::exception&) {
-		//DB は元に戻った。控えも戻せなければ、次に開いたときに止まる
-		if (remembered && before) {
-			try {
-				file_.write(*before);
-			} catch (const lapilli::fs::FsError&) {
-				throw std::runtime_error("the session run epoch file could not be put back");
-			}
+			throw;
 		}
-		throw;
 	}
-}
+};
 
 LedgerStatus Ledger::status() {
-	return write([](Turn& turn) { return LedgerStatus{turn.mark.epoch, turn.halted, turn.halt_reason}; });
+	return Writing{*this}([](Turn& turn) { return LedgerStatus{turn.mark.epoch, turn.halted, turn.halt_reason}; });
 }
 
 // ---- 依頼元 ----
 
 SubmitAnswer Ledger::submit(const Submission& submission) {
 	const auto hash = request_hash(submission);
-	return write([&](Turn& turn) -> SubmitAnswer {
+	return Writing{*this}([&](Turn& turn) -> SubmitAnswer {
 		using Kind = SubmitAnswer::Kind;
 		//戻す前に動いたかもしれないキー。行が無くても受けない
 		if (submission.ledger_epoch != turn.mark.epoch) return {Kind::StaleEpoch, {}};
@@ -353,14 +359,14 @@ SubmitAnswer Ledger::submit(const Submission& submission) {
 }
 
 std::optional<Json> Ledger::find(const std::string& request_id) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		const auto row = row_by(turn.tx, "request_id", request_id);
 		return row ? std::optional(run_json(*row)) : std::nullopt;
 	});
 }
 
 Ledger::Cancel Ledger::cancel(const std::string& request_id, const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		const auto row = row_by(turn.tx, "request_id", request_id);
 		if (!row) return Cancel::NotFound;
 		auto run = run_of(*row);
@@ -384,7 +390,7 @@ Ledger::Cancel Ledger::cancel(const std::string& request_id, const std::string& 
 // ---- 起動役 ----
 
 std::vector<Json> Ledger::reserved(const std::string& site_id) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		std::vector<Json> out;
 		if (turn.halted) return out;
 		for (const auto& row : turn.tx.query("SELECT r.*, t.environment_id AS environment_id FROM session_run_requests r JOIN session_run_targets t ON t.id=r.target "
@@ -414,7 +420,7 @@ bool fits(const std::string& value, const std::optional<std::string>& hash) { re
 } // namespace
 
 LaunchAnswer Ledger::launch(const std::string& site_id, const LaunchAsk& ask) {
-	return write([&](Turn& turn) -> LaunchAnswer {
+	return Writing{*this}([&](Turn& turn) -> LaunchAnswer {
 		const auto row = row_by(turn.tx, "attempt_id", ask.attempt_id);
 		if (!row) return {missing(ask.attempt_id, turn.mark.epoch)};
 		auto run = run_of(*row);
@@ -435,7 +441,7 @@ LaunchAnswer Ledger::launch(const std::string& site_id, const LaunchAsk& ask) {
 }
 
 std::optional<Refusal> Ledger::receipt(const std::string& site_id, const Receipt& receipt) {
-	return write([&](Turn& turn) -> std::optional<Refusal> {
+	return Writing{*this}([&](Turn& turn) -> std::optional<Refusal> {
 		const auto row = row_by(turn.tx, "attempt_id", receipt.attempt_id);
 		if (!row) return missing(receipt.attempt_id, turn.mark.epoch);
 		auto run = run_of(*row);
@@ -472,7 +478,7 @@ std::optional<Refusal> Ledger::receipt(const std::string& site_id, const Receipt
 ClaimAnswer Ledger::claim(const std::string& credential, const ClaimAsk& ask) {
 	const auto credential_hash = lapilli::crypto::sha256_hex(credential);
 	const auto nonce_hash = lapilli::crypto::sha256_hex(ask.nonce);
-	return write([&](Turn& turn) -> ClaimAnswer {
+	return Writing{*this}([&](Turn& turn) -> ClaimAnswer {
 		const auto target = turn.tx.first("SELECT id FROM session_run_targets WHERE credential_hash=?", {credential_hash});
 		if (!target) return {};
 		ClaimAnswer out;
@@ -523,7 +529,7 @@ ClaimAnswer Ledger::claim(const std::string& credential, const ClaimAsk& ask) {
 }
 
 ReportAnswer Ledger::report(const std::string& key, const Report& report) {
-	return write([&](Turn& turn) -> ReportAnswer {
+	return Writing{*this}([&](Turn& turn) -> ReportAnswer {
 		const auto row = row_by(turn.tx, "attempt_id", report.attempt_id);
 		if (!row) return {};
 		auto run = run_of(*row);
@@ -560,7 +566,7 @@ ReportAnswer Ledger::report(const std::string& key, const Report& report) {
 
 FinishAnswer Ledger::finish(const std::string& key, const Finish& finish) {
 	const auto hash = finish_hash(finish);
-	return write([&](Turn& turn) -> FinishAnswer {
+	return Writing{*this}([&](Turn& turn) -> FinishAnswer {
 		const auto row = row_by(turn.tx, "attempt_id", finish.attempt_id);
 		if (!row) return {};
 		auto run = run_of(*row);
@@ -599,7 +605,7 @@ FinishAnswer Ledger::finish(const std::string& key, const Finish& finish) {
 // ---- 人 ----
 
 std::string Ledger::register_target(const TargetForm& form, const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		auto credential = lapilli::crypto::base64url_encode(options_.random_bytes(32));
 		//作り直しは、前の資格と確認の印を無効にする
 		turn.revoke("target", form.id, true, "target_changed");
@@ -613,7 +619,7 @@ std::string Ledger::register_target(const TargetForm& form, const std::string& b
 }
 
 bool Ledger::set_target_verified(const std::string& id, bool verified, const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		const auto changed = turn.tx.exec("UPDATE session_run_targets SET verified=?, blocked=0, blocked_until=NULL, updated_at=?, updated_by=? WHERE id=?", {verified ? 1 : 0, turn.now, by, id});
 		if (changed == 0) return false;
 		if (!verified) turn.revoke("target", id, true, "target_not_verified");
@@ -623,7 +629,7 @@ bool Ledger::set_target_verified(const std::string& id, bool verified, const std
 }
 
 bool Ledger::register_workflow(const std::string& definition, const Workflow& workflow, const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		const auto known = turn.tx.first("SELECT definition FROM session_run_workflows WHERE workflow_id=? AND version=?", {workflow.id, workflow.version});
 		if (known && text(*known, "definition") != definition) return false;
 		if (!known) {
@@ -643,7 +649,7 @@ bool Ledger::register_workflow(const std::string& definition, const Workflow& wo
 }
 
 bool Ledger::set_workflow_enabled(const std::string& id, bool enabled, const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		if (turn.tx.exec("UPDATE session_run_workflow_state SET enabled=?, failures=0, updated_at=?, updated_by=? WHERE workflow_id=?", {enabled ? 1 : 0, turn.now, by, id}) == 0) return false;
 		turn.advances = true;
 		if (enabled) return true;
@@ -654,7 +660,7 @@ bool Ledger::set_workflow_enabled(const std::string& id, bool enabled, const std
 }
 
 Ledger::Resolve Ledger::resolve(const std::string& request_id, Conclusion conclusion, const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		const auto row = row_by(turn.tx, "request_id", request_id);
 		if (!row) return Resolve::NotFound;
 		const auto run = run_of(*row);
@@ -668,14 +674,14 @@ Ledger::Resolve Ledger::resolve(const std::string& request_id, Conclusion conclu
 }
 
 LedgerStatus Ledger::declare_restored(const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		restart(turn, turn.mark.counter, by);
 		return LedgerStatus{turn.mark.epoch, turn.halted, turn.halt_reason};
 	});
 }
 
 bool Ledger::resume(const std::string& by) {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		if (!turn.halted) return true;
 		if (turn.tx.first("SELECT 1 AS n FROM session_run_requests WHERE state='unknown' AND restored=1 AND resolved_at IS NULL LIMIT 1")) return false;
 		turn.halted = false;
@@ -687,7 +693,7 @@ bool Ledger::resume(const std::string& by) {
 }
 
 Json Ledger::admin_view() {
-	return write([&](Turn& turn) {
+	return Writing{*this}([&](Turn& turn) {
 		Json targets = Json::array();
 		for (const auto& row : turn.tx.query("SELECT * FROM session_run_targets ORDER BY id")) {
 			targets.push_back(Json{{"id", text(row, "id")}, {"provider", "claude-cloud"}, {"environmentId", text(row, "environment_id")}, {"launcherSite", text(row, "launcher_site")},
@@ -719,7 +725,7 @@ Json Ledger::admin_view() {
 }
 
 void Ledger::sweep() {
-	(void)write([](Turn& turn) {
+	(void)Writing{*this}([](Turn& turn) {
 		const auto old = turn.now - kKeepDetailMs;
 		//まだ人が片付けていない unknown の記録は残す。キー・ハッシュ・結論は、どれも消さない
 		const std::string over = std::string("state NOT IN ") + kActive + " AND NOT (state='unknown' AND resolved_at IS NULL) AND updated_at<?";

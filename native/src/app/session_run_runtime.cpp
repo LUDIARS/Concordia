@@ -19,8 +19,7 @@ constexpr const char* kEpochEnv = "CONCORDIA_SESSION_RUN_EPOCH_PATH";
 
 //file が folder の中 (下のフォルダも含む) にあるか。リンクと .. は解いて比べる
 bool inside(const std::filesystem::path& file, const std::filesystem::path& folder) {
-	const auto [end, rest] = std::ranges::mismatch(folder, file);
-	return end == folder.end();
+	return std::mismatch(folder.begin(), folder.end(), file.begin(), file.end()).first == folder.end();
 }
 
 } // namespace

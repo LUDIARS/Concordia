@@ -114,8 +114,7 @@ public:
 
 private:
 	struct Turn;
-	template <std::invocable<Turn&> F>
-	auto write(F&& run);
+	struct Writing;	//書き込み 1 回 (ledger.cpp)
 	void synchronize(Turn& turn, const std::optional<LedgerMark>& outside) const;
 	void restart(Turn& turn, std::int64_t counter, const std::string& by) const;
 	void expire_due(Turn& turn) const;

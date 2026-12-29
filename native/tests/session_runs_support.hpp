@@ -45,6 +45,9 @@ inline Json workflow_form(const Json& more = Json::object()) {
 		more);
 }
 
+//Windows の試験の置き場 (/tmp/…) にはドライブが無く、絶対パスと認められない
+inline std::filesystem::path rooted(const std::string& dir) { return std::filesystem::absolute(dir); }
+
 //Cc の側: 口・台帳・拠点。DB の外の控えは別のフォルダに置く
 struct RunWorld {
 	InboundSites net{kRunStart};
@@ -63,7 +66,7 @@ struct RunWorld {
 		deps.log = [this](const std::string& line) { logs.push_back(line); };
 		open();
 	}
-	[[nodiscard]] std::filesystem::path epoch_path() const { return std::filesystem::path(outside.dir) / "epoch.json"; }
+	[[nodiscard]] std::filesystem::path epoch_path() const { return rooted(outside.dir) / "epoch.json"; }
 	void open() {
 		auto db = data.open();
 		db.exec("PRAGMA synchronous=OFF");	//落ちたときの試験は、控えの方を書き換えて行う

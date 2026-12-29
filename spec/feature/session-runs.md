@@ -225,7 +225,7 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 |---|---|
 | `CONCORDIA_SESSION_RUNS` | `1` で動かす。既定は切 (口は 503 `session_runs_disabled`)。`CONCORDIA_DB_PATH` と下の 2 つが要り、欠ければ起動しない |
 | `CONCORDIA_SESSION_RUN_SECRET` | 鍵を作る秘密 (32 バイト以上)。起動時に読み取って環境から外す。変えると、動いている実行の送り直しに答えられなくなる |
-| `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 世代の控えのファイル。DB のフォルダの外の絶対パス |
+| `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 世代の控えのファイル。DB のフォルダの外の絶対パス (Windows ではドライブから書く) |
 
 表は C++ 版だけの `session_run_*`。TS 版の `cloud-work` の表と記録は読まず、書かない。TS 版の投入の断り (T9a) も変えない。
 

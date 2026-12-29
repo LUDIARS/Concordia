@@ -133,7 +133,7 @@ LAPILLI_TEST("設定: 既定は切。欠けた物・DB と同じフォルダの�
 	};
 	const auto none = [](std::string_view) { return std::optional<std::string>(); };
 	const auto on = [](const std::string& path) { return env_of(Json{{"CONCORDIA_SESSION_RUNS", "1"}, {"CONCORDIA_SESSION_RUN_EPOCH_PATH", path}}); };
-	const auto good = on(outside.dir + "/epoch.json");
+	const auto good = on((rooted(outside.dir) / "epoch.json").string());
 	LAPILLI_CHECK(!app::read_session_run_config(env_of(Json::object()), secret, db));
 	LAPILLI_CHECK_EQ(taken, 1);	//切でも、秘密を環境に残さない
 	LAPILLI_CHECK(app::read_session_run_config(good, secret, db).has_value());
@@ -141,21 +141,21 @@ LAPILLI_TEST("設定: 既定は切。欠けた物・DB と同じフォルダの�
 	LAPILLI_CHECK_THROWS(app::read_session_run_config(good, secret, std::nullopt));
 	LAPILLI_CHECK_THROWS(app::read_session_run_config(env_of(Json{{"CONCORDIA_SESSION_RUNS", "1"}}), secret, db));
 	LAPILLI_CHECK_THROWS(app::read_session_run_config(on("epoch.json"), secret, db));
-	LAPILLI_CHECK_THROWS(app::read_session_run_config(on(data.dir + "/epoch.json"), secret, db));
-	LAPILLI_CHECK_THROWS(app::read_session_run_config(on(data.dir + "/x/../epoch.json"), secret, db));
-	LAPILLI_CHECK_THROWS(app::read_session_run_config(on(data.dir + "/x/epoch.json"), secret, db));
-	LAPILLI_CHECK(app::read_session_run_config(on(data.dir + "-other/epoch.json"), secret, db).has_value());
+	LAPILLI_CHECK_THROWS(app::read_session_run_config(on(rooted(data.dir).string() + "/epoch.json"), secret, db));
+	LAPILLI_CHECK_THROWS(app::read_session_run_config(on(rooted(data.dir).string() + "/x/../epoch.json"), secret, db));
+	LAPILLI_CHECK_THROWS(app::read_session_run_config(on(rooted(data.dir).string() + "/x/epoch.json"), secret, db));
+	LAPILLI_CHECK(app::read_session_run_config(on(rooted(data.dir).string() + "-other/epoch.json"), secret, db).has_value());
 	LAPILLI_CHECK_THROWS(app::read_session_run_config(env_of(Json{{"CONCORDIA_SESSION_RUNS", "yes"}}), secret, db));
 	//短い秘密では台帳を作らない
 	const org::Clock clock{[] { return kRunStart; }, [] { return std::string("00000000-0000-4000-8000-000000000000"); }};
-	LAPILLI_CHECK_THROWS(session_runs::Ledger(data.open(), {clock, lapilli::crypto::random_bytes, "short", std::filesystem::path(outside.dir) / "epoch.json"}));
+	LAPILLI_CHECK_THROWS(session_runs::Ledger(data.open(), {clock, lapilli::crypto::random_bytes, "short", rooted(outside.dir) / "epoch.json"}));
 }
 
 LAPILLI_TEST("組み立てると口がつながり、今の世代を名乗る") {
 	TempDb data;
 	TempDb outside;
 	std::vector<std::string> logs;
-	app::SessionRunRuntime runtime(data.open(), {kRunSecret, std::filesystem::path(outside.dir) / "epoch.json"},
+	app::SessionRunRuntime runtime(data.open(), {kRunSecret, rooted(outside.dir) / "epoch.json"},
 		{[] { return kRunStart; }, [] { return std::string("00000000-0000-4000-8000-000000000000"); }}, [&logs](const std::string& line) { logs.push_back(line); });
 	http::RouteDeps deps;
 	runtime.connect(deps);

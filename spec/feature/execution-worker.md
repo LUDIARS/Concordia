@@ -45,9 +45,10 @@ status: draft
 |---|---|---|
 | `reserved`・`launch`・`receipt` | `site`・`token` (拠点の名乗り)・`body` | `/v1/nexus/session-runs`、`…/launch`、`…/receipt` |
 | `claim` | `body` | `/v1/session-runs/attempts/claim`。**交換用の資格はワーカーが付ける** |
-| `report`・`finish` | `proof` (ランナーが受け取った鍵)・`body` | `…/report`、`…/finish` |
+| `report`・`finish` | `proof` (ランナーが受け取った鍵。`finish` は、実行権を聞いた時の乱数でもよい)・`body` | `…/report`、`…/finish` |
 | `declare` | `body` (使えるモデルの一覧) | 無い。ワーカーが期限まで持つ (第 6 章) |
 | `harness` | `body` (開発ツールの判定の記録の束) | 無い。ワーカーは控えず、管制の答えをそのまま返す (第 6 章) |
+| `think` | `body` (考える仕事の頼み。1000 KiB まで) | 無い。管制の考える仕事の台帳へ、そのまま運ぶ。読まない・控えない・送り直さない (第 6 章) |
 | `status` | | このワーカーの様子。数だけで、番号も中身も出さない |
 
 `status` と `body` は、管制の台帳の口と同じ番号と本文。管制に届かないときとワーカーが自分で答えるときだけ、次の物が返る。
@@ -79,11 +80,11 @@ SQLite のファイル 1 つ (`CONCORDIA_WORKER_STATE_PATH`)。1 つの控えを
 | CC-WORKER-INV-01 | 意図を残せなければ、管制に聞かない。許しが出ても、残せなければ渡さない |
 | CC-WORKER-INV-02 | 起動の答えを失った試行 (`unsure`) と、一度聞いた試行には、二度と許しを渡さない。届かなかったと分かったときだけ、また聞ける |
 | CC-WORKER-INV-03 | 起動の許しを渡していない試行の実行権は、管制に聞かずに断る。控えを失ったら、前の割当は動かない側に倒れる |
-| CC-WORKER-INV-04 | 預かる結果は、その試行の鍵を持つランナーの物だけ。違う結果には替えない |
+| CC-WORKER-INV-04 | 預かる結果は、その試行の鍵か、実行権が出た時の乱数を持つ相手の物だけ。違う結果には替えない |
 | CC-WORKER-INV-05 | 結果は、管制が受け取ったと確かめるまで届け続ける。受け取らないと答えた物は、送るのをやめて、人が見るために残す |
 
 作り直した後のワーカーは、ランナーの鍵を持っていない。代わりに**自分の名前で**届ける (`recover`)。管制は、起動先がそのワーカーの環境 (`provider: worker` と `environmentId`) で、
-実行権を渡し終えた試行だけを受け、台帳に `finish_by_worker` と残す。数え方はランナーの `finish` と同じ (同じ結果は `duplicate`、違う結果は `rejected`)。
+実行権を渡し終えた試行か、起動先の `relayWorker` にその名前がある試行 ([run-branch](run-branch.md)) だけを受け、台帳に `finish_by_worker` と残す。数え方はランナーの `finish` と同じ (同じ結果は `duplicate`、違う結果は `rejected`)。
 
 ## 4. 動かし方
 
@@ -101,6 +102,7 @@ concordia-worker check              # 公開の道で、トークンが通るか
 | `CONCORDIA_WORKER_CONTROL_URL` | 管制の居場所。`https://…` なら公開の道 ([worker-gate](worker-gate.md))、`wss://…` なら Tailscale の道 |
 | `CONCORDIA_WORKER_TOKEN` | 公開の道だけ。管制の画面で出したトークン。秘匿値 |
 | `CONCORDIA_WORKER_EXCHANGE_CREDENTIAL` | 起動先を登録したときに 1 度だけ返る資格。秘匿値 |
+| `CONCORDIA_WORKER_TARGET_CREDENTIALS` | 任意。結果を取り次ぐクラウドの起動先の資格。`起動先=資格` を `,` でつなぐ。秘匿値 |
 | `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
 | `CONCORDIA_WORKER_STATE` | 任意。`1` なら、自分の様子と Nexus が申告した能力を管制へ送る。既定は切 |
 | `CONCORDIA_WORKER_REVISOR_URL` | 任意。同じ PC の Revisor の居場所 (`http://127.0.0.1:番号`)。書くと、その PR の状態も送る。上の `1` が要る。Cernere の登録も鍵も要らない。既定は切 |
@@ -136,6 +138,7 @@ concordia-worker check              # 公開の道で、トークンが通るか
 
 - 1 回の申告で全部を入れ替える。200 件、128 KiB まで。`provider`・`model`・`version` の同じ組は 1 件。
 - `observedAt` が、期限の内の物より古い申告は断る。遅れて届いた前の申告で、新しい物を戻さないため。同じ時刻は送り直しとして受け、期限が切れた後は比べない。
+- **新しさは `expiresAt` で見る。** 仕事を割り当てる側も、画面も、期限の過ぎた能力を使えると数えない。
 - 期限は 1 時間まで。過ぎたら一覧から外し、管制の写しからも消える。ワーカーは控えに書かないので、上がり直すと次の申告まで空になる。
 - 残量・契約プラン・鍵の欄は無い。知らない欄があれば全部を断り、前の申告のまま。
 
@@ -154,6 +157,15 @@ concordia-worker check              # 公開の道で、トークンが通るか
 - ワーカーは、知らない欄、続いていない番号、鍵の形をした文、改行、ほかのワーカーの名前を、管制へ送る前に断る。生のコマンド・引数・パス・例外の文には欄が無い。
 - `ruleId` が無くてよいのは、許した (`allow`) 時だけ。
 - `environmentId`・試行が、管制の渡した割当と合うかは管制が照らす。**管制にはまだ受ける台帳が無く、いつも 503 `harness_not_kept` と答える。** 記録は Nexus の側に残る。
+
+### 考える仕事 (`think`)
+
+管制が頼む「考える仕事」(ナレッジ検索・議論など) を、同じ PC の Nexus と管制の台帳の間で運ぶ。契約は `cc-thinking/1` で、本文 `{op, …}` は台帳と Nexus の物。ここは中を見ない。
+
+- 本文には、チームの投稿や記事が入る。だから、起動や結果の取り次ぎとは別の許しにした。**トークンを出す時に「考える仕事も任せる」と選んだワーカーだけ**が運べる。ほかは 403 `thinking_not_allowed`
+- 返事を失ったら、同じ `claim` で Nexus が聞き直す。ワーカーは送り直さず、控えにもログにも残さない
+- 公開の道だけ。Tailscale の道には操作を作っていないので、503 `thinking_not_open`
+- **管制の台帳は、まだつないでいない** (別の枝)。つなぐまでは、許しがあっても 503 `thinking_not_open`
 
 ## 7. 確かめた範囲
 

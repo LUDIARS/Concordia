@@ -171,9 +171,32 @@ Report read_report(const Json& root) {
 	return out;
 }
 
+std::string commit(const Json& object, const std::string& path) {
+	auto value = body::token(object, path, "commit", 64);
+	const bool hex = std::all_of(value.begin(), value.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+	if (!hex || (value.size() != 40 && value.size() != 64)) body::fail(path + ".commit: expected a commit");
+	return value;
+}
+
+Json read_evidence(const Json& root) {
+	const std::string path = "body.evidence";
+	const auto& evidence = fields::object(root, "body", "evidence");
+	body::strict(evidence, path, {"repository", "ref", "commit", "files", "filesProblem"});
+	Json out{{"repository", body::token(evidence, path, "repository", 200)}, {"ref", body::token(evidence, path, "ref", 200)}, {"commit", commit(evidence, path)}};
+	if (evidence.contains("files")) {
+		if (evidence.contains("filesProblem")) body::fail(path + ".filesProblem: not with files");
+		const auto& files = fields::object(evidence, path, "files");
+		const auto at = path + ".files";
+		body::strict(files, at, {"ref", "commit", "count"});
+		out["files"] = Json{{"ref", body::token(files, at, "ref", 200)}, {"commit", commit(files, at)}, {"count", body::count(files, at, "count", 1000)}};
+	}
+	if (const auto problem = body::optional_token(evidence, path, "filesProblem", 64)) out["filesProblem"] = *problem;
+	return out;
+}
+
 Finish read_finish(const Json& root) {
 	const std::string top = "body";
-	body::strict(root, top, {"schemaVersion", "attemptId", "outcome", "productStarted", "exitCode", "reason", "cleanup", "finishedAt"});
+	body::strict(root, top, {"schemaVersion", "attemptId", "outcome", "productStarted", "exitCode", "reason", "cleanup", "finishedAt", "evidence"});
 	body::schema_version(root, top);
 	Finish out;
 	out.attempt_id = body::token(root, top, "attemptId", 200);
@@ -190,6 +213,7 @@ Finish read_finish(const Json& root) {
 	const bool consistent = out.cleanup == Cleanup::Clean ? out.remaining == 0 : out.cleanup == Cleanup::Leftover ? out.remaining.value_or(0) > 0 : !out.remaining;
 	if (!consistent) body::fail(path + ".remaining: does not match the state");
 	(void)body::iso_time(root, top, "finishedAt", &out.finished_at);
+	if (root.contains("evidence")) out.evidence = read_evidence(root);
 	return out;
 }
 
@@ -266,8 +290,9 @@ std::string request_hash(const Submission& submission) {
 
 std::string finish_hash(const Finish& finish) {
 	const auto number = [](const std::optional<std::int64_t>& value) { return value ? Json(*value) : Json(nullptr); };
-	const Json parts = Json::array({name_of(finish.outcome), finish.product_started, number(finish.exit_code), finish.reason ? Json(*finish.reason) : Json(nullptr), name_of(finish.cleanup),
+	Json parts = Json::array({name_of(finish.outcome), finish.product_started, number(finish.exit_code), finish.reason ? Json(*finish.reason) : Json(nullptr), name_of(finish.cleanup),
 		number(finish.remaining), finish.finished_at});
+	if (finish.evidence) parts.push_back(*finish.evidence);
 	return lapilli::crypto::sha256_hex(lapilli::json::stringify(parts));
 }
 

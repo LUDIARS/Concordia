@@ -107,12 +107,14 @@ Workflow read_workflow(const Json& root) {
 
 TargetForm read_target(const Json& root) {
 	const std::string top = "body";
-	body::strict(root, top, {"schemaVersion", "id", "provider", "environmentId", "launcherSite"});
+	body::strict(root, top, {"schemaVersion", "id", "provider", "environmentId", "launcherSite", "relayWorker"});
 	body::schema_version(root, top);
 	//ほかの提供元は、規約と鍵の渡し方を確かめるまで足さない
 	const auto provider = parse_provider(body::one_of(root, top, "provider", {"claude-cloud", "worker"}));
 	if (!provider) body::fail("body.provider: unexpected value");
-	return {body::token(root, top, "id", 64), *provider, body::token(root, top, "environmentId", 200), body::token(root, top, "launcherSite", 200)};
+	auto relay = body::optional_token(root, top, "relayWorker", 200);
+	if (relay && *provider == Provider::Worker) body::fail("body.relayWorker: only with claude-cloud");
+	return {body::token(root, top, "id", 64), *provider, body::token(root, top, "environmentId", 200), body::token(root, top, "launcherSite", 200), std::move(relay)};
 }
 
 } // namespace

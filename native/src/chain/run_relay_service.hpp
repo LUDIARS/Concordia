@@ -46,6 +46,8 @@ public:
 		//子の状態と判定の記録を受ける所。無ければ 503。台帳は使わない
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> state{};
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> harness{};
+		//考える仕事の台帳 (thinking::Ledger::answer)。本文は {op, …}。ここでは読まない
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> think{};
 	};
 	explicit RunRelayService(Options options) : options_(std::move(options)) {}
 

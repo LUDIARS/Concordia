@@ -105,6 +105,7 @@ LAPILLI_TEST("a registered job runs once, and a person sends it back") {
 	for (const auto choice : {DecisionChoice::deny, DecisionChoice::allow}) {
 		auto runner = b.runner();
 		LAPILLI_CHECK_EQ(runner.claim(), std::string());
+		LAPILLI_CHECK_EQ(runner.work.at("workflowAttempt").at("attempt").get<int>(), choice == DecisionChoice::deny ? 1 : 2);	//ランナーが受け取る番号
 		LAPILLI_CHECK_EQ(runner.report().status, 200);
 		b.later();
 		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("shoot"));	//終わるまでは進まない

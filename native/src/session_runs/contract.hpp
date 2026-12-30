@@ -112,6 +112,8 @@ struct Finish {
 	Cleanup cleanup = Cleanup::Unknown;
 	std::optional<std::int64_t> remaining;	//調べられなければ null
 	std::int64_t finished_at = 0;
+	//結果を置いた GitHub の枝とコミット。人が見に行く先で、だれが書いたかの証明ではない (spec/feature/run-branch.md)
+	std::optional<Json> evidence;
 };
 std::string finish_hash(const Finish& finish);
 

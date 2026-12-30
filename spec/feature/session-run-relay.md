@@ -94,6 +94,9 @@ status: draft
 | `doubles` | 起動役 2 つでも製品は 1 回。同じ番号のランナーは許しが出ない |
 | `cancel`・`leftover` | 取消と、製品が残した子の片付け |
 | `cloud_cli` | 起動役が窓を 1 つ開いて CLI を 1 回呼び、その先のランナーの結果が入る |
+| `branch_result` | クラウドの結果が GitHub の枝で戻る ([run-branch](run-branch.md))。同じ番号のランナーが 2 つ始まっても製品は 1 回。枝の履歴に鍵・資格・トークンが無い |
+| `branch_cut`・`branch_github_down` | 起動役か GitHub が居ない間に終わった仕事の結果が、後から入る |
+| `branch_cancel` | 取消が枝で伝わり、製品が止まる |
 | (全部の場面) | ワーカーの TCP の待受が 0 |
 | `runner_killed` (`--slow`) | ランナーを強制終了すると製品も止まり、5 分で `unknown` になる |
 

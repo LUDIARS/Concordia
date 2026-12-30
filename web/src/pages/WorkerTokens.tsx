@@ -9,6 +9,8 @@ import { useCallback, useEffect, useState } from "react";
 export interface WorkerRow {
   service: string;
   sites: string[];
+  /** 考える仕事 (チームの投稿や記事が入る) も運んでよい */
+  thinking?: boolean;
   issuedBy: string;
   issuedAt: string;
   expiresAt: string;
@@ -21,6 +23,7 @@ export interface TokenRequest {
   worker: string;
   sites?: string[];
   days?: number;
+  thinking?: boolean;
 }
 
 const PATH = "/v1/admin/worker-tokens";
@@ -56,7 +59,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ worker: string; token: string } | null>(null);
-  const [form, setForm] = useState({ worker: "concordia_worker_", sites: "", days: "90" });
+  const [form, setForm] = useState({ worker: "concordia_worker_", sites: "", days: "90", thinking: false });
   const [code, setCode] = useState("");
   const [asked, setAsked] = useState<{ code: string; ask: TokenRequest } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -78,7 +81,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
 
   const issue = () => run(async () => {
     const sites = form.sites.split(/[\s,、]+/).filter(Boolean);
-    const made = await call<{ worker: string; token: string }>("", { worker: form.worker.trim(), sites, days: Number(form.days) });
+    const made = await call<{ worker: string; token: string }>("", { worker: form.worker.trim(), sites, days: Number(form.days), ...(form.thinking ? { thinking: true } : {}) });
     setIssued(made);
     await refresh();
   });
@@ -90,6 +93,13 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
     if (!window.confirm(`${worker} のトークンを取り消します。つながっていれば、すぐ切れます。`)) return;
     await call(`/${encodeURIComponent(worker)}/revoke`, {});
     setIssued((before) => (before?.worker === worker ? null : before));
+    await refresh();
+  });
+  const revokeAllBy = (issuer: string) => run(async () => {
+    const names = (workers ?? []).filter((row) => row.issuedBy === issuer).map((row) => row.service);
+    if (!window.confirm(`${issuer} が出したトークンを全部取り消します (${names.join("、")})。つながっていれば、すぐ切れます。`)) return;
+    const { workers: ended } = await call<{ workers: string[] }>("/revoke-issued-by", { issuedBy: issuer });
+    setSaid(`${ended.length} 台のトークンを取り消しました。`);
     await refresh();
   });
   const look = () => run(async () => {
@@ -145,7 +155,9 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
             </div>
             <div className="text-subtle">
               拠点 {row.sites.join("、")} / 期限 {time(row.expiresAt)} / 最後に使った {time(row.lastUsedAt)} / 出した人 {row.issuedBy}
+              {row.thinking && <> / 考える仕事も任せる</>}
               {row.previousUntil && <> / 前のトークンは {time(row.previousUntil)} まで使える</>}
+              {" "}<button type="button" disabled={busy} className="underline disabled:opacity-40" onClick={() => void revokeAllBy(row.issuedBy)}>この人が出した物を全部取り消す</button>
             </div>
           </article>
         ))}
@@ -156,6 +168,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
         <label className="block">ワーカーの名前<input className={field} value={form.worker} onChange={(e) => setForm({ ...form, worker: e.target.value })} /></label>
         <label className="block">任せる拠点 (いくつもあればカンマで区切る)<input className={field} value={form.sites} onChange={(e) => setForm({ ...form, sites: e.target.value })} /></label>
         <label className="block">使える日数 (入れ替えるときも同じ)<input className={field} type="number" min={1} max={365} value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} /></label>
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={form.thinking} onChange={(e) => setForm({ ...form, thinking: e.target.checked })} />考える仕事も任せる (チームの投稿や記事が、その環境の Nexus に渡ります)</label>
         <button type="submit" disabled={busy} className={button}>トークンを出す</button>
       </form>
 
@@ -170,6 +183,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
             {asked.ask.worker} のトークンを{ACTIONS[asked.ask.action]}
             {asked.ask.sites && <> / 拠点 {asked.ask.sites.join("、")}</>}
             {asked.ask.days !== undefined && <> / {asked.ask.days} 日</>}
+            {asked.ask.thinking && <> / 考える仕事も任せる</>}
           </p>
           <div className="flex gap-2">
             <button type="button" disabled={busy} className={button} onClick={() => void decide(true)}>許す</button>

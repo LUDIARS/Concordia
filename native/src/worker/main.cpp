@@ -122,7 +122,8 @@ int run(const config::Env& env) {
 		control = std::make_unique<worker::RelayControl>(link, tailnet.control);
 	}
 	worker::Capabilities capabilities(shared::now_ms);
-	worker::Desk desk({.control = control.get(), .store = store.get(), .capabilities = &capabilities, .exchange_credential = std::move(config->exchange_credential), .worker = config->name, .version = version_of(env), .log = log});
+	worker::Desk desk({.control = control.get(), .store = store.get(), .capabilities = &capabilities, .exchange_credential = std::move(config->exchange_credential), .target_credentials = std::move(config->target_credentials),
+		.worker = config->name, .version = version_of(env), .log = log});
 	const auto stopping = std::make_shared<std::atomic<bool>>(false);
 	std::unique_ptr<worker::Reports> reports;	//先に stopping を立てると、待っている読み取りがすぐ終わる
 	if (config->report_state) {

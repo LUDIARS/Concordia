@@ -78,6 +78,7 @@ struct TargetForm {
 	Provider provider = Provider::ClaudeCloud;
 	std::string environment_id;	//クラウドの環境の番号、またはワーカーのサービスの名前
 	std::string launcher_site;	//起動してよい拠点
+	std::optional<std::string> relay_worker;	//クラウドだけ。結果を GitHub の枝から取り次ぐワーカーの名前 (spec/feature/run-branch.md)
 };
 
 struct WorkflowState {

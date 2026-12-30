@@ -69,6 +69,10 @@ public:
 	void claimed(const std::string& attempt_id, const std::string& key);
 	//その試行の実行権を渡したときの鍵か
 	[[nodiscard]] bool holds(const std::string& attempt_id, const std::string& key);
+	//その試行の実行権が出た時に、聞いていたランナーの乱数か
+	[[nodiscard]] bool claimed_with(const std::string& attempt_id, const std::string& nonce);
+	//その割当の起動先。知らない割当なら空
+	[[nodiscard]] std::string target_of(const std::string& attempt_id);
 
 	//結果を残す。同じ試行の違う結果がもうあれば false
 	bool keep(const std::string& attempt_id, const std::string& body);

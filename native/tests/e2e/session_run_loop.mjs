@@ -18,7 +18,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, chmodSync, copyFileSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -48,6 +48,8 @@ const kSite = 'head-office';
 const kHeavy = 'concordia_worker_heavy'; // 2 台目を使う筋書きだけが上げる
 const kHeavySite = 'heavy-door';
 const kCloudSite = 'cloud-door';
+const kAttempt = { workflowRunId: 'run-e2e', nodeId: 'build', attempt: 2 };
+const kAttemptEnv = ['CONCORDIA_WORKFLOW_RUN_ID=run-e2e', 'CONCORDIA_WORKFLOW_NODE_ID=build', 'CONCORDIA_WORKFLOW_ATTEMPT=2'];
 
 async function until(what, check, ms = 40_000) {
 	for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
@@ -432,17 +434,17 @@ class World {
 		});
 	}
 	human(path, body) { return call(this.ports.control, 'POST', path, { body, headers: { 'x-concordia-admin-token': this.admin } }); }
-	async add_target(id, provider, environmentId, launcherSite) {
-		const made = await this.human('/v1/admin/session-runs/targets', { schemaVersion: 1, id, provider, environmentId, launcherSite });
+	async add_target(id, provider, environmentId, launcherSite, more = {}) {
+		const made = await this.human('/v1/admin/session-runs/targets', { schemaVersion: 1, id, provider, environmentId, launcherSite, ...more });
 		assert.equal(made.status, 200, JSON.stringify(made.body));
 		this.credentials[id] = made.body.exchangeCredential;
 		assert.equal((await this.human(`/v1/admin/session-runs/targets/${id}/state`, { verified: true })).status, 200);
 	}
 
 	// 製品。始まった数を 1 行ずつ残す。script の $1 は依頼の名前
-	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a'] } = {}) {
+	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a', ...(this.branches ? ['claude-branch'] : [])], filesDir } = {}) {
 		this.products = (this.products ?? []).filter((each) => each.operation !== operation);
-		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`)], cwd: this.dir, describe: { place: 'e2e' } });
+		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`), ...(filesDir ? ['{filesDir}'] : [])], cwd: this.dir, describe: { place: 'e2e' }, ...(filesDir ? { filesDir } : {}) });
 		const form = {
 			schemaVersion: 1, id: `flow-${operation}`, name: operation, version, definitionHash: definition_of(version), contract: 'personal', ownerWork: true,
 			limits: { maxConcurrent: 3, maxPerDay: 20, maxConsecutiveFailures: 5 },
@@ -454,18 +456,46 @@ class World {
 		};
 		const made = await this.human('/v1/admin/session-runs/workflows', form);
 		assert.equal(made.status, 200, JSON.stringify(made.body));
-		for (const [file, where] of [['runner.json', { workerEndpoint: this.near.path }], ['runner-heavy.json', { workerEndpoint: this.file('heavy-near.sock') }], ['runner-cloud.json', this.egress && { ccUrl: `http://127.0.0.1:${this.egress.port}` }]]) {
+		for (const [file, where] of [['runner.json', { workerEndpoint: this.near.path }], ['runner-heavy.json', { workerEndpoint: this.file('heavy-near.sock') }], ['runner-cloud.json', this.egress && { ccUrl: `http://127.0.0.1:${this.egress.port}` }],
+			...['one', 'two'].map((clone) => [`runner-branch-${clone}.json`, this.branches && { runBranch: { repository: this.file(`clone-${clone}`), reportSec: 5 } }])]) {
 			if (where) writeFileSync(this.file(file), JSON.stringify({ ...where, logDir: this.file('product-logs'), products: this.products }));
 		}
 	}
-	launcher(label = 'launcher', { site = kSite, cc = { worker_endpoint: this.near.path }, targets } = {}) {
+	launcher(label = 'launcher', { site = kSite, cc = { worker_endpoint: this.near.path }, targets, results } = {}) {
 		writeFileSync(this.file(`${label}.json`), JSON.stringify({
-			cc: { ...cc, site_id: site, token_env: 'E2E_SITE_TOKEN' }, poll_sec: 1,
+			cc: { ...cc, site_id: site, token_env: 'E2E_SITE_TOKEN' }, poll_sec: 1, ...(results ? { results } : {}),
 			targets: targets ?? { 'head-office': { type: 'ex-runner', runner: resolve(options.runner), config: this.file('runner.json'), log_file: this.file('runner.log') } },
 		}));
 		return this.start(label, resolve(options.launcher), ['--config', this.file(`${label}.json`)], { E2E_SITE_TOKEN: this.tokens[site] });
 	}
-	async order(name, operation, target = 'head-office', { version = '1', input = {} } = {}) {
+	// 結果を GitHub の枝で戻す起動先。GitHub の代わりに、この一式のフォルダの中の bare のリポジトリを使う。
+	// 「クラウドの中」は clone-one。そこからは、ワーカーの口も管制も見えない (設定に書いていない)
+	async open_branches(cli = '') {
+		this.branches = this.file('github.git');
+		execFileSync('git', ['init', '--quiet', '--bare', this.branches]);
+		for (const clone of ['one', 'two']) execFileSync('git', ['clone', '--quiet', this.branches, this.file(`clone-${clone}`)], { stdio: 'ignore' });
+		await this.add_target('claude-branch', 'claude-cloud', 'env-branch', kSite, { relayWorker: kWorker });
+		this.more.worker.CONCORDIA_WORKER_TARGET_CREDENTIALS = `claude-branch=${this.credentials['claude-branch']}`;
+		await this.stop(this.worker);
+		await this.open_worker();
+		const run = (clone) => `printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","operation":"ok","profile":"cpu","target":"claude-branch"}\\n' "$2" "$3" | setsid ${resolve(options.runner)} --config ${this.file(`runner-branch-${clone}.json`)} > /dev/null 2>> cloud-${clone}.log`;
+		writeFileSync(this.file('claude'), `#!/bin/sh\nset -- $2\n${run('one')} &\n${cli === 'twice' ? `sleep 3; ${run('two')} &\n` : ''}wait\n`);
+		writeFileSync(this.file('terminal'), '#!/bin/sh\necho opened >> windows\nexec "$@"\n');
+		chmodSync(this.file('terminal'), 0o755);
+	}
+	branch_launcher(label = 'launcher') {
+		return this.launcher(label, {
+			results: { repository: 'ludiars/runs', remote: this.branches, work_dir: this.file('nexus-runs'), visibility: 'public', poll_sec: 1 },
+			targets: { 'claude-branch': { type: 'claude-cli', mode: 'window', command: kShell, args: [this.file('claude'), '--cloud', 'run {attemptId} {ledgerEpoch}'], cwd: this.dir, terminal: [this.file('terminal')] } },
+		});
+	}
+	git(...args) { return execFileSync('git', ['-C', this.branches, ...args], { encoding: 'utf8' }); }
+	async order(name, operation, target = 'head-office', { version = '1', input = {}, attempt } = {}) {
+		if (attempt) { // 試行の番号は、外からの本文では付けられない。運営エンジンの代わりに、入る行へ付ける
+			const db = new DatabaseSync(this.file('db/cc.db'));
+			db.exec(`CREATE TRIGGER attempt_${name} AFTER INSERT ON session_run_requests WHEN NEW.idempotency_key='${name}' BEGIN UPDATE session_run_requests SET workflow_attempt='${JSON.stringify(attempt)}' WHERE request_id=NEW.request_id; END`);
+			db.close();
+		}
 		this.epoch ??= (await call(this.ports.control, 'GET', '/v1/session-runs/ledger')).body.ledgerEpoch;
 		const made = await call(this.ports.control, 'POST', '/v1/session-runs', {
 			body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id: `flow-${operation}`, version, definitionHash: definition_of(version) }, service: 'e2e', operation, profile: 'cpu', target, input: { name, ...input } },
@@ -508,8 +538,10 @@ const scenarios = {
 		const again = await w.order('one', 'ok'); // 同じ依頼の送り直し
 		assert.ok(again.duplicate);
 		assert.equal(again.run.requestId, run.requestId);
-		const bad = await w.order('two', 'bad');
+		const bad = await w.order('two', 'bad', 'head-office', { attempt: kAttempt });
 		assert.equal((await w.reach(bad.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'failed');
+		for (const line of kAttemptEnv) assert.ok(w.read('env-two').split('\n').includes(line)); // 判定の記録に付ける番号が、製品まで届く
+		assert.ok(!w.read('env-one').includes('CONCORDIA_'));
 		await sleep(2500);
 		assert.equal(w.starts('one'), 1);
 		assert.equal(w.starts('two'), 1);
@@ -716,7 +748,7 @@ const scenarios = {
 		const { run } = await w.order('one', 'ok');
 		await until('製品が始まる', () => w.starts('one') === 1);
 		await w.stop(w.control, 'SIGKILL');
-		await until('ワーカーが結果を預かり、ランナーが終わる', () => w.near.seen.some((each) => each.call === 'finish' && each.status === 202) && w.read('runner.log').includes('keeps the result'), 60_000);
+		await until('ワーカーが結果を預かり、ランナーが終わる', () => w.near.seen.some((each) => each.call === 'finish' && each.status === 202) && w.read('runner.log').includes('the result is kept'), 60_000);
 		await w.stop(w.worker, 'SIGKILL'); // 預かったまま落ちて、管制が居ない間に上がる
 		await w.open_worker();
 		assert.equal((await w.worker_status()).results.undelivered, 1);
@@ -796,6 +828,70 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 		assert.equal(w.read('cli-calls').trim(), 'called');
 		assert.equal(w.read('windows').trim(), 'opened');
 		return '起動役が窓を 1 つ開いて (偽の) CLI を 1 回呼び、その先のランナーの結果が台帳に入る';
+	},
+	async branch_result(w) {
+		await w.open_branches('twice'); // クラウドの AI が、うっかり 2 度始める
+		await w.product('ok', 'mkdir "$2/shots"; echo picture > "$2/shots/1.png"; sleep 1; exit 0', { filesDir: w.file('made') });
+		w.branch_launcher();
+		const { run } = await w.order('one', 'ok', 'claude-branch', { attempt: kAttempt });
+		const ended = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 90_000);
+		assert.equal(ended.state, 'succeeded', JSON.stringify(ended));
+		for (const line of kAttemptEnv) assert.ok(w.read('env-one').split('\n').includes(line));
+		const { evidence } = ended;
+		assert.equal(evidence.repository, 'ludiars/runs');
+		assert.equal(evidence.files.count, 1);
+		assert.equal(w.git('show', `${evidence.files.commit}:shots/1.png`), 'picture\n');
+		assert.equal(JSON.parse(w.git('show', `${evidence.commit}:run.json`)).finish.body.outcome, 'succeeded');
+		await sleep(8000);
+		assert.equal(w.starts('one'), 1);
+		assert.deepEqual(w.git('for-each-ref', '--format=%(refname)').trim().split('\n'), ['', '-cc', '-files'].map((end) => `refs/heads/${evidence.ref}${end}`));
+		// 公開されうる場所に、鍵・資格・トークンが無い
+		const all = execFileSync('git', ['-C', w.branches, 'log', '--all', '-p', '--format=%an %ae %B'], { encoding: 'utf8' });
+		for (const secret of [w.credentials['claude-branch'], w.credentials['head-office'], w.tokens[kSite], w.worker_tokens[kWorker], w.admin, w.near.seen.map((each) => each.call === 'claim' && JSON.parse(each.body).key).find(Boolean)]) assert.ok(!secret || !all.includes(secret));
+		assert.ok(w.near.count('claim') >= 1 && !/"(key|nonce)"/.test(all));
+		return 'クラウドの中のランナーは枝に書くだけで、実行権も結果も、画像 1 枚も台帳から辿れる。2 度始めても動くのは 1 回';
+	},
+	async branch_cut(w) {
+		await w.open_branches();
+		await w.product('ok', 'sleep 12; exit 0', { timeLimitSec: 120 });
+		const first = w.branch_launcher();
+		const { run } = await w.order('one', 'ok', 'claude-branch');
+		await w.reach(run.requestId, ['running'], 60_000);
+		// 本社の起動役が止まり、その間にクラウドの仕事が終わる。ランナーは枝に結果を置いて終わる
+		await w.stop(first);
+		await until('ランナーが終わる', () => /the result is kept/.test(w.read('cloud-one.log')), 100_000);
+		assert.equal((await w.run(run.requestId)).state, 'running');
+		// 上がり直した起動役は、控えなしで、枝だけを見て続きを届ける
+		w.branch_launcher();
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 40_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		return '起動役が止まっている間に終わった仕事も、上がり直した起動役が枝から見つけて届ける';
+	},
+	async branch_github_down(w) {
+		await w.open_branches();
+		await w.product('ok', 'sleep 8; exit 0', { timeLimitSec: 120 });
+		w.branch_launcher();
+		const { run } = await w.order('one', 'ok', 'claude-branch');
+		await w.reach(run.requestId, ['running'], 60_000);
+		renameSync(w.branches, `${w.branches}-away`); // GitHub に届かない
+		await until('製品が終わる', () => /ended: succeeded/.test(w.read('cloud-one.log')), 60_000);
+		await sleep(4000);
+		assert.equal((await w.run(run.requestId)).state, 'running');
+		renameSync(`${w.branches}-away`, w.branches);
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		return 'GitHub に届かない間に終わった仕事は、つながってから 1 回だけ届く';
+	},
+	async branch_cancel(w) {
+		await w.open_branches();
+		await w.product('ok', 'sleep 300', { timeLimitSec: 400 });
+		w.branch_launcher();
+		const { run } = await w.order('one', 'ok', 'claude-branch');
+		await w.reach(run.requestId, ['running'], 60_000);
+		assert.equal((await call(w.ports.control, 'POST', `/v1/session-runs/requests/${run.requestId}/cancel`)).status, 200);
+		assert.equal((await w.reach(run.requestId, ['cancelled', 'failed', 'unknown', 'succeeded'], 60_000)).state, 'cancelled');
+		assert.deepEqual(w.running('300'), []);
+		return '取り消しは、次の報告の答えで枝からクラウドへ伝わり、製品が止まる';
 	},
 	async runner_killed(w) {
 		await w.product('long', 'while :; do sleep 1; done', { timeLimitSec: 1200 });

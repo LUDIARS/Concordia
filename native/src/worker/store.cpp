@@ -169,6 +169,17 @@ bool Store::holds(const std::string& attempt_id, const std::string& key) {
 	return hash && !hash->empty() && lapilli::crypto::constant_time_equal(*hash, lapilli::crypto::sha256_hex(key));
 }
 
+bool Store::claimed_with(const std::string& attempt_id, const std::string& nonce) {
+	const std::lock_guard lock(mutex_);
+	const auto hash = text(db_, "SELECT COALESCE(nonce_hash,'') FROM worker_assignments WHERE attempt_id=? AND key_hash IS NOT NULL", attempt_id);
+	return hash && !hash->empty() && lapilli::crypto::constant_time_equal(*hash, lapilli::crypto::sha256_hex(nonce));
+}
+
+std::string Store::target_of(const std::string& attempt_id) {
+	const std::lock_guard lock(mutex_);
+	return text(db_, "SELECT target FROM worker_assignments WHERE attempt_id=?", attempt_id).value_or("");
+}
+
 bool Store::keep(const std::string& attempt_id, const std::string& body) {
 	const std::lock_guard lock(mutex_);
 	const auto hash = lapilli::crypto::sha256_hex(body);

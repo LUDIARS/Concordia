@@ -36,7 +36,7 @@ struct FakeControl final : Control {
 	ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) override { return take(std::string(name_of(call)), proof + "|" + body); }
 	[[nodiscard]] std::string route() const override { return "fake"; }
 	ControlAnswer recover(const std::string& body) override { return take("recover", body); }
-	ControlAnswer put(chain::RelayCall call, const std::string& body) override { return take(call == chain::RelayCall::Harness ? "harness" : "state", body); }
+	ControlAnswer put(chain::RelayCall call, const std::string& body) override { return take(call == chain::RelayCall::Harness ? "harness" : call == chain::RelayCall::Think ? "think" : "state", body); }
 	[[nodiscard]] bool connected() const override { return true; }
 	int count(const std::string& call) const {
 		int out = 0;
@@ -58,7 +58,7 @@ struct World {
 		desk.reset();
 		store.reset();
 		store = Store::open(path, [this] { return now; });
-		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .capabilities = &capabilities, .exchange_credential = kCredential, .worker = "concordia_worker_a", .version = "v", .log = {}});
+		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .capabilities = &capabilities, .exchange_credential = kCredential, .target_credentials = {{"cloud", "cloud-secret"}}, .worker = "concordia_worker_a", .version = "v", .log = {}});
 	}
 	ControlAnswer ask(const std::string& call, const Json& body, const std::string& proof = "") const {
 		return desk->answer(Json{{"contract", kDoorContract}, {"call", call}, {"site", "site-a"}, {"token", "site-token"}, {"proof", proof}, {"body", body.dump()}});
@@ -110,6 +110,25 @@ LAPILLI_TEST("許しの出た割当だけに実行権を聞き、資格はここ
 	LAPILLI_CHECK_EQ(world.ask("report", World::finish_body("a"), "key-1").status, 200);
 	LAPILLI_CHECK_EQ(World::field(world.ask("finish", World::finish_body("a"), "key-1"), "status"), std::string("accepted"));
 	LAPILLI_CHECK_EQ(world.store->counts().undelivered, 0);
+}
+
+LAPILLI_TEST("クラウドの起動先には、その起動先の資格を付ける。鍵を失った取り次ぎ役の結果は、聞いた時の乱数で確かめて、ワーカーの名前で届ける") {
+	World world;
+	world.granting();
+	auto launch = World::launch_body("c");
+	launch["target"] = "cloud";
+	LAPILLI_CHECK(World::granted(world.ask("launch", launch)));
+	//実行権が出る前の乱数では、何も届けない
+	LAPILLI_CHECK_EQ(world.ask("finish", World::finish_body("c"), "n1").status, 401);
+	const auto claimed = world.ask("claim", World::claim_body("c"));
+	LAPILLI_CHECK(World::granted(claimed));
+	LAPILLI_CHECK(claimed.body.find("cloud-secret") == std::string::npos);
+	LAPILLI_CHECK(world.control.asked.back().starts_with("claim|cloud-secret|"));
+	LAPILLI_CHECK_EQ(world.ask("report", World::finish_body("c"), "n1").status, 401);
+	LAPILLI_CHECK_EQ(world.ask("finish", World::finish_body("c"), "n2").status, 401);
+	LAPILLI_CHECK_EQ(World::field(world.ask("finish", World::finish_body("c"), "n1"), "status"), std::string("accepted"));
+	LAPILLI_CHECK_EQ(world.control.asked.back(), "recover|" + World::finish_body("c").dump());
+	LAPILLI_CHECK_EQ(world.control.count("finish"), 0);
 }
 
 LAPILLI_TEST("起動の許しが出たか分からない試行は、二度と管制に聞かない。届かなかったと分かれば、また聞ける") {
@@ -286,6 +305,21 @@ LAPILLI_TEST("開発ツールの判定の記録は、形を確かめてそのま
 	close["kind"] = "close";
 	close["lastSequence"] = 9;
 	LAPILLI_CHECK_EQ(world.ask("harness", close).status, 503);
+}
+
+LAPILLI_TEST("考える仕事は、読まず・控えず・送り直さずに取り次ぎ、中身を記録に出さない") {
+	World world;
+	world.control.say = [](const std::string&) { return ControlAnswer{404, R"({"error":"work_not_found"})"}; };
+	const Json ask{{"op", "part"}, {"claim", std::string(300 * 1024, 'c')}};	//口の本文の上限 (256 KiB) より長くてよい
+	const auto answer = world.ask("think", ask);
+	LAPILLI_CHECK_EQ(answer.status, 404);
+	LAPILLI_CHECK_EQ(world.control.asked.back(), "think|" + ask.dump());
+	world.control.say = [](const std::string&) { return ControlAnswer{504, R"({"error":"control_no_answer"})"}; };
+	LAPILLI_CHECK_EQ(world.ask("think", ask).status, 504);
+	LAPILLI_CHECK_EQ(world.control.count("think"), 2);
+	LAPILLI_CHECK(world.desk->deliver());
+	LAPILLI_CHECK_EQ(world.control.count("think"), 2);
+	LAPILLI_CHECK_EQ(world.desk->answer(Json{{"contract", kDoorContract}, {"call", "think"}}).status, 400);
 }
 
 LAPILLI_TEST("Nexus の申告は手元に置くだけで、管制には聞かない") {

@@ -235,10 +235,12 @@ LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由
 		{"CONCORDIA_CERNERE_CLIENT_SECRET", "secret"}, {"CONCORDIA_SERVICE_LINK_CERNERE_KEYS", kHash}};
 	std::vector<std::string> taken;
 	std::string credential = kSecret;
+	std::optional<std::string> targets = "cloud-a=" + kSecret;
 	const auto read = [&](std::map<std::string, std::string, std::less<>> values) {
 		return worker::read_config(config::MapEnv(std::move(values)), [&](std::string_view name) -> std::optional<std::string> {
 			taken.emplace_back(name);
 			if (name == "CONCORDIA_SERVICE_LINK_KEY") return "key";
+			if (name == "CONCORDIA_WORKER_TARGET_CREDENTIALS") return targets;
 			return credential.empty() ? std::nullopt : std::optional(credential);
 		});
 	};
@@ -246,7 +248,16 @@ LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由
 	LAPILLI_CHECK(config.has_value());
 	LAPILLI_CHECK_EQ(config->name, std::string("concordia_worker_a"));
 	LAPILLI_CHECK(std::get<worker::Config::Tailnet>(config->route).control.remote_only);
-	LAPILLI_CHECK(taken == (std::vector<std::string>{"CONCORDIA_SERVICE_LINK_KEY", "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL", "CONCORDIA_WORKER_TOKEN"}));
+	LAPILLI_CHECK(taken == (std::vector<std::string>{"CONCORDIA_SERVICE_LINK_KEY", "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL", "CONCORDIA_WORKER_TARGET_CREDENTIALS", "CONCORDIA_WORKER_TOKEN"}));
+	LAPILLI_CHECK(config->target_credentials == (std::map<std::string, std::string>{{"cloud-a", kSecret}}));
+	for (const std::string& bad : {std::string("cloud-a"), "=" + kSecret, std::string("cloud-a=short"), "a=" + kSecret + ",a=" + kSecret, "a=" + kSecret + ","}) {
+		targets = bad;
+		const auto refused = read(good);
+		LAPILLI_CHECK(!refused);
+		LAPILLI_CHECK(refused.error().starts_with("CONCORDIA_WORKER_TARGET_CREDENTIALS"));
+		LAPILLI_CHECK(refused.error().find(kSecret) == std::string::npos);
+	}
+	targets.reset();
 	for (const auto& [name, value] : {std::pair{"CONCORDIA_WORKER_NAME", "concordia"}, std::pair{"CONCORDIA_WORKER_NAME", "concordia_worker_"}, std::pair{"CONCORDIA_WORKER_CONTROL_URL", "http://x"},
 			 std::pair{"CONCORDIA_WORKER_CONTROL_URL", ""}, std::pair{"CONCORDIA_WORKER_ENDPOINT", "worker"}, std::pair{"CONCORDIA_WORKER_STATE_PATH", "worker.db"}, std::pair{"CONCORDIA_SERVICE_LINK_CERNERE_KEYS", ""}}) {
 		auto values = good;

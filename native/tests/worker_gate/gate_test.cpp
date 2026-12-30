@@ -60,6 +60,7 @@ struct World {
 			Runtime::Parts{.ledger = runs.ledger.get(), .sites = &runs.net.sites,
 				.state = [](const std::string& worker, const std::string& body) { return session_runs::CallAnswer{200, Json{{"from", worker}, {"body", body}}}; },
 				.harness = {},
+				.think = [](const std::string& worker, const std::string& body) { return session_runs::CallAnswer{200, Json{{"from", worker}, {"bytes", body.size()}}}; },
 				.others = {{"concordia_worker_office", {"site-b"}}},
 				.now_ms = [this] { return now.load(); },
 				.log = [this](const std::string& line) {
@@ -396,6 +397,46 @@ LAPILLI_TEST("状態の報告は、送り手の名前をトークンで決めて
 	}
 }
 
+LAPILLI_TEST("考える仕事は、出す時に任せると選んだワーカーだけが運べる。入れ替えても変わらず、大きな本文も通る") {
+	World world;
+	const auto plain = world.connect(world.issued(), false);
+	LAPILLI_CHECK_EQ(World::json(plain->put(chain::RelayCall::Think, "{}"), 403).at("error").get<std::string>(), std::string("thinking_not_allowed"));
+	LAPILLI_CHECK(!world.gate->tokens().view().at(0).at("thinking").get<bool>());
+	LAPILLI_CHECK(world.revoke());
+	auto me = world.place(world.gate->tokens().issue(kName, {"site-a"}, 90, "user-1", true).value().token);
+	for (const bool socket : {false, true}) {
+		const auto control = world.connect(me, socket);
+		if (socket) wait_until([&] { return control->route() == "wss"; });
+		const auto taken = World::json(control->put(chain::RelayCall::Think, std::string(900 * 1024, 'x')));
+		LAPILLI_CHECK_EQ(taken.at("from").get<std::string>(), kName);
+		LAPILLI_CHECK_EQ(taken.at("bytes").get<int>(), 900 * 1024);
+		LAPILLI_CHECK_EQ(control->put(chain::RelayCall::Think, std::string(1100 * 1024, 'x')).status, 400);
+		LAPILLI_CHECK_EQ(control->put(chain::RelayCall::State, std::string(300 * 1024, 'x')).status, 400);	//ほかの本文の上限は広げない
+		me = world.rotated();
+	}
+	LAPILLI_CHECK(world.gate->tokens().view().at(0).at("thinking").get<bool>());
+}
+
+LAPILLI_TEST("ある人が出したトークンを、まとめて取り消せる。ほかの人が出した物は残る") {
+	World world;
+	auto& list = world.gate->tokens();
+	world.runs.net.now = world.now;
+	const auto me = world.issued();	//user-1 が出した
+	const auto control = world.connect(me, true);
+	wait_until([&] { return control->route() == "wss"; });
+	const auto deps = token_routes(*world.gate);
+	LAPILLI_CHECK(deps.revoke_issued_by("user-9", "user-2").empty());
+	LAPILLI_CHECK(list.live(list.view().at(0).at("tokenId").get<std::string>()));
+	LAPILLI_CHECK(deps.revoke_issued_by("user-1", "user-2") == std::vector<std::string>{kName});
+	wait_until([&] { return control->route() != "wss"; });
+	LAPILLI_CHECK(list.view().empty());
+	//入れ替えた物は、入れ替えた人が出した物と数える
+	(void)list.issue(kName, {"site-a"}, 90, "user-1");
+	(void)list.rotate(kName, 90, "user-2");
+	LAPILLI_CHECK(list.revoke_issued_by("user-1", "user-3") == std::vector<std::string>{kName});	//残っていた前の物だけ
+	LAPILLI_CHECK_EQ(list.view().size(), std::size_t{1});
+}
+
 LAPILLI_TEST("トークンを出せるのは Cernere でログインした人だけ。端末からの頼みは、その人が許すまで何も変えず、値は頼んだ端末だけに 1 度渡す") {
 	World world;
 	const auto deps = token_routes(*world.gate);
@@ -428,7 +469,7 @@ LAPILLI_TEST("トークンを出せるのは Cernere でログインした人だ
 	LAPILLI_CHECK_EQ(call({}, "POST", root, ask).first, 403);
 	LAPILLI_CHECK_EQ(call(assistant, "POST", root, ask).first, 403);
 	LAPILLI_CHECK_EQ(call(person, "POST", root, ask, false).first, 403);
-	for (const auto& bad : {Json{{"worker", kName}}, Json{{"worker", kName}, {"sites", "site-a"}, {"days", 1}}, test::merged(ask, Json{{"by", "x"}}), test::merged(ask, Json{{"days", "1"}}), test::merged(ask, Json{{"sites", Json::array({"site-a", "site-a"})}})}) LAPILLI_CHECK_EQ(call(person, "POST", root, bad).first, 400);
+	for (const auto& bad : {Json{{"worker", kName}}, Json{{"worker", kName}, {"sites", "site-a"}, {"days", 1}}, test::merged(ask, Json{{"by", "x"}}), test::merged(ask, Json{{"thinking", "yes"}}), test::merged(ask, Json{{"days", "1"}}), test::merged(ask, Json{{"sites", Json::array({"site-a", "site-a"})}})}) LAPILLI_CHECK_EQ(call(person, "POST", root, bad).first, 400);
 	LAPILLI_CHECK(world.gate->tokens().view().empty());
 
 	//端末。画面の人は、合言葉が出た後に決める
@@ -463,15 +504,22 @@ LAPILLI_TEST("トークンを出せるのは Cernere でログインした人だ
 		const int code = interfaces::run_worker_token(args, cli);
 		return std::pair(code, out.str());
 	};
-	const std::vector<std::string> issue{"issue", "--worker", kName, "--sites", "site-a", "--days", "30"};
+	const std::vector<std::string> issue{"issue", "--worker", kName, "--sites", "site-a", "--days", "30", "--thinking", "yes"};
 	LAPILLI_CHECK(terminal(issue, "") == std::pair(1, std::string()));	//だれも許さなければ、時間切れ
 	LAPILLI_CHECK(terminal(issue, "decline") == std::pair(1, std::string()));
 	LAPILLI_CHECK(world.gate->tokens().view().empty());
 	const auto [code, said] = terminal(issue, "approve");
 	LAPILLI_CHECK(code == 0 && said.back() == '\n' && world.gate->tokens().open(said.substr(0, said.size() - 1)).has_value());
 	LAPILLI_CHECK_EQ(call(admin, "GET", root).second.at("workers").at(0).at("issuedBy").get<std::string>(), std::string("user-1"));
+	LAPILLI_CHECK(world.gate->tokens().thinks(kName));
 	LAPILLI_CHECK_EQ(terminal({"rotate", "--worker", kName}, "approve").first, 0);
 	LAPILLI_CHECK(terminal({"revoke", "--worker", kName}, "approve") == std::pair(0, std::string()));
 	LAPILLI_CHECK_EQ(terminal({"revoke", "--worker", kName}, "approve").first, 1);	//もう無い
-	for (const auto& bad : std::vector<std::vector<std::string>>{{}, {"issue"}, {"issue", "--worker", kName}, {"revoke", "--worker", kName, "--days", "1"}, {"rotate", "--worker", kName, "--days", "x"}, {"take", "--worker", kName}}) LAPILLI_CHECK_EQ(terminal(bad, "").first, 2);
+	LAPILLI_CHECK_EQ(call(person, "POST", root, ask).first, 200);
+	const auto all = root + "/revoke-issued-by";
+	LAPILLI_CHECK_EQ(call(admin, "POST", all, Json{{"issuedBy", "user-1"}}).first, 403);
+	LAPILLI_CHECK_EQ(call(person, "POST", all, Json::object()).first, 400);
+	LAPILLI_CHECK_EQ(call(person, "POST", all, Json{{"issuedBy", "user-1"}}).second.at("workers").at(0).get<std::string>(), kName);
+	LAPILLI_CHECK(world.gate->tokens().view().empty());
+	for (const auto& bad : std::vector<std::vector<std::string>>{{}, {"issue"}, {"issue", "--worker", kName}, {"revoke", "--worker", kName, "--days", "1"}, {"issue", "--worker", kName, "--sites", "site-a", "--thinking", "no"}, {"rotate", "--worker", kName, "--days", "x"}, {"take", "--worker", kName}}) LAPILLI_CHECK_EQ(terminal(bad, "").first, 2);
 }

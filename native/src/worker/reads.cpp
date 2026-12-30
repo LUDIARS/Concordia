@@ -54,7 +54,7 @@ std::string allowed_repo(const std::vector<std::string>& roots, const std::strin
 
 //Notion を 1 回読む。連携トークンはヘッダーにだけ載る
 template <class Read>
-Json from_notion(const std::string& token, const std::atomic<bool>& stop, Read&& read) {
+Json from_notion(const std::string& token, const std::string& api, const std::atomic<bool>& stop, Read&& read) {
 	discussion::NotionDeps deps;
 	deps.token = token;
 	deps.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
@@ -63,6 +63,7 @@ Json from_notion(const std::string& token, const std::atomic<bool>& stop, Read&&
 		for (const auto until = std::chrono::steady_clock::now() + time; !stop && std::chrono::steady_clock::now() < until;) std::this_thread::sleep_for(std::min(time, std::chrono::milliseconds(50)));
 	};
 	deps.cancel = &stop;
+	if (!api.empty()) deps.api = api;
 	discussion::NotionReader reader(std::move(deps));
 	try {
 		auto pages = read(reader);
@@ -102,30 +103,30 @@ Reader git_log_reader(std::vector<std::string> roots) {
 	};
 }
 
-Reader notion_material_reader(std::string token) {
-	return [token = std::move(token)](const Json& params, const std::atomic<bool>& stop) {
+Reader notion_material_reader(std::string token, std::string api) {
+	return [token = std::move(token), api = std::move(api)](const Json& params, const std::atomic<bool>& stop) {
 		discussion::Sources sources;
 		sources.summary_page_id = page_id_of(params, "summaryPageId");
 		const auto roots = params.find("rootPageIds");
 		if (roots == params.end() || !roots->is_array()) throw ReadFailed("invalid_params");
 		for (const auto& root : *roots) sources.root_page_ids.push_back(page_id_of(Json{{"id", root}}, "id"));
 		const auto question = text_of(params, "question");
-		return from_notion(token, stop, [&](discussion::NotionReader& reader) { return reader.read(sources, question, [&stop] { return !stop; }); });
+		return from_notion(token, api, stop, [&](discussion::NotionReader& reader) { return reader.read(sources, question, [&stop] { return !stop; }); });
 	};
 }
 
-Reader notion_page_reader(std::string token) {
-	return [token = std::move(token)](const Json& params, const std::atomic<bool>& stop) {
+Reader notion_page_reader(std::string token, std::string api) {
+	return [token = std::move(token), api = std::move(api)](const Json& params, const std::atomic<bool>& stop) {
 		const auto id = page_id_of(params, "pageId");
-		return from_notion(token, stop, [&](discussion::NotionReader& reader) { return std::vector{reader.read_article(id)}; });
+		return from_notion(token, api, stop, [&](discussion::NotionReader& reader) { return std::vector{reader.read_article(id)}; });
 	};
 }
 
 std::map<std::string, Reader> readers_of(const ReadPlaces& places) {
 	std::map<std::string, Reader> out;
 	if (!places.git_roots.empty()) out.emplace("git-log", git_log_reader(places.git_roots));
-	if (!places.discussion_token.empty()) out.emplace(discussion::kReadMaterial, notion_material_reader(places.discussion_token));
-	if (!places.knowledge_token.empty()) out.emplace(discussion::kReadPage, notion_page_reader(places.knowledge_token));
+	if (!places.discussion_token.empty()) out.emplace(discussion::kReadMaterial, notion_material_reader(places.discussion_token, places.notion_api));
+	if (!places.knowledge_token.empty()) out.emplace(discussion::kReadPage, notion_page_reader(places.knowledge_token, places.notion_api));
 	return out;
 }
 
@@ -228,8 +229,8 @@ Json Reads::read(const std::string& kind, const std::string& input) {
 void Reads::finish(const Json& offered, Json params, const std::stop_token& stop) {
 	const auto kind = text_of(offered, "read");
 	const auto answer = ask(params, stop);
-	if (answer && answer->status == 200) options_.log(kind + " を読んで返した");
-	else options_.log(kind + " の答えを受けてもらえなかった");
+	if (!answer || answer->status != 200) options_.log(kind + " の答えを受けてもらえなかった");
+	else if (text_of(params.at("result"), "outcome") == "answered") options_.log(kind + " を読んで返した");
 }
 
 } // namespace concordia::worker

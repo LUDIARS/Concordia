@@ -4,7 +4,7 @@
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
 //        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep] \
-//        [--nexus-loop <nexus-loop>] [--nexus <nexus>] [--asker <concordia_thinking_asker>] \
+//        [--nexus-loop <nexus-loop>] [--nexus <nexus>] [--asker <concordia_thinking_asker>] [--nexus-loop-api <nexus-loop-local-api>] \
 //        [--cli <concordia-cli>] [--cernere-build <cernere-server のフォルダ> --cernere-migrations <migrations>]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
@@ -17,6 +17,8 @@
 // --cernere-build を渡すと、Cernere が本物 (C++ 版) になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
 // --nexus-loop を渡すと、オートループの筋書きも動かす (公開の道だけ。C のコンパイラー cc が要る)。Actio と Claude Code は偽物、git と作業ツリーは本物。
 // --asker も渡すと、考える仕事の筋書きも動かす。頼む機能はまだ無いので、本物の台帳のコードで同じ DB に頼む小さなプログラムが代わりをする。答えるのは偽の Claude Code。
+// --nexus-loop-api も渡すと、組織の鍵の道も動かす。Nexus の試験のプログラムで、送り先だけが違う (この PC の偽の Messages API)。鍵は test- で始まる物だけ。
+// 委託に替えた機能 (議論・デイリーゴール・ナレッジフロー・ナレッジ検索) の筋書きも、この道で動かす。機能は本物で、Discord・Slack・Notion・Actio が偽物 (products.mjs)。
 // --nexus を渡すと、ランナーが工程の終わりに本物の nexus を呼ぶところも見る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
@@ -31,6 +33,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import tls from 'node:tls';
 import { FakeCernere, RealCernere, free_port, kPublicHost } from './cernere.mjs';
+import { Products } from './products.mjs';
 
 const options = {};
 for (let i = 2; i < process.argv.length; ++i) {
@@ -286,13 +289,19 @@ class FakeActio {
 			const say = (status, value) => reply.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
 			if (ask.url === '/api/auth/me') return say(200, { id: this.user });
 			if (ask.method === 'GET' && ask.url.startsWith('/api/tasks?')) return say(200, { tasks: [...this.tasks.values()], nextCursor: null });
+			if (ask.method === 'POST' && ask.url === '/api/tasks') {
+				const made = { ...this.add('', '', new Date().toISOString()), ...JSON.parse(body) };
+				this.tasks.set(made.id, made);
+				return say(200, { task: made });
+			}
 			const task = this.tasks.get(ask.url.replace('/api/tasks/', ''));
 			if (!task) return say(404, {});
 			if (ask.method === 'PATCH') Object.assign(task, JSON.parse(body));
 			return say(200, { task });
 		}).listen(0, '127.0.0.1');
 		await new Promise((done) => this.server.once('listening', done));
-		this.url = `http://127.0.0.1:${this.server.address().port}`;
+		this.port = this.server.address().port;
+		this.url = `http://127.0.0.1:${this.port}`;
 		return this;
 	}
 	close() { this.server.closeAllConnections(); this.server.close(); }
@@ -606,10 +615,71 @@ esac
 		const db = new DatabaseSync(this.file('db/cc.db'), { readOnly: true });
 		try { return Object.fromEntries(db.prepare('SELECT work_key, state, worker, model, usage, input, reply, reason FROM thinking_works ORDER BY created_at').all().map((row) => [row.work_key, { ...row }])); } finally { db.close(); }
 	}
+	works_of(feature) { return this.rows(`SELECT work_key, state, read_kind, worker, reason FROM thinking_works WHERE feature='${feature}'`); }
 	nexus_think(enabled = true) {
 		writeFileSync(this.file('think.json'), JSON.stringify({ worker_endpoint: this.near.path, store_dir: this.file('think-store'), think: { enabled, contract: 'subscription', claude: this.file('claude-think'), parallel: 1 } }));
 		return this.start('nexus-think', resolve(options['nexus-loop']), ['--config', this.file('think.json')], {});
 	}
+	// 組織の鍵の道。偽の Messages API は、頼みの文を見て答えを変える
+	async nexus_think_api(think) {
+		this.api = { calls: [], hold: null };
+		const usage = { input_tokens: 10, output_tokens: 2 };
+		const said = (content, stop_reason = 'end_turn', more = {}) => [200, { type: 'message', role: 'assistant', model: 'claude-e2e-api-1', content, stop_reason, usage: { ...usage, ...more } }];
+		const text = (value) => [{ type: 'text', text: value }];
+		const reply = (body) => {
+			const asked = body.messages[0].content.at(-1).text;
+			if (think) return think({ asked, body, said, text });
+			if (asked.includes('断る問い')) return said([], 'refusal');
+			if (asked.includes('鍵が違う')) return [401, { type: 'error', error: { type: 'authentication_error', message: 'x' } }];
+			if (asked.includes('調べもの') && body.messages.length === 1) {
+				return said([{ type: 'server_tool_use', id: 's1', name: 'web_fetch', input: { url: 'https://a.example/' } }, { type: 'web_fetch_tool_result', tool_use_id: 's1',
+					content: { type: 'web_fetch_result', url: 'https://a.example/', content: { type: 'document', title: '題', source: { type: 'text', media_type: 'text/plain', data: '読んだ本文' } } } }], 'pause_turn', { server_tool_use: { web_fetch_requests: 1 } });
+			}
+			return said(text(body.output_config.format ? '{"ok":true}' : '組織の答え'));
+		};
+		this.api.server = http.createServer(async (ask, answer) => {
+			const body = JSON.parse(Buffer.concat(await ask.toArray()).toString());
+			this.api.calls.push({ path: ask.url, key: ask.headers['x-api-key'], beta: ask.headers['anthropic-beta'], body });
+			const [status, out] = reply(body);
+			answer.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(out));
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.api.server.once('listening', done));
+		this.doors.push({ close: () => { this.api.server.closeAllConnections(); this.api.server.close(); } });
+		writeFileSync(this.file('think.json'), JSON.stringify({ worker_endpoint: this.near.path, store_dir: this.file('think-store'), think: { enabled: true, contract: 'org-key', key_env: 'THINK_KEY', parallel: 1 } }));
+		return this.start('nexus-think', resolve(options['nexus-loop-api']), ['--config', this.file('think.json')], { THINK_KEY: 'test-secret-key', NEXUS_TEST_API_PORT: String(this.api.server.address().port), LUDIARS_ONESHOT_MODEL_SONNET: 'claude-e2e-api-1' });
+	}
+	// 委託に替えた機能の一式: 偽の Discord・Slack・Notion・Actio、作業コピー、予算の上限。seed は、表ができた後に入れる物
+	async open_features(flags, seed) {
+		this.actio = await new FakeActio('u-e2e').open();
+		this.products = await new Products({ actio: this.actio, channels: kPlaces.map((place) => ({ ...place })), pages: kPages }).open();
+		this.doors.push(this.actio, this.products);
+		mkdirSync(this.file('repo'));
+		mkdirSync(this.file('think-store'));
+		execFileSync('git', ['-C', this.file('repo'), 'init', '--quiet', '-b', 'main']);
+		execFileSync('git', ['-C', this.file('repo'), '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', 'commit', '--quiet', '--allow-empty', '-m', 'タイトル画面を足した']);
+		this.more.control = {
+			CONCORDIA_DELEGATED_THINKING: '1', ...this.products.control_env(), ...flags, E2E_ACTIO_TOKEN: 'actio-e2e',
+			CONCORDIA_ACTIO_TASK_BINDINGS: JSON.stringify([{ repoPath: this.file('repo'), project: 'Concordia', projectId: 'p-1', ownerId: 'u-e2e', authMode: 'bearer', tokenEnv: 'E2E_ACTIO_TOKEN' }]),
+		};
+		this.more.worker = { CONCORDIA_WORKER_GIT_ROOTS: this.dir, CC_NOTION_TOKEN_TEAM_DISCUSSION: 'ntn-discussion', CC_NOTION_TOKEN_KNOWLEDGE_FLOW: 'ntn-knowledge', CONCORDIA_WORKER_NOTION_API_BASE: this.products.url };
+		await this.restart_control();
+		await this.stop(this.control);
+		this.sql([`INSERT INTO project_codes(code,project,repo_path,repo_origin,added_by,created_at,updated_at) VALUES ('Cc','Concordia','${this.file('repo')}',NULL,'e2e',1,1)`, ...seed]);
+		await this.open_control();
+		await this.sign_in();
+		const limit = await call(this.ports.control, 'PUT', '/v1/admin/budgets/org/anthropic', { headers: { 'x-concordia-admin-token': this.admin }, body: { day: { usd: null, turns: null }, month: { usd: 50, turns: null }, reserve_usd: 0, reason: 'e2e' } });
+		assert.equal(limit.status, 200, JSON.stringify(limit.body));
+		await this.trust({ thinking: true });
+	}
+	sql(lines) {
+		const db = new DatabaseSync(this.file('db/cc.db'));
+		try { for (const line of lines) db.exec(line); } finally { db.close(); }
+	}
+	rows(query) {
+		const db = new DatabaseSync(this.file('db/cc.db'), { readOnly: true });
+		try { return db.prepare(query).all().map((row) => ({ ...row })); } finally { db.close(); }
+	}
+	written(to, op) { return this.products.writes.filter((each) => each.to === to && (!op || each.op === op)); }
 	lines(name) { return this.read(name).split('\n').filter(Boolean).length; }
 	// 何も始まっていない: Actio を読まず、点検の AI も、走行も、作業ツリーも無い
 	nothing_started() {
@@ -1287,6 +1357,159 @@ if (kGate && options['nexus-loop']) Object.assign(scenarios, {
 		await sleep(22_000);
 		w.nothing_started();
 		return '持ち主の設定が OFF の間は、状況だけが届き、Actio も AI も使わない';
+	},
+});
+
+if (kGate && options['nexus-loop-api'] && options.asker) Object.assign(scenarios, {
+	// 組織の鍵の道: Web・画像・決まった形・断り・鍵の誤り
+	async think_api(w) {
+		await w.open_thinking();
+		await w.nexus_think_api();
+		const one = await w.answered('one', '問い: ひみつの話');
+		assert.deepEqual([one.outcome, one.text, one.model], ['answered', '組織の答え', 'claude-e2e-api-1']);
+		assert.deepEqual([w.api.calls[0].path, w.api.calls[0].key, w.api.calls[0].body.tools], ['/v1/messages', 'test-secret-key', undefined]);
+		const png = randomBytes(700_000).toString('base64'); // 分けて運ぶ大きさ
+		const shaped = await w.answered('shaped', '形のある問い', { png, schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false } });
+		assert.deepEqual([shaped.structured, JSON.parse(shaped.text)], [true, { ok: true }]);
+		assert.deepEqual(w.api.calls[1].body.messages[0].content[0], { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } });
+		// Web の要る仕事も受ける。読んだ本文が、機能まで届く
+		const web = await w.answered('web', '調べもの', { webFetchUses: 1 });
+		assert.deepEqual([web.outcome, web.pages], ['answered', [{ url: 'https://a.example/', title: '題', text: '読んだ本文' }]]);
+		assert.deepEqual(w.api.calls[2].body.tools.map((tool) => tool.name), ['web_fetch']);
+		assert.equal(w.api.calls.length, 4); // 続きを 1 回頼んだ
+		assert.deepEqual(JSON.parse(w.works().web.usage), { input_tokens: 20, output_tokens: 4, web_fetch_requests: 1 });
+		assert.equal((await w.answered('refused', '断る問い')).outcome, 'refused');
+		// 返事を失っても、二度目は払わない
+		for (const op of ['next', 'part', 'finish']) w.near.drop.set(`think ${op}`, 1);
+		assert.equal((await w.answered('lost', '問い')).outcome, 'answered');
+		assert.equal(w.api.calls.length, 6);
+		// 鍵の誤りは「使えない」で返し、次の仕事を受けない
+		const bad = await w.answered('bad', '鍵が違う');
+		assert.deepEqual([bad.outcome, bad.reason], ['unavailable', 'http_401:authentication_error']);
+		assert.equal(await w.ask('later', '問い'), null);
+		await sleep(8000);
+		assert.deepEqual([w.works().later.state, w.api.calls.length, w.lines('thought')], ['waiting', 7, 0]); // CLI は 1 度も動かない
+		const kept = ['worker.log', 'control.log', 'nexus-think.log', 'think.json'].map((name) => w.read(name)).join() + ['worker.db', 'think-store/nexus.db', 'db/cc.db'].map((name) => readFileSync(w.file(name)).toString()).join();
+		for (const secret of ['ひみつの話', '組織の答え', '読んだ本文', 'test-secret-key']) assert.ok(!kept.includes(secret), secret);
+		return '組織の鍵の道: 画像・決まった形・Web で読んだ本文が機能まで届き、返事を失っても払うのは 1 回。鍵の誤りは「使えない」で返り、次を受けない。鍵も本文も残らない';
+	},
+});
+
+const kSummaryPage = 'a'.repeat(32);
+const kArticlePage = 'b'.repeat(32);
+const kPages = { [kSummaryPage]: { title: 'AIまとめ（企画案・提案・仕様）', text: 'クリックでコインが増える。\nコインは画面の上に出す。' }, [kArticlePage]: { title: '描画の記事', text: 'まとめて描くと、描画の回数が減る。\n回数は 100 から 10 になった。' } };
+const kPlaces = [
+	{ id: '200000000000000001', type: 4, name: 'Clicker', parent_id: null }, { id: '200000000000000002', type: 0, name: '企画相談', parent_id: '200000000000000001' },
+	{ id: '200000000000000004', type: 0, name: 'ai通知', parent_id: '200000000000000001' }, { id: '200000000000000005', type: 0, name: 'デイリーゴール', parent_id: null },
+];
+const kTeam = [
+	`INSERT INTO teams(id,name,slug,discord_category_id,created_at,updated_at) VALUES ('team_a','Clicker','clicker','200000000000000001',1,1)`,
+	`INSERT INTO team_surfaces(team_id,surface,channel_id) VALUES ('team_a','企画相談','200000000000000002'),('team_a','AI通知','200000000000000004')`,
+	`INSERT OR REPLACE INTO discord_config(key,value) VALUES ('team_discussion_notion_pages','{"team_a":"${kSummaryPage}"}')`,
+];
+// 頼みの文を見て、機能ごとの決まった答えを返す偽の AI
+function think_features({ asked, body, said, text }) {
+	const shape = (value) => said(text(JSON.stringify(value)));
+	if (asked.startsWith('チーム相談の投稿が')) return said(text(asked.split('\n').at(-1).includes('？') ? 'human' : 'none'));
+	if (asked.startsWith('チーム相談の問いかけ')) return shape({ answer: 'コインが増えます。', excerpts: [{ pageId: kSummaryPage, text: 'クリックでコインが増える。' }], opinion: null, references: [] });
+	if (asked.includes('チーム相談のファシリテーター')) return shape({ has_diff: true, summary: '色は青に決まりました。', current_summary: '色は青。' });
+	if (asked.startsWith('次の Discord 投稿は')) {
+		const goal = 'タイトル画面を仕上げる';
+		const accept = 'タイトル画面が出る';
+		return shape({ project: 'Cc', goalText: goal, acceptance: [accept], permissions: { merge: false, test: false, service: false, deploy: false }, actioTaskIds: [], quotes: [{ field: 'project', quote: 'Cc' }, { field: 'goalText', quote: goal }, { field: 'acceptance.0', quote: accept }] });
+	}
+	if (asked.startsWith('あなたはその日の作業目標')) return shape({ verdict: 'on_track', reason: '画面の commit がある', acceptance: [{ index: 0, outlook: 'reached', refs: [asked.match(/commit:[0-9a-f]{40}/)?.[0] ?? 'commit:none'] }] });
+	if (asked.startsWith('記事の主張について')) {
+		// 向きごとに別の資料を、Web 取得で本当に読んだことにする
+		const url = asked.includes('反例') ? 'https://source.example/2' : 'https://source.example/1';
+		const page = asked.includes('反例') ? '小さい画面では差が無い。' : '測定では、描画の回数が 100 から 10 に減った。';
+		const shown = { type: 'web_fetch_result', url, content: { type: 'document', title: '資料', source: { type: 'text', media_type: 'text/plain', data: page } } };
+		return said([{ type: 'server_tool_use', id: 's1', name: 'web_fetch', input: { url } }, { type: 'web_fetch_tool_result', tool_use_id: 's1', content: shown }, ...text(JSON.stringify({ notes: '控え', sources: [{ url, title: '資料', text: page }] }))], 'end_turn', { server_tool_use: { web_fetch_requests: 1 } });
+	}
+	if (asked.startsWith('記事を評価基準に沿って')) {
+		return shape({ summary: 'まとめて描く話', intent: '目的', audience: '開発者', difficulty: '中', conditions: '条件', category: '開発', tags: ['描画'], verdict: '採用候補', rationale: '裏付けがある', comparison: '無し', counterexamples: '小さい画面', effect: '改善量の主張なし',
+			claims: [{ statement: '回数が減る', articleQuote: '描画の回数が減る', sourceUrl: 'https://source.example/1', sourceQuote: '100 から 10 に減った' }], steps: [], technical: false, measurements: [] });
+	}
+	if (asked.includes('Unity 最適化')) return shape({ summary: 'まとめて描くと速くなります。', roles: [], sources: [1] });
+	return [500, { type: 'error', error: { type: 'api_error', message: `知らない頼み ${asked.slice(0, 200)} ${Object.keys(body)}` } }];
+}
+
+if (kGate && options['nexus-loop-api']) Object.assign(scenarios, {
+	// 議論: 質問への返事と、静かになった議論のまとめ。Notion はワーカーが読む
+	async feature_discussion(w) {
+		await w.open_features({ CONCORDIA_TEAM_DISCUSSION: '1', CONCORDIA_TEAM_DISCUSSION_REPLY: '1' }, kTeam);
+		await until('Discord につながる', () => w.products.gateway);
+		w.products.post('200000000000000002', 'クリックの効果を教えてもらえますか？');
+		await until('環境がつながるのを待つ', () => w.rows(`SELECT 1 FROM thinking_works WHERE work_key LIKE 'question:%'`).length === 1);
+		assert.deepEqual(w.written('discord', 'send'), []); // まだ何も書かない
+		await w.nexus_think_api(think_features);
+		const reply = await until('返事が付く', () => w.written('discord', 'send').find((each) => each.channel === '200000000000000002'));
+		assert.match(reply.body.content, /^コインが増えます。\n\nNotion の該当箇所\nAIまとめ（企画案・提案・仕様）\nクリックでコインが増える。/);
+		assert.deepEqual([...new Set(w.products.notion_calls.map((each) => each.token))], ['Bearer ntn-discussion']);
+		// 1 時間前に静かになった議論は、上げ直して読み直した後にまとめる
+		w.products.post('200000000000000002', '色は青にしましょう。', { at: Date.now() - 3_600_000 * 2, live: false });
+		w.products.history = w.products.history.slice(-1);
+		await w.stop(w.control);
+		w.sql(['DELETE FROM team_discussion_messages']);
+		await w.open_control();
+		const notice = await until('まとめが AI通知 に出る', () => w.written('discord', 'send').find((each) => each.channel === '200000000000000004'), 60_000);
+		assert.ok(JSON.stringify(notice.body).includes('色は青に決まりました。'));
+		const log = w.read('control.log') + w.read('worker.log');
+		for (const secret of ['ntn-discussion', 'クリックでコイン', '色は青', w.worker_tokens[kWorker]]) assert.ok(!log.includes(secret), secret);
+		return '質問への返事は、分類・Notion の読み取り・下書きの順に環境で進み、引用を確かめて 1 度だけ送る。静かになった議論のまとめも AI通知 に届く';
+	},
+	// ナレッジ: Slack で受けた Notion の記事を、ワーカーが読み、Web の裏付けと評価を環境で行う。検索は、資料を先に返してまとめを後から足す
+	async feature_knowledge(w) {
+		await w.open_features({ CONCORDIA_KNOWLEDGE_FLOW: '1', CONCORDIA_KNOWLEDGE_SEARCH: '1', CC_KNOWLEDGE_SLACK_SCOPES: 'T1/C00000002' }, [
+			`INSERT INTO knowledge_flow_settings(name,value) VALUES ('auto_receive','1')`,
+			'CREATE TABLE IF NOT EXISTS notion_map_pages(page_id TEXT PRIMARY KEY,root_id TEXT,title TEXT,url TEXT,path TEXT,depth INTEGER,summary TEXT,keywords TEXT,fetched_at INTEGER)',
+			`INSERT INTO notion_map_pages(page_id,root_id,title,url,path,depth,summary,keywords,fetched_at) VALUES ('p1','r','Unity 最適化の手引き','https://www.notion.so/p1','開発/Unity',1,'描画の負荷を減らす','["Unity","最適化"]',1)`,
+		]);
+		await until('Slack につながる', () => w.products.slack);
+		const article = () => w.rows('SELECT a.state, j.error, j.attempts, j.report FROM knowledge_flow_articles a JOIN knowledge_flow_jobs j ON j.article_id=a.id')[0];
+		w.products.slack_event({ type: 'message', channel: 'C00000002', user: 'U1', ts: '1.000001', text: `<https://www.notion.so/article-${kArticlePage}>` });
+		await until('Web の要る段で、環境の空きを待つ', () => article()?.error?.includes('環境の空きを待っています'));
+		assert.deepEqual([article().state, article().attempts], ['open', 0]);
+		w.products.slack_event({ type: 'function_executed', function: { callback_id: 'knowledge_search' }, function_execution_id: 'Fx1', user_id: 'U1', inputs: { channel_id: 'C00000003', query: 'Unity 最適化' } });
+		const posts = () => w.written('slack', 'chat.postMessage').filter((each) => each.body.channel === 'C00000003');
+		await until('見つかった資料が先に返る', () => posts().length === 2);
+		assert.match(posts()[1].body.text, /見つかった資料:\n1\. .*まとめは、できしだいここに続けます。$/s);
+		await w.nexus_think_api(think_features);
+		await until('まとめが後から付く', () => posts().some((each) => each.body.text.includes('まとめて描くと速くなります。')));
+		assert.equal(w.written('slack', 'functions.completeSuccess').length, 1);
+		await until('記事が人の確認待ちになる', () => article().state === 'review', 60_000);
+		const report = JSON.parse(article().report);
+		assert.equal(report.evaluation.verdict, '採用候補'); // 引用が、記事とワーカーが読んだ資料の両方にある
+		assert.deepEqual(report.evidence.map((each) => each.url), ['https://source.example/1', 'https://source.example/2']);
+		assert.deepEqual([...new Set(w.products.notion_calls.map((each) => each.token))], ['Bearer ntn-knowledge']);
+		assert.equal([...w.actio.tasks.values()][0].status, 'in_progress');
+		const usage = await call(w.ports.control, 'GET', '/v1/admin/budgets/org/anthropic', { headers: { 'x-concordia-admin-token': w.admin } });
+		assert.ok(JSON.stringify(usage.body).includes('"settled"'));
+		const kept = ['worker.log', 'control.log', 'nexus-think.log'].map((name) => w.read(name)).join() + ['worker.db', 'think-store/nexus.db'].map((name) => readFileSync(w.file(name)).toString()).join();
+		for (const secret of ['ntn-knowledge', '描画の回数', 'まとめて描く', 'test-secret-key']) assert.ok(!kept.includes(secret), secret);
+		return 'Slack の記事を、ワーカーが Notion から読み、Web の裏付け 2 回と評価を経て、人の確認待ちになる。検索は資料が先に返り、まとめが後から付く';
+	},
+	// デイリーゴール: 投稿の読み取り、git の証跡、判定
+	async feature_goals(w) {
+		await w.open_features({ CONCORDIA_DAILY_GOALS: '1' }, [`INSERT OR REPLACE INTO discord_config(key,value) VALUES ('daily_goal_channel_id','200000000000000005')`,
+			`INSERT INTO staff_members(platform,platform_user_id,role,first_seen_at,last_seen_at,updated_at) VALUES ('discord','300000000000000001','manager',1,1,1)`]);
+		await until('Discord につながる', () => w.products.gateway);
+		const nexus = await w.nexus_think_api(think_features);
+		w.products.post('200000000000000005', 'Cc: 今日はタイトル画面を仕上げるつもり。タイトル画面が出るところまで。');
+		const goal = await until('ゴールが登録される', () => w.rows('SELECT id, goal_text FROM daily_goals')[0]);
+		assert.equal(goal.goal_text, 'タイトル画面を仕上げる');
+		// 登録を 2 時間前にして、確認の時刻を過ぎさせる
+		await w.stop(w.control);
+		w.sql([`UPDATE daily_goals SET confirmed_at=confirmed_at-7200000`]);
+		await w.open_control();
+		const checked = await until('確認が残る', () => w.rows(`SELECT evidence, judgment FROM daily_goal_checkpoints`)[0], 60_000);
+		assert.ok(checked.evidence.includes('タイトル画面を足した'), checked.evidence);
+		assert.ok(!JSON.parse(checked.evidence).unavailable.includes('git'));
+		assert.equal(JSON.parse(checked.judgment).verdict, 'on_track');
+		assert.ok(w.works_of('daily_goal_git').every((row) => row.read_kind === 'git-log' && row.worker === kWorker));
+		assert.ok(!w.read('worker.log').includes('タイトル画面') && !w.read('worker.log').includes(w.file('repo')));
+		await w.stop(nexus);
+		return '投稿から読み取ったゴールが登録され、確認の時刻に、ワーカーが読んだ git の記録と一緒に判定が残る';
 	},
 });
 

@@ -41,8 +41,8 @@ using Reader = std::function<lapilli::Json(const lapilli::Json& params, const st
 //決めた場所の下にある作業コピーの、git の記録。{repo, since} → {log}
 Reader git_log_reader(std::vector<std::string> roots);
 //議論の資料と、記事 1 ページ。トークンは秘匿値
-Reader notion_material_reader(std::string token);
-Reader notion_page_reader(std::string token);
+Reader notion_material_reader(std::string token, std::string api = {});
+Reader notion_page_reader(std::string token, std::string api = {});
 //設定にある物だけ
 std::map<std::string, Reader> readers_of(const ReadPlaces& places);
 

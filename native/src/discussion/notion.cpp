@@ -20,7 +20,6 @@ using lapilli::text::js_trim;
 
 namespace {
 
-constexpr const char* kApi = "https://api.notion.com/v1/";
 constexpr const char* kVersion = "2025-09-03";
 constexpr std::int64_t kGapMs = 334;	//1 秒に 3 回まで
 constexpr std::int64_t kStageMs = 45'000;
@@ -154,7 +153,7 @@ Json NotionReader::call(Budget& budget, const char* method, const std::string& p
 		if (left <= 0) throw BudgetSpent{};
 		lapilli::http::ClientRequest request;
 		request.method = method;
-		request.url = kApi + path;
+		request.url = deps_.api + path;
 		request.headers = {{"authorization", "Bearer " + deps_.token}, {"notion-version", kVersion}, {"content-type", "application/json"}};
 		if (body) request.body = lapilli::json::stringify(*body);
 		request.redirect = lapilli::http::RedirectMode::error;

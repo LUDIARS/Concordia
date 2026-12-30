@@ -134,6 +134,14 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 		out.revisor_url = std::move(*revisor);
 	}
 	if (!read_roots(env.get("CONCORDIA_WORKER_GIT_ROOTS").value_or(""), out.reads.git_roots)) return std::unexpected("CONCORDIA_WORKER_GIT_ROOTS は、フォルダの絶対パスを ; でつないで書く");
+	if (const auto base = env.get("CONCORDIA_WORKER_NOTION_API_BASE")) {
+		//本物のトークンを、この PC の外へ送らせない
+		const auto url = lapilli::url::parse(*base);
+		if (!url || url->protocol != "http:" || url->hostname != "127.0.0.1" || url->port.empty() || !url->username.empty() || url->href() != *base + "/") {
+			return std::unexpected("CONCORDIA_WORKER_NOTION_API_BASE は試験だけの設定で、http://127.0.0.1:番号 の形");
+		}
+		out.reads.notion_api = *base + "/v1/";
+	}
 	if (out.reads.any() && !gate) return std::unexpected("CONCORDIA_WORKER_GIT_ROOTS と CC_NOTION_TOKEN_… は、公開の道 (CONCORDIA_WORKER_CONTROL_URL が https://) だけで使える");
 	return out;
 }

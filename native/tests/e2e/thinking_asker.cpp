@@ -1,6 +1,6 @@
 // Domain: delegated-thinking
 // 管制の機能のふり (tests/e2e/session_run_loop.mjs)。本物の台帳のコードで、管制と同じ DB の台帳に頼む。機能がまだ頼まないので、その代わり。
-// 標準入力の 1 行 {"key", "prompt", "schema"?, "timeoutMs"?, "webFetchUses"?, "aheadMs"?} ごとに ask を 1 度呼び、まだなら null、答えがあれば 1 行の JSON を書く。
+// 標準入力の 1 行 {"key", "prompt", "schema"?, "timeoutMs"?, "webFetchUses"?, "png"?, "aheadMs"?} ごとに ask を 1 度呼び、まだなら null、答えがあれば 1 行の JSON を書く。
 // aheadMs は、頼む側の時計だけを進める (長い待ちを飛ばす)。
 //   concordia_thinking_asker <DB のファイル>
 #include "shared/iso_time.hpp"
@@ -31,6 +31,7 @@ int main(int argc, char** argv) {
 			if (ask.contains("schema")) work.schema = ask.at("schema");
 			work.timeout_ms = ask.value("timeoutMs", 60'000);
 			work.web_fetch_uses = ask.value("webFetchUses", 0);
+			if (ask.contains("png")) work.images.push_back({"image/png", ask.at("png").get<std::string>()});
 			const auto reply = ledger.ask(work);
 			std::cout << (reply ? lapilli::json::stringify(thinking::reply_json(*reply)) : "null") << std::endl;
 		}

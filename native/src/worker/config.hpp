@@ -18,6 +18,7 @@
 //   CONCORDIA_WORKER_GIT_ROOTS              任意。git の記録を読んでよいフォルダの絶対パス。いくつもあれば ; でつなぐ。その下の作業コピーだけを読む
 //   CC_NOTION_TOKEN_TEAM_DISCUSSION         任意。議論の資料を読む Notion の連携トークン (読むだけの物)。秘匿値。読んだら環境から消す
 //   CC_NOTION_TOKEN_KNOWLEDGE_FLOW          任意。ナレッジフローの記事を読む Notion の連携トークン。同じ扱い
+//   CONCORDIA_WORKER_NOTION_API_BASE        試験だけ。Notion の代わりに読む http://127.0.0.1:番号
 #pragma once
 #include "chain/link_config.hpp"
 #include "worker/gate_control.hpp"
@@ -35,6 +36,7 @@ struct ReadPlaces {
 	std::vector<std::string> git_roots;
 	std::string discussion_token;	//秘匿値
 	std::string knowledge_token;	//秘匿値
+	std::string notion_api;	//試験だけ。空なら本物
 	[[nodiscard]] bool any() const { return !git_roots.empty() || !discussion_token.empty() || !knowledge_token.empty(); }
 };
 

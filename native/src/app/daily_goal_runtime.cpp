@@ -17,6 +17,7 @@ using std::chrono::milliseconds;
 constexpr milliseconds kTickEvery{60'000};
 constexpr milliseconds kFirstTick{5'000};
 constexpr milliseconds kDeliverEvery{5'000};
+constexpr milliseconds kAskEvery{1'000};
 constexpr std::size_t kLaneLimit = 64;
 constexpr std::int64_t kPrLimit = 100;
 constexpr const char* kChannelKey = "daily_goal_channel_id";
@@ -44,6 +45,10 @@ DailyGoalRuntime::DailyGoalRuntime(DailyGoalRuntimeDeps deps, std::optional<Dail
 	if (!deps_.enabled) return;
 	tick_ = std::make_unique<shared::Periodic>("daily goals", kTickEvery, kFirstTick, [this] {
 		if (workflow_on()) service_.tick(shared::now_ms());
+	}, deps_.log);
+	answers_ = std::make_unique<shared::Periodic>("daily goal answers", kAskEvery, [this] {
+		service_.advance_checkpoints();
+		if (surface_ && surface_->waiting()) lane_->post([this] { surface_->advance(); });
 	}, deps_.log);
 	if (!discord_) return;
 	places_ = std::make_unique<chat_relay::ChannelPlaces>(discord_->guild_id);
@@ -146,11 +151,11 @@ daily_goals::EvidencePorts DailyGoalRuntime::evidence_ports() const {
 
 daily_goals::Ports DailyGoalRuntime::ports() {
 	daily_goals::Ports out;
-	out.extract = [ai = deps_.ai](const std::string& text) {
-		return ai ? daily_goals::extract_goal(*ai, text) : daily_goals::ExtractionResult{std::nullopt, "AI の口がありません"};
+	out.extract = [desk = deps_.desk](const std::string& key, const std::string& text) {
+		return desk ? daily_goals::extract_goal(*desk, key, text) : daily_goals::ExtractionResult{std::nullopt, "AI の口がありません"};
 	};
-	out.judge = [ai = deps_.ai](const daily_goals::JudgeInput& input) {
-		return ai ? daily_goals::judge_progress(*ai, input) : daily_goals::JudgeResult{std::nullopt, "AI の口がありません"};
+	out.judge = [desk = deps_.desk](const std::string& key, const daily_goals::JudgeInput& input) {
+		return desk ? daily_goals::judge_progress(*desk, key, input) : daily_goals::JudgeResult{std::nullopt, "AI の口がありません"};
 	};
 	out.journal = daily_goals::memoria_journal(deps_.memoria_url,
 		deps_.fetch ? deps_.fetch : [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); });
@@ -182,18 +187,22 @@ bool DailyGoalRuntime::press(const notify::ComponentInteraction& interaction) {
 }
 
 std::string DailyGoalRuntime::describe() const {
-	const auto unavailable = deps_.ai ? deps_.ai->unavailable() : std::optional<std::string>("disabled");
+	const auto unavailable = deps_.desk ? deps_.desk->unavailable() : std::optional<std::string>("disabled");
 	return std::string("daily goals on (hourly progress checks, deadline summaries to Memoria") +
 		(unavailable ? "; AI calls are off, so only structured posts can be registered and progress is not judged)" : ")");
 }
 
 void DailyGoalRuntime::start() {
 	if (tick_) tick_->start();
+	if (answers_) answers_->start();
 	if (delivery_) delivery_->start();
 }
 
 void DailyGoalRuntime::stop() {
+	if (answers_) answers_->stop();
 	if (lane_) lane_->stop();
+	//頼む口は先に止まっているので、待っている投稿にも読めなかったと返して終わる
+	if (surface_ && surface_->waiting()) surface_->advance();
 	if (tick_) tick_->stop();
 	if (delivery_) delivery_->stop();
 }

@@ -147,8 +147,8 @@ Evidence prepare_evidence(const Scope& scope, const std::vector<StoredPost>& pos
 			}
 			for (const auto& attachment : *recorded) {
 				const auto image = found.find(attachment.id);
-				if (image != found.end() && std::holds_alternative<ai::Image>(image->second)) {
-					out.images.push_back(std::get<ai::Image>(image->second));
+				if (image != found.end() && std::holds_alternative<thinking::Image>(image->second)) {
+					out.images.push_back(std::get<thinking::Image>(image->second));
 					attachments.push_back(Json{{"name", attachment.name}, {"status", "image"}, {"image", out.images.size()}});
 					continue;
 				}

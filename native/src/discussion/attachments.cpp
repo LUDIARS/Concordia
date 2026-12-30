@@ -88,7 +88,7 @@ lapilli::http::ClientResponse download(const AttachmentDeps& deps, const std::st
 	}
 }
 
-ai::Image download_image(const AttachmentDeps& deps, const Remote& image, milliseconds left, std::string* raw = nullptr) {
+thinking::Image download_image(const AttachmentDeps& deps, const Remote& image, milliseconds left, std::string* raw = nullptr) {
 	const auto declared = mime_of(image.content_type);
 	if (declared.starts_with("image/") && !is_supported_image(declared)) throw InboxError(kUnsupportedImage);
 	if (image.size <= 0 || image.size > kMaxImageFile) throw InboxError("画像サイズが不正です（上限" + mib(kMaxImageFile) + "）");

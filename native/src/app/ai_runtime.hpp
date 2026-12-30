@@ -1,7 +1,8 @@
 // Cc 自身の AI の口と予算の組み立て (計画の決定 71)。予算の DB・呼び出しの口・期限切れの片づけ・上限に近づいた知らせを持つ。
-// AI を呼ぶ機能は caller() だけを使う。鍵か DB が無くても作れて、そのときの呼び出しは理由付きで断られる。
+// 機能は desk() に「考える仕事」を頼む。caller() を直接使うのは Web の会話だけ。鍵か DB が無くても作れて、そのときの呼び出しは理由付きで断られる。
 #pragma once
 #include "ai/caller.hpp"
+#include "ai/desk.hpp"
 #include "http/ai_budget_routes.hpp"
 #include "shared/periodic.hpp"
 
@@ -28,6 +29,7 @@ public:
 	~AiRuntime() { stop(); }
 
 	[[nodiscard]] ai::Caller& caller() { return *caller_; }
+	[[nodiscard]] thinking::Desk& desk() { return *desk_; }
 	[[nodiscard]] http::AiBudgetRouteDeps routes() { return {budget_.get(), enabled_}; }
 	[[nodiscard]] std::string describe() const;
 	void start();
@@ -41,6 +43,7 @@ private:
 	std::unique_ptr<org::Store> store_;
 	std::unique_ptr<ai::BudgetStore> budget_;
 	std::unique_ptr<ai::Caller> caller_;
+	std::unique_ptr<ai::CallerDesk> desk_;
 	std::unique_ptr<shared::Periodic> periodic_;
 };
 

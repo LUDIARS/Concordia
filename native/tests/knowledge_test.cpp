@@ -54,15 +54,15 @@ lapilli::http::ClientResponse answer(int status, const Json& body) {
 	return out;
 }
 
-ai::Reply answered(const std::string& text) {
-	ai::Reply out;
-	out.outcome = ai::Outcome::Answered;
+thinking::Reply answered(const std::string& text) {
+	thinking::Reply out;
+	out.outcome = thinking::Outcome::Answered;
 	out.text = text;
 	out.json = lapilli::json::try_parse(text);
 	return out;
 }
-ai::Reply refused(ai::Outcome outcome, const std::string& reason) {
-	ai::Reply out;
+thinking::Reply refused(thinking::Outcome outcome, const std::string& reason) {
+	thinking::Reply out;
 	out.outcome = outcome;
 	out.reason = reason;
 	return out;
@@ -218,15 +218,15 @@ struct Stage {
 			if (!ready.contains("article")) return {std::nullopt, "読めない", false};
 			return {to_page(url, ready.at("article")[0].get<std::string>(), ready.at("article")[1].get<std::string>(), shared::format_iso_ms(clock.now_ms())), {}, false};
 		};
-		out.ask = [this](const ai::Request& request) {
+		out.ask = [this](const thinking::Work& request) {
 			LAPILLI_CHECK_EQ(request.timeout_ms, 15 * 60'000);
 			const auto ready = available();
 			if (request.feature == "knowledge-evaluation") {
 				evaluation_input = lapilli::json::parse(request.prompt.substr(request.prompt.rfind("資料):\n") + std::string("資料):\n").size()));
-				return ready.contains("evaluation") ? answered(lapilli::json::stringify(ready.at("evaluation"))) : refused(ai::Outcome::Failed, "http_500");
+				return ready.contains("evaluation") ? answered(lapilli::json::stringify(ready.at("evaluation"))) : refused(thinking::Outcome::Failed, "http_500");
 			}
 			const std::size_t at = contains(request.prompt, std::string("方向: ") + kResearchDirections[0]) ? 0 : 1;
-			if (!ready.contains("research") || ready.at("research").size() <= at) return refused(ai::Outcome::Failed, "http_500");
+			if (!ready.contains("research") || ready.at("research").size() <= at) return refused(thinking::Outcome::Failed, "http_500");
 			const auto& research = ready.at("research")[at];
 			auto reply = answered(lapilli::json::stringify(research));
 			for (const auto& source : research.at("sources")) reply.pages.push_back({str(source, "url"), str(source, "title"), "前の文\n\n" + str(source, "text") + "\n後の文"});
@@ -357,7 +357,7 @@ LAPILLI_TEST("段の指示文は TS 版の委託の文から、保存先の行�
 
 LAPILLI_TEST("資料は、AI が Web 取得で実際に読んだ本文にある行だけを残す") {
 	const auto source = [](const char* url, const std::string& text) { return Json{{"url", url}, {"title", "t"}, {"text", text}}; };
-	const std::vector<ai::FetchedPage> pages = {{"https://a.example/x", "A", "見出し\n\n本文は  40 ms だった。\n終わり"}, {"https://b.example/", "B", "別の本文"}};
+	const std::vector<thinking::FetchedPage> pages = {{"https://a.example/x", "A", "見出し\n\n本文は  40 ms だった。\n終わり"}, {"https://b.example/", "B", "別の本文"}};
 	const Json value{{"notes", "n"}, {"sources", Json::array({source("https://a.example/x/#part", "本文は 40 ms だった。\n作った文"), source("https://b.example", "別の本文"), source("https://c.example/", "別の本文"), source("https://a.example/x", "無い文"), source("https://d.example/", "作った文")})}};
 	const auto found = parse_research(value, pages, "T");
 	LAPILLI_CHECK(found.has_value());
@@ -523,7 +523,7 @@ struct OneArticle {
 		now += 31;
 	}
 	Json job() {
-		return *store.read([](org::Tx& tx) { return tx.first("SELECT a.state,j.attempts,j.error,j.sync_status FROM knowledge_flow_articles a JOIN knowledge_flow_jobs j ON j.article_id=a.id"); });
+		return *store.read([](org::Tx& tx) { return tx.first("SELECT a.state,j.attempts,j.error,j.sync_status FROM knowledge_flow_articles a JOIN knowledge_flow_jobs j ON j.article_id=a.id ORDER BY a.id"); });
 	}
 	std::string last_notice() { return str(*store.read([](org::Tx& tx) { return tx.first("SELECT text FROM knowledge_flow_notifications ORDER BY rowid DESC LIMIT 1"); }), "text"); }
 };
@@ -549,15 +549,15 @@ LAPILLI_TEST("AI が使えないときと X の投稿は、理由を知らせて
 		OneArticle article("https://example.org/a");
 		int fetched = 0;
 		article.ports.fetch = [&](const std::string& url) { return Fetched{(++fetched, to_page(url, "題", "本文", "")), {}, false}; };
-		auto reply = refused(ai::Outcome::Failed, "stopping");
+		auto reply = refused(thinking::Outcome::Failed, "stopping");
 		int asked = 0;
-		article.ports.ask = [&](const ai::Request&) { return ++asked, reply; };
+		article.ports.ask = [&](const thinking::Work&) { return ++asked, reply; };
 		article.advance();
 		LAPILLI_CHECK(article.job().at("attempts") == Json(0) && article.job().at("error").is_null());
-		reply = refused(ai::Outcome::Failed, "http_529");
+		reply = refused(thinking::Outcome::Failed, "http_529");
 		article.advance();
 		LAPILLI_CHECK(article.job().at("attempts") == Json(1) && article.job().at("sync_status").is_null());
-		reply = refused(ai::Outcome::NoKey, "no_key");
+		reply = refused(thinking::Outcome::NoKey, "no_key");
 		article.advance();
 		LAPILLI_CHECK(article.job().at("attempts") == Json(4) && article.job().at("sync_status") == Json("blocked"));
 		LAPILLI_CHECK(str(article.job(), "error").find("組織の API キーが設定されていないため") != std::string::npos);
@@ -706,16 +706,16 @@ struct SearchStage {
 
 	explicit SearchStage(lapilli::sqlite::Database db)
 		: store(std::move(db), ks::integer_columns()), api(Stage::slack_config(), [this](const auto& request) { return slack_answer(request); }, [](auto) {}),
-		  service(store, {[this](const ai::Request& request) { return ask(request); }, [](const std::string& text) { return slack::neutralize(text); }, [this](const std::string& prompt) { return prompts.push_back(prompt), std::string("task_1"); },
+		  service(store, {[this](const thinking::Work& request) { return ask(request); }, [](const std::string& text) { return slack::neutralize(text); }, [this](const std::string& prompt) { return prompts.push_back(prompt), std::string("task_1"); },
 							 [this] { return now * 1000; }, [](const std::string&) {}}) {}
 
-	ai::Reply ask(const ai::Request& request) {
+	thinking::Reply ask(const thinking::Work& request) {
 		runs.push_back(Json{{"prompt", request.prompt}, {"model", request.role}, {"timeoutMs", request.timeout_ms}});
 		LAPILLI_CHECK(request.schema.has_value() && request.web_search_uses == 0);
-		if (answers.empty()) return refused(ai::Outcome::Failed, "http_500");
+		if (answers.empty()) return refused(thinking::Outcome::Failed, "http_500");
 		const auto next = answers[0];
 		answers.erase(0);
-		return next.at("ok") == Json(true) ? answered(str(next, "stdout")) : refused(ai::Outcome::Failed, "http_500");
+		return next.at("ok") == Json(true) ? answered(str(next, "stdout")) : refused(thinking::Outcome::Failed, "http_500");
 	}
 	lapilli::http::ClientResponse slack_answer(const lapilli::http::ClientRequest& request) {
 		const auto method = request.url.substr(request.url.rfind('/') + 1);
@@ -831,6 +831,7 @@ LAPILLI_TEST("検索・ワークフロー・試すボタン・タグ付けの手
 			const auto input = ks::mention_search("T1", step.at("event"), "UBOT");
 			LAPILLI_CHECK_EQ(input.has_value(), step.at("taken").get<bool>());
 			if (input) ks::answer_mention(deps, *input);
+			stage.service.advance();
 		} else if (kind == "function") {
 			const auto& input = step.at("input");
 			Json inputs = Json::object();
@@ -839,6 +840,7 @@ LAPILLI_TEST("検索・ワークフロー・試すボタン・タグ付けの手
 			Json event{{"type", "function_executed"}, {"function_execution_id", input.at("executionId")}, {"inputs", inputs}};
 			if (input.contains("userId")) event["user_id"] = input.at("userId");
 			ks::answer_function(deps, event);
+			stage.service.advance();
 			const auto told = stage.sent.back();
 			stage.sent.erase(stage.sent.size() - 1);
 			const auto& result = step.at("result");
@@ -851,7 +853,8 @@ LAPILLI_TEST("検索・ワークフロー・試すボタン・タグ付けの手
 			//起動した知らせだけは、台帳に積んだ文に変えた
 			if (!step.at("prompts").empty()) wanted[0]["text"] = "ナレッジ検索 #1 のナレッジを渡して、連合のタスク台帳に積みました (task_1)。受け取った Nexus がセッションを起動します。";
 		} else {
-			LAPILLI_CHECK_EQ(stage.service.tag_next(), step.at("tagged").get<int>());
+			stage.service.start_tagging();
+			LAPILLI_CHECK_EQ(stage.service.advance(), step.at("tagged").get<int>());
 		}
 		LAPILLI_CHECK(same(stage.sent, wanted, name + " sent"));
 		LAPILLI_CHECK(same(stage.runs, step.at("runs"), name + " runs"));
@@ -864,21 +867,77 @@ LAPILLI_TEST("AI が使えないときの検索は理由と資料を返し、タ
 	const test::TempDb dir;
 	org::Store store(corpus_db(dir), ks::integer_columns());
 	std::vector<std::string> logs;
-	ks::Service service(store, {[](const ai::Request&) { return refused(ai::Outcome::BudgetRefused, "stopped"); }, [](const std::string& text) { return slack::neutralize(text); }, [](const std::string&) -> std::string { throw std::runtime_error("連合のタスク台帳がありません"); },
+	ks::Service service(store, {[](const thinking::Work&) { return refused(thinking::Outcome::BudgetRefused, "stopped"); }, [](const std::string& text) { return slack::neutralize(text); }, [](const std::string&) -> std::string { throw std::runtime_error("連合のタスク台帳がありません"); },
 		[] { return std::int64_t{1000}; }, [&](const std::string& text) { logs.push_back(text); }});
 	std::vector<std::string> posts;
 	const ks::ReplyPort reply{[&](const std::string& text, std::optional<std::int64_t> trial) { posts.push_back(text); LAPILLI_CHECK(!trial); }, [](const auto&, const auto&, const auto&) { LAPILLI_CHECK(false); }};
-	const auto out = service.search({"k", "C", std::nullopt, std::nullopt, {ks::Command::Kind::search, "Unity <!channel> 最適化"}}, reply);
-	LAPILLI_CHECK_EQ(out.state, std::string("failed"));
+	std::optional<ks::SearchOutcome> out;
+	service.search({"k", "C", std::nullopt, std::nullopt, {ks::Command::Kind::search, "Unity <!channel> 最適化"}}, reply, [&](const ks::SearchOutcome& done) { out = done; });
+	LAPILLI_CHECK(!out && posts.size() == 1);
+	service.advance();
+	LAPILLI_CHECK_EQ(out.value().state, std::string("failed"));
 	LAPILLI_CHECK(posts.size() == 2 && posts[1].starts_with("ナレッジ検索 #1: まとめの生成に失敗しました。AI の停止スイッチが入っているため、AI の処理を行いませんでした。見つかった資料:\n1. "));
 	LAPILLI_CHECK(posts[0].find("<!channel>") == std::string::npos);
 	LAPILLI_CHECK(posts[1].find("javascript:") == std::string::npos);
-	LAPILLI_CHECK_EQ(service.tag_next(), 0);
-	LAPILLI_CHECK_EQ(service.tag_next(), 0);
+	for (int i = 0; i < 2; ++i) {
+		service.start_tagging();
+		LAPILLI_CHECK_EQ(service.advance(), 0);
+	}
 	LAPILLI_CHECK(store.read([](org::Tx& tx) { return tx.query("SELECT doc_key FROM knowledge_search_tags"); }).empty());
 	LAPILLI_CHECK_EQ(logs.size(), std::size_t{1});
 	store.write([](org::Tx& tx) { return tx.exec("UPDATE knowledge_search_requests SET state='answered', trial_context='資料' WHERE id=1"); });
 	LAPILLI_CHECK_EQ(service.trial(1, true), std::string("セッションの起動に失敗しました: 連合のタスク台帳がありません"));
+}
+
+LAPILLI_TEST("段の答えを待つ間は、同じ記事の続きだけを見に行き、ほかの記事を始めない") {
+	OneArticle article("https://example.org/a");
+	article.store.write([](org::Tx& tx) {
+		tx.exec("INSERT INTO knowledge_flow_articles(url,state) VALUES ('https://example.org/b','open')");
+		return true;
+	});
+	std::vector<std::string> fetched;
+	article.ports.fetch = [&](const std::string& url) { return Fetched{(fetched.push_back(url), to_page(url, "題", "本文", "")), {}, false}; };
+	std::vector<std::string> keys;
+	std::optional<thinking::Reply> reply;
+	article.ports.ask = [&](const thinking::Work& work) { return keys.push_back(work.feature + "/" + work.key), reply; };
+	Worker worker(article.store, article.ports);
+	worker.advance();
+	worker.advance();
+	LAPILLI_CHECK(keys.size() == 2 && keys[0] == keys[1] && fetched == std::vector<std::string>{"https://example.org/a"});
+	LAPILLI_CHECK(article.job().at("attempts") == Json(0) && article.sent_status == std::vector<std::string>{"delegated"});
+	reply = refused(thinking::Outcome::Failed, "http_529");
+	worker.advance();
+	LAPILLI_CHECK(article.job().at("attempts") == Json(1));
+	//やり直しは別の仕事として頼む
+	reply.reset();
+	article.store.write([](org::Tx& tx) { return tx.exec("UPDATE knowledge_flow_articles SET state='done' WHERE id<>1"); });
+	article.now += 31;
+	Worker(article.store, article.ports).advance();
+	LAPILLI_CHECK(keys.size() == 4 && keys[3] != keys[0]);
+}
+
+LAPILLI_TEST("検索のまとめを待つ間は受付だけを返し、答えが来たら 1 度だけ続きを返す") {
+	const test::TempDb dir;
+	org::Store store(corpus_db(dir), ks::integer_columns());
+	std::optional<thinking::Reply> reply;
+	std::vector<std::string> keys;
+	ks::Service service(store, {[&](const thinking::Work& work) { return keys.push_back(work.feature + "/" + work.key), reply; }, [](const std::string& text) { return text; }, [](const std::string&) { return std::string(); },
+		[] { return std::int64_t{1000}; }, [](const std::string&) {}});
+	std::vector<std::string> posts;
+	int done = 0;
+	const ks::ReplyPort port{[&](const std::string& text, auto) { posts.push_back(text); }, [](const auto&, const auto&, const auto&) {}};
+	service.search({"k", "C", std::nullopt, std::nullopt, {ks::Command::Kind::search, "Unity 最適化"}}, port, [&](const auto&) { ++done; });
+	service.start_tagging();
+	service.advance();
+	service.start_tagging();	//前の分が残っているので選び直さない
+	service.advance();
+	LAPILLI_CHECK(posts.size() == 1 && done == 0);
+	LAPILLI_CHECK(keys.size() == 4 && keys[0] == "knowledge-search/1" && keys[0] == keys[2] && keys[1] == keys[3] && keys[1].starts_with("knowledge-search-tag/"));
+	reply = refused(thinking::Outcome::Failed, "stopping");
+	service.advance();
+	service.advance();
+	LAPILLI_CHECK(posts.size() == 2 && done == 1);
+	LAPILLI_CHECK(store.read([](org::Tx& tx) { return tx.query("SELECT doc_key FROM knowledge_search_tags"); }).empty());
 }
 
 LAPILLI_TEST("Slack の投稿とボタンは、受け手を置いたときだけ渡す") {

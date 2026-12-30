@@ -1,4 +1,5 @@
 // P9 のデイリーゴール (計画の決定 71) のうち C++ 版だけの所: AI の口 (偽の応答)・組み立て・Gateway の受け口・本物の git と記録からの証跡・守り。
+#include "ai/desk.hpp"
 #include "app/daily_goal_runtime.hpp"
 #include "settings_support.hpp"
 #include "shared/iso_time.hpp"
@@ -8,6 +9,7 @@
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -33,10 +35,12 @@ ClientResponse json_answer(int status, const Json& body) {
 //答えを決めておく AI。予算の表は本物
 struct FakeAi {
 	std::vector<Json> requests;
+	std::atomic<bool> held{false};	//応答を止めておく
 	std::vector<Json> answers;
 	org::Store store;
 	ai::BudgetStore budget;
 	std::unique_ptr<ai::Caller> caller;
+	std::unique_ptr<ai::CallerDesk> desk;
 
 	explicit FakeAi(const TempDb& files, bool enabled = true) : store(prepared(files.open()), ai::budget_integer_columns()), budget(store, {shared::now_ms, shared::random_uuid}) {
 		budget.put_org("anthropic", {{}, {100'000'000, std::nullopt}, 0}, "");
@@ -46,10 +50,12 @@ struct FakeAi {
 		deps.now_ms = shared::now_ms;
 		deps.fetch = [this](const ClientRequest& request) {
 			requests.push_back(lapilli::json::parse(request.body));
+			while (held && !(request.cancel && *request.cancel)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
 			if (requests.size() > answers.size()) throw std::runtime_error("no answer");
 			return json_answer(200, answers[requests.size() - 1]);
 		};
 		caller = std::make_unique<ai::Caller>(&budget, std::move(deps));
+		desk = std::make_unique<ai::CallerDesk>(*caller, shared::now_ms);
 	}
 	static lapilli::sqlite::Database prepared(lapilli::sqlite::Database db) {
 		ai::ensure_budget_schema(db);
@@ -68,6 +74,14 @@ bool eventually(F&& check) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(20));
 	}
 	return false;
+}
+
+//答えが来るまで同じ仕事を見に行く
+template <std::invocable F>
+auto settled(F&& ask) {
+	auto result = ask();
+	LAPILLI_CHECK(result || eventually([&] { return (result = ask()).has_value(); }));
+	return std::move(*result);
 }
 
 void git(const std::string& dir, std::vector<std::string> args) {
@@ -129,7 +143,7 @@ struct Runtime {
 			other.repository = "ludiars/other";
 			return std::vector<pr::LocalPr>{row, other};
 		};
-		deps.ai = ai.caller.get();
+		deps.desk = ai.desk.get();
 		deps.memoria_url = "http://127.0.0.1:1";
 		deps.fetch = [](const ClientRequest&) -> ClientResponse { throw lapilli::http::FetchError(lapilli::http::FetchErrorKind::connect, "x"); };
 		deps.log = [](const std::string&) {};
@@ -162,7 +176,7 @@ LAPILLI_TEST("投稿の読み取りは決まった形で 1 回だけ頼み、引
 	FakeAi ai(files);
 	ai.answer(Json{{"project", " Cc "}, {"goalText", ""}, {"acceptance", Json::array({"a"})}, {"permissions", Json{{"merge", true}, {"test", false}, {"service", false}, {"deploy", false}}},
 		{"actioTaskIds", Json::array()}, {"quotes", Json::array({Json{{"field", "project"}, {"quote", "Cc"}}, Json{{"field", "project"}, {"quote", "後"}}, Json{{"field", "acceptance.0"}, {"quote", "a"}}})}});
-	const auto read = daily_goals::extract_goal(*ai.caller, "投稿の本文");
+	const auto read = settled([&] { return daily_goals::extract_goal(*ai.desk, "d1", "投稿の本文"); });
 	LAPILLI_CHECK(read.extracted.has_value());
 	LAPILLI_CHECK_EQ(read.extracted->project.value(), std::string("Cc"));
 	LAPILLI_CHECK(!read.extracted->goal_text);
@@ -175,7 +189,7 @@ LAPILLI_TEST("投稿の読み取りは決まった形で 1 回だけ頼み、引
 	LAPILLI_CHECK_EQ(schema.at("required").size(), std::size_t{6});
 	LAPILLI_CHECK(body.at("messages").dump().find("--- 投稿 ---") != std::string::npos);
 	//応答が無ければ送り直さず、理由を返す
-	const auto failed = daily_goals::extract_goal(*ai.caller, "x");
+	const auto failed = settled([&] { return daily_goals::extract_goal(*ai.desk, "d1", "x"); });
 	LAPILLI_CHECK(!failed.extracted);
 	LAPILLI_CHECK_EQ(failed.error, std::string("AI の応答を受け取れませんでした。時間をおいてもう一度お試しください"));
 	LAPILLI_CHECK_EQ(ai.requests.size(), std::size_t{2});
@@ -187,13 +201,13 @@ LAPILLI_TEST("判定も 1 回だけ頼み、切・途中で切れた答えは理
 	const daily_goals::JudgeInput input{"出荷", {"A"}, {}, 60, 60};
 	ai.answer(Json{{"verdict", "behind"}, {"reason", "x"}, {"acceptance", Json::array()}});
 	ai.answer(Json{{"verdict", "behind"}}, "max_tokens");
-	const auto judged = daily_goals::judge_progress(*ai.caller, input);
+	const auto judged = settled([&] { return daily_goals::judge_progress(*ai.desk, "g:1", input); });
 	LAPILLI_CHECK_EQ(judged.raw.value().at("verdict").get<std::string>(), std::string("behind"));
 	LAPILLI_CHECK(ai.requests.at(0).at("output_config").at("format").at("schema").at("properties").at("acceptance").at("items").at("additionalProperties") == false);
-	LAPILLI_CHECK(!daily_goals::judge_progress(*ai.caller, input).raw);
+	LAPILLI_CHECK(!settled([&] { return daily_goals::judge_progress(*ai.desk, "g:1", input); }).raw);
 	const TempDb more;
 	FakeAi off(more, false);
-	const auto refused = daily_goals::judge_progress(*off.caller, input);
+	const auto refused = daily_goals::judge_progress(*off.desk, "g:1", input).value();
 	LAPILLI_CHECK(!refused.raw);
 	LAPILLI_CHECK_EQ(refused.error, std::string("AI の呼び出しが切られているため、AI の処理は使えません (CONCORDIA_AI)"));
 	LAPILLI_CHECK(off.requests.empty());
@@ -264,7 +278,13 @@ LAPILLI_TEST("Gateway の投稿から登録し、本物の git と記録から�
 		auto db = r.files.open();
 		db.exec("UPDATE daily_goals SET confirmed_at = confirmed_at - 60000");
 	}
-	LAPILLI_CHECK_EQ(service.run_checkpoint(goal.id, shared::now_ms()), std::string("behind"));
+	const auto check = [&] {
+		const auto before = service.goals.checkpoints(goal.id).size();
+		LAPILLI_CHECK_EQ(service.run_checkpoint(goal.id, shared::now_ms()), std::string("waiting"));
+		LAPILLI_CHECK(eventually([&] { return service.advance_checkpoints(), service.goals.checkpoints(goal.id).size() > before; }));
+		return service.goals.last_checkpoint(goal.id, false).value();
+	};
+	LAPILLI_CHECK_EQ(check().judgment.value().verdict, std::string("behind"));
 	const auto checkpoint = service.goals.checkpoints(goal.id).at(0);
 	std::vector<std::string> keys;
 	for (const auto& item : checkpoint.evidence.items) keys.push_back(item.key.starts_with("commit:") ? "commit " + item.summary : item.key);
@@ -274,7 +294,7 @@ LAPILLI_TEST("Gateway の投稿から登録し、本物の git と記録から�
 	//読めない情報源は未取得。AI が使えなければ「判定できず」で、知らせは増えない
 	r.revisor_down = true;
 	std::filesystem::remove_all(repo);
-	LAPILLI_CHECK_EQ(service.run_checkpoint(goal.id, shared::now_ms()), std::string("failed"));
+	LAPILLI_CHECK_EQ(check().kind, std::string("judge_failed"));
 	const auto last = service.goals.last_checkpoint(goal.id, true).value();
 	LAPILLI_CHECK(last.evidence.unavailable == (std::vector<std::string>{"git", "revisor", "actio"}));
 	LAPILLI_CHECK_EQ(service.alerts.by_goal(goal.id).size(), std::size_t{1});
@@ -287,4 +307,31 @@ LAPILLI_TEST("Gateway の投稿から登録し、本物の git と記録から�
 		return row.first == "POST /channels/" + kChannel + "/messages" && row.second.contains("nonce") && row.second.at("content").template get<std::string>().ends_with("daily-goal-card:goal-" + goal.id);
 	});
 	LAPILLI_CHECK(posted);
+}
+
+LAPILLI_TEST("自由な文の読み取りを待つ間は次の投稿を始めず、答えの後に受けた順で返す。止めるときも返してから終わる") {
+	Runtime r(true);
+	r.projects.register_project({"Cc", "Concordia", "/w/cc", std::nullopt, "test"}, 1);
+	auto& service = *r.runtime->routes().service;
+	const auto replied = [&](const std::string& id) {
+		const auto draft = service.drafts.by_source(id);
+		return draft && draft->thread_id.has_value();
+	};
+	r.ai.held = true;
+	r.runtime->start();
+	r.say("300000000000000021", kChannel, "今日はがんばる");
+	r.say("300000000000000022", kChannel, "プロジェクト: Cc");
+	LAPILLI_CHECK(eventually([&] { return service.drafts.by_source("300000000000000021").has_value(); }));
+	std::this_thread::sleep_for(std::chrono::milliseconds(1500));	//見に行っても、まだ
+	LAPILLI_CHECK(!replied("300000000000000021") && !service.drafts.by_source("300000000000000022"));
+	r.ai.held = false;	//用意した答えは無いので、読み取れなかったと返る
+	LAPILLI_CHECK(eventually([&] { return replied("300000000000000022"); }));
+	LAPILLI_CHECK(replied("300000000000000021"));
+	r.ai.held = true;
+	r.say("300000000000000023", kChannel, "明日もがんばる");
+	LAPILLI_CHECK(eventually([&] { return service.drafts.by_source("300000000000000023").has_value(); }));
+	r.ai.desk->stop();
+	r.runtime->stop();
+	LAPILLI_CHECK(replied("300000000000000023"));
+	LAPILLI_CHECK_EQ(r.ai.requests.size(), std::size_t{2});
 }

@@ -185,9 +185,9 @@ std::string render_report(std::int64_t id, const std::string& title, const Json&
 	return lapilli::text::js_join(lines, "\n");
 }
 
-ai::Request research_request(const Page& article, const std::string& direction) {
+thinking::Work research_request(const Page& article, const std::string& direction) {
 	const Json text{{"type", "string"}};
-	ai::Request request;
+	thinking::Work request;
 	request.feature = "knowledge-research";
 	request.role = "sonnet";
 	request.web_search_uses = 6;
@@ -205,7 +205,7 @@ ai::Request research_request(const Page& article, const std::string& direction) 
 	return request;
 }
 
-std::optional<Research> parse_research(const Json& value, const std::vector<ai::FetchedPage>& pages, const std::string& fetched_at) {
+std::optional<Research> parse_research(const Json& value, const std::vector<thinking::FetchedPage>& pages, const std::string& fetched_at) {
 	namespace zod = http::zod;
 	static const auto type = zod::object({{"notes", zod::string()}, {"sources", zod::array(zod::object({{"url", zod::string().url()}, {"title", zod::string()}, {"text", zod::string().min(1)}}))}});
 	const auto parsed = type.parse(value);
@@ -269,12 +269,12 @@ const char* evaluation_rubric() {
 )";
 }
 
-ai::Request evaluation_request(const Json& input) {
+thinking::Work evaluation_request(const Json& input) {
 	const Json text{{"type", "string"}};
 	const Json number{{"type", "number"}};
 	const Json flag{{"type", "boolean"}};
 	const auto claims = array_schema(object_schema({{"statement", text}, {"articleQuote", text}, {"sourceUrl", text}, {"sourceQuote", text}}));
-	ai::Request request;
+	thinking::Work request;
 	request.feature = "knowledge-evaluation";
 	request.role = "sonnet";
 	request.max_tokens = 32'000;

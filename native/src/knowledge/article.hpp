@@ -4,7 +4,8 @@
 //   - 記事と資料の文は JSON の文字列にして渡し、中の指示には従わせない
 // Thread-safety: 関数だけ
 #pragma once
-#include "ai/messages.hpp"
+
+#include "thinking/desk.hpp"
 
 #include <lapilli/json.hpp>
 
@@ -77,14 +78,14 @@ struct Research {
 	std::vector<Page> sources;	//8 件まで
 	std::vector<std::string> unavailable;	//挙がったが、取得した本文で確かめられなかった資料
 };
-ai::Request research_request(const Page& article, const std::string& direction);
+thinking::Work research_request(const Page& article, const std::string& direction);
 //AI の答えのうち、AI が Web 取得で実際に読んだ本文にある行だけを資料として残す。形が違えば nullopt
-std::optional<Research> parse_research(const Json& value, const std::vector<ai::FetchedPage>& pages, const std::string& fetched_at);
+std::optional<Research> parse_research(const Json& value, const std::vector<thinking::FetchedPage>& pages, const std::string& fetched_at);
 Json research_json(const Research& research);
 Research read_research_json(const Json& value);
 
 //input は {article, sources, unavailable, previous, research}
-ai::Request evaluation_request(const Json& input);
+thinking::Work evaluation_request(const Json& input);
 //評価基準 (skills/knowledge-article-evaluation/SKILL.md の本文と同じ)
 const char* evaluation_rubric();
 

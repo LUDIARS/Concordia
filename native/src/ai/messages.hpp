@@ -10,6 +10,7 @@
 // Thread-safety: 純関数だけ。
 #pragma once
 #include "ai/price.hpp"
+#include "thinking/desk.hpp"
 
 #include <lapilli/json.hpp>
 
@@ -23,17 +24,8 @@ namespace concordia::ai {
 
 using lapilli::json::Json;
 
-struct Image {
-	std::string media_type;	//image/png など
-	std::string base64;
-};
-
-//Web 取得で実際に読んだ本文。引用はモデルの書き写しではなく、ここから確かめる
-struct FetchedPage {
-	std::string url;
-	std::string title;
-	std::string text;
-};
+using thinking::FetchedPage;
+using thinking::Image;
 
 //Cc の側で動かす道具
 struct Tool {
@@ -57,20 +49,10 @@ struct Turn {
 	std::string text;
 };
 
-struct Request {
-	std::string feature;	//台帳に残す名前 (discussion など)
-	std::string role = "sonnet";	//opus・sonnet・haiku・fable
+//考える仕事に、管制の中でだけ使う物 (会話の続き・道具・取り消し) を足した要求
+struct Request : thinking::Work {
 	std::string system;
 	std::vector<Turn> history;	//prompt より前の発言。古い順で、利用者の発言から始める
-	std::string prompt;
-	std::vector<Image> images;
-	std::optional<Json> schema;	//あれば、この形の JSON で答えさせる
-	std::string effort = "medium";
-	int max_tokens = 16'000;
-	int timeout_ms = 120'000;	//ひと続き (送り直しを含む) の上限
-	int web_search_uses = 0;
-	int web_fetch_uses = 0;
-	int web_fetch_max_tokens = 20'000;
 	std::vector<std::string> allowed_domains;	//Web 検索と Web 取得で見てよい所。空なら限らない
 	std::vector<Tool> tools;
 	std::function<ToolResult(const ToolCall&)> run_tool;	//tools があるときは要る。名前の合った道具と、object の入力だけが来る

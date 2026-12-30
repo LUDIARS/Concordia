@@ -28,11 +28,15 @@ void Facilitator::tick() {
 }
 
 void Facilitator::process_next() {
+	if (waiting_) {
+		receive_evaluation();
+		if (!waiting_) return;
+	}
 	const auto now = ports_.now();
 	const auto jobs = store_.candidates();
 	const auto job = std::find_if(jobs.begin(), jobs.end(), [&](const Candidate& candidate) {
 		if (!ports_.owns_team(candidate.team_id) || !ports_.history_ready(candidate.team_id)) return false;
-		if (!candidate.ready) return is_quiet(candidate.last_post_at, now);
+		if (!candidate.ready) return !waiting_ && is_quiet(candidate.last_post_at, now);
 		const auto retry = retry_after_.find(candidate.channel_id);
 		return retry == retry_after_.end() || retry->second <= now;
 	});
@@ -44,16 +48,32 @@ void Facilitator::process_next() {
 
 void Facilitator::evaluate(const Candidate& job) {
 	if (!store_.claim(job)) return;
-	const auto active = [&] { return !stopping_ && ports_.owns_team(job.team_id); };
-	RunResult result;
+	Evaluation evaluation{job, "summary:" + job.team_id + ":" + job.channel_id + ":" + job.latest_id, {}, {}};
 	try {
-		const auto evidence = prepare_evidence(job, store_.posts(job), ports_.evidence, active);
-		result = ports_.run(evaluation_prompt(job.current_summary, evidence.posts), evidence.images);
+		auto evidence = prepare_evidence(job, store_.posts(job), ports_.evidence, [&] { return !stopping_ && ports_.owns_team(job.team_id); });
+		evaluation.prompt = evaluation_prompt(job.current_summary, evidence.posts);
+		evaluation.images = std::move(evidence.images);
 	} catch (const std::exception&) {
-		//確保した範囲は下で失敗として残す
-		result = {};
+		//確保した範囲は失敗として残す
+		store_.save_decision(job, std::nullopt);
+		ports_.warn("team discussion evaluation failed for channel " + job.channel_id);
+		return;
 	}
-	const auto decision = parse_decision(result.text, result.ok && active());
+	waiting_ = std::move(evaluation);
+	receive_evaluation();
+}
+
+void Facilitator::receive_evaluation() {
+	std::optional<RunResult> result;
+	try {
+		result = ports_.run(waiting_->key, waiting_->prompt, waiting_->images);
+		if (!result) return;
+	} catch (const std::exception&) {
+		result.emplace();
+	}
+	const auto job = std::move(waiting_->job);
+	waiting_.reset();
+	const auto decision = parse_decision(result->text, result->ok && !stopping_ && ports_.owns_team(job.team_id));
 	store_.save_decision(job, decision);
 	if (!decision) ports_.warn("team discussion evaluation failed for channel " + job.channel_id);
 }

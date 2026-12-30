@@ -62,7 +62,7 @@ Json quotes_by_field(Json answer) {
 }
 
 //文の途中に入れるので、末尾の「。」を落とす
-std::string reason_of(const ai::Reply& reply) {
+std::string reason_of(const thinking::Reply& reply) {
 	constexpr std::string_view kPeriod = "。";
 	auto text = reply.notice();
 	if (text.ends_with(kPeriod)) text.resize(text.size() - kPeriod.size());
@@ -110,9 +110,10 @@ std::string hours(double minutes) {
 	return std::to_string(m / 60) + " 時間 " + std::to_string(m % 60) + " 分";
 }
 
-ai::Request request_of(const char* feature, std::string prompt, const Json& schema, int timeout_ms) {
-	ai::Request out;
+thinking::Work work_of(const char* feature, const std::string& key, std::string prompt, const Json& schema, int timeout_ms) {
+	thinking::Work out;
 	out.feature = feature;
+	out.key = key;
 	out.role = "sonnet";
 	out.prompt = std::move(prompt);
 	out.schema = schema;
@@ -156,9 +157,11 @@ std::optional<Extracted> parse_extraction(const Json& answer) {
 	return out;
 }
 
-ExtractionResult extract_goal(ai::Caller& caller, const std::string& text) {
-	const auto reply = caller.call(request_of("daily_goal_reading", extraction_prompt(text), extraction_schema(), kExtractionTimeoutMs));
-	if (!reply.ok()) return {std::nullopt, reason_of(reply)};
+std::optional<ExtractionResult> extract_goal(thinking::Desk& desk, const std::string& key, const std::string& text) {
+	const auto asked = desk.ask(work_of("daily_goal_reading", key, extraction_prompt(text), extraction_schema(), kExtractionTimeoutMs));
+	if (!asked) return std::nullopt;
+	const auto& reply = *asked;
+	if (!reply.ok()) return ExtractionResult{std::nullopt, reason_of(reply)};
 	auto extracted = parse_extraction(quotes_by_field(reply.json.value_or(Json(nullptr))));
 	return extracted ? ExtractionResult{std::move(extracted), ""} : ExtractionResult{std::nullopt, "読み取りの結果を解釈できませんでした"};
 }
@@ -194,11 +197,12 @@ std::string judge_prompt(const JudgeInput& input) {
 	return lapilli::text::js_join(out, "\n");
 }
 
-JudgeResult judge_progress(ai::Caller& caller, const JudgeInput& input) {
-	auto reply = caller.call(request_of("daily_goal_judge", judge_prompt(input), judge_schema(), kJudgeTimeoutMs));
-	if (!reply.ok()) return {std::nullopt, reason_of(reply)};
-	if (!reply.json || !reply.json->is_object()) return {std::nullopt, "判定の結果を解釈できませんでした"};
-	return {std::move(reply.json), ""};
+std::optional<JudgeResult> judge_progress(thinking::Desk& desk, const std::string& key, const JudgeInput& input) {
+	auto reply = desk.ask(work_of("daily_goal_judge", key, judge_prompt(input), judge_schema(), kJudgeTimeoutMs));
+	if (!reply) return std::nullopt;
+	if (!reply->ok()) return JudgeResult{std::nullopt, reason_of(*reply)};
+	if (!reply->json || !reply->json->is_object()) return JudgeResult{std::nullopt, "判定の結果を解釈できませんでした"};
+	return JudgeResult{std::move(reply->json), ""};
 }
 
 } // namespace concordia::daily_goals

@@ -16,6 +16,7 @@
     { "pathPattern": "(^|/)src/db/team-discussion-(conversation|link-cache|daily|answer)-migration\\.ts$" },
     { "pathPattern": "(^|/)src/rules/claude-image-input(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)native/src/discussion/" },
+    { "pathPattern": "^native/tests/team_discussion_(?:kit|answer_test|delegated_test|sources_test)\\.[ch]pp$" },
     { "pathPattern": "^native/tests/team_discussion_test\\.cpp$" }
   ],
   "cardTemplate": "Explain the quiet period, channel scope, evaluation materials and link cache, evaluated and delivered positions, and delivery recovery.",

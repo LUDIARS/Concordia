@@ -127,12 +127,19 @@ Json ComputeOperations::submit(const ComputeRun& kind, const std::string& site, 
 		std::erase_if(tasks_, [](const auto& row) { return row.second.expired(); });
 		if (const auto found = tasks_.find(name); found != tasks_.end()) task = found->second.lock();
 		if (task) {
-			const std::lock_guard state(task->mutex);
-			if (task->ending) task.reset();	//終わっている。もう一度聞けば、Excubitor が今の仕事で答える
+			bool ended = false;
+			{
+				const std::lock_guard state(task->mutex);
+				ended = task->ending.has_value();
+				if (!ended && task->content != content) throw ComputeError(excubitor::kComputeOtherWork, false);
+				if (!ended) ++task->waiting;
+			}
+			if (ended) task.reset();	//もう一度聞けば、Excubitor が今の仕事で答える。鍵を離してから手放す (最後の持ち主かもしれない)
 		}
 		if (!task) {
 			const auto until = deps_.now_ms() + std::max<std::int64_t>(kind.operation.timeout_ms, kLeastAgainMs);
 			task = std::make_shared<Task>(kind, deps_.new_id(), key, site, content, until);
+			task->waiting = 1;	//頼む前に数える。すぐ断られた時に、待つ前の人へ settled で二重に知らせないため
 			deps_.ledger->open_run(task->run, kind.name, Json{{"key", key}, {"site", site}, {"until", until}, {"content", content}});
 			asked = next_order(*task, kFirst, params);
 			tasks_[name] = task;
@@ -141,11 +148,8 @@ Json ComputeOperations::submit(const ComputeRun& kind, const std::string& site, 
 	if (asked) {
 		log("頼む run=" + task->run + " kind=" + kind.name + " key=" + key);
 		launch(task, std::move(*asked), true);
-	} else if (task->content != content) {
-		throw ComputeError(excubitor::kComputeOtherWork, false);
 	}
 	std::unique_lock lock(task->mutex);
-	++task->waiting;
 	const bool come = task->changed.wait_for(lock, std::chrono::milliseconds(options_.submit_wait_ms), [&] { return task->accepted || task->ending || task->stopped; });
 	--task->waiting;
 	if (task->accepted) return *task->accepted;

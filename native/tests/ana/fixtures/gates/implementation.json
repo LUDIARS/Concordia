@@ -1,0 +1,24 @@
+{
+  "schema":1,
+  "id":"mandatory-implementation-tests",
+  "revision":1,
+  "issuer":"codex",
+  "artifact":"implementation",
+  "events":["implementation.finished","pr.candidate"],
+  "scope":"all-registered-producers",
+  "mandatory":true,
+  "destination":{
+    "group":"Delegation","title":"Revisor Delegation",
+    "sheet":"sheets/revisor-delegation",
+    "inputs":{"repo":"repo","head":"head","base":"base","manifest":"manifest","budget":"budget","size":"size","observation":"observation"},
+    "receiptStep":"judge"
+  },
+  "budget":900,
+  "checks":[
+    {"id":"architecture","kind":"service","target":"revisor","capability":"architecture.assess"},
+    {"id":"integration","kind":"worker","target":"child-b","capability":"verification.heavy"}
+  ],
+  "acceptance":"all-passed-with-evidence",
+  "formalAcceptance":false,
+  "merge":false
+}

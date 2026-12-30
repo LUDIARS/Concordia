@@ -99,7 +99,14 @@ int main(int argc, char* argv[]) try {
 #endif
 		http::RequestContext context;
 		if (!live || request.header("x-concordia-admin-token") == "test-token") context.admin_actor = web_sso::AdminActor::Allowed;
-		return surface::handle(*bench.runtime, {config::Mode::solo, "owner-1"}, request, context);
+		auto dispatch=[&](const lapilli::http::ServerRequest& input) {
+			return surface::handle(*bench.runtime, {config::Mode::solo, "owner-1"}, input, context);
+		};
+#ifdef CONCORDIA_TEST_PROGRAMS
+		if (live && request.path=="/v1/ana/test-implementation-events")
+			return directory.gates.enqueue(request,*bench.runtime,dispatch);
+#endif
+		return dispatch(request);
 	}));
 	const auto port = server.listen();
 	server.start();

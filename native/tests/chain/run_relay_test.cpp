@@ -239,6 +239,7 @@ LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由
 			taken.emplace_back(name);
 			if (name == "CONCORDIA_SERVICE_LINK_KEY") return "key";
 			if (name == "CONCORDIA_WORKER_TARGET_CREDENTIALS") return targets;
+			if (name.starts_with("CC_NOTION_TOKEN_")) return std::nullopt;
 			return credential.empty() ? std::nullopt : std::optional(credential);
 		});
 	};
@@ -246,7 +247,7 @@ LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由
 	LAPILLI_CHECK(config.has_value());
 	LAPILLI_CHECK_EQ(config->name, std::string("concordia_worker_a"));
 	LAPILLI_CHECK(std::get<worker::Config::Tailnet>(config->route).control.remote_only);
-	LAPILLI_CHECK(taken == (std::vector<std::string>{"CONCORDIA_SERVICE_LINK_KEY", "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL", "CONCORDIA_WORKER_TARGET_CREDENTIALS", "CONCORDIA_WORKER_TOKEN"}));
+	LAPILLI_CHECK(taken == (std::vector<std::string>{"CONCORDIA_SERVICE_LINK_KEY", "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL", "CONCORDIA_WORKER_TARGET_CREDENTIALS", "CONCORDIA_WORKER_TOKEN", "CC_NOTION_TOKEN_TEAM_DISCUSSION", "CC_NOTION_TOKEN_KNOWLEDGE_FLOW"}));
 	LAPILLI_CHECK(config->target_credentials == (std::map<std::string, std::string>{{"cloud-a", kSecret}}));
 	for (const std::string& bad : {std::string("cloud-a"), "=" + kSecret, std::string("cloud-a=short"), "a=" + kSecret + ",a=" + kSecret, "a=" + kSecret + ","}) {
 		targets = bad;

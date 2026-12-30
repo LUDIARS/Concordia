@@ -145,8 +145,8 @@ LAPILLI_TEST("git の記録は、決めた場所の下の作業コピーだけ�
 	fs::create_directory_symlink(top / "out" / "repo", top / "in" / "link", no_links);
 	const auto read = git_log_reader({(top / "in").string()});
 	const std::atomic<bool> stop{false};
-	const auto ask = [&](const std::string& repo, const Json& since = 1'000'000) { return read(Json{{"repo", repo}, {"since", since}}, stop).at("log").get<std::string>(); };
-	const auto refused = [&](const std::string& repo, const Json& since = 1'000'000) {
+	const auto ask = [&](const std::string& repo, const Json& since = 1'600'000'000'000) { return read(Json{{"repo", repo}, {"since", since}}, stop).at("log").get<std::string>(); };
+	const auto refused = [&](const std::string& repo, const Json& since = 1'600'000'000'000) {
 		try {
 			ask(repo, since);
 		} catch (const ReadFailed& error) {

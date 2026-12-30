@@ -149,6 +149,7 @@ public:
 	auto read(F&& f) {
 		std::optional<std::invoke_result_t<F, LedgerTx&>> out;
 		disk_.transact([&](LedgerTx& tx) { out.emplace(f(tx)); });
+		if (!out) throw lapilli::test::Failure("台帳を読めなかった");
 		return std::move(*out);
 	}
 	Run run(const std::string& id) {
@@ -265,32 +266,32 @@ private:
 	//Execute が出た瞬間に台帳と突き合わせる (共通 IF 案 §5.2、中継案 §6.8・INV-22)
 	void on_execute(const ExecuteRequest& r, const CallAuth& auth) {
 		const auto fail = [this](const std::string& why) { violation_ += (violation_.empty() ? "" : "\n") + why; };
-		read([&](LedgerTx& tx) {
+		//値は返さない
+		disk_.transact([&](LedgerTx& tx) {
 			const auto kick = ledger::kick(tx, r.target.kick);
 			const auto run = ledger::run(tx, r.origin.run);
 			if (!kick || !run) {
 				fail("台帳に無い依頼を出した");
-				return 0;
+				return;
 			}
 			if (!sent_.insert(r.target.kick).second) fail("同じ kick を 2 回送った: " + r.target.kick);
 			if (kick->observation != KickObservation::sent) fail("送信を記録する前に送った: " + r.target.kick);
 			if (run->cancel) fail("取消の意図の後に新しい Execute: " + r.target.kick);
 			if (run->active_kick != kick->id) fail("今の工程でない依頼を出した: " + r.target.kick);
 			const auto action = services->action(r.target.pin);
-			if (!action->exec.write) return 0;
+			if (!action->exec.write) return;
 			if (action->auth.person && !auth.subject_proof) fail("本人の委譲なしで書込を出した");
 			const auto approval = r.approval_id ? ledger::approval(tx, *r.approval_id) : std::nullopt;
 			const auto decision = approval ? ledger::decision(tx, approval->decision) : std::nullopt;
 			if (!decision || approval->kick != r.target.kick || decision->status != DecisionStatus::consumed || decision->choice != DecisionChoice::allow ||
 				decision->input_hash != r.input_hash || decision->idem != r.idem || decision->attempt != r.target.attempt || clock >= decision->expires_at) {
 				fail("有効な承認の無い書込: " + r.target.kick);
-				return 0;
+				return;
 			}
 			const auto work = ledger::work(tx, run->work);
 			if (decision->task_revision != (work->basis ? work->basis->revision : "") || decision->policy_rev != policy.rev || decision->pin != r.target.pin) {
 				fail("承認の後で対象の版が変わった書込: " + r.target.kick);
 			}
-			return 0;
 		});
 	}
 

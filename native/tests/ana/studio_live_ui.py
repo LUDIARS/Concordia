@@ -25,6 +25,10 @@ def exercise(page, url, name, shots):
 
     def fits():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "overflow"
+        if phone:  # big enough for a finger; a checkbox is pressed through its label
+            small = page.evaluate("""() => [...document.querySelectorAll('button,select,summary,input:not([type=checkbox])')].map(e => [e, e.getBoundingClientRect()])
+                .filter(([, r]) => r.width > 0 && (r.height < 43.5 || r.width < 43.5)).map(([e, r]) => (e.ariaLabel || e.textContent).slice(0, 20) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))""")
+            assert not small, small
 
     def shot(label):
         if shots:

@@ -2143,7 +2143,7 @@ int main() {
 			goals.revisor = revisor_reader.reader();
 			goals.actio = actio_runtime.get();
 			goals.staff = staff_repo.get();
-			goals.ai = &ai_runtime->caller();
+			goals.desk = &ai_runtime->desk();
 			goals.memoria_url = env.get("CONCORDIA_MEMORIA_URL").value_or("http://127.0.0.1:5180");
 			goals.fetch = memoria_fetch(goals.memoria_url);
 			goals.log = log;
@@ -2174,7 +2174,7 @@ int main() {
 		if (org_store) {
 			discussion.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 			if (guild_ready) discussion.guild = std::make_shared<const teams::Guild>(std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id);
-			discussion.caller = &ai_runtime->caller();
+			discussion.desk = &ai_runtime->desk();
 			discussion.config = [repo = discord_config.get()](const std::string& key) { return repo->get(key); };
 			discussion.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
 			discussion.log = log;
@@ -2210,7 +2210,7 @@ int main() {
 			knowledge.allowed = [authority = staff::bind_input_authority(staff::read_owner_principal(env))](staff::Platform platform, const std::string& user_id, staff::StaffCapability capability) {
 				return staff::decide_staff_capability(authority, platform, user_id, capability).allowed;
 			};
-			knowledge.caller = &ai_runtime->caller();
+			knowledge.desk = &ai_runtime->desk();
 			knowledge.actio = actio_runtime.get();
 			knowledge.projects = project_codes.get();
 			knowledge.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;

@@ -561,10 +561,10 @@ LAPILLI_TEST("AI が使えないときと X の投稿は、理由を知らせて
 		reply = refused(thinking::Outcome::Failed, "http_529");
 		article.advance();
 		LAPILLI_CHECK(article.job().at("attempts") == Json(1) && article.job().at("sync_status").is_null());
-		reply = refused(thinking::Outcome::NoKey, "no_key");
+		reply = refused(thinking::Outcome::Unavailable, "disabled");
 		article.advance();
 		LAPILLI_CHECK(article.job().at("attempts") == Json(4) && article.job().at("sync_status") == Json("blocked"));
-		LAPILLI_CHECK(str(article.job(), "error").find("組織の API キーが設定されていないため") != std::string::npos);
+		LAPILLI_CHECK(str(article.job(), "error").find("考える仕事の委託が切られているため") != std::string::npos);
 		//済んだ段は、やり直しでも払い直さない
 		LAPILLI_CHECK(fetched == 1 && asked == 3);
 	}

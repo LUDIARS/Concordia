@@ -9,7 +9,7 @@
 
 - 残す (C++ に移す): Hub (各サービスの `GET /v1/hub/status` と Excubitor の死活)、管制カード、タスクの精査と配分、Nexus とのつなぎ、動作モード (solo / org)、認証 (Cernere)、通知の経路 (Discord / Slack / LINE / Web Push)、Gen5 の進行、Revisor・deploy の連携、組織の機能。
 - 消す (Nexus にあるもの): セッションの起動 (Lictor 経由)、stampede・auto-loop、個人の使用量の読み取り、`claude -p` / `codex exec` の単発起動、dots / Muse の取り込み、MCP。Cc は solo でも道具を使うセッションを起動しない。
-- AI の呼び出し: Cc で AI を動かすことはあり、それは全部組織の API キーで行う (決定 2 を 71 で書き直した)。道具を使うセッションは起こさず、個人契約の CLI ログインも使わない。どの機能を持つかは決定 71。
+- AI の呼び出し: Cc は AI を呼ばず、AI の API キーも持たない (決定 92)。考える仕事は環境の Nexus に委託し、費用の上限だけを Cc が持つ。どの機能を持つかは決定 71。
 
 ## 2. 段階
 
@@ -35,7 +35,7 @@
 ## 4. 判断 (推奨を置いて進めている)
 
 1. Cc は solo でもセッションを起動しない (推奨)。
-2. (決定 71 で書き直した) Cc で AI を動かすことはあり、それは全部組織の API キーで行う。呼び出しは `ai/` の 1 つの口に集め、費用の予算を必ず通す。個人契約の CLI ログインは Cc から使わない。リポジトリや道具を触るセッションは、これまでどおり Nexus / 専用ランナーへ配る。
+2. (決定 71 で書き直し、決定 92 で変えた。今は Cc で AI を呼ばない) Cc で AI を動かすことはあり、それは全部組織の API キーで行う。呼び出しは `ai/` の 1 つの口に集め、費用の予算を必ず通す。個人契約の CLI ログインは Cc から使わない。リポジトリや道具を触るセッションは、これまでどおり Nexus / 専用ランナーへ配る。
 3. DB は当面 SQLite のまま。Postgres への移行は別に進める (推奨)。
 4. Discord / Slack は C++ で持つ (推奨)。
 5. セッションの一覧は Nexus の観測から作る (推奨)。
@@ -316,6 +316,11 @@
     - AI が使える操作と見える範囲は、決定 85 のまま。資格の付いた要求だけが通り、人の権限が要る操作は 403。
     - 表 `assistant_chat_threads`・`assistant_chat_messages` は作らない。会話の正本は Nexus にあり、Cc には残らない。旗 `CONCORDIA_ASSISTANT_CHAT` は `CONCORDIA_SESSION_CHAT=1` が要り、`CONCORDIA_AI` は要らない。
     - Nexus の側の受け手と、Cc を社内の外に置いたときの道は、まだ無い。
+92. 管制の Cc から、AI の呼び出しと AI の API キーを無くす (決定 2・71・72 の「Cc が組織の API キーで呼ぶ」を変える)。利用者の指示 (2026-12-30、原文):「#32 に合わせて外す」・「AI外すやつ早めに入れて」。
+    - 消した物: AI の API を呼ぶ部品 (`ai/caller`・`ai/messages`・`ai/desk`)、旗 `CONCORDIA_AI`、AI の API キーの読み取りと設定の項目 3 つ。考える仕事は `CONCORDIA_DELEGATED_THINKING=1` の委託だけで、切なら機能は理由を見せる。
+    - 残した物: 費用の予算 (`ai/budget`・`ai/price`・`ai/work_budget`)。委託した仕事の費用を、同じ上限で止めるため (決定 71 の「予算作って止める」)。
+    - `CONCORDIA_AI=1` のまま起こすと、起動を断って替わりの旗を案内する。黙って機能が止まるのを防ぐ。
+    - 実行ファイルに AI の宛先と鍵の名前が無いことを、CTest の `no_ai_parts` で確かめる。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 
@@ -397,7 +402,7 @@ P10 は人の指示を待つ。P9 は決定 59〜88、P8 は次のとおり終�
 2. 決めて渡す設定
     - 必須: `CONCORDIA_MODE` (既定なし)・ポート・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`)・`CONCORDIA_WEB_DIST`。公開の画面を使うなら Cernere の組と `CONCORDIA_ADMIN_TOKEN`。
     - TS 版の env のまま読まれない物: スプリントの確認カードには `CONCORDIA_ACTIO_PUBLIC_ORIGIN` が要る。連合の配分には `CONCORDIA_FEDERATION_LISTEN` と `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` が要る。
-    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`_AI`・`_NEXUS_USAGE`・`_DAILY_GOALS`・`_TEAM_DISCUSSION`・`_TEAM_DISCUSSION_REPLY`・`_KNOWLEDGE_FLOW`・`_KNOWLEDGE_SEARCH`・`_REACTIONS`・`_DIRECTOR`・`_CRON_AGENTS`・`_RELAY_HEALTH`・`_GITHUB_ISSUE_RUNS`・`_NEXUS_HOOK_LOG`・`_NEXUS_WORK`・`_NEXUS_PROPOSALS`。
+    - TS 版と同じ所へ書く旗は全部既定で切。使う機能だけ `1` にする: `CONCORDIA_ADMIN_SETTINGS`・`_PROJECT_CODES_WRITE`・`_ORG_WRITE`・`_TEAM_DISCORD`・`_SUBSIDIARY_STATUS`・`_SPRINT_DIALOGUES`・`_MANAGEMENT`・`_BOUNTY`・`_PRIVATE_ROOMS`・`_DESK`・`_DEPLOY_NOTICES`・`_CHECKOUT_DEPLOY`・`_WORKFLOW_TEST_ENABLED`・`_DISCORD_TEST_FORUM`・`_ACTIO_TRIAGE`・`_LINE_WEBHOOK`・`_DISCORD_CHAT_RELAY`・`_WEB_PUSH`・`_RETENTION`・`_PRIVACY`・`_LAUNCH_PROPOSALS`・`_NEXUS_USAGE`・`_DAILY_GOALS`・`_TEAM_DISCUSSION`・`_TEAM_DISCUSSION_REPLY`・`_KNOWLEDGE_FLOW`・`_KNOWLEDGE_SEARCH`・`_REACTIONS`・`_DIRECTOR`・`_CRON_AGENTS`・`_RELAY_HEALTH`・`_GITHUB_ISSUE_RUNS`・`_NEXUS_HOOK_LOG`・`_NEXUS_WORK`・`_NEXUS_PROPOSALS`。
     - C++ 版だけの旗も既定で切: `CONCORDIA_INTERFACES` (CLI・MCP の鍵)・`CONCORDIA_ASSISTANT_CHAT`・`CONCORDIA_SESSION_CHAT`・`CONCORDIA_NEXUS_LOOP` (入れる前に人に聞く。決定 87)。
     - Discord は `CONCORDIA_DISCORD_ENABLED`・`_GATEWAY`・`_REGISTER_COMMANDS`。最後の旗は本社のサーバーのコマンドを丸ごと置き換えるので、TS 版にしか無いコマンドは消える。
 3. 入れ替え: TS 版の本体を止める (GLab-UnityHub は動かしたまま。決定 67。ただし Hub は `/glab-unity-token`・GitHub の webhook の受け口・保管庫の掃除・人ごとの削除を TS 版の本体に頼っていて、C++ 版の本体には無い。先に COCOIRU の側を用意するか、その間は新しいトークンの発行と失効ができないことを受け入れるかを人に決めてもらう。写していない定時ジョブ 6 つ (決定 78) は止まるので、行き先を先に決める) → DB を写しておく → Excubitor の catalog の起動の行を替える → C++ 版を起こす → `/v1/health`・画面・管制カード・Discord のコマンドを見る。dots の設定の MCP の行も替える (決定 66)。

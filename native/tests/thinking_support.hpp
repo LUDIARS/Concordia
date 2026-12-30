@@ -7,11 +7,53 @@
 #include <lapilli/crypto.hpp>
 #include <lapilli/test/check.hpp>
 
+#include <atomic>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace concordia::test {
+
+//答えを決めておく口。台帳は通さない。held の間は、頼まれたまま答えない
+struct StubDesk : thinking::Desk {
+	std::function<thinking::Reply(const thinking::Work&)> think;
+	std::atomic<bool> held{false};
+	std::vector<thinking::Work> asked;	//頼まれた順。同じ名前の見に来ただけの分は数えない
+	std::atomic<std::size_t> count{0};	//asked の数。ほかの糸から見る
+
+	static thinking::Reply answered(const std::string& text, bool json = false) {
+		thinking::Reply out;
+		out.outcome = thinking::Outcome::Answered;
+		out.text = text;
+		if (json) out.json = lapilli::json::parse(text);
+		out.model = "claude-sonnet-5-5";
+		return out;
+	}
+	static thinking::Reply failed(const std::string& reason) {
+		thinking::Reply out;
+		out.reason = reason;
+		return out;
+	}
+	[[nodiscard]] std::optional<std::string> unavailable() const override { return std::nullopt; }
+	std::optional<thinking::Reply> ask(const thinking::Work& work) override {
+		const std::lock_guard lock(mutex_);
+		const std::pair key{work.feature, work.key};
+		//頼んだその場では答えない (本物の口と同じ)
+		if (open_.insert(key).second) return asked.push_back(work), count = asked.size(), std::nullopt;
+		if (held) return std::nullopt;
+		open_.erase(key);
+		return think(work);
+	}
+
+private:
+	std::mutex mutex_;
+	std::set<std::pair<std::string, std::string>> open_;
+};
 
 struct FakeNexus {
 	TempDb files;

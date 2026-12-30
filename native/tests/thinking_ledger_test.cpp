@@ -1,6 +1,5 @@
 // Domain: delegated-thinking
 // 考える仕事の台帳 (spec/feature/delegated-thinking.md)。環境のワーカーと Nexus の役は、口を直に呼んで代わりをする。AI は呼ばない。
-#include "ai/desk.hpp"
 #include "settings_support.hpp"
 #include "thinking/ledger.hpp"
 #include "thinking/package.hpp"
@@ -306,7 +305,9 @@ LAPILLI_TEST("環境で読む仕事は、その種類を読めると言った環
 	LAPILLI_CHECK(reply.ok() && reply.json.value().at("log") == Json("x") && budget.taken().empty());
 	w.open = false;
 	LAPILLI_CHECK(w.ledger->read(work).value().closed());
-	ai::Caller caller(nullptr, {});
-	ai::CallerDesk desk(caller, [] { return std::int64_t{0}; });
-	LAPILLI_CHECK(!desk.delegated() && desk.read(work).value().closed());
+	//委託が切なら、頼まずに理由を返す
+	thinking::OffDesk off;
+	const auto refused = off.read(work).value();
+	LAPILLI_CHECK(!off.delegated() && refused.blocked() && !refused.closed() && off.ask({}).value().reason == "disabled");
+	LAPILLI_CHECK(thinking::unavailable_notice(&off).find("CONCORDIA_DELEGATED_THINKING") != std::string::npos && thinking::unavailable_notice(&off) == thinking::unavailable_notice(nullptr));
 }

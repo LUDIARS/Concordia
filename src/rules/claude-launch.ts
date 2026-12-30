@@ -9,7 +9,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { pathExists } from "../shared/fs-async.js";
-import { delimiter, join } from "node:path";
+import { join, win32 } from "node:path";
 
 export interface ClaudeLaunch {
   file: string;
@@ -36,7 +36,8 @@ export function npmShimTarget(shim: string): string | null {
 
 function pathDirs(env: NodeJS.ProcessEnv): string[] {
   const raw = env.PATH ?? env.Path ?? "";
-  return raw.split(delimiter).map((dir) => dir.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  // ここへ来るのは win32 のときだけ。 PATH の区切りは動かしている OS のものではなく Windows の `;` で読む。
+  return raw.split(win32.delimiter).map((dir) => dir.trim().replace(/^"|"$/g, "")).filter(Boolean);
 }
 
 export async function resolveClaudeLaunch(deps: ClaudeLaunchDeps = {}): Promise<ClaudeLaunch> {

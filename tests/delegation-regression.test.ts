@@ -6,6 +6,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 import { SEED_ARS_ROOT } from "../src/control/seed-cwd-rebase.js";
 import type { SpawnRequest } from "../src/control/spawner.js";
 import { isKnowledgeArticleCallName } from "../src/delegation/knowledge-article-templates.js";
+import { isTendentiaGrokCallName, TENDENTIA_GROK_CALL_NAMES } from "../src/personal-contract/tendentia-grok.js";
 
 const EXPECTED_SEED_CALLS = [
   // 2026-10-14 neco 指示: Opus を先頭、Fable を 5 番目。
@@ -62,6 +63,15 @@ const EXPECTED_SEED_CALLS = [
   "github-issue-fix",
   "grok-knowledge-article",
   "grok-knowledge-research",
+  // Tendentia が Grok に頼む 8 つ (2026-12-25 K.M. さん決定、spec/feature/tendentia-grok-delegation.md)
+  "grok-trend-audience-daily",
+  "grok-trend-calendar",
+  "grok-trend-cause-samples",
+  "grok-trend-context",
+  "grok-trend-daily",
+  "grok-trend-miss-review",
+  "grok-trend-population",
+  "grok-trend-profile-words",
   "kaizen-daily",
   "ludiars-review-daily-dual",
   "ludiars-review-weekly",
@@ -173,6 +183,12 @@ describe("delegation seed regression", () => {
             options: template.target_provider === "codex-sdk" ? { model_reasoning_effort: "high" } : undefined,
           }),
         });
+        if (isTendentiaGrokCallName(template.call_name)) {
+          // 画面のセッションを起こさない専用の経路。 保存先の無い呼び方は断る (通す側は tests/tendentia-grok-delegation.test.ts)。
+          expect(invoke.status, template.call_name).toBe(400);
+          expect(await invoke.json()).toMatchObject({ error: "tendentia_cwd_required" });
+          continue;
+        }
         expect(invoke.status, template.call_name).toBe(200);
         const json = (await invoke.json()) as {
           ok: boolean;
@@ -219,7 +235,7 @@ describe("delegation seed regression", () => {
     });
 
     expect(withNoExternalAutoModel).toBeUndefined();
-    expect(spawnCalls).toHaveLength(EXPECTED_SEED_CALLS.length);
+    expect(spawnCalls).toHaveLength(EXPECTED_SEED_CALLS.length - TENDENTIA_GROK_CALL_NAMES.size);
     // seed テンプレ 1 本ずつを invoke → prompt file 書き出し → DB 記録まで通す直列ループ。
     // テンプレが増えるたびに既定 5s を超えるため、本数に見合う timeout を明示する。
   }, 30000);

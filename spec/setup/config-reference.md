@@ -468,3 +468,30 @@ reaction workflow の ON/OFF にかかわらず platform 起点の spawn / deleg
 - [README.md](README.md) — 用途別インデックス + 最短起動
 - [`spec/service-schema.md`](../interface/service-schema.md) — DB スキーマ / API 正本
 - [`.env.example`](../../.env.example) — コメント付きサンプル (本表が最新値の正本)
+
+### 親 Cc のローカル初期鍵（configuration、UX-CC-W1/W2）
+
+CC-KEY-1. org 親のプロセス所有者だけが、永続領域の専用の**未作成**絶対パスを
+`CONCORDIA_LOCAL_SECRETS_DIR` で指定する。既定は無効。信頼済みのローカルディスク上、
+同一の専用アカウントで、他者が置換できない親ディレクトリを用意する。Web 配信領域、
+リポジトリ、DB のバックアップ範囲外に置く。初回のみ `CONCORDIA_DB_CREATE=1`、
+絶対パスの `CONCORDIA_DB_PATH`、セッション使用時は DB ディレクトリ外の
+`CONCORDIA_SESSION_RUN_EPOCH_PATH` を指定する。以後 CREATE を外し、同じパスを維持する。
+DB、SQLite 副ファイル、epoch のある導入先では不足分を自動生成しない。
+
+CC-KEY-2. 親は listen と DB 作成より先に排他取得し、ADMIN_TOKEN、SECRET_KEY、
+SESSION_RUN_SECRET の指定済み環境値と従来の暗号鍵ファイルを優先する。外部値は複製せず、
+供給元と照合用ダイジェストを記録する。残りは独立の 256 bit 乱数を生成して一組で原子的に
+保存する。Linux は所有者限定 0700/0600、Windows は所有者のみの保護 DACL。保存ファイルの
+チェックサムは偶発破損検出用で、所有者自身の改変や全領域の巻き戻しには対抗しない。
+供給元・値・対象パスの変更、排他失敗、不正な権限、リンク、欠損、破損は起動拒否。
+復旧時は停止したまま原本の権限、鍵一式、外部設定、DB と独立 epoch の整合を確認して復元する。
+空ディレクトリや途中ファイルを自動修復しない。既存導入の移行は別手順で、本設定を後付けしない。
+
+CC-KEY-3. 停止中に限り同じ設定と OS 所有者で `concordia --local-admin-export` を実行すると、
+生成した管理値だけを同ディレクトリの新規 `admin.token` に出力する。ローカル管理クライアントが
+ファイルから直接読み、使用後は取り除く。画面や引数に転記しない。管理 API は従来の
+`x-concordia-admin-token`。更新は `--local-admin-rotate`、失効は `--local-admin-revoke`。
+失効後は明示更新まで親の起動も取得も拒否する。退避済みの古い出力も処分する。
+外部供給の管理値には使えない。操作に HTTP 入口は追加しない。子の Bearer 発行・失効、
+交換資格、Cr の実行認可、Ex の監督、一般利用者の SSO は従来のまま。

@@ -1,3 +1,4 @@
+// Domain: governance
 #include "staff/authorization.hpp"
 
 #include <lapilli/json.hpp>

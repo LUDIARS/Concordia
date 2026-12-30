@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // P6c: Discord チャット中継の Discord 面・起動の形・管理の口 (TS 版 src/discord/chat-relay-surface.test.ts・
 // src/discord-chat-relay/admin-route.test.ts の場合を写す。Gateway の MESSAGE_CREATE の読み方は discord.js の読み方に合わせて確かめる)
 #include "chat_relay/runtime.hpp"
@@ -13,6 +14,12 @@
 
 #include <filesystem>
 #include <mutex>
+
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
+#include <unistd.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::chat_relay;
@@ -418,7 +425,7 @@ Json message_create(const std::string& channel, const std::string& guild = kGuil
 
 LAPILLI_TEST("runtime: 決めたギルドの MESSAGE_CREATE を転送し、REST で返信する。知らないチャンネルは REST で親を読む") {
 	RestLog rest_log;
-	const notify::DiscordRest rest(notify::DiscordRestConfig{"http://127.0.0.1:1/api/v10", "fake-token"}, rest_log.fetch(),
+	const notify::DiscordRest rest(notify::DiscordRestConfig{.api_base = "http://127.0.0.1:1/api/v10", .token = "fake-token"}, rest_log.fetch(),
 		[](std::chrono::milliseconds) {});
 	std::vector<line_webhook::RelayInput> relayed;
 	std::mutex relayed_mutex;
@@ -487,7 +494,7 @@ LAPILLI_TEST("runtime: 決めたギルドの MESSAGE_CREATE を転送し、REST 
 }
 
 LAPILLI_TEST("runtime: 点けるのは CONCORDIA_DISCORD_CHAT_RELAY=1 のときだけで、Gateway・DB・鍵が欠ければ起動しない") {
-	const notify::DiscordRest rest(notify::DiscordRestConfig{"http://127.0.0.1:1/api/v10", "fake-token"});
+	const notify::DiscordRest rest(notify::DiscordRestConfig{.api_base = "http://127.0.0.1:1/api/v10", .token = "fake-token"});
 	std::map<std::string, std::string> values;
 	const EnvLookup env = [&values](const char* name) -> std::optional<std::string> {
 		const auto it = values.find(name);

@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの中身 (P7g、計画の決定 43)。I/O を持たない部分。TS 版の次の写し:
 //   - src/deploy/service-deployed.ts (配備の知らせの本文・宛先ごとの配送・1 件の扱い。台帳で同じ版は 1 回だけ)
 //   - src/deploy/release-published.ts (リリースの知らせの本文と 1 件の扱い。台帳で同じタグは 1 回だけ)
@@ -8,9 +9,8 @@
 //   - src/deploy/service-code-match.ts (Excubitor のサービスコード → project code の登録の行)
 //   - src/deploy/service-deployed-runtime.ts の parseTargets・sanitizeSlackMentions
 //   - src/api/service-deployed.ts・release-published.ts・package-updates.ts の本文の検査 (zod の形)
-// 子会社への送り分け (subsidiary-channel・子会社の候補・子会社の Bot) は P9 なので写していない。子会社の候補はいつも空として扱う
-// (明示の設定の範囲が operating・all・selected でも、配る子会社が無い)。配備の知らせの「解決したバグ報告」の節も
-// バグバウンティ (P9) と一緒に足す。
+// 子会社への送り分け (P9、計画の決定 60) の候補は呼ぶ側が渡す。ソロや組織の登録簿が無いときは空。
+// 配備の知らせの「解決したバグ報告」の節は、バグバウンティ (決定 64) が閉じた報告から作って渡す。
 #pragma once
 #include <lapilli/json.hpp>
 
@@ -25,12 +25,16 @@ namespace concordia::deploy {
 
 // ---- 宛先 ----
 
-//kind は discord (名前付き webhook) | slack (名前付き webhook) | cc-channel (本社のチャンネルへ Bot で)
+//kind は discord (名前付き webhook) | slack (名前付き webhook) | cc-channel (本社のチャンネルへ Bot で) |
+//subsidiary-channel (子会社のチャンネルへ子会社の Bot で。Bot が無ければ本社の Bot)
 struct NotifyTarget {
 	std::string kind;
 	std::string target;
+	std::optional<std::string> subsidiary_id{};	//subsidiary-channel のときだけ
+	std::optional<std::string> bot_token_enc{};	//同じく。暗号文のまま持ち、応答やログには出さない
 	bool operator==(const NotifyTarget&) const = default;
 };
+//{kind, target, subsidiaryId?} (トークンは載せない)
 lapilli::Json target_json(const NotifyTarget& target);
 
 //project_codes.deploy_notify の保存値 → kind が discord / slack / cc-channel で target が文字列の項目だけ (TS 版 parseTargets)
@@ -53,9 +57,32 @@ struct TargetResolution {
 	bool subsidiary_eligible = false;
 };
 lapilli::Json resolution_json(const TargetResolution& resolution);
-//TS 版 resolveDeploymentTargets (子会社の候補は空)。workflow は project_codes.revisor_workflow
-TargetResolution resolve_deployment_targets(const std::vector<NotifyTarget>& hq, const std::vector<NotifyTarget>& project_targets,
-	const std::optional<std::string>& workflow, const std::optional<NotificationPolicy>& policy);
+//子会社の通知先 1 つ (TS 版 SubsidiaryDeploymentCandidate)
+struct SubsidiaryCandidate {
+	std::string subsidiary_id;
+	bool enabled = false;
+	std::vector<std::string> projects;	//通知対象のプロジェクト (関係プロジェクトではない)
+	std::string kind;	//discord | slack | subsidiary-channel
+	std::string target;
+	std::optional<std::string> intake_channel_id;
+	std::optional<std::string> bot_token_enc;
+};
+//include_intake なら、受付のチャンネルを持つ子会社にそのチャンネルも足す (明示の設定があるプロジェクトだけ)
+using SubsidiaryCandidates = std::function<std::vector<SubsidiaryCandidate>(bool include_intake)>;
+
+//プロジェクト名が一覧に入るか (前後の空白と大小を無視。一覧が空・名前が空なら常に false。TS 版 isProjectNameInScope)
+bool is_project_in_scope(const std::string& project, const std::vector<std::string>& projects);
+
+struct TargetInput {
+	std::string project;
+	std::vector<NotifyTarget> hq;
+	std::vector<NotifyTarget> project_targets;
+	std::optional<std::string> workflow;	//project_codes.revisor_workflow
+	std::vector<SubsidiaryCandidate> subsidiaries;
+	std::optional<NotificationPolicy> policy;
+};
+//TS 版 resolveDeploymentTargets。明示の設定が無ければ本社は無条件、子会社は workflow が revisor で通知対象のプロジェクトのときだけ
+TargetResolution resolve_deployment_targets(const TargetInput& input);
 //本社の宛先の重複を落とす (TS 版 release-published-runtime.ts の dedupeHq)
 std::vector<NotifyTarget> dedupe_targets(const std::vector<NotifyTarget>& targets);
 
@@ -83,10 +110,11 @@ struct ServiceDeployedEvent {
 struct RevisorChanges {
 	std::size_t pull_requests = 0;
 	std::string notice;
+	std::vector<std::string> numbers{};	//PR の番号
 };
 
-//TS 版 composeDeploymentNotice (差分が取れなければ「反映のみ」)
-std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes);
+//TS 版 composeDeploymentNotice (差分が取れなければ「反映のみ」)。resolved は「解決したバグ報告」の節 (無ければ空)
+std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes, const std::string& resolved = "");
 
 struct ReleasePublishedEvent {
 	std::string repository;
@@ -141,6 +169,7 @@ struct DeliveryPorts {
 	std::function<void(const std::string& name, const std::string& content)> discord;
 	std::function<void(const std::string& name, const std::string& content)> slack;
 	std::function<void(const std::string& content)> cc_channel;
+	std::function<void(const std::string& channel_id, const std::optional<std::string>& bot_token_enc, const std::string& content)> subsidiary_channel;
 };
 
 struct DeliveryResult {
@@ -153,6 +182,15 @@ struct DeliveryOutcome {
 };
 lapilli::Json delivery_results_json(const std::vector<DeliveryResult>& results);
 
+//宛先ごとの記録 (C++ 版で足した)。送る前に宛先を控え、届いた宛先だけを消す。届かなかった宛先は、同じ知らせの送り直しで届ける
+struct NoticeLedger {
+	//今送る宛先の鍵。初めての知らせなら targets の全部、送り直しなら残っている宛先だけ。送る物が無い・同じ知らせを送っている途中なら nullopt
+	std::function<std::optional<std::vector<std::string>>(const std::vector<std::string>& targets)> begin;
+	std::function<void(const std::string& target)> delivered;
+	std::function<void()> end;	//begin が値を返したときに 1 回
+};
+std::string target_key(const NotifyTarget& target);
+
 //宛先を順に送る。1 つの失敗で残りを止めない (TS 版 deliverDeploymentNotice)
 DeliveryOutcome deliver_notice(const std::vector<NotifyTarget>& targets, const std::string& content, const DeliveryPorts& ports);
 
@@ -161,6 +199,7 @@ DeliveryOutcome deliver_notice(const std::vector<NotifyTarget>& targets, const s
 struct DeployProject {
 	std::optional<std::string> repo_origin;
 	std::vector<NotifyTarget> targets;
+	std::string code{};	//登録簿のコード
 };
 
 struct DeploymentLookup {
@@ -170,6 +209,8 @@ struct DeploymentLookup {
 	std::function<std::optional<RevisorChanges>(const std::string& repository, const std::string& from, const std::string& to)> changes;
 	//本社の無条件の宛先
 	std::function<std::vector<NotifyTarget>()> hq_targets;
+	//このデプロイで直ったバグ報告を閉じ、知らせに載せる節を返す。差分が取れたときだけ呼ぶ。失敗しても知らせは止めない
+	std::function<std::string(const std::string& project, const ServiceDeployedEvent& event, const std::vector<std::string>& pull_requests)> resolved_reports;
 };
 
 struct DeploymentOutcome {
@@ -179,8 +220,8 @@ struct DeploymentOutcome {
 };
 lapilli::Json deployment_outcome_json(const DeploymentOutcome& outcome);
 
-//台帳 (code, 版) を先に取ってから配る。取れなければ duplicate (TS 版 handleServiceDeployment)
-DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+//台帳 (code, 版) に宛先を控えてから配る。もう全部届いていれば duplicate (TS 版 handleServiceDeployment は、届かなかった宛先も duplicate にした)
+DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const NoticeLedger& ledger,
 	const DeploymentLookup& lookup, const DeliveryPorts& ports);
 
 // ---- リリースの知らせ 1 件 ----
@@ -192,21 +233,23 @@ struct ReleaseOutcome {
 };
 lapilli::Json release_outcome_json(const ReleaseOutcome& outcome);
 
-//台帳 (repository, tag) を先に取ってから配る。宛先が 1 つも無ければ unconfigured (TS 版 handleReleasePublished)
-ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+//台帳 (repository, tag) に宛先を控えてから配る。宛先が 1 つも無ければ unconfigured (TS 版 handleReleasePublished)
+ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const NoticeLedger& ledger,
 	const std::function<std::vector<NotifyTarget>(const std::string& repository)>& targets, const DeliveryPorts& ports);
 
 //リリースの宛先 (TS 版 createReleaseNoticeLookup の targets)。登録の行が無ければ本社だけ (重複を落として)。
 //行があれば release_notification の設定で決める (プロジェクトの deploy_notify は使わない)
 struct ReleaseProject {
+	std::string project;
 	std::optional<std::string> release_notification;
 	std::optional<std::string> revisor_workflow;
 };
-std::vector<NotifyTarget> release_targets(const std::optional<ReleaseProject>& project, const std::vector<NotifyTarget>& hq);
+std::vector<NotifyTarget> release_targets(const std::optional<ReleaseProject>& project, const std::vector<NotifyTarget>& hq,
+	const SubsidiaryCandidates& subsidiaries = {});
 
 //配備の宛先 (TS 版 createDeploymentLookup の findProject のうち宛先の部分)
-std::vector<NotifyTarget> deploy_targets(const std::string& deploy_notify, const std::optional<std::string>& deploy_notification,
-	const std::optional<std::string>& revisor_workflow, const std::vector<NotifyTarget>& hq);
+std::vector<NotifyTarget> deploy_targets(const std::string& project, const std::string& deploy_notify, const std::optional<std::string>& deploy_notification,
+	const std::optional<std::string>& revisor_workflow, const std::vector<NotifyTarget>& hq, const SubsidiaryCandidates& subsidiaries = {});
 
 // ---- パッケージ更新のお知らせ ----
 

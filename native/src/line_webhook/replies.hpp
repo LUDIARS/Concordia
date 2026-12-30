@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // サービスの応答本文の解釈・postback の包み・返信の合流
 // (TS 版 src/line-webhook/replies.ts・postback.ts・merge-replies.ts の写し。
 //  spec/feature/line-webhook-relay.md §サービスの応答と LINE への返信・§postback・§返信の合流)。

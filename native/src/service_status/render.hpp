@@ -1,3 +1,4 @@
+// Domain: service-status
 // サービスの稼働の表を Discord の投稿の文面にする (TS 版 src/service-status/render.ts の statusPages)。
 // 名前の中の Markdown・メンション・制御文字・向きを変える文字は空白にし、180 文字 (UTF-16) に詰める。
 // 1 ページは 1800 文字 (UTF-16) まで。収まらなければ「（続き）」のページに分ける (CC-SS-03 CC-SS-04)。

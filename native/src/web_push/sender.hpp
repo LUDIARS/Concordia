@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push の送り手 (TS 版 src/push/service.ts の sendNotification と後始末の写し)。
 //   - 本文は RFC 8291 (aes128gcm) で暗号化し、RFC 8292 (VAPID) で名乗る。ヘッダーは web-push の既定と同じ
 //     (TTL 4 週間、Content-Encoding: aes128gcm、Content-Type: application/octet-stream、Authorization: vapid t=…, k=…)
@@ -61,7 +62,7 @@ struct DeliveryReport {
 	std::size_t failed = 0;
 };
 
-//購読の全部へ 1 つの知らせを送り、結果を台帳に残す
+//購読の全部 (持ち主のある知らせは、その人の購読) へ 1 つの知らせを送り、結果を台帳に残す
 class WebPushService {
 public:
 	WebPushService(WebPushRepository& repo, PushSender sender, std::function<std::int64_t()> now_seconds,

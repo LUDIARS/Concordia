@@ -1,0 +1,1721 @@
+{
+ "schema": {
+  "privacy_erasure_log": {
+   "sql": "CREATE TABLE privacy_erasure_log (\n      id          INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind        TEXT NOT NULL CHECK (kind IN ('person_erase', 'message_delete')),\n      platform    TEXT NOT NULL,\n      counts_json TEXT NOT NULL,\n      created_at  INTEGER NOT NULL\n    )",
+   "indexes": [
+    {
+     "name": "idx_privacy_erasure_log_created",
+     "sql": "CREATE INDEX idx_privacy_erasure_log_created ON privacy_erasure_log(created_at)"
+    }
+   ],
+   "columns": [
+    {
+     "cid": 0,
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "kind",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 2,
+     "name": "platform",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "counts_json",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "created_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ]
+  },
+  "schema_meta": {
+   "sql": "CREATE TABLE schema_meta (\n      key TEXT PRIMARY KEY,\n      value TEXT NOT NULL\n    )",
+   "indexes": [],
+   "columns": [
+    {
+     "cid": 0,
+     "name": "key",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "value",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ]
+  },
+  "staff_members": {
+   "sql": "CREATE TABLE staff_members (\n        platform         TEXT    NOT NULL,               -- discord | slack\n        platform_user_id TEXT    NOT NULL,\n        display_name     TEXT    NOT NULL DEFAULT '',    -- global name / username\n        profile_name     TEXT    NOT NULL DEFAULT '',    -- サーバーでのプロファイル名\n        role             TEXT    NOT NULL DEFAULT 'staff', -- staff | manager | executive\n        note             TEXT    NOT NULL DEFAULT '',\n        first_seen_at    INTEGER NOT NULL,\n        last_seen_at     INTEGER NOT NULL,\n        updated_at       INTEGER NOT NULL,\n        PRIMARY KEY (platform, platform_user_id)\n      )",
+   "indexes": [
+    {
+     "name": "idx_staff_members_role",
+     "sql": "CREATE INDEX idx_staff_members_role\n        ON staff_members(role, last_seen_at DESC)"
+    }
+   ],
+   "columns": [
+    {
+     "cid": 0,
+     "name": "platform",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "platform_user_id",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 2
+    },
+    {
+     "cid": 2,
+     "name": "display_name",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "''",
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "profile_name",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "''",
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "role",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "'staff'",
+     "pk": 0
+    },
+    {
+     "cid": 5,
+     "name": "note",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "''",
+     "pk": 0
+    },
+    {
+     "cid": 6,
+     "name": "first_seen_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 7,
+     "name": "last_seen_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 8,
+     "name": "updated_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ]
+  }
+ },
+ "policy": {
+  "default": {
+   "logArchiveDays": 30,
+   "channelArchiveDays": 30,
+   "humanMessageBodyDays": 30,
+   "deliveredInputBodyDays": 3,
+   "personalMetadataDays": 180,
+   "oneShotPromptDays": 30,
+   "oneShotAuditDays": 180,
+   "policyViolationBlockDays": 365
+  },
+  "env": {
+   "logArchiveDays": "CONCORDIA_LOG_ARCHIVE_RETENTION_DAYS",
+   "channelArchiveDays": "CONCORDIA_CHANNEL_ARCHIVE_RETENTION_DAYS",
+   "humanMessageBodyDays": "CONCORDIA_HUMAN_MESSAGE_BODY_RETENTION_DAYS",
+   "deliveredInputBodyDays": "CONCORDIA_DELIVERED_INPUT_BODY_RETENTION_DAYS",
+   "personalMetadataDays": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS",
+   "oneShotPromptDays": "CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS",
+   "oneShotAuditDays": "CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS",
+   "policyViolationBlockDays": "CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS"
+  },
+  "cases": [
+   {
+    "env": {},
+    "policy": {
+     "logArchiveDays": 30,
+     "channelArchiveDays": 30,
+     "humanMessageBodyDays": 30,
+     "deliveredInputBodyDays": 3,
+     "personalMetadataDays": 180,
+     "oneShotPromptDays": 30,
+     "oneShotAuditDays": 180,
+     "policyViolationBlockDays": 365
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "200"
+    },
+    "policy": {
+     "logArchiveDays": 30,
+     "channelArchiveDays": 30,
+     "humanMessageBodyDays": 30,
+     "deliveredInputBodyDays": 3,
+     "personalMetadataDays": 200,
+     "oneShotPromptDays": 30,
+     "oneShotAuditDays": 180,
+     "policyViolationBlockDays": 365
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": " 45 "
+    },
+    "policy": {
+     "logArchiveDays": 30,
+     "channelArchiveDays": 30,
+     "humanMessageBodyDays": 30,
+     "deliveredInputBodyDays": 3,
+     "personalMetadataDays": 45,
+     "oneShotPromptDays": 30,
+     "oneShotAuditDays": 180,
+     "policyViolationBlockDays": 365
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": ""
+    },
+    "policy": {
+     "logArchiveDays": 30,
+     "channelArchiveDays": 30,
+     "humanMessageBodyDays": 30,
+     "deliveredInputBodyDays": 3,
+     "personalMetadataDays": 180,
+     "oneShotPromptDays": 30,
+     "oneShotAuditDays": 180,
+     "policyViolationBlockDays": 365
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "   "
+    },
+    "policy": {
+     "logArchiveDays": 30,
+     "channelArchiveDays": 30,
+     "humanMessageBodyDays": 30,
+     "deliveredInputBodyDays": 3,
+     "personalMetadataDays": 180,
+     "oneShotPromptDays": 30,
+     "oneShotAuditDays": 180,
+     "policyViolationBlockDays": 365
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "0"
+    },
+    "error": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS must be a positive integer (days): 0"
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "-3"
+    },
+    "error": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS must be a positive integer (days): -3"
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "1.5"
+    },
+    "error": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS must be a positive integer (days): 1.5"
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "1e3"
+    },
+    "error": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS must be a positive integer (days): 1e3"
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "abc"
+    },
+    "error": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS must be a positive integer (days): abc"
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "007"
+    },
+    "error": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS (7) must not be shorter than CONCORDIA_HUMAN_MESSAGE_BODY_RETENTION_DAYS (30)"
+   },
+   {
+    "env": {
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "20"
+    },
+    "error": "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS (20) must not be shorter than CONCORDIA_HUMAN_MESSAGE_BODY_RETENTION_DAYS (30)"
+   },
+   {
+    "env": {
+     "CONCORDIA_HUMAN_MESSAGE_BODY_RETENTION_DAYS": "10",
+     "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS": "10"
+    },
+    "policy": {
+     "logArchiveDays": 30,
+     "channelArchiveDays": 30,
+     "humanMessageBodyDays": 10,
+     "deliveredInputBodyDays": 3,
+     "personalMetadataDays": 10,
+     "oneShotPromptDays": 30,
+     "oneShotAuditDays": 180,
+     "policyViolationBlockDays": 365
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS": "200"
+    },
+    "error": "CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS (180) must not be shorter than CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS (200)"
+   },
+   {
+    "env": {
+     "CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS": "200",
+     "CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS": "200"
+    },
+    "policy": {
+     "logArchiveDays": 30,
+     "channelArchiveDays": 30,
+     "humanMessageBodyDays": 30,
+     "deliveredInputBodyDays": 3,
+     "personalMetadataDays": 180,
+     "oneShotPromptDays": 200,
+     "oneShotAuditDays": 200,
+     "policyViolationBlockDays": 365
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_LOG_ARCHIVE_RETENTION_DAYS": "1",
+     "CONCORDIA_CHANNEL_ARCHIVE_RETENTION_DAYS": "2",
+     "CONCORDIA_DELIVERED_INPUT_BODY_RETENTION_DAYS": "9",
+     "CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS": "400"
+    },
+    "policy": {
+     "logArchiveDays": 1,
+     "channelArchiveDays": 2,
+     "humanMessageBodyDays": 30,
+     "deliveredInputBodyDays": 9,
+     "personalMetadataDays": 180,
+     "oneShotPromptDays": 30,
+     "oneShotAuditDays": 180,
+     "policyViolationBlockDays": 400
+    }
+   },
+   {
+    "env": {
+     "CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS": "x1"
+    },
+    "error": "CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS must be a positive integer (days): x1"
+   }
+  ]
+ },
+ "cutoff": [
+  {
+   "now": 1797217200000,
+   "days": 180,
+   "cutoff": 1781665200000
+  },
+  {
+   "now": 1797217200000,
+   "days": 1,
+   "cutoff": 1797130800000
+  },
+  {
+   "now": 0,
+   "days": 30,
+   "cutoff": -2592000000
+  }
+ ],
+ "schedule": [
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": false,
+    "lastSuccessMs": null,
+    "lastAttemptMs": null
+   },
+   "run": true
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": true,
+    "lastSuccessMs": null,
+    "lastAttemptMs": null
+   },
+   "run": true
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": true,
+    "lastSuccessMs": 1797210000000,
+    "lastAttemptMs": null
+   },
+   "run": false
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": true,
+    "lastSuccessMs": 1797206400000,
+    "lastAttemptMs": null
+   },
+   "run": true
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": false,
+    "lastSuccessMs": 1797130800000,
+    "lastAttemptMs": null
+   },
+   "run": false
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": false,
+    "lastSuccessMs": 1797130799999,
+    "lastAttemptMs": null
+   },
+   "run": true
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": false,
+    "lastSuccessMs": null,
+    "lastAttemptMs": 1797215400000
+   },
+   "run": false
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": false,
+    "lastSuccessMs": null,
+    "lastAttemptMs": 1797213600000
+   },
+   "run": true
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": true,
+    "lastSuccessMs": 1797109200000,
+    "lastAttemptMs": 1797216600000
+   },
+   "run": false
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": true,
+    "lastSuccessMs": 1797199200000,
+    "lastAttemptMs": 1797199200000
+   },
+   "run": true
+  },
+  {
+   "input": {
+    "nowMs": 1797217200000,
+    "inNightWindow": true,
+    "lastSuccessMs": 1797199200000,
+    "lastAttemptMs": 1797195600000
+   },
+   "run": true
+  }
+ ],
+ "schedule_constants": {
+  "window": 10800000,
+  "catchUp": 86400000,
+  "retry": 3600000
+ },
+ "state": {
+  "steps": [
+   {
+    "op": "empty",
+    "value": null
+   },
+   {
+    "op": "record",
+    "value": 1797217200000
+   },
+   {
+    "op": "record-again",
+    "value": 1797217205000
+   },
+   {
+    "op": "broken",
+    "value": null
+   }
+  ],
+  "row": [
+   {
+    "key": "retention.last_success_at",
+    "value": "abc"
+   }
+  ]
+ },
+ "erasure_log": [
+  {
+   "name": "default",
+   "days": 180,
+   "chunk": 500,
+   "maxRows": 20000,
+   "ages": [
+    0,
+    179,
+    180,
+    181,
+    400,
+    181,
+    1000
+   ],
+   "seed": [
+    0,
+    179,
+    180,
+    181,
+    400,
+    181,
+    1000
+   ],
+   "calls": [
+    [
+     1781665200000,
+     500,
+     4
+    ],
+    [
+     1781665200000,
+     500,
+     0
+    ]
+   ],
+   "result": {
+    "files": {},
+    "rows": {
+     "erasure-log": {
+      "changed": 4,
+      "truncated": false
+     }
+    },
+    "errors": []
+   },
+   "remaining": [
+    {
+     "id": 1,
+     "kind": "person_erase",
+     "created_at": 1797217200000
+    },
+    {
+     "id": 2,
+     "kind": "message_delete",
+     "created_at": 1781751600000
+    },
+    {
+     "id": 3,
+     "kind": "person_erase",
+     "created_at": 1781665200001
+    }
+   ]
+  },
+  {
+   "name": "chunked",
+   "days": 10,
+   "chunk": 2,
+   "maxRows": 20000,
+   "ages": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    1,
+    2
+   ],
+   "seed": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    1,
+    2
+   ],
+   "calls": [
+    [
+     1796353200000,
+     2,
+     2
+    ],
+    [
+     1796353200000,
+     2,
+     2
+    ],
+    [
+     1796353200000,
+     2,
+     1
+    ],
+    [
+     1796353200000,
+     2,
+     0
+    ]
+   ],
+   "result": {
+    "files": {},
+    "rows": {
+     "erasure-log": {
+      "changed": 5,
+      "truncated": false
+     }
+    },
+    "errors": []
+   },
+   "remaining": [
+    {
+     "id": 6,
+     "kind": "message_delete",
+     "created_at": 1797130800000
+    },
+    {
+     "id": 7,
+     "kind": "person_erase",
+     "created_at": 1797044400000
+    }
+   ]
+  },
+  {
+   "name": "truncated",
+   "days": 10,
+   "chunk": 2,
+   "maxRows": 3,
+   "ages": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    2
+   ],
+   "seed": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    2
+   ],
+   "calls": [
+    [
+     1796353200000,
+     2,
+     2
+    ],
+    [
+     1796353200000,
+     2,
+     2
+    ]
+   ],
+   "result": {
+    "files": {},
+    "rows": {
+     "erasure-log": {
+      "changed": 4,
+      "truncated": true
+     }
+    },
+    "errors": []
+   },
+   "remaining": [
+    {
+     "id": 1,
+     "kind": "person_erase",
+     "created_at": 1796266800000
+    },
+    {
+     "id": 2,
+     "kind": "message_delete",
+     "created_at": 1796180400000
+    },
+    {
+     "id": 7,
+     "kind": "person_erase",
+     "created_at": 1797044400000
+    }
+   ]
+  },
+  {
+   "name": "none",
+   "days": 10,
+   "chunk": 500,
+   "maxRows": 20000,
+   "ages": [
+    1,
+    2,
+    3
+   ],
+   "seed": [
+    1,
+    2,
+    3
+   ],
+   "calls": [
+    [
+     1796353200000,
+     500,
+     0
+    ]
+   ],
+   "result": {
+    "files": {},
+    "rows": {
+     "erasure-log": {
+      "changed": 0,
+      "truncated": false
+     }
+    },
+    "errors": []
+   },
+   "remaining": [
+    {
+     "id": 1,
+     "kind": "person_erase",
+     "created_at": 1797130800000
+    },
+    {
+     "id": 2,
+     "kind": "message_delete",
+     "created_at": 1797044400000
+    },
+    {
+     "id": 3,
+     "kind": "person_erase",
+     "created_at": 1796958000000
+    }
+   ]
+  }
+ ],
+ "vacuum_threshold": 0.1,
+ "wal_health": [
+  {
+   "result": {
+    "busy": 0,
+    "log": 0,
+    "checkpointed": 0
+   },
+   "bytes": 0,
+   "health": {
+    "starved": false,
+    "oversized": false,
+    "pendingFrames": 0
+   }
+  },
+  {
+   "result": {
+    "busy": 0,
+    "log": 10,
+    "checkpointed": 10
+   },
+   "bytes": 100,
+   "health": {
+    "starved": false,
+    "oversized": false,
+    "pendingFrames": 0
+   }
+  },
+  {
+   "result": {
+    "busy": 1,
+    "log": 10,
+    "checkpointed": 10
+   },
+   "bytes": 100,
+   "health": {
+    "starved": true,
+    "oversized": false,
+    "pendingFrames": 0
+   }
+  },
+  {
+   "result": {
+    "busy": 0,
+    "log": 10,
+    "checkpointed": 4
+   },
+   "bytes": 100,
+   "health": {
+    "starved": true,
+    "oversized": false,
+    "pendingFrames": 6
+   }
+  },
+  {
+   "result": {
+    "busy": 0,
+    "log": 4,
+    "checkpointed": 10
+   },
+   "bytes": 100,
+   "health": {
+    "starved": false,
+    "oversized": false,
+    "pendingFrames": 0
+   }
+  },
+  {
+   "result": {
+    "busy": 0,
+    "log": 0,
+    "checkpointed": 0
+   },
+   "bytes": 67108864,
+   "health": {
+    "starved": false,
+    "oversized": false,
+    "pendingFrames": 0
+   }
+  },
+  {
+   "result": {
+    "busy": 0,
+    "log": 0,
+    "checkpointed": 0
+   },
+   "bytes": 67108865,
+   "health": {
+    "starved": false,
+    "oversized": true,
+    "pendingFrames": 0
+   }
+  }
+ ],
+ "person_ids": [
+  {
+   "platform": "discord",
+   "id": "123456789012345678",
+   "valid": true
+  },
+  {
+   "platform": "discord",
+   "id": "abc-def",
+   "valid": false
+  },
+  {
+   "platform": "slack",
+   "id": "U012ABCDEF",
+   "valid": true
+  },
+  {
+   "platform": "slack",
+   "id": "",
+   "valid": false
+  },
+  {
+   "platform": "github",
+   "id": "octo-cat",
+   "valid": true
+  },
+  {
+   "platform": "github",
+   "id": "octo_cat",
+   "valid": false
+  },
+  {
+   "platform": "github",
+   "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "valid": true
+  },
+  {
+   "platform": "github",
+   "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "valid": false
+  },
+  {
+   "platform": "discord",
+   "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "valid": true
+  },
+  {
+   "platform": "discord",
+   "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "valid": false
+  },
+  {
+   "platform": "discord",
+   "id": "x%",
+   "valid": false
+  }
+ ],
+ "person": [
+  {
+   "platform": "discord",
+   "id": "111111111111111111",
+   "exported_at": "2026-12-14T03:00:00.000Z",
+   "staff_members": [
+    {
+     "platform": "discord",
+     "platform_user_id": "111111111111111111",
+     "display_name": "name-111111111111111111",
+     "profile_name": "profile-111111111111111111",
+     "role": "manager",
+     "note": "メモ",
+     "first_seen_at": 100,
+     "last_seen_at": 200,
+     "updated_at": 300
+    }
+   ],
+   "stores": [
+    "chat_messages",
+    "session_messages",
+    "session_events",
+    "conversation_inputs",
+    "chat_message_reactions",
+    "team_discussion_messages",
+    "subsidiary_requests",
+    "knowledge_search_requests",
+    "staff_members",
+    "participants",
+    "requester_profiles",
+    "consultation_intakes",
+    "bounty_reporters",
+    "private_consultations",
+    "hideouts",
+    "github_actors",
+    "sessions",
+    "consult_intake_vouchers",
+    "consult_requester_blocks",
+    "org_budget_person_links",
+    "org_budget_people",
+    "org_budget_limits",
+    "org_budget_usage",
+    "org_budget_reservations",
+    "org_budget_ledger",
+    "org_budget_refusals",
+    "org_budget_admin_log"
+   ],
+   "incomplete": [
+    "consult_requester_blocks (HMAC の印)",
+    "org_budget_person_links",
+    "org_budget_people",
+    "org_budget_limits",
+    "org_budget_usage",
+    "org_budget_reservations",
+    "org_budget_ledger",
+    "org_budget_refusals",
+    "org_budget_admin_log"
+   ],
+   "erased": 1,
+   "erased_again": 0,
+   "log": [
+    {
+     "kind": "person_erase",
+     "platform": "discord",
+     "created_at": 1797217200007
+    },
+    {
+     "kind": "person_erase",
+     "platform": "discord",
+     "created_at": 1797217200009
+    }
+   ],
+   "log_counts": [
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 1,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    },
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 0,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    }
+   ],
+   "staff_left": [
+    {
+     "platform": "discord",
+     "platform_user_id": "222222222222222222"
+    },
+    {
+     "platform": "slack",
+     "platform_user_id": "111111111111111111"
+    },
+    {
+     "platform": "slack",
+     "platform_user_id": "U111"
+    }
+   ]
+  },
+  {
+   "platform": "slack",
+   "id": "U111",
+   "exported_at": "2026-12-14T03:00:00.000Z",
+   "staff_members": [
+    {
+     "platform": "slack",
+     "platform_user_id": "U111",
+     "display_name": "name-U111",
+     "profile_name": "profile-U111",
+     "role": "executive",
+     "note": "slack の人",
+     "first_seen_at": 100,
+     "last_seen_at": 200,
+     "updated_at": 300
+    }
+   ],
+   "stores": [
+    "chat_messages",
+    "session_messages",
+    "session_events",
+    "conversation_inputs",
+    "chat_message_reactions",
+    "team_discussion_messages",
+    "subsidiary_requests",
+    "knowledge_search_requests",
+    "staff_members",
+    "participants",
+    "requester_profiles",
+    "consultation_intakes",
+    "bounty_reporters",
+    "private_consultations",
+    "hideouts",
+    "github_actors",
+    "sessions",
+    "consult_intake_vouchers",
+    "consult_requester_blocks",
+    "org_budget_person_links",
+    "org_budget_people",
+    "org_budget_limits",
+    "org_budget_usage",
+    "org_budget_reservations",
+    "org_budget_ledger",
+    "org_budget_refusals",
+    "org_budget_admin_log"
+   ],
+   "incomplete": [
+    "consult_requester_blocks (HMAC の印)",
+    "org_budget_person_links",
+    "org_budget_people",
+    "org_budget_limits",
+    "org_budget_usage",
+    "org_budget_reservations",
+    "org_budget_ledger",
+    "org_budget_refusals",
+    "org_budget_admin_log"
+   ],
+   "erased": 1,
+   "erased_again": 0,
+   "log": [
+    {
+     "kind": "person_erase",
+     "platform": "slack",
+     "created_at": 1797217200007
+    },
+    {
+     "kind": "person_erase",
+     "platform": "slack",
+     "created_at": 1797217200009
+    }
+   ],
+   "log_counts": [
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 1,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    },
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 0,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    }
+   ],
+   "staff_left": [
+    {
+     "platform": "discord",
+     "platform_user_id": "111111111111111111"
+    },
+    {
+     "platform": "discord",
+     "platform_user_id": "222222222222222222"
+    },
+    {
+     "platform": "slack",
+     "platform_user_id": "111111111111111111"
+    }
+   ]
+  },
+  {
+   "platform": "slack",
+   "id": "999",
+   "exported_at": "2026-12-14T03:00:00.000Z",
+   "staff_members": [],
+   "stores": [
+    "chat_messages",
+    "session_messages",
+    "session_events",
+    "conversation_inputs",
+    "chat_message_reactions",
+    "team_discussion_messages",
+    "subsidiary_requests",
+    "knowledge_search_requests",
+    "staff_members",
+    "participants",
+    "requester_profiles",
+    "consultation_intakes",
+    "bounty_reporters",
+    "private_consultations",
+    "hideouts",
+    "github_actors",
+    "sessions",
+    "consult_intake_vouchers",
+    "consult_requester_blocks",
+    "org_budget_person_links",
+    "org_budget_people",
+    "org_budget_limits",
+    "org_budget_usage",
+    "org_budget_reservations",
+    "org_budget_ledger",
+    "org_budget_refusals",
+    "org_budget_admin_log"
+   ],
+   "incomplete": [
+    "consult_requester_blocks (HMAC の印)",
+    "org_budget_person_links",
+    "org_budget_people",
+    "org_budget_limits",
+    "org_budget_usage",
+    "org_budget_reservations",
+    "org_budget_ledger",
+    "org_budget_refusals",
+    "org_budget_admin_log"
+   ],
+   "erased": 0,
+   "erased_again": 0,
+   "log": [
+    {
+     "kind": "person_erase",
+     "platform": "slack",
+     "created_at": 1797217200007
+    },
+    {
+     "kind": "person_erase",
+     "platform": "slack",
+     "created_at": 1797217200009
+    }
+   ],
+   "log_counts": [
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 0,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    },
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 0,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    }
+   ],
+   "staff_left": [
+    {
+     "platform": "discord",
+     "platform_user_id": "111111111111111111"
+    },
+    {
+     "platform": "discord",
+     "platform_user_id": "222222222222222222"
+    },
+    {
+     "platform": "slack",
+     "platform_user_id": "111111111111111111"
+    },
+    {
+     "platform": "slack",
+     "platform_user_id": "U111"
+    }
+   ]
+  },
+  {
+   "platform": "github",
+   "id": "octo",
+   "exported_at": "2026-12-14T03:00:00.000Z",
+   "staff_members": [],
+   "stores": [
+    "chat_messages",
+    "session_messages",
+    "session_events",
+    "conversation_inputs",
+    "chat_message_reactions",
+    "team_discussion_messages",
+    "subsidiary_requests",
+    "knowledge_search_requests",
+    "staff_members",
+    "participants",
+    "requester_profiles",
+    "consultation_intakes",
+    "bounty_reporters",
+    "private_consultations",
+    "hideouts",
+    "github_actors",
+    "sessions",
+    "consult_intake_vouchers",
+    "consult_requester_blocks",
+    "org_budget_person_links",
+    "org_budget_people",
+    "org_budget_limits",
+    "org_budget_usage",
+    "org_budget_reservations",
+    "org_budget_ledger",
+    "org_budget_refusals",
+    "org_budget_admin_log"
+   ],
+   "incomplete": [],
+   "erased": 0,
+   "erased_again": 0,
+   "log": [
+    {
+     "kind": "person_erase",
+     "platform": "github",
+     "created_at": 1797217200007
+    },
+    {
+     "kind": "person_erase",
+     "platform": "github",
+     "created_at": 1797217200009
+    }
+   ],
+   "log_counts": [
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 0,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    },
+    {
+     "chat_messages": 0,
+     "session_messages": 0,
+     "session_events": 0,
+     "conversation_inputs": 0,
+     "chat_message_reactions": 0,
+     "team_discussion_messages": 0,
+     "subsidiary_requests": 0,
+     "knowledge_search_requests": 0,
+     "staff_members": 0,
+     "participants": 0,
+     "requester_profiles": 0,
+     "consultation_intakes": 0,
+     "bounty_reporters": 0,
+     "private_consultations": 0,
+     "hideouts": 0,
+     "github_actors": 0,
+     "sessions": 0,
+     "consult_intake_vouchers": 0,
+     "consult_requester_blocks": 0,
+     "org_budget_person_links": 0,
+     "org_budget_people": 0,
+     "org_budget_limits": 0,
+     "org_budget_usage": 0,
+     "org_budget_reservations": 0,
+     "org_budget_ledger": 0,
+     "org_budget_refusals": 0,
+     "org_budget_admin_log": 0
+    }
+   ],
+   "staff_left": [
+    {
+     "platform": "discord",
+     "platform_user_id": "111111111111111111"
+    },
+    {
+     "platform": "discord",
+     "platform_user_id": "222222222222222222"
+    },
+    {
+     "platform": "slack",
+     "platform_user_id": "111111111111111111"
+    },
+    {
+     "platform": "slack",
+     "platform_user_id": "U111"
+    }
+   ]
+  }
+ ],
+ "not_covered": [
+  {
+   "store": "transcript_logs / session_messages (AI の応答・転記)",
+   "max_days": 7,
+   "note": "AI の応答や転記がその人の発言を引用していても、 人の発言としては識別できない。 ログ行の保持日数で消える。"
+  },
+  {
+   "store": "log-archive/*.zip",
+   "max_days": 30,
+   "note": "刈ったログ行の zip。 中身を書き換えないので、 zip ごと期限で消える。"
+  },
+  {
+   "store": "logs/channel-archives/*.md",
+   "max_days": 30,
+   "note": "消したセッションチャンネルの全文。 ファイルの最終日から期限で消える。"
+  },
+  {
+   "store": "delegation_runs.rendered_prompt / delegation-prompts/*.md",
+   "max_days": 30,
+   "note": "委託の初回指示に依頼文が入ることがある。 人と結び付けて引けないので期限で消える。"
+  },
+  {
+   "store": "cost_one_shot_calls.prompt",
+   "max_days": 30,
+   "note": "単発の LLM 呼び出しのプロンプト。 期限で本文が消える。"
+  },
+  {
+   "store": "SQLite の WAL",
+   "max_days": 1,
+   "note": "消した行の旧いページが WAL に残る。 毎晩の掃除のあとに切り詰める (観測・GLab の窓口・クラウド実行の台帳も同じ)。"
+  },
+  {
+   "store": "cloud_observation_runs / events (クラウド実行の手順の要約と質問)",
+   "max_days": 30,
+   "note": "要約や質問が人の依頼を引用していても、 人と結び付けて引けない。 実行の終わり (または最後の受信) から期限で本文が消える。"
+  },
+  {
+   "store": "aws_proposals (AWS 実行の提案の入力)",
+   "max_days": 1,
+   "note": "提案の入力は人と結び付けて引けない。 15 分の有効期限で行ごと消える。"
+  },
+  {
+   "store": "glab_unity_spec_drafts の下書き本文",
+   "max_days": 365,
+   "note": "下書きは PR の中身から作るので PR の作者の文章を含みうるが、 人と結び付けて引けない。 判定から期限で本文が消え、 行も期限で消える。"
+  },
+  {
+   "store": "org_budget_ledger / org_budget_reservations (組織キー予算の台帳)",
+   "max_days": 180,
+   "note": "依頼者の印と人の段は外すが、 1 呼び出しの行 (時刻・会社と組織の段・モデル・費用) は会社・組織の額の監査のために残る。 台帳の保存期間で消える。"
+  },
+  {
+   "store": "org_budget_* の廃止した鍵の版の行",
+   "max_days": 180,
+   "note": "照合できなくなった鍵の版の HMAC を持つ行は、 本人の ID から引けない。 それぞれの表の期限 (依頼者の行は最後の使用から) で消える。"
+  },
+  {
+   "store": "SQLite の空き領域",
+   "max_days": 0,
+   "note": "secure_delete で、 消した行のページはその場でゼロ埋めする。 空き領域には残らない。"
+  },
+  {
+   "store": "DB・zip・アーカイブの複製とバックアップ",
+   "max_days": null,
+   "note": "Cc 自身はバックアップを取らない。 取る場合は元の保存期間より長く持たない運用とし、 削除はその複製の持ち主が行う。"
+  },
+  {
+   "store": "Postgres のバックアップ (Postgres へ切り替えた後)",
+   "max_days": 3,
+   "note": "バックアップの世代の日数 (既定 3 日) だけ保存期間が延びる。"
+  },
+  {
+   "store": "KVS (garnet-app。 KVS を使うときだけ)",
+   "max_days": 2,
+   "note": "KVS: 本文と生の ID なし。 ハッシュした ID のキーが最長 25 時間 (相談の上限に達した印)。 人ごとの削除は KVS を探さない。 KVS はディスクに書かず、 止めれば中身が消える。"
+  },
+  {
+   "store": "Revisor の状態 DB (PR の記録・審査レポート・Anatomia の解析・審査キュー・push handoff) とワーカーのログ",
+   "max_days": 365,
+   "note": "Revisor には人ごとの削除が無い。PR の作成者・セッション ID と、会話を引用しうる PR 本文・出典のリンクは、PR の起点 (マージ・クローズ、無ければ最後の更新) から 180 日で落ちる。審査レポート本文と解析は 90 日、終わった審査の job と push handoff の中身は 30 日、ワーカーのログは 14 日、PR の記録 (状態と判定の要約) は 1 年で消える。消した後もファイルの空き領域に残りうる。"
+  },
+  {
+   "store": "AI 事業者の側の記録 (Anthropic・OpenAI)",
+   "max_days": null,
+   "note": "相談の要求と応答は事業者の保存期間に従って事業者の側に残る。 Cc から消せない。"
+  },
+  {
+   "store": "AI 事業者へ送った仮名の ID (metadata.user_id / safety_identifier)",
+   "max_days": null,
+   "note": "依頼者の HMAC から別の鍵で作った値。 事業者の側に残り、 Cc から消せない (事業者の値から Cc の台帳は引けない)。"
+  },
+  {
+   "store": "AI 事業者の管理画面の使用量の記録 (Console など)",
+   "max_days": null,
+   "note": "組織のキーの使用量の記録は事業者の側にある。 Cc から消せない。"
+  },
+  {
+   "store": "拠点 (federation) 側の Cc",
+   "max_days": null,
+   "note": "拠点へ転送した発言は拠点の DB にある。 拠点の管理者に同じ削除を依頼する。"
+  },
+  {
+   "store": "Praeforma の仕様フラグメント",
+   "max_days": null,
+   "note": "人の指示の本文を記録している (ID・表示名は送っていない)。 Praeforma 側で消す。"
+  },
+  {
+   "store": "Discord / Slack 本体",
+   "max_days": null,
+   "note": "元の発言はプラットフォーム側にある。 本人が消すか、 プラットフォームへ依頼する。"
+  }
+ ],
+ "routes": [
+  {
+   "method": "GET",
+   "target": "/people/line/111111111111111111",
+   "body": null,
+   "status": 400,
+   "response": {
+    "error": "invalid_platform"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/people/discord/x%25y",
+   "body": null,
+   "status": 400,
+   "response": {
+    "error": "invalid_user_id"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/people/github/octo_cat",
+   "body": null,
+   "status": 400,
+   "response": {
+    "error": "invalid_user_id"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/people/cernere/not-a-cernere-id!",
+   "body": null,
+   "status": 400,
+   "response": {
+    "error": "invalid_user_id"
+   }
+  },
+  {
+   "method": "GET",
+   "target": "/people/discord/111111111111111111",
+   "body": null,
+   "status": 200,
+   "response": {
+    "platform": "discord",
+    "platform_user_id": "111111111111111111",
+    "staff_members": [
+     {
+      "platform": "discord",
+      "platform_user_id": "111111111111111111",
+      "display_name": "name-111111111111111111",
+      "profile_name": "profile-111111111111111111",
+      "role": "manager",
+      "note": "メモ",
+      "first_seen_at": 100,
+      "last_seen_at": 200,
+      "updated_at": 300
+     }
+    ]
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/discord/111111111111111111",
+   "body": "not json",
+   "status": 400,
+   "response": {
+    "error": "confirm_mismatch",
+    "detail": "body.confirm must repeat the user id"
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/discord/111111111111111111",
+   "body": "{}",
+   "status": 400,
+   "response": {
+    "error": "confirm_mismatch",
+    "detail": "body.confirm must repeat the user id"
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/discord/111111111111111111",
+   "body": "{\"confirm\":\"\"}",
+   "status": 400,
+   "response": {
+    "error": "confirm_mismatch",
+    "detail": "body.confirm must repeat the user id"
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/discord/111111111111111111",
+   "body": "{\"confirm\":\"222222222222222222\"}",
+   "status": 400,
+   "response": {
+    "error": "confirm_mismatch",
+    "detail": "body.confirm must repeat the user id"
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/discord/111111111111111111",
+   "body": "{\"confirm\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+   "status": 400,
+   "response": {
+    "error": "confirm_mismatch",
+    "detail": "body.confirm must repeat the user id"
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/line/1",
+   "body": "{\"confirm\":\"1\"}",
+   "status": 400,
+   "response": {
+    "error": "invalid_platform"
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/discord/111111111111111111",
+   "body": "{\"confirm\":\"111111111111111111\",\"extra\":1}",
+   "status": 200,
+   "response": {
+    "ok": true,
+    "staff_members": 1,
+    "retained": []
+   }
+  },
+  {
+   "method": "DELETE",
+   "target": "/people/discord/111111111111111111",
+   "body": "{\"confirm\":\"111111111111111111\"}",
+   "status": 200,
+   "response": {
+    "ok": true,
+    "staff_members": 0,
+    "retained": []
+   }
+  }
+ ]
+}

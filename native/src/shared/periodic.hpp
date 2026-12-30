@@ -1,3 +1,4 @@
+// Domain: persistence
 // 一定の間隔で 1 つの仕事を回す糸 (TS 版 startSupervisedInterval の代わり)。
 // run_at_start なら始めてすぐ 1 回回す (TS 版の setInterval の前の run() と同じ)。
 // first_after を渡すと最初の回だけその時間で回す (TS 版の setTimeout で遅らせた初回と同じ)。
@@ -14,6 +15,7 @@
 
 namespace concordia::shared {
 
+//Thread-safety: thread-safe (trigger はどの糸からでも呼べる)。例外は start と stop で、持ち主の 1 本の糸から呼ぶ。再入: work は鍵を外して呼ぶので trigger は呼べるが、stop は呼ばない (自分の糸を待つ)
 class Periodic {
 public:
 	Periodic(std::string name, std::chrono::milliseconds interval, std::function<void()> work, std::function<void(const std::string&)> warn,

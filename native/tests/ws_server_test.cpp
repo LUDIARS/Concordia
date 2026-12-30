@@ -83,7 +83,8 @@ struct Fixture {
 		("cc-ws-" + lapilli::crypto::random_hex(6) + ".db");
 	std::atomic<std::int64_t> now_sec{1'767'225'600};
 	std::unique_ptr<sessions::SessionRepository> repo;
-	std::unique_ptr<http::WsHttpServer> server;
+	std::shared_ptr<std::atomic_size_t> connections = std::make_shared<std::atomic_size_t>(0);
+	std::unique_ptr<lapilli::http::Server> server;
 	std::uint16_t port = 0;
 
 	explicit Fixture(bool authorize = true) {
@@ -100,11 +101,11 @@ struct Fixture {
 		deps.sessions = repo.get();
 		if (authorize) deps.authorize_upgrade = [](const auto&) { return true; };
 		deps.now_sec = [this] { return now_sec.load(); };
-		server = std::make_unique<http::WsHttpServer>(server_options,
-			[](lapilli::http::ServerRequest&& request, http::Responder responder) {
-				responder(lapilli::http::ServerResponse::json(200, "{\"path\":\"" + request.path + "\"}"));
+		server = std::make_unique<lapilli::http::Server>(server_options, http::with_session_ws(
+			[](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
+				responder.send(lapilli::http::ServerResponse::json(200, "{\"path\":\"" + request.path + "\"}"));
 			},
-			std::move(deps));
+			std::move(deps), connections));
 		port = server->listen();
 		server->start();
 	}
@@ -159,7 +160,7 @@ LAPILLI_TEST("ws: HTTP and /ws share one port, hello has no registered, ws_clien
 	LAPILLI_CHECK_EQ(hello.at("session_id").get<std::string>(), kId);
 	LAPILLI_CHECK(!hello.contains("registered"));
 	LAPILLI_CHECK(wait_until([&] { return f.repo->find(kId)->ws_clients == 1; }));
-	LAPILLI_CHECK_EQ(f.server->ws_connections(), std::size_t{1});
+	LAPILLI_CHECK_EQ(f.connections->load(), std::size_t{1});
 
 	//受信フレームは捨てられ、接続は保持される
 	client.send(R"({"type":"anything"})");
@@ -170,7 +171,7 @@ LAPILLI_TEST("ws: HTTP and /ws share one port, hello has no registered, ws_clien
 	client.close();
 	LAPILLI_CHECK(wait_until([&] { return f.repo->find(kId)->ws_clients == 0; }));
 	LAPILLI_CHECK_EQ(f.repo->find(kId)->last_seen_at, std::int64_t{1'767'225'900});
-	LAPILLI_CHECK(wait_until([&] { return f.server->ws_connections() == 0; }));
+	LAPILLI_CHECK(wait_until([&] { return f.connections->load() == 0; }));
 }
 
 LAPILLI_TEST("ws: unknown session and enrollment mismatch close with 1008, observer gets hello") {
@@ -194,7 +195,8 @@ LAPILLI_TEST("ws: unknown session and enrollment mismatch close with 1008, obser
 	}
 	{
 		Client client;
-		client.connect(f.port, "/ws?session=" + kId + "&enrollment=spawn-secret");
+		client.ws.set_option(websocket::stream_base::decorator([](websocket::request_type& r) { r.set("x-concordia-enrollment", "spawn-secret"); }));
+		client.connect(f.port, "/ws?session=" + kId);
 		const auto hello = lapilli::json::parse(*client.read());
 		LAPILLI_CHECK_EQ(hello.at("session_id").get<std::string>(), kId);
 		LAPILLI_CHECK(wait_until([&] { return f.repo->find(kId)->ws_clients == 1; }));
@@ -238,5 +240,19 @@ LAPILLI_TEST("ws: no authorizer rejects the upgrade before a registered session 
 	client.ws.handshake(response, "127.0.0.1", "/ws?session=" + kId, error);
 	LAPILLI_CHECK(error);
 	LAPILLI_CHECK_EQ(response.result_int(), 403U);
+	LAPILLI_CHECK_EQ(f.repo->find(kId)->ws_clients, 0);
+}
+
+LAPILLI_TEST("ws: enrollment material is forbidden in the URL") {
+	Fixture f;
+	f.register_session();
+	Client client;
+	tcp::resolver resolver(client.ioc);
+	beast::get_lowest_layer(client.ws).connect(resolver.resolve("127.0.0.1", std::to_string(f.port)));
+	websocket::response_type response;
+	beast::error_code error;
+	client.ws.handshake(response, "127.0.0.1", "/ws?session=" + kId + "&enrollment=fixture-only", error);
+	LAPILLI_CHECK(error);
+	LAPILLI_CHECK_EQ(response.result_int(), 400U);
 	LAPILLI_CHECK_EQ(f.repo->find(kId)->ws_clients, 0);
 }

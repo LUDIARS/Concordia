@@ -4,6 +4,8 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
+    { "pathPattern": "^native/src/sessions/" },
+    { "pathPattern": "^native/tests/sessions_test\\.cpp$" },
     { "pathPattern": "(^|/)src/db/sessions-binding\\.test\\.ts$" },
     {
       "pathPattern": "(^|/)src/db/sessions-repo(\\.test)?\\.ts$"

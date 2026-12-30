@@ -1,3 +1,4 @@
+// Domain: control-cards
 // control_cards の保存 (TS 版 src/control-cards/repository.ts の写し、Hub が使う分)。
 // 接続 1 本を mutex で守る (Hub の読み取りのスレッドと HTTP のスレッドから呼ぶ)。
 #pragma once
@@ -25,6 +26,7 @@ struct CardTriagePatch {
 	std::optional<std::string> human_action;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。例外は set_opened_listener で、複数の糸が使い始める前に置く。再入: opened_listener は鍵を外してから呼ぶので、そこから呼び返してよい
 class ControlCardRepository {
 public:
 	//ensure_schema を済ませた接続を渡す
@@ -82,14 +84,15 @@ SourceSyncResult sync_source_cards(ControlCardRepository& repo, const std::strin
 
 //人が Web から行う捌きと「済み」 (TS 版 ControlCardsService の triage・markDone)。
 //「済み」で閉じられるのはカードが解決状態を持つ出所だけ (human-command と kaizen-proposal、CC-V5-INV-02)。
-//ほかの出所は not_owned (出所で解決する)
+//ほかの出所は not_owned (出所で解決する)。has_proposal は、その source_key の起動の提案があるか (あるカイゼンのカードは実装カードの側で解決する)
 struct HumanCardUpdate {
 	enum class Kind { updated, not_found, closed, not_owned };
 	Kind kind = Kind::not_found;
 	std::optional<ControlCard> card;
 };
 HumanCardUpdate triage_card(ControlCardRepository& repo, const std::string& id, const CardTriagePatch& patch, const std::string& actor,
-	std::int64_t now);
-HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now);
+	std::int64_t now, bool by_ai = false);
+HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now,
+	const std::function<bool(const std::string& source_key)>& has_proposal = {});
 
 } // namespace concordia::control_cards

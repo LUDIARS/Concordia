@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 送り手の永続ジョブの表と走らせ手 (TS 版 job-store.test.ts と同じ場合と、C++ 版の列の糸)
 #include "gen5/job_runner.hpp"
 #include "gen5/job_store.hpp"
@@ -19,7 +20,7 @@ Database memory() {
 	return Database::open(":memory:", options);
 }
 
-const EnabledProject kProject{"ICE", "ICE", std::nullopt, ProjectConfig{"ICE", "p", {}, std::nullopt, std::nullopt}};
+const EnabledProject kProject{.code = "ICE", .name = "ICE", .repo_path = std::nullopt, .config = ProjectConfig{.conflux_project = "ICE", .praeforma_project = "p", .ux_sources = {}, .actio_assignee = std::nullopt, .replay = std::nullopt}};
 
 class FakeProjects final : public ProjectDirectory {
 public:

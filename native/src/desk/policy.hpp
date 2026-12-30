@@ -1,3 +1,4 @@
+// Domain: request-desk
 // 依頼窓口の業務判断 (spec/feature/request-desk.md)。I/O を持たない純関数だけを置く。TS 版の次の写し:
 //   src/desk/desk-request-policy.ts  受付キー・本文の検査・状態遷移・再送の判定
 //   src/desk/routing-policy.ts       対象プロジェクトの決め方・Actio タスクの題
@@ -19,7 +20,7 @@ const char* desk_state_name(DeskState state);
 std::optional<DeskState> parse_desk_state(std::string_view text);
 
 inline constexpr std::int64_t kDeskLaunchConfirmWindowMs = 5LL * 60 * 1000;
-inline constexpr std::size_t kDeskBodyMaxChars = 16'000;
+inline constexpr std::size_t kDeskBodyMaxChars = 7'000;	//受け手へ渡す文の上限 (8000) から、前書きの分を引いた長さ。TS 版は 16000
 inline constexpr std::size_t kDeskRequesterMaxChars = 200;
 //TS 版 routing-dispatcher.ts の WAIT_MS・POLL_MS と巡回の間隔 (desk-routing の tick)
 inline constexpr std::int64_t kDeskWaitMs = 10'000;
@@ -132,7 +133,7 @@ std::string desk_ledger_brief(const DeskRequest& request, const DeskProject& pro
 
 //台帳で見えた行 (federation::TaskView の要る分)
 struct LedgerSnapshot {
-	enum class State { queued, leased, done, failed, needs_human, rejected };
+	enum class State { queued, leased, done, failed, needs_human, rejected, result_unknown };
 	State state = State::queued;
 	std::optional<std::string> runner_id;
 	std::string summary;	//結果の要約、無ければ精査の理由
@@ -174,5 +175,7 @@ std::string js_slice(std::string_view text, std::size_t units);
 //Array.from(text).slice(0, n) (コードポイント)
 std::string code_point_slice(std::string_view text, std::size_t count);
 std::size_t code_point_count(std::string_view text);
+//replace(/\s+/g, " ") (JS の \s の並びを空白 1 つに)
+std::string js_collapse_spaces(std::string_view text);
 
 } // namespace concordia::desk

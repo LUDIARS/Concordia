@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 #include "line_webhook/runtime.hpp"
 
 #include "shared/secret_box.hpp"
@@ -8,7 +9,7 @@
 namespace concordia::line_webhook {
 
 using lapilli::Json;
-using concordia::http::Responder;
+using lapilli::http::Responder;
 using lapilli::http::ServerRequest;
 using lapilli::http::ServerResponse;
 
@@ -84,7 +85,7 @@ void Runtime::write_targets_setting(const std::vector<std::string>& entries) {
 	settings_->set(std::string(kTargetsSettingKey), lapilli::json::stringify(Json(entries)));
 }
 
-http::Handler Runtime::wrap(http::Handler next) {
+lapilli::http::Handler Runtime::wrap(lapilli::http::Handler next) {
 	return [this, next = std::move(next)](ServerRequest&& request, Responder responder) {
 		if (!is_line_hook_path(request.path)) {
 			next(std::move(request), std::move(responder));
@@ -100,10 +101,10 @@ http::Handler Runtime::wrap(http::Handler next) {
 			} catch (const std::exception&) {
 				//中身 (DB の文言など) はログに出さない
 				log("line webhook failed (internal error) status=500");
-				responder(plain_error(500, "internal_error"));
+				responder.send(plain_error(500, "internal_error"));
 				return;
 			}
-			responder(std::move(result.response));
+			responder.send(std::move(result.response));
 			if (result.after) {
 				try {
 					result.after();
@@ -115,7 +116,7 @@ http::Handler Runtime::wrap(http::Handler next) {
 		if (!queued) {
 			auto response = plain_error(503, "busy");
 			lapilli::http::set_header(response.headers, "retry-after", "1");
-			responder(std::move(response));
+			responder.send(std::move(response));
 		}
 	};
 }

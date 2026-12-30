@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // 冪等の記録 → 中継トークン → 転送 → 応答の検証 → LINE への push の依頼
 // (TS 版 src/discord-chat-relay/message-ledger.ts・relay-service.ts の写し。
 // spec/feature/discord-chat-relay.md §転送・§サービスの応答と Discord への投稿・§お知らせチャンネル、DCR-INV-03・07・09・15)。
@@ -27,6 +28,7 @@ namespace concordia::chat_relay {
 inline constexpr std::size_t kDefaultLedgerCapacity = 5000;
 
 //同じ messageId を 1 回だけ転送するための記録 (DCR-INV-03)。糸をまたいで使える
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class MessageLedger {
 public:
 	explicit MessageLedger(std::size_t capacity = kDefaultLedgerCapacity) : capacity_(capacity) {}

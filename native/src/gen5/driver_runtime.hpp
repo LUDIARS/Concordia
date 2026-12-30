@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手の組み立て (TS 版 driver-runtime.ts の写しのうち C++ 版に作る分)。
 // CONCORDIA_GEN5_PROJECTS が空なら作らない (他のプロジェクトに影響しない)。
 // 変更列は seq で見張る (起動したときの最後の seq より後を、間隔ごとに読む)。TS 版の購読と同じく、起動前の記録は拾わない。
@@ -34,6 +35,7 @@ struct DriverRuntimeOptions {
 	std::chrono::milliseconds job_interval{5000};
 };
 
+//Thread-safety: thread-compatible (create・start・stop・poll_once は持ち主の 1 本の糸から。start の後の poll_once は feed_ の糸だけが呼ぶ)。再入: 呼び返しから stop を呼ばない (自分の糸を待つ)
 class DriverRuntime {
 public:
 	//config が空なら nullptr

@@ -1,4 +1,8 @@
+// Domain: chat-platforms
 #include "notify/discord_interactions.hpp"
+
+#include <charconv>
+#include <memory>
 
 namespace concordia::notify {
 
@@ -15,11 +19,24 @@ std::optional<std::string> text_at(const Json& object, const char* key) {
 
 } // namespace
 
+std::string focused_value(const Json& options) {
+	if (!options.is_array()) return {};
+	for (const auto& option : options) {
+		if (!option.is_object()) continue;
+		if (option.value("focused", Json(false)) == true) return text_at(option, "value").value_or("");
+		if (option.contains("options")) {
+			if (auto inner = focused_value(option.at("options")); !inner.empty()) return inner;
+		}
+	}
+	return {};
+}
+
 std::optional<InteractionContext> parse_command_interaction(const Json& data) {
 	if (!data.is_object()) return std::nullopt;
 	const auto type = data.find("type");
-	if (type == data.end() || !type->is_number_integer() || type->get<int>() != 2) return std::nullopt;
+	if (type == data.end() || !type->is_number_integer() || (type->get<int>() != 2 && type->get<int>() != 4)) return std::nullopt;
 	InteractionContext context;
+	context.completing = type->get<int>() == 4;
 	const auto id = text_at(data, "id");
 	const auto token = text_at(data, "token");
 	const auto application = text_at(data, "application_id");
@@ -34,6 +51,8 @@ std::optional<InteractionContext> parse_command_interaction(const Json& data) {
 	std::optional<std::string> user;
 	if (const auto member = data.find("member"); member != data.end() && member->is_object() && member->contains("user")) {
 		user = text_at(member->at("user"), "id");
+		const auto held = text_at(*member, "permissions").value_or("0");
+		std::from_chars(held.data(), held.data() + held.size(), context.member_permissions);
 	} else if (const auto u = data.find("user"); u != data.end()) {
 		user = text_at(*u, "id");
 	}
@@ -45,6 +64,7 @@ std::optional<InteractionContext> parse_command_interaction(const Json& data) {
 	if (!name || name->empty()) return std::nullopt;
 	context.command = *name;
 	if (const auto options = body->find("options"); options != body->end() && options->is_array()) context.options = *options;
+	if (const auto resolved = body->find("resolved"); resolved != body->end() && resolved->is_object()) context.resolved = *resolved;
 	return context;
 }
 
@@ -86,10 +106,34 @@ void InteractionRouter::send_original(const InteractionContext& context, const I
 	if (!sent.ok) warn_("discord interaction /" + context.command + " reply failed: " + sent.error);
 }
 
+void InteractionRouter::callback(const InteractionContext& context, int type, Json data) const {
+	const auto sent = rest_.call("POST", "/interactions/" + context.id + "/" + context.token + "/callback", Json{{"type", type}, {"data", std::move(data)}});
+	if (!sent.ok) warn_("discord interaction /" + context.command + " reply failed: " + sent.error);
+}
+
+//候補を出せないときは空の一覧 (入力はそのまま続けられる)
+void InteractionRouter::complete(const InteractionContext& context, const SlashCommand* command) const {
+	Json choices = Json::array();
+	try {
+		if (command != nullptr && command->choices) choices = command->choices(context);
+	} catch (const std::exception& error) {
+		warn_("discord command /" + context.command + " choices failed: " + error.what());
+	}
+	callback(context, 8, Json{{"choices", std::move(choices)}});
+}
+
 void InteractionRouter::handle(const Json& data) const {
 	auto context = parse_command_interaction(data);
 	if (!context) return;
 	const SlashCommand* command = find(*context);
+	if (context->completing) return complete(*context, command);
+	if (command != nullptr && command->modal) {
+		try {
+			if (auto modal = command->modal(*context); !modal.is_null()) return callback(*context, 9, std::move(modal));
+		} catch (const std::exception& error) {
+			warn_("discord command /" + command->name + " modal failed: " + error.what());
+		}
+	}
 	if (command != nullptr && command->guard) {
 		std::optional<InteractionReply> denied;
 		try {
@@ -99,17 +143,7 @@ void InteractionRouter::handle(const Json& data) const {
 			denied = InteractionReply{std::string(kInteractionFailed), true, Json::array()};
 		}
 		if (denied) {
-			Json message = Json::object();
-			message["content"] = denied->content;
-			message["flags"] = 64;
-			Json allowed = Json::object();
-			allowed["parse"] = Json::array();
-			message["allowed_mentions"] = std::move(allowed);
-			Json body = Json::object();
-			body["type"] = 4;
-			body["data"] = std::move(message);
-			const auto sent = rest_.call("POST", "/interactions/" + context->id + "/" + context->token + "/callback", body);
-			if (!sent.ok) warn_("discord interaction /" + context->command + " reply failed: " + sent.error);
+			callback(*context, 4, Json{{"content", denied->content}, {"flags", 64}, {"allowed_mentions", Json{{"parse", Json::array()}}}});
 			return;
 		}
 	}
@@ -129,7 +163,8 @@ void InteractionRouter::handle(const Json& data) const {
 		const InteractionContext base = *context;
 		context->edit = [this, base](const std::string& content) { send_original(base, InteractionReply{content, false, Json::array()}); };
 		if (command->post) {
-			auto job = [this, context = *context] { send_original(context, decide(context)); };
+			const auto held = std::make_shared<const InteractionContext>(*context);
+			auto job = [this, held] { send_original(*held, decide(*held)); };
 			bool queued = false;
 			try {
 				queued = command->post(*context, job);
@@ -148,13 +183,9 @@ void InteractionRouter::handle(const Json& data) const {
 	if (!reply.embeds.empty()) message["embeds"] = reply.embeds;
 	Json allowed = Json::object();
 	allowed["parse"] = Json::array();
-	Json body = Json::object();
-	body["type"] = 4;	//CHANNEL_MESSAGE_WITH_SOURCE
 	if (reply.ephemeral) message["flags"] = 64;
 	message["allowed_mentions"] = std::move(allowed);
-	body["data"] = std::move(message);
-	const auto sent = rest_.call("POST", "/interactions/" + context->id + "/" + context->token + "/callback", body);
-	if (!sent.ok) warn_("discord interaction /" + context->command + " reply failed: " + sent.error);
+	callback(*context, 4, std::move(message));	//CHANNEL_MESSAGE_WITH_SOURCE
 }
 
 Json InteractionRouter::definitions() const {
@@ -165,6 +196,8 @@ Json InteractionRouter::definitions() const {
 		item["description"] = command.description;
 		item["type"] = 1;
 		if (!command.options.empty()) item["options"] = command.options;
+		if (command.default_member_permissions) item["default_member_permissions"] = *command.default_member_permissions;
+		if (command.guild_only) item["dm_permission"] = false;
 		out.push_back(std::move(item));
 	}
 	return out;

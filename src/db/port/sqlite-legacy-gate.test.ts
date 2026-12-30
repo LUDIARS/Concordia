@@ -138,6 +138,18 @@ describe("SQLite transactions do not wait for anything but the database", () => 
     expect(await keys(port)).toEqual([]);
   });
 
+  it("rolls back even when a timer is due before the next immediate", async () => {
+    const { port } = openPair();
+    await expect(port.transaction(async (tx) => {
+      await tx.exec("INSERT INTO kv (key, value) VALUES ('due', '1')");
+      const timer = waitTimeout(1);
+      // 同じコールバックの中でタイマーを満期にし、次の check より先に再開させる。
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      await timer;
+    })).rejects.toMatchObject({ reason: "yielded" });
+    expect(await keys(port)).toEqual([]);
+  });
+
   it("fails at the end when the callback yields after its last operation", async () => {
     const { port } = openPair();
     const error = await port.transaction(async (tx) => {

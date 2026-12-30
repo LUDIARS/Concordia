@@ -6,6 +6,12 @@
   "membership": [
     {
       "pathPattern": "(^|/)src/deploy/(notice|deploy-service|outcome|record|watch)(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/deploy/checkout_deploy\\."
+    },
+    {
+      "pathPattern": "^native/tests/checkout_deploy_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"checkout-published-deploy\" domain: checkout 前進通知の購読と、サービスがあるリポだけの build → Excubitor 再起動、および実行有無の理由付き記録。",

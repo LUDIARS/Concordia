@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合の口: 接続元の決まり (TS 版 transport-policy.test.ts)、拠点の登録簿、WebSocket の口と台帳のつなぎ
 #include "federation/listener.hpp"
 #include "federation/sites_repo.hpp"
@@ -266,6 +267,34 @@ LAPILLI_TEST("口: hello が通れば welcome。claim には台帳が応え、�
 	const auto assigned = lapilli::json::try_parse(c.read().text.value_or("{}"));
 	LAPILLI_CHECK(assigned && (*assigned)["type"] == "task-assign" && (*assigned)["assignments"].size() == 1);
 	LAPILLI_CHECK((*assigned)["assignments"][0]["brief"] == "直して");
+}
+
+LAPILLI_TEST("口: 管制の側の失敗は、その接続だけを切る。ほかの拠点も、直った後のつなぎ直しも通る") {
+	Setup t;
+	Client a;
+	a.connect(t.port);
+	a.send(hello("site-a", t.token_a));
+	LAPILLI_CHECK(a.read().text.has_value());
+	const auto alter = [&](const char* sql) {
+		auto db = Database::open(t.path.string(), create_options());
+		db.exec(sql);
+	};
+	alter("ALTER TABLE federation_sites RENAME TO federation_sites_away");
+	{
+		Client b;
+		b.connect(t.port);
+		b.send(hello("site-a", t.token_a));
+		LAPILLI_CHECK_EQ(b.read_until_closed(), 1011);
+	}
+	LAPILLI_CHECK_EQ(t.log_count("federation connection failed"), 1);
+	LAPILLI_CHECK_EQ(t.log_count("auth failed"), 0);	//トークンの誤りとしては数えない
+	alter("ALTER TABLE federation_sites_away RENAME TO federation_sites");
+	a.send(claim("c-1"));
+	LAPILLI_CHECK_EQ(a.read().text.value_or("?"), std::string(R"({"v":1,"type":"task-assign","request_id":"c-1","assignments":[]})"));
+	Client again;
+	again.connect(t.port);
+	again.send(hello("site-a", t.token_a));
+	LAPILLI_CHECK(again.read().text.value_or("").find("welcome") != std::string::npos);
 }
 
 LAPILLI_TEST("口: トークン違い・hello 以外が先・壊れたフレームは error を返して 1008 で切る") {

@@ -1,3 +1,4 @@
+// Domain: governance
 // PR の一覧の入力の正規化 (TS 版 src/pr/normalize.ts の isOwnerRepo・prUrlFor の写し。normalizeRepoOrigin は
 // shared/repo_origin.hpp にある)。
 #pragma once

@@ -1,3 +1,4 @@
+// Domain: http-interface
 #include "http/slow_lane.hpp"
 
 #include <lapilli/json.hpp>
@@ -54,21 +55,27 @@ void SlowLane::run() {
 	}
 }
 
-Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
 	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane) {
-	return [handle = std::move(handle), slow = std::move(slow), &lane](lapilli::http::ServerRequest&& request, Responder responder) {
-		if (!slow(request)) {
-			responder(handle(request));
+	auto inline_answer = [handle](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) { responder.send(handle(request)); };
+	return divert(std::move(handle), std::move(slow), lane, std::move(inline_answer));
+}
+
+lapilli::http::Handler divert(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+	std::function<bool(const lapilli::http::ServerRequest& request)> matches, SlowLane& lane, lapilli::http::Handler rest) {
+	return [handle = std::move(handle), matches = std::move(matches), &lane, rest = std::move(rest)](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
+		if (!matches(request)) {
+			rest(std::move(request), std::move(responder));
 			return;
 		}
 		auto shared = std::make_shared<lapilli::http::ServerRequest>(std::move(request));
-		const bool queued = lane.post([handle, shared, responder] { responder(handle(*shared)); });
+		const bool queued = lane.post([handle, shared, responder] { responder.send(handle(*shared)); });
 		if (!queued) {
 			lapilli::Json body = lapilli::Json::object();
 			body["error"] = "busy";
 			auto response = lapilli::http::ServerResponse::json(503, lapilli::json::stringify(body));
 			lapilli::http::set_header(response.headers, "retry-after", "1");
-			responder(std::move(response));
+			responder.send(std::move(response));
 		}
 	};
 }

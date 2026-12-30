@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 送り手が積む記録・ジョブ・Conflux への提案の決定的なキー (TS 版 src/gen5-flow/domain/driver-keys.ts の写し)。
 // 同じ元の出来事からは何度呼んでも同じキーになる。sha256 の先頭 24 桁に縮める。
 #pragma once

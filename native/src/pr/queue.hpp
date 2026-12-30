@@ -1,3 +1,4 @@
+// Domain: governance
 // PR のキュー (TS 版 src/pr/queue.ts) と、その Markdown (TS 版 src/pr/render.ts)、PR キューのチャンネルに置く本文
 // (TS 版 src/api/chat-read-models.ts の getPrQueueSnapshot・truncateForDiscord) の写し。
 //   - バケット: approved → マージ可、reviewing / changes_requested → 進行中、ほか → レビュー待ち

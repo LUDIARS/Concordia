@@ -208,7 +208,7 @@ Cc が行う (サービスはしない)。対象はそのチャネルの enabled
 
 ```text
 {"name":"mf","url":"http://192.0.2.10:8080/integrations/line/webhook","host":"mf-hook.example.test","enabled":true,"channel":"ludiars","keywords":["おてつだい"]}
-{"name":"mm","url":"http://192.0.2.11:5180/integrations/line/webhook","enabled":true,"channel":"ludiars","keywords":["メモリア"]}
+{"name":"mm","url":"http://192.0.2.11:5180/api/integrations/line/webhook","enabled":true,"channel":"ludiars","keywords":["メモリア"]}
 ```
 
 - LINE-WH-INV-08: `name` / `channel` は英小文字・数字・ハイフン (64 文字以内)、`url` は http / https (資格情報入り

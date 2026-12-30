@@ -1,0 +1,24 @@
+{
+  "flow": "ship",
+  "rev": 1,
+  "summary": "変更を正規のブランチへ公開する",
+  "start": {"by": ["person"]},
+  "inputs": {
+    "change": {"type": "id", "required": true},
+    "head": {"type": "commit", "required": true},
+    "pr": {"type": "id", "required": true}
+  },
+  "initial": "confirm",
+  "states": [
+    {
+      "id": "confirm",
+      "summary": "審査に出した変更を確かめる",
+      "decision": {"role": "reviewer", "command": "公開の証跡の確認へ進める", "reason": "対象の変更を人が確かめる", "expiresMs": 86400000},
+      "result": {"approved": "done", "denied": "stopped", "expired": "stopped"}
+    },
+    {"id": "done", "summary": "正規のブランチに公開された", "end": "completed"},
+    {"id": "stopped", "summary": "公開しないと決めた", "end": "cancelled"}
+  ],
+  "criteria": [],
+  "publication": {"change": {"input": "change"}, "head": {"input": "head"}, "pr": {"input": "pr"}}
+}

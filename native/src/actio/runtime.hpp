@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の口の組み立て (TS 版 src/bootstrap/core.ts の ActioTransport・cachedActioProjects・createActioBindingReader の配線)。
 //   - 紐付けは起動時に 1 回だけ読む (CONCORDIA_ACTIO_TASK_BINDINGS か EXCUBITOR_SERVICE_CONFIG_JSON の actioTaskBindings)。
 //     形が違えば起動を止める (main が終了コード 2 にする)

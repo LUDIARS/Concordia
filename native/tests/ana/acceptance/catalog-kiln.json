@@ -1,0 +1,64 @@
+{
+  "schema": "1.0.0",
+  "service": "kiln",
+  "revision": 4,
+  "summary": "焼いた束を棚に置く",
+  "answers": [
+    {
+      "subject": "bundle.shelf.place",
+      "version": "2.1.0",
+      "summary": "確かめた束を棚に置く",
+      "needs": {
+        "bundle": {"type": "id", "required": true},
+        "commit": {"type": "commit", "required": true},
+        "digest": {"type": "hash", "required": true},
+        "lot": {"type": "positive", "required": true}
+      },
+      "outcomes": [
+        {"name": "kept", "gives": {"shelf": {"type": "id", "required": true}}, "touches": []},
+        {
+          "name": "placed",
+          "gives": {
+            "digest": {"type": "hash", "required": true},
+            "lot": {"type": "positive", "required": true},
+            "shelf": {"type": "id", "required": true}
+          },
+          "touches": [{"of": "shelf", "state": "filled"}]
+        }
+      ],
+      "errors": [
+        {"name": "bad-lot", "retryable": false, "effect": "none", "recovery": "correct"},
+        {"name": "half-placed", "retryable": false, "effect": "partial", "recovery": "manual"},
+        {"name": "shelf-busy", "retryable": true, "effect": "none", "recovery": "retry"}
+      ],
+      "events": ["bundle.shelf.filled"],
+      "exec": {
+        "mode": "job",
+        "effect": "write",
+        "dedupe": "durable",
+        "cancel": "cooperative",
+        "waitMs": 500,
+        "timeoutMs": 20000,
+        "retainMs": 604800000,
+        "maxAttempts": 3,
+        "via": "relay",
+        "report": "self",
+        "heartbeatMs": 4000
+      },
+      "auth": {"actor": "person", "scopes": ["bundle.shelf.place"], "resource": ["project", "bundle"], "approval": "human", "role": "keeper"},
+      "lifecycle": {"state": "active"}
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [{"subject": "bundle.shelf.filled", "of": "shelf", "fields": {"lot": {"type": "positive", "required": true}}}],
+  "machines": [
+    {
+      "of": "shelf",
+      "states": ["empty", "filled"],
+      "initial": "empty",
+      "terminal": ["filled"],
+      "transitions": [{"from": "empty", "on": "bundle.shelf.filled", "to": "filled"}]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の流れの状態の判定 (純関数、spec/feature/gen5-flow-status.md CC-GEN5-STATUS-02/03/04)。
 // TS 版 src/gen5-flow/domain/status.ts の写し。時刻は呼び手が渡す。
 #pragma once

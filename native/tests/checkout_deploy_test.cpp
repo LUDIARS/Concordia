@@ -1,3 +1,4 @@
+// Domain: checkout-published-deploy
 // P7g: checkout 前進の deploy (claim → build → Excubitor 経由の再起動) と、Revisor の知らせの重複の抑止。
 // 期待値は TS 版 (src/deploy/deploy-service.ts・outcome.ts・watch.ts) を native/parity/tools/deploy_notices.mjs で
 // 動かして書き出したもの (native/parity/fixtures/deploy_notices.json の checkout_deploy と watch)。
@@ -6,6 +7,8 @@
 #include "checkouts/claims.hpp"
 #include "deploy/checkout_deploy.hpp"
 #include "http/revisor_write_routes.hpp"
+#include "support/root_text.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -17,7 +20,11 @@
 #include <sstream>
 #include <thread>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::deploy;
@@ -61,11 +68,6 @@ struct TempDir {
 std::optional<std::string> opt_text(const Json& value) {
 	if (!value.is_string()) return std::nullopt;
 	return value.get<std::string>();
-}
-
-std::string replace_all(std::string text, const std::string& from, const std::string& to) {
-	for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) text.replace(at, from.size(), to);
-	return text;
 }
 
 } // namespace
@@ -117,11 +119,11 @@ LAPILLI_TEST("checkout 前進の deploy は TS 版と同じ (台本 17 通り)")
 		deps.claims = &claims;
 		const auto& build = scenario.at("build");
 		deps.build = [&](const std::string& path) {
-			calls.push_back("build:" + replace_all(path, root.dir, "<ROOT>"));
+			calls.push_back("build:" + test::mask_root(path, root.dir));
 			if (build.is_null()) return release::BuildResult{true, true, std::nullopt};
 			return release::BuildResult{build.at("ok").get<bool>(), build.at("ran").get<bool>(), build.contains("error") ? opt_text(build.at("error")) : std::nullopt};
 		};
-		deps.now_ms = [now_ms] { return now_ms; };
+		deps.now_ms = [] { return now_ms; };
 		CheckoutDeployer deployer(std::move(deps));
 		const auto& input = scenario.at("input");
 		const auto outcome = deployer.deploy(CheckoutDeployInput{opt_text(input.at("repository")), opt_text(input.at("sha"))});

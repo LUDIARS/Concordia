@@ -69,6 +69,12 @@
     },
     {
       "pathPattern": "(^|/)spec/plan/2026-11-24-parttimer-to-agents\\.md$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/cron/(?!instructions\\.)"
+    },
+    {
+      "pathPattern": "^native/tests/(?:cron_agents|cron_retry)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"parttimer-review-scheduling\" domain: scheduled parttimer review templates, cron registration, settings UI labels, and legacy schedule migration.",

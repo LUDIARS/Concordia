@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 外の源を読む口 (今は /v1/gen5/...) を HTTP の I/O の糸から外して答える小さな作業の列。
 // 糸の数と待ち行列の長さに上限を持ち、溢れたら 503 busy をすぐ返す (I/O の糸を止めない)。
 #pragma once
@@ -12,20 +13,7 @@
 
 namespace concordia::http {
 
-//応答の口。lapilli の Responder は lapilli の server の中だけで作れるため、
-//WS /ws を同じポートで受ける http/ws_server と共有できるよう関数で受ける。
-//最初の 1 回だけが届き、2 回目以降は false (lapilli の Responder と同じ)
-using Responder = std::function<bool(lapilli::http::ServerResponse)>;
-using Handler = std::function<void(lapilli::http::ServerRequest&&, Responder)>;
-
-//lapilli の server へ渡す形へ写す (WS を使わない通常起動はこちら)
-inline lapilli::http::Handler lapilli_handler(Handler handler) {
-	return [handler = std::move(handler)](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
-		handler(std::move(request),
-			[responder](lapilli::http::ServerResponse response) { return responder.send(std::move(response)); });
-	};
-}
-
+//Thread-safety: thread-safe (post はどの糸からでも呼べる)。例外は stop で、持ち主の 1 本の糸から呼ぶ。再入: 仕事の中から post は呼べるが、stop は呼ばない (自分の糸を待つ)
 class SlowLane {
 public:
 	using Job = std::function<void()>;
@@ -50,7 +38,11 @@ private:
 };
 
 //slow(request) に当たる要求は lane で、それ以外は I/O の糸でそのまま答える
-Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
 	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane);
+
+//lane に当たる要求だけを lane で答え、それ以外は rest に渡す
+lapilli::http::Handler divert(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+	std::function<bool(const lapilli::http::ServerRequest& request)> matches, SlowLane& lane, lapilli::http::Handler rest);
 
 } // namespace concordia::http

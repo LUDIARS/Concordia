@@ -1,3 +1,4 @@
+// Domain: service-hub
 #include "hub/hub_reader.hpp"
 
 #include <lapilli/http/client.hpp>

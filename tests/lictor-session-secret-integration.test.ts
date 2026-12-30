@@ -48,6 +48,7 @@ import {
   takeOwnerStampTokenFromEnv,
 } from "../src/shared/owner-stamp-token.js";
 import { REMOTE_CALLER_TOKEN_ENV } from "../src/shared/remote-caller-token.js";
+import { TENDENTIA_CALLER_TOKEN_ENV } from "../src/shared/tendentia-caller-token.js";
 import { WIDGET_CALLER_TOKEN_ENV } from "../src/shared/widget-caller-token.js";
 import { PERSONAL_CONTRACT_REFUSED, personalContractDelegationGate } from "../src/personal-contract/launch-origin.js";
 import { DelegationService } from "../src/delegation/service.js";
@@ -283,6 +284,7 @@ describe("Concordia ↔ Lictor 連携再現テスト (段 6: セッション秘�
       [SESSION_SECRET_ENV]: sessionSecret,
       [WIDGET_CALLER_TOKEN_ENV]: widgetToken,
       [REMOTE_CALLER_TOKEN_ENV]: remoteToken,
+      concordia_tendentia_token: "inherited-tendentia-token",
       CONCORDIA_HOST: "127.0.0.1",
     };
     const req = {
@@ -294,6 +296,7 @@ describe("Concordia ↔ Lictor 連携再現テスト (段 6: セッション秘�
         [SESSION_SECRET_ENV]: sessionSecret,
         [WIDGET_CALLER_TOKEN_ENV]: widgetToken,
         [REMOTE_CALLER_TOKEN_ENV]: remoteToken,
+        [TENDENTIA_CALLER_TOKEN_ENV]: "requested-tendentia-token",
         CONCORDIA_DELEGATION_CALL_NAME: "neon",
       },
     };
@@ -310,6 +313,7 @@ describe("Concordia ↔ Lictor 連携再現テスト (段 6: セッション秘�
     expect(childEnv[SESSION_SECRET_ENV]).toBeUndefined();
     expect(childEnv[WIDGET_CALLER_TOKEN_ENV]).toBeUndefined();
     expect(childEnv[REMOTE_CALLER_TOKEN_ENV]).toBeUndefined();
+    expect(Object.keys(childEnv).filter((key) => key.toUpperCase() === TENDENTIA_CALLER_TOKEN_ENV)).toEqual([]);
     expect(childEnv.CONCORDIA_DELEGATION_CALL_NAME).toBe("neon");
 
     const macDelta = buildSpawnEnvDelta(req, "spawn-test-1", leakedInherited);
@@ -317,6 +321,7 @@ describe("Concordia ↔ Lictor 連携再現テスト (段 6: セッション秘�
     expect(macDelta[SESSION_SECRET_ENV]).toBeUndefined();
     expect(macDelta[WIDGET_CALLER_TOKEN_ENV]).toBeUndefined();
     expect(macDelta[REMOTE_CALLER_TOKEN_ENV]).toBeUndefined();
+    expect(macDelta[TENDENTIA_CALLER_TOKEN_ENV]).toBeUndefined();
   });
 
   it("WebSocket 接続・inject・セッションイベント: Lictor セッション登録から WS 接続・イベント送信・inject 受信まで一連で動作する", async () => {

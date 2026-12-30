@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 段階と周回の判定、送り手のキー (TS 版 cycle.test.ts と driver-keys.ts)
 #include "gen5/cycle.hpp"
 #include "gen5/keys.hpp"

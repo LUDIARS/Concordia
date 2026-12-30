@@ -1,0 +1,644 @@
+{
+  "group": "Ludellus",
+  "title": "order-made-gaming",
+  "definition": {
+    "inputs": {
+      "resource": {
+        "type": "id",
+        "required": true
+      },
+      "subject": {
+        "type": "id",
+        "required": true
+      },
+      "base": {
+        "type": "positive",
+        "required": true
+      },
+      "actor": {
+        "type": "enum",
+        "required": true,
+        "values": [
+          "guardian",
+          "self"
+        ]
+      },
+      "private-ref": {
+        "type": "id",
+        "required": true
+      },
+      "outcome": {
+        "type": "enum",
+        "required": true,
+        "values": [
+          "accept",
+          "restore"
+        ]
+      }
+    },
+    "outputs": {
+      "result": {
+        "type": "id",
+        "required": true,
+        "from": {
+          "ref": "result"
+        }
+      },
+      "revision": {
+        "type": "positive",
+        "required": true,
+        "from": {
+          "ref": "revision"
+        }
+      }
+    },
+    "initial": "context",
+    "states": [
+      {
+        "id": "context",
+        "summary": "本人・保護者の許可と最小設定を照合",
+        "ask": "nodes.v1.lookup",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "c322dd5e7f6298c5e8824c8c814426c9c5d4437a353b9e02789ed1b73f97c3d7"
+          },
+          "resource": {
+            "input": "resource"
+          },
+          "subject": {
+            "input": "subject"
+          },
+          "base": {
+            "input": "base"
+          },
+          "actor": {
+            "input": "actor"
+          },
+          "digest-a": {
+            "const": "hc322dd5e7f6298c5e8824c8c814426c9"
+          },
+          "digest-b": {
+            "const": "hc5d4437a353b9e02789ed1b73f97c3d7"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "route",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "route",
+        "summary": "設定とNexus観測を照合",
+        "ask": "nodes.v1.route",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "01584929de6c29672a657a599f99fd45cb5cb25705f0f2bff7af718ddd94e0a2"
+          },
+          "requested-provider": {
+            "const": "demo"
+          },
+          "effort": {
+            "const": "standard"
+          },
+          "assigned": {
+            "const": "child-a"
+          },
+          "alternate": {
+            "const": "none"
+          },
+          "profile": {
+            "const": "default"
+          },
+          "digest-a": {
+            "const": "h01584929de6c29672a657a599f99fd45"
+          },
+          "digest-b": {
+            "const": "hcb5cb25705f0f2bff7af718ddd94e0a2"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "local": "proposal",
+          "delegation": "via",
+          "disabled": "disabled",
+          "offline": "offline",
+          "unauthorized": "authwait",
+          "mismatch": "mismatch"
+        }
+      },
+      {
+        "id": "proposal",
+        "summary": "AI判断 ・ 担当の子のNexusで処理",
+        "ask": "nodes.v1.propose",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "dba61b832cf0af5db7cee35db8abb40c383fe08d32bfcc33f1f9cc6b2f7c790d"
+          },
+          "context": {
+            "ref": "context"
+          },
+          "private-ref": {
+            "input": "private-ref"
+          },
+          "selection": {
+            "ref": "selection"
+          },
+          "branch": {
+            "const": "local"
+          },
+          "requested-provider": {
+            "ref": "requested-provider"
+          },
+          "effort": {
+            "ref": "effort"
+          },
+          "assigned": {
+            "ref": "assigned"
+          },
+          "alternate": {
+            "ref": "alternate"
+          },
+          "profile": {
+            "ref": "profile"
+          },
+          "digest-a": {
+            "const": "hdba61b832cf0af5db7cee35db8abb40c"
+          },
+          "digest-b": {
+            "const": "h383fe08d32bfcc33f1f9cc6b2f7c790d"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "safe",
+          "unknown": "uncertain",
+          "disabled": "disabled",
+          "offline": "offline",
+          "unauthorized": "authwait",
+          "mismatch": "mismatch"
+        }
+      },
+      {
+        "id": "via",
+        "summary": "Delegation ・ 許可された別の子へ委託",
+        "ask": "nodes.v1.propose",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "dba61b832cf0af5db7cee35db8abb40c383fe08d32bfcc33f1f9cc6b2f7c790d"
+          },
+          "context": {
+            "ref": "context"
+          },
+          "private-ref": {
+            "input": "private-ref"
+          },
+          "selection": {
+            "ref": "selection"
+          },
+          "branch": {
+            "const": "delegation"
+          },
+          "requested-provider": {
+            "ref": "requested-provider"
+          },
+          "effort": {
+            "ref": "effort"
+          },
+          "assigned": {
+            "ref": "assigned"
+          },
+          "alternate": {
+            "ref": "alternate"
+          },
+          "profile": {
+            "ref": "profile"
+          },
+          "digest-a": {
+            "const": "hdba61b832cf0af5db7cee35db8abb40c"
+          },
+          "digest-b": {
+            "const": "h383fe08d32bfcc33f1f9cc6b2f7c790d"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "safe",
+          "unknown": "uncertain",
+          "disabled": "disabled",
+          "offline": "offline",
+          "unauthorized": "authwait",
+          "mismatch": "mismatch"
+        }
+      },
+      {
+        "id": "uncertain",
+        "summary": "応答の照合待ち ・ 元の割当のACKと証跡を確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "応答の照合待ち ・ 元の割当のACKと証跡を確認",
+          "reason": "自動代替や再実行はしません。ここで終了します。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "disabled",
+        "summary": "子のLLM使用がオフ ・ 設定を確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "子のLLM使用がオフ ・ 設定を確認",
+          "reason": "自動代替や再実行はしません。ここで終了します。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "offline",
+        "summary": "Nexus接続待ち ・ 能力の観測を確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "Nexus接続待ち ・ 能力の観測を確認",
+          "reason": "自動代替や再実行はしません。ここで終了します。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "authwait",
+        "summary": "資格・予算待ち ・ 認可を確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "資格・予算待ち ・ 認可を確認",
+          "reason": "自動代替や再実行はしません。ここで終了します。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "mismatch",
+        "summary": "モデルまたは提供元を確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "モデルまたは提供元を確認",
+          "reason": "自動代替や再実行はしません。ここで終了します。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "safe",
+        "summary": "応答証跡と調整の許容範囲を検査",
+        "ask": "nodes.v1.validate",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "deec240ff37ac64a5ece2432d2dee4fe6abb0a97ae92b6347c783ec9cea41039"
+          },
+          "context": {
+            "ref": "context"
+          },
+          "scene": {
+            "ref": "scene"
+          },
+          "speed": {
+            "ref": "speed"
+          },
+          "help": {
+            "ref": "help"
+          },
+          "proof": {
+            "ref": "proof"
+          },
+          "private-ref": {
+            "input": "private-ref"
+          },
+          "selection": {
+            "ref": "selection"
+          },
+          "requested-provider": {
+            "ref": "requested-provider"
+          },
+          "effort": {
+            "ref": "effort"
+          },
+          "assigned": {
+            "ref": "assigned"
+          },
+          "alternate": {
+            "ref": "alternate"
+          },
+          "profile": {
+            "ref": "profile"
+          },
+          "resolution": {
+            "ref": "resolution"
+          },
+          "budget-ref": {
+            "ref": "budget-ref"
+          },
+          "intensity": {
+            "ref": "intensity"
+          },
+          "worker": {
+            "ref": "worker"
+          },
+          "provider": {
+            "ref": "provider"
+          },
+          "model": {
+            "ref": "model"
+          },
+          "version": {
+            "ref": "version"
+          },
+          "execution": {
+            "ref": "execution"
+          },
+          "policy": {
+            "ref": "policy"
+          },
+          "llm": {
+            "ref": "llm"
+          },
+          "nexus": {
+            "ref": "nexus"
+          },
+          "digest-a": {
+            "const": "hdeec240ff37ac64a5ece2432d2dee4fe"
+          },
+          "digest-b": {
+            "const": "h6abb0a97ae92b6347c783ec9cea41039"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "safe": "overlay",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "hold",
+        "summary": "照合が必要なため停止する",
+        "decision": {
+          "role": "reviewer",
+          "command": "照合が必要なため停止する",
+          "reason": "資格・委託証跡・許容範囲を確認。回答しても適用せず終了。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "overlay",
+        "summary": "対象者だけの試用差分を許可する",
+        "ask": "nodes.v1.overlay",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "c52055dfa8b9ccfc3554ca7e345aec1df61592b87e4d27521d174558abefa7c4"
+          },
+          "proposal": {
+            "ref": "proposal"
+          },
+          "context": {
+            "ref": "context"
+          },
+          "resource": {
+            "input": "resource"
+          },
+          "subject": {
+            "input": "subject"
+          },
+          "baseline": {
+            "ref": "baseline"
+          },
+          "scene": {
+            "ref": "scene"
+          },
+          "speed": {
+            "ref": "speed"
+          },
+          "help": {
+            "ref": "help"
+          },
+          "resolution": {
+            "ref": "resolution"
+          },
+          "budget-ref": {
+            "ref": "budget-ref"
+          },
+          "intensity": {
+            "ref": "intensity"
+          },
+          "worker": {
+            "ref": "worker"
+          },
+          "provider": {
+            "ref": "provider"
+          },
+          "model": {
+            "ref": "model"
+          },
+          "version": {
+            "ref": "version"
+          },
+          "execution": {
+            "ref": "execution"
+          },
+          "policy": {
+            "ref": "policy"
+          },
+          "llm": {
+            "ref": "llm"
+          },
+          "nexus": {
+            "ref": "nexus"
+          },
+          "digest-a": {
+            "const": "hc52055dfa8b9ccfc3554ca7e345aec1d"
+          },
+          "digest-b": {
+            "const": "hf61592b87e4d27521d174558abefa7c4"
+          }
+        },
+        "decision": {
+          "role": "reviewer",
+          "command": "対象者だけの試用差分を許可する",
+          "reason": "本人または保護者が承認。共有版やプロフィールは変更しません。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "denied": "stopped",
+          "expired": "late",
+          "ready": "trial",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "trial",
+        "summary": "対象版の試遊結果を照合",
+        "ask": "nodes.v1.trial",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "5d0e0b4e73a86a368e4cd293421de2b7a69d5f087c8bfdc39a2206d0173d942f"
+          },
+          "patch": {
+            "ref": "patch"
+          },
+          "revision": {
+            "ref": "revision"
+          },
+          "outcome": {
+            "input": "outcome"
+          },
+          "digest-a": {
+            "const": "h5d0e0b4e73a86a368e4cd293421de2b7"
+          },
+          "digest-b": {
+            "const": "ha69d5f087c8bfdc39a2206d0173d942f"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "valid": "adopt",
+          "invalid": "restore"
+        }
+      },
+      {
+        "id": "adopt",
+        "summary": "試用差分を採用",
+        "ask": "nodes.v1.settle",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "4ab8935c5e2308b5195bc6d699b38db7fe3e635d8b666287d4cdad8eec8eafc2"
+          },
+          "patch": {
+            "ref": "patch"
+          },
+          "revision": {
+            "ref": "revision"
+          },
+          "baseline": {
+            "ref": "baseline"
+          },
+          "choice": {
+            "const": "accept"
+          },
+          "digest-a": {
+            "const": "h4ab8935c5e2308b5195bc6d699b38db7"
+          },
+          "digest-b": {
+            "const": "hfe3e635d8b666287d4cdad8eec8eafc2"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "done"
+        }
+      },
+      {
+        "id": "restore",
+        "summary": "直前の個別版を復元",
+        "ask": "nodes.v1.settle",
+        "version": "1.0.0",
+        "with": {
+          "pin": {
+            "const": "4ab8935c5e2308b5195bc6d699b38db7fe3e635d8b666287d4cdad8eec8eafc2"
+          },
+          "patch": {
+            "ref": "patch"
+          },
+          "revision": {
+            "ref": "revision"
+          },
+          "baseline": {
+            "ref": "baseline"
+          },
+          "choice": {
+            "const": "restore"
+          },
+          "digest-a": {
+            "const": "h4ab8935c5e2308b5195bc6d699b38db7"
+          },
+          "digest-b": {
+            "const": "hfe3e635d8b666287d4cdad8eec8eafc2"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "done"
+        }
+      },
+      {
+        "id": "done",
+        "summary": "完了",
+        "end": "completed"
+      },
+      {
+        "id": "error",
+        "summary": "検証失敗",
+        "end": "failed"
+      },
+      {
+        "id": "stopped",
+        "summary": "中止",
+        "end": "cancelled"
+      },
+      {
+        "id": "late",
+        "summary": "期限切れ",
+        "end": "timed_out"
+      }
+    ],
+    "criteria": []
+  }
+}

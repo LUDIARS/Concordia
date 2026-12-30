@@ -1,16 +1,18 @@
+// Domain: federation
 // 連合の口と台帳を env から組み立てる (TS 版 src/federation/runtime.ts のうち管制のタスク配分の分)。
 //   CONCORDIA_FEDERATION_LISTEN=1                 口を立てる (既定は立てない)
 //   CONCORDIA_FEDERATION_LISTEN_PORT              口のポート。必須 (暗黙の既定ポートで外の面を立てない)
 //   CONCORDIA_FEDERATION_LISTEN_HOST              既定 127.0.0.1
 //   CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE=1       接続元の制限 (loopback / tailnet) を外す
 //   CONCORDIA_FEDERATION_DEDICATED_RUNNERS        組織の専用ランナーとして扱う拠点 ID (カンマ区切り)
-//   CONCORDIA_DB_PATH                             拠点の登録簿 (federation_sites) を読む DB。必須
+//   CONCORDIA_DB_PATH                             拠点の登録簿 (federation_sites) と台帳 (federation_tasks) の DB。必須
 //   CONCORDIA_SECRET_KEY / ./concordia.secret.key トークンを復号する鍵 (TS 版と同じ鍵)。C++ 版は鍵を作らない
 // TS 版は口の設定を DB (設定画面) からも読むが、C++ 版は env だけ (計画の決定 20)。
 #pragma once
 #include "federation/listener.hpp"
 #include "federation/sites_repo.hpp"
 #include "federation/task_ledger.hpp"
+#include "federation/task_store.hpp"
 
 #include <condition_variable>
 #include <functional>
@@ -40,13 +42,27 @@ using EnvLookup = std::function<std::optional<std::string>(const char* name)>;
 //CONCORDIA_FEDERATION_LISTEN=1 でなければ nullopt。ポートが無い・不正なら FederationConfigError
 std::optional<FederationEnv> read_federation_env(const EnvLookup& env);
 
+//セッションの会話 (決定 83) の中継へのつなぎ。口の糸から呼ぶ (on_disconnected は、失効させた糸からも来る)
+struct ChatPort {
+	std::function<void(const std::string& site_id)> on_connected;	//つながり直しと、新しい接続への置き換えでも呼ぶ
+	std::function<void(const std::string& site_id, const Frame& frame)> on_frame;	//失効した拠点の分は渡さない
+	std::function<void(const std::string& site_id)> on_disconnected;
+};
+
+//Thread-safety: thread-safe (送信と台帳は、口・見回りの糸から呼べる)。例外は set_chat_port・start・stop で、持ち主の 1 本の糸から呼ぶ。再入: stop を見回りの中から呼ばない (自分の糸を待つ)
 class FederationRuntime {
 public:
-	FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version);
+	//tasks は台帳の置き場。無ければメモリだけ
+	FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version,
+		std::unique_ptr<TaskStore> tasks = nullptr);
 	~FederationRuntime();
 	FederationRuntime(const FederationRuntime&) = delete;
 	FederationRuntime& operator=(const FederationRuntime&) = delete;
 
+	//会話の中継をつなぐ。start の前にだけ呼べる。つながなければ、会話のフレームは静かに捨てる
+	void set_chat_port(ChatPort port);
+	//拠点へフレームを送る。つながっていなければ false
+	bool send(const std::string& site_id, const Frame& frame) { return listener_->send(site_id, frame); }
 	//口を開き、期限切れの見回り (5 秒ごと) を始める。実際のポートを返す
 	std::uint16_t start();
 	void stop();
@@ -59,7 +75,9 @@ public:
 private:
 	FederationEnv env_;
 	std::unique_ptr<SitesRepo> sites_;
+	std::unique_ptr<TaskStore> tasks_;	//ledger_ より長く生かす
 	std::function<void(const std::string&)> log_;
+	ChatPort chat_;	//start の後は変えない
 	std::unique_ptr<FederationListener> listener_;
 	std::unique_ptr<TaskLedger> ledger_;
 	std::thread ticker_;

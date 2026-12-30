@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // 購読の口の入力の検査 (TS 版 src/api/push.ts の zod の検査の写し)。
 // 断るときの文言は TS 版と同じく ZodError の message (issues を JSON.stringify(…, null, 2) したもの) にする。
 //   購読:   { client_id: 1〜128 字, subscription: { endpoint, keys: { p256dh, auth } } }

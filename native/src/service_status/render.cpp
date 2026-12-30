@@ -1,3 +1,4 @@
+// Domain: service-status
 #include "service_status/render.hpp"
 
 #include <lapilli/text.hpp>

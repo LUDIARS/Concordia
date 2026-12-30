@@ -30,7 +30,9 @@
     { "pathPattern": "(^|/)web/src/project-notification-settings(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/ProjectNotificationSettings\\.tsx$" },
     { "pathPattern": "(^|/)src/api/project-revisor-(record|tests)(\\.test)?\\.ts$" },
-    { "pathPattern": "(^|/)web/src/pages/ProjectRevisorTests\\.tsx$" }
+    { "pathPattern": "(^|/)web/src/pages/ProjectRevisorTests\\.tsx$" },
+    { "pathPattern": "(^|/)native/src/projects/" },
+    { "pathPattern": "^native/tests/(?:project_codes_write|projects)_test\\.cpp$" }
   ],
   "cardTemplate": "Summarise the project-code-registry domain: empty initial state, validated idempotent registration, and restart-free repository resolution.",
   "mechanics": [

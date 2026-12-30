@@ -1,3 +1,4 @@
+// Domain: governance
 // Discord の PR キューのチャンネルの投稿 (TS 版 src/discord/pr-queue-channel.ts と bot.ts の refreshPrQueue の写し)。
 //   - チャンネルは TS 版と同じ discord_config の pr_queue_channel_id (C++ 版はチャンネルを作らない。無ければ warn だけ)
 //   - 投稿は 1 通を書き換える。覚えた投稿 (discord_config の pr_queue_status_message_id) を書き換えられなければ新しく出して覚え直す
@@ -42,6 +43,7 @@ bool upsert_queue_channel_message(const QueueChannelPorts& ports, const std::str
 QueueChannelPorts discord_queue_channel_ports(const notify::DiscordRest& rest, notify::DiscordConfigRepository& config);
 
 //discord_session_channels (TS 版の表) から終わっていないセッションのチャンネル。表が無ければ nullopt
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SessionChannels {
 public:
 	explicit SessionChannels(lapilli::sqlite::Database db);

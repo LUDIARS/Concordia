@@ -4,13 +4,16 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
+    { "pathPattern": "^native/src/agent_instructions/" },
+    { "pathPattern": "^native/tests/agent_instructions_test\\.cpp$" },
     { "pathPattern": "(^|/)src/agent-instructions/[^/]+\\.ts$" },
     { "pathPattern": "(^|/)src/api/agent-instructions(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/db/agent-instructions-repo\\.ts$" },
     { "pathPattern": "(^|/)src/discord/muse-instructions-channel(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/MuseInstructions(\\.test)?\\.tsx$" },
     { "pathPattern": "(^|/)web/src/pages/muse-instructions/[^/]+\\.ts$" },
-    { "pathPattern": "(^|/)spec/feature/agent-instructions-bridge\\.md$" }
+    { "pathPattern": "(^|/)spec/feature/agent-instructions-bridge\\.md$" },
+    { "pathPattern": "(^|/)native/src/cron/instructions\\." }
   ],
   "cardTemplate": "Describe the strict intake, the allowlisted agents and types, the pending/acked/done/failed transitions with idempotent ack/result, the 30 minute redelivery sweep and the public-access gate (a single x-excubitor-token intake key compared in constant time through the tunnel, closed while unset, registration loopback only).",
   "mechanics": [],

@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/admin/discord-chat-relay — Discord チャット中継の中継トークンの管理の口 (TS 版 src/discord-chat-relay/admin-route.ts の写し。
 // spec/feature/discord-chat-relay.md §中継トークン、DCR-INV-11)。
 //   GET    /targets                              登録済み target ごとの {name, enabled, channel_ids, relay_token_set}

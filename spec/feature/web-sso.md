@@ -32,12 +32,14 @@ Cernere の Cloudflare 企業認証 (Cr `spec/feature/cloudflare-enterprise-sso.
 - CC-SSO-INV-02: `cf-access-jwt-assertion` は Cc 自身では信用せず、Cernere へ渡して検証させる。`Cf-Access-Authenticated-User-Email` は使わない。
 - CC-SSO-INV-03: loopback / Tailscale (Host が IP) の経路は今の信頼境界のまま。Host が公開ホストでなくても、トンネル由来のヘッダー (`cf-ray` / `cf-connecting-ip` / `cf-access-jwt-assertion`) があれば公開側として扱う。
 - CC-SSO-INV-04: 公開ホストで通すのは組織ロールが owner / admin の人だけ。
+- CC-SSO-INV-05 (C++ 版): 公開側でない要求は、Host が手元の名前 (数字の番地、`localhost`、1 語の名前、`.localhost`・`.local`・`.ts.net` で終わる名前、`CONCORDIA_LOCAL_HOST_NAMES` に書いた名前) のときだけ答える。ほかは、どの口に着く前にも 403 `host_not_allowed`。Host の無い要求は手元の道具とみなす。
 
 ## 設定
 
 | env | 意味 |
 |---|---|
 | `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名。無ければ機能は無効 |
+| `CONCORDIA_LOCAL_HOST_NAMES` | 手元の口を開くほかの名前 (カンマ区切り、C++ 版だけ)。変更には再起動が要る |
 | `CERNERE_URL` | Cernere の URL (Excubitor が配る) |
 | `CONCORDIA_CERNERE_PROJECT_KEY` / `_CLIENT_ID` / `_CLIENT_SECRET` | Cernere の managed project の資格情報 (Vault) |
 

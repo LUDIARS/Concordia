@@ -1,0 +1,7092 @@
+{
+ "start": 1798070400000,
+ "routes": [
+  {
+   "method": "GET",
+   "path": "/cases",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "cases": []
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": " 目標の画面 ",
+    "goal": "作る",
+    "project": "concordia",
+    "team_id": "t1",
+    "session_id": null,
+    "extra": 1,
+    "steps": [
+     {
+      "kind": "plan",
+      "title": "設計"
+     },
+     {
+      "kind": "implement",
+      "title": " 実装 ",
+      "task_path": "spec/plan/x.md",
+      "delegation_run_id": "run-1",
+      "handoff_note": "読んでから"
+     },
+     {
+      "kind": "confirm",
+      "title": "確認",
+      "local_pr_id": "9",
+      "confirm_run_id": null
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "case": {
+     "id": "dir_00000000000040008000000000000001",
+     "title": "目標の画面",
+     "goal": "作る",
+     "project": "concordia",
+     "session_id": null,
+     "team_id": "t1",
+     "created_at": 1798070402000,
+     "updated_at": 1798070402000
+    },
+    "steps": [
+     {
+      "id": "dst_00000000000040008000000000000002",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 1,
+      "kind": "plan",
+      "title": "設計",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070402000
+     },
+     {
+      "id": "dst_00000000000040008000000000000003",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 2,
+      "kind": "implement",
+      "title": "実装",
+      "status": "pending",
+      "task_path": "spec/plan/x.md",
+      "delegation_run_id": "run-1",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": "読んでから",
+      "created_at": 1798070402000,
+      "updated_at": 1798070402000
+     },
+     {
+      "id": "dst_00000000000040008000000000000004",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 3,
+      "kind": "confirm",
+      "title": "確認",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": "9",
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070402000
+     }
+    ],
+    "decisions": []
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": "{oops",
+   "raw": true,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {},
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "",
+    "goal": "g",
+    "project": "p",
+    "steps": [
+     {
+      "kind": "plan",
+      "title": "x"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "t",
+    "goal": "g",
+    "project": "p",
+    "steps": []
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "t",
+    "goal": "g",
+    "project": "p",
+    "steps": [
+     {
+      "kind": "nope",
+      "title": "x"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "t",
+    "goal": "g",
+    "project": "p",
+    "steps": [
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     },
+     {
+      "kind": "plan",
+      "title": "x"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字",
+    "goal": "g",
+    "project": "p",
+    "steps": [
+     {
+      "kind": "plan",
+      "title": "x"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "t",
+    "goal": "g",
+    "project": "p",
+    "team_id": "",
+    "steps": [
+     {
+      "kind": "plan",
+      "title": "x"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_case"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "別",
+    "goal": "g",
+    "project": "p",
+    "steps": [
+     {
+      "kind": "implement",
+      "title": "一人"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "case": {
+     "id": "dir_00000000000040008000000000000005",
+     "title": "別",
+     "goal": "g",
+     "project": "p",
+     "session_id": null,
+     "team_id": null,
+     "created_at": 1798070412000,
+     "updated_at": 1798070412000
+    },
+    "steps": [
+     {
+      "id": "dst_00000000000040008000000000000006",
+      "case_id": "dir_00000000000040008000000000000005",
+      "sequence": 1,
+      "kind": "implement",
+      "title": "一人",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070412000,
+      "updated_at": 1798070412000
+     }
+    ],
+    "decisions": []
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases/dir_00000000000040008000000000000001",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "case": {
+     "id": "dir_00000000000040008000000000000001",
+     "title": "目標の画面",
+     "goal": "作る",
+     "project": "concordia",
+     "session_id": null,
+     "team_id": "t1",
+     "created_at": 1798070402000,
+     "updated_at": 1798070402000
+    },
+    "steps": [
+     {
+      "id": "dst_00000000000040008000000000000002",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 1,
+      "kind": "plan",
+      "title": "設計",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070402000
+     },
+     {
+      "id": "dst_00000000000040008000000000000003",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 2,
+      "kind": "implement",
+      "title": "実装",
+      "status": "pending",
+      "task_path": "spec/plan/x.md",
+      "delegation_run_id": "run-1",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": "読んでから",
+      "created_at": 1798070402000,
+      "updated_at": 1798070402000
+     },
+     {
+      "id": "dst_00000000000040008000000000000004",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 3,
+      "kind": "confirm",
+      "title": "確認",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": "9",
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070402000
+     }
+    ],
+    "decisions": []
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases/none",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps",
+   "body": {
+    "kind": "delegate",
+    "title": " 追加 ",
+    "delegation_run_id": "無視",
+    "task_path": null
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000007",
+     "case_id": "dir_00000000000040008000000000000001",
+     "kind": "delegate",
+     "title": "追加",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070415000,
+     "updated_at": 1798070415000,
+     "sequence": 4
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps",
+   "body": {
+    "kind": "delegate",
+    "title": ""
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_step"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/none/steps",
+   "body": {
+    "kind": "delegate",
+    "title": "x"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "status": "active"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000003",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "実装",
+     "status": "active",
+     "task_path": "spec/plan/x.md",
+     "delegation_run_id": "run-1",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "読んでから",
+     "created_at": 1798070402000,
+     "updated_at": 1798070418000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "status": "pending"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "status": "active"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000003",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "実装",
+     "status": "active",
+     "task_path": "spec/plan/x.md",
+     "delegation_run_id": "run-1",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "読んでから",
+     "created_at": 1798070402000,
+     "updated_at": 1798070420000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "handoff_note": " 途中 "
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000003",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "実装",
+     "status": "active",
+     "task_path": "spec/plan/x.md",
+     "delegation_run_id": "run-1",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "途中",
+     "created_at": 1798070402000,
+     "updated_at": 1798070421000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "status": "blocked",
+    "handoff_note": "止"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000003",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "実装",
+     "status": "blocked",
+     "task_path": "spec/plan/x.md",
+     "delegation_run_id": "run-1",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "止",
+     "created_at": 1798070402000,
+     "updated_at": 1798070422000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "handoff_note": "止まった訳"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000003",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "実装",
+     "status": "blocked",
+     "task_path": "spec/plan/x.md",
+     "delegation_run_id": "run-1",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "止まった訳",
+     "created_at": 1798070402000,
+     "updated_at": 1798070423000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "status": "blocked"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000003",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "実装",
+     "status": "blocked",
+     "task_path": "spec/plan/x.md",
+     "delegation_run_id": "run-1",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "止まった訳",
+     "created_at": 1798070402000,
+     "updated_at": 1798070424000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "handoff_note": null
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000003",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "実装",
+     "status": "blocked",
+     "task_path": "spec/plan/x.md",
+     "delegation_run_id": "run-1",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070402000,
+     "updated_at": 1798070425000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {},
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_step"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "status": "done"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_step"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "handoff_note": ""
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_step"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_step"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000003",
+   "body": {
+    "status": "pending"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/none",
+   "body": {
+    "status": "active"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "PATCH",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000006",
+   "body": {
+    "status": "active"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {
+    "markdown": "# 無い"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {
+    "markdown": "## 受け入れ条件\n\n## 次"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {
+    "markdown": ""
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_plan"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {},
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_plan"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {
+    "markdown": "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny",
+    "md_ref": "plans/a.md"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000009",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000002",
+     "kind": "design",
+     "question": "plan v1",
+     "facts": [
+      "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+     ],
+     "options": [
+      "approve",
+      "revise",
+      "discard"
+     ],
+     "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+     "decision": "ask_human",
+     "instruction": "プランの承認・修正・破棄を選択してください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070437000,
+     "plan_version": 1,
+     "plan_md_ref": "plans/a.md"
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000002",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "設計",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070402000,
+     "updated_at": 1798070437000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {
+    "markdown": "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000010",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000002",
+     "kind": "design",
+     "question": "plan v2",
+     "facts": [
+      "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+     ],
+     "options": [
+      "approve",
+      "revise",
+      "discard"
+     ],
+     "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+     "decision": "ask_human",
+     "instruction": "プランの承認・修正・破棄を選択してください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070438000,
+     "plan_version": 2,
+     "plan_md_ref": null
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000002",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "設計",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070402000,
+     "updated_at": 1798070437000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000005/plan",
+   "body": {
+    "markdown": "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "plan_step_not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/none/plan",
+   "body": {
+    "markdown": "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "plan_step_not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "approve",
+    "version": 1
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "revise",
+    "version": 2
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_action"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "revise",
+    "version": 2,
+    "instruction": " "
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_action"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "revise",
+    "version": 2,
+    "instruction": " 直す "
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000002",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "設計",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "直す",
+     "created_at": 1798070402000,
+     "updated_at": 1798070444000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "approve",
+    "version": 2
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "x",
+    "version": 2
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_action"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "approve",
+    "version": 0
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_action"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "approve",
+    "version": 1.5
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_action"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {
+    "markdown": "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny",
+    "md_ref": null
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000011",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000002",
+     "kind": "design",
+     "question": "plan v3",
+     "facts": [
+      "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+     ],
+     "options": [
+      "approve",
+      "revise",
+      "discard"
+     ],
+     "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+     "decision": "ask_human",
+     "instruction": "プランの承認・修正・破棄を選択してください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070449000,
+     "plan_version": 3,
+     "plan_md_ref": null
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000002",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "設計",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "直す",
+     "created_at": 1798070402000,
+     "updated_at": 1798070444000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "approve",
+    "version": 3
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000002",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "設計",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "plan-approved",
+     "created_at": 1798070402000,
+     "updated_at": 1798070450000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan/action",
+   "body": {
+    "action": "approve",
+    "version": 3
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/plan",
+   "body": {
+    "markdown": "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 409,
+   "answer": {
+    "error": "invalid_transition"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000005/plan/action",
+   "body": {
+    "action": "approve",
+    "version": 1
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "plan_step_not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "捨てる",
+    "goal": "g",
+    "project": "p",
+    "team_id": "t1",
+    "steps": [
+     {
+      "kind": "plan",
+      "title": "案"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "case": {
+     "id": "dir_00000000000040008000000000000012",
+     "title": "捨てる",
+     "goal": "g",
+     "project": "p",
+     "session_id": null,
+     "team_id": "t1",
+     "created_at": 1798070454000,
+     "updated_at": 1798070454000
+    },
+    "steps": [
+     {
+      "id": "dst_00000000000040008000000000000013",
+      "case_id": "dir_00000000000040008000000000000012",
+      "sequence": 1,
+      "kind": "plan",
+      "title": "案",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070454000,
+      "updated_at": 1798070454000
+     }
+    ],
+    "decisions": []
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000012/plan",
+   "body": {
+    "markdown": "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000014",
+     "case_id": "dir_00000000000040008000000000000012",
+     "step_id": "dst_00000000000040008000000000000013",
+     "kind": "design",
+     "question": "plan v1",
+     "facts": [
+      "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+     ],
+     "options": [
+      "approve",
+      "revise",
+      "discard"
+     ],
+     "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+     "decision": "ask_human",
+     "instruction": "プランの承認・修正・破棄を選択してください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070455000,
+     "plan_version": 1,
+     "plan_md_ref": null
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000013",
+     "case_id": "dir_00000000000040008000000000000012",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "案",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070454000,
+     "updated_at": 1798070455000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000012"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000012/plan/action",
+   "body": {
+    "action": "discard",
+    "version": 1
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "step": {
+     "id": "dst_00000000000040008000000000000013",
+     "case_id": "dir_00000000000040008000000000000012",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "案",
+     "status": "cancelled",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "plan-discarded",
+     "created_at": 1798070454000,
+     "updated_at": 1798070456000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000012"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000004/decisions",
+   "body": {
+    "kind": "design",
+    "question": " どうする ",
+    "impact": "広い",
+    "facts": [
+     "a",
+     "b"
+    ],
+    "options": [
+     "甲",
+     "乙"
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000015",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000004",
+     "kind": "design",
+     "question": "どうする",
+     "facts": [
+      "a",
+      "b"
+     ],
+     "options": [
+      "甲",
+      "乙"
+     ],
+     "impact": "広い",
+     "decision": "self_judge",
+     "instruction": "判断代行 (Genius) が不在または前例不足です。このセッションの通常判断で進めてください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070457000
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000004",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 3,
+     "kind": "confirm",
+     "title": "確認",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": "9",
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070402000,
+     "updated_at": 1798070402000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000004/decisions",
+   "body": {
+    "kind": "priority",
+    "question": " どうする ",
+    "impact": "広い"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000016",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000004",
+     "kind": "priority",
+     "question": "どうする",
+     "facts": [],
+     "options": [],
+     "impact": "広い",
+     "decision": "self_judge",
+     "instruction": "判断代行 (Genius) が不在または前例不足です。このセッションの通常判断で進めてください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070458000
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000004",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 3,
+     "kind": "confirm",
+     "title": "確認",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": "9",
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070402000,
+     "updated_at": 1798070402000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000004/decisions",
+   "body": {
+    "kind": "scope",
+    "question": " どうする ",
+    "impact": "広い",
+    "options": [
+     "甲"
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000017",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000004",
+     "kind": "scope",
+     "question": "どうする",
+     "facts": [],
+     "options": [
+      "甲"
+     ],
+     "impact": "広い",
+     "decision": "ask_human",
+     "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070459000
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000004",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 3,
+     "kind": "confirm",
+     "title": "確認",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": "9",
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070402000,
+     "updated_at": 1798070459000
+    }
+   },
+   "changed": [
+    "dir_00000000000040008000000000000001"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000004/decisions",
+   "body": {
+    "kind": "authority",
+    "question": " どうする ",
+    "impact": "広い"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000018",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000004",
+     "kind": "authority",
+     "question": "どうする",
+     "facts": [],
+     "options": [],
+     "impact": "広い",
+     "decision": "ask_human",
+     "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070460000
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000004",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 3,
+     "kind": "confirm",
+     "title": "確認",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": "9",
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1798070402000,
+     "updated_at": 1798070459000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000002/decisions",
+   "body": {
+    "kind": "authority",
+    "question": " どうする ",
+    "impact": "広い"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "decision": {
+     "id": "ddc_00000000000040008000000000000019",
+     "case_id": "dir_00000000000040008000000000000001",
+     "step_id": "dst_00000000000040008000000000000002",
+     "kind": "authority",
+     "question": "どうする",
+     "facts": [],
+     "options": [],
+     "impact": "広い",
+     "decision": "ask_human",
+     "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+     "genius_available": false,
+     "genius_cards": [],
+     "created_at": 1798070461000
+    },
+    "step": {
+     "id": "dst_00000000000040008000000000000002",
+     "case_id": "dir_00000000000040008000000000000001",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "設計",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "plan-approved",
+     "created_at": 1798070402000,
+     "updated_at": 1798070450000
+    }
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000004/decisions",
+   "body": {
+    "kind": "other",
+    "question": " どうする ",
+    "impact": "広い"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_decision"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000004/decisions",
+   "body": {
+    "kind": "scope",
+    "question": " どうする ",
+    "impact": "広い",
+    "options": [
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x",
+     "x"
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_decision"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/dst_00000000000040008000000000000004/decisions",
+   "body": {
+    "kind": "scope",
+    "question": " どうする ",
+    "impact": "広い",
+    "facts": [
+     ""
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_decision"
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases/dir_00000000000040008000000000000001/steps/none/decisions",
+   "body": {
+    "kind": "scope",
+    "question": " どうする ",
+    "impact": "広い"
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases/dir_00000000000040008000000000000001",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "case": {
+     "id": "dir_00000000000040008000000000000001",
+     "title": "目標の画面",
+     "goal": "作る",
+     "project": "concordia",
+     "session_id": null,
+     "team_id": "t1",
+     "created_at": 1798070402000,
+     "updated_at": 1798070461000
+    },
+    "steps": [
+     {
+      "id": "dst_00000000000040008000000000000002",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 1,
+      "kind": "plan",
+      "title": "設計",
+      "status": "completed",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": "plan-approved",
+      "created_at": 1798070402000,
+      "updated_at": 1798070450000
+     },
+     {
+      "id": "dst_00000000000040008000000000000003",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 2,
+      "kind": "implement",
+      "title": "実装",
+      "status": "blocked",
+      "task_path": "spec/plan/x.md",
+      "delegation_run_id": "run-1",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070425000
+     },
+     {
+      "id": "dst_00000000000040008000000000000004",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 3,
+      "kind": "confirm",
+      "title": "確認",
+      "status": "blocked",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": "9",
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070459000
+     },
+     {
+      "id": "dst_00000000000040008000000000000007",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 4,
+      "kind": "delegate",
+      "title": "追加",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070415000,
+      "updated_at": 1798070415000
+     }
+    ],
+    "decisions": [
+     {
+      "id": "ddc_00000000000040008000000000000009",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "design",
+      "question": "plan v1",
+      "facts": [
+       "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+      ],
+      "options": [
+       "approve",
+       "revise",
+       "discard"
+      ],
+      "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+      "decision": "ask_human",
+      "instruction": "プランの承認・修正・破棄を選択してください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070437000,
+      "plan_version": 1,
+      "plan_md_ref": "plans/a.md",
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000010",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "design",
+      "question": "plan v2",
+      "facts": [
+       "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+      ],
+      "options": [
+       "approve",
+       "revise",
+       "discard"
+      ],
+      "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+      "decision": "ask_human",
+      "instruction": "プランの承認・修正・破棄を選択してください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070438000,
+      "plan_version": 2,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": "revise: 直す",
+      "human_answered_at": 1798070444000
+     },
+     {
+      "id": "ddc_00000000000040008000000000000011",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "design",
+      "question": "plan v3",
+      "facts": [
+       "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+      ],
+      "options": [
+       "approve",
+       "revise",
+       "discard"
+      ],
+      "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+      "decision": "ask_human",
+      "instruction": "プランの承認・修正・破棄を選択してください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070449000,
+      "plan_version": 3,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": "approve",
+      "human_answered_at": 1798070450000
+     },
+     {
+      "id": "ddc_00000000000040008000000000000015",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "design",
+      "question": "どうする",
+      "facts": [
+       "a",
+       "b"
+      ],
+      "options": [
+       "甲",
+       "乙"
+      ],
+      "impact": "広い",
+      "decision": "self_judge",
+      "instruction": "判断代行 (Genius) が不在または前例不足です。このセッションの通常判断で進めてください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070457000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000016",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "priority",
+      "question": "どうする",
+      "facts": [],
+      "options": [],
+      "impact": "広い",
+      "decision": "self_judge",
+      "instruction": "判断代行 (Genius) が不在または前例不足です。このセッションの通常判断で進めてください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070458000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000017",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "scope",
+      "question": "どうする",
+      "facts": [],
+      "options": [
+       "甲"
+      ],
+      "impact": "広い",
+      "decision": "ask_human",
+      "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070459000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000018",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "authority",
+      "question": "どうする",
+      "facts": [],
+      "options": [],
+      "impact": "広い",
+      "decision": "ask_human",
+      "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070460000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000019",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "authority",
+      "question": "どうする",
+      "facts": [],
+      "options": [],
+      "impact": "広い",
+      "decision": "ask_human",
+      "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070461000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     }
+    ]
+   },
+   "changed": []
+  },
+  {
+   "method": "POST",
+   "path": "/cases",
+   "body": {
+    "title": "使い切り",
+    "goal": "g",
+    "project": "p",
+    "team_id": "t1",
+    "steps": [
+     {
+      "kind": "implement",
+      "title": "s0",
+      "delegation_run_id": "r0"
+     },
+     {
+      "kind": "implement",
+      "title": "s1",
+      "delegation_run_id": "r1"
+     },
+     {
+      "kind": "implement",
+      "title": "s2",
+      "delegation_run_id": "r2"
+     },
+     {
+      "kind": "implement",
+      "title": "s3",
+      "delegation_run_id": "r3"
+     },
+     {
+      "kind": "implement",
+      "title": "s4",
+      "delegation_run_id": "r4"
+     },
+     {
+      "kind": "implement",
+      "title": "s5",
+      "delegation_run_id": "r5"
+     },
+     {
+      "kind": "implement",
+      "title": "s6",
+      "delegation_run_id": "r6"
+     },
+     {
+      "kind": "implement",
+      "title": "s7",
+      "delegation_run_id": "r7"
+     },
+     {
+      "kind": "implement",
+      "title": "s8",
+      "delegation_run_id": "r8"
+     },
+     {
+      "kind": "implement",
+      "title": "s9",
+      "delegation_run_id": "r9"
+     }
+    ]
+   },
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 201,
+   "answer": {
+    "case": {
+     "id": "dir_00000000000040008000000000000020",
+     "title": "使い切り",
+     "goal": "g",
+     "project": "p",
+     "session_id": null,
+     "team_id": "t1",
+     "created_at": 1798070467000,
+     "updated_at": 1798070467000
+    },
+    "steps": [
+     {
+      "id": "dst_00000000000040008000000000000021",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 1,
+      "kind": "implement",
+      "title": "s0",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r0",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000022",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 2,
+      "kind": "implement",
+      "title": "s1",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r1",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000023",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 3,
+      "kind": "implement",
+      "title": "s2",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r2",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000024",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 4,
+      "kind": "implement",
+      "title": "s3",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r3",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000025",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 5,
+      "kind": "implement",
+      "title": "s4",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r4",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000026",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 6,
+      "kind": "implement",
+      "title": "s5",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r5",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000027",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 7,
+      "kind": "implement",
+      "title": "s6",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r6",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000028",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 8,
+      "kind": "implement",
+      "title": "s7",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r7",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000029",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 9,
+      "kind": "implement",
+      "title": "s8",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r8",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     },
+     {
+      "id": "dst_00000000000040008000000000000030",
+      "case_id": "dir_00000000000040008000000000000020",
+      "sequence": 10,
+      "kind": "implement",
+      "title": "s9",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": "r9",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070467000,
+      "updated_at": 1798070467000
+     }
+    ],
+    "decisions": []
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "cases": [
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000020",
+       "title": "使い切り",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070467000,
+       "updated_at": 1798070467000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000021",
+        "sequence": 1,
+        "kind": "implement",
+        "title": "s0",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000022",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "s1",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000023",
+        "sequence": 3,
+        "kind": "implement",
+        "title": "s2",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000024",
+        "sequence": 4,
+        "kind": "implement",
+        "title": "s3",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000025",
+        "sequence": 5,
+        "kind": "implement",
+        "title": "s4",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000026",
+        "sequence": 6,
+        "kind": "implement",
+        "title": "s5",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000027",
+        "sequence": 7,
+        "kind": "implement",
+        "title": "s6",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000028",
+        "sequence": 8,
+        "kind": "implement",
+        "title": "s7",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000029",
+        "sequence": 9,
+        "kind": "implement",
+        "title": "s8",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000030",
+        "sequence": 10,
+        "kind": "implement",
+        "title": "s9",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000001",
+       "title": "目標の画面",
+       "goal": "作る",
+       "project": "concordia",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070402000,
+       "updated_at": 1798070461000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000002",
+        "sequence": 1,
+        "kind": "plan",
+        "title": "設計",
+        "status": "completed",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000003",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "実装",
+        "status": "blocked",
+        "blocked_reason": "not-recorded"
+       },
+       {
+        "id": "dst_00000000000040008000000000000004",
+        "sequence": 3,
+        "kind": "confirm",
+        "title": "確認",
+        "status": "blocked",
+        "blocked_reason": "human-decision"
+       },
+       {
+        "id": "dst_00000000000040008000000000000007",
+        "sequence": 4,
+        "kind": "delegate",
+        "title": "追加",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000012",
+       "title": "捨てる",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070454000,
+       "updated_at": 1798070456000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000013",
+        "sequence": 1,
+        "kind": "plan",
+        "title": "案",
+        "status": "cancelled",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000005",
+       "title": "別",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": null,
+       "created_at": 1798070412000,
+       "updated_at": 1798070412000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000006",
+        "sequence": 1,
+        "kind": "implement",
+        "title": "一人",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     }
+    ]
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases?team_id=t1&limit=2",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "cases": [
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000020",
+       "title": "使い切り",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070467000,
+       "updated_at": 1798070467000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000021",
+        "sequence": 1,
+        "kind": "implement",
+        "title": "s0",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000022",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "s1",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000023",
+        "sequence": 3,
+        "kind": "implement",
+        "title": "s2",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000024",
+        "sequence": 4,
+        "kind": "implement",
+        "title": "s3",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000025",
+        "sequence": 5,
+        "kind": "implement",
+        "title": "s4",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000026",
+        "sequence": 6,
+        "kind": "implement",
+        "title": "s5",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000027",
+        "sequence": 7,
+        "kind": "implement",
+        "title": "s6",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000028",
+        "sequence": 8,
+        "kind": "implement",
+        "title": "s7",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000029",
+        "sequence": 9,
+        "kind": "implement",
+        "title": "s8",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000030",
+        "sequence": 10,
+        "kind": "implement",
+        "title": "s9",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000001",
+       "title": "目標の画面",
+       "goal": "作る",
+       "project": "concordia",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070402000,
+       "updated_at": 1798070461000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000002",
+        "sequence": 1,
+        "kind": "plan",
+        "title": "設計",
+        "status": "completed",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000003",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "実装",
+        "status": "blocked",
+        "blocked_reason": "not-recorded"
+       },
+       {
+        "id": "dst_00000000000040008000000000000004",
+        "sequence": 3,
+        "kind": "confirm",
+        "title": "確認",
+        "status": "blocked",
+        "blocked_reason": "human-decision"
+       },
+       {
+        "id": "dst_00000000000040008000000000000007",
+        "sequence": 4,
+        "kind": "delegate",
+        "title": "追加",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     }
+    ]
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases?team_id=%20&limit=0",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "cases": [
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000020",
+       "title": "使い切り",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070467000,
+       "updated_at": 1798070467000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000021",
+        "sequence": 1,
+        "kind": "implement",
+        "title": "s0",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000022",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "s1",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000023",
+        "sequence": 3,
+        "kind": "implement",
+        "title": "s2",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000024",
+        "sequence": 4,
+        "kind": "implement",
+        "title": "s3",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000025",
+        "sequence": 5,
+        "kind": "implement",
+        "title": "s4",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000026",
+        "sequence": 6,
+        "kind": "implement",
+        "title": "s5",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000027",
+        "sequence": 7,
+        "kind": "implement",
+        "title": "s6",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000028",
+        "sequence": 8,
+        "kind": "implement",
+        "title": "s7",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000029",
+        "sequence": 9,
+        "kind": "implement",
+        "title": "s8",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000030",
+        "sequence": 10,
+        "kind": "implement",
+        "title": "s9",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000001",
+       "title": "目標の画面",
+       "goal": "作る",
+       "project": "concordia",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070402000,
+       "updated_at": 1798070461000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000002",
+        "sequence": 1,
+        "kind": "plan",
+        "title": "設計",
+        "status": "completed",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000003",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "実装",
+        "status": "blocked",
+        "blocked_reason": "not-recorded"
+       },
+       {
+        "id": "dst_00000000000040008000000000000004",
+        "sequence": 3,
+        "kind": "confirm",
+        "title": "確認",
+        "status": "blocked",
+        "blocked_reason": "human-decision"
+       },
+       {
+        "id": "dst_00000000000040008000000000000007",
+        "sequence": 4,
+        "kind": "delegate",
+        "title": "追加",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000012",
+       "title": "捨てる",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070454000,
+       "updated_at": 1798070456000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000013",
+        "sequence": 1,
+        "kind": "plan",
+        "title": "案",
+        "status": "cancelled",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000005",
+       "title": "別",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": null,
+       "created_at": 1798070412000,
+       "updated_at": 1798070412000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000006",
+        "sequence": 1,
+        "kind": "implement",
+        "title": "一人",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     }
+    ]
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases?team_id=t9",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "cases": []
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals?team_id=t1",
+   "body": null,
+   "raw": false,
+   "sql": [
+    [
+     "UPDATE director_steps SET status = 'blocked', handoff_note = 'delegation run r0 not found' WHERE id = ?",
+     "dst_00000000000040008000000000000021"
+    ],
+    [
+     "UPDATE director_steps SET status = 'blocked', handoff_note = 'delegation run r1 failed' WHERE id = ?",
+     "dst_00000000000040008000000000000022"
+    ],
+    [
+     "UPDATE director_steps SET status = 'blocked', handoff_note = 'delegation run r9 failed' WHERE id = ?",
+     "dst_00000000000040008000000000000023"
+    ],
+    [
+     "UPDATE director_steps SET status = 'blocked', handoff_note = NULL WHERE id = ?",
+     "dst_00000000000040008000000000000024"
+    ]
+   ],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "team_id": "t1",
+    "days": 30,
+    "generated_at": 1798070472000,
+    "blocked_steps": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000021",
+      "step_title": "s0",
+      "note": "run-missing",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000022",
+      "step_title": "s1",
+      "note": "run-failed",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000023",
+      "step_title": "s2",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000024",
+      "step_title": "s3",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000004",
+      "step_title": "確認",
+      "note": null,
+      "updated_at": 1798070459000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000003",
+      "step_title": "実装",
+      "note": null,
+      "updated_at": 1798070425000
+     }
+    ],
+    "stalled_cases": [],
+    "budget_exhausted_cases": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "title": "使い切り",
+      "launched": 10
+     }
+    ],
+    "case_count": 3
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/cases?team_id=t1",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "cases": [
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000020",
+       "title": "使い切り",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070467000,
+       "updated_at": 1798070467000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000021",
+        "sequence": 1,
+        "kind": "implement",
+        "title": "s0",
+        "status": "blocked",
+        "blocked_reason": "run-missing"
+       },
+       {
+        "id": "dst_00000000000040008000000000000022",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "s1",
+        "status": "blocked",
+        "blocked_reason": "run-failed"
+       },
+       {
+        "id": "dst_00000000000040008000000000000023",
+        "sequence": 3,
+        "kind": "implement",
+        "title": "s2",
+        "status": "blocked",
+        "blocked_reason": "internal-note"
+       },
+       {
+        "id": "dst_00000000000040008000000000000024",
+        "sequence": 4,
+        "kind": "implement",
+        "title": "s3",
+        "status": "blocked",
+        "blocked_reason": "not-recorded"
+       },
+       {
+        "id": "dst_00000000000040008000000000000025",
+        "sequence": 5,
+        "kind": "implement",
+        "title": "s4",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000026",
+        "sequence": 6,
+        "kind": "implement",
+        "title": "s5",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000027",
+        "sequence": 7,
+        "kind": "implement",
+        "title": "s6",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000028",
+        "sequence": 8,
+        "kind": "implement",
+        "title": "s7",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000029",
+        "sequence": 9,
+        "kind": "implement",
+        "title": "s8",
+        "status": "pending",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000030",
+        "sequence": 10,
+        "kind": "implement",
+        "title": "s9",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000001",
+       "title": "目標の画面",
+       "goal": "作る",
+       "project": "concordia",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070402000,
+       "updated_at": 1798070461000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000002",
+        "sequence": 1,
+        "kind": "plan",
+        "title": "設計",
+        "status": "completed",
+        "blocked_reason": null
+       },
+       {
+        "id": "dst_00000000000040008000000000000003",
+        "sequence": 2,
+        "kind": "implement",
+        "title": "実装",
+        "status": "blocked",
+        "blocked_reason": "not-recorded"
+       },
+       {
+        "id": "dst_00000000000040008000000000000004",
+        "sequence": 3,
+        "kind": "confirm",
+        "title": "確認",
+        "status": "blocked",
+        "blocked_reason": "human-decision"
+       },
+       {
+        "id": "dst_00000000000040008000000000000007",
+        "sequence": 4,
+        "kind": "delegate",
+        "title": "追加",
+        "status": "pending",
+        "blocked_reason": null
+       }
+      ]
+     },
+     {
+      "case": {
+       "id": "dir_00000000000040008000000000000012",
+       "title": "捨てる",
+       "goal": "g",
+       "project": "p",
+       "session_id": null,
+       "team_id": "t1",
+       "created_at": 1798070454000,
+       "updated_at": 1798070456000
+      },
+      "steps": [
+       {
+        "id": "dst_00000000000040008000000000000013",
+        "sequence": 1,
+        "kind": "plan",
+        "title": "案",
+        "status": "cancelled",
+        "blocked_reason": null
+       }
+      ]
+     }
+    ]
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals?team_id=t1&days=2",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 259200000,
+   "status": 200,
+   "answer": {
+    "team_id": "t1",
+    "days": 2,
+    "generated_at": 1798329673000,
+    "blocked_steps": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000021",
+      "step_title": "s0",
+      "note": "run-missing",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000022",
+      "step_title": "s1",
+      "note": "run-failed",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000023",
+      "step_title": "s2",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000024",
+      "step_title": "s3",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000004",
+      "step_title": "確認",
+      "note": null,
+      "updated_at": 1798070459000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000003",
+      "step_title": "実装",
+      "note": null,
+      "updated_at": 1798070425000
+     }
+    ],
+    "stalled_cases": [
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "title": "目標の画面",
+      "updated_at": 1798070461000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "title": "使い切り",
+      "updated_at": 1798070467000
+     }
+    ],
+    "budget_exhausted_cases": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "title": "使い切り",
+      "launched": 10
+     }
+    ],
+    "case_count": 3
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_team_id"
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals?team_id=",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_team_id"
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals?team_id=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 400,
+   "answer": {
+    "error": "invalid_team_id"
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals?team_id=t1&days=x",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "team_id": "t1",
+    "days": 30,
+    "generated_at": 1798329677000,
+    "blocked_steps": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000021",
+      "step_title": "s0",
+      "note": "run-missing",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000022",
+      "step_title": "s1",
+      "note": "run-failed",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000023",
+      "step_title": "s2",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000024",
+      "step_title": "s3",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000004",
+      "step_title": "確認",
+      "note": null,
+      "updated_at": 1798070459000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000003",
+      "step_title": "実装",
+      "note": null,
+      "updated_at": 1798070425000
+     }
+    ],
+    "stalled_cases": [],
+    "budget_exhausted_cases": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "title": "使い切り",
+      "launched": 10
+     }
+    ],
+    "case_count": 3
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals?team_id=t1&days=500",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "team_id": "t1",
+    "days": 90,
+    "generated_at": 1798329678000,
+    "blocked_steps": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000021",
+      "step_title": "s0",
+      "note": "run-missing",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000022",
+      "step_title": "s1",
+      "note": "run-failed",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000023",
+      "step_title": "s2",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000024",
+      "step_title": "s3",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000004",
+      "step_title": "確認",
+      "note": null,
+      "updated_at": 1798070459000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000003",
+      "step_title": "実装",
+      "note": null,
+      "updated_at": 1798070425000
+     }
+    ],
+    "stalled_cases": [],
+    "budget_exhausted_cases": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "title": "使い切り",
+      "launched": 10
+     }
+    ],
+    "case_count": 3
+   },
+   "changed": []
+  },
+  {
+   "method": "GET",
+   "path": "/issue-signals?team_id=t1&days=-1",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "team_id": "t1",
+    "days": 30,
+    "generated_at": 1798329679000,
+    "blocked_steps": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000021",
+      "step_title": "s0",
+      "note": "run-missing",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000022",
+      "step_title": "s1",
+      "note": "run-failed",
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000023",
+      "step_title": "s2",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "case_title": "使い切り",
+      "step_id": "dst_00000000000040008000000000000024",
+      "step_title": "s3",
+      "note": null,
+      "updated_at": 1798070467000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000004",
+      "step_title": "確認",
+      "note": null,
+      "updated_at": 1798070459000
+     },
+     {
+      "case_id": "dir_00000000000040008000000000000001",
+      "case_title": "目標の画面",
+      "step_id": "dst_00000000000040008000000000000003",
+      "step_title": "実装",
+      "note": null,
+      "updated_at": 1798070425000
+     }
+    ],
+    "stalled_cases": [],
+    "budget_exhausted_cases": [
+     {
+      "case_id": "dir_00000000000040008000000000000020",
+      "title": "使い切り",
+      "launched": 10
+     }
+    ],
+    "case_count": 3
+   },
+   "changed": []
+  },
+  {
+   "method": "SQL",
+   "sql": [
+    [
+     "UPDATE director_decisions SET genius_available = 1, facts_json = ?, genius_cards_json = ? WHERE case_id = ? AND kind = 'priority'",
+     "[\"a\",1,\"b\"]",
+     "[{\"id\":\"k\",\"title\":\"前例\",\"score\":0.5,\"tags\":[\"x\"],\"category\":null,\"more\":1}]",
+     "dir_00000000000040008000000000000001"
+    ]
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/cases/dir_00000000000040008000000000000001",
+   "body": null,
+   "raw": false,
+   "sql": [],
+   "after": 1000,
+   "status": 200,
+   "answer": {
+    "case": {
+     "id": "dir_00000000000040008000000000000001",
+     "title": "目標の画面",
+     "goal": "作る",
+     "project": "concordia",
+     "session_id": null,
+     "team_id": "t1",
+     "created_at": 1798070402000,
+     "updated_at": 1798070461000
+    },
+    "steps": [
+     {
+      "id": "dst_00000000000040008000000000000002",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 1,
+      "kind": "plan",
+      "title": "設計",
+      "status": "completed",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": "plan-approved",
+      "created_at": 1798070402000,
+      "updated_at": 1798070450000
+     },
+     {
+      "id": "dst_00000000000040008000000000000003",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 2,
+      "kind": "implement",
+      "title": "実装",
+      "status": "blocked",
+      "task_path": "spec/plan/x.md",
+      "delegation_run_id": "run-1",
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070425000
+     },
+     {
+      "id": "dst_00000000000040008000000000000004",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 3,
+      "kind": "confirm",
+      "title": "確認",
+      "status": "blocked",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": "9",
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070402000,
+      "updated_at": 1798070459000
+     },
+     {
+      "id": "dst_00000000000040008000000000000007",
+      "case_id": "dir_00000000000040008000000000000001",
+      "sequence": 4,
+      "kind": "delegate",
+      "title": "追加",
+      "status": "pending",
+      "task_path": null,
+      "delegation_run_id": null,
+      "local_pr_id": null,
+      "confirm_run_id": null,
+      "handoff_note": null,
+      "created_at": 1798070415000,
+      "updated_at": 1798070415000
+     }
+    ],
+    "decisions": [
+     {
+      "id": "ddc_00000000000040008000000000000009",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "design",
+      "question": "plan v1",
+      "facts": [
+       "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+      ],
+      "options": [
+       "approve",
+       "revise",
+       "discard"
+      ],
+      "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+      "decision": "ask_human",
+      "instruction": "プランの承認・修正・破棄を選択してください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070437000,
+      "plan_version": 1,
+      "plan_md_ref": "plans/a.md",
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000010",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "design",
+      "question": "plan v2",
+      "facts": [
+       "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+      ],
+      "options": [
+       "approve",
+       "revise",
+       "discard"
+      ],
+      "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+      "decision": "ask_human",
+      "instruction": "プランの承認・修正・破棄を選択してください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070438000,
+      "plan_version": 2,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": "revise: 直す",
+      "human_answered_at": 1798070444000
+     },
+     {
+      "id": "ddc_00000000000040008000000000000011",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "design",
+      "question": "plan v3",
+      "facts": [
+       "# 設計\n\n## 背景\nx\n\n##  受け入れ条件 \r\n- 画面が出る\r\n- 切り替わる\n### 小さい見出し\nz\n\n## 次\ny"
+      ],
+      "options": [
+       "approve",
+       "revise",
+       "discard"
+      ],
+      "impact": "- 画面が出る\n- 切り替わる\n### 小さい見出し\nz",
+      "decision": "ask_human",
+      "instruction": "プランの承認・修正・破棄を選択してください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070449000,
+      "plan_version": 3,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": "approve",
+      "human_answered_at": 1798070450000
+     },
+     {
+      "id": "ddc_00000000000040008000000000000015",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "design",
+      "question": "どうする",
+      "facts": [
+       "a",
+       "b"
+      ],
+      "options": [
+       "甲",
+       "乙"
+      ],
+      "impact": "広い",
+      "decision": "self_judge",
+      "instruction": "判断代行 (Genius) が不在または前例不足です。このセッションの通常判断で進めてください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070457000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000016",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "priority",
+      "question": "どうする",
+      "facts": [
+       "a",
+       "b"
+      ],
+      "options": [],
+      "impact": "広い",
+      "decision": "self_judge",
+      "instruction": "判断代行 (Genius) が不在または前例不足です。このセッションの通常判断で進めてください。",
+      "genius_available": true,
+      "genius_cards": [
+       {
+        "id": "k",
+        "title": "前例",
+        "score": 0.5,
+        "category": null,
+        "tags": [
+         "x"
+        ]
+       }
+      ],
+      "created_at": 1798070458000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000017",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "scope",
+      "question": "どうする",
+      "facts": [],
+      "options": [
+       "甲"
+      ],
+      "impact": "広い",
+      "decision": "ask_human",
+      "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070459000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000018",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000004",
+      "kind": "authority",
+      "question": "どうする",
+      "facts": [],
+      "options": [],
+      "impact": "広い",
+      "decision": "ask_human",
+      "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070460000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     },
+     {
+      "id": "ddc_00000000000040008000000000000019",
+      "case_id": "dir_00000000000040008000000000000001",
+      "step_id": "dst_00000000000040008000000000000002",
+      "kind": "authority",
+      "question": "どうする",
+      "facts": [],
+      "options": [],
+      "impact": "広い",
+      "decision": "ask_human",
+      "instruction": "Genius が利用できません。権限またはスコープの判断は人間の承認を待ってください。",
+      "genius_available": false,
+      "genius_cards": [],
+      "created_at": 1798070461000,
+      "plan_version": null,
+      "plan_md_ref": null,
+      "pending_question_id": null,
+      "human_answer": null,
+      "human_answered_at": null
+     }
+    ]
+   },
+   "changed": []
+  }
+ ],
+ "runs": {
+  "ok": "completed",
+  "ng": "failed",
+  "sp": "spawn_failed",
+  "go": "running",
+  "wait": "queued",
+  "stop": "blocked",
+  "canceled": "cancelled"
+ },
+ "patrol": [
+  {
+   "name": "空",
+   "cases": [],
+   "actions": [],
+   "next": [],
+   "stall": []
+  },
+  {
+   "name": "終わった",
+   "cases": [
+    {
+     "case": {
+      "id": "a",
+      "title": "案件 a",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "a-1",
+       "case_id": "a",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-2",
+       "case_id": "a",
+       "sequence": 2,
+       "kind": "delegate",
+       "title": "工程 2",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-3",
+       "case_id": "a",
+       "sequence": 3,
+       "kind": "implement",
+       "title": "工程 3",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    }
+   ],
+   "actions": [
+    {
+     "type": "advance",
+     "caseId": "a",
+     "stepId": "a-1"
+    },
+    {
+     "type": "launch",
+     "caseId": "a",
+     "stepId": "a-2"
+    }
+   ],
+   "next": [
+    null
+   ],
+   "stall": [
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ]
+   ]
+  },
+  {
+   "name": "失敗",
+   "cases": [
+    {
+     "case": {
+      "id": "a",
+      "title": "案件 a",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "a-1",
+       "case_id": "a",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": "ng",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-2",
+       "case_id": "a",
+       "sequence": 2,
+       "kind": "implement",
+       "title": "工程 2",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "b",
+      "title": "案件 b",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "b-1",
+       "case_id": "b",
+       "sequence": 1,
+       "kind": "delegate",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": "sp",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "c",
+      "title": "案件 c",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "c-1",
+       "case_id": "c",
+       "sequence": 1,
+       "kind": "delegate",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": "none",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "d",
+      "title": "案件 d",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 0,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "d-1",
+       "case_id": "d",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    }
+   ],
+   "actions": [
+    {
+     "type": "block",
+     "caseId": "a",
+     "stepId": "a-1",
+     "note": "delegation run ng failed"
+    },
+    {
+     "type": "block",
+     "caseId": "b",
+     "stepId": "b-1",
+     "note": "delegation run sp spawn_failed"
+    },
+    {
+     "type": "block",
+     "caseId": "c",
+     "stepId": "c-1",
+     "note": "delegation run none not found"
+    },
+    {
+     "type": "launch",
+     "caseId": "d",
+     "stepId": "d-1"
+    },
+    {
+     "type": "escalate",
+     "caseId": "a",
+     "reason": "run-failed",
+     "stepId": "a-1",
+     "detail": "step「工程 1」の委託 run (ng) が failed で終わりました。詳細は内部の run 記録を確認してください。"
+    },
+    {
+     "type": "escalate",
+     "caseId": "b",
+     "reason": "run-failed",
+     "stepId": "b-1",
+     "detail": "step「工程 1」の委託 run (sp) が spawn_failed で終わりました。詳細は内部の run 記録を確認してください。"
+    },
+    {
+     "type": "escalate",
+     "caseId": "c",
+     "reason": "run-missing",
+     "stepId": "c-1",
+     "detail": "step「工程 1」の委託 run (none) が見つかりません。"
+    }
+   ],
+   "next": [
+    null,
+    null,
+    null,
+    "d-1"
+   ],
+   "stall": [
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ]
+   ]
+  },
+  {
+   "name": "動いている",
+   "cases": [
+    {
+     "case": {
+      "id": "a",
+      "title": "案件 a",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "a-1",
+       "case_id": "a",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": "go",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "b",
+      "title": "案件 b",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "b-1",
+       "case_id": "b",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    }
+   ],
+   "actions": [],
+   "next": [
+    null,
+    "b-1"
+   ],
+   "stall": [
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ]
+   ]
+  },
+  {
+   "name": "人の工程",
+   "cases": [
+    {
+     "case": {
+      "id": "a",
+      "title": "案件 a",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "a-1",
+       "case_id": "a",
+       "sequence": 1,
+       "kind": "review",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-2",
+       "case_id": "a",
+       "sequence": 2,
+       "kind": "implement",
+       "title": "工程 2",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "b",
+      "title": "案件 b",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "b-1",
+       "case_id": "b",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    }
+   ],
+   "actions": [],
+   "next": [
+    null,
+    null
+   ],
+   "stall": [
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ]
+   ]
+  },
+  {
+   "name": "止まり",
+   "cases": [
+    {
+     "case": {
+      "id": "b",
+      "title": "案件 b",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "b-2",
+       "case_id": "b",
+       "sequence": 2,
+       "kind": "implement",
+       "title": "工程 2",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "b-1",
+       "case_id": "b",
+       "sequence": 1,
+       "kind": "plan",
+       "title": "工程 1",
+       "status": "blocked",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "a",
+      "title": "案件 a",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "a-1",
+       "case_id": "a",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "B",
+      "title": "案件 B",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "B-1",
+       "case_id": "B",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    }
+   ],
+   "actions": [
+    {
+     "type": "launch",
+     "caseId": "a",
+     "stepId": "a-1"
+    }
+   ],
+   "next": [
+    null,
+    "a-1",
+    "B-1"
+   ],
+   "stall": [
+    [
+     {
+      "stalled": false,
+      "ticks": 1
+     },
+     {
+      "stalled": false,
+      "ticks": 2
+     },
+     {
+      "stalled": false,
+      "ticks": 3
+     },
+     {
+      "stalled": true,
+      "ticks": 4
+     },
+     {
+      "stalled": true,
+      "ticks": 10
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ]
+   ]
+  },
+  {
+   "name": "使い切り",
+   "cases": [
+    {
+     "case": {
+      "id": "a",
+      "title": "案件 a",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "a-1",
+       "case_id": "a",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-2",
+       "case_id": "a",
+       "sequence": 2,
+       "kind": "implement",
+       "title": "工程 2",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-3",
+       "case_id": "a",
+       "sequence": 3,
+       "kind": "implement",
+       "title": "工程 3",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-4",
+       "case_id": "a",
+       "sequence": 4,
+       "kind": "implement",
+       "title": "工程 4",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-5",
+       "case_id": "a",
+       "sequence": 5,
+       "kind": "implement",
+       "title": "工程 5",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-6",
+       "case_id": "a",
+       "sequence": 6,
+       "kind": "implement",
+       "title": "工程 6",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-7",
+       "case_id": "a",
+       "sequence": 7,
+       "kind": "implement",
+       "title": "工程 7",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-8",
+       "case_id": "a",
+       "sequence": 8,
+       "kind": "implement",
+       "title": "工程 8",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-9",
+       "case_id": "a",
+       "sequence": 9,
+       "kind": "implement",
+       "title": "工程 9",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-10",
+       "case_id": "a",
+       "sequence": 10,
+       "kind": "implement",
+       "title": "工程 10",
+       "status": "completed",
+       "task_path": null,
+       "delegation_run_id": "ok",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "a-11",
+       "case_id": "a",
+       "sequence": 11,
+       "kind": "implement",
+       "title": "工程 11",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "b",
+      "title": "案件 b",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "b-1",
+       "case_id": "b",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "cancelled",
+       "task_path": null,
+       "delegation_run_id": null,
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      },
+      {
+       "id": "b-2",
+       "case_id": "b",
+       "sequence": 2,
+       "kind": "delegate",
+       "title": "工程 2",
+       "status": "pending",
+       "task_path": null,
+       "delegation_run_id": "go",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    }
+   ],
+   "actions": [
+    {
+     "type": "escalate",
+     "caseId": "a",
+     "reason": "budget-exhausted",
+     "detail": "case「案件 a」は起動済み run が予算 (10) に達しています。予算の引き上げか case の整理が必要です。"
+    }
+   ],
+   "next": [
+    "a-11",
+    null
+   ],
+   "stall": [
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 1
+     },
+     {
+      "stalled": false,
+      "ticks": 2
+     },
+     {
+      "stalled": false,
+      "ticks": 3
+     },
+     {
+      "stalled": true,
+      "ticks": 4
+     },
+     {
+      "stalled": true,
+      "ticks": 10
+     }
+    ]
+   ]
+  },
+  {
+   "name": "ほかの状態",
+   "cases": [
+    {
+     "case": {
+      "id": "a",
+      "title": "案件 a",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "a-1",
+       "case_id": "a",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": "stop",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    },
+    {
+     "case": {
+      "id": "b",
+      "title": "案件 b",
+      "goal": "g",
+      "project": "p",
+      "session_id": null,
+      "team_id": "t1",
+      "created_at": 1,
+      "updated_at": 1
+     },
+     "steps": [
+      {
+       "id": "b-1",
+       "case_id": "b",
+       "sequence": 1,
+       "kind": "implement",
+       "title": "工程 1",
+       "status": "active",
+       "task_path": null,
+       "delegation_run_id": "canceled",
+       "local_pr_id": null,
+       "confirm_run_id": null,
+       "handoff_note": null,
+       "created_at": 1,
+       "updated_at": 1
+      }
+     ]
+    }
+   ],
+   "actions": [],
+   "next": [
+    null,
+    null
+   ],
+   "stall": [
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ],
+    [
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     },
+     {
+      "stalled": false,
+      "ticks": 0
+     }
+    ]
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "case": {
+    "id": "a",
+    "title": "案件 a",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "a-1",
+     "case_id": "a",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-2",
+     "case_id": "a",
+     "sequence": 2,
+     "kind": "delegate",
+     "title": "工程 2",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-3",
+     "case_id": "a",
+     "sequence": 3,
+     "kind": "implement",
+     "title": "工程 3",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 a**\n▶ 進行中: 工程 1  (0/3 完了)\n▶ 工程 1 [進行中]\n・ 工程 2 [待ち]\n・ 工程 3 [待ち]"
+  },
+  {
+   "case": {
+    "id": "a",
+    "title": "案件 a",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "a-1",
+     "case_id": "a",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": "ng",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-2",
+     "case_id": "a",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "工程 2",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 a**\n▶ 進行中: 工程 1  (0/2 完了)\n▶ 工程 1 [進行中]\n・ 工程 2 [待ち]"
+  },
+  {
+   "case": {
+    "id": "b",
+    "title": "案件 b",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "b-1",
+     "case_id": "b",
+     "sequence": 1,
+     "kind": "delegate",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": "sp",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 b**\n▶ 進行中: 工程 1  (0/1 完了)\n▶ 工程 1 [進行中]"
+  },
+  {
+   "case": {
+    "id": "c",
+    "title": "案件 c",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "c-1",
+     "case_id": "c",
+     "sequence": 1,
+     "kind": "delegate",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": "none",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 c**\n▶ 進行中: 工程 1  (0/1 完了)\n▶ 工程 1 [進行中]"
+  },
+  {
+   "case": {
+    "id": "d",
+    "title": "案件 d",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 0,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "d-1",
+     "case_id": "d",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 d**\n・着手待ち  (0/1 完了)\n・ 工程 1 [待ち]"
+  },
+  {
+   "case": {
+    "id": "a",
+    "title": "案件 a",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "a-1",
+     "case_id": "a",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": "go",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 a**\n▶ 進行中: 工程 1  (0/1 完了)\n▶ 工程 1 [進行中]"
+  },
+  {
+   "case": {
+    "id": "b",
+    "title": "案件 b",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "b-1",
+     "case_id": "b",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 b**\n・着手待ち  (0/1 完了)\n・ 工程 1 [待ち]"
+  },
+  {
+   "case": {
+    "id": "a",
+    "title": "案件 a",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "a-1",
+     "case_id": "a",
+     "sequence": 1,
+     "kind": "review",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-2",
+     "case_id": "a",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "工程 2",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 a**\n▶ 進行中: 工程 1  (0/2 完了)\n▶ 工程 1 [進行中]\n・ 工程 2 [待ち]"
+  },
+  {
+   "case": {
+    "id": "b",
+    "title": "案件 b",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "b-1",
+     "case_id": "b",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 b**\n▶ 進行中: 工程 1  (0/1 完了)\n▶ 工程 1 [進行中]"
+  },
+  {
+   "case": {
+    "id": "b",
+    "title": "案件 b",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "b-2",
+     "case_id": "b",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "工程 2",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "b-1",
+     "case_id": "b",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "工程 1",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 b**\n■ 止まっています: 工程 1  (0/2 完了)\n■ 工程 1 [止まっている]\n・ 工程 2 [待ち]"
+  },
+  {
+   "case": {
+    "id": "a",
+    "title": "案件 a",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "a-1",
+     "case_id": "a",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 a**\n・着手待ち  (0/1 完了)\n・ 工程 1 [待ち]"
+  },
+  {
+   "case": {
+    "id": "B",
+    "title": "案件 B",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "B-1",
+     "case_id": "B",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 B**\n・着手待ち  (0/1 完了)\n・ 工程 1 [待ち]"
+  },
+  {
+   "case": {
+    "id": "a",
+    "title": "案件 a",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "a-1",
+     "case_id": "a",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-2",
+     "case_id": "a",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "工程 2",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-3",
+     "case_id": "a",
+     "sequence": 3,
+     "kind": "implement",
+     "title": "工程 3",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-4",
+     "case_id": "a",
+     "sequence": 4,
+     "kind": "implement",
+     "title": "工程 4",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-5",
+     "case_id": "a",
+     "sequence": 5,
+     "kind": "implement",
+     "title": "工程 5",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-6",
+     "case_id": "a",
+     "sequence": 6,
+     "kind": "implement",
+     "title": "工程 6",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-7",
+     "case_id": "a",
+     "sequence": 7,
+     "kind": "implement",
+     "title": "工程 7",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-8",
+     "case_id": "a",
+     "sequence": 8,
+     "kind": "implement",
+     "title": "工程 8",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-9",
+     "case_id": "a",
+     "sequence": 9,
+     "kind": "implement",
+     "title": "工程 9",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-10",
+     "case_id": "a",
+     "sequence": 10,
+     "kind": "implement",
+     "title": "工程 10",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": "ok",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "a-11",
+     "case_id": "a",
+     "sequence": 11,
+     "kind": "implement",
+     "title": "工程 11",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 a**\n・着手待ち  (10/11 完了)\n✓ 工程 1 [完了]\n✓ 工程 2 [完了]\n✓ 工程 3 [完了]\n✓ 工程 4 [完了]\n✓ 工程 5 [完了]\n✓ 工程 6 [完了]\n✓ 工程 7 [完了]\n✓ 工程 8 [完了]\n✓ 工程 9 [完了]\n✓ 工程 10 [完了]\n・ 工程 11 [待ち]"
+  },
+  {
+   "case": {
+    "id": "b",
+    "title": "案件 b",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "b-1",
+     "case_id": "b",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "cancelled",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "b-2",
+     "case_id": "b",
+     "sequence": 2,
+     "kind": "delegate",
+     "title": "工程 2",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": "go",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 b**\n・着手待ち  (0/2 完了)\n× 工程 1 [取り消し]\n・ 工程 2 [待ち]"
+  },
+  {
+   "case": {
+    "id": "a",
+    "title": "案件 a",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "a-1",
+     "case_id": "a",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": "stop",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 a**\n▶ 進行中: 工程 1  (0/1 完了)\n▶ 工程 1 [進行中]"
+  },
+  {
+   "case": {
+    "id": "b",
+    "title": "案件 b",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "b-1",
+     "case_id": "b",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "工程 1",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": "canceled",
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 b**\n▶ 進行中: 工程 1  (0/1 完了)\n▶ 工程 1 [進行中]"
+  },
+  {
+   "case": {
+    "id": "z",
+    "title": "  長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題   長い\n題 ",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [],
+   "content": "**長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題 長い 題…**\n・着手待ち  (0/0 完了)"
+  },
+  {
+   "case": {
+    "id": "y",
+    "title": "案件 y",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "y-1",
+     "case_id": "y",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "工程 1",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "y-2",
+     "case_id": "y",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "工程 2",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 y**\n✓ 全工程が完了  (2/2 完了)\n✓ 工程 1 [完了]\n✓ 工程 2 [完了]"
+  },
+  {
+   "case": {
+    "id": "x",
+    "title": "案件 x",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "x-3",
+     "case_id": "x",
+     "sequence": 3,
+     "kind": "confirm",
+     "title": "",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": " 理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い  理由\t が\n長い ",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "x-1",
+     "case_id": "x",
+     "sequence": 1,
+     "kind": "plan",
+     "title": "工程 1",
+     "status": "completed",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "x-2",
+     "case_id": "x",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題",
+     "status": "active",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": null,
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 x**\n■ 止まっています: confirm  (1/3 完了)\n✓ 工程 1 [完了]\n▶ 題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題題… [進行中]\n■ confirm [止まっている] — 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 が 長い 理由 …"
+  },
+  {
+   "case": {
+    "id": "w",
+    "title": "案件 w",
+    "goal": "g",
+    "project": "p",
+    "session_id": null,
+    "team_id": "t1",
+    "created_at": 1,
+    "updated_at": 1
+   },
+   "steps": [
+    {
+     "id": "w-1",
+     "case_id": "w",
+     "sequence": 1,
+     "kind": "implement",
+     "title": "長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-2",
+     "case_id": "w",
+     "sequence": 2,
+     "kind": "implement",
+     "title": "長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-3",
+     "case_id": "w",
+     "sequence": 3,
+     "kind": "implement",
+     "title": "長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-4",
+     "case_id": "w",
+     "sequence": 4,
+     "kind": "implement",
+     "title": "長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-5",
+     "case_id": "w",
+     "sequence": 5,
+     "kind": "implement",
+     "title": "長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-6",
+     "case_id": "w",
+     "sequence": 6,
+     "kind": "implement",
+     "title": "長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-7",
+     "case_id": "w",
+     "sequence": 7,
+     "kind": "implement",
+     "title": "長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-8",
+     "case_id": "w",
+     "sequence": 8,
+     "kind": "implement",
+     "title": "長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-9",
+     "case_id": "w",
+     "sequence": 9,
+     "kind": "implement",
+     "title": "長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-10",
+     "case_id": "w",
+     "sequence": 10,
+     "kind": "implement",
+     "title": "長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-11",
+     "case_id": "w",
+     "sequence": 11,
+     "kind": "implement",
+     "title": "長い工程の名前 10 長い工程の名前 10 長い工程の名前 10 長い工程の名前 10 長い工程の名前 10 長い工程の名前 10 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-12",
+     "case_id": "w",
+     "sequence": 12,
+     "kind": "implement",
+     "title": "長い工程の名前 11 長い工程の名前 11 長い工程の名前 11 長い工程の名前 11 長い工程の名前 11 長い工程の名前 11 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-13",
+     "case_id": "w",
+     "sequence": 13,
+     "kind": "implement",
+     "title": "長い工程の名前 12 長い工程の名前 12 長い工程の名前 12 長い工程の名前 12 長い工程の名前 12 長い工程の名前 12 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-14",
+     "case_id": "w",
+     "sequence": 14,
+     "kind": "implement",
+     "title": "長い工程の名前 13 長い工程の名前 13 長い工程の名前 13 長い工程の名前 13 長い工程の名前 13 長い工程の名前 13 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-15",
+     "case_id": "w",
+     "sequence": 15,
+     "kind": "implement",
+     "title": "長い工程の名前 14 長い工程の名前 14 長い工程の名前 14 長い工程の名前 14 長い工程の名前 14 長い工程の名前 14 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-16",
+     "case_id": "w",
+     "sequence": 16,
+     "kind": "implement",
+     "title": "長い工程の名前 15 長い工程の名前 15 長い工程の名前 15 長い工程の名前 15 長い工程の名前 15 長い工程の名前 15 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-17",
+     "case_id": "w",
+     "sequence": 17,
+     "kind": "implement",
+     "title": "長い工程の名前 16 長い工程の名前 16 長い工程の名前 16 長い工程の名前 16 長い工程の名前 16 長い工程の名前 16 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-18",
+     "case_id": "w",
+     "sequence": 18,
+     "kind": "implement",
+     "title": "長い工程の名前 17 長い工程の名前 17 長い工程の名前 17 長い工程の名前 17 長い工程の名前 17 長い工程の名前 17 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-19",
+     "case_id": "w",
+     "sequence": 19,
+     "kind": "implement",
+     "title": "長い工程の名前 18 長い工程の名前 18 長い工程の名前 18 長い工程の名前 18 長い工程の名前 18 長い工程の名前 18 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-20",
+     "case_id": "w",
+     "sequence": 20,
+     "kind": "implement",
+     "title": "長い工程の名前 19 長い工程の名前 19 長い工程の名前 19 長い工程の名前 19 長い工程の名前 19 長い工程の名前 19 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-21",
+     "case_id": "w",
+     "sequence": 21,
+     "kind": "implement",
+     "title": "長い工程の名前 20 長い工程の名前 20 長い工程の名前 20 長い工程の名前 20 長い工程の名前 20 長い工程の名前 20 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-22",
+     "case_id": "w",
+     "sequence": 22,
+     "kind": "implement",
+     "title": "長い工程の名前 21 長い工程の名前 21 長い工程の名前 21 長い工程の名前 21 長い工程の名前 21 長い工程の名前 21 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-23",
+     "case_id": "w",
+     "sequence": 23,
+     "kind": "implement",
+     "title": "長い工程の名前 22 長い工程の名前 22 長い工程の名前 22 長い工程の名前 22 長い工程の名前 22 長い工程の名前 22 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-24",
+     "case_id": "w",
+     "sequence": 24,
+     "kind": "implement",
+     "title": "長い工程の名前 23 長い工程の名前 23 長い工程の名前 23 長い工程の名前 23 長い工程の名前 23 長い工程の名前 23 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-25",
+     "case_id": "w",
+     "sequence": 25,
+     "kind": "implement",
+     "title": "長い工程の名前 24 長い工程の名前 24 長い工程の名前 24 長い工程の名前 24 長い工程の名前 24 長い工程の名前 24 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-26",
+     "case_id": "w",
+     "sequence": 26,
+     "kind": "implement",
+     "title": "長い工程の名前 25 長い工程の名前 25 長い工程の名前 25 長い工程の名前 25 長い工程の名前 25 長い工程の名前 25 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-27",
+     "case_id": "w",
+     "sequence": 27,
+     "kind": "implement",
+     "title": "長い工程の名前 26 長い工程の名前 26 長い工程の名前 26 長い工程の名前 26 長い工程の名前 26 長い工程の名前 26 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-28",
+     "case_id": "w",
+     "sequence": 28,
+     "kind": "implement",
+     "title": "長い工程の名前 27 長い工程の名前 27 長い工程の名前 27 長い工程の名前 27 長い工程の名前 27 長い工程の名前 27 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-29",
+     "case_id": "w",
+     "sequence": 29,
+     "kind": "implement",
+     "title": "長い工程の名前 28 長い工程の名前 28 長い工程の名前 28 長い工程の名前 28 長い工程の名前 28 長い工程の名前 28 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-30",
+     "case_id": "w",
+     "sequence": 30,
+     "kind": "implement",
+     "title": "長い工程の名前 29 長い工程の名前 29 長い工程の名前 29 長い工程の名前 29 長い工程の名前 29 長い工程の名前 29 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-31",
+     "case_id": "w",
+     "sequence": 31,
+     "kind": "implement",
+     "title": "長い工程の名前 30 長い工程の名前 30 長い工程の名前 30 長い工程の名前 30 長い工程の名前 30 長い工程の名前 30 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-32",
+     "case_id": "w",
+     "sequence": 32,
+     "kind": "implement",
+     "title": "長い工程の名前 31 長い工程の名前 31 長い工程の名前 31 長い工程の名前 31 長い工程の名前 31 長い工程の名前 31 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-33",
+     "case_id": "w",
+     "sequence": 33,
+     "kind": "implement",
+     "title": "長い工程の名前 32 長い工程の名前 32 長い工程の名前 32 長い工程の名前 32 長い工程の名前 32 長い工程の名前 32 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-34",
+     "case_id": "w",
+     "sequence": 34,
+     "kind": "implement",
+     "title": "長い工程の名前 33 長い工程の名前 33 長い工程の名前 33 長い工程の名前 33 長い工程の名前 33 長い工程の名前 33 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-35",
+     "case_id": "w",
+     "sequence": 35,
+     "kind": "implement",
+     "title": "長い工程の名前 34 長い工程の名前 34 長い工程の名前 34 長い工程の名前 34 長い工程の名前 34 長い工程の名前 34 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-36",
+     "case_id": "w",
+     "sequence": 36,
+     "kind": "implement",
+     "title": "長い工程の名前 35 長い工程の名前 35 長い工程の名前 35 長い工程の名前 35 長い工程の名前 35 長い工程の名前 35 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-37",
+     "case_id": "w",
+     "sequence": 37,
+     "kind": "implement",
+     "title": "長い工程の名前 36 長い工程の名前 36 長い工程の名前 36 長い工程の名前 36 長い工程の名前 36 長い工程の名前 36 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-38",
+     "case_id": "w",
+     "sequence": 38,
+     "kind": "implement",
+     "title": "長い工程の名前 37 長い工程の名前 37 長い工程の名前 37 長い工程の名前 37 長い工程の名前 37 長い工程の名前 37 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-39",
+     "case_id": "w",
+     "sequence": 39,
+     "kind": "implement",
+     "title": "長い工程の名前 38 長い工程の名前 38 長い工程の名前 38 長い工程の名前 38 長い工程の名前 38 長い工程の名前 38 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-40",
+     "case_id": "w",
+     "sequence": 40,
+     "kind": "implement",
+     "title": "長い工程の名前 39 長い工程の名前 39 長い工程の名前 39 長い工程の名前 39 長い工程の名前 39 長い工程の名前 39 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-41",
+     "case_id": "w",
+     "sequence": 41,
+     "kind": "implement",
+     "title": "長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 ",
+     "status": "blocked",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-42",
+     "case_id": "w",
+     "sequence": 42,
+     "kind": "implement",
+     "title": "長い工程の名前 41 長い工程の名前 41 長い工程の名前 41 長い工程の名前 41 長い工程の名前 41 長い工程の名前 41 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-43",
+     "case_id": "w",
+     "sequence": 43,
+     "kind": "implement",
+     "title": "長い工程の名前 42 長い工程の名前 42 長い工程の名前 42 長い工程の名前 42 長い工程の名前 42 長い工程の名前 42 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-44",
+     "case_id": "w",
+     "sequence": 44,
+     "kind": "implement",
+     "title": "長い工程の名前 43 長い工程の名前 43 長い工程の名前 43 長い工程の名前 43 長い工程の名前 43 長い工程の名前 43 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-45",
+     "case_id": "w",
+     "sequence": 45,
+     "kind": "implement",
+     "title": "長い工程の名前 44 長い工程の名前 44 長い工程の名前 44 長い工程の名前 44 長い工程の名前 44 長い工程の名前 44 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-46",
+     "case_id": "w",
+     "sequence": 46,
+     "kind": "implement",
+     "title": "長い工程の名前 45 長い工程の名前 45 長い工程の名前 45 長い工程の名前 45 長い工程の名前 45 長い工程の名前 45 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-47",
+     "case_id": "w",
+     "sequence": 47,
+     "kind": "implement",
+     "title": "長い工程の名前 46 長い工程の名前 46 長い工程の名前 46 長い工程の名前 46 長い工程の名前 46 長い工程の名前 46 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-48",
+     "case_id": "w",
+     "sequence": 48,
+     "kind": "implement",
+     "title": "長い工程の名前 47 長い工程の名前 47 長い工程の名前 47 長い工程の名前 47 長い工程の名前 47 長い工程の名前 47 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-49",
+     "case_id": "w",
+     "sequence": 49,
+     "kind": "implement",
+     "title": "長い工程の名前 48 長い工程の名前 48 長い工程の名前 48 長い工程の名前 48 長い工程の名前 48 長い工程の名前 48 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    },
+    {
+     "id": "w-50",
+     "case_id": "w",
+     "sequence": 50,
+     "kind": "implement",
+     "title": "長い工程の名前 49 長い工程の名前 49 長い工程の名前 49 長い工程の名前 49 長い工程の名前 49 長い工程の名前 49 ",
+     "status": "pending",
+     "task_path": null,
+     "delegation_run_id": null,
+     "local_pr_id": null,
+     "confirm_run_id": null,
+     "handoff_note": "絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由",
+     "created_at": 1,
+     "updated_at": 1
+    }
+   ],
+   "content": "**案件 w**\n■ 止まっています: 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程…  (0/50 完了)\n・ 長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 長い工程の名前 0 [待ち]\n・ 長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 長い工程の名前 1 [待ち]\n・ 長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 長い工程の名前 2 [待ち]\n・ 長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 長い工程の名前 3 [待ち]\n・ 長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 長い工程の名前 4 [待ち]\n・ 長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 長い工程の名前 5 [待ち]\n・ 長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 長い工程の名前 6 [待ち]\n・ 長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 長い工程の名前 7 [待ち]\n・ 長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 長い工程の名前 8 [待ち]\n・ 長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 長い工程の名前 9 [待ち]\n・ 長い工程の名前 10 長い工程の名前 10 長い工程の名前 10 長い工程の名前 10 長い工程の名前 10 長い工程… [待ち]\n・ 長い工程の名前 11 長い工程の名前 11 長い工程の名前 11 長い工程の名前 11 長い工程の名前 11 長い工程… [待ち]\n・ 長い工程の名前 12 長い工程の名前 12 長い工程の名前 12 長い工程の名前 12 長い工程の名前 12 長い工程… [待ち]\n・ 長い工程の名前 13 長い工程の名前 13 長い工程の名前 13 長い工程の名前 13 長い工程の名前 13 長い工程… [待ち]\n・ 長い工程の名前 14 長い工程の名前 14 長い工程の名前 14 長い工程の名前 14 長い工程の名前 14 長い工程… [待ち]\n・ 長い工程の名前 15 長い工程の名前 15 長い工程の名前 15 長い工程の名前 15 長い工程の名前 15 長い工程… [待ち]\n・ 長い工程の名前 16 長い工程の名前 16 長い工程の名前 16 長い工程の名前 16 長い工程の名前 16 長い工程… [待ち]\n・ 長い工程の名前 17 長い工程の名前 17 長い工程の名前 17 長い工程の名前 17 長い工程の名前 17 長い工程… [待ち]\n・ 長い工程の名前 18 長い工程の名前 18 長い工程の名前 18 長い工程の名前 18 長い工程の名前 18 長い工程… [待ち]\n・ 長い工程の名前 19 長い工程の名前 19 長い工程の名前 19 長い工程の名前 19 長い工程の名前 19 長い工程… [待ち]\n・ 長い工程の名前 20 長い工程の名前 20 長い工程の名前 20 長い工程の名前 20 長い工程の名前 20 長い工程… [待ち]\n・ 長い工程の名前 21 長い工程の名前 21 長い工程の名前 21 長い工程の名前 21 長い工程の名前 21 長い工程… [待ち]\n・ 長い工程の名前 22 長い工程の名前 22 長い工程の名前 22 長い工程の名前 22 長い工程の名前 22 長い工程… [待ち]\n・ 長い工程の名前 23 長い工程の名前 23 長い工程の名前 23 長い工程の名前 23 長い工程の名前 23 長い工程… [待ち]\n・ 長い工程の名前 24 長い工程の名前 24 長い工程の名前 24 長い工程の名前 24 長い工程の名前 24 長い工程… [待ち]\n■ 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程の名前 40 長い工程… [止まっている] — 絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字🧪と理由絵文字…\n… 24 工程を省略"
+  }
+ ],
+ "columns": {
+  "director_cases": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "title",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "goal",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "project",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "session_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "team_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "stall_ticks",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": "0",
+    "pk": 0
+   },
+   {
+    "name": "status_card_channel_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "status_card_message_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "director_steps": [
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "case_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "sequence",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "title",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "status",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "task_path",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "delegation_run_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "local_pr_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "confirm_run_id",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "handoff_note",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "updated_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ],
+  "director_decisions": [
+   {
+    "name": "audit_sequence",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 1
+   },
+   {
+    "name": "id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "case_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "step_id",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "kind",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "question",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "facts_json",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "options_json",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "impact",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "decision",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "instruction",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "genius_available",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "genius_cards_json",
+    "type": "TEXT",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "created_at",
+    "type": "INTEGER",
+    "notnull": 1,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "plan_version",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "plan_md_ref",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "pending_question_id",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "human_answer",
+    "type": "TEXT",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   },
+   {
+    "name": "human_answered_at",
+    "type": "INTEGER",
+    "notnull": 0,
+    "dflt_value": null,
+    "pk": 0
+   }
+  ]
+ }
+}

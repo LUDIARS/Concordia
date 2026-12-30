@@ -1,0 +1,127 @@
+# Concordia の C++ 版 (native/) をビルドして CTest を回す。
+# Node 版の CI (ci.yml) とは独立。native/ か lib/lapilli の固定が動いたときだけ走る。
+# Windows は、ここでは回さない (2026-12-30 の決定)。本番の置き場の PC の審査で、ビルドと CTest をする。
+name: native
+
+on:
+  push:
+    branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8, claude/cpp-p8-rest, "cpp/**"]
+    paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+  pull_request:
+    paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: C++23 build and CTest (Linux, GCC)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Lapilli (固定した版)
+        run: git submodule update --init --depth 1 lib/lapilli
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ninja-build libssl-dev libsqlite3-dev
+
+      - name: Configure
+        run: |
+          cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: C++23 で翻訳されることを確かめる
+        # 設計 (README の G0 追加条件) が求める「実効コンパイル設定が C++23」を本体と全ドメインについて見る
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+          units = [u for u in json.load(open("build/native/compile_commands.json")) if "/native/src/" in u["file"] and "/lapilli/" not in u["file"]]
+          bad = [u["file"] for u in units if not re.search(r"-std=c\+\+(23|2b)\b", u["command"])]
+          print(f"{len(units)} translation units, {len(bad)} not C++23")
+          sys.exit(1 if bad or not units else 0)
+          PY
+
+      - name: Build
+        run: cmake --build build/native
+
+      - name: CTest
+        run: ctest --test-dir build/native --output-on-failure --timeout 300 --parallel 4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # 画面も同じコミットの物を 1 組に入れる。型の検査は ci.yml がする
+      - name: 画面を作る (web/dist)
+        run: |
+          npm --prefix web ci
+          cd web && npx --no-install vite build
+
+      - name: 届ける 1 組を作り、別のフォルダに広げて起動を確かめる
+        run: |
+          node --test native/tools/package.selftest.mjs
+          node native/tools/package.mjs make --build build/native --revision ${{ github.sha }} --web web/dist --out out/package
+          node native/tools/package.mjs check --from out/package --revision ${{ github.sha }} --to out/unpacked
+          node native/tools/package.mjs smoke --dir out/unpacked
+          node native/tools/package.mjs make --build build/native --revision ${{ github.sha }} --service concordia-worker --out out/worker-package
+          node native/tools/package.mjs check --from out/worker-package --revision ${{ github.sha }} --to out/worker-unpacked
+          node native/tools/package.mjs smoke --dir out/worker-unpacked
+
+      # main の物は切り替えに使うので長く、枝の物は試すだけなので短く残す
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: concordia-native-linux-x64
+          path: out/package/
+          if-no-files-found: error
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: concordia-worker-native-linux-x64
+          path: out/worker-package/
+          if-no-files-found: error
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
+          compression-level: 0
+
+  linux-clang:
+    # 規約 (RULE_CODE_CPP §C4.11) が想定するもう 1 つのコンパイラ。std::expected が要るので clang は 19 以上
+    # (18 は libstdc++ の <expected> を使えない)。Windows の clang-cl は、置いてある clang より新しい版を MSVC の標準ライブラリが求める
+    name: C++23 build and CTest (Linux, Clang)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Lapilli (固定した版)
+        run: git submodule update --init --depth 1 lib/lapilli
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ninja-build libssl-dev libsqlite3-dev clang-19
+
+      - name: Configure
+        run: |
+          clang++-19 --version
+          cmake -S native -B build/clang -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19
+
+      - name: Build
+        # -k 0: 翻訳できないファイルを 1 回で全部出す
+        run: cmake --build build/clang -- -k 0
+
+      - name: CTest
+        run: ctest --test-dir build/clang --output-on-failure --timeout 300 --parallel 4

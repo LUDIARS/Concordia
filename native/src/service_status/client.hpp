@@ -1,3 +1,4 @@
+// Domain: service-status
 // Excubitor の観測 (/api/v1/federation/mesh) と拠点の登録 (/api/v1/peers) を読み、死活の表にする
 // (TS 版 src/service-status/client.ts の StatusClient と serviceStatusClient)。
 // 読んだ表は 15 秒覚え、その間は Excubitor を読み直さない。リダイレクトは失敗にする。
@@ -17,6 +18,7 @@ namespace concordia::service_status {
 
 inline constexpr std::int64_t kStatusCacheMs = 15000;
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: read と now は鍵の中で呼ぶので、そこから呼び返さない
 class StatusClient {
 public:
 	//read は mesh に registered_peers を足した JSON を返す (失敗は例外)

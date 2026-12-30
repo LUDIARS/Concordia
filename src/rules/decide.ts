@@ -3,7 +3,7 @@
  *
  * ルールが「今・どの channel に・どんな意図で」 発話すべきかを、 世界状態
  * (active session 数など) と rule の conditions から **機械的に** 決める.
- * 実際の発話文は描画しない (それは chat/render.ts の Haiku 担当).
+ * 発話の意図を返し、発話文の生成は行わない。
  *
  * timing (tick 間隔 / event / cooldown) は engine.ts が握り、 ここは
  * 「発火可否 + 宛先解決」 のみ (SRP).

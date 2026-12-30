@@ -19,14 +19,14 @@
 
 namespace concordia::http {
 
-struct InstructionRouteDeps {
+struct MuseInstructionRouteDeps {
 	//無ければ /v1/instructions は生やさない (404)
 	agent_instructions::InstructionRepository* repo = nullptr;
 	std::function<void(const std::string&)> log;
 	RelayVerifier verify_relay{}; // 未接続時は管理者限定
 };
 
-std::optional<lapilli::http::ServerResponse> handle_instructions(const InstructionRouteDeps& deps,
+std::optional<lapilli::http::ServerResponse> handle_instructions(const MuseInstructionRouteDeps& deps,
 	const lapilli::http::ServerRequest& request, const RequestContext& context);
 
 //DB を読む口 (作業の列で答える)

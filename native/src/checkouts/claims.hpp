@@ -1,3 +1,4 @@
+// Domain: testing-traffic
 // 試験の占有 (service_test_claims) の台帳と、宣言の開け閉め (P7f)。TS 版の次の写し:
 //   - src/db/testing-claims-repo.ts (宣言・解放・一覧。1 時間より古い未解放の宣言は放置とみなして数えない)
 //   - src/testing/claim-lifecycle.ts (宣言の開け閉めを 1 か所で行う。TS 版は開け閉めのイベントを出し、宣言したセッションの
@@ -59,6 +60,7 @@ struct ClaimResult {
 };
 
 //接続 1 本を mutex で守る (HTTP の糸・見回りの糸から呼ぶ)
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ClaimsRepository {
 public:
 	//ensure_claims_schema を済ませた接続を渡す

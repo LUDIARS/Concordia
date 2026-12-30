@@ -21,6 +21,8 @@ updated: 2026-08-12
 
 # ブラックボックス チャットエンジン + 中央 Haiku 描画
 
+> 以下は2026年6月の設計案。現行の `src/chat/render.ts` は発話意図の型だけを提供する。旧描画設定の解決処理は利用元がなく撤去した。以下のモデルと設定は現行の起動要件に含めない。
+
 > 所属ドメイン: [`chat-platforms`](../domains/chat-platforms.domain.json)
 
 > **移管 (2026-08-12 neco 決定)**: 本 spec の発話判定・描画・persona 系

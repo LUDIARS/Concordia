@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Cc の表示の状態 (hub-status §3)。サービスが返す 4 つに、Cc 側だけの unreachable / stale を足す。
 #pragma once
 #include "hub/hub_status.hpp"

@@ -1,3 +1,4 @@
+// Domain: governance
 // capability 判定の共通入口 (TS 版 src/staff/capability-authorization.ts と hq-staff-roles.ts の写し)。
 // converse 以外は、その Cc の持ち主だけが行える。持ち主は役職によらずすべての操作を行え、持ち主でない人は役職が
 // 何であっても断る。役職は監査の記録に添えるだけ。

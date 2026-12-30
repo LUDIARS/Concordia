@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "uid": "revisor-test-review",
+  "group": "foundation",
+  "title": "revisor-test-review",
+  "rev": 1,
+  "active": false,
+  "binding": null,
+  "access": null,
+  "order": [],
+  "links": {},
+  "notes": {}
+}

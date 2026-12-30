@@ -290,7 +290,7 @@ bool instructions_routes_need_lane(const ServerRequest& request) {
 	return request.path == kPath || request.path.rfind(std::string(kPath) + "/", 0) == 0;
 }
 
-std::optional<ServerResponse> handle_instructions(const InstructionRouteDeps& deps, const ServerRequest& request,
+std::optional<ServerResponse> handle_instructions(const MuseInstructionRouteDeps& deps, const ServerRequest& request,
 	const RequestContext& context) {
 	if (!instructions_routes_need_lane(request)) return std::nullopt;
 	if (!deps.repo) return std::nullopt;	//CONCORDIA_INSTRUCTIONS が切なら生やさない (404)

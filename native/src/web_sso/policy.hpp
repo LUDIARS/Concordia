@@ -1,3 +1,4 @@
+// Domain: web-access
 // 公開ホストの判定と Cookie の扱い (spec/feature/web-sso.md CC-SSO-INV-03 / INV-04)。TS 版 src/web-sso/policy.ts と同じ。
 // 入出力は文字列だけにして、HTTP と WS の両方から使う。
 #pragma once

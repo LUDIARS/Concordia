@@ -182,7 +182,7 @@ LAPILLI_TEST("agent_instructions: register_once dedupes by dedupe_key") {
 
 LAPILLI_TEST("agent_instructions routes: register, poll, ack, result, get") {
 	Fixture f;
-	http::InstructionRouteDeps deps;
+	http::MuseInstructionRouteDeps deps;
 	deps.repo = f.repo.get();
 	http::RequestContext local;
 	local.admin_actor = web_sso::AdminActor::Allowed;
@@ -233,7 +233,7 @@ LAPILLI_TEST("agent_instructions routes: register, poll, ack, result, get") {
 
 LAPILLI_TEST("agent_instructions routes: validation and loopback-only register") {
 	Fixture f;
-	http::InstructionRouteDeps deps;
+	http::MuseInstructionRouteDeps deps;
 	deps.repo = f.repo.get();
 	http::RequestContext local;
 	local.admin_actor = web_sso::AdminActor::Allowed;
@@ -265,13 +265,13 @@ LAPILLI_TEST("agent_instructions routes: validation and loopback-only register")
 	LAPILLI_CHECK_EQ(http::handle_instructions(deps,
 		request("POST", "/v1/instructions/nope/result", R"({"agent":"muse","status":"done","summary":"x"})"), local)->status, 404);
 	//repo が無ければ生やさない (404 は routes 側)
-	http::InstructionRouteDeps off;
+	http::MuseInstructionRouteDeps off;
 	LAPILLI_CHECK(!http::handle_instructions(off, request("GET", "/v1/instructions", {}, "agent=muse"), local).has_value());
 }
 
 LAPILLI_TEST("instructions: require a direct local authenticated operator for all verbs") {
 	Fixture f;
-	http::InstructionRouteDeps deps;
+	http::MuseInstructionRouteDeps deps;
 	deps.repo = f.repo.get();
 	http::RequestContext pub;
 	http::RequestContext admin;
@@ -299,7 +299,7 @@ LAPILLI_TEST("scoped Muse: one assignment, no implicit authority or result befor
 	in.params = Json{{"project", "A"}};
 	const auto id = f.repo->register_instruction(in).id;
 	const auto other = f.repo->register_instruction(in).id;
-	http::InstructionRouteDeps deps;
+	http::MuseInstructionRouteDeps deps;
 	deps.repo = f.repo.get();
 	http::RequestContext ctx;
 	auto r = request("GET", "/v1/instructions", "", "agent=muse");

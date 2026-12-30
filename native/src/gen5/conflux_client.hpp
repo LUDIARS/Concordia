@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手が呼ぶ Conflux の潮流と提案口 (TS 版 src/gen5-flow/adapters/conflux-client.ts と
 // src/conflux/config.ts の hook の読み取りの写し、CC-GEN5-DRIVE-05)。
 //   - 潮流一覧: GET /api/projects/:code/tides

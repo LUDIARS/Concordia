@@ -1,5 +1,8 @@
+// Domain: governance
+// @spec Develop confirm flow
 #include "release/clones.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/json.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
@@ -16,15 +19,15 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string join_path(const std::string& root, const std::string& a, const std::string& b = {}) {
-	fs::path path(root);
-	path /= a;
-	if (!b.empty()) path /= b;
-	return path.lexically_normal().string();
+	fs::path path = lapilli::fs::from_utf8(root);
+	path /= lapilli::fs::from_utf8(a);
+	if (!b.empty()) path /= lapilli::fs::from_utf8(b);
+	return lapilli::fs::to_utf8(path.lexically_normal());
 }
 
 bool has_git_marker(const std::string& dir) {
 	std::error_code ec;
-	return fs::exists(fs::path(dir) / ".git", ec);
+	return fs::exists(lapilli::fs::from_utf8(dir) / ".git", ec);
 }
 
 std::string joined(const std::string& program, const std::vector<std::string>& args) {
@@ -78,7 +81,7 @@ GitCommand git_process_command(std::chrono::milliseconds timeout) {
 		lapilli::process::Spec spec;
 		spec.argv = {"git"};
 		spec.argv.insert(spec.argv.end(), args.begin(), args.end());
-		spec.cwd = cwd;
+		spec.cwd = lapilli::fs::from_utf8(cwd);
 		spec.timeout = timeout;
 		spec.max_stdout = 1u << 20;
 		spec.max_stderr = 64u << 10;
@@ -165,7 +168,7 @@ NpmCommand npm_process_command() {
 		lapilli::process::Spec spec;
 		spec.argv = {invocation.executable};
 		spec.argv.insert(spec.argv.end(), invocation.args.begin(), invocation.args.end());
-		spec.cwd = cwd;
+		spec.cwd = lapilli::fs::from_utf8(cwd);
 		spec.timeout = timeout;
 		spec.capture_stdout = false;	//npm の出力は大きい。失敗の文言は stderr の末尾で足りる
 		spec.max_stderr = 64u << 10;
@@ -177,7 +180,7 @@ NpmCommand npm_process_command() {
 }
 
 bool has_build_script(const std::string& repo_path) {
-	std::ifstream file(fs::path(repo_path) / "package.json", std::ios::binary);
+	std::ifstream file(lapilli::fs::from_utf8(repo_path) / "package.json", std::ios::binary);
 	if (!file) return false;
 	std::stringstream buffer;
 	buffer << file.rdbuf();

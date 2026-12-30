@@ -1,3 +1,4 @@
+// Domain: taskflow
 // String#localeCompare (Node の ICU の root の照合) と Date.parse の、Cc が使う範囲だけの近似。
 // TS 版の taskflow は棚卸しの並べ (createdAt・id) と一覧の並べ (project・title) に localeCompare を使う。
 // C++ 版は ICU を持たないので、次の規則で近似する (計画の決定 39):

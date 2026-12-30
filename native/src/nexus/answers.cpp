@@ -1,3 +1,5 @@
+// Domain: nexus-intake
+// @spec Nexus → Cc の観測とカードの受け口 (v1) / 4. カードへの持ち主の回答 (Cc → Nexus)
 #include "nexus/answers.hpp"
 
 #include <stdexcept>
@@ -57,9 +59,11 @@ CardAnswer AnswerRepository::put(const std::string& card_id, const std::string& 
 	const auto existing = find.first(read_answer);
 	std::string answer_id;
 	if (existing) {
-		answer_id = existing->answer_id;
-		auto update = db_.prepare("UPDATE nexus_card_answers SET answer = ?, answered_by = ?, answered_at = ? WHERE answer_id = ?");
-		update.bind_all(answer, answered_by, now, answer_id);
+		//拠点が前の答えを取りに来た後で、受け取りの知らせがまだのことがある。中身が変わったら ID も変え、前の答えの受け取りが新しい答えに付かないようにする
+		const bool same = existing->answer == answer && existing->answered_by == answered_by;
+		answer_id = same ? existing->answer_id : new_id();
+		auto update = db_.prepare("UPDATE nexus_card_answers SET answer_id = ?, answer = ?, answered_by = ?, answered_at = ? WHERE answer_id = ?");
+		update.bind_all(answer_id, answer, answered_by, now, existing->answer_id);
 		update.run();
 	} else {
 		answer_id = new_id();
@@ -80,6 +84,13 @@ std::vector<CardAnswer> AnswerRepository::pending(const std::string& site_id) {
 	std::vector<CardAnswer> out;
 	stmt.for_each([&out](const Statement& s) { out.push_back(read_answer(s)); });
 	return out;
+}
+
+std::optional<CardAnswer> AnswerRepository::latest(const std::string& site_id, const std::string& nexus_card_id) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare(std::string("SELECT ") + kColumns + " FROM nexus_card_answers WHERE site_id = ? AND nexus_card_id = ? ORDER BY answered_at DESC, rowid DESC LIMIT 1");
+	stmt.bind_all(site_id, nexus_card_id);
+	return stmt.first(read_answer);
 }
 
 std::size_t AnswerRepository::ack(const std::string& site_id, const std::vector<std::string>& answer_ids, std::int64_t now) {

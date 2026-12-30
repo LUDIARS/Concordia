@@ -1,0 +1,20 @@
+{
+  "publicHost": false,
+  "roles": [
+    {"person": "owner-1", "roles": ["operator", "reviewer"], "projects": ["demo"]},
+    {"person": "reviewer-1", "roles": ["reviewer"], "projects": ["demo"]}
+  ],
+  "providers": {"revisor": {"projects": ["demo"]}},
+  "targets": [
+    {
+      "project": "demo",
+      "targetId": "demo-main",
+      "repoId": "repo-demo",
+      "repo": "example/demo",
+      "remoteId": "origin",
+      "remoteRef": "refs/heads/main",
+      "url": "https://github.example/example/demo.git"
+    }
+  ],
+  "flows": ["surface-flow-approve.json", "surface-flow-ship.json"]
+}

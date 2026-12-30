@@ -1,3 +1,4 @@
+// Domain: service-hub
 #include "hub/notify_throttle.hpp"
 
 #include <lapilli/test/check.hpp>

@@ -1,0 +1,1 @@
+{"v":1,"type":"task-claim","request_id":"q1","capacity":1,"capabilities":{"runner_kind":"personal","providers":["claude"],"projects":[],"contracts":["org-key"],"data_class_max":"public"}}

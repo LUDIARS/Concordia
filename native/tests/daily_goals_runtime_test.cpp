@@ -37,6 +37,7 @@ ClientResponse json_answer(int status, const Json& body) {
 //答えを決めておく AI。予算の表は本物
 struct FakeAi {
 	std::vector<Json> requests;
+	std::atomic<int> asked{0};	//requests の数。ほかの糸から見る
 	std::atomic<bool> held{false};	//応答を止めておく
 	std::vector<Json> answers;
 	org::Store store;
@@ -52,6 +53,7 @@ struct FakeAi {
 		deps.now_ms = shared::now_ms;
 		deps.fetch = [this](const ClientRequest& request) {
 			requests.push_back(lapilli::json::parse(request.body));
+			++asked;
 			while (held && !(request.cancel && *request.cancel)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
 			if (requests.size() > answers.size()) throw std::runtime_error("no answer");
 			return json_answer(200, answers[requests.size() - 1]);
@@ -331,7 +333,7 @@ LAPILLI_TEST("自由な文の読み取りを待つ間は次の投稿を始めず
 	LAPILLI_CHECK(replied("300000000000000021"));
 	r.ai.held = true;
 	r.say("300000000000000023", kChannel, "明日もがんばる");
-	LAPILLI_CHECK(eventually([&] { return service.drafts.by_source("300000000000000023").has_value(); }));
+	LAPILLI_CHECK(eventually([&] { return service.drafts.by_source("300000000000000023").has_value() && r.ai.asked == 2; }));	//下書きを残してから、頼みが届くまでに少し間がある
 	r.ai.desk->stop();
 	r.runtime->stop();
 	LAPILLI_CHECK(replied("300000000000000023"));

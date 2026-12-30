@@ -1,0 +1,2 @@
+PASS SDK 1.30.0 legacy subscribe / tools-only fallback
+PASS bridge + POST/SSE: ACL, reconnect, 8 queued, cursor/reopen, duplicate + gap, ACK/result loss, requeue, expiry, deny, unknown launch, 5 held, fallback

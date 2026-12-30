@@ -45,46 +45,55 @@ void Service::run_due_checkpoints(std::int64_t now) {
 }
 
 std::string Service::run_checkpoint(const std::string& goal_id, std::int64_t now) {
-	{
-		const std::lock_guard lock(running_mutex_);
-		if (!running_.insert(goal_id).second) return "not_active";
-	}
-	struct Release {
-		Service& service;
-		const std::string& id;
-		~Release() {
-			const std::lock_guard lock(service.running_mutex_);
-			service.running_.erase(id);
-		}
-	} release{*this, goal_id};
-	return check(goal_id, now);
-}
-
-std::string Service::check(const std::string& goal_id, std::int64_t now) {
+	const std::lock_guard lock(judging_mutex_);
+	if (judging_.contains(goal_id)) return "waiting";
 	const auto goal = goals.find(goal_id);
 	if (!goal || !goal->active()) return "not_active";
 	const auto previous = goals.last_checkpoint(goal_id, true);
-	Checkpoint checkpoint;
+	Judging judging{*goal, {}, {}};
+	auto& checkpoint = judging.checkpoint;
 	checkpoint.goal_id = goal_id;
 	checkpoint.at = now;
 	checkpoint.decision = "go";
 	checkpoint.evidence = collect(*goal, "evidence");
-	const auto deadline = deadline_of(goal->date, ports_.config().boundary);
-	const auto result = ports_.judge({goal->goal_text, goal->acceptance, checkpoint.evidence, static_cast<double>(now - goal->confirmed_at) / 60'000,
-		static_cast<double>(deadline - now) / 60'000});
-	//判定を待つ間に止まっていれば何もしない
-	const auto latest = goals.find(goal_id);
-	if (!latest || !latest->active()) return "not_active";
-	checkpoint.id = clock_.new_uuid();
 	checkpoint.progress = std::any_of(checkpoint.evidence.items.begin(), checkpoint.evidence.items.end(),
 		[&](const EvidenceItem& item) { return !previous || !previous->evidence.has(item.key); });
-	const auto judgment = result.raw ? normalize_judgment(*result.raw, goal->acceptance, checkpoint.evidence) : std::nullopt;
-	if (judgment) return judged(*goal, *latest, std::move(checkpoint), *judgment, now);
-	const auto error = result.raw ? std::string("判定の結果を解釈できませんでした") : result.error;
+	const auto deadline = deadline_of(goal->date, ports_.config().boundary);
+	judging.input = {goal->goal_text, goal->acceptance, checkpoint.evidence, static_cast<double>(now - goal->confirmed_at) / 60'000, static_cast<double>(deadline - now) / 60'000};
+	const auto outcome = settle(judging);
+	if (outcome == "waiting") judging_.emplace(goal_id, std::move(judging));
+	return outcome;
+}
+
+void Service::advance_checkpoints() {
+	const std::lock_guard lock(judging_mutex_);
+	std::erase_if(judging_, [this](const auto& item) {
+		try {
+			return settle(item.second) != "waiting";
+		} catch (const std::exception& error) {
+			log("checkpoint failed goal=" + item.first + ": " + error.what());
+			return true;
+		}
+	});
+}
+
+//答えが来ていれば記録する。まだなら waiting
+std::string Service::settle(const Judging& judging) {
+	const auto& [goal, asked, input] = judging;
+	const auto result = ports_.judge(goal.id + ":" + std::to_string(asked.at), input);
+	if (!result) return "waiting";
+	//判定を待つ間に止まっていれば何もしない
+	const auto latest = goals.find(goal.id);
+	if (!latest || !latest->active()) return "not_active";
+	auto checkpoint = asked;
+	checkpoint.id = clock_.new_uuid();
+	const auto judgment = result->raw ? normalize_judgment(*result->raw, goal.acceptance, checkpoint.evidence) : std::nullopt;
+	if (judgment) return judged(goal, *latest, std::move(checkpoint), *judgment, asked.at);
+	const auto error = result->raw ? std::string("判定の結果を解釈できませんでした") : result->error;
 	checkpoint.kind = "judge_failed";
 	checkpoint.report = js_slice(error, 0, 500);
 	goals.add_checkpoint(checkpoint);
-	touch(goal_id, "確認: 判定できず (" + js_slice(error, 0, 80) + ")。通知せず、次の確認でまた試します");
+	touch(goal.id, "確認: 判定できず (" + js_slice(error, 0, 80) + ")。通知せず、次の確認でまた試します");
 	return "failed";
 }
 

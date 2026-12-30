@@ -175,12 +175,13 @@ Frame read_frame(const std::string& type, const Json& input) {
 	if (type == "chat-messages") return read_chat_messages(input);
 	if (type == "chat-ack") return read_chat_ack(input);
 	if (type == "chat-closed") return read_chat_closed(input);
+	if (type == "chat-opened") return read_chat_opened(input);
 	return RetiredFrame{type};	//usage-report (呼び出し側で種類を確かめてから来る)
 }
 
 const std::set<std::string>& known_types() {
 	static const std::set<std::string> types{"hello", "welcome", "error", "task-claim", "task-assign", "task-heartbeat", "task-lease",
-		"task-verdict", "task-result", "task-result-ack", "usage-report", "chat-snapshot", "chat-messages", "chat-ack", "chat-closed"};
+		"task-verdict", "task-result", "task-result-ack", "usage-report", "chat-snapshot", "chat-messages", "chat-ack", "chat-closed", "chat-opened"};
 	return types;
 }
 
@@ -346,6 +347,8 @@ std::string_view frame_type(const Frame& frame) {
 		else if constexpr (std::is_same_v<T, ChatMessagesFrame>) return "chat-messages";
 		else if constexpr (std::is_same_v<T, ChatAckFrame>) return "chat-ack";
 		else if constexpr (std::is_same_v<T, ChatClosedFrame>) return "chat-closed";
+		else if constexpr (std::is_same_v<T, ChatOpenFrame>) return "chat-open";
+		else if constexpr (std::is_same_v<T, ChatOpenedFrame>) return "chat-opened";
 		else return "usage-report";
 	}, frame);
 }

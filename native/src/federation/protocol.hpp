@@ -121,7 +121,8 @@ struct RetiredFrame {
 
 using Frame = std::variant<HelloFrame, WelcomeFrame, ErrorFrame, TaskClaimFrame, TaskAssignFrame, TaskHeartbeatFrame, TaskLeaseFrame,
 	TaskVerdictFrame, TaskResultFrame, TaskResultAckFrame, RetiredFrame, ChatWatchFrame, ChatUnwatchFrame, ChatSendFrame, ChatReplyFrame,
-	ChatControlFrame, ChatSnapshotFrame, ChatMessagesFrame, ChatAckFrame, ChatClosedFrame>;
+	ChatControlFrame, ChatSnapshotFrame, ChatMessagesFrame, ChatAckFrame, ChatClosedFrame,
+	ChatOpenFrame, ChatOpenedFrame>;
 
 enum class ParseFailure { InvalidFrame, UnsupportedVersion, UnknownType };
 std::string_view name_of(ParseFailure reason);

@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 const session = { site_id: "site-a", run_id: "run/1", title: "受け口を直す", project: "Concordia", provider: "claude", state: "active", connected: true, observed_at: 1 };
-const thread = { id: "t1", title: "今日の様子", updated_at: 1, busy: false };
+const ready = { available: true, reason: null, sites: [{ site_id: "site-a", connected: true }] };
 const at = 1_798_765_432_000;
 const page = (messages: unknown[], extra = {}) => ({ status: "live", closed_reason: null, state: "active", cursor: "c1", reset: false, truncated: false, messages, ...extra });
 const RUN = "/v1/chat/sessions/site-a/run%2F1";
@@ -24,14 +24,14 @@ const RUN_PAGE = "/chat/session/site-a/run%2F1";
 
 function open(path: string, handlers: Handlers) {
   const server = fakeServer({
-    "GET /v1/chat/assistant": () => json({ available: true, reason: null, threads: [thread] }),
+    "GET /v1/chat/assistant": () => json(ready),
     "GET /v1/chat/sessions": () => json({ items: [session] }),
     ...handlers,
   });
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        {["/chat", "/chat/assistant/:threadId", "/chat/session/:site/:run"].map((route) => <Route key={route} path={route} element={<Chat />} />)}
+        {["/chat", "/chat/session/:site/:run"].map((route) => <Route key={route} path={route} element={<Chat />} />)}
       </Routes>
     </MemoryRouter>,
   );
@@ -49,108 +49,85 @@ describe("会話の相手の一覧", () => {
     expect(screen.getByRole("button", { name: "新しい会話" })).toBeDisabled();
   });
 
-  it("つながっていない拠点のセッションを示し、AI の使えない理由も出す", async () => {
+  it("つながっていない拠点のセッションを示し、Cc の AI の使えない理由も出す", async () => {
     open("/chat", {
-      "GET /v1/chat/assistant": () => json({ available: false, reason: "required_limit_missing", threads: [] }),
+      "GET /v1/chat/assistant": () => json({ available: false, reason: "site_offline", sites: [{ site_id: "site-a", connected: false }] }),
       "GET /v1/chat/sessions": () => json({ items: [{ ...session, connected: false }] }),
     });
-    expect(await screen.findByText(/費用の上限がまだ決まっていない/)).toBeInTheDocument();
+    expect(await screen.findByText(/自分の Nexus がつながっていない/)).toBeInTheDocument();
     expect((await screen.findByRole("link", { name: /受け口を直す/ })).textContent).toContain("Nexus とつながっていません");
   });
 });
 
 describe("Cc の AI との会話", () => {
-  it("新しい会話を作って送り、答えと使った操作を出す", async () => {
-    const user = userEvent.setup();
-    let messages: unknown[] = [];
-    const server = open("/chat", {
-      "POST /v1/chat/assistant/threads": () => json({ thread: { ...thread, id: "t2", title: "" } }, 201),
-      "GET /v1/chat/assistant/threads/t2": () => json({ thread: { ...thread, id: "t2", title: "" }, messages }),
-      "POST /v1/chat/assistant/threads/t2/messages": () => {
-        messages = [
-          { id: "1", role: "user", text: "今の作業は？", created_at: at, operations: [] },
-          { id: "2", role: "assistant", text: "**3 件**です <script>x</script> ![p](https://evil.example/p.png)", created_at: at, operations: [{ name: "work.list", ok: true }, { name: "cards.list", ok: false }] },
-        ];
-        return json({ request_id: "r", accepted: true }, 202);
-      },
-    });
+  const OPEN = "/v1/chat/assistant/sessions";
+  const TALK = "/v1/chat/sessions/site-a/chat-1";
+  const press = async (user: ReturnType<typeof userEvent.setup>) => {
     await waitFor(() => expect(screen.getByRole("button", { name: "新しい会話" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "新しい会話" }));
-    const box = await screen.findByRole("textbox", { name: "メッセージ" });
+  };
+
+  it("Nexus に開いてもらい、開けたらその会話へ移って送る", async () => {
+    const user = userEvent.setup();
+    const answers = [{ result: "pending" }, { result: "accepted", site_id: "site-a", run_id: "chat-1" }];
+    let opened = false;
+    let messages: unknown[] = [];
+    const server = open("/chat", {
+      "GET /v1/chat/sessions": () => json({ items: opened ? [{ ...session, run_id: "chat-1", title: null, assistant: true }, session] : [session] }),
+      [`POST ${OPEN}`]: ({ body }) => {
+        const id = (body as { request_id: string }).request_id;
+        server.handlers[`GET /v1/chat/requests/${id}`] = () => {
+          const answer = answers.shift() ?? { result: "accepted" };
+          opened = answer.result === "accepted";
+          return json({ request_id: id, kind: "open", reason: null, ...answer });
+        };
+        return json({ request_id: id, result: "pending" }, 202);
+      },
+      [`GET ${TALK}`]: () => json(page(messages, { reset: true })),
+      [`POST ${TALK}/messages`]: ({ body }) => {
+        messages = [
+          { id: "1", rev: 1, seq: 1, role: "user", text: "今の作業は？", created_at: at },
+          { id: "2", rev: 1, seq: 2, role: "assistant", text: "**3 件**です <script>x</script> ![p](https://evil.example/p.png)", created_at: at },
+        ];
+        return json({ request_id: (body as { request_id: string }).request_id, result: "accepted" }, 202);
+      },
+    });
+    await press(user);
+    expect(await screen.findByRole("button", { name: "開いています…" })).toBeDisabled();
+    const talk = await screen.findByRole("region", { name: "Cc の AI との会話" }, { timeout: 4_000 });
+    expect(within(talk).getByText(/人がカードで承認するまで始まりません/)).toBeInTheDocument();
+    const box = within(talk).getByRole("textbox", { name: "メッセージ" });
     await waitFor(() => expect(box).toBeEnabled());
     await user.type(box, "今の作業は？");
     await user.click(screen.getByRole("button", { name: "送信" }));
-    expect(await screen.findByText("3 件")).toBeInTheDocument();
-    expect(screen.getByText(/使った操作: work.list、cards.list \(失敗\)/)).toBeInTheDocument();
+    expect(await screen.findByText("3 件", undefined, { timeout: 4_000 })).toBeInTheDocument();
     expect(document.querySelector("script, img")).toBeNull();
-    const sent = server.of("POST", "/v1/chat/assistant/threads/t2/messages");
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.body).toEqual({ request_id: expect.any(String), text: "今の作業は？" });
+    expect(server.of("POST", OPEN).map((call) => call.body)).toEqual([{ request_id: expect.any(String) }]);
+    // Cc の AI との会話と、ほかの動いているセッションは分けて並べる
+    expect(within(screen.getByRole("region", { name: "Cc の AI" })).getAllByRole("link")).toHaveLength(1);
+    expect(within(screen.getByRole("region", { name: "動いているセッション" })).getAllByRole("link")).toHaveLength(1);
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("今の作業は");
   });
 
-  it("鍵の形で断られたら文を残して理由を出し、届いたか分からないときの送り直しは同じ印を使う", async () => {
+  it("開けなかった理由を出して、また押せる。届いたか分からないときの押し直しは同じ印を使う", async () => {
     const user = userEvent.setup();
-    const answers = [() => json({ error: "secret_shape" }, 400), () => { throw new TypeError("network"); }, () => json({ request_id: "r", accepted: true }, 202)];
-    const server = open("/chat/assistant/t1", {
-      "GET /v1/chat/assistant/threads/t1": () => json({ thread, messages: [] }),
-      "POST /v1/chat/assistant/threads/t1/messages": () => answers.shift()!(),
-    });
-    const box = await screen.findByRole("textbox", { name: "メッセージ" });
-    await waitFor(() => expect(box).toBeEnabled());
-    await user.type(box, "hello");
-    await user.click(screen.getByRole("button", { name: "送信" }));
-    expect(await screen.findByText(/鍵やトークンのような文字/)).toBeInTheDocument();
-    expect(box).toHaveValue("hello");
-    await user.click(screen.getByRole("button", { name: "送信" }));
-    expect(await screen.findByText(/届いたか分かりません/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "送信" }));
-    await waitFor(() => expect(box).toHaveValue(""));
-    const ids = server.of("POST", "/v1/chat/assistant/threads/t1/messages").map((call) => (call.body as { request_id: string }).request_id);
-    expect(ids[1]).not.toBe(ids[0]);
-    expect(ids[2]).toBe(ids[1]);
-  });
-
-  it("届いていたと分かった後の同じ文は、新しい要求として送る", async () => {
-    const user = userEvent.setup();
-    let messages: unknown[] = [];
-    let lost = true;
-    const server = open("/chat/assistant/t1", {
-      "GET /v1/chat/assistant/threads/t1": () => json({ thread, messages }),
-      "POST /v1/chat/assistant/threads/t1/messages": () => {
-        messages = [{ id: "1", role: "user", text: "続けて", created_at: at, operations: [] }, { id: "2", role: "assistant", text: "済みました", created_at: at, operations: [] }];
-        if (!lost) return json({ request_id: "r", accepted: true }, 202);
-        lost = false;
-        throw new TypeError("network");
+    const posts = [() => { throw new TypeError("network"); }, () => json({ result: "pending" }, 202), () => json({ error: "too_many_sessions" }, 429)];
+    const server = open("/chat", {
+      [`POST ${OPEN}`]: ({ body }) => {
+        const id = (body as { request_id: string }).request_id;
+        server.handlers[`GET /v1/chat/requests/${id}`] = () => json({ request_id: id, kind: "open", result: "unknown", reason: "no_answer", site_id: "site-a", run_id: null });
+        return posts.shift()!();
       },
     });
-    const box = await screen.findByRole("textbox", { name: "メッセージ" });
-    await waitFor(() => expect(box).toBeEnabled());
-    await user.type(box, "続けて");
-    await user.click(screen.getByRole("button", { name: "送信" }));
-    expect(await screen.findByText("済みました")).toBeInTheDocument();
-    expect(box).toHaveValue("続けて");
-    await user.click(screen.getByRole("button", { name: "送信" }));
-    await waitFor(() => expect(server.of("POST", "/v1/chat/assistant/threads/t1/messages")).toHaveLength(2));
-    const [first, second] = server.of("POST", "/v1/chat/assistant/threads/t1/messages").map((call) => (call.body as { request_id: string }).request_id);
-    expect(second).not.toBe(first);
-  });
-
-  it("答えている途中は送れず、消すのは確かめてから", async () => {
-    const user = userEvent.setup();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
-    const server = open("/chat/assistant/t1", {
-      "GET /v1/chat/assistant/threads/t1": () => json({ thread: { ...thread, busy: true }, messages: [] }),
-      "DELETE /v1/chat/assistant/threads/t1": () => json({ ok: true }),
-    });
-    const talk = await screen.findByRole("region", { name: "Cc の AI との会話" });
-    expect(await within(talk).findByText("考えています…")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "メッセージ" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "消す" }));
-    expect(server.of("DELETE", "/v1/chat/assistant/threads/t1")).toHaveLength(0);
-    await user.click(screen.getByRole("button", { name: "消す" }));
-    expect(await screen.findByRole("heading", { name: "会話" })).toBeInTheDocument();
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await press(user);
+    expect(await screen.findByText(/開けたか分かりません/)).toBeInTheDocument();
+    await press(user);
+    expect(await screen.findByText(/まだ対応していないかもしれません/)).toBeInTheDocument();
+    await press(user);
+    expect(await screen.findByText(/開きすぎています/)).toBeInTheDocument();
+    const ids = server.of("POST", OPEN).map((call) => (call.body as { request_id: string }).request_id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[1]);
   });
 });
 

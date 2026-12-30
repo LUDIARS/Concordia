@@ -25,10 +25,11 @@ struct ChatRequestLimits {
 struct ChatRequest {
 	std::string request_id;
 	std::string site_id;
-	std::string kind;	//send / reply / control
+	std::string kind;	//send / reply / control / open
 	std::string digest;	//宛先と中身の SHA-256
 	std::string result = "pending";	//pending / accepted / rejected / unknown
 	std::optional<std::string> reason;
+	std::optional<std::string> run_id;	//open で開いた走行
 	bool unsent = false;	//拠点につながっていなくて、出していない
 	std::int64_t submitted_at_ms = 0;
 };
@@ -44,6 +45,8 @@ public:
 	[[nodiscard]] std::optional<ChatRequest> find(const std::string& user_id, const std::string& request_id) const;
 	//答えが届いた。その拠点へ送った物だけに効く
 	void settle(const std::string& site_id, const std::string& request_id, const std::string& result, const std::optional<std::string>& reason);
+	//開いてもらった会話の答え。待っていた物に効いたら true (二度目と、忘れた物は false)
+	bool settle_open(const std::string& site_id, const std::string& request_id, const std::string& result, const std::optional<std::string>& reason, const std::optional<std::string>& run_id);
 	//出せなかった (送り先につながっていない)
 	void mark_unsent(const std::string& user_id, const std::string& request_id);
 	//その拠点の待ちを unknown にする (切れた)

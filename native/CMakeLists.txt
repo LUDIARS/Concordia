@@ -582,6 +582,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		routes
 		web_sso
 		web_sso_channel
+		web_sso_channel_outage
 		staff
 		federation_sites
 		nexus_intake
@@ -685,6 +686,7 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_link_libraries(concordia_test_session_chat_link PRIVATE lapilli_boost)
 	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う
 	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_web_sso_channel_outage PRIVATE lapilli_boost)
 	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う
 	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う

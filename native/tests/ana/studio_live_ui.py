@@ -168,6 +168,22 @@ def exercise(page, url, name, shots):
     page.get_by_role("button", name="頼む前に人が確かめる").wait_for()
     fits()
     shot("job-step")
+    # A sheet that names a job nobody registered says so instead of looking ready.
+    page.get_by_text("渡す値").first.click()
+    target = page.get_by_label("決まった値 target").input_value()
+    page.get_by_label("決まった値 target").fill("unbound")
+    page.wait_for_timeout(700)
+    page.locator("h1").click()
+    page.get_by_text("登録に無い仕事がある").wait_for()
+    assert page.get_by_text("今の接続で動かせる").count() == 0
+    page.get_by_text("登録に無い仕事。いまは始めても起動しない").first.wait_for()
+    page.get_by_label("profile ／ 名前・番号").wait_for()  # a job has no model
+    fits()
+    shot("job-unregistered")
+    page.get_by_label("決まった値 target").fill(target)
+    page.wait_for_timeout(700)
+    page.locator("h1").click()
+    page.get_by_text("今の接続で動かせる").wait_for()
     step(0)
     page.get_by_text("周期", exact=True).click()
     page.get_by_text("決まった間隔でも始める").click()

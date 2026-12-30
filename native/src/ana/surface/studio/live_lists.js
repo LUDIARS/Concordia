@@ -8,6 +8,7 @@ async function openWork(next) {
 			picked = work.steps[0]?.id || 'start';
 			unfolded = !narrow.matches;
 			live.problems = [];
+			live.notices = [];
 			navigate('エディター');
 			recheck();
 		} catch (error) { failed(error); }
@@ -55,7 +56,7 @@ function saveWork() {
 		} catch (error) { await refresh(); draw(); failed(error); }
 	};
 	show('新しい版を保存',div('bar',el('strong',{},pathOf(work)),tag('pill','v'+(work.baseRev+1)+' ・ '+work.project)),stepLines(body.definition),
-		live.problems.map(p=>div('issue',where(p),p.message)),div('soft',clean?'「動かせるようにする」を選ぶと、次に始める 1 件からこの版を使います。進行中の実行は前の版のまま続きます。':'直す所があるので、保存だけできます。',!publishes && ' 動かす版を決めるのは、workflow-publisher の役割の人です。'),
+		[...live.problems,...live.notices].map(p=>div('issue',where(p),p.message)),div('soft',clean?'「動かせるようにする」を選ぶと、次に始める 1 件からこの版を使います。進行中の実行は前の版のまま続きます。':'直す所があるので、保存だけできます。',!publishes && ' 動かす版を決めるのは、workflow-publisher の役割の人です。'),
 		div('actions',btn('キャンセル',close),btn('保存だけ',()=>send(false),'','save'),btn('保存して動かせるようにする',()=>send(true),'main','check',{disabled:!clean || !publishes})));
 }
 async function versionsOf(entry) {
@@ -112,9 +113,9 @@ async function startWork(entry) {
 	} catch (error) { failed(error); }
 }
 function entryCard(entry) {
-	const state = !entry.active ? tag('soft','動かせる版なし') : entry.startable ? tag('valid',icon('check'),'動かせる ・ v'+entry.active) : tag('issue','いまは動かせない ・ v'+entry.active);
+	const state = !entry.active ? tag('soft','動かせる版なし') : entry.startable ? entry.notices.length ? tag('issue','登録に無い仕事がある ・ v'+entry.active) : tag('valid',icon('check'),'動かせる ・ v'+entry.active) : tag('issue','いまは動かせない ・ v'+entry.active);
 	return div('sheet',div('bar',div('',el('strong',{},pathOf(entry)),div('soft',entry.project+' ・ 最新 v'+entry.latest+' ・ '+stamp(Date.parse(entry.updatedAt)))),state),
-		entry.problems?.map(p=>div('issue',p.message)),
+		[...entry.problems || [],...entry.notices || []].map(p=>div('issue',p.message)),
 		entry.nextAt && div('soft','次は '+stamp(Date.parse(entry.nextAt))+' に始まる'),entry.scheduleNote && div('issue',entry.scheduleNote),
 		div('actions',entry.active>0 && entry.canPublish && btn('止める',()=>show('新しい実行を止める',pathOf(entry)+' の新しい実行を受けなくします。進行中の実行は続きます。',div('actions',btn('キャンセル',close),btn('止める',()=>change(entry,'stop',{}),'danger'))),'ghost'),
 			btn('版',()=>versionsOf(entry),'','list'),btn('編集',()=>editLatest(entry),'','eye'),btn('始める',()=>startWork(entry),'main','play',{disabled:!entry.startable})));

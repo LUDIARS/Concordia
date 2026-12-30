@@ -2,6 +2,7 @@
 // 画面で作ったワークフローの口: 開いていないときの 404、役割、保存から実行の結果まで。要求の構造体を直接渡す。
 #include "ana/surface/routes.hpp"
 #include "ana/surface_bench.hpp"
+#include "session_runs_support.hpp"
 
 using namespace concordia;
 using namespace concordia::ana;
@@ -13,9 +14,15 @@ namespace {
 
 struct Http {
 	SurfaceBench bench;
-	explicit Http(bool open = true)
-		: bench([open](surface::Config& config, surface::RuntimeDeps&) {
+	explicit Http(bool open = true, session_runs::Ledger* jobs = nullptr)
+		: bench([open, jobs](surface::Config& config, surface::RuntimeDeps& deps) {
 			  if (open) config.workflow_projects = {"p1"};
+			  if (jobs != nullptr) {
+				  config.job_projects = {"p1"};
+				  config.unattended_jobs = true;
+				  deps.jobs = jobs;
+				  deps.owner = "owner-1";
+			  }
 			  config.roles.push_back({"owner-2", {"reviewer"}, {"p1"}});
 			  config.roles.push_back({"editor-1", {"workflow-editor"}, {"p1"}});
 			  config.roles.push_back({"publisher-1", {"workflow-publisher"}, {"p1"}});
@@ -116,6 +123,38 @@ LAPILLI_TEST("check names the step that does not fit") {
 	LAPILLI_CHECK(!found.at("startable").get<bool>());
 	LAPILLI_CHECK_EQ(found.at("problems").at(0).at("path").get<std::string>(), std::string("flow.read.with"));
 	LAPILLI_CHECK(h.get("/v1/ana/workflows").at("workflows").empty());	//調べただけでは残らない
+}
+
+LAPILLI_TEST("a job that is not registered is said so before it is started") {
+	concordia::test::RunWorld world;
+	world.ready();
+	Http h(true, world.ledger.get());
+	const auto preset = h.bench.runtime->job_presets().at(0).at("with");
+	const auto job = [&preset](const Json& bend) {
+		Json with = Json::object();
+		for (const auto& [name, value] : preset.items()) with[name] = {{"const", bend.value(name, value)}};
+		return Json{{"project", "p1"}, {"group", "jobs"}, {"title", bend.empty() ? "登録どおり" : "登録に無い"}, {"definition", {{"inputs", Json::object()}, {"initial", "work"}, {"criteria", Json::array()},
+			{"states", Json::array({{{"id", "work"}, {"summary", "動かす"}, {"ask", "session-run.start"}, {"version", "1.0.0"}, {"with", with}, {"result", {{"finished", "done"}, {"failed", "stop"}, {"cancelled", "stop"}, {"timed_out", "stop"}}}},
+				{{"id", "done"}, {"summary", "終わった"}, {"end", "completed"}}, {{"id", "stop"}, {"summary", "止めた"}, {"end", "cancelled"}}})}}}};
+	};
+	const auto notices = [&h](const Json& body) {
+		const auto found = h.post("/v1/ana/workflows/check", body);
+		LAPILLI_CHECK(found.at("startable").get<bool>());	//登録は後から足せるので、保存は止めない
+		return found.at("notices");
+	};
+	LAPILLI_CHECK(notices(job(Json::object())).empty());
+	LAPILLI_CHECK(notices(draft()).empty());
+	for (const auto& bend : {Json{{"target", "unbound"}}, Json{{"version", "999"}}, Json{{"workflow", "other"}}}) LAPILLI_CHECK_EQ(notices(job(bend)).at(0).at("path").get<std::string>(), std::string("flow.work"));
+	//動かす版にした後の一覧にも出る。登録を止めると、登録どおりだった物にも出る
+	const auto publish = [&h](const Json& body) {
+		const auto saved = h.post("/v1/ana/workflows", body);
+		return h.post("/v1/ana/workflows/" + saved.at("workflow").at("uid").get<std::string>() + "/activate", {{"rev", 1}, {"digest", saved.at("version").at("digest")}}).at("workflow");
+	};
+	LAPILLI_CHECK_EQ(publish(job({{"target", "unbound"}})).at("notices").size(), std::size_t{1});
+	const auto good = publish(job(Json::object()));
+	LAPILLI_CHECK(good.at("notices").empty());
+	LAPILLI_CHECK_EQ(world.human("workflows/studio-shot/state", Json{{"enabled", false}}).status, 200);
+	for (const auto& entry : h.get("/v1/ana/workflows").at("workflows")) LAPILLI_CHECK_EQ(entry.at("notices").size(), std::size_t{1});
 }
 
 LAPILLI_TEST("from the screen to a finished run") {

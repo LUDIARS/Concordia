@@ -140,10 +140,16 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 	std::optional<Started> started;
 	std::optional<StartFailure> refused;
 	const auto known_start = [&](LedgerTx& tx) {
-		const auto known = ledger::run_of_start(tx, deps_.policy.tenant, request.project, flow->flow, request.start_key);
+		std::optional<std::string> known;
+		if (request.event_pin) {
+			if (const auto record = tx.load("event-chain", request.start_key)) known = record->at("run").get<std::string>();
+		} else {
+			known = ledger::run_of_start(tx, deps_.policy.tenant, request.project, flow->flow, request.start_key);
+		}
 		if (!known) return false;
 		auto run = ledger::run(tx, *known);
-		if (run->inputs != request.inputs || run->entity != request.entity) refused = StartFailure{"conflict", "同じ開始の鍵で、別の入力の run がある", {}};
+		if (!run || run->tenant != deps_.policy.tenant || run->project != request.project || run->flow != request.flow ||
+			run->inputs != request.inputs || run->entity != request.entity) refused = StartFailure{"conflict", "同じ開始の鍵で、別の入力の run がある", {}};
 		else started = Started{std::move(*run), true};
 		return true;
 	};
@@ -157,6 +163,9 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 
 	auto fixed = fix(request.project, *flow);
 	if (!fixed.errors.empty()) return fail("unready", "フローが今の宣言と許可に合わない", std::move(fixed.errors));
+	if (request.event_pin && (request.event_pin->tenant != deps_.policy.tenant || request.event_pin->digest != flow->digest || request.event_pin->actions != fixed.pins)) {
+		return fail("conflict", "承認した定義か提供元が変わった");
+	}
 	if (!by_person && std::ranges::any_of(fixed.actions, [](const auto& item) { return item.second->auth.person; })) {
 		return fail("invalid", "本人の操作が要る主題を含むので、人が始める必要がある");
 	}
@@ -192,6 +201,7 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 		}
 		Run run;
 		run.id = deps_.new_id("run");
+		if (request.event_pin) tx.save("event-chain", request.start_key, {{"run", run.id}, {"actor", request.event_pin->actor_hash}}, {});
 		if (!work) work = Work{deps_.new_id("work"), tenant, request.project, request.title, {}, request.publication, true, {}, now()};
 		run.parent = work->last_run;
 		if (request.basis) work->basis = request.basis;

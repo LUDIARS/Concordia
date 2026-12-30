@@ -1,0 +1,85 @@
+{
+  "schema": "1.0.0",
+  "service": "qs",
+  "revision": 1,
+  "summary": "qs synthetic provider",
+  "answers": [
+    {
+      "subject": "qs.receipt.summary.read",
+      "version": "1.0.0",
+      "summary": "確認済み合計の参照を取得する",
+      "needs": {
+        "event": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "excluded",
+          "gives": {},
+          "touches": []
+        },
+        {
+          "name": "ready",
+          "gives": {
+            "summary": {
+              "type": "id",
+              "required": true
+            }
+          },
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "refused",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "manual"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 5000,
+        "retainMs": 86400000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "qs.receipt.summary.read"
+        ],
+        "resource": [
+          "project",
+          "event"
+        ],
+        "approval": "none"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [
+    {
+      "subject": "qs.receipt.committed",
+      "fields": {
+        "event": {
+          "type": "id",
+          "required": true
+        }
+      }
+    }
+  ],
+  "machines": []
+}

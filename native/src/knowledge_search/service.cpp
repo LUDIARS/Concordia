@@ -19,6 +19,7 @@ constexpr std::int64_t kAnswerWaitMs = 10 * 60'000;
 constexpr int kTagTimeoutMs = 60'000;
 constexpr std::size_t kTagsPerTick = 3;
 constexpr std::size_t kErrorMax = 300;
+constexpr std::int64_t kRestoreSec = 60 * 60;	//これより前に受けた検索は、上げ直しても続けない
 
 //生成できなかったときに見せる出典の一覧
 std::string source_list(const std::vector<CorpusDoc>& ranked, const std::function<std::string(const std::string&)>& escape) {
@@ -37,6 +38,8 @@ std::string clip_error(const std::string& message) {
 	return shared::from_code_points(std::u32string_view(shared::to_code_points(text.empty() ? "runner_failed" : text)).substr(0, kErrorMax));
 }
 
+std::string title_of(std::int64_t id) { return "ナレッジ検索 #" + std::to_string(id); }
+
 bool unavailable(const thinking::Reply& reply) { return reply.blocked() || reply.reason == "stopping"; }
 
 } // namespace
@@ -52,6 +55,18 @@ void Service::post(std::int64_t id, const ReplyPort& reply, const std::string& t
 
 void Service::finish(std::int64_t id, const std::string& state, std::size_t hits, const std::optional<std::string>& error) { finish_request(store_, id, state, hits, error, now_sec()); }
 
+thinking::Work Service::summary_work(std::int64_t id, const std::string& query, const std::vector<CorpusDoc>& ranked) {
+	thinking::Work work;
+	work.feature = "knowledge-search";
+	work.key = std::to_string(id);
+	work.role = "sonnet";
+	work.prompt = answer_prompt(query, ranked);
+	work.schema = answer_schema();
+	work.timeout_ms = kAnswerTimeoutMs;
+	work.wait_ms = kAnswerWaitMs;
+	return work;
+}
+
 void Service::search(const SearchInput& input, const ReplyPort& reply, const SearchDone& done) {
 	const auto& query = input.command.query;
 	const auto told = [&done](const SearchOutcome& outcome) {
@@ -60,7 +75,7 @@ void Service::search(const SearchInput& input, const ReplyPort& reply, const Sea
 	const auto claimed = claim_request(store_, {input.request_key, input.channel, input.thread, input.user_id, query}, now_sec());
 	if (!claimed) return told({"duplicate", {}});
 	const auto id = *claimed;
-	const auto name = "ナレッジ検索 #" + std::to_string(id);
+	const auto name = title_of(id);
 	const auto shown = ports_.escape(query);
 	const auto end = [&](const std::string& state, const std::optional<std::string>& error, const std::string& text) {
 		finish(id, state, 0, error);
@@ -79,15 +94,30 @@ void Service::search(const SearchInput& input, const ReplyPort& reply, const Sea
 		return end("failed", clip_error(error.what()), name + ": 検索に失敗しました。");
 	}
 	if (pending.ranked.empty()) return end("no_hits", std::nullopt, name + ": 「" + shown + "」に当たる資料は見つかりませんでした。");
-	pending.work.feature = "knowledge-search";
-	pending.work.key = std::to_string(id);
-	pending.work.role = "sonnet";
-	pending.work.prompt = answer_prompt(query, pending.ranked);
-	pending.work.schema = answer_schema();
-	pending.work.timeout_ms = kAnswerTimeoutMs;
-	pending.work.wait_ms = kAnswerWaitMs;
+	pending.work = summary_work(id, query, pending.ranked);
+	if (ports_.delegated) {
+		post(id, reply, name + ": 見つかった資料:\n" + source_list(pending.ranked, ports_.escape) + "\nまとめは、できしだいここに続けます。");
+		//最初の返信でスレッドが決まるので、返信先はその後で控える
+		if (reply.where) keep_waiting(store_, {id, query, pending.ranked, reply.where(), now_sec()});
+	}
 	const std::lock_guard lock(pending_mutex_);
 	pending_.push_back(std::move(pending));
+}
+
+void Service::restore(const std::function<Reopened(const Json& where)>& open) {
+	std::deque<Pending> restored;
+	for (auto& search : waiting_searches(store_)) {
+		if (search.received_at < now_sec() - kRestoreSec) {
+			finish(search.id, "failed", search.ranked.size(), "interrupted");
+			forget_waiting(store_, search.id);
+			continue;
+		}
+		auto [reply, done] = open(search.where);
+		auto work = summary_work(search.id, search.query, search.ranked);
+		restored.push_back(Pending{search.id, search.query, title_of(search.id), std::move(search.ranked), std::move(reply), std::move(done), std::move(work)});
+	}
+	const std::lock_guard lock(pending_mutex_);
+	pending_.insert(pending_.begin(), std::make_move_iterator(restored.begin()), std::make_move_iterator(restored.end()));
 }
 
 SearchOutcome Service::answered(const Pending& pending, const thinking::Reply& result) {
@@ -96,7 +126,8 @@ SearchOutcome Service::answered(const Pending& pending, const thinking::Reply& r
 	if (!answer) {
 		const auto text = name + ": まとめの生成に失敗しました。" + result.notice() + "見つかった資料:\n" + source_list(ranked, ports_.escape);
 		finish(id, "failed", ranked.size(), result.ok() ? "invalid_answer" : clip_error(result.reason));
-		post(id, reply, text);
+		//委託のときは、見つかった資料をもう返してある
+		post(id, reply, ports_.delegated ? name + ": まとめは作れませんでした。" + result.notice() : text);
 		return {"failed", text};
 	}
 	//ボタンを付けて返す前に、押されたときに渡す資料を残す
@@ -137,6 +168,7 @@ void Service::advance_searches() {
 		} catch (const std::exception& error) {
 			ports_.log("knowledge search failed id=" + std::to_string(pending.id) + ": " + error.what());
 		}
+		if (ports_.delegated) forget_waiting(store_, pending.id);
 		if (!pending.done) continue;
 		//1 件の知らせの失敗で、ほかの検索を落とさない
 		try {
@@ -191,7 +223,7 @@ int Service::advance_tags() {
 
 std::string Service::trial(std::int64_t request_id, bool authorized) {
 	if (!authorized) return "このユーザーにはセッション起動権限がありません。";
-	const auto name = "ナレッジ検索 #" + std::to_string(request_id);
+	const auto name = title_of(request_id);
 	const auto context = trial_context_of(store_, request_id);
 	if (!context) return name + " の結果が見つからないため起動できません。";
 	try {

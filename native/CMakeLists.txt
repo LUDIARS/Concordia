@@ -300,6 +300,7 @@ add_library(concordia_core STATIC
 	src/ai/desk.cpp
 	src/ai/messages.cpp
 	src/ai/price.cpp
+	src/ai/work_budget.cpp
 	src/thinking/desk.cpp
 	src/thinking/ledger.cpp
 	src/thinking/package.cpp
@@ -507,6 +508,7 @@ add_library(concordia_core STATIC
 	src/app/retention_runtime.cpp
 	src/app/bounty_runtime.cpp
 	src/app/ai_runtime.cpp
+	src/app/thinking_runtime.cpp
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
 	src/app/gate_facts_runtime.cpp

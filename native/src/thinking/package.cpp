@@ -23,10 +23,14 @@ struct Named {
 	Outcome outcome;
 	const char* name;
 };
-//環境が言ってよい結果。NoKey と BudgetRefused は管制の側だけの物
+//環境が言ってよい結果
 constexpr std::array kOutcomes = {Named{Outcome::Answered, "answered"}, Named{Outcome::ModelRefused, "refused"}, Named{Outcome::Unavailable, "unavailable"}, Named{Outcome::Failed, "failed"}};
 
+//管制が付ける結果。環境は言えない
+constexpr Named kBudget{Outcome::BudgetRefused, "budget"};
+
 const char* name_of(Outcome outcome) {
+	if (outcome == kBudget.outcome) return kBudget.name;
 	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [outcome](const Named& item) { return item.outcome == outcome; });
 	if (named == kOutcomes.end()) throw std::logic_error("thinking ledger: outcome is not one a worker can report");
 	return named->name;
@@ -112,9 +116,10 @@ Json reply_json(const Reply& reply) {
 
 Reply reply_of(const Json& value) {
 	Reply out;
-	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [name = text(value, "outcome")](const Named& item) { return name == item.name; });
-	if (named == kOutcomes.end()) throw std::runtime_error("thinking ledger: unknown outcome");
-	out.outcome = named->outcome;
+	const auto name = text(value, "outcome");
+	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [&name](const Named& item) { return name == item.name; });
+	if (named == kOutcomes.end() && name != kBudget.name) throw std::runtime_error("thinking ledger: unknown outcome");
+	out.outcome = named == kOutcomes.end() ? kBudget.outcome : named->outcome;
 	out.text = text(value, "text");
 	if (value.at("structured") == true) out.json = lapilli::json::try_parse(out.text);
 	for (const auto& row : value.at("pages")) out.pages.push_back({text(row, "url"), text(row, "title"), text(row, "text")});

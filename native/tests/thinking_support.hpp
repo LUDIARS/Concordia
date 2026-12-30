@@ -1,0 +1,61 @@
+// Domain: delegated-thinking
+// 考える仕事を委託する機能の試験で使う、本物の台帳と、環境の Nexus の代わり。AI は呼ばない。
+#pragma once
+#include "settings_support.hpp"
+#include "thinking/ledger.hpp"
+
+#include <lapilli/crypto.hpp>
+#include <lapilli/test/check.hpp>
+
+#include <memory>
+#include <optional>
+#include <string>
+
+namespace concordia::test {
+
+struct FakeNexus {
+	TempDb files;
+	std::int64_t now = 1'798'600'000'000;
+	bool open = true;
+	std::unique_ptr<thinking::Ledger> ledger;
+
+	FakeNexus() { restart(); }
+	//管制の上げ直し
+	void restart() {
+		thinking::Ledger::Options options;
+		options.clock = {[this] { return now; }, [this] { return number(++ids_); }};
+		options.open = [this] { return open; };
+		ledger.reset();
+		ledger = std::make_unique<thinking::Ledger>(files.open(), std::move(options));
+	}
+	//次の仕事を受ける。返るのは渡された入力 (prompt・schema など) に feature を足した物。無ければ nullopt
+	std::optional<Json> take() {
+		claim_ = "claim-" + std::string(32, 'a') + std::to_string(++claims_);
+		const auto offered = ledger->answer("worker_a", Json{{"op", "next"}, {"claim", claim_}, {"web", true}, {"images", true}}).body.at("work");
+		if (offered.is_null()) return std::nullopt;
+		work_ = offered;
+		std::string input;
+		for (int part = 0; part < offered.at("parts").get<int>(); ++part) {
+			input += lapilli::crypto::base64_decode(ledger->answer("worker_a", Json{{"op", "part"}, {"claim", claim_}, {"id", offered.at("id")}, {"part", part}}).body.at("base64").get<std::string>()).value();
+		}
+		auto out = lapilli::json::parse(input);
+		out["feature"] = offered.at("feature");
+		return out;
+	}
+	//受けた仕事に答える。受けられた番号
+	int answer(const Json& result) {
+		Json body{{"outcome", "answered"}, {"model", "claude-sonnet-5-5"}, {"text", ""}, {"usage", Json{{"input_tokens", 10}, {"output_tokens", 2}}}};
+		body.update(result);
+		return ledger->answer("worker_a", Json{{"op", "finish"}, {"claim", claim_}, {"id", work_.at("id")}, {"inputSha256", work_.at("inputSha256")}, {"result", std::move(body)}}).status;
+	}
+	int answer_text(const std::string& text) { return answer(Json{{"text", text}}); }
+
+private:
+	static std::string number(int n) { return "00000000-0000-4000-8000-" + std::string(12 - std::to_string(n).size(), '0') + std::to_string(n); }
+	int ids_ = 0;
+	int claims_ = 0;
+	std::string claim_;
+	Json work_;
+};
+
+} // namespace concordia::test

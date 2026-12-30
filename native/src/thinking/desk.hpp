@@ -74,6 +74,12 @@ public:
 	[[nodiscard]] virtual std::optional<std::string> unavailable() const = 0;
 	//まだなら nullopt。頼めないと分かっているときは、その理由の Reply をすぐ返す
 	virtual std::optional<Reply> ask(const Work& work) = 0;
+	//環境に委託する口か。委託なら、答えまで何時間も待つことがあり、管制が上げ直しても仕事は続く。機能は、待っていることを人に見せる
+	[[nodiscard]] virtual bool delegated() const { return false; }
+	//答えが要らなくなった仕事をやめる。もう始まっていても、答えは受け取らない。無い仕事なら何もしない
+	virtual void cancel(const std::string& /*feature*/, const std::string& /*key*/) {}
+	//待っている理由を人に見せる文。待っていない・分からないなら空
+	[[nodiscard]] virtual std::string waiting_notice(const std::string& /*feature*/, const std::string& /*key*/) { return {}; }
 };
 
 //頼めないときに人へ見せる文。頼めるなら空

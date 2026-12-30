@@ -14,6 +14,7 @@ AiRuntime::AiRuntime(AiRuntimeDeps deps) : enabled_(deps.enabled), deps_(std::mo
 		store_ = std::make_unique<org::Store>(std::move(*deps_.db), ai::budget_integer_columns());
 		deps_.db.reset();
 		budget_ = std::make_unique<ai::BudgetStore>(*store_, org::Clock{shared::now_ms, shared::random_uuid});
+		work_budget_ = std::make_unique<ai::WorkBudget>(*budget_, deps_.models);
 	}
 	ai::Caller::Deps caller;
 	caller.enabled = enabled_;
@@ -24,7 +25,7 @@ AiRuntime::AiRuntime(AiRuntimeDeps deps) : enabled_(deps.enabled), deps_(std::mo
 	caller.log = deps_.log;
 	caller_ = std::make_unique<ai::Caller>(budget_.get(), std::move(caller));
 	desk_ = std::make_unique<ai::CallerDesk>(*caller_, shared::now_ms);
-	if (budget_ && enabled_) periodic_ = std::make_unique<shared::Periodic>("ai budget", std::chrono::minutes(5), [this] { tick(); }, deps_.log, true);
+	if (budget_ && (enabled_ || deps_.delegated)) periodic_ = std::make_unique<shared::Periodic>("ai budget", std::chrono::minutes(5), [this] { tick(); }, deps_.log, true);
 }
 
 std::string AiRuntime::describe() const {

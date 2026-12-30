@@ -8,6 +8,7 @@
 #include <lapilli/test/check.hpp>
 
 #include <memory>
+#include <utility>
 
 using namespace concordia;
 using namespace concordia::test;
@@ -35,6 +36,7 @@ struct World {
 	int ids = 0;
 	bool open = true;
 	std::vector<std::string> logs;
+	thinking::Budget* budget = nullptr;
 	std::unique_ptr<thinking::Ledger> ledger;
 
 	World() { restart(); }
@@ -43,6 +45,7 @@ struct World {
 		options.clock = {[this] { return now; }, [this] { return uuid(++ids); }};
 		options.open = [this] { return open; };
 		options.log = [this](const std::string& text) { logs.push_back(text); };
+		options.budget = budget;
 		ledger.reset();
 		ledger = std::make_unique<thinking::Ledger>(files.open(), std::move(options));
 	}
@@ -65,6 +68,22 @@ struct World {
 		org::Store store(files.open(), {"n"});
 		return *store.read([](org::Tx& tx) { return tx.first("SELECT state,input,reply,usage,model,reason FROM thinking_works ORDER BY rowid DESC LIMIT 1"); });
 	}
+};
+
+//通す・断るを試験が決める予算
+struct FakeBudget : thinking::Budget {
+	std::optional<std::string> refused;	//頼む前から分かっている理由
+	std::string over;	//予約で断る理由
+	std::vector<std::string> calls;
+	std::optional<std::string> refusal() override { return refused; }
+	Json estimate(const thinking::Work& work) const override { return Json{{"tokens", work.max_tokens}}; }
+	thinking::Hold reserve(const std::string& feature, const Json& estimate, std::int64_t ttl_ms) override {
+		calls.push_back("reserve " + feature + " " + estimate.dump() + " " + std::to_string(ttl_ms / kMinute));
+		return over.empty() ? thinking::Hold{"hold-1", ""} : thinking::Hold{"", over};
+	}
+	void settle(const std::string& id, const std::string& model, const Json& usage) override { calls.push_back("settle " + id + " " + model + " " + usage.dump()); }
+	void release(const std::string& id) override { calls.push_back("release " + id); }
+	std::vector<std::string> taken() { return std::exchange(calls, {}); }
 };
 
 std::string error_of(const thinking::Answer& answer) { return std::to_string(answer.status) + " " + answer.body.value("error", std::string()); }
@@ -193,4 +212,77 @@ LAPILLI_TEST("受ける環境が無ければすぐ断り、見に来なくなっ
 	(void)w.ledger->ask(question("new"));
 	(void)w.ledger->ask(question("newer"));
 	LAPILLI_CHECK_EQ(w.ledger->view().at("waiting").get<int>(), 2);
+}
+
+LAPILLI_TEST("頼んだ側がやめた仕事は渡さず、始まっていれば答えを受け取らない") {
+	World w;
+	w.ledger->cancel("knowledge-search", "1");	//無い仕事なら何もしない
+	(void)w.ledger->ask(question());
+	w.ledger->cancel("knowledge-search", "1");
+	LAPILLI_CHECK(w.take(claim('a')).is_null() && w.row().at("reason") == Json("cancelled") && w.row().at("input").is_null());
+	(void)w.ledger->ask(question());
+	const auto work = w.take(claim('b'));
+	w.ledger->cancel("knowledge-search", "1");
+	LAPILLI_CHECK_EQ(error_of(w.call("beat", claim('b'), Json{{"id", work.at("id")}})), std::string("409 work_ended"));
+	LAPILLI_CHECK_EQ(error_of(w.finish(work, claim('b'))), std::string("409 work_ended"));
+	LAPILLI_CHECK(!w.ledger->ask(question()) && !w.take(claim('c')).is_null());	//頼み直せば新しい仕事
+}
+
+LAPILLI_TEST("待っている理由を、環境が無い・空きを待つ・考えている・知らせが途切れたに分けて見せる") {
+	World w;
+	const auto notice = [&] { return w.ledger->waiting_notice("knowledge-search", "1"); };
+	LAPILLI_CHECK(w.ledger->delegated() && notice().empty());
+	(void)w.ledger->ask(question());
+	LAPILLI_CHECK_EQ(notice(), std::string("考える環境の空きを待っています。"));
+	w.open = false;
+	LAPILLI_CHECK_EQ(notice(), std::string("考える仕事を受ける環境がつながるのを待っています。"));
+	const auto work = w.take(claim('a'));
+	LAPILLI_CHECK_EQ(notice(), std::string("環境の AI が考えています。"));
+	w.now += 3 * kMinute;
+	LAPILLI_CHECK_EQ(notice(), std::string("考えている環境からの知らせが途切れています。答えを待っています。"));
+	LAPILLI_CHECK_EQ(w.finish(work, claim('a')).status, 200);
+	LAPILLI_CHECK(notice().empty());
+}
+
+LAPILLI_TEST("費用は環境に渡す直前に予約し、返った使用量で精算する。通らなければ渡さずに予算の理由を返す") {
+	World w;
+	FakeBudget budget;
+	w.budget = &budget;
+	w.restart();
+	using Calls = std::vector<std::string>;
+	(void)w.ledger->ask(question());
+	LAPILLI_CHECK(budget.taken().empty());	//待っている間は予約しない
+	auto work = w.take(claim('a'));
+	LAPILLI_CHECK(budget.taken() == (Calls{R"(reserve knowledge-search {"tokens":16000} 12)"}));
+	LAPILLI_CHECK(w.take(claim('a')) == work && budget.taken().empty());	//聞き直しでは予約し直さない
+	LAPILLI_CHECK_EQ(w.finish(work, claim('a')).status, 200);
+	LAPILLI_CHECK(budget.taken() == (Calls{R"(settle hold-1 claude-sonnet-5-5 {"input_tokens":10,"output_tokens":2})"}));
+	LAPILLI_CHECK(w.ledger->ask(question()).value().ok());
+
+	//始められなかった仕事の分は戻す。取り消した仕事でも、使った分は数える
+	(void)w.ledger->ask(question());
+	work = w.take(claim('b'));
+	(void)w.finish(work, claim('b'), Json{{"outcome", "unavailable"}, {"model", ""}, {"usage", nullptr}, {"reason", "no_login"}});
+	LAPILLI_CHECK(budget.taken().back() == "release hold-1" && w.ledger->ask(question()).value().blocked());
+	(void)w.ledger->ask(question());
+	work = w.take(claim('c'));
+	w.ledger->cancel("knowledge-search", "1");
+	(void)w.finish(work, claim('c'));
+	LAPILLI_CHECK(budget.taken().back().starts_with("settle hold-1"));
+
+	budget.over = "org_tier";
+	(void)w.ledger->ask(question());
+	(void)w.ledger->ask(question("2"));
+	LAPILLI_CHECK(w.take(claim('d')).is_null() && budget.taken().size() == 2);
+	w.restart();
+	const auto refused = w.ledger->ask(question()).value();
+	LAPILLI_CHECK(refused.outcome == Outcome::BudgetRefused && refused.reason == "org_tier" && refused.blocked());
+	budget.refused = "stopped";
+	LAPILLI_CHECK_EQ(w.ledger->ask(question("3")).value().reason, std::string("stopped"));
+	LAPILLI_CHECK(budget.taken().empty());
+	//環境は、予算の理由を騙れない
+	budget = {};
+	(void)w.ledger->ask(question("4"));
+	work = w.take(claim('e'));
+	LAPILLI_CHECK_EQ(error_of(w.finish(work, claim('e'), Json{{"outcome", "budget"}})), std::string("400 invalid_outcome"));
 }

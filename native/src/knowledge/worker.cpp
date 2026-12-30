@@ -19,6 +19,7 @@ constexpr std::int64_t kRetrySec = 30;
 //1 段の時間の上限 (TS 版 STAGE_TIMEOUT_MS)
 constexpr int kStageTimeoutMs = 15 * 60'000;
 constexpr std::size_t kMaxPrior = 8;
+constexpr std::int64_t kCheckSec = 60;	//委託した答えを待つ間に、タスクの状態を見直す間隔
 
 //段の失敗。hold ならやり直さずに保留にする
 struct StageFailed {
@@ -53,6 +54,10 @@ void Worker::advance() {
 	if (!job) {
 		job = next_job();
 		if (!job || !runnable(*job)) return;
+		shown_.clear();
+		check_at_ = now_sec() + kCheckSec;
+	} else if (!still_wanted(*job)) {
+		return;
 	}
 	try {
 		process(*job);
@@ -104,6 +109,25 @@ bool Worker::runnable(Job& job) {
 	return status == "delegated" || status == "in_progress";
 }
 
+//長く待つ間に、人がタスクを止めていないか
+bool Worker::still_wanted(const Job& job) {
+	if (!ports_.delegate || now_sec() < check_at_) return true;
+	check_at_ = now_sec() + kCheckSec;
+	const auto status = ports_.tasks.status(job.task_ref);
+	if (status == "delegated" || status == "in_progress") return true;
+	ports_.delegate->cancel(asked_.first, asked_.second);
+	store_.write([&](org::Tx& tx) { return tx.exec("UPDATE knowledge_flow_jobs SET error=NULL WHERE article_id=?", {job.id}); });
+	return false;
+}
+
+void Worker::show_waiting(const Job& job, const std::string& step) {
+	if (!ports_.delegate) return;
+	const auto text = step + " · " + ports_.delegate->waiting_notice(asked_.first, asked_.second);
+	if (text == shown_) return;
+	store_.write([&](org::Tx& tx) { return tx.exec("UPDATE knowledge_flow_jobs SET error=? WHERE article_id=?", {text, job.id}); });
+	shown_ = text;
+}
+
 //済んでいればその結果、まだなら run の結果を残して返す
 template <class Run>
 Json Worker::stage(const Job& job, const std::string& name, Run&& run) {
@@ -119,10 +143,13 @@ Json Worker::stage(const Job& job, const std::string& name, Run&& run) {
 thinking::Reply Worker::ask(const Job& job, const std::string& stage, thinking::Work work) {
 	work.key = std::to_string(job.id) + ":" + std::to_string(job.generation) + ":" + stage + ":" + std::to_string(job.attempts);
 	work.timeout_ms = kStageTimeoutMs;
+	asked_ = {work.feature, work.key};
 	auto reply = ports_.ask(work);
 	if (!reply) throw Waiting{};
 	if (reply->ok()) return std::move(*reply);
 	if (reply->reason == "stopping") throw Stopping{};
+	//受ける環境がまだ無いだけなら、つながるまで待つ
+	if (ports_.delegate && reply->outcome == thinking::Outcome::Unavailable && reply->reason == "closed") throw Waiting{};
 	throw StageFailed{reply->notice(), reply->blocked()};
 }
 
@@ -184,6 +211,9 @@ void Worker::process(const Job& job) {
 			notify_article(tx, ports_.clock, job.id, render_report(job.id, article.title, report) + "\n原記事 " + article.url + "\n過去の採用記事 " + std::to_string(prior.total) + " 件中 " + std::to_string(prior.items.size()) + " 件を比較");
 			return true;
 		});
+	} catch (const Waiting&) {
+		show_waiting(job, step);
+		throw;
 	} catch (const StageFailed& failure) {
 		fail(job, step + " · " + failure.reason, failure.hold);
 	} catch (const std::exception&) {

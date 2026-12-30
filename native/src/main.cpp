@@ -11,6 +11,7 @@
 #include "app/bounty_runtime.hpp"
 #include "app/private_rooms_runtime.hpp"
 #include "app/ai_runtime.hpp"
+#include "app/thinking_runtime.hpp"
 #include "app/assistant_chat_runtime.hpp"
 #include "app/auto_loop_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
@@ -2079,9 +2080,13 @@ int main() {
 	}
 	//Cc 自身の AI の口と予算 (計画の決定 71)。TS 版と同じ予算の表に書き、同じ鍵で費用が出るので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::AiRuntime> ai_runtime;
+	bool delegated_thinking = false;	//考える仕事を、環境の Nexus に委託する (spec/feature/delegated-thinking.md)。既定は切
 	try {
+		delegated_thinking = config::read_switch(env, "CONCORDIA_DELEGATED_THINKING");
+		if (delegated_thinking && !kept_db_path) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_DB_PATH");
 		app::AiRuntimeDeps ai;
 		ai.enabled = config::read_switch(env, "CONCORDIA_AI");
+		ai.delegated = delegated_thinking;
 		ai.api_key = config::take_secret_env("CONCORDIA_ANTHROPIC_API_KEY");
 		if (ai.enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_AI=1 needs CONCORDIA_DB_PATH");
 		if (kept_db_path) ai.db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
@@ -2090,7 +2095,7 @@ int main() {
 			if (!chosen.empty()) model = chosen;
 		}
 		ai.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
-		if (ai.enabled && discord_notify) {
+		if ((ai.enabled || ai.delegated) && discord_notify) {
 			ai.notify = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
 		}
 		ai.log = log;
@@ -2102,6 +2107,18 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//委託する仕事の台帳。委託に替えた機能は、管制の中の AI の代わりにここへ頼む。旗が切なら、どの機能も今までどおり
+	std::unique_ptr<app::ThinkingRuntime> thinking_runtime;
+	try {
+		if (delegated_thinking) {
+			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, ai_runtime->work_budget(), log);
+			std::cerr << "concordia: thinking work is delegated to Nexus through the workers (knowledge flow, knowledge search)\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	thinking::Desk& thinking_desk = thinking_runtime ? static_cast<thinking::Desk&>(thinking_runtime->ledger()) : ai_runtime->desk();
 	//Web で Cc の AI と話す (計画の決定 83)。道具の口は routes ができてから結ぶ
 	std::unique_ptr<app::AssistantChatRuntime> assistant_chat;
 	try {
@@ -2226,7 +2243,7 @@ int main() {
 			knowledge.allowed = [authority = staff::bind_input_authority(staff::read_owner_principal(env))](staff::Platform platform, const std::string& user_id, staff::StaffCapability capability) {
 				return staff::decide_staff_capability(authority, platform, user_id, capability).allowed;
 			};
-			knowledge.desk = &ai_runtime->desk();
+			knowledge.desk = &thinking_desk;
 			knowledge.actio = actio_runtime.get();
 			knowledge.projects = project_codes.get();
 			knowledge.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;

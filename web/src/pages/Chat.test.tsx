@@ -60,6 +60,39 @@ describe("会話の相手の一覧", () => {
 });
 
 describe("Cc の AI との会話", () => {
+  it("題の無い会話を、開いた時刻で見分ける。様子も出す", async () => {
+    const chat = { ...session, title: null, project: null, provider: null, assistant: true, observed_at: null };
+    open("/chat", {
+      "GET /v1/chat/sessions": () => json({ items: [
+        { ...chat, run_id: "chat-1", state: "open", opened_at: new Date(2026, 11, 30, 23, 5).toISOString() },
+        { ...chat, run_id: "chat-2", state: "unknown", opened_at: null },
+      ] }),
+    });
+    const list = await screen.findByRole("region", { name: "Cc の AI" });
+    const rows = (await within(list).findAllByRole("link")).map((link) => link.textContent);
+    expect(rows[0]).toContain("12/30 23:05 に開いた会話");
+    expect(rows[0]).toContain("開いています");
+    expect(rows[1]).toContain("Cc の AI との会話");
+    expect(rows[1]).toContain("様子が分かりません");
+  });
+
+  it.each([
+    ["not_supported", /切ってあるか、AI を起動できていません/],
+    ["start_failed", /AI を起動できませんでした/],
+    ["まだ知らない語", /会話を開けませんでした/],
+  ])("Nexus が断った理由 %s を、普通の言葉で出す", async (reason, text) => {
+    const user = userEvent.setup();
+    const server = open("/chat", {
+      [`POST ${OPEN}`]: ({ body }) => {
+        const id = (body as { request_id: string }).request_id;
+        server.handlers[`GET /v1/chat/requests/${id}`] = () => json({ request_id: id, kind: "open", result: "rejected", reason, site_id: "site-a", run_id: null });
+        return json({ request_id: id, result: "pending" }, 202);
+      },
+    });
+    await press(user);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   const OPEN = "/v1/chat/assistant/sessions";
   const TALK = "/v1/chat/sessions/site-a/chat-1";
   const press = async (user: ReturnType<typeof userEvent.setup>) => {

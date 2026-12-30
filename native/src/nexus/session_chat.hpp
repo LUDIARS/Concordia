@@ -82,6 +82,8 @@ public:
 	//--- 画面の側 ---
 	[[nodiscard]] bool connected(const std::string& site_id) const;
 	[[nodiscard]] bool watching(const std::string& site_id, const std::string& run_id) const;
+	//今見ていて、Nexus から届いている走行の様子。様子の語が届いていなければ空の文字。見ていなければ nullopt
+	[[nodiscard]] std::optional<std::string> live_state(const std::string& site_id, const std::string& run_id) const;
 	//文を読む。見ていなければ見始める。閉じた走行と切れている拠点からは、見始めない
 	SessionChatReading read(const std::string& site_id, const std::string& run_id, const std::string& user_id, const std::optional<std::string>& after);
 	//ChatSendFrame / ChatReplyFrame / ChatControlFrame / ChatOpenFrame を 1 度だけ出す。ended は、呼ぶ側が走行の終わりを知っているとき

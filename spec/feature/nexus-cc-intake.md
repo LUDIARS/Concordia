@@ -406,7 +406,7 @@ Web の画面から、本人が自分の動いているセッションと話す�
 
 口の形:
 
-- `GET /v1/chat/sessions` → `{"items":[{"site_id","run_id","title","project","provider","state","connected","observed_at","assistant"}]}`。`assistant` は、9.8 で開いた会話の印。`title` は第 7 章で本人が送った作業の題 (無ければ `null`)。観測が 15 分より古ければ `state` は `unknown`。
+- `GET /v1/chat/sessions` → `{"items":[{"site_id","run_id","title","project","provider","state","connected","observed_at","assistant","opened_at"}]}`。`assistant` は、9.8 で開いた会話の印で、そのときだけ `opened_at` (開いた時刻) が入る。`title` は第 7 章で本人が送った作業の題 (無ければ `null`)。観測が 15 分より古ければ `state` は `unknown`。
 - `GET /v1/chat/sessions/:site/:run` → `{"status","closed_reason","state","cursor","reset","truncated","messages"}`。`status` は `connecting`・`live`・`unsupported`・`closed`。`after` の後に来た文と直った文だけを `seq` の順に返す。知らない印なら `reset: true` で全部。
 - 書く口 → 202 `{"request_id","result":"pending"}`。同じ `request_id` の二度目は 200 で今の結果。中身か宛先が違えば 409 `request_id_reused`。`request_id` は英数字と `._:-` の 100 文字まで。拠点につながっていなくて出せなかった物 (503 `site_offline`) は、同じ `request_id` でもう一度送ってよい。
 - 切れたときに答え待ちだった物は `unknown`・理由 `disconnected`。
@@ -428,7 +428,7 @@ Nexus がすること:
 - 資格はそのセッションの子プロセスにだけ渡し、ログ・記録・画面・ほかのセッションに出さない。セッションが終われば捨てる。
 - 開けたら `accepted` と `run_id` を返す。その後は 9.1〜9.7 のとおりで、`chat-watch` が来たら文を流す。会話が終わったら、見ている人がいなくても `chat-closed` (`ended`) を 1 度送る。Cc はそれで資格を消す。
 - 30 秒以内に答える。同じ `request_id` は 1 度だけ行い、もう一度届いたら前と同じ答えを返す (10 分は覚えておく)。
-- 断る理由は `not_owner`・`not_supported`・`busy`。枠・上限・フックの遮断は、ほかのセッションと同じに効かせる。オートループの作業には数えない。
+- 断る理由は `not_owner`・`not_supported` (この会話を扱わない・切ってある・頼みの形が違う)・`start_failed` (AI を起動できない)・`busy`。画面は語ごとに違う文を出し、知らない語なら「会話を開けませんでした」と出す。枠・上限・フックの遮断は、ほかのセッションと同じに効かせる。オートループの作業には数えない。
 
 Cc は `accepted` で `run_id` が無い答えと、頼んでいない・ほかの拠点の `request_id` の答えを捨てる。30 秒答えが無ければ `unknown`・理由 `no_answer` とし、勝手には頼み直さない (遅れて届けば、その結果に直す)。
 

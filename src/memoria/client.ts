@@ -1,7 +1,7 @@
 /**
  * Memoria (タスク管理、 既定 127.0.0.1:5180) の HTTP クライアント。
  *
- * これまで Concordia backend は Memoria を **読むだけ** (morning/scheduler.ts, discord/commands/mmtask.ts)
+ * これまで Concordia backend は Memoria を **読むだけ** (discord/commands/mmtask.ts など)
  * で、 タスクの作成は AI セッションへのプロンプト指示に任せていた。 確認タスク (develop に入った
  * 変更をユーザが動作確認する) は人間の介在なしに積まれる必要があるので、 ここで書き込み経路を持つ。
  *

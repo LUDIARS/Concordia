@@ -345,11 +345,7 @@ add_library(concordia_core STATIC
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
 	src/http/interface_routes.cpp
-	src/http/assistant_chat_routes.cpp
-	src/app/assistant_chat_runtime.cpp
-	src/chat/assistant_service.cpp
-	src/chat/assistant_store.cpp
-	src/chat/assistant_tools.cpp
+	src/interfaces/assistant_passes.cpp
 	src/interfaces/catalog.cpp
 	src/interfaces/catalog_table.cpp
 	src/interfaces/cli.cpp
@@ -469,6 +465,7 @@ add_library(concordia_core STATIC
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
 	src/nexus/hook_log.cpp
+	src/nexus/assistant_guide.cpp
 	src/nexus/session_chat.cpp
 	src/nexus/session_chat_log.cpp
 	src/nexus/session_chat_requests.cpp

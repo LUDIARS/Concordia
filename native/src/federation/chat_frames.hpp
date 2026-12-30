@@ -1,7 +1,7 @@
 // Domain: federation
 // セッションの会話のフレーム (spec/feature/nexus-cc-intake.md 第 9 章、計画の決定 83)。
-//   Cc → Nexus (書き出すだけ): chat-watch / chat-unwatch / chat-send / chat-reply / chat-control
-//   Nexus → Cc (読むだけ):     chat-snapshot / chat-messages / chat-ack / chat-closed
+//   Cc → Nexus (書き出すだけ): chat-watch / chat-unwatch / chat-send / chat-reply / chat-control / chat-open
+//   Nexus → Cc (読むだけ):     chat-snapshot / chat-messages / chat-ack / chat-closed / chat-opened
 // 受ける側は寛大にする: 知らない鍵は無視し、形の違う文は 1 件だけ除いて数え、枠の全体が読めないときだけ断る。
 // 長すぎる文と欄は、鍵の形を調べてから中継 (nexus/session_chat_text) が切る。ここで切ると、切れ目の鍵を見落とす。
 // 会話の本文は、誤りの文にも記録にも入れない。
@@ -56,6 +56,15 @@ struct ChatControlFrame {
 	std::int64_t sent_at = 0;
 };
 
+//Cc の AI との会話に使うセッションを、本人の Nexus に開いてもらう (spec/feature/cc-assistant-chat.md)
+struct ChatOpenFrame {
+	std::string request_id;
+	std::string user_id;
+	std::string instructions;	//Cc が決めた、AI への決まり
+	std::string access_token;	//この会話だけの資格。ログにも誤りの文にも出さない
+	std::int64_t sent_at = 0;
+};
+
 struct ChatTool {
 	std::string name;
 	std::optional<bool> ok;	//まだ終わっていない道具は無し
@@ -103,6 +112,13 @@ struct ChatClosedFrame {
 	std::string reason;	//ended / not_found / not_owner / not_supported。知らない語はそのまま、語の形でなければ unknown
 };
 
+struct ChatOpenedFrame {
+	std::string request_id;
+	std::string result;	//accepted / rejected / unknown
+	std::optional<std::string> reason;
+	std::optional<std::string> run_id;	//accepted のときだけ
+};
+
 //chat- で始まる種類 (知らない物も含む)。会話の旗が切のときに、静かに捨てるために使う
 bool is_chat_type(std::string_view type);
 
@@ -111,6 +127,7 @@ ChatSnapshotFrame read_chat_snapshot(const lapilli::Json& input);
 ChatMessagesFrame read_chat_messages(const lapilli::Json& input);
 ChatAckFrame read_chat_ack(const lapilli::Json& input);
 ChatClosedFrame read_chat_closed(const lapilli::Json& input);
+ChatOpenedFrame read_chat_opened(const lapilli::Json& input);
 
 //約束の 9.3 の文の形。画面へもこの形のまま返す
 lapilli::Json chat_message_json(const ChatMessage& message);
@@ -124,5 +141,7 @@ lapilli::Json to_json(const ChatSnapshotFrame& frame);
 lapilli::Json to_json(const ChatMessagesFrame& frame);
 lapilli::Json to_json(const ChatAckFrame& frame);
 lapilli::Json to_json(const ChatClosedFrame& frame);
+lapilli::Json to_json(const ChatOpenFrame& frame);
+lapilli::Json to_json(const ChatOpenedFrame& frame);
 
 } // namespace concordia::federation

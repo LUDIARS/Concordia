@@ -406,11 +406,31 @@ Web の画面から、本人が自分の動いているセッションと話す�
 
 口の形:
 
-- `GET /v1/chat/sessions` → `{"items":[{"site_id","run_id","title","project","provider","state","connected","observed_at"}]}`。`title` は第 7 章で本人が送った作業の題 (無ければ `null`)。観測が 15 分より古ければ `state` は `unknown`。
+- `GET /v1/chat/sessions` → `{"items":[{"site_id","run_id","title","project","provider","state","connected","observed_at","assistant"}]}`。`assistant` は、9.8 で開いた会話の印。`title` は第 7 章で本人が送った作業の題 (無ければ `null`)。観測が 15 分より古ければ `state` は `unknown`。
 - `GET /v1/chat/sessions/:site/:run` → `{"status","closed_reason","state","cursor","reset","truncated","messages"}`。`status` は `connecting`・`live`・`unsupported`・`closed`。`after` の後に来た文と直った文だけを `seq` の順に返す。知らない印なら `reset: true` で全部。
 - 書く口 → 202 `{"request_id","result":"pending"}`。同じ `request_id` の二度目は 200 で今の結果。中身か宛先が違えば 409 `request_id_reused`。`request_id` は英数字と `._:-` の 100 文字まで。拠点につながっていなくて出せなかった物 (503 `site_offline`) は、同じ `request_id` でもう一度送ってよい。
 - 切れたときに答え待ちだった物は `unknown`・理由 `disconnected`。
 - 断るとき: 503 `session_chat_disabled`・`site_offline`、403 `owner_only`、404 `not_found`、409 `session_ended`・`request_id_reused`、415 `unsupported_media_type`、400 `invalid_request` (`detail` は欄の名前だけ)、429。
+
+### 9.8 Cc の AI との会話を開く
+
+[Cc の AI との会話](cc-assistant-chat.md) に使うセッションを、本人の Nexus に開いてもらう。Cc は AI を呼ばない。
+
+```json
+{ "type": "chat-open", "request_id": "co-…", "user_id": "<話す人>", "purpose": "cc-assistant", "instructions": "<AI への決まり>", "access": { "token": "cca_…" }, "sent_at": 1798765432000 }
+{ "type": "chat-opened", "request_id": "co-…", "result": "accepted", "reason": null, "run_id": "<走行 ID>" }
+```
+
+Nexus がすること:
+
+- `user_id` が自分の持ち主かを確かめ、違えば `rejected`・`not_owner`。`purpose` が知らない語なら `rejected`・`not_supported`。
+- 会話用のセッションを 1 つ開き、`instructions` をセッションの決まりとして渡す。使える道具は Cc の物だけにする: `concordia-mcp` を、`CONCORDIA_BASE_URL` と `CONCORDIA_ASSISTANT_TOKEN` (`access.token`) を環境変数で渡して起こす。ファイル・端末・Web の道具は渡さない。
+- 資格はそのセッションの子プロセスにだけ渡し、ログ・記録・画面・ほかのセッションに出さない。セッションが終われば捨てる。
+- 開けたら `accepted` と `run_id` を返す。その後は 9.1〜9.7 のとおりで、`chat-watch` が来たら文を流す。会話が終わったら、見ている人がいなくても `chat-closed` (`ended`) を 1 度送る。Cc はそれで資格を消す。
+- 30 秒以内に答える。同じ `request_id` は 1 度だけ行い、もう一度届いたら前と同じ答えを返す (10 分は覚えておく)。
+- 断る理由は `not_owner`・`not_supported`・`busy`。枠・上限・フックの遮断は、ほかのセッションと同じに効かせる。オートループの作業には数えない。
+
+Cc は `accepted` で `run_id` が無い答えと、頼んでいない・ほかの拠点の `request_id` の答えを捨てる。30 秒答えが無ければ `unknown`・理由 `no_answer` とし、勝手には頼み直さない (遅れて届けば、その結果に直す)。
 
 ## 10. 承認された作業の印 (`task-assign` の `approval`)
 

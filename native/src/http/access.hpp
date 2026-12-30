@@ -22,11 +22,10 @@ namespace concordia::http {
 
 inline constexpr const char* kAssistantName = "cc-ai";	//Cc の AI が書いた物の記録に残す名前
 
-//Cc の AI が、話している本人の代わりに動かす要求の印 (http/interface_routes の pass_assistant だけが付ける)。
+//Cc の AI (Nexus のセッション) が、話している本人の代わりに動かす要求の印 (http/interface_routes の pass_assistant だけが付ける)。
 //操作の一覧の read と write だけが通っている。管理者の印・管理トークン・loopback の信用は持たず、ここには本人が読める範囲だけを写す
 struct AssistantActor {
 	bool reads_pages = false;	//本人が、管理者か手元の loopback だけに見せる口を読めるか
-	bool reads_with_token = false;	//本人が、管理トークンの要る口を読めるか
 };
 
 struct RequestContext {

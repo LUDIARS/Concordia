@@ -19,9 +19,10 @@ namespace concordia::interfaces {
 struct RemoteConfig {
 	std::string base_url;
 	std::string client_token;	//空なら付けない (同じ機械からの読むだけの操作は鍵が無くても通る)
+	std::string assistant_token{};	//Cc の AI との会話の資格 (Nexus が会話用のセッションに渡す)。あれば、鍵の代わりにこれだけを付ける
 	std::function<void(std::int64_t ms)> sleep{};	//続きを読み直す間。空なら本当に待つ
 };
-//CONCORDIA_BASE_URL・CONCORDIA_CLIENT_TOKEN
+//CONCORDIA_BASE_URL・CONCORDIA_CLIENT_TOKEN・CONCORDIA_ASSISTANT_TOKEN
 RemoteConfig read_remote_config(const config::Env& env);
 
 using Fetch = std::function<lapilli::http::ClientResponse(const lapilli::http::ClientRequest&)>;

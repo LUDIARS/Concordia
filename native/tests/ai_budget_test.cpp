@@ -4,6 +4,7 @@
 //   呼び出し: 偽の応答で確かめる。本物の API は呼ばない。
 #include "ai/caller.hpp"
 #include "ai/desk.hpp"
+#include "ai/work_budget.hpp"
 #include "app/ai_runtime.hpp"
 #include "http/ai_budget_routes.hpp"
 #include "settings_support.hpp"
@@ -557,4 +558,46 @@ LAPILLI_TEST("頼む口: 待たずに受け、同じ名前の仕事は 1 回だ�
 	ai::CallerDesk refusing(disabled, [&f] { return f.now; });
 	LAPILLI_CHECK(refusing.ask(work).value().outcome == thinking::Outcome::NoKey);
 	LAPILLI_CHECK(thinking::unavailable_notice(&refusing).find("CONCORDIA_AI") != std::string::npos && thinking::unavailable_notice(&desk).empty());
+}
+
+LAPILLI_TEST("委託する仕事: 許した量の額を予約し、返った使用量と答えたモデルで精算し、始めなければ戻す") {
+	Fixture f;
+	ai::WorkBudget budget(*f.budget, ai::default_models());
+	thinking::Work work;
+	work.prompt = std::string(400, 'a');
+	work.max_tokens = 1000;
+	const auto estimate = budget.estimate(work);
+	const auto cost = estimate.at("micro_usd").get<std::int64_t>();
+	LAPILLI_CHECK(estimate.at("model") == Json(ai::default_models().at("sonnet")) && cost >= 15'000);
+	LAPILLI_CHECK(budget.refusal() == "required_limit_missing" && budget.reserve("knowledge-search", estimate, 1000).reason == "required_limit_missing");
+	f.open_budget();
+	LAPILLI_CHECK(!budget.refusal());
+	const auto used = [&] { return f.budget->usage("self").month; };
+
+	auto hold = budget.reserve("knowledge-search", estimate, 1000);
+	LAPILLI_CHECK(!hold.id.empty() && used().reserved == (ai::Amount{cost, 1}));
+	budget.settle(hold.id, "claude-haiku-5-5", Json{{"input_tokens", 1000}, {"output_tokens", 100}});
+	LAPILLI_CHECK(used().reserved == ai::Amount{} && used().settled == (ai::Amount{750, 1}));
+	budget.settle(hold.id, "claude-haiku-5-5", nullptr);	//1 回だけ
+	LAPILLI_CHECK(used().settled == (ai::Amount{750, 1}));
+
+	hold = budget.reserve("knowledge-search", estimate, 1000);
+	budget.release(hold.id);
+	budget.release(hold.id);
+	LAPILLI_CHECK(used().reserved == ai::Amount{} && used().settled == (ai::Amount{750, 1}));
+
+	//使用量が分からなければ、予約した額のまま
+	hold = budget.reserve("knowledge-search", estimate, 1000);
+	budget.settle(hold.id, "", nullptr);
+	LAPILLI_CHECK(used().settled == (ai::Amount{750 + cost, 2}));
+
+	work.role = "unknown";
+	LAPILLI_CHECK_EQ(budget.reserve("knowledge-search", budget.estimate(work), 1000).reason, std::string("uncountable"));
+	f.open_budget(751 + cost);
+	work.role = "sonnet";
+	LAPILLI_CHECK(!budget.refusal() && budget.reserve("knowledge-search", budget.estimate(work), 1000).reason == "org_tier");
+	f.open_budget(750 + cost);
+	LAPILLI_CHECK(budget.refusal() == "org_tier");
+	f.budget->put_stop(true, "");
+	LAPILLI_CHECK(budget.refusal() == "stopped");
 }

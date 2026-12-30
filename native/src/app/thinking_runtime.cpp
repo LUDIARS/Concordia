@@ -7,12 +7,12 @@
 
 namespace concordia::app {
 
-ThinkingRuntime::ThinkingRuntime(lapilli::sqlite::Database db, org::Clock clock, std::function<void(const std::string&)> log)
+ThinkingRuntime::ThinkingRuntime(lapilli::sqlite::Database db, org::Clock clock, thinking::Budget* budget, std::function<void(const std::string&)> log)
 	: ledger_(std::move(db), {.clock = std::move(clock), .open = [this] {
 		if (!tokens_) return false;
 		const auto workers = tokens_();
 		return std::ranges::any_of(workers, [](const auto& worker) { return worker.at("thinking") == true; });
-	}, .log = std::move(log)}) {}
+	}, .log = std::move(log), .budget = budget}) {}
 
 void ThinkingRuntime::serve(std::function<lapilli::Json()> tokens) { tokens_ = std::move(tokens); }
 

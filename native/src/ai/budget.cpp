@@ -221,9 +221,34 @@ void BudgetStore::settle(const std::string& reservation_id, const std::string& m
 		const auto row = tx.first("SELECT * FROM org_budget_reservations WHERE id = ?", {reservation_id});
 		if (!row) return false;	//期限切れで台帳へ移っている
 		const auto actual = usage ? actual_cost(org_key_price(row->at("vendor").get<std::string>(), model), *usage) : std::nullopt;
-		finalize(tx, *row, now, model, usage, actual);
+		finalize(tx, *row, now, model.empty() ? row->at("model").get<std::string>() : model, usage, actual);
 		return true;
 	});
+}
+
+void BudgetStore::release(const std::string& reservation_id) {
+	const auto now = clock_.now_ms();
+	store_.write([&](org::Tx& tx) {
+		const auto row = tx.first("SELECT * FROM org_budget_reservations WHERE id = ?", {reservation_id});
+		if (!row) return false;
+		add_all(tx, *row, {}, {-*number(*row, "micro_usd"), -*number(*row, "turns")}, now);
+		tx.exec("DELETE FROM org_budget_reservations WHERE id = ?", {reservation_id});
+		return true;
+	});
+}
+
+std::optional<std::string> BudgetStore::refusal(const std::string& vendor) {
+	if (stop_switch().at("stopped") == true) return "stopped";
+	const auto limits = org(vendor);
+	if (!limits || !limits->month.micro_usd) return "required_limit_missing";
+	const auto full = [&](const std::string& tier, const Limit& day, const Limit& month) {
+		const auto now = usage(tier);
+		return !fits_within(used(now.day), {1, 1}, day) || !fits_within(used(now.month), {1, 1}, month);
+	};
+	if (full(org_tier(vendor), limits->day, limits->month)) return "org_tier";
+	const auto own = self().value_or(SelfLimits{});
+	if (full("self", own.day, own.month)) return "self_tier";
+	return std::nullopt;
 }
 
 std::size_t BudgetStore::expire() {

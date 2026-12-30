@@ -19,6 +19,7 @@ inline constexpr std::size_t kMaxReplyBytes = std::size_t{900} * 1024;
 
 //渡す文字列。feature・key などの管制の都合は入れない
 std::string pack(const Work& work);
+std::string pack(const ReadWork& work);
 
 //環境が返した答え。text と pages は環境の言い分で、引用や許可は頼んだ機能が確かめる
 struct Verdict {
@@ -26,7 +27,8 @@ struct Verdict {
 	Json usage;	//{input_tokens, output_tokens, …}。金額を出せない契約なら null
 };
 //受けられなければ、断る符号。形のある答えを求めた仕事で JSON が壊れていれば、断らずに invalid_json の失敗にする
-std::variant<Verdict, std::string> read_verdict(const Json& body, bool structured);
+//reading は読む仕事。モデルの名前は要らない
+std::variant<Verdict, std::string> read_verdict(const Json& body, bool structured, bool reading = false);
 
 Json reply_json(const Reply& reply);
 Reply reply_of(const Json& value);

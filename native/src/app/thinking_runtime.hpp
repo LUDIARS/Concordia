@@ -1,10 +1,8 @@
 // Domain: runtime-orchestration
-// 考える仕事の台帳 (spec/feature/delegated-thinking.md) を、ワーカーの公開の道 (spec/feature/worker-gate.md) につなぐ所。
-// CONCORDIA_DELEGATED_THINKING=1 のときだけ作る。作らなければ、ワーカーには 503 thinking_not_open と答える。
-// 機能の仕事はまだここへ頼まない。頼む機能ができたら ledger() を渡す。
+// 考える仕事の台帳 (spec/feature/delegated-thinking.md) の組み立てと、ワーカーの公開の道 (spec/feature/worker-gate.md) へのつなぎ。
+// CONCORDIA_DELEGATED_THINKING=1 のときだけ作り、委託に替えた機能へ、管制の中の AI の代わりに ledger() を渡す。作らなければ、ワーカーには 503 thinking_not_open と答える。
 // Thread-safety: 作る・serve は起動の糸から 1 度だけ。ほかはどの糸からもよい
 #pragma once
-#include "org/store.hpp"
 #include "session_runs/answers.hpp"
 #include "thinking/ledger.hpp"
 
@@ -15,10 +13,11 @@ namespace concordia::app {
 
 class ThinkingRuntime {
 public:
-	ThinkingRuntime(lapilli::sqlite::Database db, org::Clock clock, std::function<void(const std::string&)> log);
+	//budget は無くてもよい (そのときは費用を確かめない)
+	ThinkingRuntime(lapilli::sqlite::Database db, org::Clock clock, thinking::Budget* budget, std::function<void(const std::string&)> log);
 
-	//使えるトークンの一覧 (worker_gate::Tokens::view)。考える仕事を任せた物が 1 つも無ければ、頼まれても断る。
-	//呼ぶまでは、どの仕事も断る。一覧の持ち主は、頼む機能より後に止める
+	//使えるトークンの一覧 (worker_gate::Tokens::view)。考える仕事を任せた物が 1 つも無ければ、受ける環境が無い (closed) と答え、機能は待つか、その理由を見せる。
+	//呼ぶまでも同じ。一覧の持ち主は、頼む機能より後に止める
 	void serve(std::function<lapilli::Json()> tokens);
 	thinking::Ledger& ledger() { return ledger_; }
 

@@ -4,6 +4,8 @@
 //   - 記事の Actio のタスクが進み具合の正本。人が blocked にすれば止まり、open に戻せば数え直す
 //   - TS 版は段ごとに CLI のセッションへ委託した。C++ 版は取得を Cc が行い、検索と評価は 1 回ずつ「考える仕事」として頼む (thinking/desk.hpp)
 //   - 答えを待つ間は advance をすぐ終える。次の advance で同じ記事の続きから見に行き、先にほかの記事は始めない
+//   - 考える仕事を委託しているときは、答えまで何時間も待つことがある。受ける環境が無くても保留にせず、その段で待ち、待っている理由を記事に書く。
+//     待つ間に人がタスクを止めたら、頼んだ仕事もやめる
 //   - 済んだ段の結果は表に残し、失敗の後のやり直しで同じ呼び出しを払い直さない
 //   - 失敗は 30 秒おきに 4 回まで。使えないと分かっている物 (AI が切れている・鍵が無い・X の投稿) は、理由を知らせてすぐ保留にする
 // Thread-safety: advance は 1 本の糸から呼ぶ
@@ -14,6 +16,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace concordia::knowledge {
 
@@ -40,6 +43,7 @@ struct WorkerPorts {
 	std::function<Fetched(const std::string& url)> fetch;
 	std::function<std::optional<thinking::Reply>(const thinking::Work&)> ask;	//まだなら nullopt
 	org::Clock clock;
+	thinking::Desk* delegate = nullptr;	//ask の先が環境への委託なら、その口
 };
 
 class Worker {
@@ -64,9 +68,12 @@ private:
 	void send_status();
 	std::optional<Job> next_job();
 	bool runnable(Job& job);
+	bool still_wanted(const Job& job);
+	void show_waiting(const Job& job, const std::string& step);
 	void process(const Job& job);
 	template <class Run>
 	Json stage(const Job& job, const std::string& name, Run&& run);
+	Page read_notion(const Job& job, const std::string& page_id);	//環境に読ませる。まだなら Waiting を投げる
 	thinking::Reply ask(const Job& job, const std::string& stage, thinking::Work work);
 	Prior prior_adoptions(std::int64_t id, const Page& article);
 	void fail(const Job& job, const std::string& why, bool hold);
@@ -74,6 +81,9 @@ private:
 	org::Store& store_;
 	WorkerPorts ports_;
 	std::optional<Job> waiting_;	//答えを待っている記事
+	std::pair<std::string, std::string> asked_;	//最後に頼んだ仕事 (feature・key)
+	std::string shown_;	//記事に書いた、待っている理由
+	std::int64_t check_at_ = 0;	//次にタスクの状態を見直す時刻 (秒)
 };
 
 } // namespace concordia::knowledge

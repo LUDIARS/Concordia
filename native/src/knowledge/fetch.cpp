@@ -12,9 +12,7 @@ constexpr const char* kNoXKey = "X の投稿は取得できません (X の投�
 Fetched unavailable(std::string reason) { return {std::nullopt, std::move(reason), true}; }
 
 Fetched page_of(const std::string& url, const std::string& title, std::string text, const FetchPorts& ports) {
-	auto name = lapilli::text::js_trim(title);
-	if (name.empty()) name = lapilli::text::split(text, '\n').front();
-	return {to_page(url, lapilli::text::js_slice(name, 0, 200), std::move(text), ports.now_iso()), {}, false};
+	return {titled_page(url, title, std::move(text), ports.now_iso()), {}, false};
 }
 
 Fetched read_notion(const std::string& url, const std::string& page_id, const FetchPorts& ports) {

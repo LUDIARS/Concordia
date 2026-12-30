@@ -12,6 +12,7 @@
 #include "worker/desk.hpp"
 #include "worker/door.hpp"
 #include "worker/gate_control.hpp"
+#include "worker/reads.hpp"
 #include "worker/relay_control.hpp"
 #include "worker/reports.hpp"
 
@@ -132,6 +133,11 @@ int run(const config::Env& env) {
 			.revisor = config->revisor_url.empty() ? worker::AskRevisor{} : worker::revisor_reader(config->revisor_url, stopping),
 			.log = log});
 	}
+	std::unique_ptr<worker::Reads> reads;	//管制の頼みで読む物。決めた物だけ
+	if (config->reads.any()) {
+		reads = std::make_unique<worker::Reads>(worker::Reads::Options{.control = control.get(), .readers = worker::readers_of(config->reads), .log = log});
+		config->reads = {};
+	}
 	log(config->name + " is ready");
 	{
 		const Delivery delivery(desk);
@@ -146,6 +152,7 @@ int run(const config::Env& env) {
 		});
 	}
 	stopping->store(true);
+	reads.reset();
 	if (link) link->stop();
 	if (g_stop != 0) return 0;
 	log("the endpoint cannot be kept open");

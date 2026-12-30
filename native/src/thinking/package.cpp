@@ -23,10 +23,14 @@ struct Named {
 	Outcome outcome;
 	const char* name;
 };
-//環境が言ってよい結果。NoKey と BudgetRefused は管制の側だけの物
+//環境が言ってよい結果
 constexpr std::array kOutcomes = {Named{Outcome::Answered, "answered"}, Named{Outcome::ModelRefused, "refused"}, Named{Outcome::Unavailable, "unavailable"}, Named{Outcome::Failed, "failed"}};
 
+//管制が付ける結果。環境は言えない
+constexpr Named kBudget{Outcome::BudgetRefused, "budget"};
+
 const char* name_of(Outcome outcome) {
+	if (outcome == kBudget.outcome) return kBudget.name;
 	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [outcome](const Named& item) { return item.outcome == outcome; });
 	if (named == kOutcomes.end()) throw std::logic_error("thinking ledger: outcome is not one a worker can report");
 	return named->name;
@@ -73,7 +77,9 @@ std::string pack(const Work& work) {
 		{"maxTokens", work.max_tokens}, {"timeoutMs", work.timeout_ms}, {"webSearchUses", work.web_search_uses}, {"webFetchUses", work.web_fetch_uses}, {"webFetchMaxTokens", work.web_fetch_max_tokens}});
 }
 
-std::variant<Verdict, std::string> read_verdict(const Json& body, bool structured) {
+std::string pack(const ReadWork& work) { return lapilli::json::stringify(Json{{"contract", kContract}, {"read", work.kind}, {"params", work.params}, {"timeoutMs", work.timeout_ms}}); }
+
+std::variant<Verdict, std::string> read_verdict(const Json& body, bool structured, bool reading) {
 	if (!body.is_object()) return std::string("invalid_body");
 	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [name = text(body, "outcome")](const Named& item) { return name == item.name; });
 	if (named == kOutcomes.end()) return std::string("invalid_outcome");
@@ -86,7 +92,7 @@ std::variant<Verdict, std::string> read_verdict(const Json& body, bool structure
 	reply.outcome = named->outcome;
 	reply.model = text(body, "model");
 	//始められなかった仕事には、モデルが無いことがある
-	if (reply.outcome == Outcome::Answered || !reply.model.empty()) {
+	if ((reply.outcome == Outcome::Answered && !reading) || !reply.model.empty()) {
 		if (!exact_model(reply.model)) return std::string("invalid_model");
 	}
 	if (reply.outcome != Outcome::Answered) {
@@ -112,9 +118,10 @@ Json reply_json(const Reply& reply) {
 
 Reply reply_of(const Json& value) {
 	Reply out;
-	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [name = text(value, "outcome")](const Named& item) { return name == item.name; });
-	if (named == kOutcomes.end()) throw std::runtime_error("thinking ledger: unknown outcome");
-	out.outcome = named->outcome;
+	const auto name = text(value, "outcome");
+	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [&name](const Named& item) { return name == item.name; });
+	if (named == kOutcomes.end() && name != kBudget.name) throw std::runtime_error("thinking ledger: unknown outcome");
+	out.outcome = named == kOutcomes.end() ? kBudget.outcome : named->outcome;
 	out.text = text(value, "text");
 	if (value.at("structured") == true) out.json = lapilli::json::try_parse(out.text);
 	for (const auto& row : value.at("pages")) out.pages.push_back({text(row, "url"), text(row, "title"), text(row, "text")});

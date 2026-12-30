@@ -2125,9 +2125,14 @@ int main() {
 	}
 	//Cc 自身の AI の口と予算 (計画の決定 71)。TS 版と同じ予算の表に書き、同じ鍵で費用が出るので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::AiRuntime> ai_runtime;
+	bool delegated_thinking = false;	//考える仕事を、環境の Nexus に委託する (spec/feature/delegated-thinking.md)。既定は切
 	try {
+		delegated_thinking = config::read_switch(env, "CONCORDIA_DELEGATED_THINKING");
+		if (delegated_thinking && !kept_db_path) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_DB_PATH");
+		if (delegated_thinking && !gate_config) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_WORKER_GATE_URL (workers carry the thinking work to Nexus)");
 		app::AiRuntimeDeps ai;
 		ai.enabled = config::read_switch(env, "CONCORDIA_AI");
+		ai.delegated = delegated_thinking;
 		ai.api_key = config::take_secret_env("CONCORDIA_ANTHROPIC_API_KEY");
 		if (ai.enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_AI=1 needs CONCORDIA_DB_PATH");
 		if (kept_db_path) ai.db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
@@ -2136,7 +2141,7 @@ int main() {
 			if (!chosen.empty()) model = chosen;
 		}
 		ai.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
-		if (ai.enabled && discord_notify) {
+		if ((ai.enabled || ai.delegated) && discord_notify) {
 			ai.notify = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
 		}
 		ai.log = log;
@@ -2148,6 +2153,18 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	//委託する仕事の台帳。委託に替えた機能は、管制の中の AI の代わりにここへ頼む。旗が切なら、どの機能も今までどおり
+	std::unique_ptr<app::ThinkingRuntime> thinking_runtime;
+	try {
+		if (delegated_thinking) {
+			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, ai_runtime->work_budget(), log);
+			std::cerr << "concordia: thinking work is delegated to Nexus through the workers (knowledge flow, knowledge search, daily goals, team discussion)\n";
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	thinking::Desk& thinking_desk = thinking_runtime ? static_cast<thinking::Desk&>(thinking_runtime->ledger()) : ai_runtime->desk();
 	//Web で Cc の AI と話す (計画の決定 83)。道具の口は routes ができてから結ぶ
 	std::unique_ptr<app::AssistantChatRuntime> assistant_chat;
 	try {
@@ -2206,7 +2223,7 @@ int main() {
 			goals.revisor = revisor_reader.reader();
 			goals.actio = actio_runtime.get();
 			goals.staff = staff_repo.get();
-			goals.desk = &ai_runtime->desk();
+			goals.desk = &thinking_desk;
 			goals.memoria_url = env.get("CONCORDIA_MEMORIA_URL").value_or("http://127.0.0.1:5180");
 			goals.fetch = memoria_fetch(goals.memoria_url);
 			goals.log = log;
@@ -2237,7 +2254,7 @@ int main() {
 		if (org_store) {
 			discussion.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 			if (guild_ready) discussion.guild = std::make_shared<const teams::Guild>(std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id);
-			discussion.desk = &ai_runtime->desk();
+			discussion.desk = &thinking_desk;
 			discussion.config = [repo = discord_config.get()](const std::string& key) { return repo->get(key); };
 			discussion.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
 			discussion.log = log;
@@ -2273,7 +2290,7 @@ int main() {
 			knowledge.allowed = [authority = staff::bind_input_authority(staff::read_owner_principal(env))](staff::Platform platform, const std::string& user_id, staff::StaffCapability capability) {
 				return staff::decide_staff_capability(authority, platform, user_id, capability).allowed;
 			};
-			knowledge.desk = &ai_runtime->desk();
+			knowledge.desk = &thinking_desk;
 			knowledge.actio = actio_runtime.get();
 			knowledge.projects = project_codes.get();
 			knowledge.ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
@@ -2586,7 +2603,6 @@ int main() {
 	//クラウドのセッションで 1 回だけ動かす台帳 (spec/feature/session-runs.md)。Cc からは起動しない。既定は切
 	std::unique_ptr<app::SessionRunRuntime> session_run_runtime;
 	std::unique_ptr<app::StateMirrorRuntime> state_mirror_runtime;	//子が見た状態の写し。既定は切
-	std::unique_ptr<app::ThinkingRuntime> thinking_runtime;	//考える仕事の台帳 (spec/feature/delegated-thinking.md)。既定は切
 	std::unique_ptr<worker_gate::Runtime> gate_runtime;	//公開の 443 から来るワーカーを受ける (spec/feature/worker-gate.md)。台帳より先に止める
 	try {
 		if (auto runs = app::read_session_run_config(env, config::take_secret_env, kept_db_path)) {
@@ -2604,11 +2620,6 @@ int main() {
 			deps.session_runs.workers = [relay] { return relay->workers(); };
 			std::cerr << "concordia: takes session run relays from workers on port " << chain_runtime->worker_port() << "\n";
 		}
-		if (config::read_switch(env, "CONCORDIA_DELEGATED_THINKING")) {
-			if (!gate_config) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_WORKER_GATE_URL (workers carry the thinking work to Nexus)");
-			if (!kept_db_path) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_DB_PATH");
-			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, log);
-		}
 		std::function<session_runs::CallAnswer(const std::string&, const std::string&)> take_thinking;
 		if (thinking_runtime) take_thinking = [thinking = thinking_runtime.get()](const std::string& worker, const std::string& body) { return thinking->carry(worker, body); };
 		if (gate_config) {
@@ -2618,10 +2629,7 @@ int main() {
 					.loop = [loop = http::LoopCallDeps{deps.auto_loop, deps.nexus_settings, deps.nexus}](const std::string& site, const std::string& body) { return http::answer_loop_call(loop, site, body); },
 					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
 			deps.worker_tokens = worker_gate::token_routes(*gate_runtime);
-			if (thinking_runtime) {
-				thinking_runtime->serve([gate = gate_runtime.get()] { return gate->tokens().view(); });
-				std::cerr << "concordia: keeps a ledger of thinking work for the workers trusted with it; no feature asks it yet\n";
-			}
+			if (thinking_runtime) thinking_runtime->serve([gate = gate_runtime.get()] { return gate->tokens().view(); });
 			deps.session_runs.workers = [gate = gate_runtime.get(), others = deps.session_runs.workers] {
 				auto out = others ? others() : lapilli::Json::array();
 				for (auto& worker : gate->gate().workers()) out.push_back(std::move(worker));

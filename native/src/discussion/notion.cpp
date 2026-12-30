@@ -1,7 +1,7 @@
 // Domain: team-discussion-conversation
 #include "discussion/notion.hpp"
 
-#include "discussion/local_search.hpp"
+#include "knowledge_search/rank.hpp"
 #include "shared/unicode.hpp"
 
 #include <lapilli/text.hpp>
@@ -13,6 +13,8 @@
 
 namespace concordia::discussion {
 
+using knowledge_search::rank_documents;
+using knowledge_search::SearchDoc;
 using lapilli::text::js_slice;
 using lapilli::text::js_trim;
 

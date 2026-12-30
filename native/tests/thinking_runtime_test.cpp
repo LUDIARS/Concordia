@@ -16,7 +16,7 @@ struct World {
 	TempDb files;
 	int ids = 0;
 	Json tokens = Json::array();
-	app::ThinkingRuntime runtime{files.open(), {[] { return std::int64_t{1'798'600'000'000}; }, [this] { return "00000000-0000-4000-8000-00000000000" + std::to_string(++ids); }}, {}};
+	app::ThinkingRuntime runtime{files.open(), {[] { return std::int64_t{1'798'600'000'000}; }, [this] { return "00000000-0000-4000-8000-00000000000" + std::to_string(++ids); }}, nullptr, {}};
 
 	void token(const std::string& name, bool thinking) { tokens.push_back(Json{{"service", name}, {"thinking", thinking}}); }
 	std::optional<thinking::Reply> ask() {

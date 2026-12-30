@@ -55,6 +55,7 @@ bool Answerer::enqueue(const std::shared_ptr<Item>& item) {
 		} catch (const std::exception&) {
 			if (!stopping_) warn(*item, stage);
 		}
+		if (state == Item::State::done) finish(*item);
 		settle(*item, state);
 	});
 }
@@ -80,22 +81,71 @@ bool Answerer::resume_asking() {
 	return waiting || !asking.empty();
 }
 
+bool Answerer::admit(Item& item) {
+	const auto& post = item.post;
+	item.received_at = ports_.now();
+	//同じ投稿を 2 度は受け付けない
+	if (stopping_ || !store_.reserve_answer(post, ports_.give_up_ms ? std::optional(item.received_at) : std::nullopt)) return false;
+	item.prompt = question_prompt(post.text, post.mentions_bot);
+	item.step = Item::Step::classify;
+	if (!ports_.give_up_ms) return true;
+	//前の起動の続きなら、受けた時刻と済んだ段を引き継ぐ。間に書き換えられた投稿には返事をしない
+	const auto kept = store_.waiting_answer(post);
+	if (!kept) {
+		drop_work(item);
+		return false;
+	}
+	item.received_at = kept->received_at;
+	if (kept->audience) {
+		item.audience = *kept->audience == "ai" ? Audience::ai : Audience::human;
+		item.step = Item::Step::read;
+	}
+	return true;
+}
+
+void Answerer::drop_work(const Item& item) const {
+	for (const char* step : {"question:", "notion:", "answer:"}) ports_.cancel(step + item.post.id);
+}
+
+bool Answerer::give_up(const Item& item) const {
+	if (!ports_.give_up_ms || ports_.now() - item.received_at < *ports_.give_up_ms) return false;
+	drop_work(item);
+	warn(item, "waiting");
+	return true;
+}
+
+void Answerer::finish(Item& item) {
+	if (!ports_.give_up_ms || stopping_) return;
+	try {
+		store_.forget_waiting(item.post.id);
+	} catch (const std::exception&) {
+		warn(item, "record");
+	}
+}
+
 Answerer::Item::State Answerer::prepare(Item& item, std::string& stage) {
 	using State = Item::State;
 	using Step = Item::Step;
 	const auto& post = item.post;
 	if (item.step == Step::admit) {
 		stage = "admission";
-		//同じ投稿を 2 度は受け付けない
-		if (stopping_ || !store_.reserve_answer(post)) return State::done;
-		item.prompt = question_prompt(post.text, post.mentions_bot);
-		item.step = Step::classify;
+		if (!admit(item)) return State::done;
 	}
+	if (give_up(item)) return State::done;
 	if (item.step == Step::classify) {
 		stage = "classification";
 		const auto result = ports_.run("question:" + post.id, item.prompt, std::nullopt);
 		if (!result) return State::asking;
-		if (!still_eligible(item) || !gather(item, *result, stage)) return State::done;
+		if (!still_eligible(item) || !classify(item, *result, stage)) return State::done;
+		item.step = Step::read;
+	}
+	if (item.step == Step::read) {
+		stage = "Notion read";
+		if (!item.read_at) item.read_at = ports_.now();
+		auto material = ports_.read_notion({item.sources, post, ports_.now() - *item.read_at, [&] { return still_eligible(item); }});
+		if (!still_eligible(item)) return State::done;
+		if (!material) return State::asking;
+		gather(item, std::move(*material));
 		item.step = Step::generate;
 	}
 	stage = "generation";
@@ -105,26 +155,27 @@ Answerer::Item::State Answerer::prepare(Item& item, std::string& stage) {
 	return item.content.empty() ? State::done : State::ready;
 }
 
-bool Answerer::gather(Item& item, const RunResult& result, std::string& stage) {
-	const auto& post = item.post;
+bool Answerer::classify(Item& item, const RunResult& result, const std::string& stage) {
 	const auto question = parse_question(result.text, result.ok);
 	if (question.kind != Question::Kind::ask) {
 		if (question.kind == Question::Kind::invalid) warn(item, stage);
 		return false;
 	}
-	stage = "Notion read";
-	item.material = ports_.read_notion(item.sources, post.text, [&] { return still_eligible(item); });
-	if (!still_eligible(item)) return false;
+	item.audience = question.audience;
+	if (ports_.give_up_ms) store_.save_audience(item.post.id, item.audience == Audience::ai ? "ai" : "human");
+	return true;
+}
+
+void Answerer::gather(Item& item, std::vector<Material> material) {
+	item.material = std::move(material);
 	if (!item.sources.local_notion_root_page_ids.empty() || item.sources.include_knowledge_flow) {
 		try {
-			for (auto& page : ports_.read_local(item.sources, post.text)) item.material.push_back(std::move(page));
+			for (auto& page : ports_.read_local(item.sources, item.post.text)) item.material.push_back(std::move(page));
 		} catch (const std::exception&) {
 			warn(item, "local knowledge read");
 		}
 	}
-	item.audience = question.audience;
-	item.prompt = answer_prompt(post.text, item.material, item.audience);
-	return true;
+	item.prompt = answer_prompt(item.post.text, item.material, item.audience);
 }
 
 void Answerer::compose(Item& item, const RunResult& result, const std::string& stage) {
@@ -187,6 +238,7 @@ std::optional<std::chrono::milliseconds> Answerer::pump() {
 				next = next ? std::min(*next, wait) : wait;
 				break;
 			}
+			finish(*item);
 			const std::lock_guard lock(mutex_);
 			item->state = Item::State::done;
 		}

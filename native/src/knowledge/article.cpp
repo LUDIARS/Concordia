@@ -93,6 +93,11 @@ Page to_page(std::string url, std::string title, std::string text, std::string f
 	auto hash = lapilli::crypto::sha256_hex(text);
 	return {std::move(url), std::move(title), std::move(text), std::move(hash), std::move(fetched_at)};
 }
+Page titled_page(const std::string& url, const std::string& title, std::string text, std::string fetched_at) {
+	auto name = lapilli::text::js_trim(title);
+	if (name.empty()) name = lapilli::text::split(text, '\n').front();
+	return to_page(url, lapilli::text::js_slice(name, 0, 200), std::move(text), std::move(fetched_at));
+}
 Json page_json(const Page& page) { return Json{{"url", page.url}, {"title", page.title}, {"text", page.text}, {"fetchedAt", page.fetched_at}, {"hash", page.hash}}; }
 Page read_page_json(const Json& value) {
 	const auto at = [&](const char* key) { return org::text_of(value, key).value_or(""); };

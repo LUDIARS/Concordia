@@ -25,6 +25,7 @@ constexpr std::int64_t kChannelRetryMs = 60'000;
 constexpr long long kReplyLimit = 1990;
 constexpr long long kErrorReplyLimit = 1500;
 constexpr int kEphemeral = 64;
+constexpr std::int64_t kTellReadingMs = 20'000;	//すぐ読めるなら、待っていることは知らせない
 
 //作られなかったとはっきり分かる断り (届かなかった・時間切れは分からない)
 bool is_definite_rejection(const std::exception& error) {
@@ -91,16 +92,87 @@ bool DiscordSurface::advance() {
 			const auto result = reading_ ? deps_.service->resume(*reading_) : take(message);
 			if (result.kind == IntakeResult::Kind::waiting) {
 				reading_ = result.reading;
-				return waiting_ = true;
+				if (!deps_.service->delegated()) return waiting_ = true;
+				set_aside(message, *reading_);
+			} else {
+				//同じ下書きの前の本文を読ませているなら、もう要らない
+				if (!result.draft_id.empty()) drop_aside(result.draft_id);
+				answer(message, result);
 			}
-			answer(message, result);
 		} catch (const std::exception& error) {
 			deps_.log(std::string("daily goal ") + (message.edited ? "edited " : "") + "post intake failed message=" + message.id + ": " + error.what());
 		}
 		reading_.reset();
 		inbox_.pop_front();
 	}
-	return waiting_ = false;
+	advance_aside();
+	return waiting_ = !aside_.empty();
+}
+
+void DiscordSurface::drop_aside(const std::string& draft_id) {
+	std::erase_if(aside_, [&](const Aside& item) {
+		if (item.reading.draft.id != draft_id) return false;
+		deps_.service->abandon(item.reading);
+		deps_.service->drafts.forget_waiting(draft_id);
+		return true;
+	});
+}
+
+void DiscordSurface::set_aside(Message message, Reading reading) {
+	const auto& draft_id = reading.draft.id;
+	const auto same = std::find_if(aside_.begin(), aside_.end(), [&](const Aside& item) { return item.reading.draft.id == draft_id; });
+	//本文が同じなら、前に頼んだ仕事のまま待つ
+	if (same != aside_.end() && same->reading.parts == reading.parts) return;
+	drop_aside(draft_id);
+	deps_.service->drafts.keep_waiting({draft_id, message.id, message.channel_id, message.parent_id, reading.now});
+	aside_.push_back({std::move(message), std::move(reading), deps_.now_ms(), false});
+}
+
+//投稿の失敗で、ほかの投稿を止めない
+void DiscordSurface::advance_aside() {
+	std::erase_if(aside_, [this](Aside& item) {
+		const auto draft_id = item.reading.draft.id;
+		try {
+			const auto result = deps_.service->resume(item.reading);
+			if (result.kind != IntakeResult::Kind::waiting) {
+				deps_.service->drafts.forget_waiting(draft_id);
+				answer(item.message, result);
+				return true;
+			}
+			if (item.told || deps_.now_ms() - item.since < kTellReadingMs) return false;
+			item.told = true;
+			IntakeResult notice;
+			notice.kind = IntakeResult::Kind::thread;
+			notice.reply = deps_.service->waiting_reply(item.reading);
+			notice.draft_id = draft_id;
+			notice.thread_id = result.thread_id;
+			answer(item.message, notice);
+			//作ったスレッドを、答えの返信先にする
+			if (const auto draft = deps_.service->drafts.find(draft_id)) item.reading.draft.thread_id = draft->thread_id;
+			return false;
+		} catch (const std::exception& error) {
+			deps_.log("daily goal reading failed message=" + item.message.id + ": " + error.what());
+			//知らせを出せなかっただけなら、答えは待ち続ける
+			const auto kept = deps_.service->drafts.waiting();
+			return std::none_of(kept.begin(), kept.end(), [&](const DraftStore::Waiting& row) { return row.draft_id == draft_id; });
+		}
+	});
+}
+
+void DiscordSurface::restore() {
+	if (!deps_.service->delegated()) return;
+	auto& drafts = deps_.service->drafts;
+	for (const auto& kept : drafts.waiting()) {
+		const auto draft = drafts.find(kept.draft_id);
+		if (!draft || draft->status != "open") {
+			drafts.forget_waiting(kept.draft_id);
+			continue;
+		}
+		Message message{kept.message_id, kept.channel_id, kept.parent_id, draft->text_parts.empty() ? "" : draft->text_parts.back(), draft->author_user_id, false};
+		Reading reading{*draft, draft->text_parts, actor_of(message.author_id, message.parent_id.value_or(message.channel_id), message.id), kept.received_at};
+		aside_.push_back({std::move(message), std::move(reading), deps_.now_ms(), draft->thread_id.has_value()});
+	}
+	waiting_ = !aside_.empty();
 }
 
 IntakeResult DiscordSurface::take(const Message& message) {

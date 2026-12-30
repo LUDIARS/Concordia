@@ -307,6 +307,7 @@ add_library(concordia_core STATIC
 	src/daily_goals/discord.cpp
 	src/daily_goals/domain.cpp
 	src/daily_goals/evidence.cpp
+	src/daily_goals/git_log.cpp
 	src/daily_goals/goal_store.cpp
 	src/daily_goals/intake.cpp
 	src/daily_goals/journal.cpp
@@ -326,7 +327,7 @@ add_library(concordia_core STATIC
 	src/ai/desk.cpp
 	src/ai/messages.cpp
 	src/ai/price.cpp
-	src/app/thinking_runtime.cpp
+	src/ai/work_budget.cpp
 	src/thinking/desk.cpp
 	src/thinking/ledger.cpp
 	src/thinking/package.cpp
@@ -400,6 +401,7 @@ add_library(concordia_core STATIC
 	src/discussion/local_search.cpp
 	src/discussion/notice.cpp
 	src/discussion/notion.cpp
+	src/discussion/notion_reads.cpp
 	src/discussion/policy.cpp
 	src/discussion/posts.cpp
 	src/discussion/store.cpp
@@ -542,6 +544,7 @@ add_library(concordia_core STATIC
 	src/app/retention_runtime.cpp
 	src/app/bounty_runtime.cpp
 	src/app/ai_runtime.cpp
+	src/app/thinking_runtime.cpp
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
 	src/app/gate_facts_runtime.cpp

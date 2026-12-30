@@ -160,10 +160,11 @@ daily_goals::Ports DailyGoalRuntime::ports() {
 	};
 	out.journal = daily_goals::memoria_journal(deps_.memoria_url,
 		deps_.fetch ? deps_.fetch : [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); });
-	out.evidence = [evidence = evidence_ports()](const daily_goals::Goal& goal, std::int64_t since) { return daily_goals::collect_evidence(evidence, goal, since); };
+	out.evidence = [evidence = evidence_ports()](const daily_goals::Goal& goal, std::int64_t since, const daily_goals::GitLog* git) { return daily_goals::collect_evidence(evidence, goal, since, git); };
 	out.project = [this](const std::string& name) { return project(name); };
 	out.config = [this] { return daily_goals::read_config([this](const std::string& key) { return setting(settings::SettingStore::Meta, key); }); };
 	out.log = deps_.log;
+	out.delegate = deps_.desk && deps_.desk->delegated() ? deps_.desk : nullptr;
 	return out;
 }
 
@@ -188,12 +189,15 @@ bool DailyGoalRuntime::press(const notify::ComponentInteraction& interaction) {
 }
 
 std::string DailyGoalRuntime::describe() const {
+	if (service_.delegated()) return "daily goals on (hourly progress checks, deadline summaries to Memoria; reading and judging are delegated to Nexus, and git logs are read by the workers)";
 	const auto unavailable = deps_.desk ? deps_.desk->unavailable() : std::optional<std::string>("disabled");
 	return std::string("daily goals on (hourly progress checks, deadline summaries to Memoria") +
 		(unavailable ? "; AI calls are off, so only structured posts can be registered and progress is not judged)" : ")");
 }
 
 void DailyGoalRuntime::start() {
+	if (deps_.enabled) service_.restore_checkpoints();
+	if (surface_) surface_->restore();
 	if (tick_) tick_->start();
 	if (answers_) answers_->start();
 	if (delivery_) delivery_->start();

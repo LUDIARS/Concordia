@@ -3,6 +3,7 @@
 // AI・Web・Notion・Actio・Memoria・Discord・Slack は全部偽の応答。
 #include "app/knowledge_runtime.hpp"
 #include "http/zod_schema.hpp"
+#include "discussion/notion_reads.hpp"
 #include "knowledge/delivery.hpp"
 #include "knowledge/fetch.hpp"
 #include "knowledge/intake.hpp"
@@ -11,6 +12,7 @@
 #include "knowledge_search/service.hpp"
 #include "knowledge_search/slack.hpp"
 #include "settings_support.hpp"
+#include "thinking_support.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/number_text.hpp"
 #include "slack/socket_mode_session.hpp"
@@ -940,6 +942,152 @@ LAPILLI_TEST("検索のまとめを待つ間は受付だけを返し、答えが
 	service.advance();
 	LAPILLI_CHECK(posts.size() == 2 && done == 1);
 	LAPILLI_CHECK(store.read([](org::Tx& tx) { return tx.query("SELECT doc_key FROM knowledge_search_tags"); }).empty());
+}
+
+LAPILLI_TEST("委託した段は、受ける環境が無くても保留にせず待ち、理由を記事に見せる。人が止めたら仕事もやめる") {
+	test::FakeNexus nexus;
+	nexus.open = false;
+	OneArticle article("https://example.org/a");
+	int fetched = 0;
+	article.ports.fetch = [&](const std::string& url) { return Fetched{(++fetched, to_page(url, "題", "本文です", "")), {}, false}; };
+	article.ports.ask = [&](const thinking::Work& work) { return nexus.ledger->ask(work); };
+	article.ports.delegate = nexus.ledger.get();
+	auto worker = std::make_unique<Worker>(article.store, article.ports);
+	const auto error = [&] { return org::text_of(article.job(), "error").value_or(""); };
+	worker->advance();
+	worker->advance();
+	LAPILLI_CHECK(article.job().at("attempts") == Json(0) && article.job().at("sync_status").is_null() && fetched == 1);
+	LAPILLI_CHECK_EQ(error(), std::string("裏付けの検索「") + kResearchDirections[0] + "」 · 考える仕事を受ける環境がつながるのを待っています。");
+	LAPILLI_CHECK(review_html(review_list(article.store), "").find("つながるのを待っています") != std::string::npos);
+	nexus.open = true;
+	worker->advance();
+	LAPILLI_CHECK(error().ends_with("考える環境の空きを待っています。"));
+	LAPILLI_CHECK(nexus.take().value().at("webSearchUses").get<int>() > 0);
+	worker->advance();
+	LAPILLI_CHECK(error().ends_with("環境の AI が考えています。"));
+
+	//管制を上げ直しても、同じ仕事の答えを受け取って次の段へ進む
+	nexus.restart();
+	article.ports.delegate = nexus.ledger.get();
+	worker = std::make_unique<Worker>(article.store, article.ports);
+	article.now += 31;
+	LAPILLI_CHECK_EQ(nexus.answer_text(R"({"sources":[],"unavailable":[],"notes":"なし"})"), 200);
+	worker->advance();
+	LAPILLI_CHECK(fetched == 1 && error().starts_with(std::string("裏付けの検索「") + kResearchDirections[1]));
+
+	//人がタスクを止めた
+	article.status = "blocked";
+	article.now += 61;
+	worker->advance();
+	LAPILLI_CHECK(!nexus.take() && error().empty() && article.job().at("attempts") == Json(0));
+	article.status = "open";
+	article.now += 31;
+	worker->advance();
+	LAPILLI_CHECK(nexus.take().has_value());
+
+	//環境が動かせないと答えたときは、今までどおり保留にする
+	LAPILLI_CHECK_EQ(nexus.answer(Json{{"outcome", "unavailable"}, {"model", ""}, {"usage", nullptr}, {"reason", "no_login"}}), 200);
+	worker->advance();
+	LAPILLI_CHECK(article.job().at("sync_status") == Json("blocked") && error().find("委託先の Nexus が使えないため") != std::string::npos);
+}
+
+LAPILLI_TEST("委託した Notion の記事は、環境が読むまで待つ。共有されていなければやり直し、読めない環境なら保留にする") {
+	test::FakeNexus nexus;
+	const std::string id(32, 'a');
+	OneArticle article("https://www.notion.so/x-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+	article.ports.fetch = [](const std::string&) -> Fetched { throw std::logic_error("must not read here"); };
+	article.ports.ask = [&](const thinking::Work& work) { return nexus.ledger->ask(work); };
+	article.ports.delegate = nexus.ledger.get();
+	Worker worker(article.store, article.ports);
+	const auto error = [&] { return org::text_of(article.job(), "error").value_or(""); };
+	const auto next = [&] {
+		article.now += 31;
+		worker.advance();
+		LAPILLI_CHECK(same(nexus.take_read(discussion::kReadPage).value().at("params"), Json{{"pageId", id}}, "params"));
+	};
+	next();
+	worker.advance();
+	LAPILLI_CHECK(error().find("本文の取得") != std::string::npos && error().ends_with("環境の AI が考えています。"));
+	const auto fail = [&](const char* outcome, const char* reason) { return nexus.answer(Json{{"outcome", outcome}, {"model", ""}, {"usage", nullptr}, {"reason", reason}}); };
+	fail("failed", "not_shared");
+	worker.advance();
+	LAPILLI_CHECK(article.job().at("attempts") == Json(1) && error().find("共有されていないか") != std::string::npos);
+	next();
+	nexus.answer_text(lapilli::json::stringify(discussion::pages_json({{id, "記事", "本文です", std::nullopt}})));
+	worker.advance();
+	LAPILLI_CHECK(str(nexus.take().value(), "prompt").find("本文です") != std::string::npos);
+
+	OneArticle other("https://www.notion.so/x-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+	other.ports.ask = article.ports.ask;
+	test::FakeNexus second;
+	other.ports.delegate = second.ledger.get();
+	Worker held(other.store, other.ports);
+	other.now += 31;
+	held.advance();
+	LAPILLI_CHECK(second.take_read(discussion::kReadPage).has_value());
+	second.answer(Json{{"outcome", "unavailable"}, {"model", ""}, {"usage", nullptr}, {"reason", "no_token"}});
+	held.advance();
+	LAPILLI_CHECK(other.job().at("sync_status") == Json("blocked"));
+}
+
+LAPILLI_TEST("委託した検索は、見つかった資料を先に返し、まとめは後から足す。上げ直しても同じスレッドに続ける") {
+	const test::TempDb dir;
+	test::FakeNexus nexus;
+	nexus.now = 1'000'000;
+	nexus.restart();
+	org::Store store(corpus_db(dir), ks::integer_columns());
+	Json sent = Json::array();
+	const slack::SlackWebApi api(Stage::slack_config(), [&](const lapilli::http::ClientRequest& request) {
+		auto body = lapilli::json::parse(request.body);
+		body["op"] = request.url.substr(request.url.rfind('/') + 1);
+		sent.push_back(std::move(body));
+		return answer(200, Json{{"ok", true}, {"ts", "90." + std::to_string(sent.size())}});
+	}, [](auto) {});
+	std::unique_ptr<ks::Service> service;
+	ks::SlackDeps deps{nullptr, &api, [](const std::string&) { return true; }, [](const std::string&) {}};
+	const auto start = [&] {
+		nexus.restart();
+		service = std::make_unique<ks::Service>(store, ks::ServicePorts{[&](const thinking::Work& work) { return nexus.ledger->ask(work); }, [](const std::string& text) { return slack::neutralize(text); },
+			[](const std::string&) { return std::string("task_1"); }, [&] { return nexus.now; }, [](const std::string&) {}, true});
+		deps.service = service.get();
+		service->restore([&](const Json& where) { return ks::reopen(deps, where); });
+	};
+	start();
+	const auto ask = [&](const std::string& id) {
+		ks::answer_function(deps, Json{{"type", "function_executed"}, {"function_execution_id", id}, {"user_id", "U1"}, {"inputs", Json{{"channel_id", "C1"}, {"query", "Unity 最適化"}}}});
+	};
+	ask("Fx1");
+	LAPILLI_CHECK(sent.size() == 2 && str(sent[1], "text").starts_with("ナレッジ検索 #1: 見つかった資料:\n1. ") && str(sent[1], "text").ends_with("まとめは、できしだいここに続けます。"));
+	service->advance();
+	LAPILLI_CHECK(sent.size() == 2);
+
+	start();
+	const auto input = nexus.take().value();
+	LAPILLI_CHECK(str(input, "feature") == "knowledge-search" && str(input, "prompt").find("Unity") != std::string::npos);
+	LAPILLI_CHECK_EQ(nexus.answer_text(R"({"summary":"まとめです","roles":[],"sources":[1]})"), 200);
+	service->advance();
+	LAPILLI_CHECK(sent.size() >= 4 && str(sent[2], "op") == "chat.postMessage" && str(sent[2], "text").find("まとめです") != std::string::npos);
+	LAPILLI_CHECK(str(sent[2], "thread_ts") == "90.1" && sent[2].contains("blocks"));
+	const auto& step = sent[sent.size() - 1];
+	LAPILLI_CHECK(str(step, "op") == "functions.completeSuccess" && str(step, "function_execution_id") == "Fx1" && str(step.at("outputs"), "result").find("まとめです") != std::string::npos);
+	LAPILLI_CHECK(ks::trial_context_of(store, 1).has_value() && ks::waiting_searches(store).empty());
+
+	//始まらないまま 10 分過ぎたら、資料は繰り返さずに理由だけを返す。ワークフローの出力には資料も入れる
+	sent = Json::array();
+	ask("Fx2");
+	service->advance();
+	nexus.now += 11 * 60'000;
+	service->advance();
+	LAPILLI_CHECK(sent.size() == 4 && str(sent[2], "text") == "ナレッジ検索 #2: まとめは作れませんでした。委託先が時間内に始められなかったため、AI の処理を行いませんでした。");
+	LAPILLI_CHECK(str(sent[3].at("outputs"), "result").find("見つかった資料:\n1. ") != std::string::npos);
+
+	//長く止まっていた後は続けない
+	ask("Fx3");
+	nexus.now += 2 * 60 * 60'000;
+	start();
+	LAPILLI_CHECK(ks::waiting_searches(store).empty());
+	const auto row = store.read([](org::Tx& tx) { return tx.first("SELECT state,error FROM knowledge_search_requests WHERE id=3"); });
+	LAPILLI_CHECK(row->at("state") == Json("failed") && row->at("error") == Json("interrupted"));
 }
 
 LAPILLI_TEST("Slack の投稿とボタンは、受け手を置いたときだけ渡す") {

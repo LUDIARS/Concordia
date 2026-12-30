@@ -12,6 +12,7 @@
 #include "app/bounty_runtime.hpp"
 #include "app/private_rooms_runtime.hpp"
 #include "app/ai_runtime.hpp"
+#include "app/thinking_runtime.hpp"
 #include "app/assistant_chat_runtime.hpp"
 #include "app/auto_loop_runtime.hpp"
 #include "app/nexus_settings_runtime.hpp"

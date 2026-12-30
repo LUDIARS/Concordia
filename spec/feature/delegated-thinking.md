@@ -171,3 +171,9 @@ Notion の連携トークンは、読むワーカーの環境だけに置く。�
 | `think` | 文の答え・決まった形の答え・分けて運ぶ長い入力。返事を失っても 1 回だけ動く。Web の要る仕事は待つ。ログと控えに本文が残らない |
 | `think_cut` | Nexus が途中で落ちた仕事は、二度と動かさず `unknown` で終わる。トークンを取り消すと届かず、任せ直すと考え直さずに届く。終わった仕事は、次の知らせで考えるのをやめる |
 | `think_off` | Nexus が切・管制の旗が切・任せていないワーカーの、どれでも何も考えない |
+| `think_api` | 組織の鍵の道。鍵は Nexus の PC だけに置き、Web の要る仕事も、決まった形の答えも、偽の API から届く |
+| `feature_knowledge` | Slack の記事を、ワーカーが Notion から読み、Web の裏付け 2 回と評価を経て、人の確認待ちになる。環境が空くまで待ち、やり直しの回数は減らない。検索は資料が先に返り、まとめが後から付く |
+| `feature_goals` | Discord の目標を環境が読み取り、ワーカーが読んだ git の証跡とあわせて達成を決める |
+| `feature_discussion` | 質問への返事は、分類・Notion の読み取り・下書きの順。引用を確かめて 1 度だけ送る。静かになった議論のまとめも届く |
+
+`feature_…` は、頼むだけの小さなプログラムではなく、本物の管制の機能から頼む。Discord・Slack・Notion・Actio・API は偽物 (`native/tests/e2e/products.mjs`)。`--nexus-loop-api <試験用の nexus-loop>` が要る。本物の AI・Notion・Discord・Slack と、Windows では動かしていない。

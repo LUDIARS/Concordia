@@ -1,4 +1,4 @@
-// Domain: runtime-orchestration
+// Domain: delegated-thinking
 // 「考える仕事」を頼み、答えを後で受ける口。機能はこの口だけを知り、だれがどこで考えるかは知らない。
 //   - 頼む側は待たない。同じ Work (feature と key が同じ物) を何度でも ask し、答えがそろうまでは nullopt、そろえば 1 度だけ答えを受け取る
 //   - key は仕事の中身から決まる名前にする。同じ key で頼み直しても、仕事は 1 つのまま (二重に払わない)。やり直すときは key を変える
@@ -6,6 +6,7 @@
 #pragma once
 #include <lapilli/json.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -36,6 +37,7 @@ struct Work {
 	std::string effort = "medium";
 	int max_tokens = 16'000;
 	int timeout_ms = 120'000;	//始めてからの上限
+	std::optional<std::int64_t> wait_ms;	//始まるのを待つ長さ。過ぎたら頼まなかったことにする (reason は expired)。無ければ決めない
 	int web_search_uses = 0;
 	int web_fetch_uses = 0;
 	int web_fetch_max_tokens = 20'000;
@@ -44,6 +46,7 @@ struct Work {
 enum class Outcome {
 	Answered,
 	NoKey,	//使えない: 組織の API キーが無い、または CONCORDIA_AI が切
+	Unavailable,	//委託先が使えない。reason は closed (受けるワーカーが無い) か、委託先が付けた符号
 	BudgetRefused,	//予算で止めた。reason は予約の理由
 	ModelRefused,	//安全上の拒否
 	Failed,	//通信・応答の誤り
@@ -57,6 +60,8 @@ struct Reply {
 	std::string model;
 	std::string reason;	//符号 (stopped・http_429・empty_answer・tool_limit・cancelled など)
 	[[nodiscard]] bool ok() const { return outcome == Outcome::Answered; }
+	//人が設定か上限を直すまで、頼み直しても動かない
+	[[nodiscard]] bool blocked() const { return outcome == Outcome::NoKey || outcome == Outcome::Unavailable || outcome == Outcome::BudgetRefused; }
 	//人に見せる文。金額と上限の値は入れない
 	[[nodiscard]] std::string notice() const;
 };
@@ -65,7 +70,7 @@ struct Reply {
 class Desk {
 public:
 	virtual ~Desk() = default;
-	//頼めるか。頼めなければ理由 (disabled・no_key・budget_unavailable)
+	//頼めるか。頼めなければ理由 (disabled・no_key・budget_unavailable・closed)
 	[[nodiscard]] virtual std::optional<std::string> unavailable() const = 0;
 	//まだなら nullopt。頼めないと分かっているときは、その理由の Reply をすぐ返す
 	virtual std::optional<Reply> ask(const Work& work) = 0;

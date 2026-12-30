@@ -14,6 +14,7 @@ namespace concordia::knowledge_search {
 namespace {
 
 constexpr int kAnswerTimeoutMs = 120'000;
+constexpr std::int64_t kAnswerWaitMs = 10 * 60'000;
 constexpr int kTagTimeoutMs = 60'000;
 constexpr std::size_t kTagsPerTick = 3;
 constexpr std::size_t kErrorMax = 300;
@@ -35,7 +36,7 @@ std::string clip_error(const std::string& message) {
 	return shared::from_code_points(std::u32string_view(shared::to_code_points(text.empty() ? "runner_failed" : text)).substr(0, kErrorMax));
 }
 
-bool unavailable(const thinking::Reply& reply) { return reply.outcome == thinking::Outcome::NoKey || reply.outcome == thinking::Outcome::BudgetRefused || reply.reason == "stopping"; }
+bool unavailable(const thinking::Reply& reply) { return reply.blocked() || reply.reason == "stopping"; }
 
 } // namespace
 
@@ -83,6 +84,7 @@ void Service::search(const SearchInput& input, const ReplyPort& reply, const Sea
 	pending.work.prompt = answer_prompt(query, pending.ranked);
 	pending.work.schema = answer_schema();
 	pending.work.timeout_ms = kAnswerTimeoutMs;
+	pending.work.wait_ms = kAnswerWaitMs;
 	const std::lock_guard lock(pending_mutex_);
 	pending_.push_back(std::move(pending));
 }

@@ -20,6 +20,7 @@ namespace {
 
 constexpr int kAnswerTimeoutMs = 45'000;
 constexpr int kEvaluationTimeoutMs = 90'000;
+constexpr std::int64_t kAnswerWaitMs = 30 * 60'000;	//これより遅い返事は出さない
 constexpr int kHistoryAttempts = 3;
 
 lapilli::sqlite::Database prepared(lapilli::sqlite::Database db) {
@@ -79,6 +80,7 @@ DiscussionRuntime::DiscussionRuntime(DiscussionRuntimeDeps deps)
 			work.prompt = prompt;
 			work.schema = schema;
 			work.timeout_ms = kAnswerTimeoutMs;
+			work.wait_ms = kAnswerWaitMs;
 			return run(std::move(work));
 		};
 		ports.owns_team = owns;
@@ -153,7 +155,7 @@ std::optional<discussion::RunResult> DiscussionRuntime::run(thinking::Work work)
 	const auto reply = deps_.desk->ask(work);
 	if (!reply) return std::nullopt;
 	//頼めないときは頼む口が記録を残さないので、ここで残す
-	if (reply->outcome == thinking::Outcome::NoKey) deps_.log("team discussion: " + reply->notice());
+	if (reply->outcome == thinking::Outcome::NoKey || reply->outcome == thinking::Outcome::Unavailable) deps_.log("team discussion: " + reply->notice());
 	return discussion::RunResult{reply->ok(), reply->text};
 }
 

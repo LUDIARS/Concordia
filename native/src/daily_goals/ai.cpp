@@ -14,6 +14,7 @@ using Lines = std::vector<std::string>;
 
 constexpr int kExtractionTimeoutMs = 90'000;
 constexpr int kJudgeTimeoutMs = 120'000;
+constexpr std::int64_t kJudgeWaitMs = 55 * 60'000;	//次の確認までに始まらなければ、古い判定は要らない
 constexpr std::size_t kEvidenceLimit = 40;
 constexpr long long kMaterialLimit = 200;
 
@@ -198,7 +199,9 @@ std::string judge_prompt(const JudgeInput& input) {
 }
 
 std::optional<JudgeResult> judge_progress(thinking::Desk& desk, const std::string& key, const JudgeInput& input) {
-	auto reply = desk.ask(work_of("daily_goal_judge", key, judge_prompt(input), judge_schema(), kJudgeTimeoutMs));
+	auto work = work_of("daily_goal_judge", key, judge_prompt(input), judge_schema(), kJudgeTimeoutMs);
+	work.wait_ms = kJudgeWaitMs;
+	auto reply = desk.ask(work);
 	if (!reply) return std::nullopt;
 	if (!reply->ok()) return JudgeResult{std::nullopt, reason_of(*reply)};
 	if (!reply->json || !reply->json->is_object()) return JudgeResult{std::nullopt, "判定の結果を解釈できませんでした"};

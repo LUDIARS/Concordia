@@ -122,8 +122,7 @@ thinking::Reply Worker::ask(const Job& job, const std::string& stage, thinking::
 	if (!reply) throw Waiting{};
 	if (reply->ok()) return std::move(*reply);
 	if (reply->reason == "stopping") throw Stopping{};
-	const bool hold = reply->outcome == thinking::Outcome::NoKey || reply->outcome == thinking::Outcome::BudgetRefused;
-	throw StageFailed{reply->notice(), hold};
+	throw StageFailed{reply->notice(), reply->blocked()};
 }
 
 void Worker::process(const Job& job) {

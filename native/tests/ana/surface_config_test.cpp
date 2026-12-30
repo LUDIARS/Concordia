@@ -182,9 +182,10 @@ LAPILLI_TEST("the tls key comes only from the named variable") {
 
 LAPILLI_TEST("what the workflow screen may do is written in the file") {
 	Setup s;
-	s.use({{"workflows", {{"projects", {"demo"}}}}, {"providers", {{"sessionRuns", {{"projects", {"demo"}}}}}}});
+	s.use({{"workflows", {{"projects", {"demo"}}, {"schedules", true}}}, {"providers", {{"sessionRuns", {{"projects", {"demo"}}}}}}});
 	const auto config = s.read().value().value();
 	LAPILLI_CHECK(config.workflow_projects == std::set<std::string>{"demo"});
+	LAPILLI_CHECK(config.workflow_schedules && !surface::Config{}.workflow_schedules);
 	LAPILLI_CHECK(config.job_projects == std::set<std::string>{"demo"});
 	s.use(Json::object());
 	LAPILLI_CHECK(s.read().value()->workflow_projects.empty());

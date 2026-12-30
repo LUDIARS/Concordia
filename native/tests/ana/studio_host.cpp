@@ -72,6 +72,7 @@ int main(int argc, char* argv[]) try {
 	ana::test::SurfaceBench bench([live, &jobs](surface::Config& config, surface::RuntimeDeps& deps) {
 		if (!live) return;
 		config.workflow_projects = {"p1"};
+		config.workflow_schedules = true;
 		config.job_projects = {"p1"};
 		deps.jobs = jobs.world.ledger.get();
 		deps.owner = "owner-1";

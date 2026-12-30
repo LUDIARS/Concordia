@@ -188,8 +188,9 @@ std::optional<ContractError> read_document(const fs::path& path, const SecretRea
 		if (const auto error = read_providers(*providers, out)) r.adopt(*error);
 	}
 	if (const Json* workflows = r.optional_member("workflows")) {
-		ObjectReader w(*workflows, r.at("workflows"), {"projects"});
+		ObjectReader w(*workflows, r.at("workflows"), {"projects", "schedules"});
 		out.workflow_projects = read_set(w, "projects", is_id, "プロジェクト");
+		if (w.has("schedules")) out.workflow_schedules = w.boolean("schedules");
 		if (!w.ok()) r.adopt(*w.error());
 	}
 	if (const Json* wire = r.optional_member("wire"); wire != nullptr && r.ok()) {

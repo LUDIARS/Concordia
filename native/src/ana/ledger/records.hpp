@@ -86,6 +86,7 @@ struct Run {
 	std::string requester;	//始めた人の安定 ID。人がいなければ空
 	std::string root;	//最初の由来
 	std::string parent;	//前の run (後継のとき)
+	std::optional<std::string> replay_of;	//同じ版と同じ入力でもう一度動かした、もとの run
 	RunStatus status = RunStatus::running;
 	std::string reason;	//待ち・保留・終端の理由名
 	std::string message;	//人が読む説明

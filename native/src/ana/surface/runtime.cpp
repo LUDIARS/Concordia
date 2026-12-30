@@ -78,7 +78,7 @@ Runtime::Runtime(Config config, RuntimeDeps deps)
 	add_wire();
 	for (const auto& flow : config_.flows) engine_->add_flow(flow);
 	if (!config_.workflow_projects.empty()) {
-		book_ = std::make_unique<workflows::Book>(workflows::BookDeps{*store_, *engine_, config_.tenant, deps_.now, new_id});
+		book_ = std::make_unique<workflows::Book>(workflows::BookDeps{*store_, *engine_, config_.tenant, deps_.now, new_id, config_.workflow_schedules});
 		for (const auto& problem : book_->restore()) deps_.log("ana workflow: 動かす版を戻せない: " + problem);
 	}
 }
@@ -245,6 +245,7 @@ std::expected<ActioBasis, BasisFailure> Runtime::basis(const TaskRef& ref) const
 
 void Runtime::tick() {
 	if (agents_) agents_->sync();
+	if (book_) book_->tick();
 	for (int i = 0; i < kMaxRounds && !stopping_ && engine_->drive(); ++i) {}
 }
 

@@ -8,7 +8,8 @@
 //         POST /v1/ana/workflows                     新しい版として保存する (動かし始めない)
 //         POST /v1/ana/workflows/:uid/activate       {rev, digest} この版を動かしてよいことにする
 //         POST /v1/ana/workflows/:uid/stop           新しい run を受けない
-// 操作はどれも、そのプロジェクトの operator だけ。1 件を始めるのは、ほかのフローと同じ POST /v1/ana/runs。
+// 権限は 4 つに分かれる: 保存は workflow-editor、動かす版を決める・止めるのは workflow-publisher、始めるのは operator (POST /v1/ana/runs)、
+// 判断に答えるのは、その段に書いた役割。1 人に全部を渡すかは、設定の roles が決める。
 #pragma once
 #include "ana/surface/answers.hpp"
 #include "ana/surface/runtime.hpp"

@@ -111,7 +111,7 @@ std::string_view status_text(RunStatus value) {
 
 std::string history_text(const HistoryEntry& entry) {
 	static const std::map<std::string_view, std::string_view> known{
-		{"workflow.saved", "ワークフローの版を保存した"}, {"workflow.activated", "動かす版を決めた"}, {"workflow.stopped", "新しい実行を止めた"},
+		{"workflow.saved", "ワークフローの版を保存した"}, {"workflow.activated", "動かす版を決めた"}, {"workflow.stopped", "新しい実行を止めた"}, {"workflow.skipped", "周期の回を始めなかった"},
 		{"run.started", "始めた"}, {"step.entered", "工程に入った"}, {"step.inherited", "前の実行で済んだ登録をそのまま使った"}, {"step.retried", "失敗したのでもう一度試す"},
 		{"kick.prepared", "依頼を用意した"}, {"kick.sent", "依頼を送った"}, {"kick.withdrawn", "送る前に取り下げた"}, {"kick.refused", "サービスが依頼を断った"},
 		{"kick.unknown", "結果を確かめられない"}, {"kick.not-accepted", "受け付けられていないと確かめた"}, {"fallback", "別の読み方で確かめる"},

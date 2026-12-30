@@ -52,6 +52,11 @@ public:
 	//期限・送信・照会・取消を 1 回り進める。続けてやることが残っていれば true
 	bool drive();
 
+	//フローの入力か、これまでの確定した出力から値を引く。無ければ nullopt
+	static std::optional<Json> value_of(const Run& run, const Binding& binding);
+	//定義が宣言した出力。最後まで済んだ run だけが持つ
+	static Json outputs_of(const Run& run, const FlowDefinition& flow);
+
 private:
 	struct Outgoing {
 		Kick kick;
@@ -87,8 +92,6 @@ private:
 	//一時停止中なら、再開したときの状態として覚える
 	static void move(Run& run, RunStatus status, std::string reason, std::string message);
 	void hold(LedgerTx& tx, Run& run, RunStatus status, std::string reason, std::string message);
-	//フローの入力か、これまでの確定した出力から値を引く。無ければ nullopt
-	static std::optional<Json> value_of(const Run& run, const Binding& binding);
 	//条件を満たしたと記す。revision はその仕事を頼んだときのタスクの対象版
 	static void mark_met(Run& run, const FlowDefinition& flow, const std::string& state, const std::string& outcome, const std::string& revision);
 	GateVerdict completion(LedgerTx& tx, const Run& run, const FlowDefinition& flow) const;

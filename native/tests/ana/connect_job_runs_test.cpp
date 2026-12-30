@@ -15,7 +15,7 @@ Json definition_of(const Json& with) {
 	for (const auto& [name, value] : with.items()) bound[name] = {{"const", value}};
 	const Json decision = {{"role", "reviewer"}, {"command", "この出来でよい"}, {"reason", "人が見て確かめる"}, {"expiresMs", 86400000}};
 	return {{"inputs", Json::object()}, {"initial", "shoot"},
-		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"with", bound}, {"maxVisits", 2},
+		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"version", "1.0.0"}, {"with", bound}, {"maxVisits", 2},
 									{"result", {{"finished", "look"}, {"failed", "again"}, {"cancelled", "stopped"}, {"timed_out", "failed"}}}},
 			{{"id", "look"}, {"summary", "出来を見る"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "done"}, {"denied", "shoot"}, {"expired", "stopped"}}}},
 			{{"id", "again"}, {"summary", "やり直すかを決める"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "shoot"}, {"denied", "stopped"}, {"expired", "stopped"}}}},

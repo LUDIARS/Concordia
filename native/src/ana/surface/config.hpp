@@ -72,6 +72,7 @@ struct Config {
 	std::set<std::string> job_projects;	//登録した仕事を頼んでよいプロジェクト
 	std::vector<PublishTarget> targets;
 	std::vector<FlowDefinition> flows;
+	bool workflow_schedules = false;	//画面で作ったワークフローを、周期で始めてよいか
 	std::set<std::string> workflow_projects;	//空なら画面からの登録を開かない
 	std::optional<WireConfig> wire;
 

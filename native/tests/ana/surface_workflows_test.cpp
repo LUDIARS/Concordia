@@ -17,6 +17,8 @@ struct Http {
 		: bench([open](surface::Config& config, surface::RuntimeDeps&) {
 			  if (open) config.workflow_projects = {"p1"};
 			  config.roles.push_back({"owner-2", {"reviewer"}, {"p1"}});
+			  config.roles.push_back({"editor-1", {"workflow-editor"}, {"p1"}});
+			  config.roles.push_back({"publisher-1", {"workflow-publisher"}, {"p1"}});
 		  }) {}
 
 	ServerResponse send(const std::string& method, const std::string& target, const std::optional<Json>& body = std::nullopt, const std::string& owner = "owner-1") {
@@ -35,7 +37,7 @@ struct Http {
 		return surface::handle(*bench.runtime, {config::Mode::solo, owner.empty() ? "owner-1" : owner}, request, context);
 	}
 	Json get(const std::string& target) { return ok(send("GET", target)); }
-	Json post(const std::string& path, const Json& body) { return ok(send("POST", path, body)); }
+	Json post(const std::string& path, const Json& body, const std::string& owner = "owner-1") { return ok(send("POST", path, body, owner)); }
 	static Json ok(const ServerResponse& response) {
 		if (response.status != 200) throw lapilli::test::Failure("status " + std::to_string(response.status) + ": " + response.body);
 		return lapilli::json::parse(response.body);
@@ -50,7 +52,7 @@ struct Http {
 //ビルドの記録を読み、人が確かめる。戻されたら読み直す
 Json definition() {
 	const Json ends = {{"failed", "failed"}, {"cancelled", "stopped"}, {"timed_out", "failed"}};
-	Json read = {{"id", "read"}, {"summary", "記録を読む"}, {"ask", "build.record.read"}, {"with", {{"build", {{"input", "build"}}}, {"commit", {{"input", "commit"}}}, {"variant", {{"const", "win"}}}}}, {"maxVisits", 3},
+	Json read = {{"id", "read"}, {"summary", "記録を読む"}, {"ask", "build.record.read"}, {"version", "1.0.0"}, {"with", {{"build", {{"input", "build"}}}, {"commit", {{"input", "commit"}}}, {"variant", {{"const", "win"}}}}}, {"maxVisits", 3},
 		{"result", {{"ready", "review"}, {"pending", "failed"}}}};
 	read["result"].update(ends);
 	return {{"inputs", {{"build", {{"type", "id"}, {"required", true}}}, {"commit", {{"type", "commit"}, {"required", true}}}}}, {"initial", "read"},
@@ -58,7 +60,7 @@ Json definition() {
 			{{"id", "review"}, {"summary", "人が確かめる"}, {"decision", {{"role", "reviewer"}, {"command", "この記録でよい"}, {"reason", "人が確かめてから終える"}, {"expiresMs", 86400000}}},
 				{"maxVisits", 3}, {"result", {{"approved", "done"}, {"denied", "read"}, {"expired", "stopped"}}}},
 			{{"id", "done"}, {"summary", "終わった"}, {"end", "completed"}}, {{"id", "stopped"}, {"summary", "止めた"}, {"end", "cancelled"}}, {{"id", "failed"}, {"summary", "失敗"}, {"end", "failed"}}})},
-		{"criteria", Json::array()}};
+		{"outputs", {{"record", {{"type", "uint"}, {"required", true}, {"from", {{"ref", "seq"}}}}}, {"build", {{"type", "id"}, {"required", true}, {"from", {{"input", "build"}}}}}}}, {"criteria", Json::array()}};
 }
 Json draft() { return {{"project", "p1"}, {"group", "release"}, {"title", "記録の確認"}, {"definition", definition()}}; }
 
@@ -142,8 +144,51 @@ LAPILLI_TEST("from the screen to a finished run") {
 	LAPILLI_CHECK_EQ(view.at("run").at("status").get<std::string>(), std::string("completed"));
 	LAPILLI_CHECK_EQ(view.at("steps").at(0).at("visits").get<int>(), 2);	//読む段を 2 周した
 
+	LAPILLI_CHECK_EQ(view.at("outputs").size(), std::size_t{2});
+	LAPILLI_CHECK_EQ(view.at("outputs").at(0).at("value").get<std::string>(), std::string("b7"));
+
+	//同じ版と同じ入力で、もう一度
+	LAPILLI_CHECK(view.at("canReplay").get<bool>());
+	const auto path = "/v1/ana/runs/" + run + "/again";
+	const auto again = h.post(path, {{"startKey", "r1"}});
+	LAPILLI_CHECK_EQ(h.post(path, {{"startKey", "r1"}}).at("run").at("id"), again.at("run").at("id"));
+	const auto second = h.get("/v1/ana/runs/" + again.at("run").at("id").get<std::string>());
+	LAPILLI_CHECK_EQ(second.at("run").at("replayOf").get<std::string>(), run);
+	LAPILLI_CHECK_EQ(h.bench.run(second.at("run").at("id")).inputs, h.bench.run(run).inputs);
+	LAPILLI_CHECK(second.at("outputs").empty());	//終わるまで出力は無い
+	LAPILLI_CHECK_EQ(h.refused("/v1/ana/runs/" + second.at("run").at("id").get<std::string>() + "/again", {{"startKey", "r2"}}, 409), std::string("not_possible_now"));
+	LAPILLI_CHECK_EQ(h.refused(path, {{"startKey", "r3"}}, 403, "owner-2"), std::string("forbidden"));
+
 	const auto stopped = h.post("/v1/ana/workflows/" + uid + "/stop", Json::object()).at("workflow");
 	LAPILLI_CHECK_EQ(stopped.at("active").get<int>(), 0);
 	start["startKey"] = "k2";
 	LAPILLI_CHECK_EQ(h.refused("/v1/ana/runs", start, 404), std::string("unknown_flow"));
+	LAPILLI_CHECK_EQ(h.refused(path, {{"startKey", "r4"}}, 409), std::string("version_changed"));
+}
+
+LAPILLI_TEST("editing, publishing, starting and answering are different roles") {
+	Http h;
+	const auto saved = h.post("/v1/ana/workflows", draft(), "editor-1");
+	const auto uid = saved.at("workflow").at("uid").get<std::string>();
+	const Json which = {{"rev", 1}, {"digest", saved.at("version").at("digest")}};
+	LAPILLI_CHECK(saved.at("workflow").at("canEdit").get<bool>() && !saved.at("workflow").at("canPublish").get<bool>() && !saved.at("workflow").at("canStart").get<bool>());
+	LAPILLI_CHECK_EQ(h.refused("/v1/ana/workflows/" + uid + "/activate", which, 403, "editor-1"), std::string("forbidden"));
+	LAPILLI_CHECK_EQ(h.refused("/v1/ana/workflows", draft(), 403, "publisher-1"), std::string("forbidden"));
+	LAPILLI_CHECK_EQ(h.post("/v1/ana/workflows/" + uid + "/activate", which, "publisher-1").at("workflow").at("active").get<int>(), 1);
+	const Json start = {{"project", "p1"}, {"flow", uid}, {"flowDigest", which.at("digest")}, {"startKey", "k1"}, {"title", "b7"}, {"inputs", {{"build", "b7"}, {"commit", kBuildCommit}}}};
+	for (const char* who : {"editor-1", "publisher-1", "owner-2"}) LAPILLI_CHECK_EQ(h.refused("/v1/ana/runs", start, 403, who), std::string("forbidden"));
+}
+
+LAPILLI_TEST("the version of each part is part of the definition") {
+	Http h;
+	auto older = draft();
+	older["definition"]["states"][0]["version"] = "1.0.9";
+	const auto found = h.post("/v1/ana/workflows/check", older);
+	LAPILLI_CHECK_EQ(found.at("problems").at(0).at("path").get<std::string>(), std::string("flow.read.version"));
+	auto bare = draft();
+	bare["definition"]["states"][0].erase("version");
+	LAPILLI_CHECK_EQ(h.refused("/v1/ana/workflows", bare, 422), std::string("invalid_input"));
+	auto wrong = draft();
+	wrong["definition"]["outputs"]["record"]["type"] = "commit";
+	LAPILLI_CHECK_EQ(h.post("/v1/ana/workflows/check", wrong).at("problems").at(0).at("path").get<std::string>(), std::string("flow.outputs.record"));
 }

@@ -38,4 +38,4 @@ endfunction()
 ana_embed_studio(style studio.css)
 ana_embed_studio(script example.json receipt-total-line.json foundation.json autoplay.json definition.js simulation.js components.js editor.js launch.js lists.js)
 # この Cc を読み書きする部分。開いていなければ、画面に入れない
-ana_embed_studio(live live_base.js live_editor.js live_lists.js)
+ana_embed_studio(live live_base.js live_editor.js live_ends.js live_lists.js)

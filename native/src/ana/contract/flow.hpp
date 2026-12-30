@@ -57,6 +57,7 @@ struct FlowState {
 	std::string id;
 	std::string summary;
 	std::optional<std::string> ask;	//主題
+	std::optional<std::string> version;	//主題の版。書けば、同じ版の宣言でしか動かない
 	std::map<std::string, Binding> with;
 	std::optional<DecisionSpec> decision;
 	std::map<std::string, std::string> result;	//結論か終端種別 → 次の状態
@@ -83,6 +84,17 @@ struct PublicationSpec {
 	Binding pr;	//id
 };
 
+//終わったときに返す値。型を書き、completed で終わる全部の道で揃うことを確かめる (省略できる値は、どこかの工程が出す物なら足りなくてよい)
+struct OutputSpec {
+	Field field;
+	Binding from;
+};
+//周期で始めるときの間隔と、そのときの入力
+struct EverySpec {
+	std::int64_t ms = kMaxDurationMs;
+	Json inputs = Json::object();
+};
+
 struct FlowDefinition {
 	std::string flow;
 	std::int64_t rev = 1;
@@ -91,7 +103,9 @@ struct FlowDefinition {
 	bool by_schedule = false;
 	std::vector<std::string> on;	//始めるきっかけになる通知の主題
 	bool once_per_entity = false;
+	std::optional<EverySpec> every;	//by_schedule のときだけ。無ければ、時刻は始める側が決める
 	Fields inputs;
+	std::map<std::string, OutputSpec> outputs;
 	std::string initial;
 	std::vector<FlowState> states;
 	std::vector<CriterionBinding> criteria;

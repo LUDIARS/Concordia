@@ -1,7 +1,7 @@
 // Domain: ana-engine
 // 運営エンジンの HTTP: 画面 GET /ana と、口 /v1/ana/…。
 //   読み   GET  /v1/ana/runs?limit=  /v1/ana/runs/:id  /v1/ana/decisions  /v1/ana/services  /v1/ana/flows?project=  /v1/ana/metrics?sinceHours=
-//   操作   POST /v1/ana/runs  /v1/ana/runs/:id/{cancel,pause,resume,recheck,reauthenticate}  /v1/ana/decisions/:id
+//   操作   POST /v1/ana/runs  /v1/ana/runs/:id/{cancel,pause,resume,recheck,reauthenticate,again}  /v1/ana/decisions/:id
 //               /v1/ana/works/:id/{transfer-receipt,rebase}
 //   画面で作ったワークフロー /v1/ana/workflows… は workflow_routes.hpp
 // 本人の決め方 (依頼窓口の「持ち主からの依頼」と同じ線引き):

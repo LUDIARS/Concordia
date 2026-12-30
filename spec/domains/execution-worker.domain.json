@@ -1,0 +1,17 @@
+{
+  "name": "execution-worker",
+  "description": "各環境に置くワーカー用 Cc (concordia-worker、C++ 版だけ)。同じ PC の Nexus とランナーの頼みを中だけの口で受け、起動と実行の意図を控えてから管制の台帳へ取り次ぎ、届いていない結果を預かって届ける。正本・画面・編集・承認・AI は持たず、管制の実行ファイルには含めない。",
+  "membership": [
+    { "pathPattern": "(^|/)native/src/worker/" },
+    { "pathPattern": "(^|/)native/src/harness_events/" },
+    { "pathPattern": "(^|/)native/tests/worker/" },
+    { "pathPattern": "(^|/)spec/feature/(?:execution-worker|run-branch)\\.md$" }
+  ],
+  "specRefs": [
+    "spec/feature/execution-worker.md",
+    "spec/feature/run-branch.md",
+    "spec/feature/session-run-relay.md"
+  ],
+  "presetRules": [],
+  "templateRules": []
+}

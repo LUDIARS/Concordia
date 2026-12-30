@@ -1,0 +1,224 @@
+// Domain: ana-engine
+// 登録した仕事を頼む段: 本物の実行の台帳につなぎ、起動役とランナーだけを偽物にする。
+#include "ana/surface/views.hpp"
+#include "ana/surface_bench.hpp"
+#include "session_runs_support.hpp"
+
+using namespace concordia;
+using namespace concordia::ana;
+using namespace concordia::ana::test;
+
+namespace {
+
+Json definition_of(const Json& with) {
+	Json bound = Json::object();
+	for (const auto& [name, value] : with.items()) bound[name] = {{"const", value}};
+	const Json decision = {{"role", "reviewer"}, {"command", "この出来でよい"}, {"reason", "人が見て確かめる"}, {"expiresMs", 86400000}};
+	return {{"inputs", Json::object()}, {"initial", "shoot"},
+		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"version", "1.0.0"}, {"with", bound}, {"maxVisits", 2},
+									{"result", {{"finished", "look"}, {"failed", "again"}, {"cancelled", "stopped"}, {"timed_out", "failed"}}}},
+			{{"id", "look"}, {"summary", "出来を見る"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "done"}, {"denied", "shoot"}, {"expired", "stopped"}}}},
+			{{"id", "again"}, {"summary", "やり直すかを決める"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "shoot"}, {"denied", "stopped"}, {"expired", "stopped"}}}},
+			{{"id", "done"}, {"summary", "終わった"}, {"end", "completed"}}, {{"id", "stopped"}, {"summary", "止めた"}, {"end", "cancelled"}}, {{"id", "failed"}, {"summary", "失敗"}, {"end", "failed"}}})},
+		{"criteria", Json::array()}};
+}
+
+struct JobBench {
+	concordia::test::RunWorld world;
+	concordia::test::FakeProvider cloud;
+	concordia::test::FakeLauncher launcher{world, cloud};
+	SurfaceBench bench;
+	std::string uid;
+	std::string digest;
+
+	explicit JobBench(bool open = true, const std::string& owner = "owner-1")
+		: bench([&](surface::Config& config, surface::RuntimeDeps& deps) {
+			  config.workflow_projects = {"p1"};
+			  config.job_projects = {"p1"};
+			  deps.jobs = world.ledger.get();
+			  deps.owner = owner;
+			  deps.registered_jobs = open;
+			  deps.now = [this] { return world.net.now; };
+		  }) {
+		world.ready();
+	}
+	workflows::Booked<workflows::Entry> publish() {
+		auto& book = *bench.runtime->workflows();
+		const auto presets = bench.runtime->job_presets();
+		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", definition_of(presets.at(0).at("with"))}, "owner-1").value();
+		uid = saved.uid;
+		digest = saved.digest;
+		return book.activate(uid, 1, digest, "owner-1");
+	}
+	std::string start(const std::string& key = "s1") {
+		StartRequest request;
+		request.project = "p1";
+		request.flow = uid;
+		request.flow_digest = digest;
+		request.start_key = key;
+		request.person = {"owner-1", true};
+		request.title = "撮影";
+		const auto id = bench.runtime->engine().start(request).value().run.id;
+		bench.runtime->tick();
+		return id;
+	}
+	//時を進めて 1 回り
+	void later(std::int64_t ms = 6000) {
+		world.net.now += ms;
+		bench.runtime->tick();
+	}
+	std::size_t requests() { return world.admin_view().at("runs").size(); }
+	//要求に付いた、実行・工程・試行の番号。古い順
+	Json attempts() {
+		Json out = Json::array();
+		const auto view = world.admin_view();
+		for (const auto& run : view.at("runs")) out.insert(out.begin(), run.at("workflowAttempt"));
+		return out;
+	}
+	std::string last_state() { return world.admin_view().at("runs").at(0).at("state"); }
+	//予約された物を起動し、ランナーが受けて動かす
+	concordia::test::FakeRunner runner() {
+		launcher.tick();
+		return {world, cloud.sessions.back()};
+	}
+};
+
+} // namespace
+
+LAPILLI_TEST("closed until it is decided") {
+	JobBench b(false);
+	const auto refused = b.publish();
+	LAPILLI_CHECK_EQ(refused.error().code, std::string("unready"));
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{0});
+}
+
+LAPILLI_TEST("a registered job runs once, and a person sends it back") {
+	JobBench b;
+	const auto services = b.bench.runtime->services();
+	const auto& jobs = *std::ranges::find_if(services, [](const auto& status) { return status.view.service == kJobService; });
+	LAPILLI_CHECK(jobs.writes_open && jobs.registered);
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	for (int i = 0; i < 3; ++i) b.later();	//待つ間に聞き直しても、要求は増えない
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	for (const auto choice : {DecisionChoice::deny, DecisionChoice::allow}) {
+		auto runner = b.runner();
+		LAPILLI_CHECK_EQ(runner.claim(), std::string());
+		LAPILLI_CHECK_EQ(runner.work.at("workflowAttempt").at("attempt").get<int>(), choice == DecisionChoice::deny ? 1 : 2);	//ランナーが受け取る番号
+		LAPILLI_CHECK_EQ(runner.report().status, 200);
+		b.later();
+		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("shoot"));	//終わるまでは進まない
+		LAPILLI_CHECK_EQ(runner.finish_status(), std::string("accepted"));
+		b.later();
+		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("look"));
+		LAPILLI_CHECK(b.bench.answer(choice) != AnswerOutcome::forbidden);
+		b.bench.runtime->tick();
+	}
+	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::completed);
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{2});	//戻した分だけ、もう 1 回
+	LAPILLI_CHECK_EQ(b.attempts(), Json::array({{{"workflowRunId", id}, {"nodeId", "shoot"}, {"attempt", 1}}, {{"workflowRunId", id}, {"nodeId", "shoot"}, {"attempt", 2}}}));
+	LAPILLI_CHECK_EQ(b.world.starts.load(), 2);
+}
+
+LAPILLI_TEST("refusals of the ledger are not tried again") {
+	JobBench b;
+	LAPILLI_CHECK(b.publish().has_value());
+	LAPILLI_CHECK_EQ(b.world.human("workflows/studio-shot/state", Json{{"enabled", false}}).status, 200);
+	const auto id = b.start();
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+	LAPILLI_CHECK_EQ(b.last_state(), std::string("denied"));
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	LAPILLI_CHECK(b.bench.runtime->job_presets().empty());	//止めた仕事は選ばせない
+
+	JobBench stranger(true, "someone-else");
+	LAPILLI_CHECK(stranger.publish().has_value());
+	const auto other = stranger.start();
+	stranger.later();
+	LAPILLI_CHECK_EQ(stranger.bench.run(other).state, std::string("again"));	//持ち主が始めた run だけ
+	LAPILLI_CHECK_EQ(stranger.last_state(), std::string("denied"));
+}
+
+LAPILLI_TEST("a failed job goes back only when it was cleaned up") {
+	JobBench b;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	auto first = b.runner();
+	LAPILLI_CHECK_EQ(first.claim(), std::string());
+	LAPILLI_CHECK_EQ(first.finish_status(Json{{"outcome", "failed"}, {"exitCode", 1}}), std::string("accepted"));
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});	//勝手にはやり直さない
+	LAPILLI_CHECK(b.bench.answer(DecisionChoice::allow) != AnswerOutcome::forbidden);
+	b.bench.runtime->tick();
+	auto second = b.runner();
+	LAPILLI_CHECK_EQ(second.claim(), std::string());
+	LAPILLI_CHECK_EQ(second.finish_status(Json{{"cleanup", {{"state", "leftover"}, {"remaining", 2}}}}), std::string("accepted"));
+	b.later();
+	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::blocked);	//動いた物が残っているうちは、次へ進めない
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{2});
+}
+
+LAPILLI_TEST("losing sight is neither a failure nor a new job") {
+	JobBench b;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	auto runner = b.runner();
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	b.later();
+	b.world.net.now += 6 * concordia::test::kRunMinute;	//報告が途絶えた
+	b.world.ledger->sweep();
+	for (int i = 0; i < 4; ++i) b.later(60000);
+	LAPILLI_CHECK_EQ(b.last_state(), std::string("unknown"));
+	LAPILLI_CHECK(!is_terminal(b.bench.run(id).status));
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("shoot"));
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	const auto request = b.world.admin_view().at("runs").at(0).at("requestId").get<std::string>();
+	LAPILLI_CHECK_EQ(b.world.human("requests/" + request + "/resolve", Json{{"conclusion", "succeeded"}}).status, 200);
+	LAPILLI_CHECK(b.bench.runtime->engine().recheck(id, {"owner-1", true}).has_value());	//人が結論を書いたので、確かめ直すと進む
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("look"));
+}
+
+LAPILLI_TEST("cancelling reaches the runner and waits for it") {
+	JobBench b;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	auto runner = b.runner();
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	b.later();
+	LAPILLI_CHECK(b.bench.runtime->engine().cancel(id, {"owner-1", true}, "requested").has_value());
+	b.later();
+	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::cancelling);	//止まったと確かめるまで取消にしない
+	LAPILLI_CHECK(runner.report().body.at("cancel").get<bool>());
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"outcome", "cancelled"}, {"exitCode", nullptr}}), std::string("accepted"));
+	b.later();
+	b.later(60000);
+	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::cancelled);
+
+	JobBench early;
+	LAPILLI_CHECK(early.publish().has_value());
+	const auto waiting = early.start();
+	LAPILLI_CHECK(early.bench.runtime->engine().cancel(waiting, {"owner-1", true}, "requested").has_value());
+	early.later();
+	early.later();
+	LAPILLI_CHECK(early.bench.run(waiting).status == RunStatus::cancelled);
+	early.launcher.tick();
+	LAPILLI_CHECK_EQ(early.cloud.calls, 0);	//起動の前なら、起動口を呼ばせない
+}
+
+LAPILLI_TEST("nobody launched it in time") {
+	JobBench b;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	b.world.net.now += 16 * concordia::test::kRunMinute;
+	b.world.ledger->sweep();
+	b.later();
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));	//勝手に出し直さない
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	const auto view = surface::run_view(*b.bench.runtime, id).value();
+	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("agentSummary").get<std::string>(), std::string("15 分以内に起動されなかった"));
+	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("effect").get<std::string>(), std::string("none"));
+}

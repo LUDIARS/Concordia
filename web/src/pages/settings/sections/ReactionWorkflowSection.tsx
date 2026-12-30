@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { sendWrite } from "../../../lib/admin-token.js";
 import { putJson } from "./common.js";
 import { ReactionSkillWorkflowsPanel } from "./ReactionSkillWorkflows.js";
 
@@ -74,7 +75,7 @@ export function ReactionWorkflowSection({ onOpenAllSettings }: { onOpenAllSettin
   async function removeOverride(emoji: string) {
     setBusy(`rm:${emoji}`); setError(null);
     try {
-      const r = await fetch(`/v1/admin/reaction-mappings/${encodeURIComponent(emoji)}`, { method: "DELETE" });
+      const r = await sendWrite(`/v1/admin/reaction-mappings/${encodeURIComponent(emoji)}`, { method: "DELETE" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       await refresh();
     } catch (err) { setError((err as Error).message); } finally { setBusy(null); }

@@ -1,3 +1,4 @@
+// Domain: web-access
 #include "web_sso/session.hpp"
 
 namespace concordia::web_sso {

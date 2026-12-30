@@ -1,3 +1,4 @@
+// Domain: federation
 // 送り手の配分の口 (gen5::TaskDistributor) をタスク台帳につなぐ (計画の決定 21)。
 // 台帳の状態を送り手の 4 つの状態へ読み替えるだけで、判断は持たない。
 #pragma once

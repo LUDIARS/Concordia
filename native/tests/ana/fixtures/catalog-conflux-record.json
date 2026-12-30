@@ -1,0 +1,233 @@
+{
+  "schema": "1.0.0",
+  "service": "conflux",
+  "revision": 12,
+  "summary": "対象版のビルド結果と試遊成果物を照合する",
+  "answers": [
+    {
+      "subject": "build.record.read",
+      "version": "1.0.0",
+      "summary": "対象版の記録を読む",
+      "needs": {
+        "build": {
+          "type": "id",
+          "required": true
+        },
+        "commit": {
+          "type": "commit",
+          "required": true
+        },
+        "variant": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "pending",
+          "gives": {
+            "state": {
+              "type": "enum",
+              "values": [
+                "failed",
+                "not-connected",
+                "requested",
+                "running",
+                "succeeded",
+                "unknown"
+              ],
+              "required": true
+            }
+          },
+          "touches": []
+        },
+        {
+          "name": "ready",
+          "gives": {
+            "artifact": {
+              "type": "artifact",
+              "required": true
+            },
+            "seq": {
+              "type": "positive",
+              "required": true
+            }
+          },
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "target-mismatch",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "correct"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 3000,
+        "retainMs": 604800000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "build.record.read"
+        ],
+        "resource": [
+          "project",
+          "build",
+          "commit",
+          "variant"
+        ],
+        "approval": "none"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    },
+    {
+      "subject": "build.record.register",
+      "version": "1.0.0",
+      "summary": "確認済みの成功と成果物参照を登録する",
+      "needs": {
+        "artifact": {
+          "type": "artifact",
+          "required": true
+        },
+        "build": {
+          "type": "id",
+          "required": true
+        },
+        "commit": {
+          "type": "commit",
+          "required": true
+        },
+        "seq": {
+          "type": "positive",
+          "required": true
+        },
+        "variant": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "recorded",
+          "gives": {
+            "artifact": {
+              "type": "artifact",
+              "required": true
+            },
+            "seq": {
+              "type": "positive",
+              "required": true
+            }
+          },
+          "touches": [
+            {
+              "of": "record",
+              "state": "registered"
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "name": "sequence-conflict",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "reconcile"
+        },
+        {
+          "name": "store-busy",
+          "retryable": true,
+          "effect": "none",
+          "recovery": "retry"
+        },
+        {
+          "name": "target-mismatch",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "correct"
+        }
+      ],
+      "events": [
+        "build.record.registered"
+      ],
+      "exec": {
+        "mode": "job",
+        "effect": "write",
+        "dedupe": "durable",
+        "cancel": "cooperative",
+        "waitMs": 1000,
+        "timeoutMs": 30000,
+        "heartbeatMs": 5000,
+        "retainMs": 604800000,
+        "maxAttempts": 2,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "person",
+        "scopes": [
+          "build.record.register"
+        ],
+        "resource": [
+          "project",
+          "build",
+          "commit",
+          "variant"
+        ],
+        "approval": "human",
+        "role": "reviewer"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [
+    {
+      "subject": "build.record.registered",
+      "of": "record",
+      "fields": {
+        "seq": {
+          "type": "positive",
+          "required": true
+        }
+      }
+    }
+  ],
+  "machines": [
+    {
+      "of": "record",
+      "states": [
+        "absent",
+        "registered"
+      ],
+      "initial": "absent",
+      "terminal": [
+        "registered"
+      ],
+      "transitions": [
+        {
+          "from": "absent",
+          "on": "build.record.registered",
+          "to": "registered"
+        }
+      ]
+    }
+  ]
+}

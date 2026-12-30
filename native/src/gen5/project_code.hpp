@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // プロジェクトコードの照合 (TS 版 src/playtest-review/project-code.ts の写し)。
 // 大小を無視した一致は「1 件に決まるとき」だけ採る。大小の比べ方は ASCII (登録コードは ASCII の前提)。
 #pragma once

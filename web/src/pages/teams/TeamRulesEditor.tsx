@@ -16,7 +16,7 @@ interface RulesDraft {
 }
 
 function toDraft(team: Team): RulesDraft {
-  return { settings: structuredClone(team.settings), rules_text: team.rules_text };
+  return { settings: structuredClone(team.settings ?? {}), rules_text: team.rules_text };
 }
 
 export function TeamRulesEditor({ team, onSaved }: { team: Team; onSaved: (team: Team) => void }) {
@@ -40,6 +40,11 @@ export function TeamRulesEditor({ team, onSaved }: { team: Team; onSaved: (team:
     action: () => api.teamUpdate(team.id, { settings: draft.settings, rules_text: draft.rules_text }),
     onSuccess: (result) => onSaved(result.team),
   });
+
+  // 空の設定に見せると、保存したときに元の決まりが黙って消える
+  if (team.settings === null) {
+    return <p className="text-danger text-sm">このチームの設定は壊れていて、読めません。DB の teams.settings_json を直してから、読み直してください。</p>;
+  }
 
   return (
     <div className="space-y-6 max-w-3xl">

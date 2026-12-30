@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手の Conflux の口 (TS 版 conflux-client.ts の写し)。説明は conflux_client.hpp。
 #include "gen5/conflux_client.hpp"
 

@@ -6,6 +6,9 @@
   "membership": [
     {
       "pathPattern": "(^|/)src/retention/[^/]+$"
+    },
+    {
+      "pathPattern": "^native/tests/retention_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"data-retention\" domain: 保管庫ごとの保存期間と、期限・発言削除・人単位の求めによる個人データの削除。",

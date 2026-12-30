@@ -1,0 +1,1239 @@
+{
+ "now": 1798075800000,
+ "observations": [
+  {
+   "site": "site-a",
+   "received": "2026-12-24T01:29:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-1",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-1",
+    "observedAt": "2026-12-24T01:27:00.000Z",
+    "revision": 1,
+    "state": "active"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-24T01:29:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-2",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-2",
+    "observedAt": "2026-12-24T01:28:00.000Z",
+    "revision": 1,
+    "state": "waiting"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-24T01:29:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-3",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-3",
+    "observedAt": "2026-12-24T01:21:00.000Z",
+    "revision": 1,
+    "state": "ended"
+   }
+  },
+  {
+   "site": "site-a",
+   "received": "2026-12-24T01:29:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-4",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-4",
+    "observedAt": "2026-12-24T01:26:00.000Z",
+    "revision": 1,
+    "state": "unknown"
+   }
+  },
+  {
+   "site": "site-b",
+   "received": "2026-12-24T00:50:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-5",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-5",
+    "observedAt": "2026-12-24T00:50:00.000Z",
+    "revision": 1,
+    "state": "active"
+   }
+  },
+  {
+   "site": "site-b",
+   "received": "2026-12-24T00:50:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-6",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-6",
+    "observedAt": "2026-12-24T00:40:00.000Z",
+    "revision": 1,
+    "state": "archived"
+   }
+  },
+  {
+   "site": "site-c",
+   "received": "2026-12-24T01:29:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-7",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-7",
+    "observedAt": "2026-12-24T01:29:00.000Z",
+    "revision": 1,
+    "state": "idle"
+   }
+  },
+  {
+   "site": "site-c",
+   "received": "2026-12-24T01:29:00.000Z",
+   "observation": {
+    "schemaVersion": 1,
+    "eventId": "ev-run-8",
+    "source": "nexus",
+    "provider": "claude-code",
+    "environment": "pc",
+    "nativeSessionId": "run-8",
+    "observedAt": "2026-12-24T01:29:00.000Z",
+    "revision": 1,
+    "state": "active"
+   }
+  }
+ ],
+ "machines": {
+  "machines": [
+   {
+    "host": "site-c",
+    "active": 2,
+    "lost": 0,
+    "ended": 0,
+    "abandoned": 0,
+    "last_seen_at": 1798075740
+   },
+   {
+    "host": "site-a",
+    "active": 2,
+    "lost": 1,
+    "ended": 1,
+    "abandoned": 0,
+    "last_seen_at": 1798075680
+   },
+   {
+    "host": "site-b",
+    "active": 0,
+    "lost": 1,
+    "ended": 1,
+    "abandoned": 0,
+    "last_seen_at": 1798073400
+   }
+  ]
+ },
+ "usage": [
+  {
+   "site": "site-a",
+   "run": {
+    "runId": "u-1",
+    "revision": 1,
+    "provider": "claude",
+    "contract": "subscription",
+    "outcome": "done",
+    "usedAt": "2026-12-23T14:59:59.999Z",
+    "inputTokens": 100,
+    "outputTokens": 10
+   }
+  },
+  {
+   "site": "site-a",
+   "run": {
+    "runId": "u-2",
+    "revision": 1,
+    "provider": "claude",
+    "contract": "subscription",
+    "outcome": "done",
+    "usedAt": "2026-12-23T15:00:00.000Z",
+    "inputTokens": 200,
+    "outputTokens": 20
+   }
+  },
+  {
+   "site": "site-a",
+   "run": {
+    "runId": "u-3",
+    "revision": 1,
+    "provider": "claude",
+    "contract": "subscription",
+    "outcome": "running",
+    "usedAt": "2026-12-24T01:25:00.000Z",
+    "inputTokens": 1000,
+    "outputTokens": 1
+   }
+  },
+  {
+   "site": "site-b",
+   "run": {
+    "runId": "u-4",
+    "revision": 1,
+    "provider": "codex",
+    "contract": "org-key",
+    "outcome": "running",
+    "usedAt": "2026-12-24T01:29:59.000Z",
+    "inputTokens": 5,
+    "outputTokens": 5
+   }
+  },
+  {
+   "site": "site-b",
+   "run": {
+    "runId": "u-5",
+    "revision": 1,
+    "provider": "claude",
+    "contract": "subscription",
+    "outcome": "done",
+    "usedAt": "2026-12-17T15:00:00.000Z",
+    "inputTokens": 7,
+    "outputTokens": 0
+   }
+  },
+  {
+   "site": "site-b",
+   "run": {
+    "runId": "u-6",
+    "revision": 1,
+    "provider": "claude",
+    "contract": "subscription",
+    "outcome": "done",
+    "usedAt": "2026-12-17T14:59:59.000Z",
+    "inputTokens": 9000,
+    "outputTokens": 0
+   }
+  },
+  {
+   "site": "site-c",
+   "run": {
+    "runId": "u-7",
+    "revision": 1,
+    "provider": "Codex",
+    "contract": "subscription",
+    "outcome": "done",
+    "usedAt": "2026-12-20T03:00:00.000Z",
+    "inputTokens": 0,
+    "outputTokens": 3
+   }
+  },
+  {
+   "site": "site-c",
+   "run": {
+    "runId": "u-8",
+    "revision": 1,
+    "provider": "gemini",
+    "contract": "subscription",
+    "outcome": "running",
+    "usedAt": "2026-12-24T00:31:00.000Z",
+    "inputTokens": 2000,
+    "outputTokens": 5
+   }
+  }
+ ],
+ "self": [
+  {
+   "day": "2026-12-24",
+   "at": "2026-12-24T00:10:00.000Z",
+   "input": 40,
+   "output": 2
+  },
+  {
+   "day": "2026-12-19",
+   "at": "2026-12-19T00:10:00.000Z",
+   "input": 300,
+   "output": 30
+  }
+ ],
+ "sites": [
+  {
+   "id": "site-a",
+   "name": "本社PC"
+  },
+  {
+   "id": "site-b",
+   "name": "site-b"
+  },
+  {
+   "id": "site-c",
+   "name": "ノート"
+  }
+ ],
+ "overview": {
+  "windows": {
+   "daily": {
+    "headOffice": {
+     "id": null,
+     "name": "本社",
+     "tokens": 42
+    },
+    "subsidiaries": [
+     {
+      "id": "site-a",
+      "name": "本社PC",
+      "tokens": 1221
+     },
+     {
+      "id": "site-b",
+      "name": "site-b",
+      "tokens": 10
+     },
+     {
+      "id": "site-c",
+      "name": "ノート",
+      "tokens": 2005
+     }
+    ],
+    "totalTokens": 3278,
+    "label": "2026-12-24"
+   },
+   "weekly": {
+    "headOffice": {
+     "id": null,
+     "name": "本社",
+     "tokens": 372
+    },
+    "subsidiaries": [
+     {
+      "id": "site-a",
+      "name": "本社PC",
+      "tokens": 1331
+     },
+     {
+      "id": "site-b",
+      "name": "site-b",
+      "tokens": 17
+     },
+     {
+      "id": "site-c",
+      "name": "ノート",
+      "tokens": 2008
+     }
+    ],
+    "totalTokens": 3728,
+    "label": "2026-12-18〜2026-12-24"
+   }
+  },
+  "channels": [
+   {
+    "sessionId": "u-8",
+    "channelId": null,
+    "provider": "gemini",
+    "contextTokens": null,
+    "costTokens": 2005
+   },
+   {
+    "sessionId": "u-3",
+    "channelId": null,
+    "provider": "claude",
+    "contextTokens": null,
+    "costTokens": 1001
+   },
+   {
+    "sessionId": "u-4",
+    "channelId": null,
+    "provider": "codex",
+    "contextTokens": null,
+    "costTokens": 10
+   }
+  ]
+ },
+ "series": [
+  {
+   "target": "/v1/cost/timeseries",
+   "body": {
+    "bucketSec": 600,
+    "points": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 2,
+      "contextTokens": 0,
+      "spentTokens": 1011
+     }
+    ],
+    "providers": {
+     "claude": [
+      {
+       "ts": 1798037400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 110
+      },
+      {
+       "ts": 1798038000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 220
+      },
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 1001
+      }
+     ],
+     "codex": [
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 10
+      }
+     ],
+     "gemini": [
+      {
+       "ts": 1798072200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 2005
+      }
+     ]
+    },
+    "providerPoints": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 1001,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 10,
+      "provider": "codex"
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005,
+      "provider": "gemini"
+     }
+    ]
+   }
+  },
+  {
+   "target": "/v1/cost/timeseries?since=0&bucket=3600",
+   "body": {
+    "bucketSec": 3600,
+    "points": [
+     {
+      "ts": 1797516000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 9000
+     },
+     {
+      "ts": 1797519600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 7
+     },
+     {
+      "ts": 1797735600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 3
+     },
+     {
+      "ts": 1798034400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220
+     },
+     {
+      "ts": 1798070400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005
+     },
+     {
+      "ts": 1798074000,
+      "sessions": 2,
+      "contextTokens": 0,
+      "spentTokens": 1011
+     }
+    ],
+    "providers": {
+     "claude": [
+      {
+       "ts": 1797516000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 9000
+      },
+      {
+       "ts": 1797519600,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 7
+      },
+      {
+       "ts": 1798034400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 110
+      },
+      {
+       "ts": 1798038000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 220
+      },
+      {
+       "ts": 1798074000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 1001
+      }
+     ],
+     "codex": [
+      {
+       "ts": 1798074000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 10
+      }
+     ],
+     "Codex": [
+      {
+       "ts": 1797735600,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 3
+      }
+     ],
+     "gemini": [
+      {
+       "ts": 1798070400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 2005
+      }
+     ]
+    },
+    "providerPoints": [
+     {
+      "ts": 1797516000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 9000,
+      "provider": "claude"
+     },
+     {
+      "ts": 1797519600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 7,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798034400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798074000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 1001,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798074000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 10,
+      "provider": "codex"
+     },
+     {
+      "ts": 1797735600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 3,
+      "provider": "Codex"
+     },
+     {
+      "ts": 1798070400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005,
+      "provider": "gemini"
+     }
+    ]
+   }
+  },
+  {
+   "target": "/v1/cost/timeseries?since=0",
+   "body": {
+    "bucketSec": 600,
+    "points": [
+     {
+      "ts": 1797519000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 9000
+     },
+     {
+      "ts": 1797519600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 7
+     },
+     {
+      "ts": 1797735600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 3
+     },
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 2,
+      "contextTokens": 0,
+      "spentTokens": 1011
+     }
+    ],
+    "providers": {
+     "claude": [
+      {
+       "ts": 1797519000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 9000
+      },
+      {
+       "ts": 1797519600,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 7
+      },
+      {
+       "ts": 1798037400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 110
+      },
+      {
+       "ts": 1798038000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 220
+      },
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 1001
+      }
+     ],
+     "codex": [
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 10
+      }
+     ],
+     "Codex": [
+      {
+       "ts": 1797735600,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 3
+      }
+     ],
+     "gemini": [
+      {
+       "ts": 1798072200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 2005
+      }
+     ]
+    },
+    "providerPoints": [
+     {
+      "ts": 1797519000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 9000,
+      "provider": "claude"
+     },
+     {
+      "ts": 1797519600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 7,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 1001,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 10,
+      "provider": "codex"
+     },
+     {
+      "ts": 1797735600,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 3,
+      "provider": "Codex"
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005,
+      "provider": "gemini"
+     }
+    ]
+   }
+  },
+  {
+   "target": "/v1/cost/timeseries?since=%20&bucket=0",
+   "body": {
+    "bucketSec": 600,
+    "points": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 2,
+      "contextTokens": 0,
+      "spentTokens": 1011
+     }
+    ],
+    "providers": {
+     "claude": [
+      {
+       "ts": 1798037400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 110
+      },
+      {
+       "ts": 1798038000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 220
+      },
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 1001
+      }
+     ],
+     "codex": [
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 10
+      }
+     ],
+     "gemini": [
+      {
+       "ts": 1798072200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 2005
+      }
+     ]
+    },
+    "providerPoints": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 1001,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 10,
+      "provider": "codex"
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005,
+      "provider": "gemini"
+     }
+    ]
+   }
+  },
+  {
+   "target": "/v1/cost/timeseries?since=-1&bucket=1.5",
+   "body": {
+    "bucketSec": 600,
+    "points": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 2,
+      "contextTokens": 0,
+      "spentTokens": 1011
+     }
+    ],
+    "providers": {
+     "claude": [
+      {
+       "ts": 1798037400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 110
+      },
+      {
+       "ts": 1798038000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 220
+      },
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 1001
+      }
+     ],
+     "codex": [
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 10
+      }
+     ],
+     "gemini": [
+      {
+       "ts": 1798072200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 2005
+      }
+     ]
+    },
+    "providerPoints": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 1001,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 10,
+      "provider": "codex"
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005,
+      "provider": "gemini"
+     }
+    ]
+   }
+  },
+  {
+   "target": "/v1/cost/timeseries?since=1798072260&bucket=86400",
+   "body": {
+    "bucketSec": 86400,
+    "points": [
+     {
+      "ts": 1798070400,
+      "sessions": 3,
+      "contextTokens": 0,
+      "spentTokens": 3016
+     }
+    ],
+    "providers": {
+     "claude": [
+      {
+       "ts": 1798070400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 1001
+      }
+     ],
+     "codex": [
+      {
+       "ts": 1798070400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 10
+      }
+     ],
+     "gemini": [
+      {
+       "ts": 1798070400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 2005
+      }
+     ]
+    },
+    "providerPoints": [
+     {
+      "ts": 1798070400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 1001,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798070400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 10,
+      "provider": "codex"
+     },
+     {
+      "ts": 1798070400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005,
+      "provider": "gemini"
+     }
+    ]
+   }
+  },
+  {
+   "target": "/v1/cost/timeseries?since=99999999999999999999&bucket=abc",
+   "body": {
+    "bucketSec": 600,
+    "points": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 2,
+      "contextTokens": 0,
+      "spentTokens": 1011
+     }
+    ],
+    "providers": {
+     "claude": [
+      {
+       "ts": 1798037400,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 110
+      },
+      {
+       "ts": 1798038000,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 220
+      },
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 1001
+      }
+     ],
+     "codex": [
+      {
+       "ts": 1798075200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 10
+      }
+     ],
+     "gemini": [
+      {
+       "ts": 1798072200,
+       "sessions": 1,
+       "contextTokens": 0,
+       "spentTokens": 2005
+      }
+     ]
+    },
+    "providerPoints": [
+     {
+      "ts": 1798037400,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 110,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798038000,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 220,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 1001,
+      "provider": "claude"
+     },
+     {
+      "ts": 1798075200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 10,
+      "provider": "codex"
+     },
+     {
+      "ts": 1798072200,
+      "sessions": 1,
+      "contextTokens": 0,
+      "spentTokens": 2005,
+      "provider": "gemini"
+     }
+    ]
+   }
+  }
+ ],
+ "limitSeries": {
+  "points": [],
+  "providers": {}
+ },
+ "quotas": {
+  "providers": [
+   {
+    "key": "chatgpt",
+    "provider": "codex-cli",
+    "label": "ChatGPT",
+    "plan": null,
+    "usedWeeklyPct": null,
+    "remainWeeklyPct": null,
+    "resetWeeklyAt": null,
+    "sampledAt": null
+   },
+   {
+    "key": "claude",
+    "provider": "claude-code",
+    "label": "Claude",
+    "plan": null,
+    "usedWeeklyPct": null,
+    "remainWeeklyPct": null,
+    "resetWeeklyAt": null,
+    "sampledAt": null
+   },
+   {
+    "key": "gemini",
+    "provider": "antigravity-cli",
+    "label": "Gemini",
+    "plan": null,
+    "usedWeeklyPct": null,
+    "remainWeeklyPct": null,
+    "resetWeeklyAt": null,
+    "sampledAt": null
+   },
+   {
+    "key": "grok",
+    "provider": "grok-cli",
+    "label": "Grok",
+    "plan": null,
+    "usedWeeklyPct": null,
+    "remainWeeklyPct": null,
+    "resetWeeklyAt": null,
+    "sampledAt": null
+   }
+  ]
+ }
+}

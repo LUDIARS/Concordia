@@ -1,3 +1,4 @@
+// Domain: revisor-credentials
 // Revisor の連携の設定の状態と解決 (TS 版 revisor-config.ts の写し)。説明は revisor_config.hpp。
 #include "pr/revisor_config.hpp"
 

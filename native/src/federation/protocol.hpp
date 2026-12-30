@@ -1,9 +1,12 @@
+// Domain: federation
 // 連合リンク wire protocol v1 のうち、C++ 版の管制が扱うフレーム (TS 版 protocol.ts の写し)。
 // 扱うもの: hello / welcome / error と、タスクの配布 (SPEC-FED-TASK-ASSIGN) の 7 種。
+// セッションの会話の chat-* (決定 83) は C++ 版で足したもの。形と読み方は chat_frames.hpp。
 // 拠点のセッション・Discord の中継・調査の中継 (event / ingress / egress / inquiry / mirror / config / activity-report) は
 // Nexus へ移す側 (計画の第 1 章) なので作らない。届いたら未知の type として unknown_type で弾く (計画の決定 19)。
 // 廃止フレーム usage-report は TS 版と同じく本文を読まずに捨てる。
 #pragma once
+#include "federation/chat_frames.hpp"
 #include "federation/task_policy.hpp"
 
 #include <cstdint>
@@ -49,6 +52,18 @@ struct TaskClaimFrame {
 	int capacity = 0;	//0〜32
 	TaskCapabilities capabilities;
 };
+//人の権限が要る作業に付ける承認の印 (nexus-cc-intake 第 10 章)。無いのは「人の権限が要らないと見た作業」
+struct TaskApproval {
+	std::string card_id;	//Cc の判断カードの ID。カードの無い承認は <出所>:<ID> (1〜200)
+	ApprovalScope scope = ApprovalScope::Other;
+	std::string answer;	//人の返事の文 (1〜2000。JS の長さ)
+	std::string approved_by;	//1〜200。管理トークンの操作なら admin-token
+	std::int64_t approved_at = 0;	//epoch ms
+	bool operator==(const TaskApproval&) const = default;
+};
+inline constexpr std::size_t kApprovalAnswerMax = 2000;
+inline constexpr const char* kAdminTokenActor = "admin-token";
+inline constexpr std::size_t kBriefMaxChars = 8000;	//受け手が読める依頼文の長さ
 struct TaskAssignment {
 	std::string assignment_id;
 	std::string task_id;
@@ -59,7 +74,8 @@ struct TaskAssignment {
 	std::string provider;
 	TaskDataClass data_class = TaskDataClass::Internal;
 	bool untrusted_input = false;
-	std::string brief;	//1〜8000 (JS の長さ)
+	std::string brief;	//1〜kBriefMaxChars (JS の長さ)
+	std::optional<TaskApproval> approval = std::nullopt;
 };
 struct TaskAssignFrame {
 	std::string request_id;
@@ -83,6 +99,7 @@ struct TaskVerdictFrame {
 struct TaskUsage {
 	std::int64_t input_tokens = 0;
 	std::int64_t output_tokens = 0;
+	bool operator==(const TaskUsage&) const = default;
 };
 struct TaskResultFrame {
 	std::string assignment_id;
@@ -103,7 +120,8 @@ struct RetiredFrame {
 };
 
 using Frame = std::variant<HelloFrame, WelcomeFrame, ErrorFrame, TaskClaimFrame, TaskAssignFrame, TaskHeartbeatFrame, TaskLeaseFrame,
-	TaskVerdictFrame, TaskResultFrame, TaskResultAckFrame, RetiredFrame>;
+	TaskVerdictFrame, TaskResultFrame, TaskResultAckFrame, RetiredFrame, ChatWatchFrame, ChatUnwatchFrame, ChatSendFrame, ChatReplyFrame,
+	ChatControlFrame, ChatSnapshotFrame, ChatMessagesFrame, ChatAckFrame, ChatClosedFrame>;
 
 enum class ParseFailure { InvalidFrame, UnsupportedVersion, UnknownType };
 std::string_view name_of(ParseFailure reason);
@@ -112,6 +130,7 @@ struct ParseResult {
 	std::optional<Frame> frame;
 	ParseFailure reason = ParseFailure::InvalidFrame;
 	std::string detail;	//200 字まで
+	std::string type;	//読めなかったときも、種類が分かれば入る
 };
 
 ParseResult parse_frame(std::string_view text);

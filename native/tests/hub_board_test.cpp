@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Hub の表: 前の値を出さない (受入条件 2)、カードを閉じる条件 (3)、owner の絞り込み (4)
 #include "hub/hub_board.hpp"
 #include "hub_fixture.hpp"
@@ -13,7 +14,7 @@ namespace {
 
 HubConfig config() {
 	HubConfig c;
-	c.services.push_back(HubServiceConfig{"actio", "Actio", "http://127.0.0.1:1", std::nullopt, std::string("secret")});
+	c.services.push_back(HubServiceConfig{.code = "actio", .name = "Actio", .base_url = "http://127.0.0.1:1", .token_env = std::nullopt, .token = std::string("secret")});
 	return c;
 }
 

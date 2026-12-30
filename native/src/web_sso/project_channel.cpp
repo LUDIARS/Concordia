@@ -1,3 +1,4 @@
+// Domain: web-access
 #include "web_sso/project_channel.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -11,7 +12,9 @@
 #include <boost/beast/websocket.hpp>
 #include <boost/beast/websocket/ssl.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <concepts>
 #include <deque>
 #include <future>
 #include <map>
@@ -31,6 +34,8 @@ using lapilli::Json;
 namespace {
 
 constexpr std::int64_t kTokenMarginSeconds = 60;
+//Cernere が言う期限の上限 (1 年)。桁の外れた値で時刻の足し算があふれないようにする
+constexpr double kMaxTokenSeconds = 31536000.0;
 
 std::int64_t now_seconds() {
 	return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -60,6 +65,7 @@ public:
 	using Callback = std::function<void(beast::error_code)>;
 
 	template <class... Args>
+		requires std::constructible_from<Stream, Args...>
 	WsConnection(net::io_context& ioc, Target target, std::function<void(std::string)> on_message, std::function<void(const Connection*)> on_closed,
 		Args&&... args)
 		: ioc_(ioc), resolver_(net::make_strand(ioc)), ws_(std::forward<Args>(args)...), target_(std::move(target)),
@@ -150,14 +156,15 @@ private:
 		ws_.async_write(net::buffer(outbox_.front()), [self = this->shared_from_this()](beast::error_code ec, std::size_t) {
 			if (ec) return self->closed();
 			self->outbox_.pop_front();
-			if (!self->outbox_.empty()) self->write_next();
+			if (self->open_ && !self->outbox_.empty()) self->write_next();
 		});
 	}
 
 	void closed() {
 		if (!open_) return;
 		open_ = false;
-		outbox_.clear();
+		//先頭は async_write が本文を借りているので、終わりの handler が外すまで残す
+		while (outbox_.size() > 1) outbox_.pop_back();
 		beast::get_lowest_layer(ws_).close();
 		on_closed_(this);
 	}
@@ -173,6 +180,17 @@ private:
 	std::deque<std::string> outbox_;
 	std::atomic<bool> open_{false};
 };
+
+//Cernere の error は、断られた (資格が違う) のか、今は答えられない (DB の障害、混雑) のかで扱いが違う。後のほうでログインを捨てない。
+//新しい Cernere は error に {code, retryable} を載せる。載せない版は、障害のときの決まった文だけで見分ける
+bool is_temporary_failure(const Json& msg, const std::string& message) {
+	const auto found = msg.find("error");
+	if (found != msg.end() && found->is_object()) {
+		const auto retryable = found->find("retryable");
+		return retryable != found->end() && retryable->is_boolean() && retryable->get<bool>();
+	}
+	return message == "Enterprise session is temporarily unavailable";
+}
 
 struct Outcome {
 	enum class Kind { Ok, Rejected, Unavailable } kind = Kind::Ok;
@@ -261,7 +279,7 @@ struct CernereProjectChannel::Impl {
 		}
 		if (access.empty()) throw CernereUnavailable("Cernere project login returned no token");
 		std::lock_guard lock(mutex);
-		token = std::make_pair(access, now + static_cast<std::int64_t>(expires_in));
+		token = std::make_pair(access, now + static_cast<std::int64_t>(std::min(expires_in, kMaxTokenSeconds)));
 		return access;
 	}
 
@@ -291,8 +309,8 @@ struct CernereProjectChannel::Impl {
 			entry->set_value(Outcome{Outcome::Kind::Ok, msg->contains("payload") ? msg->at("payload") : Json(nullptr), ""});
 		} else {
 			const auto m = msg->find("message");
-			entry->set_value(Outcome{Outcome::Kind::Rejected, nullptr,
-				m != msg->end() && m->is_string() ? m->get<std::string>() : "Cernere rejected the request"});
+			const std::string message = m != msg->end() && m->is_string() ? m->get<std::string>() : "Cernere rejected the request";
+			entry->set_value(Outcome{is_temporary_failure(*msg, message) ? Outcome::Kind::Unavailable : Outcome::Kind::Rejected, nullptr, message});
 		}
 	}
 

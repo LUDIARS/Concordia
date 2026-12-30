@@ -75,7 +75,7 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 | `pr_number` / `pr_title` / `pr_url` | 由来 PR |
 | `develop_sha` | マージ後の develop HEAD |
 | `start_approved_by` | develop版の確認開始を承認した principal |
-| `promotion_approved_by` | main昇格を承認した別 principal |
+| `promotion_approved_by` | main昇格を承認した principal (1 人で両方行ったときは `start_approved_by` と同じ値) |
 | `status` | `pending` → `confirming` → `confirmed` / `rejected` / `failed` |
 | `memoria_task_id` | Memoria に積んだ確認タスク id (null = 連携失敗) |
 | `error` | 起動失敗時の理由 |
@@ -131,9 +131,15 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 - それでも分からなければ、行を今の段 (`pending` か `confirming`) に残し、理由を `error` に書く。同じコマンドで続けられる。
 - main 版へ戻せなかったときは、そう伝える。`/confirm ng` は `confirming` のまま残り、もう一度出せる。
 
+C++ 版 (`native/`) だけの違い:
+
+- 確認の操作は 1 本の列で順に進める。操作の途中に来た物は断らず、終わってから始める。
+- liveness は起動の後の記録だけを見る (Excubitor の確かめは 60 秒おき)。150 秒待っても無ければ「起動した」とみなす。
+
 `/confirm ok <service>`:
 1. testing claim
-2. 確認開始者とは別 principal の承認を要求する (二者承認)
+2. だれの承認かを記録する。既定では開始した人がそのまま OK を出せる (個人で使う形)。組織で使うときは
+   env `CONCORDIA_CONFIRM_SEPARATE_APPROVER=1` で、確認開始者とは別 principal の承認を要求する (二者承認)
 3. 確認開始時に記録した exact `develop_sha` と現在の `origin/develop` が一致することを確認する
 4. fetch時点の `origin/main` を lease 値として、承認済みSHAそのものを
    `--force-with-lease=refs/heads/main:<expected>` で pushする。main/developのどちらかが
@@ -141,6 +147,9 @@ main 反映までを Concordia が自動でやり、 人間は Discord で 2 回
 5. Excubitor: develop 版を stop → main 版を start
 6. `confirm_runs.status = confirmed`。 全部の行を閉じてから確認タスクを done に (閉じられなかった物は答えに書く)
 7. testing release
+
+**C++ 版**: サービス間の通信を開くと (`CONCORDIA_SERVICE_LINK=1`)、ここでの Excubitor への起動と停止は [service-chain.md](service-chain.md) の運び方に変わる。
+死活を自分では待たず、Excubitor が確かめた結果で決める。途中で Concordia が再起動しても、続きから終わらせる。
 
 ## 8. 実装スコープ
 

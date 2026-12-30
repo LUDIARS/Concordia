@@ -1,3 +1,5 @@
+// Domain: session-message-webui
+// @spec セッションメッセージ層 — 後続フェーズ設計 / 1. WebUI / 1.4 通知 (Web Push・確定)
 #include "web_push/sender.hpp"
 
 #include "web_push/encryption.hpp"
@@ -96,7 +98,7 @@ WebPushService::WebPushService(WebPushRepository& repo, PushSender sender, std::
 DeliveryReport WebPushService::notify(const Notification& notification) {
 	DeliveryReport report;
 	const std::string payload = notification_payload(notification);
-	for (const auto& subscription : repo_.list_active()) {
+	for (const auto& subscription : repo_.list_active(notification.owner_user_id)) {
 		++report.attempted;
 		const auto outcome = sender_.send(subscription, payload);
 		try {

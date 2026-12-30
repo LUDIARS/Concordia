@@ -1,3 +1,4 @@
+// Domain: service-status
 // TS 版 src/service-status/policy.test.ts の場合を写したもの
 #include "service_status/projection.hpp"
 

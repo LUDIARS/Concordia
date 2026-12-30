@@ -1,3 +1,4 @@
+// Domain: governance
 // Revisor の local PR の一覧の Markdown (TS 版 local-pr-listing.ts の写し)。説明は local_listing.hpp。
 #include "pr/local_listing.hpp"
 

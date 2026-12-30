@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // 転送本文と転送ヘッダ・お知らせの拾い分け (TS 版 src/discord-chat-relay/payload.ts・notice.ts・relay-headers.ts の写し。
 // spec/feature/discord-chat-relay.md §転送・§お知らせチャンネル、DCR-INV-06・13・14)。
 // Discord に依存しない。本文は version 1 (お知らせは kind: "notice" を足す)、キーの順は TS 版の JSON.stringify と同じ。

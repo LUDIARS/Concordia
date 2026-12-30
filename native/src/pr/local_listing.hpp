@@ -1,3 +1,4 @@
+// Domain: governance
 // Revisor の local PR の一覧の Markdown (TS 版 src/pr/local-pr-listing.ts の写し。/rv-prs と GET /v1/prs/revisor/digest が使う)。
 //   - 見出しと「PR = Revisor local PR」の注記を毎回付ける
 //   - open は checkStatus の急ぎの順 (要対応 → 失敗 → 実行中 → 待ち → Test OK → ほか)、同じ中は更新の新しい順。既定 15 件、

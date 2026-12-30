@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しの記録と要約 (TS 版 triage-report.ts の写し)。説明は report.hpp。
 #include "taskflow/report.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の GET /api/tasks をページごとに読む (TS 版 src/taskflow/actio-task-pages.ts の写し、CC-AT-PAGE-01 / 02)。
 // 古い Actio は { tasks } (1 ページ、nextCursor 無し)、新しい Actio は { tasks, nextCursor } (要約だけ)。
 // nextCursor が無い・null・空なら最後のページ。同じ cursor が 2 度来たら止める (無限に回らない)。

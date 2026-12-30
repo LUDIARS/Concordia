@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 
+import { sendWrite } from "../../../lib/admin-token.js";
 import { putJson } from "./common.js";
 
 interface SkillRwfBinding {
@@ -89,7 +90,7 @@ export function ReactionSkillWorkflowsPanel({
   async function rescan() {
     setBusy("rescan"); setError(null);
     try {
-      const r = await fetch("/v1/skills/refresh", { method: "POST" });
+      const r = await sendWrite("/v1/skills/refresh", { method: "POST" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       await refresh();
     } catch (err) { setError((err as Error).message); } finally { setBusy(null); }
@@ -116,7 +117,7 @@ export function ReactionSkillWorkflowsPanel({
   async function remove(emoji: string) {
     setBusy(`rm:${emoji}`); setError(null);
     try {
-      const r = await fetch(`/v1/admin/reaction-skill-workflows/${encodeURIComponent(emoji)}`, {
+      const r = await sendWrite(`/v1/admin/reaction-skill-workflows/${encodeURIComponent(emoji)}`, {
         method: "DELETE",
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -127,7 +128,7 @@ export function ReactionSkillWorkflowsPanel({
   async function migrate() {
     setBusy("migrate"); setError(null);
     try {
-      const r = await fetch("/v1/reaction-workflow/migrate-builtin", { method: "POST" });
+      const r = await sendWrite("/v1/reaction-workflow/migrate-builtin", { method: "POST" });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setMigrateResult(await r.json() as MigrateResponse);
       await refresh();
@@ -137,7 +138,7 @@ export function ReactionSkillWorkflowsPanel({
   async function installPresets() {
     setBusy("presets"); setError(null);
     try {
-      const response = await fetch("/v1/admin/reaction-skill-workflows/presets", { method: "POST" });
+      const response = await sendWrite("/v1/admin/reaction-skill-workflows/presets", { method: "POST" });
       if (!response.ok) throw new Error(`初期定義を追加できません (${response.status})`);
       await refresh();
     } catch (err) { setError((err as Error).message); } finally { setBusy(null); }

@@ -15,6 +15,12 @@
     },
     {
       "pathPattern": "(^|/)tests/daily-goal-run[^/]*\\.test\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/daily_goals/"
+    },
+    {
+      "pathPattern": "^native/tests/(?:daily_goals|daily_goals_runtime)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Explain who posted the daily goal, what was read from the post, which evidence and one-shot judgment each checkpoint produced, whether the poster was alerted, why the goal stopped, and whether the day summary reached Memoria.",

@@ -11,7 +11,7 @@
       "pathPattern": "(^|/)src/bootstrap(?:/.*)?$"
     },
     {
-      "pathPattern": "(^|/)src/(app|server|events|errors|sweeper|chat-worker|cost-worker|discord-worker)\\.ts$"
+      "pathPattern": "(^|/)src/(app|server|events|events-async-listener\\.test|errors|sweeper|chat-worker|cost-worker|discord-worker)\\.ts$"
     },
     {
       "pathPattern": "(^|/)src/workflow/[^/]+$"
@@ -33,6 +33,12 @@
     },
     {
       "pathPattern": "(^|/)tools/ensure-develop-clones.mjs$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/app/"
+    },
+    {
+      "pathPattern": "(^|/)native/src/(?:worker_)?main\\.[ch]pp$"
     }
   ],
   "cardTemplate": "Summarise the runtime-orchestration domain: periodic runtime loops and their lifecycle ownership.",

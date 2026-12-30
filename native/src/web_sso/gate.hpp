@@ -1,3 +1,4 @@
+// Domain: web-access
 // 公開ホストの入口判定 (spec/feature/web-sso.md CC-SSO-INV-01〜04)。TS 版 src/web-sso/gate.ts と同じ判定・同じ文言。
 //  - 公開側でない要求 (loopback / Tailscale) は今の境界のまま通す (Local)。
 //  - 公開側は Cookie の企業セッションを Cernere で verify する。無い・失効なら cf-access-jwt-assertion で

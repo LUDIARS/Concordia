@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "notify/discord_config.hpp"
 
 namespace concordia::notify {

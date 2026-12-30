@@ -4,6 +4,7 @@
  */
 
 import { adminTokenHeaders, sendWithAdminToken } from "../../lib/admin-token.js";
+import { RESULT_UNKNOWN } from "../../lib/cc-request.js";
 import { ownerClaudeHeaders } from "../../lib/owner-claude-view.js";
 
 export type LaunchProposalKind = "owner-task" | "kaizen-fix" | "agent-request";
@@ -132,6 +133,8 @@ export interface ControlCardView {
   reminder_text: string | null;
   card_group: string | null;
   triaged_by: string | null;
+  /** 個人のカードの持ち主 (C++ 版だけ)。 */
+  owner_user_id?: string | null;
 }
 
 export interface PlanStep { text: string; status: "pending" | "in_progress" | "completed" }
@@ -205,7 +208,8 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown; s
   const response = init?.adminToken ? await sendWithAdminToken(send) : await send({});
   if (!response.ok) {
     const data = await response.json().catch(() => null) as { error?: unknown } | null;
-    throw new ApiError(typeof data?.error === "string" ? data.error : `HTTP ${response.status}`, response.status);
+    const code = typeof data?.error === "string" ? data.error : `HTTP ${response.status}`;
+    throw new ApiError(code === "handler_timeout" ? RESULT_UNKNOWN : code, response.status);
   }
   return await response.json() as T;
 }
@@ -228,7 +232,7 @@ export const controlApi = {
   selectDeskProject: (id: string, project: string) =>
     call(`/v1/desk/requests/${encodeURIComponent(id)}/project`, { method: "POST", body: { project } }),
   retryDeskLaunch: (id: string) =>
-    call(`/v1/desk/requests/${encodeURIComponent(id)}/retry-launch`, { method: "POST" }),
+    call(`/v1/desk/requests/${encodeURIComponent(id)}/retry-launch`, { method: "POST", adminToken: true }),
   submitDesk: (input: { client_request_id: string; body: string; provider: "claude" | "codex"; project?: string }) =>
     call<{ request: DeskRequestView; existing: boolean }>("/v1/desk/requests", { method: "POST", body: input }),
   cards: (state: "open" | "closed" | "all" | "discarded", signal?: AbortSignal) => call<ControlCardList>(`/v1/control/cards?state=${state}`, { signal }),

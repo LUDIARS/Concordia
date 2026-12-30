@@ -1,0 +1,65 @@
+{
+  "schema": "1.0.0",
+  "service": "metrics",
+  "revision": 1,
+  "summary": "metrics synthetic provider",
+  "answers": [
+    {
+      "subject": "metrics.count.check",
+      "version": "1.0.0",
+      "summary": "Validate count",
+      "needs": {
+        "count": {
+          "type": "positive",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "valid",
+          "gives": {},
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "refused",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "manual"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 5000,
+        "retainMs": 86400000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "metrics.count.check"
+        ],
+        "resource": [
+          "project",
+          "count"
+        ],
+        "approval": "none"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [],
+  "machines": []
+}

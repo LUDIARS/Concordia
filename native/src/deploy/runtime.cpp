@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの I/O の側 (P7g)。説明は runtime.hpp。
 #include "deploy/runtime.hpp"
 
@@ -53,7 +54,11 @@ std::optional<RevisorChanges> parse_revisor_changes(const Json& body) {
 	const auto prs = body.find("pullRequests");
 	const auto notice = body.find("notice");
 	if (prs == body.end() || !prs->is_array() || notice == body.end() || !notice->is_string()) return std::nullopt;
-	return RevisorChanges{prs->size(), notice->get<std::string>()};
+	RevisorChanges out{prs->size(), notice->get<std::string>()};
+	for (const auto& pr : *prs) {
+		if (pr.is_object() && pr.contains("number") && pr.at("number").is_number_integer()) out.numbers.push_back(std::to_string(pr.at("number").get<std::int64_t>()));
+	}
+	return out;
 }
 
 std::optional<RevisorChanges> fetch_revisor_changes(const HttpFetch& fetch, const std::string& base_url, const std::string& repository,
@@ -164,6 +169,18 @@ void DeployNoticeRuntime::post_channel(const std::string& key, const std::string
 	}
 }
 
+void DeployNoticeRuntime::post_subsidiary_channel(const std::string& channel_id, const std::optional<std::string>& bot_token_enc, const std::string& content) const {
+	std::optional<std::string> token;
+	if (bot_token_enc && shared::is_encrypted(*bot_token_enc)) token = read_discord_setting(bot_token_enc, options_.box);
+	if (!(token && options_.rest_for_token) && !options_.rest) {
+		throw std::runtime_error("subsidiary deployment channel has no bot credential (subsidiary token unset and HQ bot token unavailable)");
+	}
+	const auto sent = token && options_.rest_for_token ? options_.rest_for_token(*token).send_message(channel_id, content) : options_.rest->send_message(channel_id, content);
+	if (sent.ok) return;
+	if (sent.status == 0) throw std::runtime_error("subsidiary deployment channel request failed: " + sent.error);
+	throw std::runtime_error("subsidiary deployment channel rejected request (" + std::to_string(sent.status) + ")");
+}
+
 void DeployNoticeRuntime::post_deploy_channel(const std::string& content) const { post_channel(kDeployChannelKey, "deployment", content); }
 
 bool DeployNoticeRuntime::post_system_channel(const std::string& content) const {
@@ -184,6 +201,9 @@ DeliveryPorts DeployNoticeRuntime::deploy_ports() const {
 	ports.discord = [webhook](const std::string& name, const std::string& content) { webhook(name, content, false); };
 	ports.slack = [webhook](const std::string& name, const std::string& content) { webhook(name, content, true); };
 	ports.cc_channel = [this](const std::string& content) { post_deploy_channel(content); };
+	ports.subsidiary_channel = [this](const std::string& channel_id, const std::optional<std::string>& token, const std::string& content) {
+		post_subsidiary_channel(channel_id, token, content);
+	};
 	return ports;
 }
 
@@ -193,6 +213,9 @@ DeliveryPorts DeployNoticeRuntime::release_ports() const {
 	ports.discord = [](const std::string& name, const std::string&) { throw std::runtime_error("deployment webhook is not configured: " + name); };
 	ports.slack = ports.discord;
 	ports.cc_channel = [this](const std::string& content) { post_channel(kReleaseChannelKey, "release", content); };
+	ports.subsidiary_channel = [this](const std::string& channel_id, const std::optional<std::string>& token, const std::string& content) {
+		post_subsidiary_channel(channel_id, token, content);
+	};
 	return ports;
 }
 
@@ -211,8 +234,10 @@ DeploymentLookup DeployNoticeRuntime::deployment_lookup() const {
 			if (index) row = rows[*index];
 		}
 		if (!row) return std::nullopt;
-		return DeployProject{row->repo_origin, deploy_targets(row->deploy_notify, row->deploy_notification, row->revisor_workflow, hq_deploy_targets())};
+		return DeployProject{row->repo_origin,
+			deploy_targets(row->project, row->deploy_notify, row->deploy_notification, row->revisor_workflow, hq_deploy_targets(), options_.subsidiaries), row->code};
 	};
+	lookup.resolved_reports = resolved_reports_;
 	lookup.changes = [this](const std::string& repository, const std::string& from, const std::string& to) -> std::optional<RevisorChanges> {
 		if (!options_.revisor_base_url) return std::nullopt;
 		std::string base;
@@ -229,8 +254,7 @@ DeploymentLookup DeployNoticeRuntime::deployment_lookup() const {
 
 DeploymentOutcome DeployNoticeRuntime::service_deployed(const ServiceDeployedEvent& event) {
 	auto* ledgers = options_.ledgers;
-	return handle_service_deployment(event, [ledgers](const std::string& code, const std::string& hash) { return ledgers->claim_deployment(code, hash); },
-		deployment_lookup(), deploy_ports());
+	return handle_service_deployment(event, ledgers->deployment(event.code, event.current_hash), deployment_lookup(), deploy_ports());
 }
 
 ReleaseOutcome DeployNoticeRuntime::release_published(const ReleasePublishedEvent& event) {
@@ -238,12 +262,28 @@ ReleaseOutcome DeployNoticeRuntime::release_published(const ReleasePublishedEven
 	const auto targets = [this](const std::string& repository) {
 		std::optional<ReleaseProject> project;
 		if (options_.projects) {
-			if (const auto row = options_.projects->find_by_repo_origin(repository)) project = ReleaseProject{row->release_notification, row->revisor_workflow};
+			if (const auto row = options_.projects->find_by_repo_origin(repository)) project = ReleaseProject{row->project, row->release_notification, row->revisor_workflow};
 		}
-		return release_targets(project, hq_release_targets());
+		return release_targets(project, hq_release_targets(), options_.subsidiaries);
 	};
-	return handle_release_published(event, [ledgers](const std::string& repository, const std::string& tag) { return ledgers->claim_release(repository, tag); },
-		targets, release_ports());
+	return handle_release_published(event, ledgers->release(event.repository, event.tag), targets, release_ports());
+}
+
+DeployNoticeRuntime::ServiceNotice DeployNoticeRuntime::service_notice(const std::string& sender, const std::string& sender_name, const std::string& notice_id,
+	const std::string& text) {
+	if (!discord_setting(kSystemChannelKey) || !options_.rest) return ServiceNotice::Unconfigured;
+	const std::string kTarget = "system-channel";
+	const auto ledger = options_.ledgers->service(sender, notice_id);
+	if (!ledger.begin({kTarget})) return ServiceNotice::Duplicate;
+	try {
+		if (!post_system_channel(neutralize_package_update_text("📨 " + sender_name + ": " + text))) throw std::runtime_error("system Discord channel is not configured");
+		ledger.delivered(kTarget);
+	} catch (...) {
+		ledger.end();
+		throw;
+	}
+	ledger.end();
+	return ServiceNotice::Delivered;
 }
 
 bool DeployNoticeRuntime::deploy_channel_configured() const { return discord_setting(kDeployChannelKey).has_value(); }

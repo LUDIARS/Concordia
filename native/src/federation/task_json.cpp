@@ -1,3 +1,4 @@
+// Domain: federation
 #include "federation/task_json.hpp"
 
 #include <lapilli/text.hpp>
@@ -31,7 +32,7 @@ Json task_view_json(const TaskView& view) {
 		result = Json{{"outcome", view.result->outcome}, {"summary", view.result->summary}, {"resultUrl", optional_json(view.result->result_url)},
 			{"usage", usage}};
 	}
-	return Json{
+	Json out{
 		{"taskId", view.task_id},
 		{"state", name_of(view.state)},
 		{"stage", name_of(view.stage)},
@@ -45,8 +46,12 @@ Json task_view_json(const TaskView& view) {
 		{"createdAt", view.created_at},
 		{"verdict", verdict},
 		{"result", result},
+		{"resultUnknown", view.result_unknown},
 		{"declinedBy", strings(view.declined_by)},
 	};
+	//人の返事の文と名前は出さない
+	if (view.approval) out["approval"] = Json{{"cardId", view.approval->card_id}, {"scope", name_of(view.approval->scope)}};
+	return out;
 }
 
 Json runner_view_json(const RunnerView& view) {
@@ -90,7 +95,7 @@ SubmitParse parse_submit_task(std::string_view body) {
 	std::vector<std::string> unknown;
 	for (auto it = obj.begin(); it != obj.end(); ++it) {
 		const auto& key = it.key();
-		if (key != "project" && key != "provider" && key != "data_class" && key != "untrusted_input" && key != "brief" && key != "stage") {
+		if (key != "project" && key != "provider" && key != "data_class" && key != "untrusted_input" && key != "brief" && key != "stage" && key != "approval") {
 			unknown.push_back(key);
 		}
 	}
@@ -120,12 +125,17 @@ SubmitParse parse_submit_task(std::string_view body) {
 	if (!obj.contains("untrusted_input")) fail("untrusted_input", "Required");
 	else if (!obj["untrusted_input"].is_boolean()) fail("untrusted_input", "Expected boolean");
 	else untrusted = obj["untrusted_input"].get<bool>();
-	auto brief = text("brief", 8000);
+	auto brief = text("brief", kBriefMaxChars);
 	std::optional<TaskStage> stage = TaskStage::Review;
 	if (obj.contains("stage")) {
 		if (!obj["stage"].is_string() || !(stage = parse_stage(obj["stage"].get<std::string>()))) {
 			fail("stage", "Invalid enum value. Expected 'review' | 'work'");
 		}
+	}
+	std::optional<std::string> approval;
+	if (obj.contains("approval")) {
+		approval = text("approval", kApprovalAnswerMax);
+		if (data_class && *data_class != TaskDataClass::PersonalData) fail("approval", "only for data_class 'personal-data'");
 	}
 	out.detail = Json{{"formErrors", form}, {"fieldErrors", fields}};
 	if (!form.empty() || !fields.empty() || !project || !provider || !data_class || !untrusted || !brief || !stage) return out;
@@ -136,6 +146,7 @@ SubmitParse parse_submit_task(std::string_view body) {
 	input.brief = std::move(*brief);
 	input.stage = *stage;
 	out.input = std::move(input);
+	out.approval = std::move(approval);
 	return out;
 }
 

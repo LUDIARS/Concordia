@@ -1,7 +1,9 @@
+// Domain: federation
 // 管制がランナーへタスクを配る判断 (SPEC-FED-TASK-ASSIGN、TS 版 task-assignment-policy.ts の写し)。純関数だけを置く。
 // - 管制は LLM を動かさない。ここでの判断は表引き・数値比較・状態遷移だけ (CC-TASK-INV-01)
 // - 1 つのタスクに有効な貸出は 1 つだけ。結果を受け付けるのは貸出の持ち主だけ (CC-TASK-INV-03)
 // - 未信頼の入力は組織が置く専用ランナーにだけ渡す (CC-TASK-INV-06)
+// - 個人情報の作業は、人の承認の印が無ければ個人のランナー (Nexus) に渡さない。渡しても Nexus が断り、断られた作業は同じランナーへ二度と行かない
 // 契約 (contract) は配り先のランナーの種類 (管制が確かめたもの) で決まる (2026-12-14 利用者の決定「個人契約にする」、
 // 本部レビュー §8.4): 個人のランナー (Nexus) へは持ち主の個人のサブスク (subscription)、組織の専用ランナーへは組織キー (org-key)。
 // ランナーがその契約を claim で申告していなければ配らない。計画の決定 24
@@ -22,7 +24,9 @@ enum class RunnerKind { Personal, OrgDedicated };
 enum class TaskVerdict { Proceed, AlreadyDone, NeedsHuman, Reject };
 enum class TaskOutcome { Done, Failed, Declined };
 enum class AssignmentState { Queued, Leased, Done, Failed, NeedsHuman, Rejected };
-enum class RunnerIneligibleReason { Disconnected, Full, Provider, Project, Contract, DataClass, UntrustedNeedsDedicated };
+//人が承認した範囲 (nexus-cc-intake 第 10 章)。知らない値は Other と同じに扱う
+enum class ApprovalScope { Irreversible, Data, Cost, Public, Secret, Product, Other };
+enum class RunnerIneligibleReason { Disconnected, Full, Provider, Project, Contract, DataClass, UntrustedNeedsDedicated, ApprovalRequired };
 enum class ResultRejectReason { NotHolder, Expired, UnknownAssignment };
 
 std::string_view name_of(TaskContract value);
@@ -34,6 +38,8 @@ std::string_view name_of(TaskOutcome value);
 std::string_view name_of(AssignmentState value);
 std::string_view name_of(RunnerIneligibleReason value);
 std::string_view name_of(ResultRejectReason value);
+std::string_view name_of(ApprovalScope value);
+std::optional<ApprovalScope> parse_approval_scope(std::string_view text);
 
 std::optional<TaskContract> parse_contract(std::string_view text);
 std::optional<TaskStage> parse_stage(std::string_view text);
@@ -54,6 +60,7 @@ struct AssignableTask {
 	std::string provider;
 	TaskDataClass data_class = TaskDataClass::Internal;
 	bool untrusted_input = false;
+	bool approved = false;	//人の承認の印が付いている
 };
 
 //管制から見たランナーの能力 (claim の申告と、管制が確かめた種類)
@@ -93,6 +100,7 @@ struct AssignmentRecord {
 	int attempts = 0;
 	//結果を受け付けた貸出 (再送を重複として扱うため)
 	std::optional<SettledLease> settled;
+	bool result_unknown = false;	//渡した後に返事が途絶えた。終わったのか途中なのか分からないので、渡し直さず人へ返す (needs-human)
 	bool operator==(const AssignmentRecord&) const = default;
 };
 
@@ -124,11 +132,14 @@ struct ResultDecision {
 	std::optional<ResultRejectReason> reason;	//accepted でないときだけ
 };
 
-//期限内の持ち主からだけ受け付け、受け付け済みの再送は重複として台帳を変えない
+//期限内の持ち主からだけ受け付け、受け付け済みの再送は重複として台帳を変えない。
+//期限の後でも、渡し直していなければ、持ち主の「終わった」「失敗した」は受け付ける (不明のままにしない)
 ResultDecision decide_result(const AssignmentRecord& record, std::string_view assignment_id, std::string_view runner_id,
 	std::int64_t now, const ResultInput& result);
 
-//期限切れの貸出を待ち行列へ戻す。上限回数に達したものは失敗。期限内の行は変えない
+//届けられなかった貸出を待ち行列へ戻す。上限回数に達したものは失敗
+AssignmentRecord return_undelivered(const AssignmentRecord& record);
+//期限切れの貸出は、結果が不明なまま人へ返す (二重に動かさない)。期限内の行は変えない
 AssignmentRecord expire_lease(const AssignmentRecord& record, std::int64_t now);
 
 } // namespace concordia::federation

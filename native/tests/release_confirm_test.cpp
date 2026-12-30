@@ -1,3 +1,4 @@
+// Domain: governance
 // P7f: develop の確認 (confirm_runs・確認の状態機械・develop マージの取り込み・クローンの場所・ビルド・/v1/confirm の口・
 // Discord の /confirm・/ex-run・/ex-reboot)。
 // 期待値は TS 版 (src/release/*・db/confirm-runs-repo.ts・api/confirm.ts・inbox/read-model.ts の confirmPendingItems・
@@ -13,7 +14,9 @@
 #include "release/clones.hpp"
 #include "release/confirm.hpp"
 #include "release/confirm_runs.hpp"
+#include "support/root_text.hpp"
 
+#include <lapilli/fs.hpp>
 #include <lapilli/json.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/test/check.hpp>
@@ -26,6 +29,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <memory>
 #include <random>
 #include <sstream>
 
@@ -62,13 +67,7 @@ bool same(const Json& actual, const Json& expected, const std::string& what = {}
 	return false;
 }
 
-std::string replace_all(std::string text, const std::string& from, const std::string& to) {
-	if (from.empty()) return text;
-	for (std::size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) text.replace(at, from.size(), to);
-	return text;
-}
-
-Json with_root(const Json& value, const std::string& root) { return lapilli::json::parse(replace_all(value.dump(), root, "<ROOT>")); }
+Json with_root(const Json& value, const std::string& root) { return test::mask_root(value, root); }
 
 Database memory_db() {
 	lapilli::sqlite::OpenOptions options;
@@ -111,6 +110,8 @@ struct TempDir {
 		std::random_device random;
 		path = fs::temp_directory_path() / (std::string("concordia-p7f-") + tag + "-" + std::to_string(random()));
 		LAPILLI_CHECK(fs::create_directory(path));
+		//Windows の短い名前 (RUNNER~1 など) を、git が返す長い名前にそろえる
+		path = fs::canonical(path);
 	}
 	~TempDir() { fs::remove_all(path); }
 };
@@ -122,7 +123,10 @@ const std::string& repos_script() {
 
 void run_script(const std::string& op, const fs::path& target, const std::string& extra = {}) {
 	lapilli::process::Spec spec;
-	spec.argv = {repos_script(), op, target.string()};
+#ifdef _WIN32
+	spec.argv = {"sh"};	//Git for Windows の sh で動かす
+#endif
+	spec.argv.insert(spec.argv.end(), {repos_script(), op, target.string()});
 	if (!extra.empty()) spec.argv.push_back(extra);
 	LAPILLI_CHECK(lapilli::process::run(spec).ok());
 }
@@ -148,6 +152,12 @@ std::vector<std::string> lines_of(const std::string& text) {
 	return out;
 }
 
+#ifdef _WIN32
+constexpr char kPathListSeparator = ';';
+#else
+constexpr char kPathListSeparator = ':';
+#endif
+
 //TS 版と同じ git の設定・偽の npm を PATH の先頭に置く (このテストの間だけ)
 struct GitEnvironment {
 	TempDir bin{"bin"};
@@ -158,7 +168,7 @@ struct GitEnvironment {
 		set_env("GIT_CONFIG_GLOBAL", "/dev/null");
 		run_script("fake-npm", bin.path);
 		saved_path = get_env("PATH");
-		set_env("PATH", bin.path.string() + ":" + saved_path);
+		set_env("PATH", bin.path.string() + kPathListSeparator + saved_path);
 		npm_log = bin.path / "npm.log";
 		set_env("FAKE_NPM_LOG", npm_log.string());
 	}
@@ -246,8 +256,9 @@ LAPILLI_TEST("確認の状態機械: 本物の git と偽の Excubitor で、止
 		Json task_calls = Json::array();
 		ConfirmServiceDeps deps;
 		deps.repo = &repo;
+		deps.separate_approver = true;	//TS 版の前の形で比べる
 		deps.control = [&](const std::string& code, excubitor::ServiceAction action) { return excubitor.control(code, action); };
-		deps.is_alive = [&](const std::string&) { return excubitor.is_alive(); };
+		deps.is_alive = [&](const std::string&, std::int64_t) { return excubitor.is_alive(); };
 		deps.git = git_process_command();
 		deps.npm = npm_process_command();
 		deps.workspace_roots = [&] { return std::vector<std::string>{root.string()}; };
@@ -292,7 +303,12 @@ LAPILLI_TEST("確認の状態機械: 本物の git と偽の Excubitor で、止
 			} catch (const std::exception& e) {
 				error = e.what();
 			}
-			if (step.contains("error")) {
+			if (name == "task_ref_missing" && op == "ok") {
+				//TS 版は、反映と起動が済んだ後に投げて 500 になった。C++ 版は済んだことを答え、閉じられなかったタスクを知らせる
+				LAPILLI_CHECK(!error);
+				LAPILLI_CHECK(actual.at("ok") == true);
+				LAPILLI_CHECK(actual.at("message").get<std::string>().find("Actio の確認タスクを完了にできませんでした: #") != std::string::npos);
+			} else if (step.contains("error")) {
 				LAPILLI_CHECK(error == std::optional<std::string>(step.at("error").get<std::string>()));
 			} else {
 				LAPILLI_CHECK(!error);
@@ -316,6 +332,223 @@ LAPILLI_TEST("確認の状態機械: 本物の git と偽の Excubitor で、止
 		}
 		LAPILLI_CHECK(same(cards, scenario.at("cards"), name + " cards"));
 	}
+}
+
+//起動・停止がうまくいかないときの台本。本物の Excubitor と同じく、サービスごとに動いているかを持つ
+struct FlakyExcubitor {
+	std::map<std::string, bool> up{{"concordia", true}, {"concordia-develop", false}};
+	std::map<std::string, std::string> trouble;	//"start:concordia" → refuse (失敗と答える)・lost (してから答えが切れる)・down (何もせず切れる)
+	std::vector<std::string> calls;
+	bool state_known = true;
+
+	excubitor::ControlResult control(const std::string& code, excubitor::ServiceAction action) {
+		const auto key = excubitor::service_action_name(action) + std::string(":") + code;
+		calls.push_back(key);
+		const auto it = trouble.find(key);
+		const std::string kind = it == trouble.end() ? std::string() : it->second;
+		const bool stops = action == excubitor::ServiceAction::stop;
+		if (kind == "down") throw excubitor::ExcubitorError("excubitor: unreachable");
+		if (kind == "refuse" || (stops && !up[code])) return {false, "service " + code + " is not managed", Json::object()};
+		up[code] = !stops;
+		if (kind == "lost") throw excubitor::ExcubitorError("excubitor: unreachable");
+		return {true, std::nullopt, Json::object()};
+	}
+};
+
+struct FlakyBench {
+	TempDir roots{"flaky"};
+	std::int64_t now_ms = 1797217200000;
+	int next_id = 0;
+	ConfirmRunsRepository repo{memory_db(), [this] { return now_ms; }, [this] { return "run-" + std::to_string(++next_id); }};
+	FlakyExcubitor excubitor;
+	std::vector<std::string> done;
+	std::unique_ptr<ConfirmService> service;
+
+	explicit FlakyBench(int runs = 1, bool separate_approver = false) {
+		for (const char* dir : {"Concordia/.git", "develop/Concordia/.git"}) fs::create_directories(roots.path / dir);
+		for (int i = 1; i <= runs; ++i) {
+			CreateConfirmRunInput input;
+			input.repo_origin = "LUDIARS/Concordia";
+			input.repo_name = "Concordia";
+			input.service_code = std::string("concordia");
+			input.pr_number = i;
+			const auto created = repo.create_if_absent(input);
+			repo.set_actio_task_reference(created.row.id, "actio:" + std::to_string(i));
+		}
+		ConfirmServiceDeps deps;
+		deps.repo = &repo;
+		deps.separate_approver = separate_approver;
+		deps.control = [this](const std::string& code, excubitor::ServiceAction action) { return excubitor.control(code, action); };
+		deps.is_alive = [this](const std::string& code, std::int64_t) { return std::optional<bool>(excubitor.up[code]); };
+		deps.is_running = [this](const std::string& code) { return excubitor.state_known ? std::optional<bool>(excubitor.up[code]) : std::nullopt; };
+		deps.git = [](const std::string&, const std::vector<std::string>& args) {
+			return GitResult{true, args[0] == "status" ? std::string() : std::string("0123456789012345678901234567890123456789"), std::nullopt};
+		};
+		deps.npm = [](const std::string&, const std::vector<std::string>&, std::chrono::milliseconds) {};
+		deps.workspace_roots = [this] { return std::vector<std::string>{roots.path.string()}; };
+		deps.sleep = [](std::chrono::milliseconds) {};
+		deps.now_ms = [this] { return now_ms; };
+		deps.complete_task = [this](const std::string&, const std::string& reference) {
+			if (reference == "actio:1") throw std::runtime_error("actio is down");
+			done.push_back(reference);
+		};
+		service = std::make_unique<ConfirmService>(deps);
+	}
+	bool up(const char* code) { return excubitor.up[code]; }
+	std::string status() { return repo.find("run-1")->status; }
+	void confirming() {
+		LAPILLI_CHECK(service->start("concordia", "a").ok);
+		excubitor.calls.clear();
+	}
+};
+
+LAPILLI_TEST("確認: Excubitor の答えが切れても投げず、main 版を動いている状態に戻す") {
+	{
+		//develop 版の起動が、何もしないまま切れる
+		FlakyBench bench;
+		bench.excubitor.trouble["start:concordia-develop"] = "down";
+		const auto result = bench.service->start("concordia", "a");
+		LAPILLI_CHECK(!result.ok);
+		LAPILLI_CHECK(result.message.find("main 版に戻しました") != std::string::npos);
+		LAPILLI_CHECK(bench.up("concordia") && !bench.up("concordia-develop"));
+		//待ちのまま残るので、もう一度始められる
+		LAPILLI_CHECK_EQ(bench.status(), std::string("pending"));
+		bench.excubitor.trouble.clear();
+		LAPILLI_CHECK(bench.service->start("concordia", "a").ok);
+	}
+	{
+		//起動はしたが、答えだけが切れた。送り直さず、今の状態を読んで続ける
+		FlakyBench bench;
+		bench.excubitor.trouble["start:concordia-develop"] = "lost";
+		LAPILLI_CHECK(bench.service->start("concordia", "a").ok);
+		LAPILLI_CHECK(bench.up("concordia-develop") && !bench.up("concordia"));
+		LAPILLI_CHECK_EQ(std::count(bench.excubitor.calls.begin(), bench.excubitor.calls.end(), "start:concordia-develop"), 1);
+	}
+	{
+		//main 版を止められない間は、同じポートの develop 版を起動しない
+		FlakyBench bench;
+		bench.excubitor.trouble["stop:concordia"] = "refuse";
+		const auto result = bench.service->start("concordia", "a");
+		LAPILLI_CHECK(!result.ok);
+		LAPILLI_CHECK(result.message.find("main 版は動いています") != std::string::npos);
+		LAPILLI_CHECK(bench.up("concordia") && !bench.up("concordia-develop"));
+		LAPILLI_CHECK_EQ(std::count(bench.excubitor.calls.begin(), bench.excubitor.calls.end(), "start:concordia-develop"), 0);
+		LAPILLI_CHECK_EQ(bench.status(), std::string("pending"));
+	}
+	{
+		//止まっている main 版の停止は失敗と返るが、目的は果たしている
+		FlakyBench bench;
+		bench.excubitor.up["concordia"] = false;
+		LAPILLI_CHECK(bench.service->start("concordia", "a").ok);
+		LAPILLI_CHECK(bench.up("concordia-develop"));
+	}
+	{
+		//main 版にも戻せなければ、そう言う
+		FlakyBench bench;
+		bench.excubitor.trouble["start:concordia-develop"] = "refuse";
+		bench.excubitor.trouble["start:concordia"] = "refuse";
+		const auto result = bench.service->start("concordia", "a");
+		LAPILLI_CHECK(result.message.find("戻せませんでした") != std::string::npos);
+		LAPILLI_CHECK(result.message.find("戻しました") == std::string::npos);
+	}
+}
+
+LAPILLI_TEST("確認の OK と NG: 途中で失敗しても、済んだ事と残った事を分けて残す") {
+	{
+		//戻せなかった NG は確認中のまま。もう一度出せる
+		FlakyBench bench;
+		bench.confirming();
+		bench.excubitor.trouble["start:concordia"] = "refuse";
+		LAPILLI_CHECK(!bench.service->ng("concordia", std::nullopt).ok);
+		LAPILLI_CHECK_EQ(bench.status(), std::string("confirming"));
+		bench.excubitor.trouble.clear();
+		LAPILLI_CHECK(bench.service->ng("concordia", std::nullopt).ok);
+		LAPILLI_CHECK_EQ(bench.status(), std::string("pending"));
+		LAPILLI_CHECK(bench.up("concordia"));
+	}
+	{
+		//develop 版が止まらない間は、main 版を起動しない
+		FlakyBench bench;
+		bench.confirming();
+		bench.excubitor.trouble["stop:concordia-develop"] = "down";
+		const auto result = bench.service->ok("concordia", "b");
+		LAPILLI_CHECK(!result.ok);
+		LAPILLI_CHECK(result.message.find("develop 版を止められませんでした") != std::string::npos);
+		LAPILLI_CHECK(!bench.up("concordia"));
+		LAPILLI_CHECK_EQ(bench.status(), std::string("confirming"));
+		bench.excubitor.trouble.clear();
+		LAPILLI_CHECK(bench.service->ok("concordia", "b").ok);
+		LAPILLI_CHECK(bench.up("concordia"));
+	}
+	{
+		//Actio のタスクが 1 件閉じられなくても、残りの確認は閉じる
+		FlakyBench bench(2);
+		bench.confirming();
+		const auto result = bench.service->ok("concordia", "b");
+		LAPILLI_CHECK(result.ok);
+		LAPILLI_CHECK(result.message.find("完了にできませんでした: #1") != std::string::npos);
+		LAPILLI_CHECK(bench.done == std::vector<std::string>{"actio:2"});
+		LAPILLI_CHECK(bench.repo.list_open().empty());
+	}
+}
+
+LAPILLI_TEST("/v1/confirm の操作: 管理トークンが要り、だれの操作かは名前でなく証明で決まる") {
+	FlakyBench bench;
+	http::TestingRouteDeps route;
+	route.workflow_enabled = true;
+	route.confirm = bench.service.get();
+	route.now_ms = [&] { return bench.now_ms; };
+	const auto call = [&](const std::string& action, const std::string& name, const http::RequestContext& context) {
+		lapilli::http::ServerRequest request;
+		request.method = "POST";
+		request.path = "/v1/confirm/" + action;
+		request.body = Json{{"service", "concordia"}, {"session_id", name}}.dump();
+		request.remote_address = "127.0.0.1";
+		return *http::handle_testing(route, request, context);
+	};
+	http::RequestContext tokenless;
+	tokenless.admin_actor = web_sso::AdminActor::Missing;
+	for (const char* action : {"start", "ok", "ng"}) LAPILLI_CHECK_EQ(call(action, "a", tokenless).status, 401);
+	LAPILLI_CHECK(bench.excubitor.calls.empty());
+	http::RequestContext tool;
+	tool.admin_actor = web_sso::AdminActor::Allowed;
+	tool.client = "tool-1";
+	LAPILLI_CHECK_EQ(call("start", "a", tool).status, 403);
+	http::RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
+	//1 人で始めて OK まで出せる。だれが行ったかは、名前でなく証明で残る
+	LAPILLI_CHECK_EQ(call("start", "a", manager).status, 200);
+	LAPILLI_CHECK_EQ(call("ok", "b", manager).status, 200);
+	const auto done = bench.repo.find("run-1").value();
+	LAPILLI_CHECK_EQ(done.status, std::string("confirmed"));
+	LAPILLI_CHECK_EQ(done.start_approved_by.value_or(""), std::string("admin-token"));
+	LAPILLI_CHECK_EQ(done.promotion_approved_by.value_or(""), std::string("admin-token"));
+
+	//別の人が必要な設定では、名前を変えても同じ証明の人の OK を断る
+	FlakyBench separate(1, true);
+	route.confirm = separate.service.get();
+	LAPILLI_CHECK_EQ(call("start", "a", manager).status, 200);
+	LAPILLI_CHECK_EQ(call("ok", "b", manager).status, 409);
+	LAPILLI_CHECK_EQ(separate.status(), std::string("confirming"));
+	http::RequestContext other = manager;
+	other.viewer.user_id = "user-2";
+	LAPILLI_CHECK_EQ(call("ok", "a", other).status, 200);
+
+	//Discord では、マージできる人だけが操作できる。一覧は誰でも読める
+	notify::ConfirmCommandPorts ports;
+	int acted = 0;
+	ports.list = [] { return notify::LocalCall{200, Json{{"confirms", Json::array()}}}; };
+	ports.action = [&](const std::string&, const Json&) {
+		++acted;
+		return notify::LocalCall{200, Json{{"message", "済み"}}};
+	};
+	const Json options = Json::array({Json{{"type", 3}, {"name", "service"}, {"value", "concordia"}}});
+	LAPILLI_CHECK(notify::confirm_reply(ports, "ok", "1", options).find("マージできる人だけ") != std::string::npos);
+	ports.allowed = [](const std::string& user) { return user == "2"; };
+	LAPILLI_CHECK(notify::confirm_reply(ports, "ok", "1", options).find("マージできる人だけ") != std::string::npos);
+	LAPILLI_CHECK_EQ(acted, 0);
+	LAPILLI_CHECK_EQ(notify::confirm_reply(ports, "ok", "2", options), std::string("済み"));
+	LAPILLI_CHECK_EQ(notify::confirm_reply(ports, "list", "1", Json::array()), std::string("確認待ちの変更はありません。"));
 }
 
 LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答え (作業の占有を通す)") {
@@ -344,8 +577,9 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 	FakeExcubitor excubitor;
 	ConfirmServiceDeps deps;
 	deps.repo = &repo;
+	deps.separate_approver = true;	//TS 版の前の形で比べる
 	deps.control = [&](const std::string& code, excubitor::ServiceAction action) { return excubitor.control(code, action); };
-	deps.is_alive = [&](const std::string&) { return excubitor.is_alive(); };
+	deps.is_alive = [&](const std::string&, std::int64_t) { return excubitor.is_alive(); };
 	deps.git = git_process_command();
 	deps.npm = npm_process_command();
 	deps.workspace_roots = [&] { return std::vector<std::string>{root.string()}; };
@@ -390,7 +624,13 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 		request.path = step.at("action").is_string() ? "/v1/confirm/" + step.at("action").get<std::string>() : "/v1/confirm";
 		request.target = request.path;
 		if (!step.at("body").is_null()) request.body = step.at("body") == "<invalid>" ? "{not json" : step.at("body").dump();
-		const auto response = http::handle_testing(route, request);
+		//TS 版は session_id を操作者とした。C++ 版は証明から決めるので、名乗った名前を SSO の人の ID に写して比べる
+		http::RequestContext context;
+		context.admin_actor = web_sso::AdminActor::Allowed;
+		if (step.at("body").is_object() && step.at("body").contains("session_id") && step.at("body").at("session_id").is_string()) {
+			context.viewer.user_id = step.at("body").at("session_id").get<std::string>();
+		}
+		const auto response = http::handle_testing(route, request, context);
 		const std::string what = request.method + " " + request.path + " " + request.body.substr(0, 60);
 		LAPILLI_CHECK(response.has_value());
 		LAPILLI_CHECK_EQ(response->status, step.at("status").get<int>());
@@ -420,9 +660,10 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 		return notify::LocalCall{local.status, local.body};
 	};
 	ports.action = [&](const std::string& action, const Json& body) {
-		const auto local = http::confirm_action_local(route, action, body);
+		const auto local = http::confirm_action_local(route, action, body, body.at("session_id").get<std::string>());
 		return notify::LocalCall{local.status, local.body};
 	};
+	ports.allowed = [](const std::string&) { return true; };
 	const auto command = notify::confirm_command(ports);
 	LAPILLI_CHECK(command.defer && command.defer_public);
 	for (const auto& step : fixture().at("confirm_command")) {
@@ -448,6 +689,7 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 	}
 	for (const auto& item : fixture().at("confirm_action_errors")) {
 		notify::ConfirmCommandPorts p;
+		p.allowed = [](const std::string&) { return true; };
 		p.action = [&](const std::string&, const Json&) { return notify::LocalCall{item.at("status").get<int>(), item.at("body")}; };
 		const Json options = Json::array({Json{{"type", 3}, {"name", "service"}, {"value", "x"}}});
 		LAPILLI_CHECK(same(Json(notify::confirm_reply(p, "ng", "u", options)), item.at("reply").at("content"), "action error"));
@@ -470,13 +712,13 @@ LAPILLI_TEST("/v1/confirm の口と Discord の /confirm は TS 版と同じ答�
 	LAPILLI_CHECK(same(definition, fixture().at("definitions").at("confirm"), "definition confirm"));
 }
 
-LAPILLI_TEST("/v1/confirm の口: 設定で切ってあれば操作は 409、一覧は開いたまま。失敗は 500 internal_error") {
+LAPILLI_TEST("/v1/confirm の口: 設定で切ってあれば操作は 409、一覧は開いたまま。Excubitor が答えなければ 409 と理由") {
 	std::int64_t now_ms = 1797217200000;
 	ConfirmRunsRepository repo(memory_db(), [&] { return now_ms; }, [] { return std::string("run-1"); });
 	ConfirmServiceDeps deps;
 	deps.repo = &repo;
 	deps.control = [](const std::string&, excubitor::ServiceAction) -> excubitor::ControlResult { throw excubitor::ExcubitorError("excubitor: down"); };
-	deps.is_alive = [](const std::string&) { return std::optional<bool>(true); };
+	deps.is_alive = [](const std::string&, std::int64_t) { return std::optional<bool>(true); };
 	deps.git = [](const std::string&, const std::vector<std::string>& args) {
 		//status --porcelain は空 (汚れていない)、ほかは SHA を返す
 		return GitResult{true, args[0] == "status" ? std::string() : std::string("0123456789012345678901234567890123456789"), std::nullopt};
@@ -493,7 +735,7 @@ LAPILLI_TEST("/v1/confirm の口: 設定で切ってあれば操作は 409、一
 	input.repo_name = "Concordia";
 	input.service_code = std::string("concordia");
 	input.pr_number = 1;
-	repo.create_if_absent(input);
+	const auto run_id = repo.create_if_absent(input).row.id;
 	http::TestingRouteDeps route;
 	route.confirm = &service;
 	route.now_ms = [&] { return now_ms; };
@@ -501,34 +743,38 @@ LAPILLI_TEST("/v1/confirm の口: 設定で切ってあれば操作は 409、一
 	request.method = "POST";
 	request.path = "/v1/confirm/start";
 	request.body = R"({"service":"concordia"})";
-	auto response = http::handle_testing(route, request);
+	http::RequestContext manager;
+	manager.admin_actor = web_sso::AdminActor::Allowed;
+	auto response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 409);
 	LAPILLI_CHECK(lapilli::json::parse(response->body).at("error") == "workflow_disabled");
 	request.method = "GET";
 	request.path = "/v1/confirm";
 	request.body.clear();
-	response = http::handle_testing(route, request);
+	response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 200);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(response->body).at("confirms").size(), 1u);
 	request.method = "POST";
-	response = http::handle_testing(route, request);
+	response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 405);
-	//Excubitor が答えない: TS 版は投げたまま (Hono の 500)。C++ 版は 500 internal_error
+	//Excubitor が答えない: TS 版は投げたまま (Hono の 500) で、行は pending のまま残った。C++ 版は確認の失敗として理由を残す
 	route.workflow_enabled = true;
 	request.path = "/v1/confirm/start";
 	request.body = R"({"service":"concordia","session_id":"discord:u"})";
-	response = http::handle_testing(route, request);
-	LAPILLI_CHECK_EQ(response->status, 500);
-	LAPILLI_CHECK(lapilli::json::parse(response->body).at("error") == "internal_error");
+	response = http::handle_testing(route, request, manager);
+	LAPILLI_CHECK_EQ(response->status, 409);
+	LAPILLI_CHECK(lapilli::json::parse(response->body).at("ok") == false);
+	LAPILLI_CHECK_EQ(repo.find(run_id)->status, std::string("pending"));
+	LAPILLI_CHECK(repo.find(run_id)->error.value_or("").find("Excubitor で確かめてください") != std::string::npos);
 	//400 の詳細
 	request.body = R"({"service":"","session_id":1})";
-	response = http::handle_testing(route, request);
+	response = http::handle_testing(route, request, manager);
 	LAPILLI_CHECK_EQ(response->status, 400);
 	LAPILLI_CHECK(same(lapilli::json::parse(response->body).at("detail").at("fieldErrors"),
 		Json{{"service", Json::array({"String must contain at least 1 character(s)"})}, {"session_id", Json::array({"Expected string, received number"})}},
 		"confirm 400"));
 	request.path = "/v1/confirm/list";
-	LAPILLI_CHECK(!http::handle_testing(route, request));
+	LAPILLI_CHECK(!http::handle_testing(route, request, manager));
 }
 
 LAPILLI_TEST("develop マージの取り込みは TS 版と同じ (Actio の確認タスクを sourceRef で 1 つだけ作る)") {
@@ -650,6 +896,12 @@ LAPILLI_TEST("クローンの場所・リポ名・安全な名前・npm の呼�
 		const Json actual{{"main", paths.main ? Json(*paths.main) : Json(nullptr)}, {"develop", paths.develop ? Json(*paths.develop) : Json(nullptr)}};
 		LAPILLI_CHECK(same(with_root(actual, root.path.string()), item.at("result"), "clone " + item.at("name").get<std::string>()));
 	}
+	//日本語の場所も UTF-8 のまま引ける (C++ 版だけの確かめ)
+	const auto japanese = lapilli::fs::from_utf8("作業場");
+	fs::create_directories(root.path / japanese / "Concordia" / ".git");
+	const auto found = resolve_clone_paths("Concordia", {lapilli::fs::to_utf8(root.path / japanese)});
+	LAPILLI_CHECK(found.main == lapilli::fs::to_utf8(root.path / japanese / "Concordia"));
+	LAPILLI_CHECK_EQ(service_map_key(lapilli::fs::to_utf8(root.path / japanese)), std::string("作業場"));
 	for (const auto& item : fixture().at("repo_names")) LAPILLI_CHECK_EQ(repo_name_from_origin(item.at("input")), item.at("result").get<std::string>());
 	for (const auto& item : fixture().at("safe_names")) {
 		LAPILLI_CHECK_EQ(is_safe_repo_name(item.at("input")), item.at("name").get<bool>());
@@ -753,7 +1005,7 @@ LAPILLI_TEST("受け口: 門で断れば考え中を出さず本人にだけ答�
 		ok.body = "{}";
 		return ok;
 	};
-	DiscordRest rest(DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	DiscordRest rest(DiscordRestConfig{.api_base = "https://discord.test/api/v10", .token = "tok"}, fetch, [](auto) {});
 	std::vector<std::function<void()>> queued;
 	bool accept = true;
 	ExCommandPorts ports;

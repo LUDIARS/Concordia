@@ -1,0 +1,36 @@
+{
+  "schema": "1.0.0",
+  "service": "lane",
+  "revision": 3,
+  "summary": "変更を審査に出す",
+  "answers": [
+    {
+      "subject": "review.change.submit",
+      "version": "1.0.0",
+      "summary": "決まった版を審査に出す",
+      "needs": {"change": {"type": "id", "required": true}, "head": {"type": "commit", "required": true}},
+      "outcomes": [{"name": "submitted", "gives": {"pr": {"type": "id", "required": true}, "review": {"type": "id", "required": true}}, "touches": []}],
+      "errors": [{"name": "head-moved", "retryable": false, "effect": "none", "recovery": "correct"}],
+      "events": [],
+      "exec": {
+        "mode": "job",
+        "effect": "write",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 500,
+        "timeoutMs": 60000,
+        "retainMs": 604800000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self",
+        "heartbeatMs": 5000
+      },
+      "auth": {"actor": "person", "scopes": ["review.change.submit"], "resource": ["project", "change"], "approval": "human", "role": "merger"},
+      "lifecycle": {"state": "active"}
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [],
+  "machines": []
+}

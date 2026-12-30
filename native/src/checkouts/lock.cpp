@@ -1,3 +1,4 @@
+// Domain: checkout-lock
 // チェックアウトの錠の判断と、サービスの版の照会 (P7e)。説明は lock.hpp。
 #include "checkouts/lock.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // トークごとの紐付け (TS 版 src/line-webhook/talk-links.ts の写し。spec/feature/line-webhook-relay.md §トークごとの紐付け)。
 // どのトーク (group / room / user) にどのサービスがつながっているか、そのうち「ふだんの相手」は誰か。
 // 「つなぐ」の応答で linked が返ったときに足し、unlinked / ボットの退出で消す。
@@ -47,6 +48,7 @@ public:
 	virtual bool remove(std::int64_t id) = 0;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SqliteTalkLinkStore final : public TalkLinkStore {
 public:
 	//表が無ければ作り、あれば列を確かめる (足りなければ TalkLinksSchemaError)
@@ -64,6 +66,7 @@ private:
 	lapilli::sqlite::Database db_;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class MemoryTalkLinkStore final : public TalkLinkStore {
 public:
 	std::vector<TalkLinkRow> list() override;

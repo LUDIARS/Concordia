@@ -81,6 +81,12 @@
     },
     {
       "pathPattern": "(^|/)src/api/package-updates(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/deploy/(?!checkout_deploy\\.)"
+    },
+    {
+      "pathPattern": "^native/tests/(?:deploy_notices|org_notices)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Describe per-project explicit deploy/release notification policies, the unconditional HQ destinations and fail-closed subsidiary scope kept for unset projects, project additions and per-destination delivery.",

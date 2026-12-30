@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Discord の Gateway (v10, JSON) の 1 本のセッションの判断だけ (I/O は持たない)。
 // TS 版は discord.js に任せていた部分を、Discord の Gateway の取り決めどおりに書く (計画の決定 30、P6b)。
 //   - HELLO (op 10) で鼓動の間隔を知り、IDENTIFY (op 2) か、前のセッションがあれば RESUME (op 6) を送る

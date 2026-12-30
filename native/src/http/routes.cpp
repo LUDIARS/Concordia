@@ -1,11 +1,17 @@
+// Domain: http-interface
 #include "http/routes.hpp"
 
+#include "http/empty_routes.hpp"
 #include "app/health.hpp"
 #include "federation/task_json.hpp"
 #include "federation/transport_policy.hpp"
 #include "gen5/status_json.hpp"
+#include "http/admin_guard.hpp"
+#include "shared/iso_time.hpp"
+#include "shared/text.hpp"
 
 #include <lapilli/crypto.hpp>
+#include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
 
 #include <algorithm>
@@ -105,10 +111,35 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 }
 
 ServerResponse Routes::handle(const ServerRequest& request, const RequestContext& context) const {
+	//クライアントの鍵の付いた要求は、操作の一覧に照らしてから通す
+	if (auto passed = pass_client(deps_.interfaces, request, context, [&](const RequestContext& inside) { return dispatch(request, inside); })) return std::move(*passed);
+	return dispatch(request, context);
+}
+
+ServerResponse Routes::handle_assistant(const interfaces::Call& call, const AssistantPerson& person) const {
+	ServerRequest request;
+	request.method = call.method;
+	request.target = call.path;
+	request.path = call.path.substr(0, call.path.find('?'));
+	if (request.path.size() < call.path.size()) request.query = call.path.substr(request.path.size() + 1);
+	if (call.body) {
+		request.headers.emplace_back("content-type", "application/json");
+		request.body = lapilli::json::stringify(*call.body);
+	}
+	request.remote_address = kAssistantName;	//番地ではないので、loopback と tailnet の信用は効かない
+	return pass_assistant(request, person, [&](const RequestContext& inside) { return dispatch(request, inside); });
+}
+
+ServerResponse Routes::dispatch(const ServerRequest& request, const RequestContext& context) const {
 	const bool read = request.method == "GET" || request.method == "HEAD";
+	//起動定義 (excubitor.catalog.yaml) の死活の確かめは /health を見る
+	if (request.path == "/api/health" || request.path == "/health") {
+		if (!read) return error(405, "method_not_allowed");
+		return ServerResponse::json(200, lapilli::json::stringify(app::liveness_json(deps_.service_version)));
+	}
 	if (request.path == "/v1/health") {
 		if (!read) return error(405, "method_not_allowed");
-		return ServerResponse::json(200, lapilli::json::stringify(app::health_json(deps_.mode, deps_.hub_services)));
+		return ServerResponse::json(200, lapilli::json::stringify(app::health_json(deps_.mode, deps_.hub_services, deps_.service_version)));
 	}
 	if (request.path == "/v1/hub/services") {
 		if (!read) return error(405, "method_not_allowed");
@@ -118,6 +149,8 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		if (request.method != "POST") return error(405, "method_not_allowed");
 		return notify(request);
 	}
+	if (auto interfaces = handle_interfaces(deps_.interfaces, request, context)) return std::move(*interfaces);
+	if (auto chat = handle_assistant_chat(deps_.assistant_chat, request, context)) return std::move(*chat);
 	if (request.path == "/v1/control/cards") {
 		if (!read) return error(405, "method_not_allowed");
 		return list_cards(request, context);
@@ -126,19 +159,37 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		return federation_tasks(request, context);
 	}
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
+	if (auto shared = handle_nexus_dictionary(deps_.sharing, request, context)) return std::move(*shared);
+	if (auto hooks = handle_hook_log(deps_.hook_log, request, context)) return std::move(*hooks);	//handle_nexus は知らない道を 404 にするので先に
+	if (auto work = handle_work(deps_.work, request, context)) return std::move(*work);
+	if (auto facts = handle_gate_facts(deps_.gate_facts, request, context)) return std::move(*facts);
+	if (auto tokens = handle_worker_tokens(deps_.worker_tokens, request, context)) return std::move(*tokens);
+	if (auto runs = handle_session_runs(deps_.session_runs, request, context)) return std::move(*runs);
+	if (auto loops = handle_loops(deps_.loops, request, context)) return std::move(*loops);
+	if (auto settings = handle_nexus_settings(deps_.nexus_settings, request, context)) return std::move(*settings);
+	if (auto loop = handle_auto_loop(deps_.auto_loop, request, context)) return std::move(*loop);
+	if (auto chat = handle_session_chat(deps_.session_chat, request, context)) return std::move(*chat);
+	if (auto changes = handle_change_proposals(deps_.change_proposals, request, context)) return std::move(*changes);
 	if (auto nexus = handle_nexus(deps_.nexus, request, context)) return std::move(*nexus);
+	if (auto cost = handle_cost(deps_.nexus.usage, request, context)) return std::move(*cost);
+	if (auto monitor = handle_monitor(deps_.monitor, request, context)) return std::move(*monitor);
 	//棚卸しのカード (actio-triage:) の答えは Nexus の口より先に取る。それ以外のカードは Nexus の口へ
 	if (auto taskflow = handle_taskflow(deps_.taskflow, request, context)) return std::move(*taskflow);
 	if (auto answer = handle_card_answer(deps_.nexus, request, context)) return std::move(*answer);
 	if (auto sites = handle_federation_sites(deps_.federation_sites, request, context)) return std::move(*sites);
 	if (auto staff = handle_staff(deps_.staff, request, context)) return std::move(*staff);
+	if (auto bots = handle_bot_admin(deps_.bot_admin, request, context)) return std::move(*bots);
+	if (auto integration = handle_integration_admin(deps_.integration_admin, request, context)) return std::move(*integration);
+	if (auto privacy = handle_privacy(deps_.privacy, request, context)) return std::move(*privacy);
 	if (auto line = handle_line_webhook_admin(deps_.line_webhook, request, context)) return std::move(*line);
 	if (auto relay = handle_discord_chat_relay_admin(deps_.discord_chat_relay, request, context)) return std::move(*relay);
 	if (auto push = handle_web_push(deps_.web_push, request, context)) return std::move(*push);
+	if (auto written = handle_project_code_write(deps_.project_code_write, request, context)) return std::move(*written);
 	if (auto codes = handle_project_codes(deps_.project_codes, request, context)) return std::move(*codes);
 	if (auto written = handle_revisor_write(deps_.revisor_write, request, context)) return std::move(*written);
-	if (auto testing = handle_testing(deps_.testing, request)) return std::move(*testing);
+	if (auto testing = handle_testing(deps_.testing, request, context)) return std::move(*testing);
 	if (auto events = handle_deploy_events(deps_.deploy, request, context)) return std::move(*events);
+	if (auto forum = handle_test_forum_admin(deps_.test_forum, request, context)) return std::move(*forum);
 	if (auto prs = handle_prs(deps_.prs, request, context)) return std::move(*prs);
 	if (request.path.rfind("/v1/gen5/", 0) == 0) {
 		ServerResponse response = gen5_status_code(request.path)
@@ -147,6 +198,33 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		lapilli::http::set_header(response.headers, "cache-control", "no-store");
 		return response;
 	}
+	if (auto cron = handle_cron_jobs(deps_.cron_jobs, request, context)) return std::move(*cron);	//設定の口の「無いジョブ」の答えより先に
+	if (auto settings = handle_admin_settings(deps_.admin_settings, request, context)) return std::move(*settings);
+	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
+	if (auto chat = handle_actio_chat(deps_.actio_chat, request)) return std::move(*chat);
+	if (auto bounty = handle_bounty(deps_.bounty, request, context)) return std::move(*bounty);
+	if (auto channels = handle_private_channels(deps_.private_channels, request, context)) return std::move(*channels);
+	if (auto health = handle_relay_health(deps_.relay_health, request, context)) return std::move(*health);
+	if (auto github = handle_github(deps_.github, request, context)) return std::move(*github);
+	if (auto management = handle_management(deps_.management, request, context)) return std::move(*management);
+	if (auto sprints = handle_sprints(deps_.sprints, request)) return std::move(*sprints);
+	if (auto discussion = handle_discussion(deps_.discussion, request, context)) return std::move(*discussion);
+	if (auto knowledge = handle_knowledge(deps_.knowledge, request, context)) return std::move(*knowledge);
+	if (auto org = handle_org(deps_.org, request, context)) return std::move(*org);
+	if (auto dictionary = handle_dictionary(deps_.dictionary, request, context)) return std::move(*dictionary);
+	if (auto sharing = handle_sharing(deps_.sharing, request, context)) return std::move(*sharing);
+	if (auto budget = handle_ai_budget(deps_.ai_budget, request, context)) return std::move(*budget);
+	if (auto goals = handle_daily_goals(deps_.daily_goals, request, context)) return std::move(*goals);
+	if (auto proposals = handle_proposals(deps_.proposals, request, context)) return std::move(*proposals);
+	if (auto reactions = handle_reactions(deps_.reactions, request, context)) return std::move(*reactions);
+	if (auto director = handle_director(deps_.director, request, context)) return std::move(*director);
+	if (auto entry = handle_owner_entry(deps_.owner_entry, request, context)) return std::move(*entry);
+	if (auto status = handle_service_status(deps_.service_status, request, context)) return std::move(*status);
+	if (auto empty = handle_empty(request, context)) return std::move(*empty);
+	if (auto not_ported = handle_not_ported(request)) return std::move(*not_ported);
+	if (deps_.web != nullptr) {
+		if (auto page = deps_.web->serve(request)) return std::move(*page);
+	}
 	return error(404, "not_found");
 }
 
@@ -154,8 +232,9 @@ ServerResponse Routes::federation_tasks(const ServerRequest& request, const Requ
 	//管理者 (公開ホストで通った owner / admin、または管理トークンの一致) か、公開側でない loopback の内側だけを信じる。
 	//cloudflared は同じ機械から来るので、接続元が loopback でもトンネル由来なら公開側として扱う
 	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
-	if (!context.viewer.is_admin && !local) return error(403, "loopback_only");
 	const bool read = request.method == "GET" || request.method == "HEAD";
+	const bool assistant = read && context.assistant && context.assistant->reads_pages;
+	if (!context.viewer.is_admin && !context.client && !assistant && !local) return error(403, "loopback_only");
 	const bool collection = request.path == "/v1/federation/tasks";
 	std::string id;
 	if (!collection) {
@@ -166,10 +245,17 @@ ServerResponse Routes::federation_tasks(const ServerRequest& request, const Requ
 	if (deps_.tasks == nullptr) return error(503, "task ledger is unavailable");
 	ServerResponse response;
 	if (collection && request.method == "POST") {
+		//提案と承認を通さないので、人だけが積む
+		const auto proof = human_proof(context);
+		if (proof.rejection) return *proof.rejection;
 		auto parsed = federation::parse_submit_task(request.body);
 		if (!parsed.input) {
 			response = ServerResponse::json(400, lapilli::json::stringify(Json{{"error", "invalid_body"}, {"detail", parsed.detail}}));
 		} else {
+			if (parsed.approval) {
+				parsed.input->approval = federation::TaskApproval{"task-submit:" + shared::random_uuid(), federation::ApprovalScope::Data, *parsed.approval,
+					lapilli::text::js_slice(proof.principal, 0, 200), shared::now_ms()};
+			}
 			const auto task = deps_.tasks->submit(*parsed.input);
 			response = ServerResponse::json(201, lapilli::json::stringify(Json{{"ok", true}, {"task", federation::task_view_json(task)}}));
 		}

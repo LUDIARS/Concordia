@@ -1,3 +1,4 @@
+// Domain: revisor-local-pr
 // Revisor の local PR の書く側と、それを支える読み取り (P7e)。TS 版の次の写し:
 //   - src/pr/revisor-client.ts のマージ・取り下げ・昇格 (mutateLocalPr)・対象の 1 件 (getLocalPr)・単一取得 (getLocalPrDetail)・
 //     マージ済みの要約 (listMergedLocalPrFactsSince)・ブランチ / セッションからの照合
@@ -27,33 +28,49 @@ namespace concordia::pr {
 // ---- マージの失敗の分け方 (revisor-merge-outcome.ts) ----
 
 //呼び出し側の次の行動が変わる単位
-enum class MergeFailureReason { already_merged, not_open, conflict, gate_not_passed, unauthorized, unreachable, timeout, unknown };
+//unknown の後ろは C++ 版だけの分け方。Revisor が応答に code を付けたときだけ返す
+enum class MergeFailureReason {
+	already_merged, not_open, conflict, gate_not_passed, unauthorized, unreachable, timeout, unknown,
+	not_found, review_outdated, in_progress, security_blocked, publish_failed
+};
 
 const char* merge_failure_reason_name(MergeFailureReason reason);
 
 struct MergeFailure {
 	MergeFailureReason reason = MergeFailureReason::unknown;
 	std::string detail;	//返してよい定型文 (パス・URL を含まない)
+	//Revisor がマージせずに断ったか、頼みが届いていないと言い切れる。false なら、済んでいるかを読み直して確かめる
+	bool refused = false;
 };
 
-//マージ経路の失敗。分類に要る素材 (status・Revisor の error の原文・打ち切りか) を持つ。what() は開発者向けで応答には使わない
+//マージ経路の失敗。分類に要る素材 (status・Revisor の error の原文・打ち切りか・応答の code) を持つ。what() は開発者向けで応答には使わない
 class RevisorMergeError : public std::runtime_error {
 public:
 	RevisorMergeError(const std::string& message, std::optional<int> status = std::nullopt, std::optional<std::string> revisor_error = std::nullopt,
-		bool timed_out = false)
-		: std::runtime_error(message), status_(status), revisor_error_(std::move(revisor_error)), timed_out_(timed_out) {}
+		bool timed_out = false, std::optional<std::string> code = std::nullopt)
+		: std::runtime_error(message), status_(status), revisor_error_(std::move(revisor_error)), code_(std::move(code)), timed_out_(timed_out) {}
 	[[nodiscard]] std::optional<int> status() const noexcept { return status_; }
 	[[nodiscard]] const std::optional<std::string>& revisor_error() const noexcept { return revisor_error_; }
+	//Revisor の失敗の種類 (REVISOR_…)。Node 版の Revisor は付けない
+	[[nodiscard]] const std::optional<std::string>& code() const noexcept { return code_; }
 	[[nodiscard]] bool timed_out() const noexcept { return timed_out_; }
 
 private:
 	std::optional<int> status_;
 	std::optional<std::string> revisor_error_;
+	std::optional<std::string> code_;
 	bool timed_out_ = false;
 };
 
-//RevisorMergeError 以外 (nullptr を含む) は unknown
+//Concordia が自分で付ける code。Revisor へ頼みが届いていない (この後に始まることも無い)。status は 408 を添える
+inline constexpr const char* kRevisorNotReceived = "CONCORDIA_NOT_RECEIVED";
+//同じく、Revisor が何もせずに断った。理由の名前は分からない
+inline constexpr const char* kRevisorRefused = "CONCORDIA_REFUSED";
+
+//応答の code を先に見て、無ければ TS 版と同じく 409 の文を読む。RevisorMergeError 以外 (nullptr を含む) は unknown
 MergeFailure classify_merge_failure(const std::exception* error);
+//応答の code だけから読む理由。code が無い・知らない値なら nullopt (マージにも取り下げにも使う)
+std::optional<MergeFailureReason> reason_from_code(const RevisorMergeError& error);
 
 // ---- 提出の口の型 (revisor-local-pr-types.ts・revisor-local-pr-client.ts) ----
 
@@ -129,6 +146,7 @@ inline constexpr std::size_t kSettledCacheMaxEntries = 500;
 
 bool is_settled_local_pr_status(const std::string& status);
 
+//Thread-safety: thread-safe (覚えた値と取得中の印は mutex_ の中)。再入: load は鍵の外で呼ぶが、load から同じ id の get を呼ばない (自分の結果を待つ)。now は鍵の中で呼ぶ
 class SettledLocalPrCache {
 public:
 	explicit SettledLocalPrCache(std::function<std::int64_t()> now, std::int64_t ttl_ms = kSettledCacheTtlMs,
@@ -180,6 +198,8 @@ struct LocalPrTarget {
 inline constexpr std::int64_t kRevisorMergeTimeoutMs = 180000;
 inline constexpr std::int64_t kRevisorSubmissionTimeoutMs = 15000;
 
+class RevisorWork;	//revisor_work.hpp
+
 struct RevisorWriterOptions {
 	//マージ・取り下げ・単一取得のポート (TS 版 RevisorClient.resolvePort。Excubitor の観測値 → catalog)。失敗は throw
 	std::function<int()> resolve_port;
@@ -193,13 +213,15 @@ struct RevisorWriterOptions {
 	std::int64_t merge_timeout_ms = kRevisorMergeTimeoutMs;
 	std::int64_t submission_timeout_ms = kRevisorSubmissionTimeoutMs;
 	std::int64_t summary_timeout_ms = kRevisorSummaryTimeoutMs;
+	//マージ・提出・審査のやり直しを、サービス間の通信で頼む口。空なら HTTP の口。RevisorWriter より長く生かす
+	RevisorWork* work = nullptr;
 };
 
 class RevisorWriter {
 public:
 	explicit RevisorWriter(RevisorWriterOptions options);
 
-	//変更系。失敗は RevisorMergeError (token 無しは status 401、届かなければ status 無し、打ち切りは timed_out)
+	//変更系。失敗は RevisorMergeError (token 無しは status 401、届かなければ status 無し、打ち切りは timed_out)。work があれば、マージは RevisorWorkContinues も投げる
 	void merge_local_pr(const std::string& id) const;
 	void close_local_pr(const std::string& id, const std::optional<std::string>& reason) const;
 	void promote_local_pr(const std::string& id, const std::string& session_id) const;

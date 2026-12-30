@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "uid": "ingenium-autoplay",
+  "group": "game-testing",
+  "title": "ingenium-autoplay",
+  "rev": 1,
+  "active": false,
+  "binding": "ingenium-autoplay",
+  "access": "operator",
+  "order": ["game", "play", "observe", "evaluate", "report"],
+  "inputs": {"game":"demo-game","version":"1.0.0","goal":"reach-goal"},
+  "notes": {}
+}

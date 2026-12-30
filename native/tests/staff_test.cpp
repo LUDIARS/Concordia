@@ -1,3 +1,4 @@
+// Domain: governance
 // P5b: 社員名簿・持ち主の判定・管理トークンで守る /v1/staff (TS 版 src/staff/*.test.ts・api/staff.test.ts の場合を写す)
 #include "config/env.hpp"
 #include "http/access.hpp"
@@ -219,7 +220,6 @@ LAPILLI_TEST("名簿: touch は役職を上書きせず、空の名前で既存�
 
 LAPILLI_TEST("名簿: 手動登録・件数・削除。役職の列の想定外の値は staff に丸める") {
 	auto db = memory_db();
-	lapilli::sqlite::OpenOptions options;
 	StaffRepository repo(std::move(db), [] { return std::int64_t{5}; });
 	const auto created = repo.upsert_manual({Platform::slack, "U1", "", ""}, StaffRole::executive, std::string("boss"));
 	LAPILLI_CHECK(created->role == StaffRole::executive);

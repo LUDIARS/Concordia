@@ -1,3 +1,4 @@
+// Domain: http-interface
 #include "http/web_push_routes.hpp"
 
 #include "http/zod_check.hpp"
@@ -56,7 +57,7 @@ ServerResponse ok() {
 
 } // namespace
 
-std::optional<ServerResponse> handle_web_push(const WebPushRouteDeps& deps, const ServerRequest& request, const RequestContext&) {
+std::optional<ServerResponse> handle_web_push(const WebPushRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const std::string_view path = request.path;
 	if (path != kRoot && path.rfind(std::string(kRoot) + "/", 0) != 0) return std::nullopt;
 	if (deps.repo == nullptr) return error(503, "web_push_unavailable");
@@ -73,6 +74,7 @@ std::optional<ServerResponse> handle_web_push(const WebPushRouteDeps& deps, cons
 		if (request.method == "POST") {
 			auto parsed = web_push::parse_subscribe(body, deps.policy);
 			if (!parsed.input) return error(400, parsed.error);
+			parsed.input->user_id = context.viewer.user_id;
 			deps.repo->upsert(*parsed.input, deps.now_seconds());
 			return ok();
 		}

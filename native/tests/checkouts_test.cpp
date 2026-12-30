@@ -1,9 +1,11 @@
+// Domain: checkout-lock
 // P7e: チェックアウトの錠 (GET /v1/checkouts/lock) とサービスの版 (GET /v1/service-versions)。
 // 期待値は TS 版 (src/checkouts/origin-identity.ts・lock-evaluator.ts・api/checkouts.ts・service-versions/service-selectors.ts・
 // revisor-versions-client.ts・api/service-versions.ts) を native/parity/tools/revisor_write.mjs で動かして書き出したもの
 // (native/parity/fixtures/revisor_write.json)。同じ入力で C++ 版の答えが同じかを見る (口の本文は一字一句)。
 // service_test_claims の読み取り (表が無ければ 503 の材料) は C++ 版だけのテスト
 #include "checkouts/lock.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>

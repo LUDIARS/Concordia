@@ -1,0 +1,15 @@
+{
+  "name": "workflow-loops",
+  "description": "Cc の中でまわる仕事が、どの段にいて、何周めで、だれの番かを見せる。段の並びの表、段の移りの記録 (loop_steps)、元の台帳から作る今の写しを所有する。元の台帳は読むだけで、ワークフローを止める・進めることはしない (計画の決定 89)。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    { "pathPattern": "(^|/)spec/feature/workflow-loops\\.md$" },
+    { "pathPattern": "(^|/)native/src/loops/" },
+    { "pathPattern": "^native/tests/loops(_view)?_test\\.cpp$" },
+    { "pathPattern": "(^|/)web/src/lib/use-loops-page(\\.test)?\\.tsx?$" },
+    { "pathPattern": "^native/tests/loops_support\\.hpp$" }
+  ],
+  "cardTemplate": "Explain which workflow and step an item is in, which lap it is on, who has to act next, and how a step change was recorded, without changing the source ledger.",
+  "specRefs": ["spec/feature/workflow-loops.md", "spec/feature/auto-loop-cc.md", "spec/feature/cc-interfaces.md", "spec/ux/product.md"]
+}

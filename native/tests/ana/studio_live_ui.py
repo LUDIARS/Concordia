@@ -1,0 +1,220 @@
+"""Author, save, start and answer a workflow against the real engine and a synthetic provider.
+
+Run with Python Playwright, Chromium and the path to concordia_ana_studio_test_host. An optional second path receives screenshots.
+"""
+import shutil
+import subprocess
+import sys
+
+from playwright.sync_api import sync_playwright
+
+JOB = "撮影"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+
+def exercise(page, url, name, shots):
+    failures = []
+    page.on("pageerror", lambda err: failures.append(str(err)))
+    page.set_default_timeout(6000)
+    page.goto(url)
+    dialog = page.locator("dialog")
+    phone = page.viewport_size["width"] <= 780
+
+    def click(label, within=page):
+        within.get_by_role("button", name=label, exact=True).first.click()
+
+    def fits():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "overflow"
+
+    def shot(label):
+        if shots:
+            page.screenshot(path=f"{shots}/{name}-{label}.png", full_page=True)
+
+    def step(n):
+        page.locator(".card").nth(n).click()
+
+    def choose(label, option):
+        page.get_by_label(label, exact=True).select_option(label=option)
+
+    # Reading needs no identity, changing does.
+    click("本人の確認")
+    dialog.get_by_label("管理トークン").first.fill("wrong")
+    click("確認する")
+    dialog.get_by_text("このトークンでは").wait_for()
+    dialog.get_by_label("管理トークン").first.fill("test-token")
+    click("確認する")
+    page.get_by_text("本人と確かめられています").wait_for()
+
+    click("新規作成")
+    click("作る", dialog)
+    page.get_by_text("今の接続で動かせる").wait_for()
+    step(0)
+    page.get_by_label("値の名前 1").fill("build")
+    click("値を足す")
+    page.get_by_label("値の名前 2").fill("commit")
+    choose("値の種類 2", "コミット")
+    click("はじめの後に追加")
+    dialog.get_by_text("対象版の記録を読む").click()
+    page.get_by_text("件の直す所").wait_for()
+    fits()
+    shot("unbound")
+    choose("build ／ 名前・番号", "はじめの値 ・ build")
+    choose("commit ／ コミット", "はじめの値 ・ commit")
+    choose("variant ／ 名前・番号", "決まった値を入れる")
+    page.get_by_label("決まった値 variant").fill("win")
+    choose("pendingのとき", "間を空けて読み直す")
+    assert page.get_by_label("読み直す間（秒）").input_value() == "60"
+    step(2)
+    choose("拒否のとき", "戻る：02 対象版の記録を読む")
+    shot("loop")
+    assert page.get_by_label("このステップに入れる回数の上限").input_value() == "3"
+    page.get_by_text("今の接続で動かせる").wait_for()
+    assert "拒否 → 02 に戻る" in page.locator(".column").inner_text()
+    page.locator("[data-step=end]").click()
+    click("値を足す")
+    page.get_by_label("返す値の名前 1").fill("record")
+    choose("返す値の元 1", "対象版の記録を読む ・ seq")
+    page.wait_for_timeout(700)
+    page.get_by_text("今の接続で動かせる").wait_for()
+    fits()
+    shot("outputs")
+    fits()
+    shot("editor")
+    click("名前を変更")
+    dialog.get_by_label("グループ名").first.fill("release")
+    dialog.get_by_label("ワークフロー名").first.fill(name)
+    click("変更", dialog)
+    page.wait_for_timeout(600)
+    click("保存")
+    shot("save")
+    click("保存して動かせるようにする")
+    card = page.locator(".sheet", has_text="release/" + name)
+    card.get_by_text("動かせる ・ v1").wait_for()
+    print("authored, bound, checked, saved and activated")
+
+    click("始める", card)
+    dialog.get_by_label("build ／ 名前・番号").first.fill("b7")
+    dialog.get_by_label("commit ／ コミット").first.fill("abc")
+    click("1件を始める")
+    dialog.locator(".issue", has_text="commit").wait_for()
+    dialog.get_by_label("commit ／ コミット").first.fill(COMMIT)
+    dialog.get_by_label("この実行の名前").first.fill(name + " b7")
+    fits()
+    shot("start")
+    click("1件を始める")
+    row = page.locator(".run", has_text=name + " b7")
+    for answer in ["拒否", "許可"]:
+        row.get_by_role("button", name=answer, exact=True).wait_for(timeout=15000)
+        fits()
+        shot("run-" + ("deny" if answer == "拒否" else "allow"))
+        click(answer, row)
+        page.wait_for_timeout(300)
+    row.get_by_text("完了", exact=False).first.wait_for(timeout=15000)
+    row.get_by_text("2 周").first.wait_for()
+    row.get_by_text("返した値").wait_for()
+    shot("done")
+    click("同じ入力でもう一度", row)
+    click("もう一度始める", dialog)
+    page.get_by_text("同じ版と同じ入力でもう一度動かしたもの", exact=False).wait_for()
+    fits()
+    shot("again")
+    again = page.locator(".run", has_text=name + " b7").first
+    again.get_by_role("button", name="取り消す", exact=True).wait_for()
+    click("取り消す", again)
+    print("started once, sent back, read again and completed by the engine")
+
+    # Nothing lives in the browser: a reload shows the same.
+    page.reload()
+    card = page.locator(".sheet", has_text="release/" + name)
+    card.get_by_text("動かせる ・ v1").wait_for()
+    click("編集", card)
+    step(2)
+    page.get_by_label("要約").fill("もう一人が確かめる")
+    page.wait_for_timeout(700)
+    page.locator("h1").click()
+    page.get_by_text("今の接続で動かせる").wait_for()
+    click("保存")
+    click("保存だけ")
+    card.get_by_text("最新 v2", exact=False).wait_for()
+    card.get_by_text("動かせる ・ v1").wait_for()
+    click("版", card)
+    dialog.get_by_text("動かせる版", exact=True).wait_for()
+    assert dialog.locator(".sheet").count() == 2
+    fits()
+    shot("versions")
+    click("この版を動かせるようにする")
+    card.get_by_text("動かせる ・ v2").wait_for()
+    click("止める", card)
+    click("止める", dialog)
+    card.get_by_text("動かせる版なし").wait_for()
+    assert card.get_by_role("button", name="始める").is_disabled()
+    shot("list")
+    print("versions kept, chosen and stopped")
+
+    # A registered job runs once through the real session-run ledger; only its launcher and runner are fake.
+    click("新規作成")
+    click("作る", dialog)
+    page.get_by_text("今の接続で動かせる").wait_for()
+    click("はじめの後に追加")
+    fits()
+    shot("jobs")
+    dialog.get_by_text(JOB).first.click()
+    page.get_by_text("今の接続で動かせる").wait_for()
+    assert page.get_by_text("頼む前の人の確認").count() == 0  # its registration is the permission here
+    page.get_by_role("button", name="頼む前に人が確かめる").wait_for()
+    fits()
+    shot("job-step")
+    step(0)
+    page.get_by_text("周期", exact=True).click()
+    page.get_by_text("決まった間隔でも始める").click()
+    page.get_by_label("間隔（分）").wait_for()
+    page.get_by_text("件の直す所").wait_for()
+    page.get_by_label("毎回入れる target").fill("t0")
+    page.wait_for_timeout(700)
+    page.get_by_text("今の接続で動かせる").wait_for()
+    fits()
+    shot("every")
+    click("名前を変更")
+    dialog.get_by_label("ワークフロー名").first.fill("job-" + name)
+    click("変更", dialog)
+    page.wait_for_timeout(600)
+    click("保存")
+    click("保存して動かせるようにする")
+    card = page.locator(".sheet", has_text="job-" + name)
+    card.get_by_text("動かせる ・ v1").wait_for()
+    card.get_by_text("に始まる", exact=False).wait_for()
+    click("始める", card)
+    dialog.get_by_label("target ／ 名前・番号").first.fill("t1")
+    dialog.get_by_label("この実行の名前").first.fill(name + " job")
+    click("1件を始める")
+    row = page.locator(".run", has_text=name + " job")
+    row.locator(".confirm", has_text="この内容で進めてよい").wait_for(timeout=20000)
+    shot("job-run")
+    click("許可", row)
+    row.locator(".runHeader", has_text="完了").wait_for(timeout=15000)
+    print("a registered job ran through the ledger")
+
+    click("見本")
+    page.get_by_text("模擬専用").wait_for()
+    fits()
+    click("この Cc")
+    card.wait_for()
+    assert phone or page.locator(".mobile").count() == 0
+    assert not failures, failures
+
+
+if __name__ == "__main__":
+    shots = sys.argv[2] if len(sys.argv) > 2 else None
+    with subprocess.Popen([sys.argv[1], "--live"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+        try:
+            address = "http://127.0.0.1:" + server.stdout.readline().strip() + "/ana/workflows"
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+                for w, h, scheme in [(1360, 900, "light"), (390, 844, "light"), (320, 640, "dark")]:
+                    print(w, h, scheme)
+                    tab = browser.new_page(viewport={"width": w, "height": h}, color_scheme=scheme)
+                    exercise(tab, address, f"check-{w}", shots)
+                    tab.close()
+                browser.close()
+        finally:
+            server.stdin.close()

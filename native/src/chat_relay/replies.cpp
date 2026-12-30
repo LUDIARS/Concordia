@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 #include "chat_relay/replies.hpp"
 
 #include "line_webhook/replies.hpp"

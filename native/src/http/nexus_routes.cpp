@@ -1,11 +1,14 @@
+// Domain: http-interface
 #include "http/nexus_routes.hpp"
 
-#include "federation/transport_policy.hpp"
 #include "http/zod_check.hpp"
 #include "shared/iso_time.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/text.hpp>
+#include <lapilli/url.hpp>
+
+#include <charconv>
 
 namespace concordia::http {
 
@@ -18,6 +21,7 @@ namespace {
 constexpr std::string_view kRoot = "/v1/nexus";
 constexpr std::string_view kObservations = "/v1/nexus/observations";
 constexpr std::string_view kCards = "/v1/nexus/cards";
+constexpr std::string_view kUsage = "/v1/nexus/usage";
 constexpr std::string_view kAnswers = "/v1/nexus/answers";
 constexpr std::string_view kAnswersAck = "/v1/nexus/answers/ack";
 constexpr std::string_view kCardsRoot = "/v1/control/cards/";
@@ -39,27 +43,6 @@ ServerResponse invalid(const std::string& detail) {
 	body["error"] = "invalid_body";
 	body["detail"] = detail;
 	return json(400, body);
-}
-
-//拠点のトークンで名乗った Nexus の拠点 ID。断るなら応答
-struct Caller {
-	std::optional<std::string> site_id;
-	std::optional<ServerResponse> rejection;
-};
-
-Caller authenticate(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
-	if (context.public_side) return {std::nullopt, error(403, "not_public")};
-	if (!federation::is_allowed_federation_remote(request.remote_address)) return {std::nullopt, error(403, "remote_not_allowed")};
-	if (!deps.sites) return {std::nullopt, error(503, "nexus_unavailable")};
-	const auto site = request.header(kNexusSiteHeader);
-	const auto authorization = request.header("authorization");
-	if (!site || !authorization) return {std::nullopt, error(401, "unauthorized")};
-	const std::string site_id = lapilli::text::js_trim(*site);
-	const std::string auth = lapilli::text::js_trim(*authorization);
-	constexpr std::string_view kBearer = "Bearer ";
-	if (auth.size() <= kBearer.size() || auth.compare(0, kBearer.size(), kBearer) != 0) return {std::nullopt, error(401, "unauthorized")};
-	if (!deps.sites->verify_token(site_id, std::string_view(auth).substr(kBearer.size()))) return {std::nullopt, error(401, "unauthorized")};
-	return {site_id, std::nullopt};
 }
 
 template <class T>
@@ -117,9 +100,54 @@ ServerResponse receive_observations(const NexusRouteDeps& deps, const ServerRequ
 	return json(200, body);
 }
 
-ServerResponse receive_cards(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
+ServerResponse receive_usage(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
+	if (!deps.usage_write_enabled) return error(503, "nexus_usage_disabled");
+	if (!deps.usage.store) return error(503, "nexus_usage_unavailable");
+	const auto parsed = nexus::parse_usage_report(request.body, deps.now_ms());
+	if (!parsed.value) return invalid(parsed.error);
+	const auto result = deps.usage.store->apply(site_id, *parsed.value, deps.now_ms());
+	Json body = Json::object();
+	body["ok"] = true;
+	body["accepted"] = result.accepted;
+	body["ignored"] = result.ignored;
+	return json(200, body);
+}
+
+//?unit=day|week (既定 day)、days は今日を含む日数 1..366 (既定は日 7・週 28)。週のときは、頭を月曜へ広げる
+ServerResponse view_usage(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
+	if (!deps.usage.store) return error(503, "nexus_usage_unavailable");
+	const auto query = lapilli::url::parse_query(request.query);
+	const auto unit = lapilli::url::query_get(query, "unit").value_or("day");
+	if (unit != "day" && unit != "week") return error(400, "invalid_unit");
+	nexus::UsageQuery wanted;
+	wanted.weekly = unit == "week";
+	std::int64_t days = wanted.weekly ? 28 : 7;
+	if (const auto raw = lapilli::url::query_get(query, "days")) {
+		const auto parsed = std::from_chars(raw->data(), raw->data() + raw->size(), days);
+		if (parsed.ec != std::errc() || parsed.ptr != raw->data() + raw->size() || days < 1 || days > 366) return error(400, "invalid_days");
+	}
+	wanted.to_day = nexus::jst_day(deps.usage.now_ms());
+	wanted.from_day = wanted.to_day - days + 1;
+	if (wanted.weekly) wanted.from_day = nexus::jst_week_start(wanted.from_day);
+	auto response = json(200, nexus::usage_summary_json(deps.usage, context.viewer, wanted));
+	lapilli::http::set_header(response.headers, "cache-control", "private, no-store");
+	return response;
+}
+
+bool is_json_request(const ServerRequest& request) {
+	const auto type = request.header("content-type");
+	if (!type) return false;
+	std::string lower;
+	for (const char c : *type) lower.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+	const std::string trimmed = lapilli::text::js_trim(lower);
+	return trimmed == "application/json" || trimmed.rfind("application/json;", 0) == 0;
+}
+
+} // namespace
+
+ServerResponse take_cards(const NexusRouteDeps& deps, const std::string& site_id, const std::string& text) {
 	if (!deps.cards) return error(503, "cards_unavailable");
-	const auto parsed = nexus::parse_card_report(request.body);
+	const auto parsed = nexus::parse_card_report(text);
 	if (!parsed.value) return invalid(parsed.error);
 	const auto result = nexus::sync_cards(*deps.cards, site_id, nexus::owner_for(deps.owners, site_id), *parsed.value, deps.now_ms(), deps.new_id);
 	Json body = Json::object();
@@ -148,10 +176,10 @@ ServerResponse pending_answers(const NexusRouteDeps& deps, const std::string& si
 	return json(200, body);
 }
 
-ServerResponse ack_answers(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
+ServerResponse ack_answers(const NexusRouteDeps& deps, const std::string& site_id, const std::string& text) {
 	if (!deps.answers) return error(503, "answers_unavailable");
-	if (request.body.size() > kAckBodyLimit) return invalid("body: too large");
-	const auto parsed = lapilli::json::try_parse(request.body);
+	if (text.size() > kAckBodyLimit) return invalid("body: too large");
+	const auto parsed = lapilli::json::try_parse(text);
 	if (!parsed || !parsed->is_object()) return invalid("body: expected object");
 	for (const auto& [key, value] : parsed->items()) {
 		(void)value;
@@ -174,17 +202,6 @@ ServerResponse ack_answers(const NexusRouteDeps& deps, const ServerRequest& requ
 	body["acked"] = deps.answers->ack(site_id, list, deps.now_ms());
 	return json(200, body);
 }
-
-bool is_json_request(const ServerRequest& request) {
-	const auto type = request.header("content-type");
-	if (!type) return false;
-	std::string lower;
-	for (const char c : *type) lower.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
-	const std::string trimmed = lapilli::text::js_trim(lower);
-	return trimmed == "application/json" || trimmed.rfind("application/json;", 0) == 0;
-}
-
-} // namespace
 
 std::optional<ServerResponse> handle_card_answer(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const std::string_view path = request.path;
@@ -231,13 +248,15 @@ std::optional<ServerResponse> handle_nexus(const NexusRouteDeps& deps, const Ser
 	if (path != kRoot && path.rfind(std::string(kRoot) + "/", 0) != 0) return std::nullopt;
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	if (path == kObservations && read) return view(deps, context);
-	const bool post_path = path == kObservations || path == kCards || path == kAnswersAck;
+	if (path == kUsage && read) return view_usage(deps, request, context);
+	const bool post_path = path == kObservations || path == kCards || path == kAnswersAck || path == kUsage;
 	if ((post_path && request.method == "POST") || (path == kAnswers && read)) {
-		auto caller = authenticate(deps, request, context);
+		auto caller = authenticate_nexus(deps.sites, request, context);
 		if (caller.rejection) return std::move(*caller.rejection);
 		if (path == kAnswers) return pending_answers(deps, *caller.site_id);
-		if (path == kAnswersAck) return ack_answers(deps, request, *caller.site_id);
-		return path == kObservations ? receive_observations(deps, request, *caller.site_id) : receive_cards(deps, request, *caller.site_id);
+		if (path == kUsage) return receive_usage(deps, request, *caller.site_id);
+		if (path == kAnswersAck) return ack_answers(deps, *caller.site_id, request.body);
+		return path == kObservations ? receive_observations(deps, request, *caller.site_id) : take_cards(deps, *caller.site_id, request.body);
 	}
 	if (post_path || path == kAnswers) return error(405, "method_not_allowed");
 	return error(404, "not_found");

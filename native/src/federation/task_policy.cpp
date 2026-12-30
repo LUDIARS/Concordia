@@ -1,3 +1,4 @@
+// Domain: federation
 #include "federation/task_policy.hpp"
 
 #include <algorithm>
@@ -49,7 +50,7 @@ constexpr std::array<std::pair<AssignmentState, std::string_view>, 6> kStates{{
 	{AssignmentState::NeedsHuman, "needs-human"},
 	{AssignmentState::Rejected, "rejected"},
 }};
-constexpr std::array<std::pair<RunnerIneligibleReason, std::string_view>, 7> kIneligible{{
+constexpr std::array<std::pair<RunnerIneligibleReason, std::string_view>, 8> kIneligible{{
 	{RunnerIneligibleReason::Disconnected, "disconnected"},
 	{RunnerIneligibleReason::Full, "full"},
 	{RunnerIneligibleReason::Provider, "provider"},
@@ -57,11 +58,22 @@ constexpr std::array<std::pair<RunnerIneligibleReason, std::string_view>, 7> kIn
 	{RunnerIneligibleReason::Contract, "contract"},
 	{RunnerIneligibleReason::DataClass, "data-class"},
 	{RunnerIneligibleReason::UntrustedNeedsDedicated, "untrusted-needs-dedicated"},
+	{RunnerIneligibleReason::ApprovalRequired, "approval-required"},
 }};
 constexpr std::array<std::pair<ResultRejectReason, std::string_view>, 3> kRejects{{
 	{ResultRejectReason::NotHolder, "not-holder"},
 	{ResultRejectReason::Expired, "expired"},
 	{ResultRejectReason::UnknownAssignment, "unknown-assignment"},
+}};
+
+constexpr std::array<std::pair<ApprovalScope, std::string_view>, 7> kApprovalScopes{{
+	{ApprovalScope::Irreversible, "irreversible"},
+	{ApprovalScope::Data, "data"},
+	{ApprovalScope::Cost, "cost"},
+	{ApprovalScope::Public, "public"},
+	{ApprovalScope::Secret, "secret"},
+	{ApprovalScope::Product, "product"},
+	{ApprovalScope::Other, "other"},
 }};
 
 template <typename T>
@@ -82,6 +94,7 @@ AssignmentRecord requeue_or_fail(AssignmentRecord record) {
 
 AssignmentRecord apply_result(AssignmentRecord record, const ResultInput& result, std::string_view assignment_id, std::string_view runner_id) {
 	record.lease_expires_at.reset();
+	record.result_unknown = false;
 	record.settled = SettledLease{std::string(assignment_id), std::string(runner_id)};
 	if (result.verdict) {
 		switch (*result.verdict) {
@@ -113,6 +126,7 @@ std::string_view name_of(TaskOutcome value) { return name_from(kOutcomes, value)
 std::string_view name_of(AssignmentState value) { return name_from(kStates, value); }
 std::string_view name_of(RunnerIneligibleReason value) { return name_from(kIneligible, value); }
 std::string_view name_of(ResultRejectReason value) { return name_from(kRejects, value); }
+std::string_view name_of(ApprovalScope value) { return name_from(kApprovalScopes, value); }
 
 std::optional<TaskContract> parse_contract(std::string_view text) { return parse_from(kContracts, text); }
 std::optional<TaskStage> parse_stage(std::string_view text) { return parse_from(kStages, text); }
@@ -120,6 +134,7 @@ std::optional<TaskDataClass> parse_data_class(std::string_view text) { return pa
 std::optional<RunnerKind> parse_runner_kind(std::string_view text) { return parse_from(kRunnerKinds, text); }
 std::optional<TaskVerdict> parse_verdict(std::string_view text) { return parse_from(kVerdicts, text); }
 std::optional<TaskOutcome> parse_outcome(std::string_view text) { return parse_from(kOutcomes, text); }
+std::optional<ApprovalScope> parse_approval_scope(std::string_view text) { return parse_from(kApprovalScopes, text); }
 
 int data_class_rank(TaskDataClass value) { return static_cast<int>(value); }
 
@@ -135,6 +150,7 @@ std::optional<RunnerIneligibleReason> runner_ineligibility(const AssignableTask&
 	if (!contains(runner.projects, task.project)) return RunnerIneligibleReason::Project;
 	if (data_class_rank(task.data_class) > data_class_rank(runner.data_class_max)) return RunnerIneligibleReason::DataClass;
 	if (task.untrusted_input && runner.kind != RunnerKind::OrgDedicated) return RunnerIneligibleReason::UntrustedNeedsDedicated;
+	if (task.data_class == TaskDataClass::PersonalData && !task.approved && runner.kind != RunnerKind::OrgDedicated) return RunnerIneligibleReason::ApprovalRequired;
 	return std::nullopt;
 }
 
@@ -192,7 +208,8 @@ ResultDecision decide_result(const AssignmentRecord& record, std::string_view as
 		decision.reason = ResultRejectReason::NotHolder;
 		return decision;
 	}
-	if (!holds_live_lease(record, assignment_id, runner_id, now)) {
+	const bool late = result.outcome && *result.outcome != TaskOutcome::Declined && (record.state == AssignmentState::Leased || record.result_unknown);
+	if (!holds_live_lease(record, assignment_id, runner_id, now) && !late) {
 		decision.reason = ResultRejectReason::Expired;
 		return decision;
 	}
@@ -203,7 +220,13 @@ ResultDecision decide_result(const AssignmentRecord& record, std::string_view as
 
 AssignmentRecord expire_lease(const AssignmentRecord& record, std::int64_t now) {
 	if (record.state != AssignmentState::Leased || !record.lease_expires_at || now < *record.lease_expires_at) return record;
-	return requeue_or_fail(record);
+	AssignmentRecord next = record;
+	next.lease_expires_at.reset();
+	next.state = AssignmentState::NeedsHuman;
+	next.result_unknown = true;
+	return next;
 }
+
+AssignmentRecord return_undelivered(const AssignmentRecord& record) { return record.state == AssignmentState::Leased ? requeue_or_fail(record) : record; }
 
 } // namespace concordia::federation

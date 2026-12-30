@@ -1,0 +1,3861 @@
+{
+ "guild": {
+  "id": "100000000000000001",
+  "owner_id": "100000000000000050",
+  "bot_id": "100000000000000060",
+  "roles": [
+   {
+    "id": "100000000000000001",
+    "name": "@everyone",
+    "permissions": "3072",
+    "position": 0
+   },
+   {
+    "id": "100000000000000011",
+    "name": "Dev",
+    "permissions": "0",
+    "position": 1
+   },
+   {
+    "id": "100000000000000012",
+    "name": "Lead",
+    "permissions": "0",
+    "position": 2
+   },
+   {
+    "id": "100000000000000013",
+    "name": "Loud",
+    "permissions": "0",
+    "position": 3,
+    "hoist": true
+   },
+   {
+    "id": "100000000000000014",
+    "name": "Twice",
+    "permissions": "0",
+    "position": 4
+   },
+   {
+    "id": "100000000000000015",
+    "name": "Twice",
+    "permissions": "0",
+    "position": 5
+   },
+   {
+    "id": "100000000000000016",
+    "name": "High",
+    "permissions": "0",
+    "position": 20
+   },
+   {
+    "id": "100000000000000017",
+    "name": "Other",
+    "permissions": "0",
+    "position": 6
+   },
+   {
+    "id": "100000000000000021",
+    "name": "Ops",
+    "permissions": "268435456",
+    "position": 9
+   },
+   {
+    "id": "100000000000000022",
+    "name": "Low ops",
+    "permissions": "268435456",
+    "position": 1
+   },
+   {
+    "id": "100000000000000023",
+    "name": "Bot",
+    "permissions": "268566528",
+    "position": 10,
+    "managed": true
+   }
+  ],
+  "members": [
+   {
+    "id": "100000000000000050",
+    "username": "owner",
+    "roles": []
+   },
+   {
+    "id": "100000000000000051",
+    "username": "ops",
+    "roles": [
+     "100000000000000021"
+    ]
+   },
+   {
+    "id": "100000000000000052",
+    "username": "lowops",
+    "roles": [
+     "100000000000000022"
+    ]
+   },
+   {
+    "id": "100000000000000053",
+    "username": "plain",
+    "global_name": "ＤＥＶ・Plain",
+    "roles": [
+     "100000000000000011"
+    ]
+   },
+   {
+    "id": "100000000000000054",
+    "username": "dev-x",
+    "nick": "【dev】 Lead",
+    "roles": []
+   },
+   {
+    "id": "100000000000000055",
+    "username": "d_e_v",
+    "roles": []
+   },
+   {
+    "id": "100000000000000056",
+    "username": "zz",
+    "nick": "名無し",
+    "global_name": "dev",
+    "roles": []
+   },
+   {
+    "id": "100000000000000057",
+    "username": "LEAD-san",
+    "roles": [
+     "100000000000000012"
+    ]
+   },
+   {
+    "id": "100000000000000060",
+    "username": "bot",
+    "roles": [
+     "100000000000000023"
+    ]
+   }
+  ],
+  "channels": [
+   {
+    "id": "100000000000000070",
+    "type": 4,
+    "name": "Core",
+    "parent_id": null,
+    "overwrites": []
+   },
+   {
+    "id": "100000000000000071",
+    "type": 0,
+    "name": "general",
+    "parent_id": null,
+    "overwrites": []
+   },
+   {
+    "id": "100000000000000072",
+    "type": 0,
+    "name": "目標",
+    "parent_id": "100000000000000070",
+    "overwrites": []
+   }
+  ]
+ },
+ "seed": [
+  "INSERT INTO subsidiaries(id, name, enabled, guild_id, created_at, updated_at) VALUES ('s-1', 's-1', 0, NULL, 1, 1)",
+  "INSERT INTO teams(id, name, slug, subsidiary_id, discord_category_id, settings_json, suspended_at, created_at, updated_at) VALUES ('team_11111111111111111111111111111111', 'Core Team', 'core', NULL, '100000000000000070', '{\"discord_role_names\":[\"Dev\",\"Lead\",\"Loud\",\"Twice\",\"High\",\"Gone\"],\"discord_member_tags\":{\"Dev\":[\"dev\"],\"Lead\":[\"ｌｅａｄ\",\" - \"]},\"extra_channels\":[\"雑談\",\"Mixed Case\"]}', NULL, 1, 1), ('team_22222222222222222222222222222222', 'Bravo', 'bravo', NULL, '100000000000000999', '{\"discord_role_names\":[\"Other\",\"Fresh\"]}', 5, 1, 1), ('team_33333333333333333333333333333333', 'Sub', 'sub', 's-1', NULL, '{\"discord_role_names\":[\"Dev\"]}', NULL, 1, 1)",
+  "INSERT INTO staff_members(platform, platform_user_id, display_name, role, first_seen_at, last_seen_at, updated_at) VALUES ('discord', '100000000000000051', 'a', 'manager', 1, 1, 1), ('discord', '100000000000000053', 'b', 'staff', 1, 1, 1), ('discord', '100000000000000059', 'c', 'executive', 1, 1, 1), ('slack', 'U1', 'd', 'manager', 1, 1, 1), ('discord', '100000000000000060', 'e', 'manager', 1, 1, 1)"
+ ],
+ "layouts": [
+  {
+   "team": "team_22222222222222222222222222222222",
+   "error": null,
+   "channels": [
+    {
+     "type": 0,
+     "name": "ai通知",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "general",
+     "parent": null,
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "サウンド",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "タスクボード",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "デザイナー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プランナー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プログラマー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "企画相談",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "目標",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "目標",
+     "parent": "Core",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "管理",
+     "parent": "Bravo",
+     "overwrites": [
+      {
+       "id": "100000000000000001",
+       "type": 0,
+       "allow": "0",
+       "deny": "1024"
+      },
+      {
+       "id": "100000000000000051",
+       "type": 1,
+       "allow": "66560",
+       "deny": "0"
+      },
+      {
+       "id": "100000000000000060",
+       "type": 1,
+       "allow": "84992",
+       "deny": "0"
+      }
+     ]
+    },
+    {
+     "type": 15,
+     "name": "チーム相談フォーラム",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 4,
+     "name": "Bravo",
+     "parent": null,
+     "overwrites": []
+    },
+    {
+     "type": 4,
+     "name": "Core",
+     "parent": null,
+     "overwrites": []
+    }
+   ],
+   "surfaces": [
+    [
+     "AI通知",
+     "ai通知"
+    ],
+    [
+     "management",
+     "管理"
+    ],
+    [
+     "サウンド",
+     "サウンド"
+    ],
+    [
+     "タスクボード",
+     "タスクボード"
+    ],
+    [
+     "チーム相談",
+     "チーム相談フォーラム"
+    ],
+    [
+     "デザイナー",
+     "デザイナー"
+    ],
+    [
+     "プランナー",
+     "プランナー"
+    ],
+    [
+     "プログラマー",
+     "プログラマー"
+    ],
+    [
+     "企画相談",
+     "企画相談"
+    ],
+    [
+     "目標",
+     "目標"
+    ]
+   ],
+   "roles": [
+    "@everyone",
+    "Dev",
+    "Lead",
+    "Loud",
+    "Twice",
+    "Twice",
+    "High",
+    "Other",
+    "Ops",
+    "Low ops",
+    "Bot",
+    "Fresh"
+   ]
+  },
+  {
+   "team": "team_11111111111111111111111111111111",
+   "error": "team role name conflicts with existing role",
+   "channels": [
+    {
+     "type": 0,
+     "name": "ai通知",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "ai通知",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "general",
+     "parent": null,
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "サウンド",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "サウンド",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "タスクボード",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "タスクボード",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "デザイナー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "デザイナー",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プランナー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プランナー",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プログラマー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プログラマー",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "企画相談",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "企画相談",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "目標",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "目標",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "管理",
+     "parent": "Bravo",
+     "overwrites": [
+      {
+       "id": "100000000000000001",
+       "type": 0,
+       "allow": "0",
+       "deny": "1024"
+      },
+      {
+       "id": "100000000000000051",
+       "type": 1,
+       "allow": "66560",
+       "deny": "0"
+      },
+      {
+       "id": "100000000000000060",
+       "type": 1,
+       "allow": "84992",
+       "deny": "0"
+      }
+     ]
+    },
+    {
+     "type": 0,
+     "name": "管理",
+     "parent": "Core Team",
+     "overwrites": [
+      {
+       "id": "100000000000000001",
+       "type": 0,
+       "allow": "0",
+       "deny": "1024"
+      },
+      {
+       "id": "100000000000000051",
+       "type": 1,
+       "allow": "66560",
+       "deny": "0"
+      },
+      {
+       "id": "100000000000000060",
+       "type": 1,
+       "allow": "84992",
+       "deny": "0"
+      }
+     ]
+    },
+    {
+     "type": 15,
+     "name": "チーム相談フォーラム",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 15,
+     "name": "チーム相談フォーラム",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 4,
+     "name": "Bravo",
+     "parent": null,
+     "overwrites": []
+    },
+    {
+     "type": 4,
+     "name": "Core Team",
+     "parent": null,
+     "overwrites": []
+    }
+   ],
+   "surfaces": [
+    [
+     "AI通知",
+     "ai通知"
+    ],
+    [
+     "management",
+     "管理"
+    ],
+    [
+     "サウンド",
+     "サウンド"
+    ],
+    [
+     "タスクボード",
+     "タスクボード"
+    ],
+    [
+     "チーム相談",
+     "チーム相談フォーラム"
+    ],
+    [
+     "デザイナー",
+     "デザイナー"
+    ],
+    [
+     "プランナー",
+     "プランナー"
+    ],
+    [
+     "プログラマー",
+     "プログラマー"
+    ],
+    [
+     "企画相談",
+     "企画相談"
+    ],
+    [
+     "目標",
+     "目標"
+    ]
+   ],
+   "roles": [
+    "@everyone",
+    "Dev",
+    "Lead",
+    "Loud",
+    "Twice",
+    "Twice",
+    "High",
+    "Other",
+    "Ops",
+    "Low ops",
+    "Bot",
+    "Fresh"
+   ]
+  },
+  {
+   "team": "team_11111111111111111111111111111111",
+   "error": null,
+   "channels": [
+    {
+     "type": 0,
+     "name": "ai通知",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "ai通知",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "general",
+     "parent": null,
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "mixed-case",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "サウンド",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "サウンド",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "タスクボード",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "タスクボード",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "デザイナー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "デザイナー",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プランナー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プランナー",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プログラマー",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "プログラマー",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "企画相談",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "企画相談",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "目標",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "目標",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 0,
+     "name": "管理",
+     "parent": "Bravo",
+     "overwrites": [
+      {
+       "id": "100000000000000001",
+       "type": 0,
+       "allow": "0",
+       "deny": "1024"
+      },
+      {
+       "id": "100000000000000051",
+       "type": 1,
+       "allow": "66560",
+       "deny": "0"
+      },
+      {
+       "id": "100000000000000060",
+       "type": 1,
+       "allow": "84992",
+       "deny": "0"
+      }
+     ]
+    },
+    {
+     "type": 0,
+     "name": "管理",
+     "parent": "Core Team",
+     "overwrites": [
+      {
+       "id": "100000000000000001",
+       "type": 0,
+       "allow": "0",
+       "deny": "1024"
+      },
+      {
+       "id": "100000000000000021",
+       "type": 0,
+       "allow": "2048",
+       "deny": "1024"
+      },
+      {
+       "id": "100000000000000051",
+       "type": 1,
+       "allow": "68608",
+       "deny": "0"
+      },
+      {
+       "id": "100000000000000060",
+       "type": 1,
+       "allow": "84992",
+       "deny": "0"
+      }
+     ]
+    },
+    {
+     "type": 0,
+     "name": "雑談",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 15,
+     "name": "チーム相談フォーラム",
+     "parent": "Bravo",
+     "overwrites": []
+    },
+    {
+     "type": 15,
+     "name": "チーム相談フォーラム",
+     "parent": "Core Team",
+     "overwrites": []
+    },
+    {
+     "type": 4,
+     "name": "Bravo",
+     "parent": null,
+     "overwrites": []
+    },
+    {
+     "type": 4,
+     "name": "Core Team",
+     "parent": null,
+     "overwrites": []
+    }
+   ],
+   "surfaces": [
+    [
+     "AI通知",
+     "ai通知"
+    ],
+    [
+     "management",
+     "管理"
+    ],
+    [
+     "サウンド",
+     "サウンド"
+    ],
+    [
+     "タスクボード",
+     "タスクボード"
+    ],
+    [
+     "チーム相談",
+     "チーム相談フォーラム"
+    ],
+    [
+     "デザイナー",
+     "デザイナー"
+    ],
+    [
+     "プランナー",
+     "プランナー"
+    ],
+    [
+     "プログラマー",
+     "プログラマー"
+    ],
+    [
+     "企画相談",
+     "企画相談"
+    ],
+    [
+     "目標",
+     "目標"
+    ]
+   ],
+   "roles": [
+    "@everyone",
+    "Dev",
+    "Lead",
+    "Loud",
+    "Twice",
+    "Twice",
+    "High",
+    "Other",
+    "Ops",
+    "Low ops",
+    "Bot",
+    "Fresh"
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": null,
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [
+      "Expected object, received null"
+     ],
+     "fieldErrors": {}
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {},
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "role_name": [
+       "Required"
+      ],
+      "action": [
+       "Required"
+      ],
+      "discord_user_ids": [
+       "Required"
+      ],
+      "reason": [
+       "Required"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "@x",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "role_name": [
+       "Invalid input"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "swap",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r",
+    "more": 1
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [
+      "Unrecognized key(s) in object: 'more'"
+     ],
+     "fieldErrors": {
+      "action": [
+       "Invalid enum value. Expected 'add' | 'remove', received 'swap'"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "discord_user_ids": [
+       "Array must contain at least 1 element(s)"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "12",
+     5
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "discord_user_ids": [
+       "Invalid",
+       "Expected string, received number"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": " ",
+    "dry_run": "no"
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "dry_run": [
+       "Expected boolean, received string"
+      ],
+      "reason": [
+       "String must contain at least 1 character(s)"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "a\nb",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "role_name": [
+       "Invalid input"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_99999999999999999999999999999999/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 404,
+   "answer": {
+    "error": "team_not_found"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_33333333333333333333333333333333/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 503,
+   "answer": {
+    "error": "discord_unavailable"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Nope",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 409,
+   "answer": {
+    "error": "role_not_configured"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Gone",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 409,
+   "answer": {
+    "error": "role_not_found"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Twice",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 409,
+   "answer": {
+    "error": "role_name_ambiguous"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Loud",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 409,
+   "answer": {
+    "error": "unsafe_role"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "High",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000016",
+    "dry_run": false,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "failed",
+      "reason": "bot_cannot_manage_role"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000016`\nfailed 1件",
+       "footer": {
+        "text": "監査 ID 00fa312e-6b76-45e6-8808-9241069cbdb7"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055",
+     "100000000000000053",
+     "100000000000000055",
+     "100000000000000099"
+    ],
+    "reason": "r",
+    "dry_run": true
+   },
+   "fail": {},
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000011",
+    "dry_run": true,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "added"
+     },
+     {
+      "discord_user_id": "100000000000000053",
+      "status": "already_has"
+     },
+     {
+      "discord_user_id": "100000000000000099",
+      "status": "not_member"
+     }
+    ]
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055",
+     "100000000000000053",
+     "100000000000000099"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000011",
+    "dry_run": false,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "added"
+     },
+     {
+      "discord_user_id": "100000000000000053",
+      "status": "already_has"
+     },
+     {
+      "discord_user_id": "100000000000000099",
+      "status": "not_member"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nadded 1件 / already_has 1件 / not_member 1件",
+       "footer": {
+        "text": "監査 ID 3675367b-dfd1-4b11-afb7-fee5fae377a9"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": " Dev ",
+    "action": "remove",
+    "discord_user_ids": [
+     "100000000000000055",
+     "100000000000000057"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000011",
+    "dry_run": false,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "removed"
+     },
+     {
+      "discord_user_id": "100000000000000057",
+      "status": "not_has"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール解除",
+       "description": "ロール ID `100000000000000011`\nremoved 1件 / not_has 1件",
+       "footer": {
+        "text": "監査 ID bb0bf2f2-96ca-46a0-95c4-de9d1c6d49fa"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {
+    "roles": [
+     403,
+     50013
+    ]
+   },
+   "status": 409,
+   "answer": {
+    "error": "discord_denied"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {
+    "roles": [
+     500,
+     null
+    ]
+   },
+   "status": 503,
+   "answer": {
+    "error": "discord_unavailable"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {
+    "change": [
+     403,
+     50013
+    ]
+   },
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000011",
+    "dry_run": false,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "failed",
+      "reason": "discord_denied"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nfailed 1件",
+       "footer": {
+        "text": "監査 ID c407a06a-aeaf-489d-b266-c4597829a7b7"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {
+    "change": [
+     500,
+     null
+    ]
+   },
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000011",
+    "dry_run": false,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "failed",
+      "reason": "discord_unavailable"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nfailed 1件",
+       "footer": {
+        "text": "監査 ID 763a161a-366a-45a6-995f-c11918ceb2a6"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {
+    "member:100000000000000055": [
+     500,
+     null
+    ]
+   },
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000011",
+    "dry_run": false,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "failed",
+      "reason": "discord_unavailable"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nfailed 1件",
+       "footer": {
+        "text": "監査 ID 30bec39b-61fa-4771-ac26-8fcb370dd985"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {
+    "member:100000000000000055": [
+     403,
+     null
+    ]
+   },
+   "status": 200,
+   "answer": {
+    "role_id": "100000000000000011",
+    "dry_run": false,
+    "results": [
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "failed",
+      "reason": "discord_denied"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nfailed 1件",
+       "footer": {
+        "text": "監査 ID dea3c84c-5100-45f3-8406-cec349364226"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {},
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "discord_user_ids": [
+     "100000000000000055"
+    ],
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "remove",
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_role_assignment"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_99999999999999999999999999999999/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 404,
+   "answer": {
+    "error": "team_not_found"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_33333333333333333333333333333333/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 503,
+   "answer": {
+    "error": "members_unavailable",
+    "reason": "guild_unavailable"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Nope",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 409,
+   "answer": {
+    "error": "role_not_configured"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Gone",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 409,
+   "answer": {
+    "error": "role_not_found"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {
+    "list": [
+     403,
+     null
+    ]
+   },
+   "status": 503,
+   "answer": {
+    "error": "members_unavailable",
+    "reason": "permission_or_intent"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {
+    "list": [
+     500,
+     null
+    ]
+   },
+   "status": 503,
+   "answer": {
+    "error": "members_unavailable",
+    "reason": "discord_request_failed"
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "reason": "r",
+    "dry_run": true
+   },
+   "fail": {},
+   "status": 200,
+   "answer": {
+    "dry_run": true,
+    "counts": {
+     "matched": 2,
+     "added": 1,
+     "already_has": 1,
+     "ambiguous": 1,
+     "failed": 0
+    },
+    "results": [
+     {
+      "discord_user_id": "100000000000000053",
+      "status": "already_has"
+     },
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "added"
+     },
+     {
+      "discord_user_id": "100000000000000054",
+      "status": "ambiguous"
+     }
+    ]
+   },
+   "messages": []
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Dev",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 200,
+   "answer": {
+    "dry_run": false,
+    "counts": {
+     "matched": 2,
+     "added": 1,
+     "already_has": 1,
+     "ambiguous": 1,
+     "failed": 0
+    },
+    "results": [
+     {
+      "discord_user_id": "100000000000000053",
+      "status": "already_has"
+     },
+     {
+      "discord_user_id": "100000000000000055",
+      "status": "added"
+     },
+     {
+      "discord_user_id": "100000000000000054",
+      "status": "ambiguous"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nalready_has 1件 / added 1件",
+       "footer": {
+        "text": "監査 ID 44930efb-221c-45d0-9233-24037d8ac3d9"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/role-assignments/by-tag",
+   "body": {
+    "role_name": "Lead",
+    "action": "add",
+    "reason": "r"
+   },
+   "fail": {},
+   "status": 200,
+   "answer": {
+    "dry_run": false,
+    "counts": {
+     "matched": 1,
+     "added": 0,
+     "already_has": 1,
+     "ambiguous": 1,
+     "failed": 0
+    },
+    "results": [
+     {
+      "discord_user_id": "100000000000000057",
+      "status": "already_has"
+     },
+     {
+      "discord_user_id": "100000000000000054",
+      "status": "ambiguous"
+     }
+    ]
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000012`\nalready_has 1件",
+       "footer": {
+        "text": "監査 ID d1211dfe-1075-469e-8f86-301ce53ca869"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/nope/cards",
+   "body": {},
+   "fail": {},
+   "status": 404,
+   "answer": {
+    "error": "not_found"
+   },
+   "messages": []
+  },
+  {
+   "http": "/core/cards",
+   "body": null,
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_card",
+    "detail": {
+     "formErrors": [
+      "Expected object, received null"
+     ],
+     "fieldErrors": {}
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/core/cards",
+   "body": {
+    "kind": "question",
+    "title": "",
+    "body": "x",
+    "more": 1
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_card",
+    "detail": {
+     "formErrors": [
+      "Unrecognized key(s) in object: 'more'"
+     ],
+     "fieldErrors": {
+      "kind": [
+       "Invalid enum value. Expected 'standup' | 'meeting' | 'task-kanban' | 'issue-hypothesis' | 'review' | 'delay' | 'adjust', received 'question'"
+      ],
+      "title": [
+       "String must contain at least 1 character(s)"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/core/cards",
+   "body": {
+    "kind": "standup",
+    "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+    "body": ""
+   },
+   "fail": {},
+   "status": 400,
+   "answer": {
+    "error": "invalid_card",
+    "detail": {
+     "formErrors": [],
+     "fieldErrors": {
+      "title": [
+       "String must contain at most 200 character(s)"
+      ],
+      "body": [
+       "String must contain at least 1 character(s)"
+      ]
+     }
+    }
+   },
+   "messages": []
+  },
+  {
+   "http": "/core/cards",
+   "body": {
+    "kind": "standup",
+    "title": " 朝礼 ",
+    "body": "本文 @everyone"
+   },
+   "fail": {},
+   "status": 202,
+   "answer": {
+    "accepted": true,
+    "team_id": "team_11111111111111111111111111111111",
+    "kind": "standup"
+   },
+   "messages": [
+    {
+     "channel": "目標",
+     "embeds": [
+      {
+       "title": "朝礼",
+       "description": "本文 @everyone",
+       "color": 5793266
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/team_11111111111111111111111111111111/cards",
+   "body": {
+    "kind": "issue-hypothesis",
+    "title": "案",
+    "body": "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+   },
+   "fail": {},
+   "status": 202,
+   "answer": {
+    "accepted": true,
+    "team_id": "team_11111111111111111111111111111111",
+    "kind": "issue-hypothesis"
+   },
+   "messages": [
+    {
+     "channel": "タスクボード",
+     "embeds": [
+      {
+       "title": "案",
+       "description": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n…(以下省略: 1 文字)",
+       "color": 10181046,
+       "author": {
+        "name": "課題スカウト"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/core/cards",
+   "body": {
+    "kind": "task-kanban",
+    "title": "k",
+    "body": "b"
+   },
+   "fail": {},
+   "status": 202,
+   "answer": {
+    "accepted": true,
+    "team_id": "team_11111111111111111111111111111111",
+    "kind": "task-kanban"
+   },
+   "messages": [
+    {
+     "channel": "タスクボード",
+     "embeds": [
+      {
+       "title": "k",
+       "description": "b",
+       "color": 5763719
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/core/cards",
+   "body": {
+    "kind": "meeting",
+    "title": "m",
+    "body": "b"
+   },
+   "fail": {},
+   "status": 202,
+   "answer": {
+    "accepted": true,
+    "team_id": "team_11111111111111111111111111111111",
+    "kind": "meeting"
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "m",
+       "description": "b",
+       "color": 15418782
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/core/cards",
+   "body": {
+    "kind": "delay",
+    "title": "d",
+    "body": "b"
+   },
+   "fail": {},
+   "status": 202,
+   "answer": {
+    "accepted": true,
+    "team_id": "team_11111111111111111111111111111111",
+    "kind": "delay"
+   },
+   "messages": [
+    {
+     "channel": "管理",
+     "embeds": [
+      {
+       "title": "d",
+       "description": "b",
+       "color": 10070709
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/core/cards",
+   "body": {
+    "kind": "review",
+    "title": "r",
+    "body": "b"
+   },
+   "fail": {},
+   "status": 202,
+   "answer": {
+    "accepted": true,
+    "team_id": "team_11111111111111111111111111111111",
+    "kind": "review"
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "r",
+       "description": "b",
+       "color": 10070709
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "http": "/sub/cards",
+   "body": {
+    "kind": "adjust",
+    "title": "a",
+    "body": "b"
+   },
+   "fail": {},
+   "status": 409,
+   "answer": {
+    "error": "team_surface_missing",
+    "team_id": "team_33333333333333333333333333333333",
+    "kind": "adjust",
+    "detail": "この種別を出す面がこのチームに用意されていません。 チームの面を再プロビジョニングしてください。"
+   },
+   "messages": []
+  },
+  {
+   "http": "/sub/cards",
+   "body": {
+    "kind": "standup",
+    "title": "s",
+    "body": "b"
+   },
+   "fail": {},
+   "status": 202,
+   "answer": {
+    "accepted": true,
+    "team_id": "team_33333333333333333333333333333333",
+    "kind": "standup"
+   },
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": false,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "このサーバーの「ロールの管理」権限が必要です。",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000002",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "このサーバーの「ロールの管理」権限が必要です。",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "nope",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "このサーバーのチームが見つかりません。",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "sub",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "このサーバーのチームが見つかりません。",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": " "
+   },
+   "fail": {},
+   "content": "ロール名と理由を確認してください。",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Nope",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "ロールを変更できませんでした。理由 role_not_configured",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r",
+    "dry_run": true
+   },
+   "fail": {},
+   "content": "変更予定\n100000000000000055 already_has",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "処理結果\n100000000000000055 already_has",
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nalready_has 1件",
+       "footer": {
+        "text": "監査 ID 0c9ccbff-bb10-4fa6-a9b2-9eb2a3501ece"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "処理結果\n100000000000000055 already_has",
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nalready_has 1件",
+       "footer": {
+        "text": "監査 ID 5eb3995f-9a6b-4898-84c3-900c1bd58278"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "remove",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "処理結果\n100000000000000055 removed",
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール解除",
+       "description": "ロール ID `100000000000000011`\nremoved 1件",
+       "footer": {
+        "text": "監査 ID d240bcf5-1d7b-405f-8d35-33d341b34dc5"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000099",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "処理結果\n100000000000000099 not_member",
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nnot_member 1件",
+       "footer": {
+        "text": "監査 ID 25ba687f-aba5-464a-92c5-541dd8264acf"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000052",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "ロールを変更できませんでした。理由 actor_cannot_manage_role",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000053",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "ロールを変更できませんでした。理由 actor_cannot_manage_role",
+   "messages": []
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000050",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "add",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {},
+   "content": "処理結果\n100000000000000055 added",
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール付与",
+       "description": "ロール ID `100000000000000011`\nadded 1件",
+       "footer": {
+        "text": "監査 ID d6f98293-b627-4c1a-b8bc-373c671432d9"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-role",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "Dev",
+    "action": "remove",
+    "member": "100000000000000055",
+    "reason": "r"
+   },
+   "fail": {
+    "change": [
+     403,
+     1
+    ]
+   },
+   "content": "処理結果\n100000000000000055 failed (discord_denied)",
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "チームロール解除",
+       "description": "ロール ID `100000000000000011`\nfailed 1件",
+       "footer": {
+        "text": "監査 ID 1e80d870-bc27-4892-800c-1ff501f2f43c"
+       }
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": false,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-1",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "このサーバーの「ロールの管理」権限が必要です。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "a b",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "依頼キーには半角英数・_・- を使ってください。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "sub",
+    "role": "100000000000000011",
+    "key": "k-1",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "このサーバーのチームが見つかりません。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000017",
+    "key": "k-1",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "目標チャンネルとチームロールの登録を照合できませんでした。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000013",
+    "key": "k-1",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "目標チャンネルとチームロールの登録を照合できませんでした。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000001",
+    "key": "k-1",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "目標チャンネルとチームロールの登録を照合できませんでした。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-1",
+    "body": "@Here"
+   },
+   "fail": {},
+   "content": "空欄やメンションを含む本文は投稿できません。本文を確認してください。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-1",
+    "body": " "
+   },
+   "fail": {},
+   "content": "空欄やメンションを含む本文は投稿できません。本文を確認してください。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-1",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "目標を投稿しました。\nhttps://discord.com/channels/100000000000000001/CHANNEL/100000000000005022",
+   "messages": [
+    {
+     "channel": "目標",
+     "content": "<@&100000000000000011>\n目標です",
+     "nonce": "d9e01424598577a9e7c0b261e",
+     "roles": [
+      "100000000000000011"
+     ],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-1",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "この依頼は投稿済みです。\nhttps://discord.com/channels/100000000000000001/CHANNEL/100000000000005022",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-1",
+    "body": "違う"
+   },
+   "fail": {},
+   "content": "この依頼キーは異なる内容または宛先で使われています。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "ai通知",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-2",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "指定チームの「目標」チャンネルで実行してください。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000053",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-2",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "ロール管理権限と目標チャンネルへの投稿権限が必要です。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000052",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-2",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "指定ロールを管理できる運用担当者が実行してください。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-3",
+    "body": " 目標です "
+   },
+   "fail": {
+    "send": [
+     500,
+     null
+    ]
+   },
+   "content": "投稿結果を確定できません。同じ告知を別キーで実行する前に、目標チャンネルのBot投稿を確認してください。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-3",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "投稿結果を確定できません。同じ告知を別キーで実行する前に、目標チャンネルのBot投稿を確認してください。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-4",
+    "body": " 目標です "
+   },
+   "fail": {
+    "garble": true
+   },
+   "content": "投稿結果を確定できません。同じ告知を別キーで実行する前に、目標チャンネルのBot投稿を確認してください。",
+   "messages": [
+    {
+     "channel": "目標",
+     "content": "<@&100000000000000011>\n目標です",
+     "nonce": "9208bcaf57d1b61eef9ec62f1",
+     "roles": [
+      "100000000000000011"
+     ],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-5",
+    "body": " 目標です "
+   },
+   "fail": {
+    "roles": [
+     500,
+     null
+    ]
+   },
+   "content": "目標アナウンスの設定・権限または配信台帳を確認できませんでした。",
+   "messages": []
+  },
+  {
+   "command": "team-goal",
+   "actor": "100000000000000051",
+   "guild": "100000000000000001",
+   "channel": "目標",
+   "manage": true,
+   "options": {
+    "team": "core",
+    "role": "100000000000000011",
+    "key": "k-6",
+    "body": " 目標です "
+   },
+   "fail": {},
+   "content": "目標チャンネルとチームロールの登録を照合できませんでした。",
+   "messages": []
+  },
+  {
+   "audit": {
+    "kind": "created",
+    "eventId": "e1",
+    "teamId": "team_11111111111111111111111111111111",
+    "name": "Core Team",
+    "slug": "core",
+    "ts": 1
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "Team created",
+       "description": "`Core Team` (core)",
+       "color": 5763719
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "audit": {
+    "kind": "changed",
+    "eventId": "e2",
+    "teamId": "team_11111111111111111111111111111111",
+    "fields": [
+     "name",
+     "repos"
+    ],
+    "ts": 1
+   },
+   "messages": [
+    {
+     "channel": "ai通知",
+     "embeds": [
+      {
+       "title": "Team settings changed",
+       "description": "Fields: name, repos",
+       "color": 16705372
+      }
+     ],
+     "roles": [],
+     "parse": []
+    }
+   ]
+  },
+  {
+   "audit": {
+    "kind": "changed",
+    "eventId": "e2",
+    "teamId": "team_11111111111111111111111111111111",
+    "fields": [
+     "name"
+    ],
+    "ts": 1
+   },
+   "messages": []
+  }
+ ],
+ "panels": [
+  {
+   "teams": [],
+   "panel": {
+    "embeds": [
+     {
+      "title": "チーム管理",
+      "color": 5793266,
+      "description": "チームはまだ登録されていません。",
+      "footer": {
+       "text": "一時停止中は朝礼・定例・issue scout・タスク整理の定時ジョブが止まります (手動 spawn は可)"
+      }
+     }
+    ],
+    "components": []
+   }
+  },
+  {
+   "teams": [
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T0",
+     "slug": "t0",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T1",
+     "slug": "t1",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T2",
+     "slug": "t2",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+     "slug": "t3",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T4",
+     "slug": "t4",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T5",
+     "slug": "t5",
+     "suspended_at": 1
+    }
+   ],
+   "panel": {
+    "embeds": [
+     {
+      "title": "チーム管理",
+      "color": 5793266,
+      "description": "🟢 **T0** (`t0`)\n⏸ **T1** (`t1`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T2** (`t2`)\n⏸ **長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長** (`t3`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T4** (`t4`)\n⏸ **T5** (`t5`) — 一時停止中 (定時ジョブ対象外)",
+      "footer": {
+       "text": "一時停止中は朝礼・定例・issue scout・タスク整理の定時ジョブが止まります (手動 spawn は可)"
+      }
+     }
+    ],
+    "components": [
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T0",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T1",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T2",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T4",
+        "style": 2,
+        "disabled": false
+       }
+      ]
+     },
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T5",
+        "style": 3,
+        "disabled": false
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "teams": [
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T0",
+     "slug": "t0",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T1",
+     "slug": "t1",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T2",
+     "slug": "t2",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+     "slug": "t3",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T4",
+     "slug": "t4",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T5",
+     "slug": "t5",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T6",
+     "slug": "t6",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T7",
+     "slug": "t7",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T8",
+     "slug": "t8",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T9",
+     "slug": "t9",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T10",
+     "slug": "t10",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T11",
+     "slug": "t11",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T12",
+     "slug": "t12",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T13",
+     "slug": "t13",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T14",
+     "slug": "t14",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T15",
+     "slug": "t15",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T16",
+     "slug": "t16",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T17",
+     "slug": "t17",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T18",
+     "slug": "t18",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T19",
+     "slug": "t19",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T20",
+     "slug": "t20",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T21",
+     "slug": "t21",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T22",
+     "slug": "t22",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T23",
+     "slug": "t23",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T24",
+     "slug": "t24",
+     "suspended_at": null
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T25",
+     "slug": "t25",
+     "suspended_at": 1
+    },
+    {
+     "id": "team_11111111111111111111111111111111",
+     "name": "T26",
+     "slug": "t26",
+     "suspended_at": null
+    }
+   ],
+   "panel": {
+    "embeds": [
+     {
+      "title": "チーム管理",
+      "color": 5793266,
+      "description": "🟢 **T0** (`t0`)\n⏸ **T1** (`t1`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T2** (`t2`)\n⏸ **長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長** (`t3`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T4** (`t4`)\n⏸ **T5** (`t5`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T6** (`t6`)\n⏸ **T7** (`t7`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T8** (`t8`)\n⏸ **T9** (`t9`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T10** (`t10`)\n⏸ **T11** (`t11`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T12** (`t12`)\n⏸ **T13** (`t13`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T14** (`t14`)\n⏸ **T15** (`t15`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T16** (`t16`)\n⏸ **T17** (`t17`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T18** (`t18`)\n⏸ **T19** (`t19`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T20** (`t20`)\n⏸ **T21** (`t21`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T22** (`t22`)\n⏸ **T23** (`t23`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T24** (`t24`)\n⏸ **T25** (`t25`) — 一時停止中 (定時ジョブ対象外)\n🟢 **T26** (`t26`)",
+      "footer": {
+       "text": "一時停止中は朝礼・定例・issue scout・タスク整理の定時ジョブが止まります (手動 spawn は可) / 操作行が上限 (5) を超えたため 1 行を省略しています"
+      }
+     }
+    ],
+    "components": [
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T0",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T1",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T2",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長…",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T4",
+        "style": 2,
+        "disabled": false
+       }
+      ]
+     },
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T5",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T6",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T7",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T8",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T9",
+        "style": 3,
+        "disabled": false
+       }
+      ]
+     },
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T10",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T11",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T12",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T13",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T14",
+        "style": 2,
+        "disabled": false
+       }
+      ]
+     },
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T15",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T16",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T17",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T18",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T19",
+        "style": 3,
+        "disabled": false
+       }
+      ]
+     },
+     {
+      "type": 1,
+      "components": [
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T20",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T21",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T22",
+        "style": 2,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:resume:team_11111111111111111111111111111111",
+        "label": "▶ 再開: T23",
+        "style": 3,
+        "disabled": false
+       },
+       {
+        "type": 2,
+        "custom_id": "teamadm:suspend:team_11111111111111111111111111111111",
+        "label": "⏸ 一時停止: T24",
+        "style": 2,
+        "disabled": false
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "controls": [
+  {
+   "custom": "teamadm:suspend:team_11111111111111111111111111111111",
+   "control": {
+    "action": "suspend",
+    "teamId": "team_11111111111111111111111111111111"
+   }
+  },
+  {
+   "custom": "teamadm:resume:team_22222222222222222222222222222222",
+   "control": {
+    "action": "resume",
+    "teamId": "team_22222222222222222222222222222222"
+   }
+  },
+  {
+   "custom": "teamadm:stop:team_11111111111111111111111111111111",
+   "control": null
+  },
+  {
+   "custom": "teamadm:suspend:team_x",
+   "control": null
+  },
+  {
+   "custom": "teamadm:suspend:team_11111111111111111111111111111111:x",
+   "control": null
+  },
+  {
+   "custom": "test:merge:1",
+   "control": null
+  },
+  {
+   "custom": "",
+   "control": null
+  }
+ ],
+ "audits": [
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "role_not_configured",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "role_not_configured"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "role_not_found",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "role_not_found"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "role_name_ambiguous",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "role_name_ambiguous"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "unsafe_role",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "unsafe_role"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000016",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "failed",
+   "reason": "bot_cannot_manage_role"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 1,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "added",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 1,
+   "error": null,
+   "discord_user_id": "100000000000000053",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 1,
+   "error": null,
+   "discord_user_id": "100000000000000099",
+   "status": "not_member",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "added",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000053",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000099",
+   "status": "not_member",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "remove",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "removed",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "remove",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000057",
+   "status": "not_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "discord_denied",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "discord_denied"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "discord_unavailable",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "discord_unavailable"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "failed",
+   "reason": "discord_denied"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "failed",
+   "reason": "discord_unavailable"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "failed",
+   "reason": "discord_unavailable"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "failed",
+   "reason": "discord_denied"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "role_not_found",
+   "discord_user_id": null,
+   "status": null,
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 1,
+   "error": null,
+   "discord_user_id": "100000000000000053",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 1,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "added",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000053",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "added",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "http:local-admin",
+   "role_id": "100000000000000012",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000057",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000051",
+   "role_id": null,
+   "action": "add",
+   "dry_run": 0,
+   "error": "role_not_configured",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "role_not_configured"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000051",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 1,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000051",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000051",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "already_has",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000051",
+   "role_id": "100000000000000011",
+   "action": "remove",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "removed",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000051",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000099",
+   "status": "not_member",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000052",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": "actor_cannot_manage_role",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "actor_cannot_manage_role"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000053",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": "actor_cannot_manage_role",
+   "discord_user_id": "100000000000000055",
+   "status": "rejected",
+   "reason": "actor_cannot_manage_role"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000050",
+   "role_id": "100000000000000011",
+   "action": "add",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "added",
+   "reason": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "guild_id": "100000000000000001",
+   "actor": "discord:100000000000000051",
+   "role_id": "100000000000000011",
+   "action": "remove",
+   "dry_run": 0,
+   "error": null,
+   "discord_user_id": "100000000000000055",
+   "status": "failed",
+   "reason": "discord_denied"
+  }
+ ],
+ "announcements": [
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "request_key": "k-1",
+   "message_id": "100000000000005022"
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "request_key": "k-3",
+   "message_id": null
+  },
+  {
+   "team_id": "team_11111111111111111111111111111111",
+   "request_key": "k-4",
+   "message_id": null
+  }
+ ],
+ "members": [
+  {
+   "id": "100000000000000050",
+   "roles": []
+  },
+  {
+   "id": "100000000000000051",
+   "roles": [
+    "100000000000000021"
+   ]
+  },
+  {
+   "id": "100000000000000052",
+   "roles": [
+    "100000000000000022"
+   ]
+  },
+  {
+   "id": "100000000000000053",
+   "roles": [
+    "100000000000000011"
+   ]
+  },
+  {
+   "id": "100000000000000054",
+   "roles": []
+  },
+  {
+   "id": "100000000000000055",
+   "roles": [
+    "100000000000000011"
+   ]
+  },
+  {
+   "id": "100000000000000056",
+   "roles": []
+  },
+  {
+   "id": "100000000000000057",
+   "roles": [
+    "100000000000000012"
+   ]
+  },
+  {
+   "id": "100000000000000060",
+   "roles": [
+    "100000000000000023"
+   ]
+  }
+ ]
+}

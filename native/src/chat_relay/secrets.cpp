@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 #include "chat_relay/secrets.hpp"
 
 #include "line_webhook/targets.hpp"

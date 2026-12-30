@@ -1,3 +1,4 @@
+// Domain: http-interface
 // /v1/federation — 連合の拠点の登録簿の口 (TS 版 src/api/federation.ts のうち管制に残る分)。
 //   GET  /v1/federation                     拠点の一覧 (登録・つながっているか)
 //   POST /v1/federation/sites               拠点の登録とトークンの発行 (平文のトークンはこの応答だけ)

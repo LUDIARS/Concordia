@@ -1,3 +1,4 @@
+// Domain: federation
 // 連合の拠点の登録簿 (federation_sites) のうち、管制の口が使う分 (TS 版 src/db/federation-sites-repo.ts の写し)。
 // 表は TS 版と同じ形。無ければ同じ形で作り、あれば要る列を確かめる (計画の決定 10 と同じ)。
 // 拠点の登録・トークンの発行・失効は /v1/federation (http/federation_routes) から使う (計画の決定 25)。
@@ -44,6 +45,7 @@ struct SiteRow {
 	std::vector<std::string> departments;	//列が無い・読めなければ空
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: now_sec は鍵の中で呼ぶので、そこから呼び返さない
 class SitesRepo {
 public:
 	SitesRepo(lapilli::sqlite::Database db, shared::SecretBox box, std::function<std::int64_t()> now_sec);

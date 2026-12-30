@@ -1,0 +1,305 @@
+{
+ "routes": [
+  {
+   "target": "/v1/sessions",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "target": "/v1/sessions?limit=5&offset=10",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 5,
+    "offset": 10
+   }
+  },
+  {
+   "target": "/v1/sessions?limit=0",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 1,
+    "offset": 0
+   }
+  },
+  {
+   "target": "/v1/sessions?limit=9999",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 500,
+    "offset": 0
+   }
+  },
+  {
+   "target": "/v1/sessions?limit=abc&offset=-3",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "target": "/v1/sessions?limit=&offset=",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "target": "/v1/sessions?limit=2.7&offset=1.9",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 2,
+    "offset": 1
+   }
+  },
+  {
+   "target": "/v1/sessions?status=active",
+   "status": 200,
+   "body": {
+    "sessions": [],
+    "limit": 200,
+    "offset": 0
+   }
+  },
+  {
+   "target": "/v1/sessions/s1",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/context",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/tasks",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/pending-tasks",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/links",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/messages",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/messages/unread?client_id=c1",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/transcript",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/transcript?tail=1",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/fs/read?path=a",
+   "status": 404,
+   "body": {
+    "error": "session not found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/fs/list",
+   "status": 404,
+   "body": {
+    "error": "session not found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/fs/grep?q=a",
+   "status": 404,
+   "body": {
+    "error": "session not found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/skills",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/repo-agents",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/task-links",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/goal",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/goal-and-go",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/work-phase",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/human-wait",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/contract",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/working-targets",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/sessions/s1/nothing",
+   "status": 404,
+   "body": {
+    "error": "not_found"
+   }
+  },
+  {
+   "target": "/v1/session-logs",
+   "status": 200,
+   "body": {
+    "root": null,
+    "total": 0,
+    "total_matched": 0,
+    "projects": [],
+    "entries": []
+   }
+  },
+  {
+   "target": "/v1/session-logs?project=a&q=b&limit=5",
+   "status": 200,
+   "body": {
+    "root": null,
+    "total": 0,
+    "total_matched": 0,
+    "projects": [],
+    "entries": []
+   }
+  },
+  {
+   "target": "/v1/session-logs/2026-12-01.md",
+   "status": 404,
+   "body": {
+    "error": "no_session_logs_dir"
+   }
+  },
+  {
+   "target": "/v1/instructions/history",
+   "status": 200,
+   "body": {
+    "data": {
+     "instructions": []
+    }
+   }
+  },
+  {
+   "target": "/v1/instructions/history?agent=dots&status=done&limit=50",
+   "status": 200,
+   "body": {
+    "data": {
+     "instructions": []
+    }
+   }
+  },
+  {
+   "target": "/v1/io/status",
+   "status": 503,
+   "body": {
+    "error": "io_unconfigured"
+   }
+  },
+  {
+   "target": "/v1/io/events",
+   "status": 503,
+   "body": {
+    "error": "io_unconfigured"
+   }
+  },
+  {
+   "target": "/v1/stat",
+   "status": 200,
+   "body": {
+    "items": []
+   }
+  },
+  {
+   "target": "/v1/stat/s1",
+   "status": 404,
+   "body": {
+    "error": "session not found"
+   }
+  }
+ ]
+}

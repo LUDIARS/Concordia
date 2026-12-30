@@ -1,3 +1,4 @@
+// Domain: service-hub
 #include "hub/display_state.hpp"
 
 namespace concordia::hub {

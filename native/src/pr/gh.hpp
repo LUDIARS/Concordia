@@ -1,3 +1,4 @@
+// Domain: governance
 // gh CLI を呼ぶ最小の口 (TS 版 src/github/gh-cli.ts の GhRunner と、PR の一覧の読み取り findPullRequestByHead の写し)。
 //   - シェルを通さず argv のまま起動する (PATH で gh を探す。Windows は gh.exe)。時間の上限と出力の上限を付ける
 //   - 失敗 (gh が無い・0 以外で終わった・時間切れ・出力が多すぎる) は GhError。本文 (標準出力・標準エラー) は例外に載せない

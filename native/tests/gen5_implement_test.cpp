@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 実装のジョブを配分に出す (計画の決定 21)。台帳は偽物の口に差し替え、台帳の状態の読み替えは本物の行で確かめる
 #include "federation/ledger_distributor.hpp"
 #include "gen5/implement_job.hpp"

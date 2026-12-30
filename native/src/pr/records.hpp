@@ -1,3 +1,4 @@
+// Domain: governance
 // PR の記録 (pr_records) と Revisor の設定 (revisor_config) の表 (TS 版 src/db/pr-records-repo.ts と
 // src/db/revisor-config-repo.ts の読み書き、src/db/schema.ts の baseline 41・移行 42・47 の写し)。
 //   - 表が無ければ TS 版と同じ DDL で作る (baseline の CREATE TABLE → 移行 42 の head_sha → 索引)。あれば列を確かめるだけ
@@ -101,6 +102,7 @@ struct ListOptions {
 	std::optional<std::int64_t> limit;	//1〜500 に丸める。既定 200
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: now_sec は鍵の中で呼ぶので、そこから呼び返さない
 class PrRecordsRepository {
 public:
 	//now_sec が空なら壁時計 (秒)
@@ -129,6 +131,7 @@ private:
 };
 
 //revisor_config の key/value (TS 版 RevisorConfigRepo の get。書き込みは P7e)
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class RevisorConfigRepository {
 public:
 	explicit RevisorConfigRepository(lapilli::sqlite::Database db);

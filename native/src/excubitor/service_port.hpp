@@ -1,3 +1,4 @@
+// Domain: observability
 // Excubitor が返すサービスのポートの解決 (TS 版 src/excubitor/service-port.ts の写し) と、
 // Excubitor が読めないときの直近のポートへの退避 (TS 版 src/pr/revisor-endpoint.ts をサービスを選ばない形にしたもの)。
 //   - ポートは catalog が正本でハードコードしない。実際に待ち受けている値を優先して、観測値 → catalog の順に拾う
@@ -49,6 +50,7 @@ struct EndpointOptions {
 	std::int64_t ttl_ms = kRememberedPortTtlMs;
 };
 
+//Thread-safety: thread-safe (mutex_ が守るのは remembered_ だけ。EndpointOptions の関数は同時に呼ばれる)。再入: 鍵の中で now を呼ぶので、now から resolve_port を呼ばない
 class EndpointResolver {
 public:
 	explicit EndpointResolver(EndpointOptions options);

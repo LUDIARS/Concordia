@@ -1,6 +1,7 @@
 import { Route, Routes, useMatch } from "react-router-dom";
 import { Nav, type NavItem } from "./components/Nav.js";
 import { Monitor } from "./pages/Monitor.js";
+import { WorkerTokens } from "./pages/WorkerTokens.js";
 import { Work } from "./pages/Work.js";
 import { Chores } from "./pages/Chores.js";
 import { Desk } from "./pages/Desk.js";
@@ -8,6 +9,9 @@ import { Voice } from "./pages/Voice.js";
 import { Control } from "./pages/Control.js";
 import { Management } from "./pages/Management.js";
 import { SessionChat } from "./pages/session-chat/SessionChat.js";
+import { Chat } from "./pages/Chat.js";
+import { WorkItems } from "./pages/WorkItems.js";
+import { Dictionary } from "./pages/Dictionary.js";
 import { SessionLogs as SessionLogDetail } from "./pages/session-logs/SessionLogs.js";
 import { Sessions } from "./pages/Sessions.js";
 import { ReportView } from "./pages/ReportView.js";
@@ -39,15 +43,18 @@ import { Bounty } from "./pages/Bounty.js";
 import { ProjectCodes } from "./pages/ProjectCodes.js";
 import { DeveloperTools } from "./pages/DeveloperTools.js";
 import { Rules } from "./pages/Rules.js";
+import { useLoopsPage } from "./lib/use-loops-page.js";
 import { TeamFilterProvider, TeamSelect } from "./lib/TeamFilterContext.js";
 
 const NAV: NavItem[] = [
   { to: "/control", label: "オーバービュー", section: "チーム" },
   { to: "/workplace", label: "職場", section: "チーム" },
+  { to: "/chat", label: "会話", section: "チーム" },
   { to: "/inbox", label: "未回答", section: "チーム" },
   { to: "/teams", label: "Teams", section: "チーム" },
   { to: "/", label: "Monitor", section: "チーム" },
   { to: "/work", label: "Work", section: "チーム" },
+  { to: "/work-items", label: "作業の一覧", section: "チーム" },
   { to: "/desk", label: "依頼窓口", section: "チーム" },
   { to: "/voice", label: "音声バディ", section: "チーム" },
   { to: "/management", label: "CDGD管理", section: "チーム" },
@@ -68,8 +75,10 @@ const NAV: NavItem[] = [
   { to: "/ws-cleanup", label: "整理", section: "運用" },
   { to: "/library", label: "記憶整理", section: "運用" },
   { to: "/federation", label: "拠点", section: "運用" },
+  { to: "/workers", label: "ワーカー", section: "運用" },
   { to: "/muse-instructions", label: "Muse 指令", section: "運用" },
   { to: "/rules", label: "ルール", section: "運用" },
+  { to: "/dictionary", label: "組織の辞書", section: "運用" },
   { to: "/projects", label: "プロジェクト", section: "設定" },
   { to: "/skills", label: "Skills", section: "設定" },
   { to: "/developer-tools", label: "開発ツール", section: "設定" },
@@ -78,10 +87,15 @@ const NAV: NavItem[] = [
   { to: "/settings", label: "設定", section: "設定" },
 ];
 
+/** C++ 版だけの画面。無いときはメニューに出さない */
+const LOOPS: NavItem = { to: "/loops", label: "ループ", section: "チーム", outside: true };
+
 export function App() {
+  const hasLoops = useLoopsPage();
   const isChat = useMatch("/sessions/:id") !== null;
   const isWorkplace = useMatch("/workplace/*") !== null;
-  const isConversation = isChat || isWorkplace;
+  const isPeerChat = useMatch("/chat/*") !== null;
+  const isConversation = isChat || isWorkplace || isPeerChat;
   return (
     <TeamFilterProvider>
     <div className={`flex flex-col ${isConversation ? "h-dvh overflow-hidden" : "min-h-full"}`}>
@@ -94,7 +108,7 @@ export function App() {
         <span className="ml-auto"><TeamSelect /></span>
       </header>
       <div className="flex min-h-0 flex-1">
-        <Nav items={NAV} />
+        <Nav items={hasLoops ? [...NAV, LOOPS] : NAV} />
       <main className={`min-h-0 min-w-0 flex-1 ${isConversation ? "flex overflow-hidden" : "px-3 sm:px-6 py-4"}`}>
         <Routes>
           <Route path="/" element={<Monitor />} />
@@ -105,6 +119,11 @@ export function App() {
           <Route path="/org-budget" element={<OrgBudget />} />
           <Route path="/bounty" element={<Bounty />} />
           <Route path="/work" element={<Work />} />
+          <Route path="/work-items" element={<WorkItems />} />
+          <Route path="/dictionary" element={<Dictionary />} />
+          <Route path="/chat" element={<Chat />} />
+          <Route path="/chat/assistant/:threadId" element={<Chat />} />
+          <Route path="/chat/session/:site/:run" element={<Chat />} />
           <Route path="/chores" element={<Chores />} />
           <Route path="/desk" element={<Desk />} />
           <Route path="/voice" element={<Voice />} />
@@ -132,6 +151,7 @@ export function App() {
           <Route path="/staff" element={<Staff />} />
           <Route path="/subsidiaries" element={<Subsidiaries />} />
           <Route path="/federation" element={<Federation />} />
+          <Route path="/workers" element={<WorkerTokens />} />
           <Route path="/muse-instructions" element={<MuseInstructions />} />
           <Route path="/rules" element={<Rules />} />
           <Route path="/projects" element={<ProjectCodes />} />

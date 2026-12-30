@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Actio の紐付け (どのリポジトリ・プロジェクトを、どの Actio のプロジェクト・持ち主・チームとして読むか)。
 // TS 版 src/taskflow/actio-binding.ts・actio-binding-scope.ts・actio-project-binding.ts・actio-projects.ts・
 // actio-projects-cache.ts・actio-team-selection.ts の写し。
@@ -103,6 +104,7 @@ private:
 //TS 版 cachedActioProjects: 30 秒は同じ一覧を使い回す。同時の読み手は 1 回の取得を待ち合わせる。失敗は覚えない
 inline constexpr std::int64_t kProjectsCacheTtlMs = 30'000;
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: load と now は鍵の中で呼ぶので、そこから呼び返さない
 class CachedProjects {
 public:
 	CachedProjects(std::function<std::vector<ActioProject>()> load, std::function<std::int64_t()> now,

@@ -3,6 +3,7 @@ import { SlackSettingsSection } from "./SlackConfig.js";
 import { DiscordSettingsSection } from "./DiscordConfig.js";
 import { RevisorSettingsSection } from "./RevisorConfig.js";
 import { ModelCatalogSection } from "./ModelCatalog.js";
+import { NexusSettings } from "./nexus-settings/NexusSettings.js";
 import { AutoLoopSection } from "./settings/sections/AutoLoopSection.js";
 import {
   AllSettingsSection,
@@ -16,6 +17,7 @@ import {
   GithubIssueWorkflowSection,
   LineWebhookSecretsSection,
   DiscordChatRelaySecretsSection,
+  InterfaceClientsSection,
 } from "./settings/sections.js";
 
 // Concordia の「設定」ページ。 設定項目が増えたので左メニュー + セクション構成にした。
@@ -74,6 +76,17 @@ const SECTIONS: SettingsSection[] = [
     render: () => <section className="border border-border rounded p-4"><AutoLoopSection /></section>,
   },
   {
+    id: "nexus-settings",
+    label: "Nexus の設定",
+    hint: "各自の Nexus の設定のうち、持ち主が認めるまで効かない変更と、認めた分の取り消し",
+    render: () => (
+      <section className="space-y-3 rounded border border-border p-4">
+        <h2 className="text-base font-semibold">Nexus の設定</h2>
+        <NexusSettings />
+      </section>
+    ),
+  },
+  {
     id: "reaction",
     label: "リアクションWF",
     hint: "ON/OFF + 絵文字→アクション マッピング",
@@ -123,6 +136,12 @@ const SECTIONS: SettingsSection[] = [
         <section className="border border-border rounded p-4"><DiscordChatRelaySecretsSection /></section>
       </div>
     ),
+  },
+  {
+    id: "interface-clients",
+    label: "クライアントの鍵",
+    hint: "CLI と MCP (AI) が使う鍵の発行と失効",
+    render: () => <section className="border border-border rounded p-4"><InterfaceClientsSection /></section>,
   },
   {
     id: "web-hosts",

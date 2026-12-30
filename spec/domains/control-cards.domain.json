@@ -12,7 +12,9 @@
     { "pathPattern": "(^|/)src/db/control-cards-discard-migration\\.ts$" },
     { "pathPattern": "(^|/)src/db/control-card-human-action-migration\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/Control(\\.test)?\\.tsx$" },
-    { "pathPattern": "(^|/)web/src/pages/control/[^/]+\\.tsx?$" }
+    { "pathPattern": "(^|/)web/src/pages/control/[^/]+\\.tsx?$" },
+    { "pathPattern": "(^|/)native/src/control_cards/" },
+    { "pathPattern": "^native/tests/(?:control_cards|reminders)_test\\.cpp$" }
   ],
   "cardTemplate": "Explain which human actions and judgments are open as control cards, where each came from and why it stays open or was closed, how dots or a human triaged it (priority, assignee, next reminder), which reminders were sent and why others were skipped.",
   "specRefs": [

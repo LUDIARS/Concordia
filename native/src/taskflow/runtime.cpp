@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しの動き (TS 版 triage-runtime.ts・confirmation-application.ts・discord/actio-triage.ts の写し)。説明は runtime.hpp。
 #include "taskflow/runtime.hpp"
 

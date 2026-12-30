@@ -1,11 +1,14 @@
+// Domain: http-interface
 // 依頼窓口の口と管制カードの人の捌きの口 (P7h)。説明は desk_routes.hpp。
 #include "http/desk_routes.hpp"
 
 #include "desk/cards.hpp"
+#include "http/admin_guard.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/routes.hpp"
 #include "http/zod_check.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/url.hpp>
 
@@ -128,11 +131,11 @@ std::optional<std::int64_t> zod_datetime_offset(std::string_view text) {
 		!digits(text.substr(14, 2))) {
 		return std::nullopt;
 	}
-	const int year = std::stoi(std::string(text.substr(0, 4)));
-	const int month = std::stoi(std::string(text.substr(5, 2)));
-	const int day = std::stoi(std::string(text.substr(8, 2)));
-	const int hour = std::stoi(std::string(text.substr(11, 2)));
-	const int minute = std::stoi(std::string(text.substr(14, 2)));
+	const int year = shared::require_integer<int>(text.substr(0, 4));
+	const int month = shared::require_integer<int>(text.substr(5, 2));
+	const int day = shared::require_integer<int>(text.substr(8, 2));
+	const int hour = shared::require_integer<int>(text.substr(11, 2));
+	const int minute = shared::require_integer<int>(text.substr(14, 2));
 	const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
 	static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
 	if (month < 1 || month > 12 || day < 1 || day > days[month - 1] + (month == 2 && leap ? 1 : 0)) return std::nullopt;
@@ -296,7 +299,7 @@ std::optional<std::string> single_field(const ServerRequest& request, const std:
 	return field.value;
 }
 
-ServerResponse request_action(const DeskRouteDeps& deps, const ServerRequest& request, const std::string& id, const std::string& action) {
+ServerResponse request_action(const DeskRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& id, const std::string& action) {
 	if (action == "project") {
 		const auto code = single_field(request, "project", 100);
 		if (!code) return error(400, "invalid_project");
@@ -307,6 +310,7 @@ ServerResponse request_action(const DeskRouteDeps& deps, const ServerRequest& re
 		return json(200, Json{{"request", view(deps, *updated)}});
 	}
 	if (action == "retry-launch") {
+		if (auto rejected = human_proof(context).rejection) return std::move(*rejected);
 		if (!deps.service->enabled()) return error(503, "desk_disabled");
 		const auto updated = deps.service->retry_launch(id);
 		if (!updated) return error(409, "launch_retry_unavailable");
@@ -343,7 +347,7 @@ std::optional<ServerResponse> desk(const DeskRouteDeps& deps, const ServerReques
 	const std::string action(rest.substr(slash + 1));
 	if (action != "project" && action != "retry-launch" && action != "claim") return error(404, "not_found");
 	if (request.method != "POST") return error(405, "method_not_allowed");
-	return request_action(deps, request, id, action);
+	return request_action(deps, request, context, id, action);
 }
 
 // ---- 管制カードの人の捌き ----
@@ -404,12 +408,13 @@ ServerResponse patch_card(const DeskRouteDeps& deps, const ServerRequest& reques
 	}
 	if (!zod.ok()) return invalid(zod.messages);
 	if (!done && !any) return invalid({"変更がありません"});
-	if (actor.empty()) actor = "web";
+	if (context.assistant) actor = kAssistantName;	//人が捌いたようには残さない
+	else if (actor.empty()) actor = "web";
 	//持ち主の付いたカードは持ち主と管理者だけが触れる (見えない人には無いのと同じ)
 	const auto card = deps.cards->find(id);
 	if (card && !hub::can_see(context.viewer, card->owner_user_id)) return error(404, "not_found");
 	const auto now = deps.now_ms ? deps.now_ms() : shared::now_ms();
-	const auto outcome = done ? control_cards::mark_card_done(*deps.cards, id, actor, now) : control_cards::triage_card(*deps.cards, id, patch, actor, now);
+	const auto outcome = done ? control_cards::mark_card_done(*deps.cards, id, actor, now, deps.has_proposal) : control_cards::triage_card(*deps.cards, id, patch, actor, now, context.assistant.has_value());
 	using Kind = control_cards::HumanCardUpdate::Kind;
 	if (outcome.kind == Kind::not_found) return error(404, "not_found");
 	if (outcome.kind == Kind::closed) return error(409, "card_closed");
@@ -456,6 +461,7 @@ lapilli::Json desk_request_json(const desk::DeskRequest& r, std::size_t open_car
 }
 
 bool desk_requester_trusted(const config::ModeDecision& mode, const ServerRequest& request, const RequestContext& context) {
+	if (context.client || context.assistant) return false;	//鍵を持つ道具や Cc の AI の依頼は、持ち主の依頼とみなさない
 	if (context.admin_actor == web_sso::AdminActor::Allowed) return true;
 	if (!local_pr_requester(mode, context)) return false;
 	//持ち主の SSO は Cookie だけで動くので、同じオリジンの画面からの送信だけを持ち主の依頼とする

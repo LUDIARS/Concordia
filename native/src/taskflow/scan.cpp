@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しの 1 日分の読み取り (TS 版 triage-scan.ts の写し)。説明は scan.hpp。
 #include "taskflow/scan.hpp"
 

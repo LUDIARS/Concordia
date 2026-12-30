@@ -1,3 +1,4 @@
+// Domain: persistence
 // 保存した秘密の復号 (TS 版 src/shared/secret-box.ts の写し)。AES-256-GCM、形式は `enc:v1:<iv_b64>:<tag_b64>:<ct_b64>`。
 // 鍵は DB の外に置く: env CONCORDIA_SECRET_KEY (任意の文字列を sha256 で 32 バイトに) か、鍵ファイル (base64 の 32 バイト)。
 // C++ 版は鍵ファイルを作らない (TS 版が作った鍵を読むだけ。別の鍵で書き合うと既存の暗号文を失う)。

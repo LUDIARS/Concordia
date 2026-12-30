@@ -1,0 +1,24 @@
+{
+  "name": "state-mirror",
+  "description": "本社の子 (concordia-worker) が読んだサービスの状態を、管制が最新の写しとして受ける所 (C++ 版だけ)。封筒の形、番号の続き・重複・欠番・取り直し、鮮度、送る項目の決まりを所有する。状態の正本 (各サービス)、子と管制の接続 (execution-worker・service-chain)、判定の記録 (harness.event)、画面は所有しない。UX-CC-W3/W5。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/state_mirror/"
+    },
+    {
+      "pathPattern": "^native/tests/state_mirror(?:_[a-z]+)?_test\\.cpp$"
+    },
+    {
+      "pathPattern": "^native/tests/state_mirror_support\\.hpp$"
+    },
+    {
+      "pathPattern": "^native/tests/e2e/state_mirror"
+    }
+  ],
+  "cardTemplate": "Summarise the \"state-mirror\" domain: which service's state the control side holds a copy of, whether the copy is complete, and how old it is.",
+  "specRefs": [
+    "spec/feature/state-mirror.md"
+  ]
+}

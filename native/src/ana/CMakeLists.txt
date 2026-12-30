@@ -3,7 +3,7 @@
 # 部位ごとに sources.cmake を持つ (CONCORDIA_ANA_SOURCES と CONCORDIA_ANA_TESTS に足す)。
 set(CONCORDIA_ANA_SOURCES)
 set(CONCORDIA_ANA_TESTS)
-foreach(part contract ledger engine services wire evidence connect surface)
+foreach(part contract ledger engine services wire evidence connect workflows surface)
 	include("${CMAKE_CURRENT_SOURCE_DIR}/${part}/sources.cmake" OPTIONAL)
 endforeach()
 

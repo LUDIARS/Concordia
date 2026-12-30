@@ -10,6 +10,7 @@
 //       "providers": {"revisor": {"projects": [...]}, "nexus": {"projects": [...]}},
 //       "targets": [{"project", "targetId", "repoId", "repo", "remoteId", "remoteRef", "url"}],
 //       "flows": ["フロー定義のファイル"],
+//       "workflows": {"projects": [...]},   (書いたプロジェクトだけ、画面 /ana/workflows で作った物を登録して動かせる。無ければ画面は模擬だけ)
 //       "wire": {"maxFrameBytes": 1024〜16777216, "identity": {"certificateFile", "privateKeyEnv"},
 //                "listen": {"address", "port"},
 //                "peers": [{"service", "host", "port", "keys": [Hash], "subjects": [Subject], "projects": [...], "durableLedger"}]} }
@@ -70,6 +71,7 @@ struct Config {
 	std::set<std::string> nexus_projects;
 	std::vector<PublishTarget> targets;
 	std::vector<FlowDefinition> flows;
+	std::set<std::string> workflow_projects;	//空なら画面からの登録を開かない
 	std::optional<WireConfig> wire;
 
 	[[nodiscard]] bool has_role(const std::string& person, const std::string& role, const std::string& project) const;

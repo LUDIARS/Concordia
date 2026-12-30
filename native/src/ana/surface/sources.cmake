@@ -8,12 +8,14 @@ list(APPEND CONCORDIA_ANA_SOURCES
 	surface/views.cpp
 	surface/page.cpp
 	surface/routes.cpp
+	surface/workflow_routes.cpp
 )
 list(APPEND CONCORDIA_ANA_TESTS
 	surface_config
 	surface_routes
 	surface_cards
 	surface_metrics
+	surface_workflows
 )
 
 # 単一ページとして配る。別資源の読み込みやビルド用 JS 実行環境は不要。

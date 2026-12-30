@@ -9,7 +9,7 @@
 namespace concordia::ana::surface {
 
 //nonce は CSP の値と同じもの。screens は、上の帯に出す行き先
-std::string workflow_html(const std::string& nonce, const web::Screens& screens);
+std::string workflow_html(const std::string& nonce, const web::Screens& screens, bool live);
 std::string page_html(const std::string& nonce, const web::Screens& screens);
 
 } // namespace concordia::ana::surface

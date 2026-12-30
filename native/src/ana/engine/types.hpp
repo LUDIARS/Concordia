@@ -79,6 +79,7 @@ struct EventPin {
 struct StartRequest {
 	std::string project;
 	std::string flow;
+	std::optional<std::string> flow_digest;	//始める人が確かめた定義。今の定義と違えば始めない
 	std::string start_key;
 	std::string by = "person";	//person / schedule / event
 	Person person;

@@ -21,6 +21,8 @@ public:
 
 	//定義を登録する (同じ名前は新しい定義に替わり、新しい run から使う)
 	void add_flow(FlowDefinition flow);
+	//新しい run を受けない。進行中の run は、固定した定義で続く
+	void remove_flow(const std::string& name);
 	std::vector<FlowDefinition> flows() const;
 	//始められるかを、run を作らずに調べる
 	std::vector<ContractError> check(const std::string& project, const FlowDefinition& flow) const { return fix(project, flow).errors; }

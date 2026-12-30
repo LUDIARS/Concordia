@@ -400,12 +400,12 @@ arrive();
 
 } // namespace
 
-std::string workflow_html(const std::string& nonce, const web::Screens& screens) {
+std::string workflow_html(const std::string& nonce, const web::Screens& screens, bool live) {
 	std::string out = "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\">"
 					  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>ワークフロー — Concordia</title>";
 	out += "<style nonce=\"" + nonce + "\">" + kStyle + std::string(web::screen_bar_style());
 #include "studio_style.inc"
-	out += "</style></head><body>" + web::screen_bar(web::Screen::workflows, screens) + "<main id=\"studio\"></main><dialog></dialog><script nonce=\"" + nonce + "\">" + kElements;
+	out += "</style></head><body>" + web::screen_bar(web::Screen::workflows, screens) + "<main id=\"studio\"></main><dialog></dialog><script nonce=\"" + nonce + "\">" + kElements + "const cc = " + (live ? "true" : "false") + ";\n";
 #include "studio_script.inc"
 	return out + "</script></body></html>";
 }

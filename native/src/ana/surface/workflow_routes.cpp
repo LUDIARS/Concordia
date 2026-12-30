@@ -1,0 +1,173 @@
+// Domain: ana-engine
+#include "ana/surface/workflow_routes.hpp"
+
+#include <set>
+
+namespace concordia::ana::surface {
+
+namespace {
+
+constexpr const char* kRoot = "workflows";
+
+bool operates(const Runtime& runtime, const Person& person, const std::string& project) {
+	return person.verified && runtime.config().has_role(person.id, kOperatorRole, project);
+}
+
+int status_of(const std::string& code) {
+	if (code == "not-found") return 404;
+	if (code == "invalid") return 422;
+	return 409;	//conflict・name-taken・unready・limit
+}
+std::unexpected<Refusal> refused(const workflows::Failure& failure) {
+	return refuse(status_of(failure.code), failure.code == "invalid" ? "invalid_input" : failure.code == "not-found" ? "workflow_not_found" : failure.code, failure.message, failure.errors);
+}
+
+Json problems_json(const std::vector<ContractError>& errors) {
+	Json out = Json::array();
+	for (const auto& error : errors) out.push_back({{"path", error.path}, {"message", error.message}});
+	return out;
+}
+
+Json version_json(const workflows::VersionRecord& version, bool with_flow) {
+	Json out = {{"rev", version.rev}, {"group", version.group}, {"title", version.title}, {"digest", version.digest}, {"by", version.by}, {"at", format_time(version.at)}};
+	if (with_flow) out["flow"] = version.flow;
+	return out;
+}
+
+Json entry_json(Runtime& runtime, const Person& person, const workflows::Entry& entry) {
+	Json out = {{"uid", entry.uid}, {"project", entry.project}, {"group", entry.group}, {"title", entry.title}, {"latest", entry.latest}, {"active", entry.active},
+		{"updatedAt", format_time(entry.updated_at)}, {"canOperate", operates(runtime, person, entry.project)}};
+	if (entry.active == 0) return out;
+	out["activeDigest"] = entry.active_digest;
+	//動かしてよいことにした後で、相手の宣言や許可が変わっていないか
+	const auto kept = runtime.workflows()->version(entry.uid, entry.active);
+	const auto flow = kept ? parse_flow(kept->flow) : std::unexpected(ContractError{"flow", "動かす版の記録が無い"});
+	const auto errors = flow ? runtime.engine().check(entry.project, *flow) : std::vector{flow.error()};
+	out["startable"] = errors.empty();
+	out["problems"] = problems_json(errors);
+	return out;
+}
+
+std::set<std::string> roles_in(const Config& config, const std::string& project) {
+	std::set<std::string> out;
+	for (const auto& grant : config.roles) {
+		if (grant.projects.contains(project) || grant.projects.contains("*")) out.insert(grant.roles.begin(), grant.roles.end());
+	}
+	return out;
+}
+
+Json list(Runtime& runtime, const Person& person) {
+	Json entries = Json::array();
+	for (const auto& entry : runtime.workflows()->entries()) entries.push_back(entry_json(runtime, person, entry));
+	Json projects = Json::array();
+	for (const auto& project : runtime.config().workflow_projects) projects.push_back({{"project", project}, {"operate", operates(runtime, person, project)}});
+	return {{"workflows", std::move(entries)}, {"projects", std::move(projects)}, {"viewer", {{"verified", person.verified}}}};
+}
+
+//段に使える機能。使えない物も、理由を付けて見せる
+Outcome parts(const Runtime& runtime, const std::optional<std::string>& project) {
+	if (!project || !runtime.config().workflow_projects.contains(*project)) return refuse(422, "invalid_input", "登録を開いているプロジェクトを project に書く");
+	Json actions = Json::array();
+	for (const auto& status : runtime.services()) {
+		if (!status.view.catalog) continue;
+		for (const auto& raw : status.view.catalog->raw.at("answers")) {
+			const Action& action = *status.view.catalog->action(raw.at("subject").get_ref<const std::string&>());
+			std::string why = status.note;
+			if (const auto pin = runtime.resolve(*project, action.subject); !pin) why = pin.error();
+			else if (action.exec.write && !status.approved_writes) why = "このサービスへの書込はまだ有効にしていない";
+			else if (action.auth.person) why = "本人の操作が要る機能は、委譲の口ができるまで動かない";
+			else if (action.lifecycle.state != LifeState::active) why = "廃止予定か廃止";
+			Json part = {{"subject", action.subject}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")},
+				{"writes", action.exec.write}, {"usable", why.empty()}};
+			if (!why.empty()) part["why"] = std::move(why);
+			if (action.auth.role) part["role"] = *action.auth.role;
+			actions.push_back(std::move(part));
+		}
+	}
+	return Json{{"project", *project}, {"actions", std::move(actions)}, {"roles", roles_in(runtime.config(), *project)}};
+}
+
+Outcome one(Runtime& runtime, const Person& person, const std::string& uid) {
+	const auto entry = runtime.workflows()->find(uid);
+	if (!entry) return refuse(404, "workflow_not_found", "ワークフローが無い");
+	Json versions = Json::array();
+	for (const auto& version : runtime.workflows()->versions(uid)) versions.push_back(version_json(version, true));
+	return Json{{"workflow", entry_json(runtime, person, *entry)}, {"versions", std::move(versions)}};
+}
+
+Allowed<workflows::Draft> read_draft(const Runtime& runtime, const Person& person, const Json& body) {
+	ObjectReader r(body, "body", {"project", "uid", "baseRev", "group", "title", "definition"});
+	workflows::Draft draft;
+	draft.project = r.id("project");
+	draft.uid = r.optional_name("uid").value_or("");
+	draft.base_rev = r.optional_integer("baseRev", 1, kMaxSafeInteger - 1).value_or(0);
+	draft.group = r.text("group");
+	draft.title = r.text("title");
+	if (const Json* definition = r.member("definition")) draft.body = *definition;
+	if (r.ok() && draft.uid.empty() != (draft.base_rev == 0)) r.fail("baseRev", "uid と baseRev は一緒に書く");
+	if (!r.ok()) return invalid(*r.error());
+	if (!runtime.config().workflow_projects.contains(draft.project)) return refuse(403, "forbidden", "このプロジェクトには、画面からの登録を開いていない");
+	if (!operates(runtime, person, draft.project)) return refuse(403, "forbidden", "このプロジェクトのワークフローを変える役割が無い");
+	return draft;
+}
+
+Outcome check(Runtime& runtime, const Person& person, const Json& body) {
+	const auto draft = read_draft(runtime, person, body);
+	if (!draft) return std::unexpected(draft.error());
+	const auto flow = workflows::Book::compile(*draft, draft->uid.empty() ? "wf-new" : draft->uid, draft->base_rev + 1);
+	const auto errors = flow ? runtime.engine().check(draft->project, *flow) : flow.error().errors;
+	if (!flow && errors.empty()) return refused(flow.error());
+	return Json{{"startable", errors.empty()}, {"problems", problems_json(errors)}};
+}
+
+Outcome save(Runtime& runtime, const Person& person, const Json& body) {
+	const auto draft = read_draft(runtime, person, body);
+	if (!draft) return std::unexpected(draft.error());
+	const auto saved = runtime.workflows()->save(*draft, person.id);
+	if (!saved) return refused(saved.error());
+	return Json{{"workflow", entry_json(runtime, person, *runtime.workflows()->find(saved->uid))}, {"version", version_json(*saved, true)}};
+}
+
+Outcome change(Runtime& runtime, const Person& person, const std::string& uid, bool activates, const Json& body) {
+	const ObjectReader closed(body, "body", {});
+	ObjectReader r(body, "body", {"rev", "digest"});
+	const auto rev = activates ? r.integer("rev", 1, kMaxSafeInteger) : 0;
+	const auto digest = activates ? r.hash("digest") : std::string();
+	if (const auto& problem = activates ? r.error() : closed.error()) return invalid(*problem);
+	auto& book = *runtime.workflows();
+	const auto entry = book.find(uid);
+	if (!entry) return refuse(404, "workflow_not_found", "ワークフローが無い");
+	if (!operates(runtime, person, entry->project)) return refuse(403, "forbidden", "このプロジェクトのワークフローを変える役割が無い");
+	//登録を閉じたプロジェクトでも、止めることはできる
+	if (activates && !runtime.config().workflow_projects.contains(entry->project)) return refuse(403, "forbidden", "このプロジェクトには、画面からの登録を開いていない");
+	const auto changed = activates ? book.activate(uid, rev, digest, person.id) : book.stop(uid, person.id);
+	if (!changed) return refused(changed.error());
+	return Json{{"workflow", entry_json(runtime, person, *changed)}};
+}
+
+} // namespace
+
+std::optional<Outcome> read_workflows(Runtime& runtime, const Person& person, const std::vector<std::string_view>& path, const std::optional<std::string>& project) {
+	if (runtime.workflows() == nullptr || path.empty() || path[0] != kRoot || path.size() > 2) return std::nullopt;
+	if (path.size() == 1) return list(runtime, person);
+	return path[1] == "parts" ? parts(runtime, project) : one(runtime, person, std::string(path[1]));
+}
+
+std::function<Outcome(Runtime&, const Person&, const Json&)> workflow_operation(const Runtime& runtime, const std::vector<std::string_view>& path) {
+	if (runtime.workflows() == nullptr || path.empty() || path[0] != kRoot) return {};
+	if (path.size() == 1) return save;
+	if (path.size() == 2 && path[1] == "check") return check;
+	if (path.size() != 3 || (path[2] != "activate" && path[2] != "stop")) return {};
+	return [uid = std::string(path[1]), activates = path[2] == "activate"](Runtime& runtime, const Person& person, const Json& body) { return change(runtime, person, uid, activates, body); };
+}
+
+std::optional<Refusal> workflow_start_problem(Runtime& runtime, const StartRequest& request) {
+	if (runtime.workflows() == nullptr) return std::nullopt;
+	const auto entry = runtime.workflows()->find(request.flow);
+	if (!entry) return std::nullopt;
+	if (entry->project != request.project) return Refusal{403, "forbidden", "このワークフローは別のプロジェクトのもの", {}};
+	if (!request.flow_digest) return Refusal{422, "invalid_input", "画面で作ったワークフローは、確かめた版のダイジェスト (flowDigest) が要る", {}};
+	return std::nullopt;
+}
+
+} // namespace concordia::ana::surface

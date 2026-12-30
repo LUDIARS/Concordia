@@ -11,6 +11,7 @@
 #include "ana/ledger/sqlite_store.hpp"
 #include "ana/surface/config.hpp"
 #include "ana/wire/tls_server.hpp"
+#include "ana/workflows/book.hpp"
 #include "control_cards/repository.hpp"
 #include "http/slow_lane.hpp"
 #include "pr/revisor.hpp"
@@ -79,6 +80,10 @@ public:
 	void read(const std::function<void(LedgerTx&)>& body) { store_->transact(body); }
 	std::shared_ptr<const Action> action(const Pin& pin) const { return services_.action(pin); }
 	std::vector<ServiceStatus> services() const;
+	std::expected<Pin, std::string> resolve(const std::string& project, const std::string& subject) const { return services_.resolve(project, subject); }
+	//画面で作ったワークフロー。設定で開いていなければ空
+	workflows::Book* workflows() { return book_.get(); }
+	const workflows::Book* workflows() const { return book_.get(); }
 	std::optional<AgentRunView> agent_run(const std::string& execution);
 	std::expected<ActioBasis, BasisFailure> basis(const TaskRef& ref) const;
 
@@ -115,6 +120,7 @@ private:
 	std::vector<control_cards::CardSourceItem> shown_;	//最後に写したカードの元
 	std::int64_t shown_at_ = 0;
 	std::unique_ptr<Engine> engine_;
+	std::unique_ptr<workflows::Book> book_;
 	std::unique_ptr<wire::TlsServer> server_;
 	shared::Periodic cards_;
 	shared::Periodic driver_;

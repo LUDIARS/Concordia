@@ -169,7 +169,7 @@ std::optional<ContractError> read_document(const fs::path& path, const SecretRea
 	const auto document = read_json(path, "CONCORDIA_ANA_CONFIG");
 	if (!document) return document.error();
 	const auto base = path.parent_path();
-	ObjectReader r(*document, "config", {"publicHost", "roles", "providers", "targets", "flows", "wire"});
+	ObjectReader r(*document, "config", {"publicHost", "roles", "providers", "targets", "flows", "workflows", "wire"});
 	if (r.has("publicHost")) out.public_host = r.boolean("publicHost");
 	each(r, "roles", [&out](const Json& item, const std::string& at) { return read_role(item, at, out); });
 	each(r, "targets", [&out](const Json& item, const std::string& at) { return read_target(item, at, out); });
@@ -185,6 +185,11 @@ std::optional<ContractError> read_document(const fs::path& path, const SecretRea
 	});
 	if (const Json* providers = r.optional_member("providers")) {
 		if (const auto error = read_providers(*providers, out)) r.adopt(*error);
+	}
+	if (const Json* workflows = r.optional_member("workflows")) {
+		ObjectReader w(*workflows, r.at("workflows"), {"projects"});
+		out.workflow_projects = read_set(w, "projects", is_id, "プロジェクト");
+		if (!w.ok()) r.adopt(*w.error());
 	}
 	if (const Json* wire = r.optional_member("wire"); wire != nullptr && r.ok()) {
 		if (const auto error = read_wire(*wire, base, take_secret, out.wire.emplace())) r.adopt(*error);

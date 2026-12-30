@@ -33,6 +33,11 @@ void Engine::add_flow(FlowDefinition flow) {
 	flows_.insert_or_assign(std::move(name), std::move(flow));
 }
 
+void Engine::remove_flow(const std::string& name) {
+	const std::scoped_lock lock(flows_mutex_);
+	flows_.erase(name);
+}
+
 std::vector<FlowDefinition> Engine::flows() const {
 	const std::scoped_lock lock(flows_mutex_);
 	std::vector<FlowDefinition> out;
@@ -129,6 +134,7 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 		if (const auto found = flows_.find(request.flow); found != flows_.end()) flow = found->second;
 	}
 	if (!flow) return fail("unknown-flow", "登録の無いフロー: " + request.flow);
+	if (request.flow_digest && *request.flow_digest != flow->digest) return fail("conflict", "確かめた後に、動かす版が変わった");
 	if (!is_id(request.project) || !is_id(request.start_key)) return fail("invalid", "project か startKey の形が違う");
 	const bool by_person = request.by == "person";
 	if (by_person && (!request.person.verified || !deps_.roles(request.person.id, kOperatorRole, request.project))) {
@@ -150,7 +156,7 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 		if (!known) return false;
 		auto run = ledger::run(tx, *known);
 		if (!run || run->tenant != deps_.policy.tenant || run->project != request.project || run->flow != request.flow ||
-			run->inputs != request.inputs || run->entity != request.entity) refused = StartFailure{"conflict", "同じ開始の鍵で、別の入力の run がある", {}};
+			run->inputs != request.inputs || run->entity != request.entity || (request.flow_digest && run->flow_digest != *request.flow_digest) || (by_person && run->requester != request.person.id)) refused = StartFailure{"conflict", "同じ開始の鍵で、別の入力の run がある", {}};
 		else started = Started{std::move(*run), true};
 		return true;
 	};

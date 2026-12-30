@@ -155,7 +155,24 @@ ServerResponse result(const InstructionRouteDeps& deps, const ServerRequest& req
 	return json_response(duplicate ? 200 : 202, Json{{"delivered", true}, {"failed", false}, {"duplicate", duplicate}, {"data", Json{{"instruction", Json{{"id", id}, {"status", answer.status}, {"finishedAt", answer.at}}}}}});
 }
 
+// A loopback peer may be a TLS terminator. Forwarding metadata never grants local access.
+bool forwarded_request(const ServerRequest& request) {
+	for (const auto& field : request.headers) {
+		const auto name = lapilli::text::ascii_lower(field.first);
+		if (name == "forwarded" || name == "via" || name == "x-real-ip" || name.starts_with("x-forwarded-") ||
+			name.starts_with("cf-") || name.starts_with("cloudfront-") || name == "origin") return true;
+		if (name == "sec-fetch-site" && (field.second != "same-origin" || request.method != "GET")) return true;
+	}
+	return false;
+}
+
 bool key_matches(const InstructionRouteDeps& deps, const ServerRequest& request) {
+	int count = 0;
+	for (const auto& field : request.headers) {
+		const auto name = lapilli::text::ascii_lower(field.first);
+		if (name == "x-excubitor-token" || name == "authorization") ++count;
+	}
+	if (count != 1) return false;
 	auto presented = lapilli::text::js_trim(request.header("x-excubitor-token").value_or(""));
 	if (presented.empty()) presented = lapilli::text::js_trim(request.header("authorization").value_or(""));
 	std::optional<std::string> expected;
@@ -171,7 +188,7 @@ bool key_matches(const InstructionRouteDeps& deps, const ServerRequest& request)
 ServerResponse answer(const InstructionRouteDeps& deps, const ServerRequest& request, const std::string& rest) {
 	const auto parts = path_segments(rest);
 	const web_sso::HeaderReader header = [&request](std::string_view name) { return request.header(name); };
-	const bool local = federation::is_loopback_address(request.remote_address) && !web_sso::is_public_request(deps.public_host.empty() ? std::string_view("\n") : std::string_view(deps.public_host), header);
+	const bool local = federation::is_loopback_address(request.remote_address) && !forwarded_request(request) && !web_sso::is_public_request(deps.public_host.empty() ? std::string_view("\n") : std::string_view(deps.public_host), header);
 	const bool get = request.method == "GET";
 	const bool post = request.method == "POST";
 	if ((post && parts.empty()) || (get && parts.size() == 1)) {

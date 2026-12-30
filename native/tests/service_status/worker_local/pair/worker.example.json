@@ -1,0 +1,16 @@
+{
+  "enabled": false,
+  "parent": "https://cc.example.invalid",
+  "pair": "/pair",
+  "wss": "/link",
+  "poll": "/poll",
+  "ack": "/ack",
+  "heartbeatSeconds": 30,
+  "activeSeconds": 1,
+  "idleSeconds": 15,
+  "maxBackoffSeconds": 60,
+  "jitterPercent": 10,
+  "externalSubprotocol": "cc-action-lab.4",
+  "maxMessageBytes": 4096,
+  "maxUnackedEvents": 3
+}

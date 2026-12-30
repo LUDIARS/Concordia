@@ -55,3 +55,14 @@ tree-kill され、同じウィンドウの稼働中セッションが全部落�
 - WindowsTerminal.exe で始まり `lictor.mjs` 起動命令を含むコマンドラインは、image 名が無い場合も WindowsTerminal.exe / wt.exe / OpenConsole.exe の場合も null になる
 - 既存ケース (LICTOR_BODY / AGENT_CLIENT / 引用符付き node.exe フルパス / POSIX `/usr/bin/node bin/lictor.mjs`) は従来どおり分類され、image 名 node.exe + Lictor 本体は lictor になる
 - 対象テストファイルと typecheck が通る
+
+## 追補 (2026-12-30): C++ 版 Lictor
+
+本社PCの Lictor を C++ 版 (`lictor.exe`) に切り替えた。C++ 版は node を介さず実行ファイル自身が本体なので、
+上の許可リストだけでは残ったプロセスを回収できない。許可リストに C++ 版の実行ファイル名を足す。
+
+- C-1 を改める: 実行ファイル (先頭トークン、取れる場合は image 名) が node 系でも C++ 版 Lictor
+  (`lictor` / `lictor.exe` / `lictor-cpp` / `lictor-cpp.exe`) でもなければ分類しない。C++ 版は `lictor` にだけ分類する。
+- 先頭トークンが C++ 版 Lictor で image 名が別物 (cmd.exe など) なら null。
+- `cmd /d /s /c "...\lictor.exe" claude` のラッパと、`lictor.exe` 起動命令を持つ WindowsTerminal.exe は従来どおり null。
+- 判定の対象はプロセスの種類だけで、孤児かどうかは従来どおり `lictor_pid` と経過時間で決める。

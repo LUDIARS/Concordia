@@ -44,7 +44,7 @@
         "ask": "nodes.v1.lookup",
         "with": {
           "pin": {
-            "const": "5f01c4c2cfdcc910b797c28410d424754dbdc16bf57bcd55db66c24f7b577690"
+            "const": "c322dd5e7f6298c5e8824c8c814426c9c5d4437a353b9e02789ed1b73f97c3d7"
           },
           "resource": {
             "input": "resource"
@@ -59,33 +59,33 @@
             "input": "actor"
           },
           "digest-a": {
-            "const": "h5f01c4c2cfdcc910b797c28410d42475"
+            "const": "hc322dd5e7f6298c5e8824c8c814426c9"
           },
           "digest-b": {
-            "const": "h4dbdc16bf57bcd55db66c24f7b577690"
+            "const": "hc5d4437a353b9e02789ed1b73f97c3d7"
           }
         },
         "result": {
           "failed": "error",
           "cancelled": "stopped",
           "timed_out": "late",
-          "ready": "proposal",
+          "ready": "route",
           "blocked": "hold"
         }
       },
       {
-        "id": "proposal",
-        "summary": "AI判断 ・ 子のNexusで型付き調整案を確認",
-        "ask": "nodes.v1.propose",
+        "id": "route",
+        "summary": "設定とNexus観測を照合",
+        "ask": "nodes.v1.route",
         "with": {
           "pin": {
-            "const": "2c492c2ac18afa2280b595fbd79b97ae6c8508fbf07bfa5eb7c0a0cbe2c9c877"
+            "const": "01584929de6c29672a657a599f99fd45cb5cb25705f0f2bff7af718ddd94e0a2"
           },
-          "context": {
-            "ref": "context"
+          "requested-provider": {
+            "const": "demo"
           },
-          "private-ref": {
-            "input": "private-ref"
+          "effort": {
+            "const": "standard"
           },
           "assigned": {
             "const": "child-a"
@@ -97,10 +97,118 @@
             "const": "default"
           },
           "digest-a": {
-            "const": "h2c492c2ac18afa2280b595fbd79b97ae"
+            "const": "h01584929de6c29672a657a599f99fd45"
           },
           "digest-b": {
-            "const": "h6c8508fbf07bfa5eb7c0a0cbe2c9c877"
+            "const": "hcb5cb25705f0f2bff7af718ddd94e0a2"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "local": "proposal",
+          "delegation": "via",
+          "disabled": "disabled",
+          "offline": "offline",
+          "unauthorized": "authwait",
+          "mismatch": "mismatch"
+        }
+      },
+      {
+        "id": "proposal",
+        "summary": "AI判断 ・ 担当の子のNexusで処理",
+        "ask": "nodes.v1.propose",
+        "with": {
+          "pin": {
+            "const": "dba61b832cf0af5db7cee35db8abb40c383fe08d32bfcc33f1f9cc6b2f7c790d"
+          },
+          "context": {
+            "ref": "context"
+          },
+          "private-ref": {
+            "input": "private-ref"
+          },
+          "selection": {
+            "ref": "selection"
+          },
+          "branch": {
+            "const": "local"
+          },
+          "requested-provider": {
+            "ref": "requested-provider"
+          },
+          "effort": {
+            "ref": "effort"
+          },
+          "assigned": {
+            "ref": "assigned"
+          },
+          "alternate": {
+            "ref": "alternate"
+          },
+          "profile": {
+            "ref": "profile"
+          },
+          "digest-a": {
+            "const": "hdba61b832cf0af5db7cee35db8abb40c"
+          },
+          "digest-b": {
+            "const": "h383fe08d32bfcc33f1f9cc6b2f7c790d"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "safe",
+          "unknown": "uncertain",
+          "disabled": "disabled",
+          "offline": "offline",
+          "unauthorized": "authwait",
+          "mismatch": "mismatch"
+        }
+      },
+      {
+        "id": "via",
+        "summary": "Delegation ・ 許可された別の子へ委託",
+        "ask": "nodes.v1.propose",
+        "with": {
+          "pin": {
+            "const": "dba61b832cf0af5db7cee35db8abb40c383fe08d32bfcc33f1f9cc6b2f7c790d"
+          },
+          "context": {
+            "ref": "context"
+          },
+          "private-ref": {
+            "input": "private-ref"
+          },
+          "selection": {
+            "ref": "selection"
+          },
+          "branch": {
+            "const": "delegation"
+          },
+          "requested-provider": {
+            "ref": "requested-provider"
+          },
+          "effort": {
+            "ref": "effort"
+          },
+          "assigned": {
+            "ref": "assigned"
+          },
+          "alternate": {
+            "ref": "alternate"
+          },
+          "profile": {
+            "ref": "profile"
+          },
+          "digest-a": {
+            "const": "hdba61b832cf0af5db7cee35db8abb40c"
+          },
+          "digest-b": {
+            "const": "h383fe08d32bfcc33f1f9cc6b2f7c790d"
           }
         },
         "result": {
@@ -196,7 +304,7 @@
         "ask": "nodes.v1.validate",
         "with": {
           "pin": {
-            "const": "a4dbc57a3813f615f5bfbae564087cc7a1dfa772569bdc374548b1593dff3f03"
+            "const": "deec240ff37ac64a5ece2432d2dee4fe6abb0a97ae92b6347c783ec9cea41039"
           },
           "context": {
             "ref": "context"
@@ -216,14 +324,32 @@
           "private-ref": {
             "input": "private-ref"
           },
+          "selection": {
+            "ref": "selection"
+          },
+          "requested-provider": {
+            "ref": "requested-provider"
+          },
+          "effort": {
+            "ref": "effort"
+          },
           "assigned": {
-            "const": "child-a"
+            "ref": "assigned"
           },
           "alternate": {
-            "const": "none"
+            "ref": "alternate"
           },
           "profile": {
-            "const": "default"
+            "ref": "profile"
+          },
+          "resolution": {
+            "ref": "resolution"
+          },
+          "budget-ref": {
+            "ref": "budget-ref"
+          },
+          "intensity": {
+            "ref": "intensity"
           },
           "worker": {
             "ref": "worker"
@@ -250,10 +376,10 @@
             "ref": "nexus"
           },
           "digest-a": {
-            "const": "ha4dbc57a3813f615f5bfbae564087cc7"
+            "const": "hdeec240ff37ac64a5ece2432d2dee4fe"
           },
           "digest-b": {
-            "const": "ha1dfa772569bdc374548b1593dff3f03"
+            "const": "h6abb0a97ae92b6347c783ec9cea41039"
           }
         },
         "result": {
@@ -285,7 +411,7 @@
         "ask": "nodes.v1.overlay",
         "with": {
           "pin": {
-            "const": "a0aa7d0e5996a10e3b307fb22bb4feade7a0ef7768a451f094f5492fa2625d66"
+            "const": "c52055dfa8b9ccfc3554ca7e345aec1df61592b87e4d27521d174558abefa7c4"
           },
           "proposal": {
             "ref": "proposal"
@@ -310,6 +436,15 @@
           },
           "help": {
             "ref": "help"
+          },
+          "resolution": {
+            "ref": "resolution"
+          },
+          "budget-ref": {
+            "ref": "budget-ref"
+          },
+          "intensity": {
+            "ref": "intensity"
           },
           "worker": {
             "ref": "worker"
@@ -336,10 +471,10 @@
             "ref": "nexus"
           },
           "digest-a": {
-            "const": "ha0aa7d0e5996a10e3b307fb22bb4fead"
+            "const": "hc52055dfa8b9ccfc3554ca7e345aec1d"
           },
           "digest-b": {
-            "const": "he7a0ef7768a451f094f5492fa2625d66"
+            "const": "hf61592b87e4d27521d174558abefa7c4"
           }
         },
         "decision": {
@@ -364,7 +499,7 @@
         "ask": "nodes.v1.trial",
         "with": {
           "pin": {
-            "const": "b1a2b7bb10569dec7dea503ee1647b7045fb7805b5bbd67a062a014124b3db62"
+            "const": "5d0e0b4e73a86a368e4cd293421de2b7a69d5f087c8bfdc39a2206d0173d942f"
           },
           "patch": {
             "ref": "patch"
@@ -376,10 +511,10 @@
             "input": "outcome"
           },
           "digest-a": {
-            "const": "hb1a2b7bb10569dec7dea503ee1647b70"
+            "const": "h5d0e0b4e73a86a368e4cd293421de2b7"
           },
           "digest-b": {
-            "const": "h45fb7805b5bbd67a062a014124b3db62"
+            "const": "ha69d5f087c8bfdc39a2206d0173d942f"
           }
         },
         "result": {
@@ -396,7 +531,7 @@
         "ask": "nodes.v1.settle",
         "with": {
           "pin": {
-            "const": "c758f823e5af68dfd5d8cd755de66c45953a53cefba0894b3e8954716f6bdac8"
+            "const": "4ab8935c5e2308b5195bc6d699b38db7fe3e635d8b666287d4cdad8eec8eafc2"
           },
           "patch": {
             "ref": "patch"
@@ -411,10 +546,10 @@
             "const": "accept"
           },
           "digest-a": {
-            "const": "hc758f823e5af68dfd5d8cd755de66c45"
+            "const": "h4ab8935c5e2308b5195bc6d699b38db7"
           },
           "digest-b": {
-            "const": "h953a53cefba0894b3e8954716f6bdac8"
+            "const": "hfe3e635d8b666287d4cdad8eec8eafc2"
           }
         },
         "result": {
@@ -430,7 +565,7 @@
         "ask": "nodes.v1.settle",
         "with": {
           "pin": {
-            "const": "c758f823e5af68dfd5d8cd755de66c45953a53cefba0894b3e8954716f6bdac8"
+            "const": "4ab8935c5e2308b5195bc6d699b38db7fe3e635d8b666287d4cdad8eec8eafc2"
           },
           "patch": {
             "ref": "patch"
@@ -445,10 +580,10 @@
             "const": "restore"
           },
           "digest-a": {
-            "const": "hc758f823e5af68dfd5d8cd755de66c45"
+            "const": "h4ab8935c5e2308b5195bc6d699b38db7"
           },
           "digest-b": {
-            "const": "h953a53cefba0894b3e8954716f6bdac8"
+            "const": "hfe3e635d8b666287d4cdad8eec8eafc2"
           }
         },
         "result": {

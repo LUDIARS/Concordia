@@ -33,7 +33,7 @@ def exercise(base):
         sheet.update(project='p1',title='case-'+tag)
         for step in sheet['definition']['states']:
             bindings=step.get('with',{})
-            if 'alternate' in bindings:
+            if 'const' in bindings.get('alternate',{}):
                 bindings['alternate']['const']=alt
                 bindings['profile']['const']=profile
         assert api('workflows/check',sheet)['startable']
@@ -51,6 +51,8 @@ def exercise(base):
         assert result['run']['state']==state,result['run']['state']
         decision=next(d for d in api('decisions')['decisions'] if d['run']==rid)
         if state=='overlay':
+            visited={s['id'] for s in result['steps'] if s['visits']}
+            assert 'via' in visited and 'proposal' not in visited
             terms=str(decision['request'])
             assert 'child-b' in terms and 'delegation' in terms and 'synthetic-small' in terms,terms
         else:

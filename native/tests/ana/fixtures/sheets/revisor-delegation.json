@@ -48,7 +48,7 @@
         "ask": "nodes.v1.assess",
         "with": {
           "pin": {
-            "const": "ee3dc07b530a84c19c9c58149663e50dc12b9cd075a18d75462882da8a141240"
+            "const": "4b9d66c7bfa1cbdd82078619bf1b7f22385ac72cb835f620ab81810cb7c62873"
           },
           "repo": {
             "input": "repo"
@@ -69,10 +69,10 @@
             "input": "size"
           },
           "digest-a": {
-            "const": "hee3dc07b530a84c19c9c58149663e50d"
+            "const": "h4b9d66c7bfa1cbdd82078619bf1b7f22"
           },
           "digest-b": {
-            "const": "hc12b9cd075a18d75462882da8a141240"
+            "const": "h385ac72cb835f620ab81810cb7c62873"
           }
         },
         "result": {
@@ -90,7 +90,7 @@
         "ask": "nodes.v1.verify",
         "with": {
           "pin": {
-            "const": "5ea85627b91c3a23b549149d144f1e1854369f959fbb89d11ad94d8bcf9d4fad"
+            "const": "09098602c45f050be844cb98e0e42dc779ed674e6862cb1547ee4e60fa3e9e88"
           },
           "repo": {
             "input": "repo"
@@ -114,10 +114,10 @@
             "input": "observation"
           },
           "digest-a": {
-            "const": "h5ea85627b91c3a23b549149d144f1e18"
+            "const": "h09098602c45f050be844cb98e0e42dc7"
           },
           "digest-b": {
-            "const": "h54369f959fbb89d11ad94d8bcf9d4fad"
+            "const": "h79ed674e6862cb1547ee4e60fa3e9e88"
           }
         },
         "result": {
@@ -134,7 +134,7 @@
         "ask": "nodes.v1.combine",
         "with": {
           "pin": {
-            "const": "cfc7d530307af532b704a268d84dcd48f94f498496808aec3afdacd58d8f17e3"
+            "const": "eeb26d4cf90e87dec6b3755935606a5095972c3d2e9a89b21845b893d441aa32"
           },
           "repo": {
             "input": "repo"
@@ -161,10 +161,10 @@
             "ref": "score"
           },
           "digest-a": {
-            "const": "hcfc7d530307af532b704a268d84dcd48"
+            "const": "heeb26d4cf90e87dec6b3755935606a50"
           },
           "digest-b": {
-            "const": "hf94f498496808aec3afdacd58d8f17e3"
+            "const": "h95972c3d2e9a89b21845b893d441aa32"
           }
         },
         "result": {
@@ -181,7 +181,7 @@
         "ask": "nodes.v1.combine",
         "with": {
           "pin": {
-            "const": "cfc7d530307af532b704a268d84dcd48f94f498496808aec3afdacd58d8f17e3"
+            "const": "eeb26d4cf90e87dec6b3755935606a5095972c3d2e9a89b21845b893d441aa32"
           },
           "repo": {
             "input": "repo"
@@ -208,10 +208,10 @@
             "ref": "score"
           },
           "digest-a": {
-            "const": "hcfc7d530307af532b704a268d84dcd48"
+            "const": "heeb26d4cf90e87dec6b3755935606a50"
           },
           "digest-b": {
-            "const": "hf94f498496808aec3afdacd58d8f17e3"
+            "const": "h95972c3d2e9a89b21845b893d441aa32"
           }
         },
         "result": {
@@ -243,7 +243,7 @@
         "ask": "nodes.v1.acknowledge",
         "with": {
           "pin": {
-            "const": "299e7bea88c0cbb8cb52bcb146ce8d7b581959cac17e3b6d9ea484f17d4f74dc"
+            "const": "2229815a0ac44344884f59c54b05aa28b0c253c77b063269519585a388d73385"
           },
           "repo": {
             "input": "repo"
@@ -264,10 +264,10 @@
             "ref": "result"
           },
           "digest-a": {
-            "const": "h299e7bea88c0cbb8cb52bcb146ce8d7b"
+            "const": "h2229815a0ac44344884f59c54b05aa28"
           },
           "digest-b": {
-            "const": "h581959cac17e3b6d9ea484f17d4f74dc"
+            "const": "hb0c253c77b063269519585a388d73385"
           }
         },
         "decision": {

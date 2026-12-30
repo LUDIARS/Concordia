@@ -32,7 +32,7 @@
         "ask": "nodes.v1.open",
         "with": {
           "pin": {
-            "const": "18054b67aa3c28154b195f5d065e13c0cd5be9be390d4612b658ec32fd66e84d"
+            "const": "6b5b50e090eccbd6bebe96f0f58e61115546401b247c2a998eef632da3a9f451"
           },
           "service-id": {
             "input": "service-id"
@@ -47,10 +47,10 @@
             "input": "condition"
           },
           "digest-a": {
-            "const": "h18054b67aa3c28154b195f5d065e13c0"
+            "const": "h6b5b50e090eccbd6bebe96f0f58e6111"
           },
           "digest-b": {
-            "const": "hcd5be9be390d4612b658ec32fd66e84d"
+            "const": "h5546401b247c2a998eef632da3a9f451"
           }
         },
         "result": {
@@ -66,7 +66,7 @@
         "ask": "nodes.v1.stage",
         "with": {
           "pin": {
-            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+            "const": "d7939c6fc45d4f458bad131a0d66b8c3d108ef3167493172dc0c155523ae4ba2"
           },
           "evidence": {
             "ref": "evidence"
@@ -81,10 +81,10 @@
             "ref": "counter"
           },
           "digest-a": {
-            "const": "hb259865ef1ba3efed541336777e620da"
+            "const": "hd7939c6fc45d4f458bad131a0d66b8c3"
           },
           "digest-b": {
-            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+            "const": "hd108ef3167493172dc0c155523ae4ba2"
           }
         },
         "maxVisits": 5,
@@ -102,7 +102,7 @@
         "ask": "nodes.v1.stage",
         "with": {
           "pin": {
-            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+            "const": "d7939c6fc45d4f458bad131a0d66b8c3d108ef3167493172dc0c155523ae4ba2"
           },
           "evidence": {
             "ref": "evidence"
@@ -117,10 +117,10 @@
             "ref": "counter"
           },
           "digest-a": {
-            "const": "hb259865ef1ba3efed541336777e620da"
+            "const": "hd7939c6fc45d4f458bad131a0d66b8c3"
           },
           "digest-b": {
-            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+            "const": "hd108ef3167493172dc0c155523ae4ba2"
           }
         },
         "maxVisits": 5,
@@ -138,7 +138,7 @@
         "ask": "nodes.v1.stage",
         "with": {
           "pin": {
-            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+            "const": "d7939c6fc45d4f458bad131a0d66b8c3d108ef3167493172dc0c155523ae4ba2"
           },
           "evidence": {
             "ref": "evidence"
@@ -153,10 +153,10 @@
             "ref": "counter"
           },
           "digest-a": {
-            "const": "hb259865ef1ba3efed541336777e620da"
+            "const": "hd7939c6fc45d4f458bad131a0d66b8c3"
           },
           "digest-b": {
-            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+            "const": "hd108ef3167493172dc0c155523ae4ba2"
           }
         },
         "maxVisits": 5,
@@ -174,7 +174,7 @@
         "ask": "nodes.v1.stage",
         "with": {
           "pin": {
-            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+            "const": "d7939c6fc45d4f458bad131a0d66b8c3d108ef3167493172dc0c155523ae4ba2"
           },
           "evidence": {
             "ref": "evidence"
@@ -189,10 +189,10 @@
             "ref": "counter"
           },
           "digest-a": {
-            "const": "hb259865ef1ba3efed541336777e620da"
+            "const": "hd7939c6fc45d4f458bad131a0d66b8c3"
           },
           "digest-b": {
-            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+            "const": "hd108ef3167493172dc0c155523ae4ba2"
           }
         },
         "maxVisits": 5,
@@ -242,7 +242,7 @@
         "ask": "nodes.v1.advance",
         "with": {
           "pin": {
-            "const": "a08c469e3995efd0a09d4797796854bbb988f667b8805ac7d6420095f6271ab8"
+            "const": "536996a0dd45f0e5881d6f3bf6bcf6aa00bf2464a8909eef3502da039309921b"
           },
           "counter": {
             "ref": "counter"
@@ -257,10 +257,10 @@
             "ref": "evidence"
           },
           "digest-a": {
-            "const": "ha08c469e3995efd0a09d4797796854bb"
+            "const": "h536996a0dd45f0e5881d6f3bf6bcf6aa"
           },
           "digest-b": {
-            "const": "hb988f667b8805ac7d6420095f6271ab8"
+            "const": "h00bf2464a8909eef3502da039309921b"
           }
         },
         "maxVisits": 5,

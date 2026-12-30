@@ -20,7 +20,7 @@
         "ask": "nodes.v1.measure",
         "with": {
           "pin": {
-            "const": "19a36c4294953d0d52211e312493b8ec5e79472ece7050d8b4c6f84acd7f714e"
+            "const": "e96e864b7b54decfeae4400ddd0882152908c71eb3ee335d150d65086bfe04ed"
           },
           "value": {
             "input": "value"
@@ -29,10 +29,10 @@
             "input": "threshold"
           },
           "digest-a": {
-            "const": "h19a36c4294953d0d52211e312493b8ec"
+            "const": "he96e864b7b54decfeae4400ddd088215"
           },
           "digest-b": {
-            "const": "h5e79472ece7050d8b4c6f84acd7f714e"
+            "const": "h2908c71eb3ee335d150d65086bfe04ed"
           }
         },
         "result": {

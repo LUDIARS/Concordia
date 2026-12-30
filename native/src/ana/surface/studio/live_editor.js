@@ -26,16 +26,11 @@ function bindingRow(step,name,need) {
 	const kindOf = now && Object.keys(now)[0];
 	const fixed = kindOf==='const' && need.type==='id';
 	const value = !now ? '' : fixed ? 'const:' : kindOf+':'+now[kindOf];
-	const requestLabels={assigned:'割当先',alternate:'明示委託先',profile:'要求モデル'};
+	const requestLabels={assigned:'割当先',alternate:'明示委託先',profile:'要求モデル','requested-provider':'指定プロバイダー',effort:'実行設定'};
 	const label = (requestLabels[name]||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
 	return el('label',{},label,select(label,[['','未接続'],...choices(step,need)],value,v=>{
 		const [source,...rest] = v.split(':');
 		if (!v) delete step.with[name]; else step.with[name] = {[source]:rest.join(':')};
-		if (Object.hasOwn(requestLabels,name) && partOf(step)?.summary?.includes('delegation /')) {
-			for (const child of work.steps.filter(s=>s.id===step.result.ready && s.with?.[name])) {
-				if (!v) delete child.with[name]; else child.with[name]={...step.with[name]};
-			}
-		}
 		changed();
 	}),fixed && input('決まった値 '+name,now.const,96,v=>{step.with[name]={const:v}; changed(false);}));
 }

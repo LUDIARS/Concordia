@@ -1,13 +1,15 @@
 // Domain: team-discussion-conversation
 // 静かになった議論の差分をまとめて AI通知 へ出す (TS 版 src/team-discussion-conversation/conversation.ts。計画の決定 71、P9-11)。
 // 1 回の tick で 1 つだけ進める。最後の投稿から 5 分たった範囲を確保してまとめを頼み、差分があれば答えの後の tick から 1 分割ずつ届ける。
-// 頼むのは一度に 1 つで、答えを待つ間も、できているまとめは届ける。
+// 答えを待つ間も、できているまとめは届ける。頼むのは一度に 1 つ。委託 (delegated) なら待つのが長いので、チャンネルごとに 1 つ・全部で 8 つまで並べて頼み、
+// 上げ直した後は同じ範囲・同じ名前で続ける。
 // 失敗した範囲は、次の投稿が来たときに一緒に見直す。届いたか分からない投稿は送り直さない。
 // Thread-safety: tick は 1 本の糸から呼ぶ。stop はどの糸からでもよい
 #pragma once
 #include "discussion/store.hpp"
 
 #include <atomic>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <optional>
@@ -47,6 +49,7 @@ struct FacilitatorPorts {
 	std::function<std::optional<Receipt>(const Delivery& delivery)> deliver;	//止めたら nullopt
 	std::function<void(const std::string&)> warn;
 	std::function<std::int64_t()> now;
+	bool delegated = false;	//run の先が環境への委託
 };
 
 class Facilitator {
@@ -59,7 +62,9 @@ public:
 private:
 	void process_next();
 	void evaluate(const Candidate& job);
-	void receive_evaluation();
+	void ask(const Candidate& job);	//確保した範囲のまとめを頼む
+	bool receive_evaluation(std::size_t index);	//答えを受け取って残したら true
+	bool resume();	//前の起動で頼んだ範囲を 1 つ頼み直す
 	void deliver(const Candidate& job);
 
 	DiscussionStore& store_;
@@ -73,7 +78,8 @@ private:
 		std::string prompt;
 		std::vector<thinking::Image> images;
 	};
-	std::optional<Evaluation> waiting_;
+	std::vector<Evaluation> waiting_;
+	std::vector<Candidate> resuming_;	//前の起動で頼んだまま、まだ頼み直していない範囲
 	std::map<std::string, std::int64_t> retry_after_;	//チャンネル → 次に届ける時刻
 };
 

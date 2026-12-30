@@ -1,6 +1,7 @@
 // Domain: knowledge-flow
 #include "knowledge/worker.hpp"
 
+#include "discussion/notion_reads.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/unicode.hpp"
 
@@ -153,11 +154,29 @@ thinking::Reply Worker::ask(const Job& job, const std::string& stage, thinking::
 	throw StageFailed{reply->notice(), reply->blocked()};
 }
 
+Page Worker::read_notion(const Job& job, const std::string& page_id) {
+	thinking::ReadWork work;
+	work.feature = "knowledge-fetch";
+	work.key = std::to_string(job.id) + ":" + std::to_string(job.generation) + ":fetch:" + std::to_string(job.attempts);
+	work.kind = discussion::kReadPage;
+	work.params = discussion::page_params(page_id);
+	asked_ = {work.feature, work.key};
+	const auto reply = ports_.delegate->read(work);
+	if (!reply || reply->closed()) throw Waiting{};
+	if (reply->outcome == thinking::Outcome::Unavailable) throw StageFailed{"環境のワーカーが Notion を読めません (連携トークンを確かめてください)", true};
+	if (reply->reason == "not_shared") throw StageFailed{"Notion のページを読めません (連携に共有されていないか、URL が違います)"};
+	const auto pages = reply->ok() && reply->json ? discussion::parse_pages(*reply->json) : std::nullopt;
+	if (!pages || pages->size() != 1 || pages->front().page_id != page_id) throw StageFailed{"Notion のページを読めませんでした"};
+	if (pages->front().text.empty()) throw StageFailed{"Notion のページに本文がありません"};
+	return titled_page(job.url, pages->front().title, pages->front().text, shared::format_iso_ms(ports_.clock.now_ms()));
+}
+
 void Worker::process(const Job& job) {
 	const auto now = [&] { return shared::format_iso_ms(ports_.clock.now_ms()); };
 	std::string step = "本文の取得（記事 URL・公開範囲を確認）";
 	try {
 		const auto article = read_page_json(stage(job, "fetch", [&] {
+			if (const auto page_id = ports_.delegate ? notion_page_of(job.url) : std::nullopt) return page_json(read_notion(job, *page_id));
 			auto fetched = ports_.fetch(job.url);
 			if (!fetched.page) throw StageFailed{fetched.reason, fetched.unavailable};
 			return page_json(*fetched.page);

@@ -3,6 +3,7 @@
 // AI・Web・Notion・Actio・Memoria・Discord・Slack は全部偽の応答。
 #include "app/knowledge_runtime.hpp"
 #include "http/zod_schema.hpp"
+#include "discussion/notion_reads.hpp"
 #include "knowledge/delivery.hpp"
 #include "knowledge/fetch.hpp"
 #include "knowledge/intake.hpp"
@@ -988,6 +989,45 @@ LAPILLI_TEST("委託した段は、受ける環境が無くても保留にせず
 	LAPILLI_CHECK_EQ(nexus.answer(Json{{"outcome", "unavailable"}, {"model", ""}, {"usage", nullptr}, {"reason", "no_login"}}), 200);
 	worker->advance();
 	LAPILLI_CHECK(article.job().at("sync_status") == Json("blocked") && error().find("委託先の Nexus が使えないため") != std::string::npos);
+}
+
+LAPILLI_TEST("委託した Notion の記事は、環境が読むまで待つ。共有されていなければやり直し、読めない環境なら保留にする") {
+	test::FakeNexus nexus;
+	const std::string id(32, 'a');
+	OneArticle article("https://www.notion.so/x-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+	article.ports.fetch = [](const std::string&) -> Fetched { throw std::logic_error("must not read here"); };
+	article.ports.ask = [&](const thinking::Work& work) { return nexus.ledger->ask(work); };
+	article.ports.delegate = nexus.ledger.get();
+	Worker worker(article.store, article.ports);
+	const auto error = [&] { return org::text_of(article.job(), "error").value_or(""); };
+	const auto next = [&] {
+		article.now += 31;
+		worker.advance();
+		LAPILLI_CHECK(same(nexus.take_read(discussion::kReadPage).value().at("params"), Json{{"pageId", id}}, "params"));
+	};
+	next();
+	worker.advance();
+	LAPILLI_CHECK(error().find("本文の取得") != std::string::npos && error().ends_with("環境の AI が考えています。"));
+	const auto fail = [&](const char* outcome, const char* reason) { return nexus.answer(Json{{"outcome", outcome}, {"model", ""}, {"usage", nullptr}, {"reason", reason}}); };
+	fail("failed", "not_shared");
+	worker.advance();
+	LAPILLI_CHECK(article.job().at("attempts") == Json(1) && error().find("共有されていないか") != std::string::npos);
+	next();
+	nexus.answer_text(lapilli::json::stringify(discussion::pages_json({{id, "記事", "本文です", std::nullopt}})));
+	worker.advance();
+	LAPILLI_CHECK(str(nexus.take().value(), "prompt").find("本文です") != std::string::npos);
+
+	OneArticle other("https://www.notion.so/x-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+	other.ports.ask = article.ports.ask;
+	test::FakeNexus second;
+	other.ports.delegate = second.ledger.get();
+	Worker held(other.store, other.ports);
+	other.now += 31;
+	held.advance();
+	LAPILLI_CHECK(second.take_read(discussion::kReadPage).has_value());
+	second.answer(Json{{"outcome", "unavailable"}, {"model", ""}, {"usage", nullptr}, {"reason", "no_token"}});
+	held.advance();
+	LAPILLI_CHECK(other.job().at("sync_status") == Json("blocked"));
 }
 
 LAPILLI_TEST("委託した検索は、見つかった資料を先に返し、まとめは後から足す。上げ直しても同じスレッドに続ける") {

@@ -3,6 +3,7 @@
 
 #include "discussion/link_reader.hpp"
 #include "discussion/local_search.hpp"
+#include "discussion/notion_reads.hpp"
 #include "knowledge/article.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
@@ -19,9 +20,12 @@ using namespace std::chrono_literals;
 
 namespace {
 
+constexpr const char* kFeature = "discussion";
 constexpr int kAnswerTimeoutMs = 45'000;
 constexpr int kEvaluationTimeoutMs = 90'000;
 constexpr std::int64_t kAnswerWaitMs = 30 * 60'000;	//これより遅い返事は出さない
+constexpr int kNotionTimeoutMs = 2 * 60'000;
+constexpr std::int64_t kNotionWaitMs = 10 * 60'000;	//読む環境を待つ長さ。過ぎたら手元の資料だけで答える
 constexpr int kHistoryAttempts = 3;
 
 lapilli::sqlite::Database prepared(lapilli::sqlite::Database db) {
@@ -63,17 +67,18 @@ DiscussionRuntime::DiscussionRuntime(DiscussionRuntimeDeps deps)
 		ports.deliver = [this](const discussion::Delivery& job) { return notices_->deliver(job); };
 		ports.warn = deps_.log;
 		ports.now = shared::now_ms;
+		ports.delegated = delegated();
 		facilitator_ = std::make_unique<discussion::Facilitator>(store_, std::move(ports));
 		tick_ = std::make_unique<shared::Periodic>("team discussion", 3s, [this] { facilitator_->tick(); }, deps_.log);
 	}
 	if (deps_.reply) {
-		if (deps_.notion_token) {
+		if (deps_.notion_token && !delegated()) {
 			notion_ = std::make_unique<discussion::NotionReader>(discussion::NotionDeps{*deps_.notion_token, deps_.fetch, steady_ms, [this](std::chrono::milliseconds time) { pause(time); }, &stopping_});
 		}
 		drafts_ = std::make_unique<http::SlowLane>(4, 1000);
 		discussion::AnswererPorts ports;
 		ports.sources_for_team = [this](const std::string& team_id) { return discussion::sources_for_team(deps_.config(discussion::kNotionPagesKey), team_id); };
-		ports.read_notion = [this](const auto& sources, const auto& question, const auto& eligible) { return read_notion(sources, question, eligible); };
+		ports.read_notion = [this](const auto& request) { return read_notion(request); };
 		ports.read_local = [this](const auto& sources, const auto& question) { return discussion::read_local_material(store_.raw(), question, sources); };
 		ports.run = [this](const std::string& key, const std::string& prompt, const std::optional<Json>& schema) {
 			thinking::Work work;
@@ -93,6 +98,12 @@ DiscussionRuntime::DiscussionRuntime(DiscussionRuntimeDeps deps)
 			work_waiting_ = true;
 			wake_.notify_all();
 		};
+		if (delegated()) {
+			ports.give_up_ms = kAnswerWaitMs;
+			ports.cancel = [this](const std::string& key) { deps_.desk->cancel(kFeature, key); };
+			//投稿を受け始める前に、前の起動で終わらなかった返事を受け直せるようにする。受け直すのは過去の投稿を読んだとき
+			store_.resume_answers(shared::now_ms() - kAnswerWaitMs);
+		}
 		answerer_ = std::make_unique<discussion::Answerer>(store_, std::move(ports));
 	}
 	intake_ = std::make_unique<http::SlowLane>(1, 1000);
@@ -103,6 +114,7 @@ http::DiscussionRouteDeps DiscussionRuntime::routes() { return {&store_, deps_.g
 
 std::string DiscussionRuntime::describe() const {
 	std::string out = std::string("team discussion: summary ") + (deps_.facilitate ? "on" : "off") + ", reply " + (deps_.reply ? "on" : "off");
+	if (delegated()) return out + "; reading, summaries and replies are delegated to Nexus and the workers";
 	if (deps_.reply && !notion_) out += std::string(" (without Notion: ") + discussion::kNotionTokenEnv + " is not set)";
 	if (const auto reason = deps_.desk ? deps_.desk->unavailable() : std::optional<std::string>("no desk")) out += "; AI is unavailable (" + *reason + "), so nothing is written to Discord";
 	return out;
@@ -151,27 +163,57 @@ bool DiscussionRuntime::history_ready(const std::string& team_id) {
 }
 
 std::optional<discussion::RunResult> DiscussionRuntime::run(thinking::Work work) {
-	work.feature = "discussion";
+	work.feature = kFeature;
 	work.role = "sonnet";
 	const auto reply = deps_.desk->ask(work);
 	if (!reply) return std::nullopt;
+	//受ける環境が無い間は待つ。続けて見に行くので、記録は 1 度だけ
+	if (delegated() && reply->closed()) {
+		if (!closed_.exchange(true)) deps_.log("team discussion: 考える仕事を受ける環境がつながるのを待っています");
+		return std::nullopt;
+	}
+	closed_ = false;
 	//頼めないときは頼む口が記録を残さないので、ここで残す
-	if (reply->outcome == thinking::Outcome::NoKey || reply->outcome == thinking::Outcome::Unavailable) deps_.log("team discussion: " + reply->notice());
+	if (reply->outcome == thinking::Outcome::NoKey || reply->outcome == thinking::Outcome::Unavailable || (delegated() && !reply->ok())) deps_.log("team discussion: " + reply->notice());
 	return discussion::RunResult{reply->ok(), reply->text};
 }
 
-std::vector<discussion::Material> DiscussionRuntime::read_notion(const discussion::Sources& sources, const std::string& question, const std::function<bool()>& still_eligible) {
+std::optional<std::vector<discussion::Material>> DiscussionRuntime::read_notion(const discussion::MaterialRequest& request) {
+	if (delegated()) return read_by_worker(request);
 	if (notion_) {
 		try {
-			return notion_->read(sources, question, still_eligible);
+			return notion_->read(request.sources, request.post.text, request.still_eligible);
 		} catch (const discussion::NotionError& error) {
 			deps_.log(std::string("team discussion: ") + error.what());
 			throw;
 		}
 	}
-	deps_.log(std::string("team discussion: Notion を使えません (") + discussion::kNotionTokenEnv + " がありません)");
+	return without_notion(request, std::string(discussion::kNotionTokenEnv) + " がありません");
+}
+
+std::optional<std::vector<discussion::Material>> DiscussionRuntime::read_by_worker(const discussion::MaterialRequest& request) {
+	thinking::ReadWork work;
+	work.feature = kFeature;
+	work.key = "notion:" + request.post.id;
+	work.kind = discussion::kReadMaterial;
+	work.params = discussion::material_params(request.sources, request.post.text);
+	work.timeout_ms = kNotionTimeoutMs;
+	work.wait_ms = kNotionWaitMs;
+	const auto reply = deps_.desk->read(work);
+	if (!reply || (reply->closed() && request.waited_ms < kNotionWaitMs)) return std::nullopt;
+	if (reply->ok()) {
+		if (auto pages = reply->json ? discussion::parse_pages(*reply->json) : std::nullopt) return pages;
+	} else if (reply->outcome == thinking::Outcome::Unavailable || reply->reason == "expired") {
+		return without_notion(request, "読める環境がありません");
+	}
+	deps_.log("team discussion: 環境のワーカーが Notion を読めませんでした" + (reply->reason.empty() ? std::string() : " (" + reply->reason + ")"));
+	throw discussion::NotionError("the worker could not read Notion");
+}
+
+std::vector<discussion::Material> DiscussionRuntime::without_notion(const discussion::MaterialRequest& request, const std::string& why) {
+	deps_.log("team discussion: Notion を使えません (" + why + ")");
 	//手元の資料も指定されていなければ、根拠になる物が何も無いので返事をしない
-	if (sources.local_notion_root_page_ids.empty() && !sources.include_knowledge_flow) throw discussion::NotionError("no material to answer from");
+	if (request.sources.local_notion_root_page_ids.empty() && !request.sources.include_knowledge_flow) throw discussion::NotionError("no material to answer from");
 	return {};
 }
 

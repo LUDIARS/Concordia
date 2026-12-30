@@ -3,6 +3,7 @@
 // 議論の中の質問に、設定した資料から返事をする (TS 版 src/team-discussion-conversation/answer-question.ts。計画の決定 71、P9-11)。
 //   - 投稿ごとの判定と下書きは並べて頼み、答えは pump が見に行く。送るのはチャンネルごとに受け取った順・60 秒おき
 //   - 送る直前に、投稿が変わっていないか・設定と所有が同じかを確かめ直す
+//   - 委託 (give_up_ms がある) なら、受けてからその長さだけ待ち、過ぎたら頼んだ仕事をやめて返事をしない。終わっていない物は記録に残し、上げ直した後に続ける
 //   - 返事ができないとき (判定・資料・AI の失敗、資料に無い引用) は送らず、記録に残す
 // Thread-safety: thread-safe。pump は 1 本の糸から呼ぶ
 #pragma once
@@ -30,9 +31,16 @@ struct AnswerDelivery {
 	std::function<std::string(const std::string& content)> reply;	//送った投稿の ID
 };
 
+struct MaterialRequest {
+	const Sources& sources;
+	const QuestionPost& post;
+	std::int64_t waited_ms = 0;	//初めに頼んでからの時間
+	std::function<bool()> still_eligible;
+};
+
 struct AnswererPorts {
 	std::function<std::optional<Sources>(const std::string& team_id)> sources_for_team;	//設定が壊れていれば投げる
-	std::function<std::vector<Material>(const Sources& sources, const std::string& question, const std::function<bool()>& still_eligible)> read_notion;
+	std::function<std::optional<std::vector<Material>>(const MaterialRequest& request)> read_notion;	//まだなら nullopt
 	std::function<std::vector<Material>(const Sources& sources, const std::string& question)> read_local;
 	std::function<std::optional<RunResult>(const std::string& key, const std::string& prompt, const std::optional<Json>& schema)> run;	//まだなら nullopt
 	std::function<bool(const std::string& team_id)> owns_team;
@@ -40,6 +48,8 @@ struct AnswererPorts {
 	std::function<std::int64_t()> now;
 	std::function<bool(std::function<void()>)> post;	//判定と下書きの列。積めなければ false
 	std::function<void()> wake;	//送る物が増えた (pump を呼んでほしい)
+	std::optional<std::int64_t> give_up_ms;	//委託で頼むとき、返事をあきらめるまでの長さ
+	std::function<void(const std::string& key)> cancel;	//委託した仕事をやめる
 };
 
 class Answerer {
@@ -59,7 +69,9 @@ private:
 		enum class State { working, asking, ready, done } state = State::working;	//mutex_ の中で触る
 		bool polled = false;	//答えを見に行くために列へ戻したことがある。mutex_ の中で触る
 		//ここから下は working の間、列の糸だけが触る
-		enum class Step { admit, classify, generate } step = Step::admit;
+		enum class Step { admit, classify, read, generate } step = Step::admit;
+		std::int64_t received_at = 0;
+		std::optional<std::int64_t> read_at;	//資料を初めに頼んだ時刻
 		Audience audience{};
 		std::vector<Material> material;
 		std::string prompt;	//今の段で頼んでいる文
@@ -71,8 +83,12 @@ private:
 	void settle(Item& item, Item::State state);
 	//進められる所まで進めて、次の状態を返す。stage は失敗したときに記録する段の名前
 	Item::State prepare(Item& item, std::string& stage);
-	//問いなら資料を集めて、下書きを頼む文を作る。返事をしない物なら false
-	bool gather(Item& item, const RunResult& result, std::string& stage);
+	bool admit(Item& item);	//受け付ける。もう受け付けた投稿なら false
+	bool classify(Item& item, const RunResult& result, const std::string& stage);	//返事をしない投稿なら false
+	void gather(Item& item, std::vector<Material> material);	//手元の資料を足して、下書きを頼む文を作る
+	bool give_up(const Item& item) const;	//待つ長さを過ぎていたら、頼んだ仕事をやめる
+	void drop_work(const Item& item) const;	//委託した仕事をやめる
+	void finish(Item& item);	//上げ直した後に続ける記録を消す
 	void compose(Item& item, const RunResult& result, const std::string& stage);
 	//待つ時間。0 なら終わった
 	std::int64_t send(Item& item);

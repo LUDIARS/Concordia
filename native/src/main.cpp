@@ -2112,7 +2112,7 @@ int main() {
 	try {
 		if (delegated_thinking) {
 			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, ai_runtime->work_budget(), log);
-			std::cerr << "concordia: thinking work is delegated to Nexus through the workers (knowledge flow, knowledge search, daily goals)\n";
+			std::cerr << "concordia: thinking work is delegated to Nexus through the workers (knowledge flow, knowledge search, daily goals, team discussion)\n";
 		}
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
@@ -2207,7 +2207,7 @@ int main() {
 		if (org_store) {
 			discussion.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 			if (guild_ready) discussion.guild = std::make_shared<const teams::Guild>(std::make_shared<const notify::DiscordRest>(discord_notify->rest), *discord_notify->guild_id);
-			discussion.desk = &ai_runtime->desk();
+			discussion.desk = &thinking_desk;
 			discussion.config = [repo = discord_config.get()](const std::string& key) { return repo->get(key); };
 			discussion.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
 			discussion.log = log;

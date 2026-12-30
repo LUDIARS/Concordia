@@ -67,6 +67,10 @@ export interface InvokeInput {
    * 未指定は other として扱い、個人契約では起動しない (spec/feature/personal-contract-auto-stop.md)。
    */
   origin?: LaunchOrigin;
+  /**
+   * 個人プロダクトの名前 (launch-origin.ts)。呼び出し元を確かめた入口だけが入れる値で、HTTP の body からは受け取らない。
+   */
+  personal_product?: string | null;
   spawn?: boolean;
   options?: DelegationRuntimeOptions;
   overrides?: {

@@ -1,5 +1,6 @@
 /** reaper-node-only-C-1 observation predicate for classifyKind. */
 const NODE = new Set(["node", "node.exe", "nodejs"]);
+const NATIVE_LICTOR = new Set(["lictor", "lictor.exe", "lictor-cpp", "lictor-cpp.exe"]);
 function head(cmd: string): string {
   const t = cmd.trimStart();
   if (t.startsWith('"')) {
@@ -8,12 +9,14 @@ function head(cmd: string): string {
   }
   return t.match(/^\S+/)?.[0] ?? "";
 }
-function isNode(path: string): boolean {
-  return NODE.has((path.split(/[\/]/).pop() ?? "").toLowerCase());
+function base(path: string): string {
+  return (path.split(/[\\/]/).pop() ?? "").toLowerCase();
 }
 export default {
   post(result: string | null, cmd: string, imageName?: string | null): boolean {
     if (result === null) return true;
-    return isNode(head(cmd)) && (!imageName || isNode(imageName));
+    const exe = base(head(cmd));
+    if (NATIVE_LICTOR.has(exe)) return result === "lictor" && (!imageName || NATIVE_LICTOR.has(base(imageName)));
+    return NODE.has(exe) && (!imageName || NODE.has(base(imageName)));
   },
 };

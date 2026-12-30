@@ -1,0 +1,448 @@
+// Domain: session-runs
+// 依頼から結果返却までの通しの試験 (spec/feature/session-run-relay.md 第 6 章)。手で動かす。CTest には入れていない。
+//
+//   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --cernere <concordia_fake_cernere> \
+//        --launcher <nexus-launcher> --runner <excubitor-session-runner> [--only a,b] [--slow] [--keep]
+//
+// 本物: 管制の Cc、ワーカー用 Cc、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
+// 偽物: Cernere、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
+// 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const options = {};
+for (let i = 2; i < process.argv.length; ++i) {
+	const name = process.argv[i].replace(/^--/, '');
+	options[name] = ['slow', 'keep'].includes(name) ? true : process.argv[++i];
+}
+for (const name of ['concordia', 'cernere', 'launcher', 'runner']) assert.ok(options[name], `--${name} が要る`);
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const kShell = realpathSync('/bin/sh');
+const kDefinition = 'a'.repeat(64);
+const kWorker = 'concordia-worker-e2e';
+const kSite = 'head-office';
+const kCloudSite = 'cloud-door';
+
+async function until(what, check, ms = 40_000) {
+	for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+		const value = await check();
+		if (value) return value;
+	}
+	throw new Error(`時間切れ: ${what}`);
+}
+
+async function free_port() {
+	const server = net.createServer().listen(0, '127.0.0.1');
+	await new Promise((done) => server.once('listening', done));
+	const { port } = server.address();
+	await new Promise((done) => server.close(done));
+	return port;
+}
+
+async function call(port, method, path, { body, headers = {} } = {}) {
+	const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
+		method, body: body === undefined ? undefined : JSON.stringify(body),
+		headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
+	});
+	const text = await answer.text();
+	return { status: answer.status, body: text ? JSON.parse(text) : null };
+}
+
+// HTTP の中継。drop に書いた口は、相手に届けてから、返事だけを捨てる。add は見出しを足す (提供元の通信の出口のふり)
+class HttpDoor {
+	constructor(target, add = {}) {
+		this.target = target;
+		this.add = add;
+		this.drop = new Map();
+		this.seen = [];
+	}
+	async open() {
+		this.server = http.createServer((ask, reply) => {
+			const chunks = [];
+			ask.on('data', (chunk) => chunks.push(chunk)).on('end', () => {
+				const headers = { ...ask.headers, ...this.add, host: `127.0.0.1:${this.target}` };
+				const on = http.request({ host: '127.0.0.1', port: this.target, method: ask.method, path: ask.url, headers }, (answer) => {
+					const back = [];
+					answer.on('data', (chunk) => back.push(chunk)).on('end', () => {
+						this.seen.push({ path: ask.url, status: answer.statusCode, body: Buffer.concat(back).toString() });
+						const left = this.drop.get(ask.url) ?? 0;
+						if (left > 0) {
+							this.drop.set(ask.url, left - 1);
+							ask.socket.destroy();
+							return;
+						}
+						reply.writeHead(answer.statusCode, answer.headers).end(Buffer.concat(back));
+					});
+				});
+				on.on('error', () => ask.socket.destroy());
+				on.end(Buffer.concat(chunks));
+			});
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		return this;
+	}
+	count(path) { return this.seen.filter((each) => each.path === path).length; }
+	close() { this.server.closeAllConnections(); this.server.close(); }
+}
+
+// ワーカーと管制の間の回線。cut で全部を切り、つながらなくする
+class Wire {
+	constructor(target) { this.target = target; this.sockets = new Set(); this.up = true; }
+	async open() {
+		this.server = net.createServer((near) => {
+			if (!this.up) return near.destroy();
+			const far = net.connect(this.target, '127.0.0.1');
+			for (const [socket, other] of [[near, far], [far, near]]) {
+				this.sockets.add(socket);
+				socket.on('error', () => {}).on('close', () => { this.sockets.delete(socket); other.destroy(); });
+				socket.pipe(other);
+			}
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		return this;
+	}
+	cut() { this.up = false; for (const socket of this.sockets) socket.destroy(); }
+	mend() { this.up = true; }
+	close() { this.cut(); this.server.close(); }
+}
+
+class World {
+	constructor(name) {
+		this.name = name;
+		this.dir = mkdtempSync(join(tmpdir(), `run-loop-${name}-`));
+		this.children = new Set();
+		this.doors = [];
+		this.workflows = 0;
+		mkdirSync(join(this.dir, 'db'));
+		mkdirSync(join(this.dir, 'epoch'));
+	}
+	file(name) { return join(this.dir, name); }
+	read(name) { return existsSync(this.file(name)) ? readFileSync(this.file(name), 'utf8') : ''; }
+	// この一式のフォルダで動いている製品とその子 (ほかの筋書きの物は数えない)
+	running(mark) {
+		return readdirSync('/proc').filter((pid) => {
+			try { return /^\d+$/.test(pid) && readlinkSync(`/proc/${pid}/cwd`) === this.dir && readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(mark) && alive(pid); } catch { return false; }
+		}).map(Number);
+	}
+	starts(key) { return this.read(`starts-${key}`).split('\n').filter(Boolean).length; }
+
+	start(label, command, args, env, stdin = 'ignore') {
+		const log = openSync(this.file(`${label}.log`), 'a');
+		// 環境は渡した物だけ。この PC の鍵や設定を持ち込まない
+		const child = spawn(command, args, { cwd: this.dir, stdio: [stdin, stdin === 'pipe' ? 'pipe' : log, log], env: { PATH: '/usr/bin:/bin', HOME: this.dir, LANG: 'C.UTF-8', ...env } });
+		child.gone = new Promise((done) => child.once('exit', (code, signal) => { this.children.delete(child); done(code ?? signal); }));
+		this.children.add(child);
+		return child;
+	}
+	async stop(child, signal = 'SIGTERM') {
+		child.kill(signal);
+		const gone = await Promise.race([child.gone, sleep(15_000).then(() => 'late')]);
+		if (gone === 'late') { child.kill('SIGKILL'); await child.gone; }
+		return gone;
+	}
+
+	async open() {
+		this.ports = {};
+		for (const name of ['cernere', 'control', 'federation', 'workers', 'worker']) this.ports[name] = await free_port();
+		const cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
+		const key = await new Promise((done, fail) => { cernere.stdout.once('data', (data) => done(String(data).trim())); cernere.gone.then(() => fail(new Error('偽の Cernere が始まらない'))); });
+		this.identity = (role) => ({
+			CONCORDIA_SERVICE_LINK_KEY: this.read(`${role}.pem`), CONCORDIA_CERNERE_CLIENT_ID: 'id', CONCORDIA_CERNERE_CLIENT_SECRET: 'secret',
+			CONCORDIA_SERVICE_LINK_CERNERE_KEYS: key, CONCORDIA_SERVICE_LINK_CERNERE_URL: `wss://127.0.0.1:${this.ports.cernere}`,
+		});
+		this.admin = randomBytes(24).toString('hex');
+		this.secrets = { box: randomBytes(32).toString('base64'), run: randomBytes(32).toString('hex') };
+		await this.open_control();
+		this.tokens = {};
+		for (const site of [kSite, kCloudSite]) {
+			const made = await this.human('/v1/federation/sites', { site_id: site });
+			assert.equal(made.status, 201, JSON.stringify(made.body));
+			this.tokens[site] = made.body.token;
+		}
+		this.credentials = {};
+		await this.add_target('head-office', 'worker', kWorker, kSite);
+		await this.add_target('claude-cloud-a', 'claude-cloud', 'env-e2e', kCloudSite);
+		this.wire = await new Wire(this.ports.workers).open();
+		this.doors.push(this.wire);
+		await this.open_worker();
+		this.near = await new HttpDoor(this.ports.worker).open(); // 起動役とランナーから、ワーカー用 Cc まで
+		this.doors.push(this.near);
+		await until('ワーカーが管制に届く', async () => (await call(this.ports.worker, 'GET', '/v1/nexus/session-runs', { headers: this.site_headers(kSite) })).status === 200);
+		return this;
+	}
+	site_headers(site) { return { 'x-concordia-site-id': site, authorization: `Bearer ${this.tokens[site]}` }; }
+	async open_control() {
+		this.control = this.start('control', resolve(options.concordia), [], {
+			CONCORDIA_MODE: 'org', CONCORDIA_ROLE: 'control', CONCORDIA_PORT: String(this.ports.control), CONCORDIA_DB_PATH: this.file('db/cc.db'), CONCORDIA_DB_CREATE: '1',
+			CONCORDIA_SECRET_KEY: this.secrets.box, CONCORDIA_ADMIN_TOKEN: this.admin, CONCORDIA_FEDERATION_LISTEN: '1', CONCORDIA_FEDERATION_LISTEN_PORT: String(this.ports.federation),
+			CONCORDIA_SERVICE_LINK: '1', CONCORDIA_SERVICE_LINK_TENANT: 'e2e', CONCORDIA_SESSION_RUNS: '1', CONCORDIA_SESSION_RUN_SECRET: this.secrets.run,
+			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`,
+			CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }]), ...this.identity('control'),
+		});
+		await this.up(this.ports.control, this.control, '管制');
+	}
+	async open_worker() {
+		this.worker = this.start('worker', resolve(options.concordia), [], {
+			CONCORDIA_ROLE: 'worker', CONCORDIA_PORT: String(this.ports.worker), CONCORDIA_WORKER_NAME: kWorker, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`,
+			CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials['head-office'], ...this.identity('worker'),
+		});
+		await this.up(this.ports.worker, this.worker, 'ワーカー');
+	}
+	async up(port, child, what) {
+		let gone;
+		child.gone.then((code) => { gone = code; });
+		await until(`${what}が始まる`, async () => {
+			if (gone !== undefined) throw new Error(`${what}が終わった (${gone}): ${this.dir}`);
+			return (await call(port, 'GET', '/health').catch(() => null))?.status === 200;
+		});
+	}
+	human(path, body) { return call(this.ports.control, 'POST', path, { body, headers: { 'x-concordia-admin-token': this.admin } }); }
+	async add_target(id, provider, environmentId, launcherSite) {
+		const made = await this.human('/v1/admin/session-runs/targets', { schemaVersion: 1, id, provider, environmentId, launcherSite });
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		this.credentials[id] = made.body.exchangeCredential;
+		assert.equal((await this.human(`/v1/admin/session-runs/targets/${id}/state`, { verified: true })).status, 200);
+	}
+
+	// 製品。始まった数を 1 行ずつ残す。script の $1 は依頼の名前
+	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10 } = {}) {
+		this.products ??= [];
+		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable: kShell, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', '{input.name}'], cwd: this.dir, describe: { place: 'e2e' } });
+		const form = {
+			schemaVersion: 1, id: `flow-${operation}`, name: operation, version: '1', definitionHash: kDefinition, contract: 'personal', ownerWork: true,
+			limits: { maxConcurrent: 3, maxPerDay: 20, maxConsecutiveFailures: 5 },
+			operations: [{
+				service: 'e2e', operation, kind: 'one-shot', profiles: ['cpu'], targets: ['head-office', 'claude-cloud-a'], inputKeys: ['name'], timeLimitSec, cleanupSec, automatic: true, effects: [],
+				requires: { executableSha256: sha256(readFileSync(kShell)), place: 'e2e' },
+				eligibility: { repositoryBytes: 1000, standardEnvironment: true, largeDependencyClone: false, heavyWork: false, needsLlm: false, capture: true },
+			}],
+		};
+		const made = await this.human('/v1/admin/session-runs/workflows', form);
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		for (const [file, port] of [['runner.json', this.near.port], ['runner-cloud.json', this.egress?.port]]) {
+			if (port) writeFileSync(this.file(file), JSON.stringify({ ccUrl: `http://127.0.0.1:${port}`, logDir: this.file('product-logs'), products: this.products }));
+		}
+	}
+	launcher(label = 'launcher', { site = kSite, port = this.near.port, targets } = {}) {
+		writeFileSync(this.file(`${label}.json`), JSON.stringify({
+			cc: { http_url: `http://127.0.0.1:${port}`, site_id: site, token_env: 'E2E_SITE_TOKEN' }, poll_sec: 1,
+			targets: targets ?? { 'head-office': { type: 'ex-runner', runner: resolve(options.runner), config: this.file('runner.json'), log_file: this.file('runner.log') } },
+		}));
+		return this.start(label, resolve(options.launcher), ['--config', this.file(`${label}.json`)], { E2E_SITE_TOKEN: this.tokens[site] });
+	}
+	async order(name, operation, target = 'head-office') {
+		this.epoch ??= (await call(this.ports.control, 'GET', '/v1/session-runs/ledger')).body.ledgerEpoch;
+		const made = await call(this.ports.control, 'POST', '/v1/session-runs', {
+			body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id: `flow-${operation}`, version: '1', definitionHash: kDefinition }, service: 'e2e', operation, profile: 'cpu', target, input: { name } },
+		});
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		return made.body;
+	}
+	async run(id) { return (await call(this.ports.control, 'GET', `/v1/session-runs/requests/${id}`)).body.run; }
+	async reach(id, states, ms) {
+		let last;
+		try {
+			return await until(states, async () => { last = await this.run(id); return [states].flat().includes(last?.state) && last; }, ms);
+		} catch { throw new Error(`${states} にならない。今は ${JSON.stringify(last)}`); }
+	}
+
+	async close(failed) {
+		for (const child of [...this.children].reverse()) await this.stop(child);
+		for (const door of this.doors) door.close();
+		if (!failed && !options.keep) rmSync(this.dir, { recursive: true, force: true });
+	}
+}
+
+const alive = (pid) => { try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
+const scenarios = {
+	async normal(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		await w.product('bad', 'exit 7');
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		const done = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown']);
+		assert.equal(done.state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		const again = await w.order('one', 'ok'); // 同じ依頼の送り直し
+		assert.ok(again.duplicate);
+		assert.equal(again.run.requestId, run.requestId);
+		const bad = await w.order('two', 'bad');
+		assert.equal((await w.reach(bad.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'failed');
+		await sleep(2500);
+		assert.equal(w.starts('one'), 1);
+		assert.equal(w.starts('two'), 1);
+		// 秘密は、製品の環境にもログにも出ない
+		const key = JSON.parse(w.near.seen.find((each) => each.path.endsWith('/claim')).body).key;
+		assert.ok(key);
+		const written = ['env-one', 'launcher.log', 'runner.log', 'control.log', 'worker.log'].map((name) => w.read(name)).join('\n');
+		for (const secret of [key, w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin]) assert.ok(!written.includes(secret));
+		return '依頼 → 台帳 → ワーカー → 起動役 → ランナー → 製品 → 結果。失敗した仕事は failed。同じ依頼の送り直しでは動かない';
+	},
+	async lost_answers(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		for (const path of ['/v1/nexus/session-runs/receipt', '/v1/session-runs/attempts/claim', '/v1/session-runs/attempts/finish']) w.near.drop.set(path, 1);
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		await until('受付と結果の送り直し', () => w.near.count('/v1/nexus/session-runs/receipt') === 2 && w.near.count('/v1/session-runs/attempts/finish') === 2);
+		assert.equal(w.near.count('/v1/session-runs/attempts/claim'), 2);
+		assert.equal(w.starts('one'), 1);
+		// 起動の許しの返事を失ったら、起動しない
+		w.near.drop.set('/v1/nexus/session-runs/launch', 1);
+		const lost = await w.order('two', 'ok');
+		await w.reach(lost.run.requestId, 'launching');
+		await sleep(4000);
+		assert.equal(w.starts('two'), 0);
+		assert.equal((await w.run(lost.run.requestId)).state, 'launching');
+		return '受付・許し・結果の返事を 1 回ずつ捨てても、製品は 1 回だけ。起動の許しの返事を捨てると 0 回で、二度は起動しない';
+	},
+	async cut_line(w) {
+		await w.product('ok', 'sleep 3; exit 0');
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		w.wire.cut();
+		await until('切れている間に製品が終わる', () => w.running('one').length === 0);
+		await sleep(2000);
+		assert.notEqual((await w.run(run.requestId)).state, 'succeeded');
+		w.wire.mend();
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		return 'ワーカーと管制の間を切り、その間に仕事が終わっても、つながり直した後に結果が入る。製品は 1 回だけ';
+	},
+	async restarts(w) {
+		await w.product('ok', 'sleep 4; exit 0');
+		const launcher = w.launcher();
+		const { run } = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		await w.stop(launcher, 'SIGKILL'); // 起動役・ワーカー・管制を、仕事の途中で強制して落とす
+		await w.stop(w.worker, 'SIGKILL');
+		await w.stop(w.control, 'SIGKILL');
+		assert.equal(w.running('one').length, 1);
+		await sleep(4000);
+		await w.open_control();
+		await w.open_worker();
+		w.launcher('launcher-again');
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		const next = await w.order('two', 'ok');
+		assert.equal((await w.reach(next.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		return '仕事の途中で起動役・ワーカー・管制を強制終了しても、仕事は続き、上げ直した後に結果が入る。次の依頼も通る';
+	},
+	async doubles(w) {
+		await w.product('ok', 'sleep 2; exit 0');
+		w.launcher('launcher-1');
+		w.launcher('launcher-2');
+		const ids = [];
+		for (let i = 0; i < 4; ++i) {
+			const { run } = await w.order(`job-${i}`, 'ok');
+			ids.push(run.requestId);
+			assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		}
+		for (let i = 0; i < 4; ++i) assert.equal(w.starts(`job-${i}`), 1);
+		// 同じ試行の番号で、ランナーをもう 2 つ動かす (終わった後と、動いている間)
+		const { run } = await w.order('last', 'ok');
+		await until('製品が始まる', () => w.starts('last') === 1);
+		const attempts = w.near.seen.filter((each) => each.path === '/v1/nexus/session-runs').flatMap((each) => JSON.parse(each.body).reserved ?? []);
+		for (const attempt of [attempts[0], attempts.at(-1)]) {
+			const extra = w.start('runner-extra', resolve(options.runner), ['--config', w.file('runner.json')], {}, 'pipe');
+			extra.stdin.end(`${JSON.stringify({ schemaVersion: 1, attemptId: attempt.attemptId, ledgerEpoch: attempt.ledgerEpoch, service: attempt.service, operation: attempt.operation, profile: attempt.profile, target: attempt.target })}\n`);
+			assert.equal(await extra.gone, 4);
+		}
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		assert.equal(w.starts('last'), 1);
+		assert.equal(w.starts('job-0'), 1);
+		return '起動役を 2 つ動かしても、1 つの依頼で製品は 1 回だけ (5 件)。同じ番号のランナーは許しが出ずに終わる';
+	},
+	async cancel(w) {
+		await w.product('long', 'setsid sh -c "sleep 300; :" "$1" & (trap "" TERM; sleep 300) & wait', { timeLimitSec: 600 });
+		w.launcher();
+		const { run } = await w.order('one', 'long');
+		await until('製品と子が動く', () => w.running('one').length >= 2);
+		assert.equal((await call(w.ports.control, 'POST', `/v1/session-runs/requests/${run.requestId}/cancel`, { body: {} })).status, 200);
+		const done = await w.reach(run.requestId, ['cancelled', 'failed', 'unknown', 'succeeded'], 60_000);
+		assert.equal(done.state, 'cancelled');
+		assert.equal(w.running('one').length, 0);
+		return '動いている仕事を取り消すと、別のセッションに逃げた子まで止まり、cancelled になる';
+	},
+	async leftover(w) {
+		await w.product('leaves', 'setsid sh -c "trap \\"\\" TERM; while :; do sleep 1; done" "$1" & sleep 1; exit 0', { cleanupSec: 6 });
+		w.launcher();
+		const { run } = await w.order('one', 'leaves');
+		const done = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000);
+		assert.equal(w.running('one').length, 0);
+		assert.equal(done.state, 'succeeded');
+		return '製品が終わった後に残る子 (止めてと頼んでも聞かない物) を、強制して止めてから結果を返す';
+	},
+	async cloud_cli(w) {
+		// 提供元の通信の出口のふり。資格の見出しを付けて、管制へ渡す。本物では、この道はまだ閉じている
+		w.egress = await new HttpDoor(w.ports.control, { 'x-concordia-exchange-credential': w.credentials['claude-cloud-a'] }).open();
+		w.doors.push(w.egress);
+		await w.product('ok', 'sleep 1; exit 0');
+		// 偽の CLI (起動役は実行ファイルだけを受けるので、sh に読ませる): 言われた文から番号を読み、「クラウドの中」でランナーを始めて、すぐ終わる
+		writeFileSync(w.file('claude'), `#!/bin/sh
+echo called >> cli-calls
+[ "$1" = --cloud ] || exit 9
+set -- $2
+printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","operation":"ok","profile":"cpu","target":"claude-cloud-a"}\\n' "$2" "$3" |
+	setsid ${resolve(options.runner)} --config ${w.file('runner-cloud.json')} > /dev/null 2>> cloud-runner.log
+`);
+		writeFileSync(w.file('terminal'), '#!/bin/sh\necho opened >> windows\nexec "$@"\n');
+		chmodSync(w.file('terminal'), 0o755);
+		w.launcher('launcher', { site: kCloudSite, port: w.ports.control, targets: {
+			'claude-cloud-a': { type: 'claude-cli', mode: 'window', command: kShell, args: [w.file('claude'), '--cloud', 'run {attemptId} {ledgerEpoch}'], cwd: w.dir, terminal: [w.file('terminal')] },
+		} });
+		const { run } = await w.order('one', 'ok', 'claude-cloud-a');
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		await sleep(2500);
+		assert.equal(w.starts('one'), 1);
+		assert.equal(w.read('cli-calls').trim(), 'called');
+		assert.equal(w.read('windows').trim(), 'opened');
+		return '起動役が窓を 1 つ開いて (偽の) CLI を 1 回呼び、その先のランナーの結果が台帳に入る';
+	},
+	async runner_killed(w) {
+		await w.product('long', 'while :; do sleep 1; done', { timeLimitSec: 1200 });
+		w.launcher();
+		const { run } = await w.order('one', 'long');
+		await until('製品が始まる', () => w.running('one').length === 1);
+		const product = w.running('one')[0];
+		const runner = Number(/^PPid:\s+(\d+)/m.exec(readFileSync(`/proc/${product}/status`, 'utf8'))[1]);
+		assert.ok(readFileSync(`/proc/${runner}/cmdline`, 'utf8').includes(w.file('runner.json')));
+		process.kill(runner, 'SIGKILL');
+		await until('製品も終わる', () => w.running('one').length === 0, 5000);
+		const done = await w.reach(run.requestId, ['unknown', 'succeeded', 'failed'], 400_000);
+		assert.equal(done.state, 'unknown');
+		assert.equal(w.starts('one'), 1);
+		return 'ランナーを強制終了すると製品も止まり、5 分で unknown になる。自動では出し直さない';
+	},
+};
+
+const names = options.only ? options.only.split(',') : Object.keys(scenarios).filter((name) => options.slow || name !== 'runner_killed');
+const results = await Promise.all(names.map(async (name) => {
+	const world = new World(name);
+	const began = Date.now();
+	let failed;
+	let said;
+	try {
+		await world.open();
+		said = await scenarios[name](world);
+	} catch (error) {
+		failed = error;
+	}
+	await world.close(failed);
+	const time = `${Math.round((Date.now() - began) / 1000)} 秒`;
+	console.log(failed ? `not ok - ${name} (${time})\n  ${failed.stack}\n  記録: ${world.dir}` : `ok - ${name} (${time}): ${said}`);
+	return !failed;
+}));
+console.log(`# scenarios ${results.length} fail ${results.filter((ok) => !ok).length}`);
+process.exitCode = results.every(Boolean) ? 0 : 1;

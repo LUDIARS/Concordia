@@ -15,6 +15,8 @@ struct DraftReplyInput {
 	std::vector<std::string> missing;
 	std::optional<std::string> failure;	//AI の読み取りに失敗した理由
 };
+//委託した読み取りを待っているとき。notice は待っている理由
+std::string reading_wait_reply(const std::string& notice);
 std::string draft_reply(const DraftReplyInput& input);
 std::string registered_reply(const Goal& goal, const std::vector<Permission>& dropped, const std::string& deadline, bool near_deadline);
 std::string no_goal_reply(const std::string& date);

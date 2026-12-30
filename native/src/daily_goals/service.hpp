@@ -5,10 +5,13 @@
 //   - 終わり (close.cpp): 止まるのは到達・人の停止・締切だけ。締切でまとめを作り、Memoria へ書き、チャンネルへ出す
 //   - 外へ書く段は、先に「これから行う」を表に置く。結果が分からなければ確かめてから送り直す
 //   - 頼んだ答えは待たない。読み取りは resume、判定は advance_checkpoints が続きを進める
+//   - 考える仕事を環境に委託しているとき (Ports::delegate) は、答えまで長く待つことがある。待っている物は表に残し、上げ直しても続ける。
+//     読み取りはその日の締切まで、判定は次の確認まで待ち、古い判定は捨てて新しい 1 つだけを頼む。git の記録は環境に読ませる
 // Thread-safety: thread-safe。Memoria・git を待つので、受付の糸からは呼ばない
 #pragma once
 #include "daily_goals/ai.hpp"
 #include "daily_goals/day.hpp"
+#include "daily_goals/evidence.hpp"
 #include "daily_goals/journal.hpp"
 #include "daily_goals/reading.hpp"
 #include "daily_goals/store.hpp"
@@ -22,10 +25,11 @@ struct Ports {
 	std::function<std::optional<ExtractionResult>(const std::string& key, const std::string& text)> extract;	//まだなら nullopt
 	std::function<std::optional<JudgeResult>(const std::string& key, const JudgeInput&)> judge;	//まだなら nullopt
 	Journal journal;
-	std::function<Evidence(const Goal&, std::int64_t since)> evidence;
+	std::function<Evidence(const Goal&, std::int64_t since, const GitLog* git)> evidence;	//git は、環境に読ませた記録。無ければ手元で読む
 	std::function<std::optional<ProjectTarget>(const std::string& name)> project;	//1 つに決まらなければ nullopt
 	std::function<Config()> config;
 	std::function<void(const std::string&)> log;
+	thinking::Desk* delegate = nullptr;	//考える仕事を環境に委託しているなら、その口
 };
 
 //読み取りを頼んで、答えを待っている下書き
@@ -73,6 +77,11 @@ public:
 	IntakeResult thread_reply(const std::string& thread_id, const std::string& text, const Actor& actor, std::int64_t now);
 	//頼んだ読み取りの続き。まだなら、もう一度 waiting を返す
 	IntakeResult resume(const Reading& reading);
+	//委託しているとき: 待っている読み取りをやめる (同じ下書きを、新しい本文で読み直すとき)
+	void abandon(const Reading& reading);
+	//待っている間に人へ見せる文
+	std::string waiting_reply(const Reading& reading);
+	[[nodiscard]] bool delegated() const { return ports_.delegate != nullptr; }
 	void attach_thread(const std::string& draft_id, const std::string& thread_id, std::int64_t now) { drafts.set_thread(draft_id, thread_id, now); }
 
 	//---- 見回り。締切 → 確認 → 9 時の知らせの順
@@ -82,6 +91,8 @@ public:
 
 	//頼んだ判定を見に行き、来ていれば記録する
 	void advance_checkpoints();
+	//前の起動で答えを待っていた確認を続ける (委託しているときだけ)
+	void restore_checkpoints();
 
 	//---- 人の操作 (close.cpp)。断るときは GoalConflict
 	Goal stop_by_human(const std::string& goal_id, const Actor& actor, std::int64_t now);
@@ -108,14 +119,24 @@ private:
 		Goal goal;
 		Checkpoint checkpoint;
 		JudgeInput input;
+		bool collected = false;	//証跡がそろい、input ができている
+		bool told = false;	//まだ確認できていないことを見せた
 	};
-	std::string settle(const Judging& judging);
+	static std::string key_of(const Judging& judging);
+	bool gather(Judging& judging);
+	void drop(const Judging& judging);
+	void tell_waiting(Judging& judging);
+	std::string judge_failed(const Judging& judging, const std::string& error);
+	std::string settle(Judging& judging);
 	std::string judged(const Goal& goal, const Goal& latest, Checkpoint checkpoint, const Judgment& judgment, std::int64_t now);
 	void alert_if_poor(const Goal& goal, const Goal& latest, const Judgment& judgment, std::int64_t now);
-	Evidence collect(const Goal& goal, const char* what);
+	Evidence collect(const Goal& goal, const char* what, const GitLog* git);
+	//環境に git の記録を読ませる。まだなら nullopt
+	std::optional<GitLog> read_git(const std::string& key, const Goal& goal, std::int64_t since);
 
 	bool finish(const Goal& goal, const std::string& status, const std::string& reason, const std::optional<std::string>& by, std::int64_t now);
-	void stop_by_deadline(const Goal& goal, std::int64_t now);
+	//証跡がまだそろわなければ false
+	bool stop_by_deadline(const Goal& goal, std::int64_t now);
 	void close_due_days(std::int64_t now);
 	void advance_day(const std::string& date, std::int64_t now);
 	std::optional<std::pair<std::string, std::string>> summarize(const std::string& date);

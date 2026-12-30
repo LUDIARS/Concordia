@@ -26,6 +26,13 @@ std::string Reply::notice() const {
 	return {};
 }
 
+std::optional<Reply> Desk::read(const ReadWork& /*work*/) {
+	Reply out;
+	out.outcome = Outcome::Unavailable;
+	out.reason = "closed";
+	return out;
+}
+
 std::string unavailable_notice(const Desk* desk) {
 	const auto reason = desk ? desk->unavailable() : std::optional<std::string>("disabled");
 	if (!reason) return {};

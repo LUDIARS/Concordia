@@ -15,6 +15,8 @@ namespace {
 
 using lapilli::text::js_trim;
 
+std::string reading_key(const std::string& draft_id, const std::string& text) { return draft_id + ":" + lapilli::crypto::sha256_hex(text); }
+
 //投稿から決まる ID。同じ投稿なら同じ
 std::string post_key(const std::string& prefix, const std::string& guild_id, const std::string& suffix) {
 	return lapilli::crypto::sha256_hex(prefix + ":" + guild_id + ":" + suffix).substr(0, 24);
@@ -78,12 +80,22 @@ std::optional<ExtractionResult> Service::extract(const Draft& draft, const std::
 		const bool complete = structured.project && structured.goal_text && !structured.acceptance.empty();
 		if (complete || std::all_of(parts.begin(), parts.end(), is_structured_post)) return ExtractionResult{std::move(structured), ""};
 	}
-	return ports_.extract(draft.id + ":" + lapilli::crypto::sha256_hex(text), text);
+	return ports_.extract(reading_key(draft.id, text), text);
 }
 
 IntakeResult Service::resume(const Reading& reading) {
 	const std::lock_guard lock(intake_mutex_);
-	return read(reading.draft, reading.parts, reading.actor, reading.now);
+	//委託しているときは、待つ間に締切が過ぎることがある
+	return read(reading.draft, reading.parts, reading.actor, ports_.delegate ? clock_.now_ms() : reading.now);
+}
+
+void Service::abandon(const Reading& reading) {
+	if (ports_.delegate) ports_.delegate->cancel(kReadingFeature, reading_key(reading.draft.id, lapilli::text::js_join(reading.parts, "\n\n")));
+}
+
+std::string Service::waiting_reply(const Reading& reading) {
+	const auto key = reading_key(reading.draft.id, lapilli::text::js_join(reading.parts, "\n\n"));
+	return reading_wait_reply(ports_.delegate ? ports_.delegate->waiting_notice(kReadingFeature, key) : "");
 }
 
 IntakeResult Service::read(const Draft& draft, const std::vector<std::string>& parts, const Actor& actor, std::int64_t now) {
@@ -91,16 +103,25 @@ IntakeResult Service::read(const Draft& draft, const std::vector<std::string>& p
 	const auto thread = [&draft](std::string text, std::optional<std::string> goal_id = std::nullopt) {
 		return IntakeResult{IntakeResult::Kind::thread, std::move(text), draft.id, draft.thread_id, std::move(goal_id), std::nullopt};
 	};
+	const auto text = lapilli::text::js_join(parts, "\n\n");
 	if (is_past_deadline(draft.business_date, now, boundary)) {
+		if (ports_.delegate) ports_.delegate->cancel(kReadingFeature, reading_key(draft.id, text));
 		drafts.expire_on(draft.business_date, now);
 		return thread(draft.business_date + " の締切を過ぎたため、この下書きは登録しません。新しく投稿してください。");
 	}
-	const auto text = lapilli::text::js_join(parts, "\n\n");
 	const auto extraction = extract(draft, parts, text);
 	if (!extraction) {
+		//待つ間に届いた補足が、ここまでの本文に続けて読めるようにする
+		auto kept = draft;
+		if (ports_.delegate && kept.text_parts != parts) {
+			drafts.save_parts(draft.id, parts, now);
+			kept.text_parts = parts;
+		}
 		IntakeResult waiting;
 		waiting.kind = IntakeResult::Kind::waiting;
-		waiting.reading = Reading{draft, parts, actor, now};
+		waiting.draft_id = draft.id;
+		waiting.thread_id = draft.thread_id;
+		waiting.reading = Reading{std::move(kept), parts, actor, now};
 		return waiting;
 	}
 	if (!extraction->extracted) {

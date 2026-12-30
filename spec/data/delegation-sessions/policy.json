@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "authority": "parent",
+  "executors": [
+    "parent",
+    "child"
+  ],
+  "sessionAuthority": "nexus",
+  "childSync": [
+    "runId",
+    "workerId",
+    "epoch",
+    "attemptId",
+    "requestId",
+    "seq",
+    "evidenceRef"
+  ],
+  "cardFields": [
+    "requestId",
+    "sessionId",
+    "turnId",
+    "reason",
+    "requiredAction",
+    "resumeAt",
+    "expiresAt"
+  ],
+  "optional": [
+    "lictor.observe",
+    "lictor.history",
+    "lictor.harness",
+    "lictor.decision"
+  ],
+  "requiredScopes": [
+    "session-run.start",
+    "session.read"
+  ],
+  "operationScopes": {
+    "inject": "session.input",
+    "cancel": "session.cancel",
+    "approve": "session.decide",
+    "deny": "session.decide"
+  },
+  "decision": {
+    "question": "review",
+    "approve": "resume-same-turn",
+    "deny": "request-stop",
+    "expired": "request-stop"
+  },
+  "emptyObservation": "not_verified",
+  "explicitRefusal": "unsupported",
+  "onSequenceGap": "query-after-last-contiguous",
+  "onEpochChange": "hold",
+  "onUnknown": "query-only",
+  "extraScopes": [
+    "cost.approved",
+    "publication.approved",
+    "lictor.input"
+  ],
+  "idempotency": [
+    "epoch",
+    "requestId"
+  ],
+  "deadlineSeconds": 3600,
+  "decisionSeconds": 600,
+  "automaticRetry": false,
+  "allowFallback": false,
+  "enableLive": false,
+  "states": {
+    "reserved": {
+      "permit": "permitted",
+      "denied": "refused",
+      "expired": "refused"
+    },
+    "permitted": {
+      "receipt": "accepted",
+      "denied": "refused",
+      "lost": "unknown",
+      "expired": "unknown"
+    },
+    "accepted": {
+      "started": "running",
+      "lost": "unknown",
+      "failed": "failed",
+      "cancel": "stopping",
+      "expired": "unknown"
+    },
+    "running": {
+      "question": "waiting",
+      "final": "answered",
+      "failed": "failed",
+      "lost": "unknown",
+      "cancel": "stopping",
+      "expired": "unknown"
+    },
+    "waiting": {
+      "approve": "running",
+      "deny": "stopping",
+      "cancel": "stopping",
+      "expired": "stopping",
+      "lost": "unknown"
+    },
+    "answered": {
+      "inject": "next",
+      "finish": "completed",
+      "cancel": "stopping",
+      "expired": "stopping"
+    },
+    "next": {
+      "started": "running",
+      "lost": "unknown",
+      "failed": "failed",
+      "cancel": "stopping",
+      "expired": "unknown"
+    },
+    "stopping": {
+      "stopped": "cancelled",
+      "lost": "unknown",
+      "expired": "unknown"
+    },
+    "unknown": {
+      "query": "unknown",
+      "found": "restore",
+      "stopped": "cancelled"
+    },
+    "completed": {},
+    "failed": {},
+    "refused": {},
+    "cancelled": {}
+  }
+}

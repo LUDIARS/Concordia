@@ -1,0 +1,38 @@
+{
+  "agent-remote": {
+    "definition": "8fc4e56ab5671f0e89dc6d250ce503396516dc780d0cf54598e09b6fb965388f",
+    "sheet": "ffcf2e27fe16461a667b6eb48a07089d1a2d846b74ba52f8d6c6a7d8e22d7c3e"
+  },
+  "antigravity-local": {
+    "definition": "57bd354ddd621c269b33494f0bf4b74d402949aab931cd2366f70c4a2e834751",
+    "sheet": "f47bcf125730be076cf6e631e031886ccafe251ed76fd05df011c3f26f2a14fc"
+  },
+  "claude-duet": {
+    "definition": "27b6f71cef11313504fdabe4e71d6a7e6540999140615d82a50e674d439053e1",
+    "sheet": "63cc727b78f8de2e2a14b9e324df6dcd590c037184b15e7f84d46be103f72891"
+  },
+  "claude-local": {
+    "definition": "70bb23d27e01744240c482285ace72c72b859ed9238be6bd35cb0f0c122c6e82",
+    "sheet": "c70154719494d446606077a73afdae7227187843e0a6dbd90e6cd2b32c97122e"
+  },
+  "codex-cloud": {
+    "definition": "7755ff38aa37ebeff5cedead403be076fe0649ca0a9dcc8b1f860f4291c22d5b",
+    "sheet": "bea98538748accbf33a719933ff24588c0b560511de86cbf7f22e57250a3fdb4"
+  },
+  "codex-local": {
+    "definition": "2a6dfece6422996d97767c72e661ba5256a5e7d8b426fad2076e4e554ee16c9d",
+    "sheet": "1cf512632654f3d7ffdfff6c4e597d2b2f7bc85884b7b926c5d5879dab1ed96b"
+  },
+  "grok-cloud": {
+    "definition": "7a91be7a51a277be1f37938a20fb78b8bc5c8f19c251053877e6e6656c87a02a",
+    "sheet": "66105abb7beebbaeaa486f92e0aded66bd1a269aeffc98a830e9035c9d8d496d"
+  },
+  "grok-local": {
+    "definition": "c1105ccabb1cdfc7a66accb5964d94cfb7cebf1dadb76474bc1a65b8a07a18ff",
+    "sheet": "6a54ba44e965b119e9e9bea609f17c4cdb42b6ce6196424fcfdf4123ad652f8a"
+  },
+  "muse": {
+    "definition": "2c35c90226529a042649e675d32ade75e4ea1459a2cd7f2c86fb840a6fd8174e",
+    "sheet": "f25019c76aa4e8fbd81525e353d45c5a53b6e517c9a3c55c4cef856ba8093c6c"
+  }
+}

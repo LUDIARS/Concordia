@@ -1,0 +1,84 @@
+{
+  "group": "delegation",
+  "title": "grok-cloud",
+  "definition": {
+    "inputs": {
+      "ticket": {
+        "type": "id",
+        "required": true
+      }
+    },
+    "initial": "review",
+    "states": [
+      {
+        "id": "review",
+        "summary": "【未接続】Grok Cloud の起動条件を確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "Grok Cloud の申請を照合",
+          "reason": "実接続なし。固定版・環境・本人許可・予算・公開範囲を確認。承認しても登録外で停止。",
+          "expiresMs": 600000
+        },
+        "result": {
+          "approved": "dispatch",
+          "denied": "stop",
+          "expired": "stop"
+        }
+      },
+      {
+        "id": "dispatch",
+        "summary": "登録を照合して一度だけ依頼",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "done",
+          "failed": "error",
+          "cancelled": "stop",
+          "timed_out": "error"
+        },
+        "with": {
+          "item": {
+            "input": "ticket"
+          },
+          "definition": {
+            "const": "7a91be7a51a277be1f37938a20fb78b8bc5c8f19c251053877e6e6656c87a02a"
+          },
+          "operation": {
+            "const": "launch"
+          },
+          "profile": {
+            "const": "grok-cloud"
+          },
+          "service": {
+            "const": "nexus"
+          },
+          "target": {
+            "const": "unbound"
+          },
+          "version": {
+            "const": "1"
+          },
+          "workflow": {
+            "const": "grok-cloud"
+          }
+        }
+      },
+      {
+        "id": "done",
+        "summary": "台帳処理が終了",
+        "end": "completed"
+      },
+      {
+        "id": "stop",
+        "summary": "停止",
+        "end": "cancelled"
+      },
+      {
+        "id": "error",
+        "summary": "登録外または結果を要確認",
+        "end": "failed"
+      }
+    ],
+    "criteria": []
+  }
+}

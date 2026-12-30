@@ -1,0 +1,639 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "patternId": {
+      "enum": [
+        "agent-remote",
+        "antigravity-local",
+        "claude-duet",
+        "claude-local",
+        "codex-cloud",
+        "codex-local",
+        "grok-cloud",
+        "grok-local",
+        "muse"
+      ]
+    },
+    "provider": {
+      "enum": [
+        "antigravity",
+        "claude",
+        "codex",
+        "grok",
+        "muse"
+      ]
+    },
+    "pattern": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "enum": [
+            "agent-remote",
+            "antigravity-local",
+            "claude-duet",
+            "claude-local",
+            "codex-cloud",
+            "codex-local",
+            "grok-cloud",
+            "grok-local",
+            "muse"
+          ]
+        },
+        "label": {
+          "enum": [
+            "Antigravity Agent Remote",
+            "Antigravity CLI ローカル",
+            "Claude CLI ローカル",
+            "Claude Cloud（Duet）",
+            "Codex CLI ローカル",
+            "Codex Cloud",
+            "Grok CLI ローカル",
+            "Grok Cloud",
+            "Muse 専用"
+          ]
+        },
+        "provider": {
+          "enum": [
+            "antigravity",
+            "claude",
+            "codex",
+            "grok",
+            "muse"
+          ]
+        },
+        "environment": {
+          "enum": [
+            "cloud",
+            "dedicated",
+            "hq"
+          ]
+        },
+        "interface": {
+          "enum": [
+            "agent-remote",
+            "app-server",
+            "cloud-cli",
+            "dedicated",
+            "headless-json",
+            "print-json"
+          ]
+        },
+        "start": {
+          "enum": [
+            "cloud-create",
+            "cloud-exec-env",
+            "cloud-send",
+            "not_verified",
+            "print",
+            "remote-project",
+            "thread-start"
+          ]
+        },
+        "identity": {
+          "enum": [
+            "agent-id",
+            "conversation-id",
+            "not_verified",
+            "session-id",
+            "thread-id"
+          ]
+        },
+        "resume": {
+          "enum": [
+            "cloud-id",
+            "cloud-resume",
+            "conversation",
+            "not_verified",
+            "remote-conversation",
+            "resume-id",
+            "thread-resume"
+          ]
+        },
+        "inject": {
+          "enum": [
+            "cloud-resume",
+            "conversation",
+            "not_verified",
+            "queue-by-id",
+            "remote-conversation",
+            "resume-id",
+            "turn-start-or-steer"
+          ]
+        },
+        "observe": {
+          "enum": [
+            "cloud-get",
+            "not_verified",
+            "remote-agent-view",
+            "stream-json",
+            "terminal-json",
+            "turn-events"
+          ]
+        },
+        "final": {
+          "enum": [
+            "completed-agent-message",
+            "not_verified",
+            "reported-reply",
+            "result",
+            "status-response"
+          ]
+        },
+        "stop": {
+          "enum": [
+            "not_verified",
+            "turn-interrupt"
+          ]
+        },
+        "official": {
+          "enum": [
+            "not_verified",
+            "official",
+            "official-source"
+          ]
+        },
+        "integration": {
+          "enum": [
+            "desk-only",
+            "launcher-only",
+            "not_verified",
+            "observer-only"
+          ]
+        },
+        "evidence": {
+          "enum": [
+            "isolated-only",
+            "not_verified",
+            "reported-two-roundtrips"
+          ]
+        },
+        "version": {
+          "const": 1
+        },
+        "category": {
+          "const": "Delegation"
+        },
+        "capability": {
+          "enum": [
+            "session.codex-local",
+            "session.codex-cloud",
+            "session.claude-local",
+            "session.claude-duet",
+            "session.antigravity-local",
+            "session.agent-remote",
+            "session.muse",
+            "session.grok-local",
+            "session.grok-cloud"
+          ]
+        },
+        "live": {
+          "const": false
+        },
+        "origin": {
+          "enum": [
+            "approved-nexus-host",
+            "dedicated"
+          ]
+        },
+        "readiness": {
+          "const": "not_verified"
+        },
+        "model": {
+          "const": "exact"
+        },
+        "credentials": {
+          "const": "reference-only"
+        },
+        "exposure": {
+          "enum": [
+            "approved-private-context",
+            "approved-private-remote"
+          ]
+        },
+        "support": {
+          "enum": [
+            "disabled",
+            "authorized-input-only"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "provider",
+        "environment",
+        "interface",
+        "start",
+        "identity",
+        "resume",
+        "inject",
+        "observe",
+        "final",
+        "stop",
+        "official",
+        "integration",
+        "evidence",
+        "version",
+        "category",
+        "capability",
+        "live",
+        "origin",
+        "readiness",
+        "model",
+        "credentials",
+        "exposure",
+        "support"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "attemptId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "workerId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "epoch": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "executor": {
+          "enum": [
+            "parent",
+            "child"
+          ]
+        },
+        "pattern": {
+          "$ref": "#/$defs/patternId"
+        },
+        "version": {
+          "const": 1
+        },
+        "definitionHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 128
+        },
+        "environmentRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "modelRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "credentialRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "approvalRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "repositoryRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "approvedSha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 128
+        },
+        "inputRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "budgetMicros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "currency": {
+          "const": "USD"
+        },
+        "publication": {
+          "const": "private-only"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "runId",
+        "requestId",
+        "attemptId",
+        "workerId",
+        "epoch",
+        "executor",
+        "pattern",
+        "version",
+        "definitionHash",
+        "environmentRef",
+        "modelRef",
+        "provider",
+        "credentialRef",
+        "approvalRef",
+        "project",
+        "repositoryRef",
+        "approvedSha",
+        "inputRef",
+        "budgetMicros",
+        "currency",
+        "publication",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    },
+    "access": {
+      "type": "object",
+      "properties": {
+        "bindingHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 128
+        },
+        "executor": {
+          "enum": [
+            "parent",
+            "child"
+          ]
+        },
+        "workerId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "capability": {
+          "enum": [
+            "session.codex-local",
+            "session.codex-cloud",
+            "session.claude-local",
+            "session.claude-duet",
+            "session.antigravity-local",
+            "session.agent-remote",
+            "session.muse",
+            "session.grok-local",
+            "session.grok-cloud"
+          ]
+        },
+        "environment": {
+          "enum": [
+            "cloud",
+            "dedicated",
+            "hq"
+          ]
+        },
+        "environmentRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "modelRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "credentialRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "session-run.start",
+              "session.read",
+              "cost.approved",
+              "publication.approved",
+              "lictor.input",
+              "session.cancel",
+              "session.decide",
+              "session.input"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "allowed": {
+          "type": "boolean"
+        },
+        "budgetMicros": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "bindingHash",
+        "executor",
+        "workerId",
+        "capability",
+        "environment",
+        "environmentRef",
+        "modelRef",
+        "provider",
+        "credentialRef",
+        "scopes",
+        "expiresAt",
+        "connected",
+        "allowed",
+        "budgetMicros"
+      ],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "attemptId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "workerId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "epoch": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "bindingHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 128
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "observedAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "kind": {
+          "enum": [
+            "approve",
+            "cancel",
+            "denied",
+            "deny",
+            "expired",
+            "failed",
+            "final",
+            "finish",
+            "found",
+            "inject",
+            "lost",
+            "permit",
+            "query",
+            "question",
+            "receipt",
+            "started",
+            "stopped"
+          ]
+        },
+        "evidenceRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "modelRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "turnId": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "outputRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "inputRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "approvalRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "transport": {
+          "enum": [
+            "direct",
+            "lictor"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "maxLength": 128
+        },
+        "assistProofRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "runId",
+        "requestId",
+        "attemptId",
+        "workerId",
+        "epoch",
+        "bindingHash",
+        "seq",
+        "observedAt",
+        "kind",
+        "evidenceRef",
+        "provider",
+        "modelRef"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/pattern"
+    },
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/access"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "group": "delegation",
+  "title": "claude-duet",
+  "definition": {
+    "inputs": {
+      "ticket": {
+        "type": "id",
+        "required": true
+      }
+    },
+    "initial": "review",
+    "states": [
+      {
+        "id": "review",
+        "summary": "【未接続】Claude Cloud（Duet） の起動条件を確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "Claude Cloud（Duet） の申請を照合",
+          "reason": "実接続なし。固定版・環境・本人許可・予算・公開範囲を確認。承認しても登録外で停止。",
+          "expiresMs": 600000
+        },
+        "result": {
+          "approved": "dispatch",
+          "denied": "stop",
+          "expired": "stop"
+        }
+      },
+      {
+        "id": "dispatch",
+        "summary": "登録を照合して一度だけ依頼",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "done",
+          "failed": "error",
+          "cancelled": "stop",
+          "timed_out": "error"
+        },
+        "with": {
+          "item": {
+            "input": "ticket"
+          },
+          "definition": {
+            "const": "27b6f71cef11313504fdabe4e71d6a7e6540999140615d82a50e674d439053e1"
+          },
+          "operation": {
+            "const": "launch"
+          },
+          "profile": {
+            "const": "claude-duet"
+          },
+          "service": {
+            "const": "nexus"
+          },
+          "target": {
+            "const": "unbound"
+          },
+          "version": {
+            "const": "1"
+          },
+          "workflow": {
+            "const": "claude-duet"
+          }
+        }
+      },
+      {
+        "id": "done",
+        "summary": "台帳処理が終了",
+        "end": "completed"
+      },
+      {
+        "id": "stop",
+        "summary": "停止",
+        "end": "cancelled"
+      },
+      {
+        "id": "error",
+        "summary": "登録外または結果を要確認",
+        "end": "failed"
+      }
+    ],
+    "criteria": []
+  }
+}

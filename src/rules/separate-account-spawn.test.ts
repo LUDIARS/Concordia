@@ -28,7 +28,9 @@ describe("separate account spawn adapter", () => {
   it("keeps CODEX_API_KEY and CODEX_HOME for codex exec", async () => {
     const out = await new Promise<string>((resolve, reject) => {
       execFileSeparateAccountOneShot(process.execPath, [script, "exec"], {
-        env: { PATH: process.env.PATH, CODEX_API_KEY: "test-openai-key", CODEX_HOME: dir }, encoding: "utf8",
+        // モデル指定が無いので役割名 (sol) を role map から解決する。 実機の表 (%LOCALAPPDATA% など) に依存させず、
+        // テストの setup が作った表 (tests/helpers/setup.ts) を子の env にも渡す。
+        env: { PATH: process.env.PATH, CODEX_API_KEY: "test-openai-key", CODEX_HOME: dir, LUDIARS_MODEL_ROLES_FILE: process.env.LUDIARS_MODEL_ROLES_FILE }, encoding: "utf8",
       }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
     });
     expect(JSON.parse(out)).toMatchObject({ CODEX_API_KEY: "test-openai-key", CODEX_HOME: dir, ANTHROPIC_API_KEY: null });

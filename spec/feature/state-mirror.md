@@ -93,13 +93,13 @@ status: draft
 
 ## 6. 番号
 
-`state.wait` は Revisor の仮の番号 `0x080D`。`state.put` は [取り次ぎ](session-run-relay.md) の仮の番号 `0x0c12` か、公開の道の `state`。どちらも AIFormat の表に載せる時に決まる。
+`state.wait` は Revisor の仮の番号 `0x080D` で、子は同じ中身を同じ PC だけの HTTP の口で読む ([ワーカー](execution-worker.md) 第 6 章)。`state.put` は [取り次ぎ](session-run-relay.md) の仮の番号 `0x0c12` か、公開の道の `state`。どちらも AIFormat の表に載せる時に決まる。
 
 ## 7. 試験
 
 | 試験 | 本物 | 偽物 |
 |---|---|---|
 | `state_mirror`、`state_mirror_reporter` (CTest) | 封筒、受ける側と SQLite、送る側 | Revisor、時計、接続 |
-| `worker.reports`・`chain.run_relay` (CTest) | 様子と能力の報告、写し、サービス間の接続 | Revisor の答え |
+| `worker.reports`・`chain.run_relay` (CTest) | 様子と能力の報告、写し、子が Revisor を読む HTTP、管制との接続 | Revisor の答え |
 | `tests/e2e/session_run_loop.mjs` の `state` (手で動かす) | 管制と子の実行ファイル、写しの DB | Cernere |
-| `tests/e2e/state_mirror_revisor.mjs` (手で動かす) | Revisor のサーバー・審査のワーカー・DB・サービス間の接続、送る側、受ける側と SQLite | Cernere、審査の中の解析、子と管制の接続 |
+| `tests/e2e/state_mirror_revisor.mjs` (手で動かす) | Revisor のサーバー・審査のワーカー・DB・同じ PC だけの読み取りの口、子の読む側、送る側、受ける側と SQLite | 審査の中の解析、子と管制の接続 |

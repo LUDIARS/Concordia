@@ -86,7 +86,7 @@ struct Fixture {
 	std::unique_ptr<http::WsHttpServer> server;
 	std::uint16_t port = 0;
 
-	Fixture() {
+	explicit Fixture(bool authorize = true) {
 		lapilli::sqlite::OpenOptions options;
 		options.create = true;
 		options.busy_timeout_ms = 2000;
@@ -98,6 +98,7 @@ struct Fixture {
 		server_options.threads = 1;
 		http::WsServerDeps deps;
 		deps.sessions = repo.get();
+		if (authorize) deps.authorize_upgrade = [](const auto&) { return true; };
 		deps.now_sec = [this] { return now_sec.load(); };
 		server = std::make_unique<http::WsHttpServer>(server_options,
 			[](lapilli::http::ServerRequest&& request, http::Responder responder) {
@@ -224,4 +225,18 @@ LAPILLI_TEST("ws: reconnect revives a lost session") {
 	LAPILLI_CHECK_EQ(f.repo->find(kId)->last_seen_at, f.now_sec.load());
 	client.close();
 	LAPILLI_CHECK(wait_until([&] { return f.repo->find(kId)->ws_clients == 0; }));
+}
+
+LAPILLI_TEST("ws: no authorizer rejects the upgrade before a registered session is attached") {
+	Fixture f(false);
+	f.register_session();
+	Client client;
+	tcp::resolver resolver(client.ioc);
+	beast::get_lowest_layer(client.ws).connect(resolver.resolve("127.0.0.1", std::to_string(f.port)));
+	websocket::response_type response;
+	beast::error_code error;
+	client.ws.handshake(response, "127.0.0.1", "/ws?session=" + kId, error);
+	LAPILLI_CHECK(error);
+	LAPILLI_CHECK_EQ(response.result_int(), 403U);
+	LAPILLI_CHECK_EQ(f.repo->find(kId)->ws_clients, 0);
 }

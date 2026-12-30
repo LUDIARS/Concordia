@@ -15,6 +15,8 @@
 
 namespace concordia::sessions {
 
+struct BindingConflict : std::exception {};
+
 class SessionSchemaError : public std::runtime_error {
 public:
 	using std::runtime_error::runtime_error;
@@ -93,8 +95,8 @@ public:
 	//ensure_session_schema を済ませた接続を渡す
 	explicit SessionRepository(lapilli::sqlite::Database db);
 
-	//新規は active で作る。既存は repo_path / repo_origin / (送られた) branch・target_project・active_repos を
-	//写し、active でなければ active に戻す (TS 版の再登録)。metadata は新規のときだけ焼く
+	//新規は active で作る。既存のprovider・host・リポジトリ・対象projectは固定。
+	//一致時のみ、active でなければ active に戻す (TS 版の再登録)。metadata は新規のときだけ焼く
 	RegisterSessionResult register_session(const RegisterSessionInput& input, std::int64_t now_sec);
 	std::optional<SessionRow> find(const std::string& id);
 	//新しい順 (started_at 降順)。status で絞れる

@@ -60,6 +60,7 @@
 #include "taskflow/overview.hpp"
 #include "taskflow/repository.hpp"
 #include "taskflow/runtime.hpp"
+#include "http/local_operator.hpp"
 #include "http/access.hpp"
 #include "http/deploy_routes.hpp"
 #include "http/revisor_write_routes.hpp"
@@ -1829,7 +1830,8 @@ int main() {
 		ws_deps.sessions = session_repo.get();
 		//公開ホストの upgrade は HTTP と同じ入口判定を通す (TS 版 webSsoAllowsUpgrade)
 		ws_deps.authorize_upgrade = [&access](const lapilli::http::ServerRequest& request) {
-			return !access.resolve(request).denied.has_value();
+			const auto auth = access.resolve(request);
+			return !auth.denied && http::local_operator(request, auth.context);
 		};
 		ws_deps.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 		ws_server = std::make_unique<http::WsHttpServer>(options, std::move(handler), std::move(ws_deps));

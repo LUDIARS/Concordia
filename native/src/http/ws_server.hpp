@@ -35,7 +35,7 @@ namespace concordia::http {
 struct WsServerDeps {
 	//WS の claim 照合と ws_clients の増減先 (必須)
 	sessions::SessionRepository* sessions = nullptr;
-	//upgrade を許すか (公開ホストの SSO 判定)。空なら常に許す。
+	//upgrade を許すか (公開ホストの SSO 判定)。未設定時は拒否。
 	//I/O の糸で呼ぶので、公開側の判定で待つ構成ではその間だけ他の接続が遅れる
 	std::function<bool(const lapilli::http::ServerRequest& request)> authorize_upgrade;
 	std::function<void(const std::string& message)> log;

@@ -193,6 +193,9 @@ RegisterSessionResult SessionRepository::register_session(const RegisterSessionI
 		if (!row) throw std::logic_error("session vanished after insert");
 		return {*row, true};
 	}
+	if (existing->provider != input.provider || existing->host != input.host ||
+		existing->repo_path != input.repo_path || existing->repo_origin != input.repo_origin ||
+		(input.target_project && existing->target_project != *input.target_project)) throw BindingConflict{};
 	//再登録 (TS 版): active でなければ active に戻し、cwd 由来の列を写す。metadata は焼き直さない
 	{
 		auto stmt = db_.prepare(
@@ -241,9 +244,12 @@ void SessionRepository::revive_if_lost_locked(const SessionRow& row, std::int64_
 
 std::optional<SessionRow> SessionRepository::patch(const std::string& id, const SessionPatch& patch, std::int64_t now_sec) {
 	const std::lock_guard lock(mutex_);
+	lapilli::sqlite::Transaction tx(db_);
 	const auto existing = find_locked(id);
 	if (!existing) return std::nullopt;
-	lapilli::sqlite::Transaction tx(db_);
+	if ((patch.repo_path && existing->repo_path != *patch.repo_path) ||
+		(patch.repo_origin && existing->repo_origin != *patch.repo_origin) ||
+		(patch.target_project && existing->target_project != *patch.target_project)) throw BindingConflict{};
 	auto stmt = db_.prepare(
 		"UPDATE sessions SET current_task = COALESCE(?, current_task), branch = COALESCE(?, branch), "
 		"repo_path = COALESCE(?, repo_path), repo_origin = CASE WHEN ? THEN ? ELSE repo_origin END, "

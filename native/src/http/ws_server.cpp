@@ -277,7 +277,8 @@ private:
 	//--- WS /ws ---
 
 	void start_ws(bhttp::request<bhttp::string_body> upgrade, const ServerRequest& request) {
-		if (server_->deps.authorize_upgrade) {
+		if (!server_->deps.authorize_upgrade) return error_response(403, "forbidden");
+		{
 			bool allowed = false;
 			try {
 				allowed = server_->deps.authorize_upgrade(request);

@@ -1,6 +1,7 @@
 // Lictor の会話状況リレーの受け口。説明は session_routes.hpp。
 #include "http/session_routes.hpp"
 
+#include "http/local_operator.hpp"
 #include "desk/policy.hpp"
 #include "shared/iso_time.hpp"
 
@@ -64,7 +65,16 @@ Json session_json(const sessions::SessionRow& row) {
 	out["transcript_path"] = nullable(row.transcript_path);
 	out["active_repos"] = parse_stored(row.active_repos);
 	out["escalation_mode"] = row.escalation_mode == 1;
-	out["metadata"] = parse_stored(row.metadata);
+	// Project only the fields used by the local status client. Never return enrollment material.
+	const auto stored = parse_stored(row.metadata);
+	Json visible = Json::object();
+	if (stored.is_object()) {
+		for (const auto* key : {"wrapped_by", "role_label", "lictor_port", "lictor_pid"}) {
+			const auto it = stored.find(key);
+			if (it != stored.end() && (it->is_string() || it->is_number_integer())) visible[key] = *it;
+		}
+	}
+	out["metadata"] = std::move(visible);
 	return out;
 }
 
@@ -174,9 +184,18 @@ bool session_routes_need_lane(const ServerRequest& request) {
 }
 
 std::optional<ServerResponse> handle_sessions(const SessionRouteDeps& deps, const ServerRequest& request,
-	const RequestContext& /*context*/) {
+	const RequestContext& context) {
 	if (!session_routes_need_lane(request)) return std::nullopt;
 	if (!deps.repo) return std::nullopt;	//CONCORDIA_SESSIONS が切なら生やさない (404)
+	if (!local_operator(request, context)) {
+		const auto g = verified_relay(deps.verify_relay, request, context);
+		if (!g || g->op != RelayOp::event || request.method != "POST" ||
+			request.path != std::string(kSessionsPath) + "/" + g->resource + "/event")
+			return error_response(403, "forbidden");
+		const auto row = deps.repo->find(g->resource);
+		if (!row || row->status != "active" || row->target_project != g->project)
+			return error_response(403, "forbidden");
+	}
 	auto& repo = *deps.repo;
 	const std::int64_t now_sec = (deps.now_ms ? deps.now_ms() : shared::now_ms()) / 1000;
 	try {
@@ -277,7 +296,7 @@ std::optional<ServerResponse> handle_sessions(const SessionRouteDeps& deps, cons
 						(registered.created ? " (new)" : " (existing)"));
 				}
 				//Lictor が読むのは session_secret (任意)・persona (任意)・session.metadata.role_label (任意)。
-				//秘密は発行しない (ローカル起動では loopback が境界) ので、session だけを返す
+				//秘密は発行しない (認証済みローカル管理者に限定) ので、session だけを返す
 				Json out = Json::object();
 				out["session"] = session_json(registered.row);
 				out["peers"] = Json::array();
@@ -376,6 +395,8 @@ std::optional<ServerResponse> handle_sessions(const SessionRouteDeps& deps, cons
 				if (metadata_it != body->end() && !metadata_it->is_object()) {
 					return error_response(400, "metadata must be an object");
 				}
+				if (metadata_it != body->end() && metadata_it->contains("concordia_spawn_id"))
+					return error_response(403, "immutable_enrollment");
 				const auto row = repo.patch(id, patch, now_sec);
 				if (!row) return error_response(404, "not_found");
 				if (metadata_it != body->end()) repo.merge_metadata(id, lapilli::json::stringify(*metadata_it));
@@ -538,6 +559,8 @@ std::optional<ServerResponse> handle_sessions(const SessionRouteDeps& deps, cons
 			return error_response(404, "not_found");
 		}
 		return error_response(404, "not_found");
+	} catch (const sessions::BindingConflict&) {
+		return error_response(409, "session_binding_conflict");
 	} catch (const std::exception& error) {
 		if (deps.log) deps.log(std::string("sessions request failed: ") + error.what());
 		return error_response(500, "internal_error");

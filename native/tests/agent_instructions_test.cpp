@@ -171,7 +171,8 @@ LAPILLI_TEST("agent_instructions routes: register, poll, ack, result, get") {
 	Fixture f;
 	http::InstructionRouteDeps deps;
 	deps.repo = f.repo.get();
-	const http::RequestContext local;
+	http::RequestContext local;
+	local.admin_actor = web_sso::AdminActor::Allowed;
 
 	const auto created = http::handle_instructions(deps, request("POST", "/v1/instructions",
 		R"({"agent":"muse","type":"run_task","title":"件名","body":"本文"})"), local);
@@ -221,7 +222,8 @@ LAPILLI_TEST("agent_instructions routes: validation and loopback-only register")
 	Fixture f;
 	http::InstructionRouteDeps deps;
 	deps.repo = f.repo.get();
-	const http::RequestContext local;
+	http::RequestContext local;
+	local.admin_actor = web_sso::AdminActor::Allowed;
 	http::RequestContext public_side;
 	public_side.public_side = true;
 
@@ -252,4 +254,82 @@ LAPILLI_TEST("agent_instructions routes: validation and loopback-only register")
 	//repo が無ければ生やさない (404 は routes 側)
 	http::InstructionRouteDeps off;
 	LAPILLI_CHECK(!http::handle_instructions(off, request("GET", "/v1/instructions", {}, "agent=muse"), local).has_value());
+}
+
+LAPILLI_TEST("instructions: require a direct local authenticated operator for all verbs") {
+	Fixture f;
+	http::InstructionRouteDeps deps;
+	deps.repo = f.repo.get();
+	http::RequestContext pub;
+	http::RequestContext admin;
+	admin.admin_actor = web_sso::AdminActor::Allowed;
+	for (const auto* name : {"Via", "cookie", "x-real-ip", "x-forwarded-port", "cf-ray", "cloudfront-viewer-address", "Sec-Fetch-Site", "X-Concordia-Admin-Token"}) {
+		auto req = request("GET", "/v1/instructions", "", "agent=muse");
+		req.headers.emplace_back("x-concordia-admin-token", "fixture");
+		req.headers.emplace_back(name, "fixture");
+		LAPILLI_CHECK_EQ(http::handle_instructions(deps, req, admin)->status, 403);
+	}
+	pub.public_side = true;
+	pub.admin_actor = web_sso::AdminActor::Allowed;
+	for (const auto& path : {"/v1/instructions", "/v1/instructions/id", "/v1/instructions/id/ack", "/v1/instructions/id/result"}) {
+		for (const auto& verb : {"POST", "GET", "HEAD"}) {
+			auto r = request(verb, path);
+			LAPILLI_CHECK_EQ(http::handle_instructions(deps, r, {})->status, 403);
+			LAPILLI_CHECK_EQ(http::handle_instructions(deps, r, pub)->status, 403);
+		}
+	}
+}
+
+LAPILLI_TEST("scoped Muse: one assignment, no implicit authority or result before ACK") {
+	Fixture f;
+	auto in = f.input();
+	in.params = Json{{"project", "A"}};
+	const auto id = f.repo->register_instruction(in).id;
+	const auto other = f.repo->register_instruction(in).id;
+	http::InstructionRouteDeps deps;
+	deps.repo = f.repo.get();
+	http::RequestContext ctx;
+	auto r = request("GET", "/v1/instructions", "", "agent=muse");
+	auto call = [&] { return *http::handle_instructions(deps, r, ctx); };
+	r.headers.emplace_back("authorization", "Bearer fixture");
+	LAPILLI_CHECK_EQ(call().status, 403);
+	http::RelayBinding g{http::RelayOp::poll, "muse", "A", id, INT64_MAX};
+	deps.verify_relay = [&](const auto& req) -> std::optional<http::RelayBinding> {
+		if (req.header("authorization") != "Bearer fixture") return {};
+		return g;
+	};
+	const auto rows = body_json(call())["data"]["instructions"];
+	LAPILLI_CHECK_EQ(rows.size(), 1u);
+	LAPILLI_CHECK(rows.at(0).at("id") == id);
+	r.headers.emplace_back("Authorization", "Bearer fixture");
+	LAPILLI_CHECK_EQ(call().status, 403);
+	r.headers.pop_back();
+	g.project = "B";
+	LAPILLI_CHECK_EQ(call().status, 403);
+	g.project = "A";
+	g.expires_ms = 1;
+	LAPILLI_CHECK_EQ(call().status, 403);
+	g.expires_ms = INT64_MAX;
+	ctx.public_side = true;
+	LAPILLI_CHECK_EQ(call().status, 403);
+	ctx.public_side = false;
+	r = request("POST", "/v1/instructions/" + id + "/result", R"({"agent":"muse","status":"done","summary":"ok"})");
+	r.headers.emplace_back("authorization", "Bearer fixture");
+	g.op = http::RelayOp::result;
+	LAPILLI_CHECK_EQ(call().status, 403);
+	r.path = "/v1/instructions/" + id + "/ack";
+	r.body = R"({"agent":"muse"})";
+	LAPILLI_CHECK_EQ(call().status, 403);
+	g.op = http::RelayOp::ack;
+	r.path = "/v1/instructions/" + other + "/ack";
+	LAPILLI_CHECK_EQ(call().status, 403);
+	r.path = "/v1/instructions/" + id + "/ack";
+	LAPILLI_CHECK_EQ(call().status, 202);
+	LAPILLI_CHECK_EQ(call().status, 200);
+	g.op = http::RelayOp::result;
+	r.path = "/v1/instructions/" + id + "/result";
+	r.body = R"({"agent":"muse","status":"done","summary":"ok"})";
+	LAPILLI_CHECK_EQ(call().status, 202);
+	LAPILLI_CHECK_EQ(call().status, 200);
+	LAPILLI_CHECK_EQ(f.repo->find(other)->status, std::string("pending"));
 }

@@ -18,7 +18,7 @@
 // CONCORDIA_SESSIONS=1 のときだけ生やす (repo が無ければ 404)。WS /ws は http/ws_server が同じ
 // ポートで受ける。chat・delegation 等は対象外 (404 のまま)。
 #pragma once
-#include "http/access.hpp"
+#include "http/relay_binding.hpp"
 #include "sessions/repository.hpp"
 
 #include <lapilli/http/server.hpp>
@@ -36,6 +36,7 @@ struct SessionRouteDeps {
 	//epoch ミリ秒。空なら今の時刻
 	std::function<std::int64_t()> now_ms;
 	std::function<void(const std::string&)> log;
+	RelayVerifier verify_relay{}; // 未接続時は管理者限定
 };
 
 std::optional<lapilli::http::ServerResponse> handle_sessions(const SessionRouteDeps& deps,

@@ -4,12 +4,12 @@
 //   POST /v1/instructions/:id/ack    受領確認 (202 新規 / 200 duplicate / 409 終了済み / 404)
 //   POST /v1/instructions/:id/result 結果報告 (202 / 200 duplicate / 409 異なる結果、delivered / failed 付き)
 //   GET  /v1/instructions/:id        状態確認 (loopback のみ、TS 版と同じ)
-// CONCORDIA_INSTRUCTIONS=1 のときだけ生やす (repo が無ければ 404)。公開経由の鍵 (x-excubitor-token) は
-// ローカル起動 (Muse の VM 内) では使わないので写していない。公開側の判定は接続元と RequestContext で行う。
+// CONCORDIA_INSTRUCTIONS=1 は標準でローカル管理者限定。公開経路を拒否し、
+// 宛先名だけで認証しない。
 // 本文は固定スキーマ (未知の項目・型違い・文字数 / バイト数超過は 400、エラーは {error:{code,message}})。
 #pragma once
 #include "agent_instructions/repository.hpp"
-#include "http/access.hpp"
+#include "http/relay_binding.hpp"
 
 #include <lapilli/http/server.hpp>
 
@@ -23,6 +23,7 @@ struct InstructionRouteDeps {
 	//無ければ /v1/instructions は生やさない (404)
 	agent_instructions::InstructionRepository* repo = nullptr;
 	std::function<void(const std::string&)> log;
+	RelayVerifier verify_relay{}; // 未接続時は管理者限定
 };
 
 std::optional<lapilli::http::ServerResponse> handle_instructions(const InstructionRouteDeps& deps,

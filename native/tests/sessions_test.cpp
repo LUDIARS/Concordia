@@ -40,7 +40,9 @@ struct Fixture {
 		r.body = body;
 		r.remote_address = "127.0.0.1";
 		if (!body.empty()) r.headers.push_back({"content-type", "application/json"});
-		const auto response = http::handle_sessions(deps, r, http::RequestContext{});
+		http::RequestContext local;
+		local.admin_actor = web_sso::AdminActor::Allowed;
+		const auto response = http::handle_sessions(deps, r, local);
 		LAPILLI_CHECK(response.has_value());
 		return *response;
 	}
@@ -194,4 +196,60 @@ LAPILLI_TEST("sessions: monitor conflicts from registered sessions") {
 	conflicts = body_json(f.call("GET", "/v1/monitor/conflicts", {},
 		"repo=%2Frepo%2FConcordia&branch=main&exclude_session=" + kId));
 	LAPILLI_CHECK(conflicts.at("conflicts").empty());
+}
+
+LAPILLI_TEST("sessions: local operator only, stable identity and no enrollment disclosure") {
+	Fixture f;
+	lapilli::http::ServerRequest r;
+	r.method = "GET";
+	r.path = "/v1/sessions";
+	r.remote_address = "127.0.0.1";
+	LAPILLI_CHECK_EQ(http::handle_sessions(f.deps, r, {})->status, 403);
+	http::RequestContext pub;
+	pub.admin_actor = web_sso::AdminActor::Allowed;
+	pub.public_side = true;
+	LAPILLI_CHECK_EQ(http::handle_sessions(f.deps, r, pub)->status, 403);
+	const auto reg = f.call("POST", r.path,
+		R"({"id":"fixture","provider":"claude-code","repo_path":"/a","host":"vm","target_project":"a","metadata":{"concordia_spawn_id":"fixture-only"}})");
+	LAPILLI_CHECK_EQ(reg.status, 200);
+	LAPILLI_CHECK(reg.body.find("fixture-only") == std::string::npos);
+	LAPILLI_CHECK_EQ(f.call("POST", r.path,
+		R"({"id":"fixture","provider":"claude-code","repo_path":"/a","host":"vm","target_project":"b"})").status, 409);
+	LAPILLI_CHECK_EQ(f.call("PATCH", r.path + "/fixture", R"({"target_project":null})").status, 409);
+	LAPILLI_CHECK_EQ(f.call("PATCH", r.path + "/fixture", R"({"repo_path":"/b"})").status, 409);
+	LAPILLI_CHECK_EQ(f.call("PATCH", r.path + "/fixture", R"({"metadata":{"concordia_spawn_id":null}})").status, 403);
+	LAPILLI_CHECK(f.call("GET", r.path).body.find("fixture-only") == std::string::npos);
+	LAPILLI_CHECK_EQ(f.repo->find("fixture")->target_project.value(), std::string("a"));
+}
+
+LAPILLI_TEST("scoped Lictor: active session, paired credential, exact project and event only") {
+	Fixture f;
+	f.call("POST", "/v1/sessions", R"({"id":"fixture","provider":"claude-code","repo_path":"/a","host":"vm","target_project":"a"})");
+	lapilli::http::ServerRequest r;
+	r.remote_address = "127.0.0.1";
+	r.method = "POST";
+	r.path = "/v1/sessions/fixture/event";
+	r.body = R"({"kind":"prompt","payload":{"summary":"ok"}})";
+	r.headers = {{"content-type","application/json"},{"x-concordia-session-id","fixture"}};
+	http::RelayBinding g{http::RelayOp::event, "lictor", "a", "fixture", INT64_MAX};
+	f.deps.verify_relay = [&](const auto& req) -> std::optional<http::RelayBinding> {
+		if (req.header("x-concordia-session-secret") != "fixture") return {};
+		return g;
+	};
+	auto call = [&] { return http::handle_sessions(f.deps, r, {})->status; };
+	LAPILLI_CHECK_EQ(call(), 403);
+	r.headers.emplace_back("x-concordia-session-secret","invalid");
+	LAPILLI_CHECK_EQ(call(), 403);
+	r.headers.back().second = "fixture";
+	LAPILLI_CHECK_EQ(call(), 200);
+	g.project = "b";
+	LAPILLI_CHECK_EQ(call(), 403);
+	g.project = "a";
+	r.path = "/v1/sessions/other/event";
+	LAPILLI_CHECK_EQ(call(), 403);
+	r.path = "/v1/sessions/fixture/session-end-done";
+	LAPILLI_CHECK_EQ(call(), 403);
+	r.path = "/v1/sessions/fixture/event";
+	f.call("DELETE", "/v1/sessions/fixture");
+	LAPILLI_CHECK_EQ(call(), 403);
 }

@@ -2,8 +2,8 @@
 // 要求の検査は TS 版 src/agent-instructions/instruction-requests.ts と同じ文言・同じ順番。
 #include "http/instructions_routes.hpp"
 
+#include "http/local_operator.hpp"
 #include "desk/policy.hpp"
-#include "federation/transport_policy.hpp"
 #include "http/zod_check.hpp"
 
 #include <lapilli/url.hpp>
@@ -40,12 +40,7 @@ ServerResponse fail(int status, const RequestError& error) {
 
 const RequestError kNotJson{"invalid_body", "本文は Content-Type: application/json の JSON オブジェクトで送ってください"};
 const RequestError kNotFound{"not_found", "その指令はありません。 id と agent を確かめてください"};
-const RequestError kLocalOnly{"local_only", "この操作は Concordia の自宅側 (loopback) からだけ使えます"};
-
-//公開側か。cloudflared は同じ機械から来るので、接続元が loopback でもトンネル由来なら公開側として扱う
-bool public_side(const ServerRequest& request, const RequestContext& context) {
-	return context.public_side || !federation::is_loopback_address(request.remote_address);
-}
+const RequestError kLocalOnly{"local_only", "この操作は許可されていません"};
 
 //Content-Type が application/json で、本文が JSON として読めるときだけ返す
 std::optional<Json> read_json(const ServerRequest& request) {
@@ -301,9 +296,28 @@ std::optional<ServerResponse> handle_instructions(const InstructionRouteDeps& de
 	if (!deps.repo) return std::nullopt;	//CONCORDIA_INSTRUCTIONS が切なら生やさない (404)
 	auto& repo = *deps.repo;
 	try {
+		if (!local_operator(request, context)) {
+			const auto g = verified_relay(deps.verify_relay, request, context);
+			if (!g || !ai::is_instruction_id(g->resource)) return fail(403, kLocalOnly);
+			const auto row = repo.find(g->resource);
+			if (!row || row->agent != "muse" || row->type != "run_task") return fail(403, kLocalOnly);
+			const auto params = parse_stored(row->params, Json::object());
+			if (!params.contains("project") || params.at("project") != g->project) return fail(403, kLocalOnly);
+			if (g->op == RelayOp::poll && request.method == "GET" && request.path == kPath) {
+				const auto q = parse_poll_query(request.query);
+				if (q.error || q.value->agent != row->agent || q.value->status != "pending") return fail(403, kLocalOnly);
+				// Never run the global poll/requeue for a scoped reader.
+				Json rows = Json::array();
+				if (row->status == "pending") rows.push_back(delivered_json(*row));
+				return json_response(200, Json{{"data", {{"instructions", rows}}}});
+			}
+			const auto prefix = std::string(kPath) + "/" + g->resource;
+			const bool ack = g->op == RelayOp::ack && request.path == prefix + "/ack";
+			const bool result = g->op == RelayOp::result && request.path == prefix + "/result" && row->acked_at;
+			if (request.method != "POST" || (!ack && !result)) return fail(403, kLocalOnly);
+		}
 		if (request.path == kPath) {
 			if (request.method == "POST") {
-				if (public_side(request, context)) return fail(403, kLocalOnly);
 				if (request.body.size() > kMaxBodyBytes) return too_large();
 				const auto body = read_json(request);
 				if (!body) return fail(400, kNotJson);
@@ -344,7 +358,6 @@ std::optional<ServerResponse> handle_instructions(const InstructionRouteDeps& de
 		const std::string id = decoded ? *decoded : std::string(raw_id);
 		const bool valid_id = ai::is_instruction_id(id);
 		if (tail.empty() && (request.method == "GET" || request.method == "HEAD")) {
-			if (public_side(request, context)) return fail(403, kLocalOnly);
 			const auto row = valid_id ? repo.find(id) : std::nullopt;
 			if (!row) return fail(404, kNotFound);
 			return json_response(200, Json{{"data", {{"instruction", state_json(*row)}}}});

@@ -1,0 +1,80 @@
+{
+  "schema": "1.0.0",
+  "service": "build",
+  "revision": 1,
+  "summary": "build synthetic provider",
+  "answers": [
+    {
+      "subject": "build.count.read",
+      "version": "1.0.0",
+      "summary": "Read synthetic build count",
+      "needs": {
+        "event": {
+          "type": "id",
+          "required": true
+        }
+      },
+      "outcomes": [
+        {
+          "name": "ready",
+          "gives": {
+            "count": {
+              "type": "positive",
+              "required": true
+            }
+          },
+          "touches": []
+        }
+      ],
+      "errors": [
+        {
+          "name": "refused",
+          "retryable": false,
+          "effect": "none",
+          "recovery": "manual"
+        }
+      ],
+      "events": [],
+      "exec": {
+        "mode": "reply",
+        "effect": "read",
+        "dedupe": "durable",
+        "cancel": "none",
+        "waitMs": 800,
+        "timeoutMs": 5000,
+        "retainMs": 86400000,
+        "maxAttempts": 1,
+        "via": "relay",
+        "report": "self"
+      },
+      "auth": {
+        "actor": "service",
+        "scopes": [
+          "build.count.read"
+        ],
+        "resource": [
+          "project",
+          "event"
+        ],
+        "approval": "none"
+      },
+      "lifecycle": {
+        "state": "active"
+      }
+    }
+  ],
+  "asks": [],
+  "hears": [],
+  "tells": [
+    {
+      "subject": "build.finished",
+      "fields": {
+        "event": {
+          "type": "id",
+          "required": true
+        }
+      }
+    }
+  ],
+  "machines": []
+}

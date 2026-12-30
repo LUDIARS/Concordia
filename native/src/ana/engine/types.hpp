@@ -69,6 +69,13 @@ struct EngineDeps {
 	Policy policy;
 };
 
+// Optional event admission guard. Compare against the exact declarations selected by fix().
+struct EventPin {
+	std::string tenant, actor_hash;
+	std::string digest;
+	std::map<std::string, Pin> actions;
+};
+
 struct StartRequest {
 	std::string project;
 	std::string flow;
@@ -84,6 +91,7 @@ struct StartRequest {
 	std::map<std::string, std::string> criteria;
 	//タスクの前提が満たされていることを、始める人が確かめた (Cc に確かめる口は無い)
 	bool preconditions_confirmed = false;
+	std::optional<EventPin> event_pin;
 };
 struct StartFailure {
 	std::string code;	//unknown-flow / forbidden / invalid / unready / busy / conflict / needs-mapping / needs-confirmation

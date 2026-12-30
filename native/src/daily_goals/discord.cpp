@@ -78,18 +78,38 @@ bool DiscordSurface::takes(const Json& data, bool edited, const std::optional<st
 	return true;
 }
 
-void DiscordSurface::on_message(const Message& message) {
-	try {
-		//スレッドの中の編集は読まない
-		if (!deps_.enabled() || (message.edited && message.parent_id)) return;
-		const auto now = deps_.now_ms();
-		const auto actor = actor_of(message.author_id, message.parent_id.value_or(message.channel_id), message.id);
-		auto& service = *deps_.service;
-		answer(message, message.edited ? service.edited(message.content, message.id, actor, now)
-			: message.parent_id ? service.thread_reply(message.channel_id, message.content, actor, now) : service.post(message.content, message.id, actor, now));
-	} catch (const std::exception& error) {
-		deps_.log(std::string("daily goal ") + (message.edited ? "edited " : "") + "post intake failed message=" + message.id + ": " + error.what());
+void DiscordSurface::on_message(Message message) {
+	inbox_.push_back(std::move(message));
+	advance();
+}
+
+bool DiscordSurface::advance() {
+	while (!inbox_.empty()) {
+		const auto& message = inbox_.front();
+		try {
+			const auto result = reading_ ? deps_.service->resume(*reading_) : take(message);
+			if (result.kind == IntakeResult::Kind::waiting) {
+				reading_ = result.reading;
+				return waiting_ = true;
+			}
+			answer(message, result);
+		} catch (const std::exception& error) {
+			deps_.log(std::string("daily goal ") + (message.edited ? "edited " : "") + "post intake failed message=" + message.id + ": " + error.what());
+		}
+		reading_.reset();
+		inbox_.pop_front();
 	}
+	return waiting_ = false;
+}
+
+IntakeResult DiscordSurface::take(const Message& message) {
+	//スレッドの中の編集は読まない
+	if (!deps_.enabled() || (message.edited && message.parent_id)) return {};
+	const auto now = deps_.now_ms();
+	const auto actor = actor_of(message.author_id, message.parent_id.value_or(message.channel_id), message.id);
+	auto& service = *deps_.service;
+	if (message.edited) return service.edited(message.content, message.id, actor, now);
+	return message.parent_id ? service.thread_reply(message.channel_id, message.content, actor, now) : service.post(message.content, message.id, actor, now);
 }
 
 void DiscordSurface::answer(const Message& message, const IntakeResult& result) {

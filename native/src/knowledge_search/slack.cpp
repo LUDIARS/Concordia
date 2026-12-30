@@ -60,21 +60,22 @@ void answer_mention(const SlackDeps& deps, const SearchInput& input) { deps.serv
 void answer_function(const SlackDeps& deps, const Json& event) {
 	const auto id = org::text_of(event, "function_execution_id").value_or("");
 	if (id.empty()) return;
-	slack::SlackCallResult told;
+	const auto answer = [api = deps.api, log = deps.log](const char* method, const Json& body) {
+		if (const auto told = api->call(method, body); !told.ok) log("knowledge search workflow step answer failed: " + told.error);
+	};
 	try {
 		if (!deps.service) throw std::runtime_error("ナレッジ検索は有効になっていません");
 		const auto inputs = object_at(event, "inputs");
 		const auto channel = org::text_of(inputs, "channel_id").value_or("");
 		if (channel.empty()) throw std::runtime_error("channel_id が指定されていません");
 		const auto user = org::text_of(event, "user_id");
-		const auto result = deps.service->search({"slack-function:" + id, channel, std::nullopt, user ? user : org::text_of(inputs, "user_id"), parse_workflow_query(org::text_of(inputs, "query"))},
-			thread_reply(*deps.api, channel, std::nullopt));
-		told = deps.api->call("functions.completeSuccess", Json{{"function_execution_id", id}, {"outputs", Json{{"result", result.text}}}});
+		deps.service->search({"slack-function:" + id, channel, std::nullopt, user ? user : org::text_of(inputs, "user_id"), parse_workflow_query(org::text_of(inputs, "query"))},
+			thread_reply(*deps.api, channel, std::nullopt),
+			[answer, id](const SearchOutcome& result) { answer("functions.completeSuccess", Json{{"function_execution_id", id}, {"outputs", Json{{"result", result.text}}}}); });
 	} catch (const std::exception& error) {
 		deps.log(std::string("knowledge search workflow step failed: ") + error.what());
-		told = deps.api->call("functions.completeError", Json{{"function_execution_id", id}, {"error", error.what()}});
+		answer("functions.completeError", Json{{"function_execution_id", id}, {"error", error.what()}});
 	}
-	if (!told.ok) deps.log("knowledge search workflow step answer failed: " + told.error);
 }
 
 bool is_trial_action(const Json& payload) {

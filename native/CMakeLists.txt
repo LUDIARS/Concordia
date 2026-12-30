@@ -334,6 +334,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		chat_relay_surface
 		web_push
 		slack
+		slack_runtime
+		slack_socket
+		slack_reconnect
 		projects
 		excubitor
 		actio
@@ -351,6 +354,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		desk
 		desk_routes
 		test_forum
+		test_forum_post
+		test_forum_sync
+		test_forum_admin
 		review_report
 		retention
 		web_static
@@ -377,7 +383,8 @@ if(CONCORDIA_NATIVE_TESTS)
 	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う
 	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
-	target_link_libraries(concordia_test_slack PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_slack_socket PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_slack_reconnect PRIVATE lapilli_boost)
 endif()
 
 # ANA-Cc (運営エンジン)

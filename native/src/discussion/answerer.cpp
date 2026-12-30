@@ -8,6 +8,12 @@
 
 namespace concordia::discussion {
 
+namespace {
+
+constexpr std::chrono::milliseconds kAskEvery{1000};	//頼んだ答えを見に行く間隔
+
+} // namespace
+
 void Answerer::warn(const Item& item, const std::string& stage) const { ports_.warn("team discussion Notion reply " + stage + " failed for message " + item.post.id); }
 
 bool Answerer::still_eligible(const Item& item) const {
@@ -26,61 +32,111 @@ void Answerer::receive(const QuestionPost& post, AnswerDelivery delivery) {
 		const std::lock_guard lock(mutex_);
 		channels_[post.channel_id].push_back(item);
 	}
-	const auto finish = [this, item](Item::State state) {
-		{
-			const std::lock_guard lock(mutex_);
-			item->state = state;
-		}
-		ports_.wake();
-	};
-	const bool queued = ports_.post([this, item, finish] {
-		prepare(*item);
-		finish(item->content.empty() ? Item::State::done : Item::State::ready);
-	});
-	if (queued) return;
-	finish(Item::State::done);
+	if (enqueue(item)) return;
+	settle(*item, Item::State::done);
 	warn(*item, "admission");
 }
 
-void Answerer::prepare(Item& item) {
-	const auto& post = item.post;
-	std::string stage = "admission";
-	try {
-		//同じ投稿を 2 度は受け付けない
-		if (stopping_ || !store_.reserve_answer(post)) return;
-		stage = "classification";
-		const auto classified = ports_.run(question_prompt(post.text, post.mentions_bot), std::nullopt);
-		if (!still_eligible(item)) return;
-		const auto question = parse_question(classified.text, classified.ok);
-		if (question.kind != Question::Kind::ask) {
-			if (question.kind == Question::Kind::invalid) warn(item, stage);
-			return;
+void Answerer::settle(Item& item, Item::State state) {
+	{
+		const std::lock_guard lock(mutex_);
+		item.state = state;
+		if (item.polled && state == Item::State::asking) return;
+	}
+	ports_.wake();
+}
+
+bool Answerer::enqueue(const std::shared_ptr<Item>& item) {
+	return ports_.post([this, item] {
+		std::string stage;
+		auto state = Item::State::done;
+		try {
+			state = prepare(*item, stage);
+		} catch (const std::exception&) {
+			if (!stopping_) warn(*item, stage);
 		}
-		stage = "Notion read";
-		auto material = ports_.read_notion(item.sources, post.text, [&] { return still_eligible(item); });
-		if (!still_eligible(item)) return;
-		if (!item.sources.local_notion_root_page_ids.empty() || item.sources.include_knowledge_flow) {
-			try {
-				for (auto& page : ports_.read_local(item.sources, post.text)) material.push_back(std::move(page));
-			} catch (const std::exception&) {
-				warn(item, "local knowledge read");
+		settle(*item, state);
+	});
+}
+
+bool Answerer::resume_asking() {
+	std::vector<std::shared_ptr<Item>> asking;
+	bool waiting = false;
+	{
+		const std::lock_guard lock(mutex_);
+		for (const auto& [name, queue] : channels_) {
+			for (const auto& item : queue) {
+				waiting = waiting || (item->polled && item->state == Item::State::working);
+				if (item->state != Item::State::asking) continue;
+				item->state = Item::State::working;
+				item->polled = true;
+				asking.push_back(item);
 			}
 		}
-		stage = "generation";
-		const auto generated = ports_.run(answer_prompt(post.text, material, question.audience), answer_schema());
-		if (!still_eligible(item)) return;
-		const auto answer = generated.ok ? compose_answer(generated.text, material, question.audience) : Answer{};
-		if (answer.kind == Answer::Kind::invalid) warn(item, stage);
-		if (answer.kind != Answer::Kind::reply) return;
-		try {
-			item.delivery.react("🤖");
-		} catch (const std::exception&) {
-			warn(item, "reaction");
-		}
-		item.content = answer.content;
-	} catch (const std::exception&) {
-		if (!stopping_) warn(item, stage);
 	}
+	for (const auto& item : asking) {
+		if (!enqueue(item)) settle(*item, Item::State::asking);
+	}
+	return waiting || !asking.empty();
+}
+
+Answerer::Item::State Answerer::prepare(Item& item, std::string& stage) {
+	using State = Item::State;
+	using Step = Item::Step;
+	const auto& post = item.post;
+	if (item.step == Step::admit) {
+		stage = "admission";
+		//同じ投稿を 2 度は受け付けない
+		if (stopping_ || !store_.reserve_answer(post)) return State::done;
+		item.prompt = question_prompt(post.text, post.mentions_bot);
+		item.step = Step::classify;
+	}
+	if (item.step == Step::classify) {
+		stage = "classification";
+		const auto result = ports_.run("question:" + post.id, item.prompt, std::nullopt);
+		if (!result) return State::asking;
+		if (!still_eligible(item) || !gather(item, *result, stage)) return State::done;
+		item.step = Step::generate;
+	}
+	stage = "generation";
+	const auto result = ports_.run("answer:" + post.id, item.prompt, answer_schema());
+	if (!result) return State::asking;
+	if (still_eligible(item)) compose(item, *result, stage);
+	return item.content.empty() ? State::done : State::ready;
+}
+
+bool Answerer::gather(Item& item, const RunResult& result, std::string& stage) {
+	const auto& post = item.post;
+	const auto question = parse_question(result.text, result.ok);
+	if (question.kind != Question::Kind::ask) {
+		if (question.kind == Question::Kind::invalid) warn(item, stage);
+		return false;
+	}
+	stage = "Notion read";
+	item.material = ports_.read_notion(item.sources, post.text, [&] { return still_eligible(item); });
+	if (!still_eligible(item)) return false;
+	if (!item.sources.local_notion_root_page_ids.empty() || item.sources.include_knowledge_flow) {
+		try {
+			for (auto& page : ports_.read_local(item.sources, post.text)) item.material.push_back(std::move(page));
+		} catch (const std::exception&) {
+			warn(item, "local knowledge read");
+		}
+	}
+	item.audience = question.audience;
+	item.prompt = answer_prompt(post.text, item.material, item.audience);
+	return true;
+}
+
+void Answerer::compose(Item& item, const RunResult& result, const std::string& stage) {
+	const auto answer = result.ok ? compose_answer(result.text, item.material, item.audience) : Answer{};
+	if (answer.kind == Answer::Kind::invalid) warn(item, stage);
+	if (answer.kind != Answer::Kind::reply) return;
+	try {
+		item.delivery.react("🤖");
+	} catch (const std::exception&) {
+		warn(item, "reaction");
+	}
+	item.content = answer.content;
 }
 
 std::int64_t Answerer::send(Item& item) {
@@ -109,6 +165,7 @@ std::int64_t Answerer::send(Item& item) {
 
 std::optional<std::chrono::milliseconds> Answerer::pump() {
 	std::optional<std::chrono::milliseconds> next;
+	if (!stopping_ && resume_asking()) next = kAskEvery;
 	std::vector<std::string> names;
 	{
 		const std::lock_guard lock(mutex_);

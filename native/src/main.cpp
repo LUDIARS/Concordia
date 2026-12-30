@@ -11,9 +11,7 @@
 #include "app/retention_runtime.hpp"
 #include "app/bounty_runtime.hpp"
 #include "app/private_rooms_runtime.hpp"
-#include "app/ai_runtime.hpp"
-#include "app/thinking_runtime.hpp"
-#include "app/assistant_chat_runtime.hpp"
+#include "app/work_budget_runtime.hpp"
 #include "app/auto_loop_runtime.hpp"
 #include "app/nexus_settings_runtime.hpp"
 #include "app/session_run_runtime.hpp"
@@ -113,6 +111,7 @@
 #include "teams/runtime.hpp"
 #include "http/access.hpp"
 #include "http/deploy_routes.hpp"
+#include "http/local_names.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/loop_call.hpp"
 #include "http/routes.hpp"
@@ -2124,62 +2123,38 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
-	//Cc 自身の AI の口と予算 (計画の決定 71)。TS 版と同じ予算の表に書き、同じ鍵で費用が出るので、入れ替え (P10) までは既定で切
-	std::unique_ptr<app::AiRuntime> ai_runtime;
-	bool delegated_thinking = false;	//考える仕事を、環境の Nexus に委託する (spec/feature/delegated-thinking.md)。既定は切
+	//考える仕事は、環境の Nexus に委託する (spec/feature/delegated-thinking.md、計画の決定 92)。管制は AI を呼ばず、AI の鍵も持たない。既定は切
+	std::unique_ptr<app::WorkBudgetRuntime> work_budget;
+	std::unique_ptr<app::ThinkingRuntime> thinking_runtime;
+	thinking::OffDesk thinking_off;
 	try {
-		delegated_thinking = config::read_switch(env, "CONCORDIA_DELEGATED_THINKING");
+		const bool delegated_thinking = config::read_switch(env, "CONCORDIA_DELEGATED_THINKING");
 		if (delegated_thinking && !kept_db_path) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_DB_PATH");
 		if (delegated_thinking && !gate_config) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_WORKER_GATE_URL (workers carry the thinking work to Nexus)");
-		app::AiRuntimeDeps ai;
-		ai.enabled = config::read_switch(env, "CONCORDIA_AI");
-		ai.delegated = delegated_thinking;
-		ai.api_key = config::take_secret_env("CONCORDIA_ANTHROPIC_API_KEY");
-		if (ai.enabled && !kept_db_path) throw std::runtime_error("CONCORDIA_AI=1 needs CONCORDIA_DB_PATH");
-		if (kept_db_path) ai.db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
-		for (auto& [role, model] : ai.models) {
+		//前の旗のまま起こして、黙って AI の機能が止まらないようにする
+		if (config::read_switch(env, "CONCORDIA_AI")) throw std::runtime_error("CONCORDIA_AI was removed: Concordia no longer calls AI itself. Remove it and set CONCORDIA_DELEGATED_THINKING=1");
+		app::WorkBudgetRuntimeDeps budget;
+		budget.enabled = delegated_thinking;
+		if (kept_db_path) budget.db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+		for (auto& [role, model] : budget.models) {
 			const auto chosen = lapilli::text::js_trim(env.get("CONCORDIA_AI_MODEL_" + lapilli::text::ascii_upper(role)).value_or(""));
 			if (!chosen.empty()) model = chosen;
 		}
-		ai.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
-		if ((ai.enabled || ai.delegated) && discord_notify) {
-			ai.notify = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
+		if (delegated_thinking && discord_notify) {
+			budget.notify = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& text) { return rest->send_message(channel, text).ok; };
 		}
-		ai.log = log;
-		const bool enabled = ai.enabled;
-		ai_runtime = std::make_unique<app::AiRuntime>(std::move(ai));
-		deps.ai_budget = ai_runtime->routes();
-		if (enabled) std::cerr << "concordia: " << ai_runtime->describe() << "\n";
-	} catch (const std::exception& error) {
-		std::cerr << "concordia: " << error.what() << "\n";
-		return 2;
-	}
-	//委託する仕事の台帳。委託に替えた機能は、管制の中の AI の代わりにここへ頼む。旗が切なら、どの機能も今までどおり
-	std::unique_ptr<app::ThinkingRuntime> thinking_runtime;
-	try {
+		budget.log = log;
+		work_budget = std::make_unique<app::WorkBudgetRuntime>(std::move(budget));
+		deps.ai_budget = work_budget->routes();
 		if (delegated_thinking) {
-			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, ai_runtime->work_budget(), log);
+			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, work_budget->budget(), log);
 			std::cerr << "concordia: thinking work is delegated to Nexus through the workers (knowledge flow, knowledge search, daily goals, team discussion)\n";
 		}
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
-	thinking::Desk& thinking_desk = thinking_runtime ? static_cast<thinking::Desk&>(thinking_runtime->ledger()) : ai_runtime->desk();
-	//Web で Cc の AI と話す (計画の決定 83)。道具の口は routes ができてから結ぶ
-	std::unique_ptr<app::AssistantChatRuntime> assistant_chat;
-	try {
-		if (app::assistant_chat_enabled(env)) {
-			assistant_chat = std::make_unique<app::AssistantChatRuntime>(
-				app::AssistantChatRuntimeDeps{lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), &ai_runtime->caller(), log});
-			deps.assistant_chat = assistant_chat->routes();
-			deps.assistant_chat.names = name_options.names;
-			std::cerr << "concordia: assistant chat on (/v1/chat/assistant)\n";
-		}
-	} catch (const std::exception& error) {
-		std::cerr << "concordia: " << error.what() << "\n";
-		return 2;
-	}
+	thinking::Desk& thinking_desk = thinking_runtime ? static_cast<thinking::Desk&>(thinking_runtime->ledger()) : thinking_off;
 	//CLI と MCP が使うクライアントの鍵 (計画の決定 81)
 	std::unique_ptr<interfaces::ClientStore> interface_clients;
 	std::unique_ptr<shared::Periodic> interface_sweeper;
@@ -3018,7 +2993,6 @@ int main() {
 		return 2;
 	}
 	const http::Routes routes(std::move(deps));
-	if (assistant_chat) assistant_chat->connect(routes);
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
 	//審査のサービスへ書く口 (マージは最長 180 秒) と、入口で Cernere に問い合わせうる公開側の要求は、互いにも上の列にも待たせない
@@ -3162,8 +3136,7 @@ int main() {
 	if (team_discord) team_discord->start();
 	if (sprint_tick) sprint_tick->start();
 	if (bounty_runtime) bounty_runtime->start();
-	if (ai_runtime) ai_runtime->start();
-	if (assistant_chat) assistant_chat->start();
+	if (work_budget) work_budget->start();
 	if (daily_goals) daily_goals->start();
 	if (discussion_runtime) discussion_runtime->start();
 	if (knowledge_runtime) knowledge_runtime->start();
@@ -3207,8 +3180,7 @@ int main() {
 	*sprint_stopped = true;
 	if (sprint_tick) sprint_tick->stop();
 	if (bounty_runtime) bounty_runtime->stop();
-	if (ai_runtime) ai_runtime->stop();
-	if (assistant_chat) assistant_chat->stop();	//道具が使う物を止める前に、動いている往復を終わらせる
+	if (work_budget) work_budget->stop();
 	if (session_run_runtime) session_run_runtime->stop();
 	if (loops_runtime) loops_runtime->stop();
 	if (auto_loop_runtime) auto_loop_runtime->stop();

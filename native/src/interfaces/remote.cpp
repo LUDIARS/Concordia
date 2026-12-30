@@ -33,7 +33,8 @@ ClientRequest request_for(const RemoteConfig& config, const Call& call, const st
 		request.headers.emplace_back("content-type", "application/json");
 		request.body = lapilli::json::stringify(*call.body);
 	}
-	if (admin_token) request.headers.emplace_back("x-concordia-admin-token", *admin_token);
+	if (!config.assistant_token.empty()) request.headers.emplace_back("x-concordia-assistant-token", config.assistant_token);
+	else if (admin_token) request.headers.emplace_back("x-concordia-admin-token", *admin_token);
 	else if (!config.client_token.empty()) request.headers.emplace_back("x-concordia-client-token", config.client_token);
 	request.connect_timeout = kConnectTimeout;
 	request.timeout = kTimeout;
@@ -152,6 +153,7 @@ RemoteConfig read_remote_config(const config::Env& env) {
 	if (out.base_url.empty()) out.base_url = kDefaultBaseUrl;
 	while (out.base_url.ends_with('/')) out.base_url.pop_back();
 	out.client_token = config::trim(env.get("CONCORDIA_CLIENT_TOKEN").value_or(""));
+	out.assistant_token = config::trim(env.get("CONCORDIA_ASSISTANT_TOKEN").value_or(""));
 	return out;
 }
 

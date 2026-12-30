@@ -18,9 +18,10 @@ std::int64_t steady_ms() { return std::chrono::duration_cast<std::chrono::millis
 
 } // namespace
 
-SessionChatRuntime::SessionChatRuntime(const config::Env& env, Log log) : enabled_(config::read_switch(env, "CONCORDIA_SESSION_CHAT")), log_(std::move(log)) {}
+SessionChatRuntime::SessionChatRuntime(const config::Env& env, Log log) : enabled_(config::read_switch(env, "CONCORDIA_SESSION_CHAT")), assistant_(config::read_switch(env, "CONCORDIA_ASSISTANT_CHAT")), log_(std::move(log)) {}
 
 void SessionChatRuntime::connect(http::RouteDeps& deps, federation::FederationRuntime* federation, bool sso) {
+	if (!enabled_ && assistant_) throw std::runtime_error("CONCORDIA_ASSISTANT_CHAT=1 needs CONCORDIA_SESSION_CHAT=1");
 	if (!enabled_) return;
 	if (!federation) throw std::runtime_error("CONCORDIA_SESSION_CHAT=1 needs CONCORDIA_FEDERATION_LISTEN=1");
 	if (deps.nexus.owners.empty()) throw std::runtime_error("CONCORDIA_SESSION_CHAT=1 needs CONCORDIA_NEXUS_OWNERS (which Cernere user owns which site)");
@@ -29,6 +30,13 @@ void SessionChatRuntime::connect(http::RouteDeps& deps, federation::FederationRu
 	relay_deps.now_ms = steady_ms;
 	relay_deps.new_id = shared::random_uuid;
 	relay_deps.log = log_;
+	if (assistant_) {
+		passes_ = std::make_shared<interfaces::AssistantPasses>(steady_ms);
+		relay_deps.opened = [passes = passes_](const std::string& site_id, const std::string& request_id, const std::optional<std::string>& run_id) { passes->settle(site_id, request_id, run_id); };
+		relay_deps.closed = [passes = passes_](const std::string& site_id, const std::string& run_id) { passes->close(site_id, run_id); };
+		deps.interfaces.passes = passes_.get();
+		deps.session_chat.passes = passes_.get();
+	}
 	relay_ = std::make_shared<nexus::SessionChatRelay>(std::move(relay_deps), nexus::SessionChatLimits{});
 	federation::ChatPort port;
 	port.on_connected = [relay = relay_](const std::string& site_id) { relay->site_connected(site_id); };
@@ -53,13 +61,14 @@ void SessionChatRuntime::connect(http::RouteDeps& deps, federation::FederationRu
 	}
 	if (deps.federation_sites.disconnect_site) {
 		//失効した拠点の会話を残さない (観測・作業と同じ)
-		deps.federation_sites.disconnect_site = [relay = relay_, before = std::move(deps.federation_sites.disconnect_site)](const std::string& site_id) {
+		deps.federation_sites.disconnect_site = [relay = relay_, passes = passes_, before = std::move(deps.federation_sites.disconnect_site)](const std::string& site_id) {
 			before(site_id);
 			relay->forget_site(site_id);
+			if (passes) passes->forget_site(site_id);
 		};
 	}
 	ticker_ = std::make_unique<shared::Periodic>("session chat", kTick, [relay = relay_] { relay->tick(); }, log_);
-	log_(std::string("session chat on (/v1/chat/sessions, site owners only, kept in memory only") +
+	log_(std::string("session chat on (/v1/chat/sessions") + (assistant_ ? " and /v1/chat/assistant" : "") + ", site owners only, kept in memory only" +
 		(sso ? ")" : "; nobody can open it until CONCORDIA_WEB_PUBLIC_HOST enables the Cernere SSO)"));
 }
 

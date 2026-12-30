@@ -54,6 +54,19 @@ struct Call {
 	}
 };
 
+//AI の API キーは、C++ 版の管制には無い (計画の決定 92)
+bool absent(const std::string& key) {
+	return key == "llm.separate_account_anthropic_api_key" || key == "llm.separate_account_openai_api_key" || key == "harness.prompt_analyzer_api_key";
+}
+Json without_absent(Json sections) {
+	for (auto& section : sections) {
+		for (auto& part : section) {
+			if (part.is_array()) std::erase_if(part.get_ref<Json::array_t&>(), [](const Json& item) { return item.is_object() && item.contains("key") && absent(item.at("key").get<std::string>()); });
+		}
+	}
+	return sections;
+}
+
 } // namespace
 
 LAPILLI_TEST("登録簿の全項目と、env・DB・壊れた値からの解決が TS 版と同じ") {
@@ -63,11 +76,15 @@ LAPILLI_TEST("登録簿の全項目と、env・DB・壊れた値からの解決�
 		MapReader reader;
 		for (const auto& row : scenario.at("rows")) reader.rows[{store_from(row[0].get<std::string>()), row[1].get<std::string>()}] = row[2].get<std::string>();
 		if (scenario.contains("sections")) {
-			LAPILLI_CHECK(same(settings::settings_by_section(reader, env), scenario.at("sections"), name));
+			LAPILLI_CHECK(same(settings::settings_by_section(reader, env), without_absent(scenario.at("sections")), name));
 			continue;
 		}
-		LAPILLI_CHECK_EQ(scenario.at("values").size(), settings::setting_definitions().size());
+		LAPILLI_CHECK_EQ(scenario.at("values").size(), settings::setting_definitions().size() + 3);
 		for (const auto& [key, expected] : scenario.at("values").items()) {
+			if (absent(key)) {
+				LAPILLI_CHECK(settings::find_setting(key) == nullptr);
+				continue;
+			}
 			const auto resolved = settings::resolve_setting(*settings::find_setting(key), reader, env);
 			Json view = Json::object();
 			for (const char* field : {"value", "storedValue", "set", "source"}) {
@@ -82,6 +99,7 @@ LAPILLI_TEST("更新の検査は TS 版と同じ値を通し、同じ理由で�
 	const auto& prepare = fixture().at("prepare");
 	for (const auto& entry : prepare.at("cases")) {
 		const auto key = entry.at("key").get<std::string>();
+		if (absent(key)) continue;
 		std::vector<Json> values(prepare.at("values").begin(), prepare.at("values").end());
 		values.insert(values.end(), entry.at("extra").begin(), entry.at("extra").end());
 		for (std::size_t i = 0; i < values.size(); ++i) {

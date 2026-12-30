@@ -233,8 +233,8 @@ std::optional<ServerResponse> handle_proposals(const ProposalRouteDeps& deps, co
 	for (const auto& root : kRoots) {
 		const auto rest = path_below(request.path, root.path);
 		if (!rest) continue;
-		//提案の一覧は、操作の一覧を通ったクライアントの鍵でも読める。Cc の AI は、話している本人が読めるときだけ
-		const bool client_read = (context.client || (context.assistant && context.assistant->reads_with_token)) && is_read(request);
+		//提案の一覧は、操作の一覧を通ったクライアントの鍵でも読める
+		const bool client_read = context.client && is_read(request);
 		if (auto response = client_read ? std::nullopt : admin_actor_rejection(context.admin_actor)) return response;
 		if (auto response = refused(root.unavailable)) return response;
 		auto response = root.handler(deps, request, path_segments(*rest));

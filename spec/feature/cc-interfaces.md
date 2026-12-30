@@ -77,6 +77,7 @@ MCP (`concordia-mcp`、標準入出力): 道具の名前は `cards_list` のよ�
 |---|---|
 | `CONCORDIA_BASE_URL` | Cc の場所。既定は `http://127.0.0.1:11111` |
 | `CONCORDIA_CLIENT_TOKEN` | クライアントの鍵 |
+| `CONCORDIA_ASSISTANT_TOKEN` | [Cc の AI との会話](cc-assistant-chat.md) の資格。Nexus が会話用のセッションにだけ渡す。あれば、クライアントの鍵と管理トークンの代わりにこれだけを付ける |
 | `CONCORDIA_ADMIN_TOKEN` | 管理トークン。CLI の `human` の操作だけが使う。無ければ端末で聞く。MCP は読まない |
 
 CLI の `human` の操作は、端末 (TTY) で中身を見せて確かめる。端末が無いとき (AI やスクリプトからの起動) は動かさない。旗で飛ばす道は作らない。
@@ -229,7 +230,7 @@ TS 版の Web で話せた相手は、動いているセッションだけだっ
 
 | 相手 | 形 | できること |
 |---|---|---|
-| Cc の AI (組織の API キー、予算) | [Cc の AI との会話](cc-assistant-chat.md) | 作業・カード・使用量の様子を聞く。`read` と `write` の操作を、上の一覧のまま使う。`human` の操作は提案までで、人がカードで決める |
+| Cc の AI (本人の Nexus が開くセッション。Cc は AI を呼ばない) | [Cc の AI との会話](cc-assistant-chat.md) | 作業・カード・使用量の様子を聞く。`read` と `write` の操作を、上の一覧のまま使う。`human` の操作は提案までで、人がカードで決める |
 | 動いているセッション | [Nexus との約束](nexus-cc-intake.md) の第 9 章 | 本人が自分のセッションへ文を送り、返事を読み、質問と許可に答える |
 
 画面の使い方と守りは [Cc の Web の画面](cc-web-screens.md)。会話のほかに、判断カードの答え・作業の一覧・辞書の更新の提案・クライアントの鍵の画面もそこに書く。

@@ -19,6 +19,7 @@
 // --asker も渡すと、考える仕事の筋書きも動かす。頼む機能はまだ無いので、本物の台帳のコードで同じ DB に頼む小さなプログラムが代わりをする。答えるのは偽の Claude Code。
 // --nexus-loop-api も渡すと、組織の鍵の道も動かす。Nexus の試験のプログラムで、送り先だけが違う (この PC の偽の Messages API)。鍵は test- で始まる物だけ。
 // 委託に替えた機能 (議論・デイリーゴール・ナレッジフロー・ナレッジ検索) の筋書きも、この道で動かす。機能は本物で、Discord・Slack・Notion・Actio が偽物 (products.mjs)。
+// --launcher-api <nexus-launcher-local-api> を渡すと、クラウドのセッションを claude.ai のルーティンの API で始める筋書きも動かす。送り先だけが違う試験のプログラムで、API はこの PC の偽物。
 // --nexus を渡すと、ランナーが工程の終わりに本物の nexus を呼ぶところも見る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import { ask_worker, Entrance, listening } from './worker_fixture.mjs';
@@ -162,6 +163,35 @@ class LocalDoor {
 	close() { this.server.close(); }
 }
 
+
+// ルーティンの API のふり。始めたセッションは「クラウドの中」で、受け取った文から番号を読み、置いてあるランナーを 1 回動かす。
+// next に入れた順に、答え方を替える: 'lost' は、セッションを作ってから答えずに切る。数は、作らずにその番号で断る
+class FakeRoutine {
+	constructor(start) { this.start = start; this.next = []; this.asked = []; this.sessions = []; this.runners = []; }
+	async open() {
+		this.server = http.createServer((ask, reply) => {
+			let body = '';
+			ask.on('data', (part) => { body += part; }).on('end', () => {
+				this.asked.push({ method: ask.method, path: ask.url, headers: ask.headers, body: JSON.parse(body) });
+				const how = this.next.shift();
+				if (typeof how === 'number') return reply.writeHead(how, { 'content-type': 'application/json', 'retry-after': '6' }).end('{"type":"error","error":{"type":"x","message":"x"}}');
+				const id = `session_e2e${this.sessions.length + 1}`;
+				this.sessions.push(id);
+				this.start(JSON.parse(this.asked.at(-1).body.text), this.sessions.length);
+				if (how === 'lost') return ask.socket.destroy();
+				reply.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'routine_fire', claude_code_session_id: id, claude_code_session_url: `https://claude.ai/code/${id}` }));
+			});
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		return this;
+	}
+	close() {
+		this.server.close();
+		this.server.closeAllConnections();
+		for (const runner of this.runners) runner.kill();
+	}
+}
 
 // ワーカーと管制の間の回線。cut で全部を切り、つながらなくする
 class Wire {
@@ -484,6 +514,24 @@ class World {
 			results: { repository: 'ludiars/runs', remote: this.branches, work_dir: this.file('nexus-runs'), visibility: 'public', poll_sec: 1 },
 			targets: { 'claude-branch': { type: 'claude-cli', mode: 'window', command: kShell, args: [this.file('claude'), '--cloud', 'run {attemptId} {ledgerEpoch}'], cwd: this.dir, terminal: [this.file('terminal')] } },
 		});
+	}
+	// 同じ起動先を、ルーティンの API で始める。端末の窓も claude の実行ファイルも要らない
+	async routine_launcher(...next) {
+		const start = ({ contract, attemptId, ledgerEpoch, ...rest }, count) => {
+			assert.deepEqual([contract, rest], ['cc-routine-fire/1', {}]);
+			const child = spawn(resolve(options.runner), ['--config', this.file(`runner-branch-${count % 2 ? 'one' : 'two'}.json`)], { cwd: this.dir, detached: true, stdio: ['pipe', 'ignore', openSync(this.file(`cloud-${count % 2 ? 'one' : 'two'}.log`), 'a')] });
+			this.routine.runners.push(child);
+			child.stdin.end(`${JSON.stringify({ schemaVersion: 1, attemptId, ledgerEpoch, service: 'e2e', operation: 'ok', profile: 'cpu', target: 'claude-branch' })}\n`);
+		};
+		this.routine = await new FakeRoutine(start).open();
+		this.routine.next = next;
+		this.doors.push(this.routine);
+		writeFileSync(this.file('launcher.json'), JSON.stringify({
+			cc: { worker_endpoint: this.near.path, site_id: kSite, token_env: 'E2E_SITE_TOKEN' }, poll_sec: 1,
+			results: { repository: 'ludiars/runs', remote: this.branches, work_dir: this.file('nexus-runs'), visibility: 'public', poll_sec: 1 },
+			targets: { 'claude-branch': { type: 'claude-routine', routine: 'trig_e2e', token_env: 'E2E_ROUTINE_TOKEN' } },
+		}));
+		return this.start('launcher', resolve(options['launcher-api']), ['--config', this.file('launcher.json')], { E2E_SITE_TOKEN: this.tokens[kSite], E2E_ROUTINE_TOKEN: 'test-routine-token', NEXUS_TEST_API_PORT: String(this.routine.port) });
 	}
 	// オートループの一式: 偽の Actio、偽の Claude Code、本物の git のリポジトリ、持ち主の設定。管制の旗とワーカーのトークンは、呼ぶ側が決める
 	async open_loop({ loopSite = kSite, flags = true, mine = true } = {}) {
@@ -1009,6 +1057,55 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 		assert.ok(w.near.count('claim') >= 1 && !/"(key|nonce)"/.test(all));
 		return 'クラウドの中のランナーは枝に書くだけで、実行権も結果も、画像 1 枚も台帳から辿れる。2 度始めても動くのは 1 回';
 	},
+	...(options['launcher-api'] ? {
+		// 本社の画面も CLI も使わず、ルーティンの API で始める。結果は、いつもと同じ枝で戻る
+		async routine(w) {
+			await w.open_branches();
+			await w.product('ok', 'sleep 1; exit 0');
+			await w.routine_launcher();
+			const { run } = await w.order('one', 'ok', 'claude-branch');
+			const ended = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000);
+			assert.equal(ended.state, 'succeeded', JSON.stringify(ended));
+			const [asked, ...more] = w.routine.asked;
+			assert.deepEqual([asked.method, asked.path, more.length], ['POST', '/v1/claude_code/routines/trig_e2e/fire', 0]);
+			assert.equal(asked.headers.authorization, 'Bearer test-routine-token');
+			assert.ok(!/one|name|e2e"/.test(asked.body.text)); // 依頼の中身は、API へ送らない
+			assert.equal(w.starts('one'), 1);
+			assert.deepEqual(ended.receipt, { result: 'accepted', remoteId: 'session_e2e1' });
+			const kept = execFileSync('git', ['-C', w.branches, 'log', '--all', '-p'], { encoding: 'utf8' }) + ['launcher.log', 'worker.log', 'control.log'].map((name) => w.read(name)).join();
+			assert.ok(!kept.includes('test-routine-token'));
+			return '頼みから、ルーティンの API が 1 回呼ばれ、セッションの中のランナーの結果が枝から台帳に入る。窓も CLI も使わない';
+		},
+		// 答えを失った: セッションはできていた。送り直さず、結果は受け取る。人が同じ頼みをもう 1 度送っても、仕事は 1 回
+		async routine_lost(w) {
+			await w.open_branches();
+			await w.product('ok', 'sleep 6; exit 0');
+			await w.routine_launcher('lost');
+			const { run } = await w.order('one', 'ok', 'claude-branch');
+			await w.reach(run.requestId, ['running'], 60_000);
+			w.routine.start(JSON.parse(w.routine.asked[0].body.text), 2);
+			assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000)).state, 'succeeded');
+			await sleep(3000);
+			assert.deepEqual([w.routine.asked.length, w.starts('one')], [1, 1]);
+			return '起動の答えを失っても送り直さず、できていたセッションの結果を受け取る。同じ頼みのセッションが 2 つあっても、仕事は 1 回';
+		},
+		// 1 時間の上限: 断られた 1 件は失敗として残る。明けるまで、管制は次の依頼を断り、API は呼ばれない。明けた後の依頼は始まる
+		async routine_limit(w) {
+			await w.open_branches();
+			await w.product('ok', 'exit 0');
+			await w.routine_launcher(429);
+			const over = ['succeeded', 'failed', 'unknown', 'expired', 'denied'];
+			const first = await w.reach((await w.order('one', 'ok', 'claude-branch')).run.requestId, over);
+			assert.deepEqual([first.state, first.reason], ['failed', 'launch_refused:usage_limit']);
+			const second = await w.reach((await w.order('two', 'ok', 'claude-branch')).run.requestId, over);
+			assert.deepEqual([second.state, second.reason, w.routine.asked.length], ['denied', 'usage_limit', 1]);
+			await sleep(7000);
+			const third = await w.reach((await w.order('three', 'ok', 'claude-branch')).run.requestId, over, 60_000);
+			assert.equal(third.state, 'succeeded', JSON.stringify(third));
+			assert.deepEqual([w.routine.asked.length, w.routine.sessions.length, w.starts('one'), w.starts('two'), w.starts('three')], [2, 1, 0, 0, 1]);
+			return '1 時間の上限で断られたら、明けるまで API を呼ばず、次の依頼は管制が断る。明けた後の依頼は 1 回で始まる';
+		},
+	} : {}),
 	async branch_cut(w) {
 		await w.open_branches();
 		await w.product('ok', 'sleep 12; exit 0', { timeLimitSec: 120 });

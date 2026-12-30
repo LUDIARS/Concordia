@@ -2,7 +2,7 @@
 const typeNames = {id:'名前・番号',positive:'1 以上の数',uint:'0 以上の数',boolean:'はい・いいえ',commit:'コミット',hash:'SHA-256',time:'時刻',enum:'選択肢',entity:'対象',artifact:'成果物'};
 const keyNames = {approved:'許可',denied:'拒否',expired:'答えの期限切れ',failed:'失敗',cancelled:'取消',timed_out:'時間切れ',finished:'終了'};
 const canInput = ['id','positive','uint','boolean','commit','hash'];
-const stepLook = s => !s ? ['bolt','standard','はじめ'] : !s.ask ? ['person','owner','人の判断'] : partOf(s)?.writes ? ['send','send','仕事を頼む'] : ['receipt','standard','読み取り'];
+const stepLook = s => !s ? ['bolt','standard','はじめ'] : !s.ask ? ['person','owner','人の判断'] : partOf(s)?.subject.startsWith('nodes.v1.') ? (partOf(s).summary.includes('delegation /') ? ['spark','ai','AI判断 ・ 委託'] : s.decision ? ['person','owner','人間承認'] : ['receipt','standard','プログラム']) : partOf(s)?.writes ? ['send','send','仕事を頼む'] : ['receipt','standard','読み取り'];
 const look = (pic,cls,text)=>tag('type '+cls,icon(pic),text);
 const same = (give,need)=>give.type===need.type || (give.type==='positive' && need.type==='uint');
 
@@ -21,13 +21,21 @@ function choices(step,need) {
 }
 function bindingRow(step,name,need) {
 	const now = step.with[name];
+	if (step.ask?.startsWith('nodes.v1.') && ['pin','digest-a','digest-b'].includes(name))
+		return name==='pin'?fold('固定版と入出力',false,pre({subject:step.ask,pin:now?.const,needs:partOf(step)?.needs,outcomes:partOf(step)?.outcomes})):null;
 	const kindOf = now && Object.keys(now)[0];
 	const fixed = kindOf==='const' && need.type==='id';
 	const value = !now ? '' : fixed ? 'const:' : kindOf+':'+now[kindOf];
-	const label = name+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
+	const requestLabels={assigned:'割当先',alternate:'明示委託先',profile:'要求モデル'};
+	const label = (requestLabels[name]||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
 	return el('label',{},label,select(label,[['','未接続'],...choices(step,need)],value,v=>{
 		const [source,...rest] = v.split(':');
 		if (!v) delete step.with[name]; else step.with[name] = {[source]:rest.join(':')};
+		if (Object.hasOwn(requestLabels,name) && partOf(step)?.summary?.includes('delegation /')) {
+			for (const child of work.steps.filter(s=>s.id===step.result.ready && s.with?.[name])) {
+				if (!v) delete child.with[name]; else child.with[name]={...step.with[name]};
+			}
+		}
 		changed();
 	}),fixed && input('決まった値 '+name,now.const,96,v=>{step.with[name]={const:v}; changed(false);}));
 }

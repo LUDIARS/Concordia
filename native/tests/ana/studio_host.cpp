@@ -8,6 +8,9 @@
 #include <chrono>
 #include <iostream>
 #include <thread>
+#ifdef CONCORDIA_TEST_PROGRAMS
+#include "ana/program_fixture.hpp"
+#endif
 
 using namespace concordia;
 using namespace concordia::ana;
@@ -69,8 +72,14 @@ int main(int argc, char* argv[]) try {
 	const bool live = argc == 2 && std::string_view(argv[1]) == "--live";
 	if (argc != 1 && !live) return 2;
 	Jobs jobs;
-	ana::test::SurfaceBench bench([live, &jobs](surface::Config& config, surface::RuntimeDeps& deps) {
+	#ifdef CONCORDIA_TEST_PROGRAMS
+	ana::test::Directory directory;
+#endif
+	ana::test::SurfaceBench bench([&](surface::Config& config, surface::RuntimeDeps& deps) {
 		if (!live) return;
+#ifdef CONCORDIA_TEST_PROGRAMS
+		ana::test::add_program_fixture(deps,directory);
+#endif
 		config.workflow_projects = {"p1"};
 		config.job_projects = {"p1"};
 		deps.jobs = jobs.world.ledger.get();
@@ -85,6 +94,9 @@ int main(int argc, char* argv[]) try {
 	lapilli::http::Server server({}, lapilli::http::synchronous([&](const lapilli::http::ServerRequest& request) {
 		if ((request.method != "GET" && !live) || (request.path != "/ana" && request.path != "/ana/workflows" && !request.path.starts_with("/v1/ana/")))
 			return lapilli::http::ServerResponse::text(404, "missing");
+#ifdef CONCORDIA_TEST_PROGRAMS
+		if (live && (request.path=="/v1/ana/test-program-workers" || (request.method=="GET" && request.path=="/v1/ana/test-program-workers/next"))) return directory.serve(request);
+#endif
 		http::RequestContext context;
 		if (!live || request.header("x-concordia-admin-token") == "test-token") context.admin_actor = web_sso::AdminActor::Allowed;
 		return surface::handle(*bench.runtime, {config::Mode::solo, "owner-1"}, request, context);

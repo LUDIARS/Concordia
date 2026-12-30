@@ -1,0 +1,69 @@
+{
+  "group": "demo",
+  "title": "sample-count",
+  "definition": {
+    "inputs": {
+      "value": {
+        "type": "uint",
+        "required": true
+      },
+      "threshold": {
+        "type": "uint",
+        "required": true
+      }
+    },
+    "initial": "measure",
+    "states": [
+      {
+        "id": "measure",
+        "summary": "件数をしきい値と比較",
+        "ask": "nodes.v1.measure",
+        "with": {
+          "pin": {
+            "const": "19a36c4294953d0d52211e312493b8ec5e79472ece7050d8b4c6f84acd7f714e"
+          },
+          "value": {
+            "input": "value"
+          },
+          "threshold": {
+            "input": "threshold"
+          },
+          "digest-a": {
+            "const": "h19a36c4294953d0d52211e312493b8ec"
+          },
+          "digest-b": {
+            "const": "h5e79472ece7050d8b4c6f84acd7f714e"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "above": "done",
+          "below": "stopped"
+        }
+      },
+      {
+        "id": "done",
+        "summary": "完了",
+        "end": "completed"
+      },
+      {
+        "id": "error",
+        "summary": "検証失敗",
+        "end": "failed"
+      },
+      {
+        "id": "stopped",
+        "summary": "中止",
+        "end": "cancelled"
+      },
+      {
+        "id": "late",
+        "summary": "期限切れ",
+        "end": "timed_out"
+      }
+    ],
+    "criteria": []
+  }
+}

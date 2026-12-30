@@ -1,0 +1,299 @@
+{
+  "group": "development",
+  "title": "continuous-development",
+  "definition": {
+    "inputs": {
+      "service-id": {
+        "type": "id",
+        "required": true
+      },
+      "project-code": {
+        "type": "id",
+        "required": true
+      },
+      "goal": {
+        "type": "id",
+        "required": true
+      },
+      "condition": {
+        "type": "id",
+        "required": true
+      },
+      "limit": {
+        "type": "positive",
+        "required": true
+      }
+    },
+    "initial": "open",
+    "states": [
+      {
+        "id": "open",
+        "summary": "サービス・案件・目標・条件を固定",
+        "ask": "nodes.v1.open",
+        "with": {
+          "pin": {
+            "const": "18054b67aa3c28154b195f5d065e13c0cd5be9be390d4612b658ec32fd66e84d"
+          },
+          "service-id": {
+            "input": "service-id"
+          },
+          "project-code": {
+            "input": "project-code"
+          },
+          "goal": {
+            "input": "goal"
+          },
+          "condition": {
+            "input": "condition"
+          },
+          "digest-a": {
+            "const": "h18054b67aa3c28154b195f5d065e13c0"
+          },
+          "digest-b": {
+            "const": "hcd5be9be390d4612b658ec32fd66e84d"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "plan"
+        }
+      },
+      {
+        "id": "plan",
+        "summary": "実装計画",
+        "ask": "nodes.v1.stage",
+        "with": {
+          "pin": {
+            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "phase": {
+            "const": "plan"
+          },
+          "condition": {
+            "input": "condition"
+          },
+          "counter": {
+            "ref": "counter"
+          },
+          "digest-a": {
+            "const": "hb259865ef1ba3efed541336777e620da"
+          },
+          "digest-b": {
+            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+          }
+        },
+        "maxVisits": 5,
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "implement",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "implement",
+        "summary": "隔離実装",
+        "ask": "nodes.v1.stage",
+        "with": {
+          "pin": {
+            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "phase": {
+            "const": "implement"
+          },
+          "condition": {
+            "input": "condition"
+          },
+          "counter": {
+            "ref": "counter"
+          },
+          "digest-a": {
+            "const": "hb259865ef1ba3efed541336777e620da"
+          },
+          "digest-b": {
+            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+          }
+        },
+        "maxVisits": 5,
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "test",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "test",
+        "summary": "試験",
+        "ask": "nodes.v1.stage",
+        "with": {
+          "pin": {
+            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "phase": {
+            "const": "test"
+          },
+          "condition": {
+            "input": "condition"
+          },
+          "counter": {
+            "ref": "counter"
+          },
+          "digest-a": {
+            "const": "hb259865ef1ba3efed541336777e620da"
+          },
+          "digest-b": {
+            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+          }
+        },
+        "maxVisits": 5,
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "review",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "review",
+        "summary": "レビュー",
+        "ask": "nodes.v1.stage",
+        "with": {
+          "pin": {
+            "const": "b259865ef1ba3efed541336777e620da6e29e5b226d00a955e68f9efd94c8666"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "phase": {
+            "const": "review"
+          },
+          "condition": {
+            "input": "condition"
+          },
+          "counter": {
+            "ref": "counter"
+          },
+          "digest-a": {
+            "const": "hb259865ef1ba3efed541336777e620da"
+          },
+          "digest-b": {
+            "const": "h6e29e5b226d00a955e68f9efd94c8666"
+          }
+        },
+        "maxVisits": 5,
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "decide",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "hold",
+        "summary": "中断理由を確認して試験をやり直す",
+        "decision": {
+          "role": "reviewer",
+          "command": "中断理由を確認して試験をやり直す",
+          "reason": "同じサイクルで失敗を再検査。上限は5回。",
+          "expiresMs": 3600000
+        },
+        "maxVisits": 5,
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "test"
+        }
+      },
+      {
+        "id": "decide",
+        "summary": "レビューを確認して次へ進む",
+        "decision": {
+          "role": "reviewer",
+          "command": "レビューを確認して次へ進む",
+          "reason": "目標到達または上限で終了。拒否で停止。公開やマージは行いません。",
+          "expiresMs": 3600000
+        },
+        "maxVisits": 5,
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "advance"
+        }
+      },
+      {
+        "id": "advance",
+        "summary": "継続条件・回数を監査",
+        "ask": "nodes.v1.advance",
+        "with": {
+          "pin": {
+            "const": "a08c469e3995efd0a09d4797796854bbb988f667b8805ac7d6420095f6271ab8"
+          },
+          "counter": {
+            "ref": "counter"
+          },
+          "limit": {
+            "input": "limit"
+          },
+          "condition": {
+            "input": "condition"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "digest-a": {
+            "const": "ha08c469e3995efd0a09d4797796854bb"
+          },
+          "digest-b": {
+            "const": "hb988f667b8805ac7d6420095f6271ab8"
+          }
+        },
+        "maxVisits": 5,
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "stop": "done",
+          "again": "plan",
+          "invalid": "error"
+        }
+      },
+      {
+        "id": "done",
+        "summary": "完了",
+        "end": "completed"
+      },
+      {
+        "id": "error",
+        "summary": "検証失敗",
+        "end": "failed"
+      },
+      {
+        "id": "stopped",
+        "summary": "中止",
+        "end": "cancelled"
+      },
+      {
+        "id": "late",
+        "summary": "期限切れ",
+        "end": "timed_out"
+      }
+    ],
+    "criteria": []
+  }
+}

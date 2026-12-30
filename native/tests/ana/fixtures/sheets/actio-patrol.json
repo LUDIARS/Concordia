@@ -1,0 +1,201 @@
+{
+  "group": "operations",
+  "title": "actio-patrol",
+  "definition": {
+    "inputs": {
+      "target": {
+        "type": "id",
+        "required": true
+      },
+      "interval": {
+        "type": "positive",
+        "required": true
+      },
+      "minute": {
+        "type": "uint",
+        "required": true
+      }
+    },
+    "initial": "schedule",
+    "states": [
+      {
+        "id": "schedule",
+        "summary": "巡回周期を照合（分）",
+        "ask": "nodes.v1.tick",
+        "with": {
+          "pin": {
+            "const": "f4a144ae6713af199fe90cf921058d8754fa16da0566feacfd7875376b719ce1"
+          },
+          "interval": {
+            "input": "interval"
+          },
+          "minute": {
+            "input": "minute"
+          },
+          "digest-a": {
+            "const": "hf4a144ae6713af199fe90cf921058d87"
+          },
+          "digest-b": {
+            "const": "h54fa16da0566feacfd7875376b719ce1"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "due": "read",
+          "early": "done",
+          "invalid": "error"
+        }
+      },
+      {
+        "id": "read",
+        "summary": "最小状態・停滞・既存セッション・委託元を確認",
+        "ask": "nodes.v1.inspect",
+        "with": {
+          "pin": {
+            "const": "5f9a7717d2aec85d72c5cb2df309b92e4b9351186ffc2e0575a38a3e5d65f945"
+          },
+          "target": {
+            "input": "target"
+          },
+          "slot": {
+            "ref": "slot"
+          },
+          "digest-a": {
+            "const": "h5f9a7717d2aec85d72c5cb2df309b92e"
+          },
+          "digest-b": {
+            "const": "h4b9351186ffc2e0575a38a3e5d65f945"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "personal": "owner",
+          "delegated": "assign",
+          "reuse": "done",
+          "idle": "done",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "owner",
+        "summary": "本人が対象・範囲・必要資格・影響を確認して割当",
+        "ask": "nodes.v1.assign",
+        "with": {
+          "pin": {
+            "const": "743e3a4ad68b7ecf61a23b9ae945f8184501970e6cc43a1af53264c961cc1fa3"
+          },
+          "target": {
+            "ref": "target"
+          },
+          "digest": {
+            "ref": "digest"
+          },
+          "scope": {
+            "ref": "scope"
+          },
+          "impact": {
+            "ref": "impact"
+          },
+          "digest-a": {
+            "const": "h743e3a4ad68b7ecf61a23b9ae945f818"
+          },
+          "digest-b": {
+            "const": "h4501970e6cc43a1af53264c961cc1fa3"
+          }
+        },
+        "decision": {
+          "role": "reviewer",
+          "command": "本人が対象・範囲・必要資格・影響を確認して割当",
+          "reason": "指定した1件だけに短期資格を使う。隔離先への実行依頼。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "denied": "stopped",
+          "expired": "late",
+          "recorded": "done",
+          "blocked": "hold",
+          "unknown": "hold"
+        }
+      },
+      {
+        "id": "assign",
+        "summary": "承認済み委託の範囲を再照合し割当",
+        "ask": "nodes.v1.delegated",
+        "with": {
+          "pin": {
+            "const": "e7693ccd6371c2ea7a22eee0af170df2d7918a6badb4ea2fa61e818a4a3961cf"
+          },
+          "target": {
+            "ref": "target"
+          },
+          "digest": {
+            "ref": "digest"
+          },
+          "scope": {
+            "ref": "scope"
+          },
+          "impact": {
+            "ref": "impact"
+          },
+          "digest-a": {
+            "const": "he7693ccd6371c2ea7a22eee0af170df2"
+          },
+          "digest-b": {
+            "const": "hd7918a6badb4ea2fa61e818a4a3961cf"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "recorded": "done",
+          "blocked": "hold",
+          "unknown": "hold"
+        }
+      },
+      {
+        "id": "hold",
+        "summary": "失効・未確認の依頼を保留して終了",
+        "decision": {
+          "role": "reviewer",
+          "command": "失効・未確認の依頼を保留して終了",
+          "reason": "委託元、権限、受領証を照合。回答後も自動で割り当てません。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "done",
+        "summary": "完了",
+        "end": "completed"
+      },
+      {
+        "id": "error",
+        "summary": "検証失敗",
+        "end": "failed"
+      },
+      {
+        "id": "stopped",
+        "summary": "中止",
+        "end": "cancelled"
+      },
+      {
+        "id": "late",
+        "summary": "期限切れ",
+        "end": "timed_out"
+      }
+    ],
+    "criteria": []
+  }
+}

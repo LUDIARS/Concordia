@@ -1,0 +1,311 @@
+{
+  "group": "Delegation",
+  "title": "Revisor Delegation",
+  "definition": {
+    "inputs": {
+      "repo": {
+        "type": "id",
+        "required": true
+      },
+      "head": {
+        "type": "commit",
+        "required": true
+      },
+      "base": {
+        "type": "commit",
+        "required": true
+      },
+      "manifest": {
+        "type": "hash",
+        "required": true
+      },
+      "budget": {
+        "type": "positive",
+        "required": true
+      },
+      "size": {
+        "type": "enum",
+        "required": true,
+        "values": [
+          "heavy",
+          "light"
+        ]
+      },
+      "observation": {
+        "type": "enum",
+        "required": true,
+        "values": [
+          "missing",
+          "observed"
+        ]
+      }
+    },
+    "initial": "architect",
+    "states": [
+      {
+        "id": "architect",
+        "summary": "構造検査・投機的テストとリスク予測を受領",
+        "ask": "nodes.v1.assess",
+        "with": {
+          "pin": {
+            "const": "ee3dc07b530a84c19c9c58149663e50dc12b9cd075a18d75462882da8a141240"
+          },
+          "repo": {
+            "input": "repo"
+          },
+          "head": {
+            "input": "head"
+          },
+          "base": {
+            "input": "base"
+          },
+          "manifest": {
+            "input": "manifest"
+          },
+          "budget": {
+            "input": "budget"
+          },
+          "size": {
+            "input": "size"
+          },
+          "digest-a": {
+            "const": "hee3dc07b530a84c19c9c58149663e50d"
+          },
+          "digest-b": {
+            "const": "hc12b9cd075a18d75462882da8a141240"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "heavy": "remote",
+          "light": "light",
+          "blocked": "hold"
+        }
+      },
+      {
+        "id": "remote",
+        "summary": "Delegation ・ 重い必須検査だけを別の検証担当へ",
+        "ask": "nodes.v1.verify",
+        "with": {
+          "pin": {
+            "const": "5ea85627b91c3a23b549149d144f1e1854369f959fbb89d11ad94d8bcf9d4fad"
+          },
+          "repo": {
+            "input": "repo"
+          },
+          "head": {
+            "input": "head"
+          },
+          "base": {
+            "input": "base"
+          },
+          "manifest": {
+            "input": "manifest"
+          },
+          "budget": {
+            "input": "budget"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "observation": {
+            "input": "observation"
+          },
+          "digest-a": {
+            "const": "h5ea85627b91c3a23b549149d144f1e18"
+          },
+          "digest-b": {
+            "const": "h54369f959fbb89d11ad94d8bcf9d4fad"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "observed": "combine",
+          "pending": "hold"
+        }
+      },
+      {
+        "id": "combine",
+        "summary": "固定版と検証証跡を統合",
+        "ask": "nodes.v1.combine",
+        "with": {
+          "pin": {
+            "const": "cfc7d530307af532b704a268d84dcd48f94f498496808aec3afdacd58d8f17e3"
+          },
+          "repo": {
+            "input": "repo"
+          },
+          "head": {
+            "input": "head"
+          },
+          "base": {
+            "input": "base"
+          },
+          "manifest": {
+            "input": "manifest"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "report": {
+            "ref": "report"
+          },
+          "size": {
+            "input": "size"
+          },
+          "score": {
+            "ref": "score"
+          },
+          "digest-a": {
+            "const": "hcfc7d530307af532b704a268d84dcd48"
+          },
+          "digest-b": {
+            "const": "hf94f498496808aec3afdacd58d8f17e3"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "judge",
+          "missing": "hold"
+        }
+      },
+      {
+        "id": "light",
+        "summary": "軽量検査の証跡を統合",
+        "ask": "nodes.v1.combine",
+        "with": {
+          "pin": {
+            "const": "cfc7d530307af532b704a268d84dcd48f94f498496808aec3afdacd58d8f17e3"
+          },
+          "repo": {
+            "input": "repo"
+          },
+          "head": {
+            "input": "head"
+          },
+          "base": {
+            "input": "base"
+          },
+          "manifest": {
+            "input": "manifest"
+          },
+          "evidence": {
+            "ref": "evidence"
+          },
+          "report": {
+            "ref": "evidence"
+          },
+          "size": {
+            "input": "size"
+          },
+          "score": {
+            "ref": "score"
+          },
+          "digest-a": {
+            "const": "hcfc7d530307af532b704a268d84dcd48"
+          },
+          "digest-b": {
+            "const": "hf94f498496808aec3afdacd58d8f17e3"
+          }
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "ready": "judge",
+          "missing": "hold"
+        }
+      },
+      {
+        "id": "hold",
+        "summary": "必須証跡の不足を確認して保留",
+        "decision": {
+          "role": "reviewer",
+          "command": "必須証跡の不足を確認して保留",
+          "reason": "検査が揃うまで判定不可。再委託・マージは行いません。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "denied": "stopped",
+          "expired": "late",
+          "approved": "stopped"
+        }
+      },
+      {
+        "id": "judge",
+        "summary": "照合済みの証跡を確認する",
+        "ask": "nodes.v1.acknowledge",
+        "with": {
+          "pin": {
+            "const": "299e7bea88c0cbb8cb52bcb146ce8d7b581959cac17e3b6d9ea484f17d4f74dc"
+          },
+          "repo": {
+            "input": "repo"
+          },
+          "head": {
+            "input": "head"
+          },
+          "base": {
+            "input": "base"
+          },
+          "manifest": {
+            "input": "manifest"
+          },
+          "score": {
+            "ref": "score"
+          },
+          "result": {
+            "ref": "result"
+          },
+          "digest-a": {
+            "const": "h299e7bea88c0cbb8cb52bcb146ce8d7b"
+          },
+          "digest-b": {
+            "const": "h581959cac17e3b6d9ea484f17d4f74dc"
+          }
+        },
+        "decision": {
+          "role": "reviewer",
+          "command": "照合済みの証跡を確認する",
+          "reason": "完了は合成記録の受領まで。リスク予測やCI表示は正式合格の根拠になりません。",
+          "expiresMs": 3600000
+        },
+        "result": {
+          "failed": "error",
+          "cancelled": "stopped",
+          "timed_out": "late",
+          "denied": "stopped",
+          "expired": "late",
+          "received": "done"
+        }
+      },
+      {
+        "id": "done",
+        "summary": "完了",
+        "end": "completed"
+      },
+      {
+        "id": "error",
+        "summary": "検証失敗",
+        "end": "failed"
+      },
+      {
+        "id": "stopped",
+        "summary": "中止",
+        "end": "cancelled"
+      },
+      {
+        "id": "late",
+        "summary": "期限切れ",
+        "end": "timed_out"
+      }
+    ],
+    "criteria": []
+  }
+}

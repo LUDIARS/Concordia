@@ -131,6 +131,7 @@
 #include "web_sso/session.hpp"
 #include "web_push/reminder_fanout.hpp"
 #include "web_push/runtime.hpp"
+#include "worker_gate/runtime.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/http/server.hpp>
@@ -619,7 +620,15 @@ int main() {
 	//  revisor_settled: 頼んだ仕事の終わりの行き先。待ち受けを始める前に一度だけ入れ、その後で resume する
 	const auto revisor_settled = std::make_shared<pr::RevisorSettledHandler>();
 	std::unique_ptr<chain::Runtime> chain_runtime;
+	std::optional<worker_gate::GateConfig> gate_config;
+	chain::WorkerSites tailnet_workers;
 	{
+		auto gate = worker_gate::read_gate_config(env, config::take_secret_env);
+		if (!gate) {
+			std::cerr << "concordia: " << gate.error() << "\n";
+			return 2;
+		}
+		gate_config = std::move(*gate);
 		auto link_config = chain::read_link_config(env, config::take_secret_env);
 		if (!link_config) {
 			std::cerr << "concordia: " << link_config.error() << "\n";
@@ -637,6 +646,7 @@ int main() {
 			}
 			(*link_config)->remote = std::move((*worker_listen)->place);
 			(*link_config)->workers = std::move((*worker_listen)->workers);
+			tailnet_workers = (*link_config)->workers;
 		}
 		if (*link_config) {
 			if (!kept_db_path) {
@@ -2555,6 +2565,7 @@ int main() {
 	}
 	//クラウドのセッションで 1 回だけ動かす台帳 (spec/feature/session-runs.md)。Cc からは起動しない。既定は切
 	std::unique_ptr<app::SessionRunRuntime> session_run_runtime;
+	std::unique_ptr<worker_gate::Runtime> gate_runtime;	//公開の 443 から来るワーカーを受ける (spec/feature/worker-gate.md)。台帳より先に止める
 	try {
 		if (auto runs = app::read_session_run_config(env, config::take_secret_env, kept_db_path)) {
 			session_run_runtime = std::make_unique<app::SessionRunRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(*runs),
@@ -2567,6 +2578,23 @@ int main() {
 			relay->attach({.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites});
 			deps.session_runs.workers = [relay] { return relay->workers(); };
 			std::cerr << "concordia: takes session run relays from workers on port " << chain_runtime->worker_port() << "\n";
+		}
+		if (gate_config) {
+			if (!session_run_runtime || deps.nexus.sites == nullptr || !chain_runtime) throw std::runtime_error("CONCORDIA_WORKER_GATE_URL needs CONCORDIA_SERVICE_LINK=1, CONCORDIA_SESSION_RUNS=1 and CONCORDIA_FEDERATION_LISTEN=1");
+			const auto url = gate_config->url.base;
+			const auto port = gate_config->port;
+			auto* link = &chain_runtime->link();	//身元の正本は Cernere
+			gate_runtime = std::make_unique<worker_gate::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(*gate_config),
+				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites,
+					.authority = {.listed = [link] { return link->authority_listed(); }, .admits = [link](const std::string& worker, const std::string& key) { return link->registered(worker, key, chain::kRunRelayScope); }, .open = [link] { return link->authority_open(); }, .on_change = [link](std::function<void()> changed) { link->on_authority_change(std::move(changed)); }},
+					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
+			deps.worker_nodes = worker_gate::node_routes(*gate_runtime);
+			deps.session_runs.workers = [gate = gate_runtime.get(), others = deps.session_runs.workers] {
+				auto out = others ? others() : lapilli::Json::array();
+				for (auto& worker : gate->workers()) out.push_back(std::move(worker));
+				return out;
+			};
+			std::cerr << "concordia: takes workers from " << url << " on 127.0.0.1:" << port << " (put the TLS entrance in front of it)\n";
 		}
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
@@ -3103,6 +3131,7 @@ int main() {
 	if (issue_runs) issue_runs->start();
 	if (auto_loop_runtime) auto_loop_runtime->start();
 	if (session_run_runtime) session_run_runtime->start();
+	if (gate_runtime) gate_runtime->start();
 	if (loops_runtime) loops_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
@@ -3124,6 +3153,7 @@ int main() {
 	if (slack_switch.available()) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
 	server.run();
 	//Excubitor の終わりを待っている列を起こす。続きは、控えた仕事から次の起動で行う
+	if (gate_runtime) gate_runtime->stop();
 	if (chain_runtime) chain_runtime->stop();
 	slack_switch.stop();
 	discord_switch.stop();

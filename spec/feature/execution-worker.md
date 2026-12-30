@@ -86,25 +86,28 @@ SQLite のファイル 1 つ (`CONCORDIA_WORKER_STATE_PATH`)。1 つの控えを
 ## 4. 動かし方
 
 ```
-concordia-worker            # 動かし続ける。設定は環境変数
-concordia-worker status     # 動いているワーカーの様子を 1 行の JSON で書く。居なければ終了コード 1
+concordia-worker                    # 動かし続ける。設定は環境変数
+concordia-worker status             # 動いているワーカーの様子を 1 行の JSON で書く。居なければ終了コード 1
+concordia-worker setup [--new-key]  # 公開の道の初めの設定と復旧。つなぎ先の案内を標準入力から読み、公開鍵と指紋を書く
+concordia-worker show               # この機械の名前・管制・公開鍵・指紋
+concordia-worker check              # 管制に認められるか、WebSocket が通るか。だめなら理由と終了コード 1
 ```
 
 | env | 意味 |
 |---|---|
-| `CONCORDIA_WORKER_NAME` | Cernere の登録の名前。`concordia-worker-` で始める |
+| `CONCORDIA_WORKER_NAME` | Cernere の登録の名前。`concordia_worker_` で始める |
 | `CONCORDIA_WORKER_ENDPOINT` | 同じ PC の中の口。Unix ソケットの絶対パス (100 文字まで) か `\\.\pipe\名前` |
 | `CONCORDIA_WORKER_STATE_PATH` | 控えのファイルの絶対パス |
-| `CONCORDIA_WORKER_CONTROL_URL` | 管制の居場所 (`wss://…`) |
+| `CONCORDIA_WORKER_IDENTITY_PATH` | 公開の道 ([worker-gate](worker-gate.md)) で使う、この機械の身元のファイル |
+| `CONCORDIA_WORKER_CONTROL_URL` | Tailscale の道で使う、管制の居場所 (`wss://…`)。上とどちらか片方だけ |
 | `CONCORDIA_WORKER_EXCHANGE_CREDENTIAL` | 起動先を登録したときに 1 度だけ返る資格。秘匿値 |
-| `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | 管制と同じ意味。値はワーカーの物 |
+| `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
 
-全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
+公開の道では、名前は身元のファイルにあるので `CONCORDIA_WORKER_NAME` は要らない (書くなら同じ名前)。それ以外は全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
 
 ## 5. 差し替えられる所
 
-管制への道は `worker/control.hpp` の形だけを通る。今の実装 (`worker/relay_control.hpp`) は、Tailscale の中の wss と両側の証明書。
-公開の 443 で登録してつなぐ道は、同じ形の別の実装として足せる。口・控え・判断は変わらない。
+管制への道は `worker/control.hpp` の形だけを通る。実装は 2 つ: Tailscale の中の wss と両側の証明書 (`worker/relay_control.hpp`) と、公開の 443 (`worker/gate_control.hpp`、[worker-gate](worker-gate.md))。口・控え・判断は同じ。
 
 ## 6. 確かめた範囲
 
@@ -116,6 +119,6 @@ concordia-worker status     # 動いているワーカーの様子を 1 行の J
 
 ## まだ無い物
 
-- 親の画面からの設定の配布と署名、機械の登録、工程 (stepId) ごとの割当、能力での選択
+- 親の画面からの設定の配布と署名、工程 (stepId) ごとの割当、能力での選択
 - 本社のほかのサービス (Revisor・Actio など) への取り次ぎ
 - 本社PC・別の PC の間・本物の Cernere での確かめ

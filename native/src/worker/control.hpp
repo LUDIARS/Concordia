@@ -1,5 +1,5 @@
 // Domain: execution-worker
-// 管制の Cc への道。ワーカーが知っているのはこの形だけで、運び方 (今は relay_control.hpp) は後から差し替えられる。
+// 管制の Cc への道。ワーカーが知っているのはこの形だけで、運び方は設定で 1 つに決まる: 公開の 443 (gate_control.hpp) か、Tailscale の中の相互の証明書 (relay_control.hpp)。
 // 送り直しはしない。いつ送り直すかは、頼んだ側か、預かった結果を届ける所 (desk.hpp) が決める。
 //   503 control_unreachable・control_unavailable・control_refused   管制の台帳は何も変わっていない
 //   504 control_no_answer                                          届いたか分からない
@@ -26,6 +26,8 @@ public:
 	virtual ControlAnswer recover(const std::string& body) = 0;
 	//いま管制とつながっているか
 	[[nodiscard]] virtual bool connected() const = 0;
+	//いま使っている道の名前 (様子に見せるだけ)
+	[[nodiscard]] virtual std::string route() const = 0;
 };
 
 } // namespace concordia::worker

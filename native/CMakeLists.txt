@@ -355,6 +355,7 @@ add_library(concordia_core STATIC
 	src/http/work_routes.cpp
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
+	src/http/worker_node_routes.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
@@ -547,7 +548,7 @@ target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapill
 concordia_configure_target(concordia_core)
 
 add_executable(concordia src/main.cpp)
-target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain)
+target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
 
@@ -728,6 +729,7 @@ add_subdirectory(src/ana)
 add_subdirectory(src/chain)
 
 # 各環境に置く子の Cc (別のプログラム)
+add_subdirectory(src/worker_gate)
 add_subdirectory(src/worker)
 
 # 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)

@@ -98,6 +98,8 @@ jobs:
     # 本番の置き場は Windows。Linux と同じテストを MSVC でも回す
     name: C++23 build and CTest (Windows, MSVC)
     runs-on: windows-2025
+    # ワーカーの分離の枝では動かさない (12/30 11:45 K.M. の指示)。Windows の確かめは、本社PCの審査で行う
+    if: ${{ !startsWith(github.ref, 'refs/heads/cpp/worker-') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

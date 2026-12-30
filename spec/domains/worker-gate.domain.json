@@ -1,0 +1,15 @@
+{
+  "name": "worker-gate",
+  "description": "ワーカー用 Cc が、公開の 443 から管制につなぐ道 (C++ 版だけ)。要求と答えの 1 つずつに付ける署名、管制の専用の口 (WSS と短い要求)、ワーカーに任せる拠点を持つ。機械の身元と失効の正本は Cernere で、ここには持たない。",
+  "membership": [
+    { "pathPattern": "(^|/)native/src/worker_gate/" },
+    { "pathPattern": "(^|/)native/tests/worker_gate/" },
+    { "pathPattern": "(^|/)spec/feature/worker-gate\\.md$" }
+  ],
+  "specRefs": [
+    "spec/feature/worker-gate.md",
+    "spec/feature/execution-worker.md"
+  ],
+  "presetRules": [],
+  "templateRules": []
+}

@@ -57,6 +57,10 @@ public:
 	RunRelayService* run_relay() { return run_relay_.get(); }
 	//その待ち受けの port。受けない設定なら 0
 	[[nodiscard]] std::uint16_t worker_port() const { return link_->remote_port(); }
+	//いま Cernere とのセッションが開いているか。切れたことは、長くて 15 秒ほど後に分かる
+	[[nodiscard]] bool authority_open() const { return link_ && link_->authority_open(); }
+	//公開の道のワーカーの身元を、Cernere の一覧で確かめる (worker_gate/authority.hpp)
+	[[nodiscard]] ServiceLink& link() const { return *link_; }
 	//Actio を呼ぶ口。頼まない設定なら空。Runtime より長く持ってよい (止めた後は、届かないと答える)
 	[[nodiscard]] std::shared_ptr<actio::Link> actio() const { return actio_; }
 	//Genius の検索の口。初めに使うときにつなぐ。Runtime より長く持ってよい

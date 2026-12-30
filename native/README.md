@@ -89,6 +89,7 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_SESSION_RUN_SECRET` | 鍵を計算するための Cc の秘密 (32 バイト以上)。起動時に読み取って環境から外し、ログ・応答に出さない。変えると、動いている実行の送り直しに答えられなくなる |
 | `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 台帳の世代の控えのファイル (DB のフォルダの外の絶対パス)。DB が前の控えに戻されたことを、これと比べて見つける。DB と一緒に控え・復元の対象にしない |
 | `CONCORDIA_WORKER_LISTEN`・`CONCORDIA_WORKERS` | 任意。各環境のワーカー用 Cc (別のプログラム `concordia-worker`) からの取り次ぎを受ける。待ち受ける `<番地>:<port>` (loopback か Tailscale の数字の番地だけ) と、受けてよいワーカーと任せる拠点の JSON の配列。片方だけなら起動しない。`CONCORDIA_SERVICE_LINK=1`・`CONCORDIA_SESSION_RUNS=1`・`CONCORDIA_FEDERATION_LISTEN=1` も要る。形は `spec/feature/session-run-relay.md`。ワーカーの側の設定は `spec/feature/execution-worker.md` |
+| `CONCORDIA_WORKER_GATE_URL`・`_PORT`・`_KEY` | 任意。ワーカーを公開の 443 から受ける。公開の URL、127.0.0.1 で待つ port、答えに署名する Ed25519 の秘密鍵 (PEM、秘匿値)。3 つそろった時だけ開く。上と同じ 3 つの設定も要る。形は `spec/feature/worker-gate.md` |
 | `CONCORDIA_LOOPS` | `1` で、ワークフローのループを見せる画面 `/loops` と `/v1/loops` を開き、段の移りを表 `loop_steps` に残す (P9、決定 89)。`CONCORDIA_DB_PATH` が要る。ほかの台帳は読むだけで、ワークフローを止める・進める口は無い。既定は切で、切なら表も作らない。約束は `spec/feature/workflow-loops.md` |
 | `CONCORDIA_INSTRUCTIONS_PUBLIC_HOST` | `/v1/instructions` を外へ出すホスト名。この宛先とトンネル経由の要求は、設定 `agent_instructions.intake_token` の鍵が要る |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |

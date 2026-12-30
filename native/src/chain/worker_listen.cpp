@@ -62,7 +62,7 @@ std::expected<std::optional<WorkerListen>, std::string> read_worker_listen(const
 	auto place = read_place(listen.value_or(""));
 	if (!place) return std::unexpected("CONCORDIA_WORKER_LISTEN は、loopback か Tailscale の数字の番地と port (<番地>:<port>)");
 	auto known = read_workers(workers.value_or(""));
-	if (!known) return std::unexpected(R"(CONCORDIA_WORKERS は [{"service":"concordia-worker-…","sites":["…"]}]。同じ名前と同じ拠点は 1 度だけ)");
+	if (!known) return std::unexpected(R"(CONCORDIA_WORKERS は [{"service":"concordia_worker_…","sites":["…"]}]。同じ名前と同じ拠点は 1 度だけ)");
 	return WorkerListen{std::move(*place), std::move(*known)};
 }
 

@@ -6,11 +6,16 @@ add_library(concordia_worker STATIC
 	door.cpp
 	door_posix.cpp
 	door_windows.cpp
+	gate_control.cpp
+	gate_socket.cpp
+	identity.cpp
 	relay_control.cpp
+	secret_file_posix.cpp
+	secret_file_windows.cpp
 	store.cpp
 )
 target_include_directories(concordia_worker PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(concordia_worker PUBLIC concordia_chain)
+target_link_libraries(concordia_worker PUBLIC concordia_chain concordia_gate_wire Lapilli::net PRIVATE lapilli_boost)
 concordia_configure_target(concordia_worker)
 
 add_executable(concordia-worker main.cpp)
@@ -45,6 +50,13 @@ if(CONCORDIA_NATIVE_TESTS)
 	concordia_configure_test(concordia_test_chain_run_relay)
 	concordia_place_runtime_dlls(concordia_test_chain_run_relay)
 	add_test(NAME concordia.chain.run_relay COMMAND concordia_test_chain_run_relay)
+	#公開の道。管制の口と子の道をつなぐ
+	add_executable(concordia_test_worker_gate "${PROJECT_SOURCE_DIR}/tests/worker_gate/gate_test.cpp")
+	target_link_libraries(concordia_test_worker_gate PRIVATE concordia_worker concordia_worker_gate Lapilli::test_main)
+	target_include_directories(concordia_test_worker_gate PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+	concordia_configure_test(concordia_test_worker_gate)
+	concordia_place_runtime_dlls(concordia_test_worker_gate)
+	add_test(NAME concordia.worker.gate COMMAND concordia_test_worker_gate)
 	#管制と子の実行ファイルに、相手の部品が入っていないこと
 	add_test(NAME concordia.worker.separate COMMAND "${CMAKE_COMMAND}" -DPARENT=$<TARGET_FILE:concordia> -DWORKER=$<TARGET_FILE:concordia-worker> -DBUILD=${CMAKE_BINARY_DIR} -DCONFIG=$<CONFIG>
 		-P "${PROJECT_SOURCE_DIR}/tests/worker/separate.cmake")

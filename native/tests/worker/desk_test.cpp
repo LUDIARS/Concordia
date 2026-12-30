@@ -32,6 +32,7 @@ struct FakeControl final : Control {
 		return take(std::string(name_of(call)), site + "|" + token + "|" + body);
 	}
 	ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) override { return take(std::string(name_of(call)), proof + "|" + body); }
+	[[nodiscard]] std::string route() const override { return "fake"; }
 	ControlAnswer recover(const std::string& body) override { return take("recover", body); }
 	[[nodiscard]] bool connected() const override { return true; }
 	int count(const std::string& call) const {
@@ -53,7 +54,7 @@ struct World {
 		desk.reset();
 		store.reset();
 		store = Store::open(path, [this] { return now; });
-		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .exchange_credential = kCredential, .worker = "concordia-worker-a", .version = "v", .log = {}});
+		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .exchange_credential = kCredential, .worker = "concordia_worker_a", .version = "v", .log = {}});
 	}
 	ControlAnswer ask(const std::string& call, const Json& body, const std::string& proof = "") const {
 		return desk->answer(Json{{"contract", kDoorContract}, {"call", call}, {"site", "site-a"}, {"token", "site-token"}, {"proof", proof}, {"body", body.dump()}});
@@ -140,7 +141,7 @@ LAPILLI_TEST("控えに書けなければ、管制に聞かず、許しも渡さ
 }
 
 LAPILLI_TEST("管制に届かない結果は預かり、作り直した後でも、鍵なしで同じ本文を 1 度だけ届ける") {
-	const auto dir = std::filesystem::temp_directory_path() / ("concordia-worker-desk-" + std::to_string(std::random_device{}()));
+	const auto dir = std::filesystem::temp_directory_path() / ("concordia_worker_desk-" + std::to_string(std::random_device{}()));
 	std::filesystem::create_directories(dir);
 	{
 		World world((dir / "worker.db").string());
@@ -180,11 +181,11 @@ LAPILLI_TEST("管制に届かない結果は預かり、作り直した後でも
 
 LAPILLI_TEST("控えは 1 つのワーカーの物。途中で落ちた起動は、分からない物として残る") {
 	World world;
-	LAPILLI_CHECK(world.store->adopt("concordia-worker-a", "s1"));
-	LAPILLI_CHECK(world.store->adopt("concordia-worker-a", "s2"));
-	LAPILLI_CHECK(!world.store->adopt("concordia-worker-b", "s1"));
+	LAPILLI_CHECK(world.store->adopt("concordia_worker_a", "s1"));
+	LAPILLI_CHECK(world.store->adopt("concordia_worker_a", "s2"));
+	LAPILLI_CHECK(!world.store->adopt("concordia_worker_b", "s1"));
 	const Assignment left{.attempt_id = "x", .ledger_epoch = "e", .site = "s", .service = "s", .operation = "o", .profile = "p", .target = "t", .request_hash = "h"};
-	const auto dir = std::filesystem::temp_directory_path() / ("concordia-worker-store-" + std::to_string(std::random_device{}()));
+	const auto dir = std::filesystem::temp_directory_path() / ("concordia_worker_store-" + std::to_string(std::random_device{}()));
 	std::filesystem::create_directories(dir);
 	const auto path = (dir / "worker.db").string();
 	const auto now = [&world] { return world.now; };

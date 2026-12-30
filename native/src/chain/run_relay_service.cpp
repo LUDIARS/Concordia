@@ -55,6 +55,7 @@ void RunRelayService::attach(const Desk& desk) {
 }
 
 bool RunRelayService::serves(const std::string& worker, const std::string& site) const {
+	if (options_.serves) return options_.serves(worker, site);
 	const auto found = options_.workers.find(worker);
 	return found != options_.workers.end() && found->second.contains(site);
 }
@@ -81,21 +82,8 @@ celeritas::Operation RunRelayService::operation(std::uint16_t number, Handler ru
 			reply.refuse(refusal(DelegationError::unavailable, "the ledger is not open yet"));
 			return;
 		}
-		{
-			const std::lock_guard lock(mutex_);
-			seen_[worker] = options_.now_ms();
-		}
 		try {
-			CallAnswer answer;
-			try {
-				answer = (this->*run)(worker, from_portus(request.params));
-			} catch (const BadParams&) {
-				throw;
-			} catch (const std::exception& error) {
-				//DB か世代の控えを使えない。何も許していない。HTTP の口と同じ答えにする
-				if (options_.log) options_.log(std::string("session run relay: ") + error.what());
-				answer = session_runs::error_answer(503, "ledger_unavailable");
-			}
+			const auto answer = carried(run, worker, from_portus(request.params));
 			auto bytes = portus::cbor_encode(to_portus(Json{{"status", answer.status}, {"body", lapilli::json::stringify(answer.body)}})).bytes;
 			if (bytes) reply.finish(std::move(*bytes));
 			else reply.refuse(refusal(DelegationError::unavailable, "the answer cannot be encoded"));
@@ -104,6 +92,32 @@ celeritas::Operation RunRelayService::operation(std::uint16_t number, Handler ru
 		}
 	};
 	return out;
+}
+
+CallAnswer RunRelayService::carried(Handler run, const std::string& worker, const Json& params) {
+	{
+		const std::lock_guard lock(mutex_);
+		seen_[worker] = options_.now_ms();
+	}
+	try {
+		return (this->*run)(worker, params);
+	} catch (const BadParams&) {
+		throw;
+	} catch (const std::exception& error) {
+		//DB か世代の控えを使えない。何も許していない。HTTP の口と同じ答えにする
+		if (options_.log) options_.log(std::string("session run relay: ") + error.what());
+		return session_runs::error_answer(503, "ledger_unavailable");
+	}
+}
+
+CallAnswer RunRelayService::answer(bool launcher_call, const std::string& worker, const Json& params) {
+	if (ledger_.load() == nullptr) return session_runs::error_answer(503, "control_unavailable");
+	if (!params.is_object()) return session_runs::error_answer(400, "invalid_body");
+	try {
+		return carried(launcher_call ? &RunRelayService::launcher : &RunRelayService::attempt, worker, params);
+	} catch (const BadParams&) {
+		return session_runs::error_answer(400, "invalid_body");
+	}
 }
 
 CallAnswer RunRelayService::launcher(const std::string& worker, const Json& params) {
@@ -118,6 +132,7 @@ CallAnswer RunRelayService::launcher(const std::string& worker, const Json& para
 	auto* sites = sites_.load();
 	if (sites == nullptr) return session_runs::error_answer(503, "nexus_unavailable");
 	if (!sites->verify_token(site, token)) return session_runs::error_answer(401, "unauthorized");
+	if (*call == session_runs::LauncherCall::Launch && !may_start()) return session_runs::error_answer(503, "waiting_for_authority");
 	return session_runs::answer_launcher(*ledger_.load(), *call, site, body);
 }
 
@@ -134,6 +149,7 @@ CallAnswer RunRelayService::attempt(const std::string& worker, const Json& param
 		const auto site = ledger.launcher_site_of(proof);
 		if (site && !serves(worker, *site)) return session_runs::error_answer(403, "site_not_allowed");
 	}
+	if (*call == session_runs::AttemptCall::Claim && !may_start()) return session_runs::error_answer(503, "waiting_for_authority");
 	return session_runs::answer_attempt(ledger, *call, proof, body);
 }
 

@@ -41,8 +41,14 @@ public:
 	FakeCernere& operator=(const FakeCernere&) = delete;
 
 	//サービスの鍵を登録する。二度目は入れ替え
-	void enroll(const std::string& service, const std::string& key_pem) {
-		change([&] { keys_[service] = fingerprint(key_pem); });
+	void enroll(const std::string& service, const std::string& key_pem) { enroll_key(service, fingerprint(key_pem)); }
+	void enroll_key(const std::string& service, const std::string& key_sha256) {
+		//本物の名前 (storage_slug) の決まり
+		if (service.empty() || service.size() > 50 || service.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) throw std::runtime_error("fake cernere: no such name can be registered: " + service);
+		change([&] { keys_[service] = key_sha256; });
+	}
+	void revoke(const std::string& service) {
+		change([&] { keys_.erase(service); });
 	}
 	//from が to を呼んでよいか
 	void allow(const std::string& from, const std::string& to, bool allowed = true) {

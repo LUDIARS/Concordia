@@ -74,7 +74,11 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 					   portus::ServiceLinkOperation operation, const std::string& service_auth, const portus::Json& params, std::chrono::milliseconds wait) {
 		return call_cernere(cernere, operation, service_auth, params, wait);
 	};
-	session.changed = [node = out->node_.get()] { node->recheck_peers(); };
+	session.changed = [link = out.get()] {
+		link->node_->recheck_peers();
+		const std::lock_guard lock(link->changed_mutex_);
+		if (link->changed_) link->changed_();
+	};
 	session.log = log;
 	out->session_ = std::make_unique<portus::ServiceSession>(out->trust_, std::move(session));
 	out->session_->start();
@@ -82,6 +86,11 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 }
 
 ServiceLink::~ServiceLink() { stop(); }
+
+void ServiceLink::on_authority_change(std::function<void()> changed) {
+	const std::lock_guard lock(changed_mutex_);
+	changed_ = std::move(changed);
+}
 
 celeritas::Peer ServiceLink::peer(const char* service, const PeerPlace& place) const {
 	return node_->peer({.service = service, .local_name = place.local_name, .url = place.url, .local = !place.remote_only});

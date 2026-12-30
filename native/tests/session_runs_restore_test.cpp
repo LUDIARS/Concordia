@@ -275,7 +275,7 @@ LAPILLI_TEST("起動先の種類を足す前の表は、前の行をクラウド
 		db.exec("ALTER TABLE session_run_targets DROP COLUMN provider");
 	}
 	world.open();
-	const auto made = world.human("targets", Json{{"schemaVersion", 1}, {"id", "head-office"}, {"provider", "worker"}, {"environmentId", "concordia-worker-a"}, {"launcherSite", "site-a"}});
+	const auto made = world.human("targets", Json{{"schemaVersion", 1}, {"id", "head-office"}, {"provider", "worker"}, {"environmentId", "concordia_worker_a"}, {"launcherSite", "site-a"}});
 	LAPILLI_CHECK_EQ(made.status, 200);
 	std::map<std::string, std::string> providers;
 	const auto view = world.admin_view();

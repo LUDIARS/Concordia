@@ -19,12 +19,12 @@ inline constexpr const char* kRunRelayRecover = "recover";
 //Cernere の登録で、ワーカーに要る権限
 inline constexpr const char* kRunRelayScope = "session-run:relay";
 //ワーカーの名前 (Cernere の登録の名前) の頭
-inline constexpr const char* kWorkerPrefix = "concordia-worker-";
+inline constexpr const char* kWorkerPrefix = "concordia_worker_";
 
-//名前の決まり: 頭の後ろに小文字の英数字とハイフン。接続で名乗れる長さまで
+//名前の決まり: Cernere の storage_slug (小文字で始まる英数字と下線、50 文字まで) のうち、この頭で始まる物
 constexpr bool is_worker_name(std::string_view name) {
 	const std::string_view prefix = kWorkerPrefix;
-	return name.starts_with(prefix) && name.size() > prefix.size() && name.size() <= 64 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string_view::npos;
+	return name.starts_with(prefix) && name.size() > prefix.size() && name.size() <= 50 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string_view::npos;
 }
 
 inline constexpr std::size_t kRunRelayMaxBody = std::size_t{256} * 1024;	//口の本文 1 つ

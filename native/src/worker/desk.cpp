@@ -161,7 +161,7 @@ bool Desk::deliver() {
 
 Json Desk::status() {
 	const auto counts = options_.store->counts();
-	return Json{{"ok", true}, {"contract", kDoorContract}, {"worker", options_.worker}, {"version", options_.version}, {"control", Json{{"connected", options_.control->connected()}}},
+	return Json{{"ok", true}, {"contract", kDoorContract}, {"worker", options_.worker}, {"version", options_.version}, {"control", Json{{"connected", options_.control->connected()}, {"route", options_.control->route()}}},
 		{"results", Json{{"undelivered", counts.undelivered}, {"rejected", counts.rejected}}}, {"runs", Json{{"open", counts.running}, {"unsure", counts.unsure}}}};
 }
 

@@ -44,6 +44,7 @@ status: draft
 2. そのサービスが `CONCORDIA_WORKERS` にあり、権限 `session-run:relay` を持つか
 3. 拠点が、そのワーカーに任せた物か。違えば 403 `site_not_allowed`。ある PC から漏れたトークンや資格を、別の PC から使わせない
 4. 拠点のトークン、交換用の資格、鍵 (台帳の決まりのまま)
+5. 起動の許し (`launch`) と実行権 (`claim`) は、管制と Cernere のセッションが今開いている時だけ。閉じていれば 503 `waiting_for_authority` で、台帳は動かさない
 
 `recover` は、ワーカーが預かった結果を届ける呼び出し (本文は `finish` と同じ)。ランナーはもう居ないので、鍵の代わりに 1 の相手の名前で確かめる。
 起動先の `provider` が `worker`、`environmentId` がその名前で、実行権を渡し終えた試行だけを受ける。違えば 401。台帳には `finish_by_worker` と残す。
@@ -68,7 +69,7 @@ status: draft
 | env | 意味 |
 |---|---|
 | `CONCORDIA_WORKER_LISTEN` | 待ち受ける `<番地>:<port>`。loopback か Tailscale の数字の番地だけ |
-| `CONCORDIA_WORKERS` | `[{"service":"concordia-worker-…","sites":["…"]}]`。1 つの拠点は 1 つのワーカーだけ |
+| `CONCORDIA_WORKERS` | `[{"service":"concordia_worker_…","sites":["…"]}]`。1 つの拠点は 1 つのワーカーだけ |
 
 ワーカーの側の設定は [execution-worker](execution-worker.md) 第 4 章。
 

@@ -3,19 +3,22 @@
 //
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
-//        [--only a,b] [--slow] [--keep]
+//        [--route tailnet|gate|gate-short] [--only a,b] [--slow] [--keep]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
 // 偽物: Cernere、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
+// --route は、ワーカーから管制への道。tailnet (既定) は相互の証明書の wss。gate は公開の 443 の道で、TLS を終わらせる偽の入り口を間に置く。
+// gate-short は、その入り口が WebSocket だけを通さない時 (要求 1 つずつの道だけで動く)。openssl の命令が要る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import tls from 'node:tls';
 
 const options = {};
 for (let i = 2; i < process.argv.length; ++i) {
@@ -24,11 +27,15 @@ for (let i = 2; i < process.argv.length; ++i) {
 }
 for (const name of ['concordia', 'worker', 'cernere', 'launcher', 'runner']) assert.ok(options[name], `--${name} が要る`);
 
+const kRoute = options.route ?? 'tailnet';
+assert.ok(['tailnet', 'gate', 'gate-short'].includes(kRoute));
+const kGate = kRoute !== 'tailnet';
+
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const kShell = realpathSync('/bin/sh');
 const kDefinition = 'a'.repeat(64);
-const kWorker = 'concordia-worker-e2e';
+const kWorker = 'concordia_worker_e2e';
 const kSite = 'head-office';
 const kCloudSite = 'cloud-door';
 
@@ -162,6 +169,42 @@ class Wire {
 	close() { this.cut(); this.server.close(); }
 }
 
+// 公開の入り口のふり (トンネルや CloudFront): TLS をここで終わらせて、中の口へ平文で渡す。sockets を false にすると、WebSocket だけを通さない
+class Entrance {
+	constructor(dir, target) { this.dir = dir; this.target = target; this.lines = new Set(); this.up = true; this.sockets = kRoute === 'gate'; this.upgrades = 0; }
+	async open() {
+		this.ca = join(this.dir, 'entrance.pem');
+		const key = join(this.dir, 'entrance.key');
+		execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', this.ca], { stdio: 'ignore' });
+		this.server = tls.createServer({ key: readFileSync(key), cert: readFileSync(this.ca) }, (near) => {
+			near.on('error', () => {});
+			if (!this.up) return near.destroy();
+			near.once('data', (head) => {
+				const upgrade = String(head).startsWith('GET /worker/ws');
+				if (upgrade && !this.sockets) return near.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n');
+				if (upgrade) this.upgrades += 1;
+				const far = net.connect(this.target, '127.0.0.1');
+				for (const [socket, other] of [[near, far], [far, near]]) {
+					const line = { socket, upgrade };
+					this.lines.add(line);
+					socket.on('error', () => {}).on('close', () => { this.lines.delete(line); other.destroy(); });
+				}
+				far.write(head);
+				near.pipe(far);
+				far.pipe(near);
+			});
+		}).on('tlsClientError', () => {}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		this.url = `https://localhost:${this.port}`;
+		return this;
+	}
+	cut() { this.up = false; for (const { socket } of this.lines) socket.destroy(); }
+	mend() { this.up = true; }
+	allow_sockets(yes) { this.sockets = yes; if (!yes) for (const { socket, upgrade } of this.lines) if (upgrade) socket.destroy(); }
+	close() { this.cut(); this.server.close(); }
+}
+
 class World {
 	constructor(name) {
 		this.name = name;
@@ -200,14 +243,16 @@ class World {
 	async open() {
 		this.ports = {};
 		for (const name of ['cernere', 'control', 'federation', 'workers']) this.ports[name] = await free_port();
-		const cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
+		this.wire = kGate ? await new Entrance(this.dir, this.ports.workers).open() : await new Wire(this.ports.workers).open();
+		this.doors.push(this.wire);
+		const cernere = this.cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
 		const key = await new Promise((done, fail) => { cernere.stdout.once('data', (data) => done(String(data).trim())); cernere.gone.then(() => fail(new Error('偽の Cernere が始まらない'))); });
 		this.identity = (role) => ({
 			CONCORDIA_SERVICE_LINK_KEY: this.read(`${role}.pem`), CONCORDIA_CERNERE_CLIENT_ID: 'id', CONCORDIA_CERNERE_CLIENT_SECRET: 'secret',
 			CONCORDIA_SERVICE_LINK_CERNERE_KEYS: key, CONCORDIA_SERVICE_LINK_CERNERE_URL: `wss://127.0.0.1:${this.ports.cernere}`,
 		});
 		this.admin = randomBytes(24).toString('hex');
-		this.secrets = { box: randomBytes(32).toString('base64'), run: randomBytes(32).toString('hex') };
+		this.secrets = { box: randomBytes(32).toString('base64'), run: randomBytes(32).toString('hex'), gate: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) };
 		await this.open_control();
 		this.tokens = {};
 		for (const site of [kSite, kCloudSite]) {
@@ -218,8 +263,7 @@ class World {
 		this.credentials = {};
 		await this.add_target('head-office', 'worker', kWorker, kSite);
 		await this.add_target('claude-cloud-a', 'claude-cloud', 'env-e2e', kCloudSite);
-		this.wire = await new Wire(this.ports.workers).open();
-		this.doors.push(this.wire);
+		if (kGate) await this.register_worker();
 		await this.open_worker();
 		this.near = await new LocalDoor(this.file('near.sock'), this.file('worker.sock')).open(); // 起動役とランナーから、ワーカー用 Cc まで
 		this.doors.push(this.near);
@@ -231,20 +275,47 @@ class World {
 			CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(this.ports.control), CONCORDIA_DB_PATH: this.file('db/cc.db'), CONCORDIA_DB_CREATE: '1',
 			CONCORDIA_SECRET_KEY: this.secrets.box, CONCORDIA_ADMIN_TOKEN: this.admin, CONCORDIA_FEDERATION_LISTEN: '1', CONCORDIA_FEDERATION_LISTEN_PORT: String(this.ports.federation),
 			CONCORDIA_SERVICE_LINK: '1', CONCORDIA_SERVICE_LINK_TENANT: 'e2e', CONCORDIA_SESSION_RUNS: '1', CONCORDIA_SESSION_RUN_SECRET: this.secrets.run,
-			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`,
-			CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }]), ...this.identity('control'),
+			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), ...this.identity('control'),
+			...(kGate
+				? { CONCORDIA_WORKER_GATE_URL: this.wire.url, CONCORDIA_WORKER_GATE_PORT: String(this.ports.workers), CONCORDIA_WORKER_GATE_KEY: this.secrets.gate }
+				: { CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`, CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }]) }),
 		});
 		await this.up(this.ports.control, this.control, '管制');
 		assert.ok(listening(this.control.pid).length >= 3); // 数え方が効いていること: 管制は画面・連合・ワーカーの口を待つ
 	}
 	async open_worker() {
 		this.worker = this.start('worker', resolve(options.worker), [], {
-			CONCORDIA_WORKER_NAME: kWorker, CONCORDIA_WORKER_ENDPOINT: this.file('worker.sock'), CONCORDIA_WORKER_STATE_PATH: this.file('worker.db'),
-			CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials['head-office'], ...this.identity('worker'),
+			CONCORDIA_WORKER_ENDPOINT: this.file('worker.sock'), CONCORDIA_WORKER_STATE_PATH: this.file('worker.db'), CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials['head-office'],
+			...(kGate ? this.gate_env() : { CONCORDIA_WORKER_NAME: kWorker, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, ...this.identity('worker') }),
 		});
 		await this.ready(this.worker, 'ワーカー', async () => (await this.worker_status().catch(() => null))?.ok);
 		// 子は Web の待受を持たない: TCP の待受が 1 つも無い
 		assert.deepEqual(listening(this.worker.pid), []);
+	}
+	gate_env() { return { CONCORDIA_WORKER_IDENTITY_PATH: this.file('identity.json'), SSL_CERT_FILE: this.wire.ca }; }
+	async run_worker(args, input = '') {
+		const child = this.start('setup', resolve(options.worker), args, this.gate_env(), 'pipe');
+		let said = '';
+		child.stdout.on('data', (data) => { said += data; });
+		child.stdin.end(input);
+		await new Promise((done) => child.once('close', done)); // 書いた物を読み終えてから
+		return { code: await child.gone, said };
+	}
+	// Cernere の管理者がすること
+	async in_cernere(line) {
+		const done = new Promise((ready) => this.cernere.stdout.once('data', ready));
+		this.cernere.stdin.write(`${line}\n`);
+		assert.equal(String(await done).trim(), 'done');
+	}
+	// 人が管制で拠点を任せ、案内をその機械の標準入力に貼り、出た指紋を Cernere に登録する
+	async register_worker(...more) {
+		const made = await this.human(`/v1/admin/worker-nodes/${kWorker}/assign`, { sites: [kSite] });
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		const { code, said } = await this.run_worker(['setup', ...more], `${made.body.workers.find((row) => row.service === kWorker).invitation}\n`);
+		assert.equal(code, 0, this.read('setup.log'));
+		assert.equal((await this.run_worker(['check'])).code, 1); // 登録するまでは認められない
+		await this.in_cernere(`enroll ${kWorker} ${/指紋: ([0-9a-f]{64})/.exec(said)[1]}`);
+		await until('管制が登録を知る', async () => (await this.run_worker(['check'])).code === 0);
 	}
 	async worker_status() { return (await ask_worker(this.file('worker.sock'), { call: 'status' })).body; }
 	up(port, child, what) { return this.ready(child, what, async () => (await call(port, 'GET', '/health').catch(() => null))?.status === 200); }
@@ -341,7 +412,10 @@ const scenarios = {
 		const key = JSON.parse(w.near.seen.find((each) => each.call === 'claim').body).key;
 		assert.ok(key);
 		const written = ['env-one', 'launcher.log', 'runner.log', 'control.log', 'worker.log'].map((name) => w.read(name)).join('\n') + readFileSync(w.file('worker.db'), 'latin1');
-		for (const secret of [key, w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin]) assert.ok(!written.includes(secret));
+		const secrets = [key, w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin];
+		if (kGate) secrets.push(JSON.parse(w.read('identity.json')).key, w.code);
+		for (const secret of secrets) assert.ok(!written.includes(secret));
+		if (kGate) assert.equal((await w.worker_status()).control.route, kRoute === 'gate' ? 'wss' : 'https');
 		return '依頼 → 台帳 → ワーカー → 起動役 → ランナー → 製品 → 結果。失敗した仕事は failed。同じ依頼の送り直しでは動かない';
 	},
 	async lost_answers(w) {
@@ -498,6 +572,61 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 		return 'ランナーを強制終了すると製品も止まり、5 分で unknown になる。自動では出し直さない';
 	},
 };
+
+// 公開の道だけの筋書き
+if (kGate) Object.assign(scenarios, {
+	async socket_lost(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		const route = async () => (await w.worker_status()).control.route;
+		w.wire.allow_sockets(true);
+		await until('WSS が開く', async () => (await route()) === 'wss', 70_000);
+		w.wire.allow_sockets(false); // 入り口が WebSocket だけを切って、通さなくなる
+		await until('要求 1 つずつの道に替わる', async () => (await route()) === 'https');
+		const one = await w.order('one', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(await route(), 'https');
+		w.wire.allow_sockets(true);
+		await until('WSS に戻る', async () => (await route()) === 'wss', 70_000);
+		const two = await w.order('two', 'ok');
+		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		assert.equal(w.starts('one') + w.starts('two'), 2);
+		return 'WSS だけが切れても、要求 1 つずつの道で依頼が最後まで進み、戻れば WSS に戻る。製品は 1 回ずつ';
+	},
+	async authority_lost(w) {
+		await w.product('ok', 'sleep 30; exit 0');
+		w.launcher();
+		const one = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		w.cernere.kill('SIGSTOP'); // Cernere が答えなくなる
+		await sleep(25_000);
+		const two = await w.order('two', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		await sleep(3000);
+		assert.equal(w.starts('two'), 0);
+		assert.equal((await w.run(two.run.requestId)).state, 'reserved');
+		w.cernere.kill('SIGCONT');
+		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'], 120_000)).state, 'succeeded');
+		assert.equal(w.starts('two'), 1);
+		return 'Cernere が答えない間は新しい起動が 0 回で、動いていた仕事の結果は入る。戻ると 1 回だけ始まる';
+	},
+	async revoked(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		await w.in_cernere(`revoke ${kWorker}`);
+		await until('接続が切れる', async () => !(await call(w.ports.control, 'GET', '/v1/admin/worker-nodes', { headers: { 'x-concordia-admin-token': w.admin } })).body.workers[0].connected);
+		const { run } = await w.order('one', 'ok');
+		await sleep(5000);
+		assert.equal(w.starts('one'), 0);
+		assert.equal((await w.run(run.requestId)).state, 'reserved');
+		await w.stop(w.worker);
+		await w.register_worker('--new-key');
+		await w.open_worker();
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		return 'Cernere で失効させた機械は何も始められず、新しい鍵を登録すると、待っていた依頼が 1 回だけ動く';
+	},
+});
 
 const names = options.only ? options.only.split(',') : Object.keys(scenarios).filter((name) => options.slow || name !== 'runner_killed');
 const results = await Promise.all(names.map(async (name) => {

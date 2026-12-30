@@ -4,16 +4,16 @@
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
 //        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep] \
-//        [--cli <concordia-cli>] [--real-cernere native|node --cernere-build <フォルダ> --cernere-migrations <migrations>]
+//        [--cli <concordia-cli>] [--cernere-build <cernere-server のフォルダ> --cernere-migrations <migrations>]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
-// 偽物: Cernere (下の --real-cernere を渡した時を除く)、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
+// 偽物: Cernere (下の --cernere-build を渡した時を除く)、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
 // --route は、ワーカーから管制への道。tailnet (既定) は相互の証明書の wss。gate は公開の 443 の道で、TLS を終わらせる偽の入り口を間に置く。
 // gate-short は、その入り口が WebSocket だけを通さない時 (要求 1 つずつの道だけで動く)。openssl の命令が要る。
 // --nginx を渡すと、偽の入り口と管制の間に、本物の nginx と本番の設定のひな形 (native/deploy/worker-entrance.conf.in) を置く。
 // 偽の入り口は、CloudFront のように、合言葉の見出しを付けて TLS でつなぎ直す。
 // 公開の道のワーカーは、管制が出したトークンで名乗る。トークンは、Cernere でログインした管理者の Cookie で、画面と同じ口から出す。
-// --real-cernere を渡すと、その Cernere が本物になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
+// --cernere-build を渡すと、Cernere が本物 (C++ 版) になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -312,8 +312,7 @@ class World {
 			this.wire.target = front.port;
 		}
 		if (kGate) {
-			const real = options['real-cernere'];
-			this.web_cernere = real ? new RealCernere(this.dir, { [real]: options['cernere-build'], migrations: options['cernere-migrations'] }) : new FakeCernere();
+			this.web_cernere = options['cernere-build'] ? new RealCernere(this.dir, { build: options['cernere-build'], migrations: options['cernere-migrations'] }) : new FakeCernere();
 			await this.web_cernere.open();
 			this.identity = () => ({});
 		} else {

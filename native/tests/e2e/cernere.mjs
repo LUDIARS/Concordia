@@ -1,6 +1,6 @@
 // 通しの試験に使う Cernere。どちらも同じ形で使う: url・project (管制が名乗る project)・assertion() (管理者のログイン)・stop()・start()・remove_admin()。
 //   FakeCernere   この場で作った偽物。管制が使う 2 つの口 (/api/auth/login と /ws/project) の、使う分だけ
-//   RealCernere   本物の Cernere (C++ 版か Node 版) を、使い捨ての Postgres と Redis で動かす。利用者・組織・project は作り物。
+//   RealCernere   本物の Cernere (C++ 版) を、使い捨ての Postgres と Redis で動かす。利用者・組織・project は作り物。
 //                 ログインは、ソフトウェアで作ったパスキーで本物の Cernere に入り、OIDC で認証の事実を受け取る。Cloudflare Access だけが偽物で、
 //                 その事実を中継した assertion を、この場の鍵で署名して出す。鍵の公開先 (443) を /etc/hosts で同じ機械に向けるので、root が要る
 import assert from 'node:assert/strict';
@@ -114,11 +114,11 @@ export class FakeCernere extends Base {
 }
 
 export class RealCernere extends Base {
-	// native: cernere-server と cernere-migrate のあるフォルダ。node: Node 版をビルドした checkout。migrations: checkout の migrations
-	constructor(dir, { native, node, migrations }) {
+	// build: cernere-server と cernere-migrate のあるフォルダ。migrations: Cernere の checkout の migrations
+	constructor(dir, { build, migrations }) {
 		super();
 		this.dir = join(dir, 'cernere');
-		this.version = { native: native && resolve(native), node: node && resolve(node) };
+		this.build = resolve(build);
 		this.migrations = resolve(migrations);
 		mkdirSync(this.dir);
 		for (const each of [dir, this.dir]) chmodSync(each, 0o711); // Postgres は別の利用者で動く
@@ -174,16 +174,15 @@ export class RealCernere extends Base {
 			CERNERE_PASETO_SECRET_KEY: Buffer.concat([Buffer.from(paseto.d, 'base64url'), Buffer.from(paseto.x, 'base64url')]).toString('base64'), CERNERE_PASETO_PUBLIC_KEY: Buffer.from(paseto.x, 'base64url').toString('base64'),
 			FRONTEND_URL: this.site, CERNERE_PUBLIC_URL: this.site, WEBAUTHN_RP_ID: 'id.e2e.example', WEBAUTHN_ORIGINS: this.site, VESTIGIUM_LOGS_DIR: join(this.dir, 'vestigium'), LOG_DIR: join(this.dir, 'auth'),
 			GITHUB_CLIENT_ID: 'e2e', GITHUB_CLIENT_SECRET: 'e2e', GITHUB_REDIRECT_URI: `${this.site}/github`, GOOGLE_CLIENT_ID: 'e2e', GOOGLE_CLIENT_SECRET: 'e2e', GOOGLE_REDIRECT_URI: `${this.site}/google`,
-			SSL_CERT_FILE: this.ca, NODE_EXTRA_CA_CERTS: this.ca,
+			SSL_CERT_FILE: this.ca,
 		};
-		if (this.version.native) execFileSync(join(this.version.native, 'cernere-migrate'), [this.migrations], { env: this.settings, stdio: ['ignore', this.log('migrate'), this.log('migrate')] });
+		execFileSync(join(this.build, 'cernere-migrate'), [this.migrations], { env: this.settings, stdio: ['ignore', this.log('migrate'), this.log('migrate')] });
 		await this.start();
 		this.seed();
 		return this;
 	}
 	async start() {
-		this.server = this.version.native ? this.spawn('server', join(this.version.native, 'cernere-server'), [], { env: this.settings })
-			: this.spawn('server', process.execPath, ['dist/bootstrap.js'], { cwd: join(this.version.node, 'server'), env: this.settings });
+		this.server = this.spawn('server', join(this.build, 'cernere-server'), [], { env: this.settings });
 		let gone;
 		this.server.gone.then((code) => { gone = code; });
 		for (let tries = 0; ; ++tries) {

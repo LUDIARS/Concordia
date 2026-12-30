@@ -28,7 +28,7 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
                               管制の専用の口 (127.0.0.1) ── 台帳
 ```
 
-- 管制と Cernere は、サービスどうしでつなぐ ([web-sso](web-sso.md) の project の資格)。人のログインを確かめるためだけに使い、ワーカーの要求では Cernere に聞かない。
+- 管制と Cernere は、サービスどうしでつなぐ ([web-sso](web-sso.md) の project の資格)。人のログインを確かめるためだけに使い、ワーカーの要求では Cernere に聞かない。つなぐ相手は C++ 版の Cernere だけ (2026-12-30「CrはNodeを使わない」)。
 - 専用の口は、画面・管理・連合とは別の port で、loopback だけで待つ。道は `POST /worker/call` と `GET /worker/ws` の 2 つ。ほかは 404。
 
 ## 2. 要求と答え (契約 `cc-worker-gate/2`)
@@ -123,10 +123,10 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 
 - `native/tests/worker_gate/gate_test.cpp`: 本物の口とワーカーの道を 127.0.0.1 でつなぐ
 - `native/tests/e2e/session_run_loop.mjs --route gate`・`gate-short`: 本物の実行ファイルと、TLS を終わらせる偽の入り口。発行・取り違え・取り消し・入れ替え・端末からの頼み・Cernere の停止・WSS だけの切断を含む
-- 同じ通しに `--real-cernere native` を渡すと、本物の Cernere (C++ 版) と使い捨ての Postgres・Redis で動く。作り物の利用者が、ソフトウェアのパスキーで Cernere に入り、OIDC を通って管制にログインする。Cloudflare Access の署名だけが偽物
+- 同じ通しに `--cernere-build <フォルダ>` を渡すと、本物の Cernere (C++ 版) と使い捨ての Postgres・Redis で動く。作り物の利用者が、ソフトウェアのパスキーで Cernere に入り、OIDC を通って管制にログインする。Cloudflare Access の署名だけが偽物
 - `--nginx <nginx>` を渡すと、本物の nginx と第 9 章のひな形を間に置く
 
-本物の入り口 (CloudFront・Cloudflare Access)、Node 版の Cernere、Windows、別の PC の間では、まだ確かめていない。
+本物の入り口 (CloudFront・Cloudflare Access)、Windows、別の PC の間では、まだ確かめていない。
 
 ## 9. 入り口
 

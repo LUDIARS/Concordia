@@ -76,6 +76,39 @@ describe("classifyKind", () => {
   it("rejects a node command line when the image is not node", () => {
     expect(classifyKind(LICTOR_BODY, "WindowsTerminal.exe")).toBe(null);
   });
+
+  // 2026-12-30: C++ 版 Lictor は実行ファイル自身が本体 (node を介さない)。
+  describe("native (C++) Lictor", () => {
+    const NATIVE_BODY = '"C:\\Users\\u\\AppData\\Local\\Programs\\Lictor\\lictor.exe" claude --model claude-opus-5';
+    const NATIVE_WRAPPER = 'cmd.exe /d /s /c "^"C:\\Users\\u\\AppData\\Local\\Programs\\Lictor\\lictor.exe^" ^"claude^" & exit 0"';
+    const NATIVE_WT =
+      '"C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal_1.21.10351.0_x64__8wekyb3d8bbwe\\WindowsTerminal.exe" --window 0 new-tab cmd /d /s /c "C:\\Lictor\\lictor.exe claude"';
+
+    it("classifies the exe itself as lictor", () => {
+      expect(classifyKind(NATIVE_BODY)).toBe("lictor");
+      expect(classifyKind(NATIVE_BODY, "lictor.exe")).toBe("lictor");
+      expect(classifyKind("C:/build/lictor-cpp.exe claude", "lictor-cpp.exe")).toBe("lictor");
+      expect(classifyKind("/usr/local/bin/lictor claude")).toBe("lictor");
+      expect(classifyKind("./build/lictor-cpp codex")).toBe("lictor");
+    });
+
+    it("does not classify its shell wrapper or Windows Terminal launcher", () => {
+      expect(classifyKind(NATIVE_WRAPPER)).toBe(null);
+      expect(classifyKind(NATIVE_WRAPPER, "cmd.exe")).toBe(null);
+      expect(classifyKind(NATIVE_WT)).toBe(null);
+      expect(classifyKind(NATIVE_WT, "WindowsTerminal.exe")).toBe(null);
+    });
+
+    it("rejects a native command line when the image is something else", () => {
+      expect(classifyKind(NATIVE_BODY, "cmd.exe")).toBe(null);
+      expect(classifyKind(NATIVE_BODY, "node.exe")).toBe(null);
+    });
+
+    it("does not match other executables whose name only contains lictor", () => {
+      expect(classifyKind('"C:\\tools\\lictor-link.exe" serve')).toBe(null);
+      expect(classifyKind('"C:\\tools\\mylictor.exe" claude')).toBe(null);
+    });
+  });
 });
 
 describe("commandExecutable", () => {

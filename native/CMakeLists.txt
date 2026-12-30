@@ -318,6 +318,8 @@ add_library(concordia_core STATIC
 	src/ai/messages.cpp
 	src/ai/price.cpp
 	src/thinking/desk.cpp
+	src/thinking/ledger.cpp
+	src/thinking/package.cpp
 	src/dictionary/builtin.cpp
 	src/dictionary/inject_editor.cpp
 	src/dictionary/memories.cpp
@@ -662,6 +664,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		bot_config
 		project_codes_write
 		org_registry
+		thinking_ledger
 		ai_budget
 		interfaces
 		assistant_chat

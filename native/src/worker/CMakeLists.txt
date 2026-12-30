@@ -9,13 +9,14 @@ add_library(concordia_worker STATIC
 	door_windows.cpp
 	gate_control.cpp
 	gate_socket.cpp
+	reads.cpp
 	relay_control.cpp
 	reports.cpp
 	revisor_reader.cpp
 	store.cpp
 )
 target_include_directories(concordia_worker PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(concordia_worker PUBLIC concordia_chain concordia_gate_wire Lapilli::net PRIVATE lapilli_boost)
+target_link_libraries(concordia_worker PUBLIC concordia_chain concordia_gate_wire Lapilli::net PRIVATE concordia_core lapilli_boost)
 concordia_configure_target(concordia_worker)
 
 add_executable(concordia-worker main.cpp)
@@ -35,7 +36,7 @@ endif()
 
 if(CONCORDIA_NATIVE_TESTS)
 	find_package(OpenSSL 3 REQUIRED)
-	foreach(name desk door reports)
+	foreach(name desk door reads reports)
 		add_executable(concordia_test_worker_${name} "${PROJECT_SOURCE_DIR}/tests/worker/${name}_test.cpp")
 		target_link_libraries(concordia_test_worker_${name} PRIVATE concordia_worker Lapilli::test_main)
 		target_include_directories(concordia_test_worker_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")

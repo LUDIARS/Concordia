@@ -406,11 +406,31 @@ Web の画面から、本人が自分の動いているセッションと話す�
 
 口の形:
 
-- `GET /v1/chat/sessions` → `{"items":[{"site_id","run_id","title","project","provider","state","connected","observed_at"}]}`。`title` は第 7 章で本人が送った作業の題 (無ければ `null`)。観測が 15 分より古ければ `state` は `unknown`。
+- `GET /v1/chat/sessions` → `{"items":[{"site_id","run_id","title","project","provider","state","connected","observed_at","assistant"}]}`。`assistant` は、9.8 で開いた会話の印。`title` は第 7 章で本人が送った作業の題 (無ければ `null`)。観測が 15 分より古ければ `state` は `unknown`。
 - `GET /v1/chat/sessions/:site/:run` → `{"status","closed_reason","state","cursor","reset","truncated","messages"}`。`status` は `connecting`・`live`・`unsupported`・`closed`。`after` の後に来た文と直った文だけを `seq` の順に返す。知らない印なら `reset: true` で全部。
 - 書く口 → 202 `{"request_id","result":"pending"}`。同じ `request_id` の二度目は 200 で今の結果。中身か宛先が違えば 409 `request_id_reused`。`request_id` は英数字と `._:-` の 100 文字まで。拠点につながっていなくて出せなかった物 (503 `site_offline`) は、同じ `request_id` でもう一度送ってよい。
 - 切れたときに答え待ちだった物は `unknown`・理由 `disconnected`。
 - 断るとき: 503 `session_chat_disabled`・`site_offline`、403 `owner_only`、404 `not_found`、409 `session_ended`・`request_id_reused`、415 `unsupported_media_type`、400 `invalid_request` (`detail` は欄の名前だけ)、429。
+
+### 9.8 Cc の AI との会話を開く
+
+[Cc の AI との会話](cc-assistant-chat.md) に使うセッションを、本人の Nexus に開いてもらう。Cc は AI を呼ばない。
+
+```json
+{ "type": "chat-open", "request_id": "co-…", "user_id": "<話す人>", "purpose": "cc-assistant", "instructions": "<AI への決まり>", "access": { "token": "cca_…" }, "sent_at": 1798765432000 }
+{ "type": "chat-opened", "request_id": "co-…", "result": "accepted", "reason": null, "run_id": "<走行 ID>" }
+```
+
+Nexus がすること:
+
+- `user_id` が自分の持ち主かを確かめ、違えば `rejected`・`not_owner`。`purpose` が知らない語なら `rejected`・`not_supported`。
+- 会話用のセッションを 1 つ開き、`instructions` をセッションの決まりとして渡す。使える道具は Cc の物だけにする: `concordia-mcp` を、`CONCORDIA_BASE_URL` と `CONCORDIA_ASSISTANT_TOKEN` (`access.token`) を環境変数で渡して起こす。ファイル・端末・Web の道具は渡さない。
+- 資格はそのセッションの子プロセスにだけ渡し、ログ・記録・画面・ほかのセッションに出さない。セッションが終われば捨てる。
+- 開けたら `accepted` と `run_id` を返す。その後は 9.1〜9.7 のとおりで、`chat-watch` が来たら文を流す。会話が終わったら、見ている人がいなくても `chat-closed` (`ended`) を 1 度送る。Cc はそれで資格を消す。
+- 30 秒以内に答える。同じ `request_id` は 1 度だけ行い、もう一度届いたら前と同じ答えを返す (10 分は覚えておく)。
+- 断る理由は `not_owner`・`not_supported`・`busy`。枠・上限・フックの遮断は、ほかのセッションと同じに効かせる。オートループの作業には数えない。
+
+Cc は `accepted` で `run_id` が無い答えと、頼んでいない・ほかの拠点の `request_id` の答えを捨てる。30 秒答えが無ければ `unknown`・理由 `no_answer` とし、勝手には頼み直さない (遅れて届けば、その結果に直す)。
 
 ## 10. 承認された作業の印 (`task-assign` の `approval`)
 
@@ -433,6 +453,8 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 
 ループは各自の Nexus が回し、Cc は状態の正本を持つ (計画の決定 87)。役割と、取れない理由の一覧は [auto-loop-cc.md](auto-loop-cc.md)。名乗り方と接続元の決まりは第 1 章と同じ。Cc の env `CONCORDIA_NEXUS_LOOP=1` のときだけ受ける (切なら 503 `nexus_loop_disabled`)。1 つの拠点からは 1 本ずつ順に送る。
 
+ワーカー用 Cc を置いた PC では、同じ中身をワーカーの `loop` で送れる ([worker-gate.md](worker-gate.md) 第 10 章)。その時の拠点は、ワーカーのトークンが決める。
+
 ### 11.1 状況 `POST /v1/nexus/loop`
 
 本文 (256KB まで。知らない鍵があれば報告ごと 400):
@@ -454,7 +476,7 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 |---|---|
 | `switchedOn`・`running`・`stampede` | スイッチ・いま巡回しているか・スタンピード。`running` が真なら、スイッチは入で、止まっている理由は空 |
 | `scope` | `all-enabled` か `owner-personal-only` |
-| `stopReasons` | 止まっている理由の語。Cc が文を持つのは `switched_off`・`owner_unknown`・`scheduler_not_running`。ほかの語はそのまま見せる。20 件まで |
+| `stopReasons` | 止まっている理由の語。Cc が文を持つのは `switched_off`・`owner_unknown`・`scheduler_not_running`・`settings_not_approved` (ファイルでは入だが、持ち主がまだ認めていない)。ほかの語はそのまま見せる。20 件まで |
 | `projects`・`categories` | 500 件・200 件まで。`code` は Cc のプロジェクトのコード、`label` は Actio のカテゴリ。6 つの件数は全部要る |
 | `slots`・`tasksState` | 使っている枠と上限。Actio の写しの具合 (`loading`・`ready`・`stale`) |
 | `claims` | いま持っている届け出 ID の**全部** (200 件まで)。Cc で持っているはずの作業が無ければ「結果が分からない」になる |
@@ -475,6 +497,7 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 - `check.rulesVersion` は、写している言葉の規則の版。今は 1。古ければ 400。
 - `check.result` は `clear` (点検して、人の権限は要らないと決まった) か `approved` (人が承認した)。迷った・AI が使えなかった・読み切れなかった作業は `clear` にしない。
 - `approved` のときは `cardId` (自分が第 3 章で出したカードの `cardId`) が要る。Cc は、その拠点のカードへの最後の返事を読み直し、承認と読めなければ断る。
+- 持ち主がオートループの設定を認めていない拠点は `settings_not_approved` で断る。設定を送って、認められるまで待つ ([各自の Nexus の設定を Cc で認める](nexus-cc-settings.md))。
 - 応答は 200 `{"ok":true,"granted":true,"reason":null}` か `{"ok":true,"granted":false,"reason":"held"}`。`granted` が真のときだけ始める。応答が無い・5xx なら始めずに、同じ `claimId` と中身で送り直す。
 
 ### 11.3 結果 `POST /v1/nexus/loop/results`
@@ -492,4 +515,5 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 - メモリの取り下げを Nexus から送る口。今は管理者が消す。
 
 編集ゲートと push の直前の確かめで Nexus が読む事実は [編集ゲートの事実を Nexus が読む約束](nexus-cc-gate-facts.md)。
+設定を緩める変更を持ち主が認める口は [各自の Nexus の設定を Cc で認める](nexus-cc-settings.md)。
 カードに答える欄と、作業の一覧・更新の提案・会話の画面は [Cc の Web の画面](cc-web-screens.md)。

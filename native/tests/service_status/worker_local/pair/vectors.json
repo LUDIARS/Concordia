@@ -1,0 +1,37 @@
+{
+  "delivery": {
+    "seq": 1,
+    "node": "11111111111111111111111111111111",
+    "org": "demo",
+    "owner": "fixture-owner",
+    "cap": "observe",
+    "workflow": "fixture/status",
+    "revision": 1,
+    "hash": "6915ecae9111459bb109fbf13d32630edf38576d6816fe42d9ffdeefabe7178e",
+    "ref": "fixture-reader",
+    "scope": "status.read",
+    "runId": "22222222222222222222222222222222",
+    "idem": "22222222222222222222222222222222"
+  },
+  "ack": {
+    "ack": "22222222222222222222222222222222"
+  },
+  "status": {
+    "status": "hold",
+    "runId": "22222222222222222222222222222222"
+  },
+  "command": {
+    "key": "33333333333333333333333333333333",
+    "body": {
+      "revision": 1,
+      "view": "health"
+    }
+  },
+  "subscribe": {
+    "runId": "22222222222222222222222222222222"
+  },
+  "eventAck": {
+    "runId": "22222222222222222222222222222222",
+    "eventSeq": 1
+  }
+}

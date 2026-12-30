@@ -189,7 +189,9 @@ describe("TaskMdStore.scan", () => {
 
     expect(await store.findForProject(workspaceRoot)).toHaveLength(0);
     expect(await store.findForProject(`${childRepo.replace(/\\/g, "/")}/./`)).toHaveLength(1);
-    expect(await store.findForProject(childRepo.toUpperCase())).toHaveLength(1);
+    // 大文字小文字を無視するのは Windows 形式の絶対パスだけ (md-store.ts の isWindowsAbsoluteRepositoryPath)。
+    // POSIX のパスは大文字小文字が違えば別の場所なので、一致しない。
+    expect(await store.findForProject(childRepo.toUpperCase())).toHaveLength(process.platform === "win32" ? 1 : 0);
     expect(await store.findForProject("ars")).toHaveLength(1);
     expect(await store.findForProject("LUDIARS/ars")).toHaveLength(1);
   });

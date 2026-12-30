@@ -234,6 +234,7 @@ add_library(concordia_core STATIC
 	src/http/management_routes.cpp
 	src/http/relay_health_routes.cpp
 	src/http/auto_loop_routes.cpp
+	src/http/nexus_settings_routes.cpp
 	src/http/loops_routes.cpp
 	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
@@ -297,6 +298,12 @@ add_library(concordia_core STATIC
 	src/http/integration_admin_routes.cpp
 	src/http/testing_routes.cpp
 	src/http/desk_routes.cpp
+	src/agent_instructions/policy.cpp
+	src/agent_instructions/repository.cpp
+	src/http/instructions_routes.cpp
+	src/sessions/repository.cpp
+	src/http/session_routes.cpp
+	src/http/ws_server.cpp
 	src/desk/policy.cpp
 	src/desk/repository.cpp
 	src/desk/service.cpp
@@ -308,6 +315,7 @@ add_library(concordia_core STATIC
 	src/daily_goals/discord.cpp
 	src/daily_goals/domain.cpp
 	src/daily_goals/evidence.cpp
+	src/daily_goals/git_log.cpp
 	src/daily_goals/goal_store.cpp
 	src/daily_goals/intake.cpp
 	src/daily_goals/journal.cpp
@@ -323,9 +331,11 @@ add_library(concordia_core STATIC
 	src/proposals/service.cpp
 	src/proposals/store.cpp
 	src/ai/budget.cpp
-	src/ai/caller.cpp
-	src/ai/messages.cpp
 	src/ai/price.cpp
+	src/ai/work_budget.cpp
+	src/thinking/desk.cpp
+	src/thinking/ledger.cpp
+	src/thinking/package.cpp
 	src/dictionary/builtin.cpp
 	src/dictionary/inject_editor.cpp
 	src/dictionary/memories.cpp
@@ -364,16 +374,13 @@ add_library(concordia_core STATIC
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
 	src/http/worker_token_routes.cpp
+	src/http/loop_call.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
 	src/http/interface_routes.cpp
-	src/http/assistant_chat_routes.cpp
-	src/app/assistant_chat_runtime.cpp
-	src/chat/assistant_service.cpp
-	src/chat/assistant_store.cpp
-	src/chat/assistant_tools.cpp
+	src/interfaces/assistant_passes.cpp
 	src/interfaces/catalog.cpp
 	src/interfaces/catalog_table.cpp
 	src/interfaces/cli.cpp
@@ -395,6 +402,7 @@ add_library(concordia_core STATIC
 	src/discussion/local_search.cpp
 	src/discussion/notice.cpp
 	src/discussion/notion.cpp
+	src/discussion/notion_reads.cpp
 	src/discussion/policy.cpp
 	src/discussion/posts.cpp
 	src/discussion/store.cpp
@@ -495,6 +503,7 @@ add_library(concordia_core STATIC
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
 	src/nexus/hook_log.cpp
+	src/nexus/assistant_guide.cpp
 	src/nexus/session_chat.cpp
 	src/nexus/session_chat_log.cpp
 	src/nexus/session_chat_requests.cpp
@@ -505,6 +514,9 @@ add_library(concordia_core STATIC
 	src/nexus/proposal_review.cpp
 	src/nexus/work_view.cpp
 	src/nexus/gate_facts.cpp
+	src/nexus/settings_grants.cpp
+	src/nexus/settings_store.cpp
+	src/nexus/settings_approval.cpp
 	src/nexus/intake.cpp
 	src/nexus/session_view.cpp
 	src/nexus/machine_view.cpp
@@ -533,7 +545,8 @@ add_library(concordia_core STATIC
 	src/app/desk_runtime.cpp
 	src/app/retention_runtime.cpp
 	src/app/bounty_runtime.cpp
-	src/app/ai_runtime.cpp
+	src/app/work_budget_runtime.cpp
+	src/app/thinking_runtime.cpp
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
 	src/app/gate_facts_runtime.cpp
@@ -550,6 +563,7 @@ add_library(concordia_core STATIC
 	src/app/management_runtime.cpp
 	src/app/relay_health_runtime.cpp
 	src/app/auto_loop_runtime.cpp
+	src/app/nexus_settings_runtime.cpp
 	src/app/session_run_runtime.cpp
 	src/app/loops_runtime.cpp
 	src/app/github_issue_runtime.cpp
@@ -629,6 +643,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		routes
 		web_sso
 		web_sso_channel
+		web_sso_channel_outage
 		staff
 		federation_sites
 		nexus_intake
@@ -645,10 +660,16 @@ if(CONCORDIA_NATIVE_TESTS)
 		discord_gateway
 		line_webhook
 		line_webhook_hub
+		line_webhook_hub_reply
+		line_webhook_admin
+		line_webhook_runtime
 		chat_relay
 		chat_relay_surface
 		web_push
 		slack
+		slack_runtime
+		slack_socket
+		slack_reconnect
 		projects
 		excubitor
 		actio
@@ -666,6 +687,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		desk
 		desk_routes
 		test_forum
+		test_forum_post
+		test_forum_sync
+		test_forum_admin
 		review_report
 		retention
 		web_static
@@ -674,6 +698,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		bot_config
 		project_codes_write
 		org_registry
+		thinking_ledger
+		thinking_runtime
 		ai_budget
 		interfaces
 		assistant_chat
@@ -681,6 +707,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		daily_goals_runtime
 		knowledge
 		team_discussion
+		team_discussion_answer
+		team_discussion_delegated
+		team_discussion_sources
 		dictionary
 		dictionary_more
 		dictionary_sharing
@@ -700,6 +729,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		management_remote
 		relay_health
 		auto_loop
+		nexus_settings
+		loop_call
 		session_runs_rules
 		session_runs_flow
 		session_runs_restore
@@ -714,6 +745,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		org_notices
 		unicode
 		service_work
+		agent_instructions
+		desk_muse
+		sessions
+		ws_server
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -725,6 +760,14 @@ if(CONCORDIA_NATIVE_TESTS)
 	add_executable(concordia_state_mirror_trial tests/e2e/state_mirror_trial.cpp)
 	target_link_libraries(concordia_state_mirror_trial PRIVATE concordia_worker)
 	concordia_configure_target(concordia_state_mirror_trial)
+	#考える仕事を頼む機能のふり (tests/e2e/session_run_loop.mjs)。CTest には入れない
+	add_executable(concordia_thinking_asker tests/e2e/thinking_asker.cpp)
+	target_link_libraries(concordia_thinking_asker PRIVATE concordia_core)
+	concordia_configure_target(concordia_thinking_asker)
+	#管制の実行ファイルに、AI の宛先と鍵の名前が無いこと (計画の決定 92)
+	add_test(NAME concordia.no_ai_parts COMMAND ${CMAKE_COMMAND}
+		"-DBINARIES=$<TARGET_FILE:concordia>|$<TARGET_FILE:concordia-management-mcp>|$<TARGET_FILE:concordia-cli>|$<TARGET_FILE:concordia-mcp>"
+		-P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckNoAiParts.cmake)
 	#gh の起動のテストは身代わりの実行ファイルを gh として置く
 	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)
 	concordia_configure_target(concordia_fake_gh)
@@ -735,10 +778,14 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_link_libraries(concordia_test_session_chat_link PRIVATE lapilli_boost)
 	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う
 	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_web_sso_channel_outage PRIVATE lapilli_boost)
 	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う
 	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
-	target_link_libraries(concordia_test_slack PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_slack_socket PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_slack_reconnect PRIVATE lapilli_boost)
+	#/ws のテストは Beast の WebSocket を Lictor の側として使う
+	target_link_libraries(concordia_test_ws_server PRIVATE lapilli_boost)
 endif()
 
 # ANA-Cc (運営エンジン)

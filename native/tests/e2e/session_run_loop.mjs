@@ -4,6 +4,7 @@
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
 //        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep] \
+//        [--nexus-loop <nexus-loop>] [--nexus <nexus>] [--asker <concordia_thinking_asker>] [--nexus-loop-api <nexus-loop-local-api>] \
 //        [--cli <concordia-cli>] [--cernere-build <cernere-server のフォルダ> --cernere-migrations <migrations>]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
@@ -14,10 +15,16 @@
 // 偽の入り口は、CloudFront のように、合言葉の見出しを付けて TLS でつなぎ直す。
 // 公開の道のワーカーは、管制が出したトークンで名乗る。トークンは、Cernere でログインした管理者の Cookie で、画面と同じ口から出す。
 // --cernere-build を渡すと、Cernere が本物 (C++ 版) になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
+// --nexus-loop を渡すと、オートループの筋書きも動かす (公開の道だけ。C のコンパイラー cc が要る)。Actio と Claude Code は偽物、git と作業ツリーは本物。
+// --asker も渡すと、考える仕事の筋書きも動かす。頼む機能はまだ無いので、本物の台帳のコードで同じ DB に頼む小さなプログラムが代わりをする。答えるのは偽の Claude Code。
+// --nexus-loop-api も渡すと、組織の鍵の道も動かす。Nexus の試験のプログラムで、送り先だけが違う (この PC の偽の Messages API)。鍵は test- で始まる物だけ。
+// 委託に替えた機能 (議論・デイリーゴール・ナレッジフロー・ナレッジ検索) の筋書きも、この道で動かす。機能は本物で、Discord・Slack・Notion・Actio が偽物 (products.mjs)。
+// --nexus を渡すと、ランナーが工程の終わりに本物の nexus を呼ぶところも見る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
+import { ask_worker, Entrance, listening } from './worker_fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -27,6 +34,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import tls from 'node:tls';
 import { FakeCernere, RealCernere, free_port, kPublicHost } from './cernere.mjs';
+import { Products } from './products.mjs';
 
 const options = {};
 for (let i = 2; i < process.argv.length; ++i) {
@@ -138,10 +146,11 @@ class LocalDoor {
 			far.on('data', (part) => {
 				answered += part;
 				if (!answered.endsWith('\n')) return;
-				const { call } = JSON.parse(asked);
+				const { call, body } = JSON.parse(asked);
 				this.seen.push({ call, ...JSON.parse(answered) });
-				const left = this.drop.get(call) ?? 0;
-				if (left > 0) this.drop.set(call, left - 1);
+				const name = this.drop.has(call) || call !== 'think' ? call : `think ${JSON.parse(body).op}`;
+				const left = this.drop.get(name) ?? 0;
+				if (left > 0) this.drop.set(name, left - 1);
 				else near.write(answered);
 				near.end();
 			}).on('close', () => near.end());
@@ -153,16 +162,6 @@ class LocalDoor {
 	close() { this.server.close(); }
 }
 
-// ワーカーの口に直に頼む
-async function ask_worker(path, ask) {
-	const socket = net.connect(path);
-	socket.setEncoding('utf8');
-	let line = '';
-	socket.write(`${JSON.stringify({ contract: 'cc-worker-door/1', ...ask })}\n`);
-	for await (const part of socket) line += part;
-	const answer = JSON.parse(line);
-	return { status: answer.status, body: JSON.parse(answer.body) };
-}
 
 // ワーカーと管制の間の回線。cut で全部を切り、つながらなくする
 class Wire {
@@ -183,42 +182,6 @@ class Wire {
 	}
 	cut() { this.up = false; for (const socket of this.sockets) socket.destroy(); }
 	mend() { this.up = true; }
-	close() { this.cut(); this.server.close(); }
-}
-
-// 公開の入り口のふり (トンネルや CloudFront): TLS をここで終わらせて、中の口へ平文で渡す。sockets を false にすると、WebSocket だけを通さない
-class Entrance {
-	constructor(dir, target) { this.dir = dir; this.target = target; this.lines = new Set(); this.up = true; this.sockets = kRoute === 'gate'; this.upgrades = 0; }
-	async open() {
-		this.ca = join(this.dir, 'entrance.pem');
-		const key = join(this.dir, 'entrance.key');
-		execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', this.ca], { stdio: 'ignore' });
-		this.server = tls.createServer({ key: readFileSync(key), cert: readFileSync(this.ca) }, (near) => {
-			near.on('error', () => {});
-			if (!this.up) return near.destroy();
-			near.once('data', (head) => {
-				const upgrade = String(head).startsWith('GET /worker/ws');
-				if (upgrade && !this.sockets) return near.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n');
-				if (upgrade) this.upgrades += 1;
-				const far = net.connect(this.target, '127.0.0.1');
-				for (const [socket, other] of [[near, far], [far, near]]) {
-					const line = { socket, upgrade };
-					this.lines.add(line);
-					socket.on('error', () => {}).on('close', () => { this.lines.delete(line); other.destroy(); });
-				}
-				far.write(head);
-				near.pipe(far);
-				far.pipe(near);
-			});
-		}).on('tlsClientError', () => {}).listen(0, '127.0.0.1');
-		await new Promise((done) => this.server.once('listening', done));
-		this.port = this.server.address().port;
-		this.url = `https://localhost:${this.port}`;
-		return this;
-	}
-	cut() { this.up = false; for (const { socket } of this.lines) socket.destroy(); }
-	mend() { this.up = true; }
-	allow_sockets(yes) { this.sockets = yes; if (!yes) for (const { socket, upgrade } of this.lines) if (upgrade) socket.destroy(); }
 	close() { this.cut(); this.server.close(); }
 }
 
@@ -266,6 +229,39 @@ class Front {
 	close() { this.nginx?.kill('SIGKILL'); this.server?.closeAllConnections(); this.server?.close(); }
 }
 
+// Actio のふり。タスクは持ち主の物だけ。書き換えは、渡された欄をそのまま重ねる
+class FakeActio {
+	constructor(user) { this.user = user; this.tasks = new Map(); this.requests = 0; }
+	add(title, description, createdAt) {
+		const id = randomUUID();
+		this.tasks.set(id, { id, title, description, projectId: 'p-1', ownerId: this.user, teamId: null, status: 'open', source: 'concordia.taskflow.v3', sourceRef: null, pluginId: 'concordia.taskflow.v3', pluginPayload: { version: 3 }, createdAt, priority: 'high', category: null });
+		return this.tasks.get(id);
+	}
+	async open() {
+		this.server = http.createServer(async (ask, reply) => {
+			const body = Buffer.concat(await ask.toArray()).toString();
+			this.requests += 1;
+			const say = (status, value) => reply.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+			if (ask.url === '/api/auth/me') return say(200, { id: this.user });
+			if (ask.method === 'GET' && ask.url.startsWith('/api/tasks?')) return say(200, { tasks: [...this.tasks.values()], nextCursor: null });
+			if (ask.method === 'POST' && ask.url === '/api/tasks') {
+				const made = { ...this.add('', '', new Date().toISOString()), ...JSON.parse(body) };
+				this.tasks.set(made.id, made);
+				return say(200, { task: made });
+			}
+			const task = this.tasks.get(ask.url.replace('/api/tasks/', ''));
+			if (!task) return say(404, {});
+			if (ask.method === 'PATCH') Object.assign(task, JSON.parse(body));
+			return say(200, { task });
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		this.url = `http://127.0.0.1:${this.port}`;
+		return this;
+	}
+	close() { this.server.closeAllConnections(); this.server.close(); }
+}
+
 class World {
 	constructor(name) {
 		this.name = name;
@@ -305,7 +301,7 @@ class World {
 	async open() {
 		this.ports = {};
 		for (const name of ['cernere', 'control', 'federation', 'workers']) this.ports[name] = await free_port();
-		this.wire = kGate ? await new Entrance(this.dir, this.ports.workers).open() : await new Wire(this.ports.workers).open();
+		this.wire = kGate ? await new Entrance(this.dir, this.ports.workers, kRoute === 'gate').open() : await new Wire(this.ports.workers).open();
 		this.doors.push(this.wire);
 		if (kGate && options.nginx) {
 			const front = new Front(this.dir, this.wire, this.ports.workers);
@@ -391,8 +387,8 @@ class World {
 	}
 	// 画面から送る。管理トークンは付けない
 	screen(path, body, headers = {}) { return browse(this.ports.control, body === undefined ? 'GET' : 'POST', path, { body, headers: { cookie: this.cookie, ...headers } }); }
-	async issue(worker, sites, days = 30) {
-		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days });
+	async issue(worker, sites, { days = 30, loopSite, thinking } = {}) {
+		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days, ...(loopSite ? { loopSite } : {}), ...(thinking ? { thinking } : {}) });
 		assert.equal(made.status, 200, JSON.stringify(made.body));
 		return this.worker_tokens[worker] = made.body.token;
 	}
@@ -444,7 +440,7 @@ class World {
 	// 製品。始まった数を 1 行ずつ残す。script の $1 は依頼の名前
 	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a', ...(this.branches ? ['claude-branch'] : [])], filesDir } = {}) {
 		this.products = (this.products ?? []).filter((each) => each.operation !== operation);
-		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`), ...(filesDir ? ['{filesDir}'] : [])], cwd: this.dir, describe: { place: 'e2e' }, ...(filesDir ? { filesDir } : {}) });
+		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`), ...(filesDir ? ['{filesDir}'] : [])], cwd: this.dir, describe: { place: 'e2e' }, ...(filesDir ? { filesDir } : {}), ...(options.nexus ? { harnessClose: { nexus: resolve(options.nexus), store: this.file('nexus-store') } } : {}) });
 		const form = {
 			schemaVersion: 1, id: `flow-${operation}`, name: operation, version, definitionHash: definition_of(version), contract: 'personal', ownerWork: true,
 			limits: { maxConcurrent: 3, maxPerDay: 20, maxConsecutiveFailures: 5 },
@@ -488,6 +484,167 @@ class World {
 			results: { repository: 'ludiars/runs', remote: this.branches, work_dir: this.file('nexus-runs'), visibility: 'public', poll_sec: 1 },
 			targets: { 'claude-branch': { type: 'claude-cli', mode: 'window', command: kShell, args: [this.file('claude'), '--cloud', 'run {attemptId} {ledgerEpoch}'], cwd: this.dir, terminal: [this.file('terminal')] } },
 		});
+	}
+	// オートループの一式: 偽の Actio、偽の Claude Code、本物の git のリポジトリ、持ち主の設定。管制の旗とワーカーのトークンは、呼ぶ側が決める
+	async open_loop({ loopSite = kSite, flags = true, mine = true } = {}) {
+		this.owner = this.web_cernere.alice ?? this.web_cernere.user.userId;
+		this.more.control = { CONCORDIA_NEXUS_OWNERS: `${kSite}=${this.owner}`, ...(flags ? { CONCORDIA_NEXUS_LOOP: '1', CONCORDIA_NEXUS_SETTINGS: '1' } : {}) };
+		await this.restart_control();
+		if (loopSite) {
+			assert.equal((await this.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+			await this.issue(kWorker, [kSite], { loopSite });
+		}
+		await this.open_worker();
+		this.actio = await new FakeActio(this.owner).open();
+		this.doors.push(this.actio);
+		for (const name of ['repo', 'loop-store', 'loop-work']) mkdirSync(this.file(name));
+		const git = (...args) => execFileSync('git', ['-C', this.file('repo'), ...args], { stdio: 'ignore' });
+		git('init', '--quiet', '-b', 'main');
+		for (const [key, value] of [['user.name', 'e2e'], ['user.email', 'e2e@example.invalid'], ['commit.gpgsign', 'false']]) git('config', key, value);
+		git('commit', '--quiet', '--allow-empty', '-m', 'first');
+		this.fake_claude('claude-loop', `
+case " $* " in
+*" --tools= "*) cat > /dev/null; echo judged >> '${this.file('judged')}'; echo '{"result":"{\\"needs_human\\":\\"no\\",\\"scope\\":\\"none\\",\\"reason\\":\\"手元の変更だけ\\"}","is_error":false}';;
+*) cat >> '${this.file('worked')}'; echo >> '${this.file('worked')}'; echo done >> made.txt; git add made.txt && git commit --quiet -m made && sleep 2 && echo '{"result":"直した","is_error":false}';;
+esac
+`);
+		writeFileSync(this.file('owner.json'), JSON.stringify({ version: 1, owner_id: this.owner, auto_loop: { enabled: mine, projects: ['Cc'], limit: 1 } }), { mode: 0o600 });
+	}
+	nexus_loop(enabled = true) {
+		writeFileSync(this.file('loop.json'), JSON.stringify({
+			worker_endpoint: this.file('worker.sock'), store_dir: this.file('loop-store'), owner_settings: this.file('owner.json'),
+			loop: { enabled, card_owner: this.owner, actio: { url: this.actio.url, projects: [{ code: 'Cc', actio_project: 'p-1', folder: this.file('repo'), base: 'main' }] }, runs: { work_dir: this.file('loop-work'), claude: this.file('claude-loop'), timeout_min: 1 } },
+		}));
+		return this.start('nexus-loop', resolve(options['nexus-loop']), ['--config', this.file('loop.json')], {});
+	}
+	// 実行形式の偽の Claude Code。Nexus は、実行形式でない物を起動しないので、書き付けを読む小さな実行形式にする
+	fake_claude(name, script) {
+		writeFileSync(this.file(`${name}.sh`), script);
+		execFileSync('cc', ['-x', 'c', '-', '-o', this.file(name)], { input: `#include <unistd.h>\n#include <stdlib.h>\nint main(int n, char** v) { char** out = calloc(n + 2, sizeof *out); out[0] = "sh"; out[1] = ${JSON.stringify(this.file(`${name}.sh`))}; for (int i = 1; i < n; ++i) out[i + 1] = v[i]; execv("/bin/sh", out); return 127; }\n` });
+	}
+	async restart_control() {
+		await this.stop(this.worker);
+		await this.stop(this.control);
+		await this.open_control();
+		await this.sign_in();
+	}
+	async trust(how) {
+		if (await this.listed()) assert.equal((await this.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		await this.stop(this.worker);
+		await this.issue(kWorker, [kSite], how);
+		await this.open_worker();
+		await until('ワーカーが管制に届く', async () => (await ask_worker(this.file('worker.sock'), { call: 'reserved', site: kSite, token: this.tokens[kSite] })).status === 200);
+	}
+	// 組織の月の上限を決める。決めるまでは、考える仕事を受け渡さない
+	async allow_spending() {
+		const limit = await call(this.ports.control, 'PUT', '/v1/admin/budgets/org/anthropic', { headers: { 'x-concordia-admin-token': this.admin }, body: { day: { usd: null, turns: null }, month: { usd: 50, turns: null }, reserve_usd: 0, reason: 'e2e' } });
+		assert.equal(limit.status, 200, JSON.stringify(limit.body));
+	}
+	// 考える仕事の一式。偽の Claude Code は、頼みの「N 秒」だけ待ってから答える
+	async open_thinking({ flag = true, thinking = true } = {}) {
+		this.more.control = { CONCORDIA_DELEGATED_THINKING: '1' };
+		await this.restart_control();
+		await this.allow_spending();
+		if (!flag) { this.more.control = {}; await this.restart_control(); }
+		await this.trust({ thinking });
+		mkdirSync(this.file('think-store'));
+		const answer = (more) => `{"type":"assistant","message":{"model":"claude-e2e-1","content":[]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":2},${more}}\n`;
+		this.fake_claude('claude-think', `
+if [ "$*" = -p ]; then exit 0; fi
+cat > "${this.file('asked')}.$$"
+echo $$ >> '${this.file('thought')}'
+sleep "$(sed -n 's/.*答えるまで \\([0-9]*\\) 秒.*/\\1/p' "${this.file('asked')}.$$" | grep . || echo 0)"
+case " $* " in
+*" --json-schema "*) printf '${answer('"structured_output":{"ok":true}')}';;
+*) printf '${answer('"result":"偽の答え"')}';;
+esac
+`);
+		this.asker = this.start('asker', resolve(options.asker), [this.file('db/cc.db')], {}, 'pipe');
+		this.asker.stdout.setEncoding('utf8');
+	}
+	// 頼む機能のふり。まだなら null
+	async ask(key, prompt, more = {}) {
+		const said = new Promise((done) => {
+			let text = '';
+			const take = (part) => { text += part; if (text.endsWith('\n')) { this.asker.stdout.off('data', take); done(text); } };
+			this.asker.stdout.on('data', take);
+		});
+		this.asker.stdin.write(`${JSON.stringify({ key, prompt, ...more })}\n`);
+		return JSON.parse(await said);
+	}
+	answered(key, prompt, more, ms = 40_000) { return until(`${key} の答えが機能に届く`, () => this.ask(key, prompt, more), ms); }
+	works() {
+		const db = new DatabaseSync(this.file('db/cc.db'), { readOnly: true });
+		try { return Object.fromEntries(db.prepare('SELECT work_key, state, worker, model, usage, input, reply, reason FROM thinking_works ORDER BY created_at').all().map((row) => [row.work_key, { ...row }])); } finally { db.close(); }
+	}
+	works_of(feature) { return this.rows(`SELECT work_key, state, read_kind, worker, reason FROM thinking_works WHERE feature='${feature}'`); }
+	nexus_think(enabled = true) {
+		writeFileSync(this.file('think.json'), JSON.stringify({ worker_endpoint: this.near.path, store_dir: this.file('think-store'), think: { enabled, contract: 'subscription', claude: this.file('claude-think'), parallel: 1 } }));
+		return this.start('nexus-think', resolve(options['nexus-loop']), ['--config', this.file('think.json')], {});
+	}
+	// 組織の鍵の道。偽の Messages API は、頼みの文を見て答えを変える
+	async nexus_think_api(think) {
+		this.api = { calls: [], hold: null };
+		const usage = { input_tokens: 10, output_tokens: 2 };
+		const said = (content, stop_reason = 'end_turn', more = {}) => [200, { type: 'message', role: 'assistant', model: 'claude-e2e-api-1', content, stop_reason, usage: { ...usage, ...more } }];
+		const text = (value) => [{ type: 'text', text: value }];
+		const reply = (body) => {
+			const asked = body.messages[0].content.at(-1).text;
+			if (think) return think({ asked, body, said, text });
+			if (asked.includes('断る問い')) return said([], 'refusal');
+			if (asked.includes('鍵が違う')) return [401, { type: 'error', error: { type: 'authentication_error', message: 'x' } }];
+			if (asked.includes('調べもの') && body.messages.length === 1) {
+				return said([{ type: 'server_tool_use', id: 's1', name: 'web_fetch', input: { url: 'https://a.example/' } }, { type: 'web_fetch_tool_result', tool_use_id: 's1',
+					content: { type: 'web_fetch_result', url: 'https://a.example/', content: { type: 'document', title: '題', source: { type: 'text', media_type: 'text/plain', data: '読んだ本文' } } } }], 'pause_turn', { server_tool_use: { web_fetch_requests: 1 } });
+			}
+			return said(text(body.output_config.format ? '{"ok":true}' : '組織の答え'));
+		};
+		this.api.server = http.createServer(async (ask, answer) => {
+			const body = JSON.parse(Buffer.concat(await ask.toArray()).toString());
+			this.api.calls.push({ path: ask.url, key: ask.headers['x-api-key'], beta: ask.headers['anthropic-beta'], body });
+			const [status, out] = reply(body);
+			answer.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(out));
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.api.server.once('listening', done));
+		this.doors.push({ close: () => { this.api.server.closeAllConnections(); this.api.server.close(); } });
+		writeFileSync(this.file('think.json'), JSON.stringify({ worker_endpoint: this.near.path, store_dir: this.file('think-store'), think: { enabled: true, contract: 'org-key', key_env: 'THINK_KEY', parallel: 1 } }));
+		return this.start('nexus-think', resolve(options['nexus-loop-api']), ['--config', this.file('think.json')], { THINK_KEY: 'test-secret-key', NEXUS_TEST_API_PORT: String(this.api.server.address().port), LUDIARS_ONESHOT_MODEL_SONNET: 'claude-e2e-api-1' });
+	}
+	// 委託に替えた機能の一式: 偽の Discord・Slack・Notion・Actio、作業コピー、予算の上限。seed は、表ができた後に入れる物
+	async open_features(flags, seed) {
+		this.actio = await new FakeActio('u-e2e').open();
+		this.products = await new Products({ actio: this.actio, channels: kPlaces.map((place) => ({ ...place })), pages: kPages }).open();
+		this.doors.push(this.actio, this.products);
+		mkdirSync(this.file('repo'));
+		mkdirSync(this.file('think-store'));
+		execFileSync('git', ['-C', this.file('repo'), 'init', '--quiet', '-b', 'main']);
+		execFileSync('git', ['-C', this.file('repo'), '-c', 'user.name=e2e', '-c', 'user.email=e2e@example.invalid', 'commit', '--quiet', '--allow-empty', '-m', 'タイトル画面を足した']);
+		this.more.control = {
+			CONCORDIA_DELEGATED_THINKING: '1', ...this.products.control_env(), ...flags, E2E_ACTIO_TOKEN: 'actio-e2e',
+			CONCORDIA_ACTIO_TASK_BINDINGS: JSON.stringify([{ repoPath: this.file('repo'), project: 'Concordia', projectId: 'p-1', ownerId: 'u-e2e', authMode: 'bearer', tokenEnv: 'E2E_ACTIO_TOKEN' }]),
+		};
+		this.more.worker = { CONCORDIA_WORKER_GIT_ROOTS: this.dir, CC_NOTION_TOKEN_TEAM_DISCUSSION: 'ntn-discussion', CC_NOTION_TOKEN_KNOWLEDGE_FLOW: 'ntn-knowledge', CONCORDIA_WORKER_NOTION_API_BASE: this.products.url };
+		await this.restart_control();
+		await this.stop(this.control);
+		this.sql([`INSERT INTO project_codes(code,project,repo_path,repo_origin,added_by,created_at,updated_at) VALUES ('Cc','Concordia','${this.file('repo')}',NULL,'e2e',1,1)`, ...seed]);
+		await this.open_control();
+		await this.sign_in();
+		await this.allow_spending();
+		await this.trust({ thinking: true });
+	}
+	sql(lines) {
+		const db = new DatabaseSync(this.file('db/cc.db'));
+		try { for (const line of lines) db.exec(line); } finally { db.close(); }
+	}
+	rows(query) {
+		const db = new DatabaseSync(this.file('db/cc.db'), { readOnly: true });
+		try { return db.prepare(query).all().map((row) => ({ ...row })); } finally { db.close(); }
+	}
+	written(to, op) { return this.products.writes.filter((each) => each.to === to && (!op || each.op === op)); }
+	lines(name) { return this.read(name).split('\n').filter(Boolean).length; }
+	// 何も始まっていない: Actio を読まず、点検の AI も、走行も、作業ツリーも無い
+	nothing_started() {
+		assert.deepEqual([this.actio.requests, this.lines('judged'), this.lines('worked'), readdirSync(this.file('loop-work'))], [0, 0, 0, []]);
 	}
 	git(...args) { return execFileSync('git', ['-C', this.branches, ...args], { encoding: 'utf8' }); }
 	async order(name, operation, target = 'head-office', { version = '1', input = {}, attempt } = {}) {
@@ -562,15 +719,10 @@ class World {
 	}
 }
 
-// そのプロセスが開いている TCP の待受
-function listening(pid) {
-	const mine = new Set(readdirSync(`/proc/${pid}/fd`).map((fd) => { try { return /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`))?.[1]; } catch { return undefined; } }));
-	return ['tcp', 'tcp6'].filter((name) => existsSync(`/proc/net/${name}`)).flatMap((name) => readFileSync(`/proc/net/${name}`, 'utf8').split('\n').slice(1).map((line) => line.trim().split(/\s+/)))
-		.filter((row) => row[3] === '0A' && mine.has(row[9])).map((row) => row[1]);
-}
 const alive = (pid) => { try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
 const scenarios = {
 	async normal(w) {
+		if (options.nexus) mkdirSync(w.file('nexus-store'));
 		await w.product('ok', 'sleep 1; exit 0');
 		await w.product('bad', 'exit 7');
 		w.launcher();
@@ -585,6 +737,12 @@ const scenarios = {
 		assert.equal((await w.reach(bad.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'failed');
 		for (const line of kAttemptEnv) assert.ok(w.read('env-two').split('\n').includes(line)); // 判定の記録に付ける番号が、製品まで届く
 		assert.ok(!w.read('env-one').includes('CONCORDIA_'));
+		if (options.nexus) { // 工程の仕事だけ、判定の記録がそろったと Nexus に残る
+			const db = new DatabaseSync(w.file('nexus-store/nexus.db'), { readOnly: true });
+			const kept = db.prepare('SELECT run_id, node_id, attempt, state FROM cc_harness_attempts').all().map((row) => ({ ...row }));
+			db.close();
+			assert.deepEqual(kept, [{ run_id: kAttempt.workflowRunId, node_id: kAttempt.nodeId, attempt: kAttempt.attempt, state: 'closing' }]);
+		}
 		await sleep(2500);
 		assert.equal(w.starts('one'), 1);
 		assert.equal(w.starts('two'), 1);
@@ -1194,6 +1352,329 @@ if (kGate) Object.assign(scenarios, {
 		assert.equal((await w.check_worker({ CONCORDIA_WORKER_TOKEN: old })).code, 0);
 		assert.equal(w.starts('one') + w.starts('two'), 2);
 		return 'トークンを入れ替えても仕事が止まらず、控えもそのまま使える。前の物は 1 時間だけ残る';
+	},
+});
+
+if (kGate && options['nexus-loop']) Object.assign(scenarios, {
+	// 申告 → 持ち主が認める → 点検 → 受け取り → 起動 → 結果 → 次の周 (人に聞く作業)
+	async loop(w) {
+		await w.open_loop();
+		const first = w.actio.add('画面の文字を直す', '設定画面の文字を直す', '2026-12-01T00:00:00.000Z');
+		const second = w.actio.add('古いデータを削除する', '使っていない行を消す', '2026-12-02T00:00:00.000Z');
+		w.nexus_loop();
+		const site = async () => (await w.screen('/v1/nexus/settings')).body.sites?.find((each) => (each.siteId ?? each.site_id ?? each.site) === kSite);
+		const asked = await until('設定が、認めるのを待つ', async () => (await site())?.request?.requestId, 60_000);
+		await sleep(22_000); // もう 1 周しても、認めるまでは始まらない
+		w.nothing_started();
+		assert.equal((await w.human(`/v1/nexus/settings/${kSite}/approve`, { requestId: asked })).status, 403); // 管理トークンでは認められない
+		const approved = await w.screen(`/v1/nexus/settings/${kSite}/approve`, { requestId: asked });
+		assert.equal(approved.status, 200, JSON.stringify(approved.body));
+		await until('1 つ目が終わり、印が付く', () => first.pluginPayload.runs?.[0]?.end_reason, 150_000);
+		assert.equal(first.pluginPayload.runs[0].end_reason, 'completed');
+		assert.equal(first.status, 'in_progress'); // 済みにするのは人
+		assert.equal(w.lines('judged'), 1);
+		// 次の周: 人の権限が要る作業は、カードで聞く
+		const cards = async () => (await w.screen('/v1/control/cards')).body.cards.filter((each) => JSON.stringify(each).includes('オートループ [Cc]'));
+		const card = await until('カードが出る', async () => (await cards())[0], 90_000);
+		assert.equal(second.status, 'open');
+		assert.equal((await w.human(`/v1/control/cards/${card.id}/answer`, { answer: '承認' })).status, 403); // 持ち主の画面からだけ
+		const answered = await w.screen(`/v1/control/cards/${card.id}/answer`, { answer: '承認: 試験のデータだけ' });
+		assert.equal(answered.status, 201, JSON.stringify(answered.body));
+		await until('2 つ目が終わる', () => second.pluginPayload.runs?.[0]?.end_reason, 180_000);
+		assert.equal(second.pluginPayload.runs[0].end_reason, 'completed');
+		assert.ok(w.read('worked').includes('試験のデータだけ'));
+		const seen = await until('管制に、結果が 2 つ残る', () => {
+			const db = new DatabaseSync(w.file('db/cc.db'), { readOnly: true });
+			try { const rows = db.prepare('SELECT * FROM nexus_loop_claims').all(); return rows.filter((row) => JSON.stringify(row).includes('completed')).length === 2 && rows; } finally { db.close(); }
+		}, 60_000);
+		assert.ok(!JSON.stringify(seen).includes('画面の文字')); // 題は管制に残らない
+		assert.equal(readdirSync(w.file('loop-work')).length, 2);
+		for (const secret of [w.worker_tokens[kWorker], w.tokens[kSite]]) assert.ok(!(w.read('nexus-loop.log') + w.read('worker.log') + w.read('control.log')).includes(secret));
+		return '認めるまで何も始まらない。認めると 1 件目が点検・受け取り・走行・結果まで進み、次の周は持ち主がカードで認めてから始まる。題は管制に残らない';
+	},
+	// どれか 1 つでも切なら、何も始まらない
+	async loop_off(w) {
+		await w.open_loop({ flags: false, loopSite: null });
+		w.actio.add('画面の文字を直す', '設定画面の文字を直す', '2026-12-01T00:00:00.000Z');
+		assert.equal(await w.nexus_loop(false).gone, 0); // Nexus の側が切: 用意もせずに終わる
+		assert.deepEqual(readdirSync(w.file('loop-store')), []);
+		const say = async (op, params = {}) => { const { status, body } = await ask_worker(w.file('worker.sock'), { call: 'loop', body: JSON.stringify({ contract: 'cc-loop/1', op, params }) }); return [status, body.error]; };
+		assert.deepEqual(await say('status'), [403, 'loop_not_allowed']); // 任せていないワーカー
+		let loop = w.nexus_loop();
+		await sleep(25_000);
+		await w.stop(loop);
+		w.nothing_started();
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		await w.stop(w.worker);
+		await w.issue(kWorker, [kSite], { loopSite: kSite });
+		await w.open_worker();
+		await until('ワーカーが管制に届く', async () => (await say('status'))[0] === 503);
+		for (const op of ['status', 'claim', 'results', 'settings', 'cards', 'answers', 'ack']) assert.deepEqual(await say(op), [503, 'nexus_loop_disabled']); // 管制の旗が切
+		loop = w.nexus_loop();
+		await sleep(25_000);
+		await w.stop(loop);
+		w.nothing_started();
+		return 'Nexus が切・任せていないワーカー・管制の旗が切の、どれでも何も始まらない';
+	},
+	// 旗も許しも入だが、持ち主の設定が OFF
+	async loop_owner_off(w) {
+		await w.open_loop({ mine: false });
+		w.actio.add('画面の文字を直す', '設定画面の文字を直す', '2026-12-01T00:00:00.000Z');
+		w.nexus_loop();
+		await until('状況だけが届く', async () => { const seen = await w.human_reads('/v1/admin/auto-loop'); return JSON.stringify(seen.body).includes(kSite); }, 60_000);
+		await sleep(22_000);
+		w.nothing_started();
+		return '持ち主の設定が OFF の間は、状況だけが届き、Actio も AI も使わない';
+	},
+});
+
+if (kGate && options['nexus-loop-api'] && options.asker) Object.assign(scenarios, {
+	// 組織の鍵の道: Web・画像・決まった形・断り・鍵の誤り
+	async think_api(w) {
+		await w.open_thinking();
+		await w.nexus_think_api();
+		const one = await w.answered('one', '問い: ひみつの話');
+		assert.deepEqual([one.outcome, one.text, one.model], ['answered', '組織の答え', 'claude-e2e-api-1']);
+		assert.deepEqual([w.api.calls[0].path, w.api.calls[0].key, w.api.calls[0].body.tools], ['/v1/messages', 'test-secret-key', undefined]);
+		const png = randomBytes(700_000).toString('base64'); // 分けて運ぶ大きさ
+		const shaped = await w.answered('shaped', '形のある問い', { png, schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false } });
+		assert.deepEqual([shaped.structured, JSON.parse(shaped.text)], [true, { ok: true }]);
+		assert.deepEqual(w.api.calls[1].body.messages[0].content[0], { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png } });
+		// Web の要る仕事も受ける。読んだ本文が、機能まで届く
+		const web = await w.answered('web', '調べもの', { webFetchUses: 1 });
+		assert.deepEqual([web.outcome, web.pages], ['answered', [{ url: 'https://a.example/', title: '題', text: '読んだ本文' }]]);
+		assert.deepEqual(w.api.calls[2].body.tools.map((tool) => tool.name), ['web_fetch']);
+		assert.equal(w.api.calls.length, 4); // 続きを 1 回頼んだ
+		assert.deepEqual(JSON.parse(w.works().web.usage), { input_tokens: 20, output_tokens: 4, web_fetch_requests: 1 });
+		assert.equal((await w.answered('refused', '断る問い')).outcome, 'refused');
+		// 返事を失っても、二度目は払わない
+		for (const op of ['next', 'part', 'finish']) w.near.drop.set(`think ${op}`, 1);
+		assert.equal((await w.answered('lost', '問い')).outcome, 'answered');
+		assert.equal(w.api.calls.length, 6);
+		// 鍵の誤りは「使えない」で返し、次の仕事を受けない
+		const bad = await w.answered('bad', '鍵が違う');
+		assert.deepEqual([bad.outcome, bad.reason], ['unavailable', 'http_401:authentication_error']);
+		assert.equal(await w.ask('later', '問い'), null);
+		await sleep(8000);
+		assert.deepEqual([w.works().later.state, w.api.calls.length, w.lines('thought')], ['waiting', 7, 0]); // CLI は 1 度も動かない
+		const kept = ['worker.log', 'control.log', 'nexus-think.log', 'think.json'].map((name) => w.read(name)).join() + ['worker.db', 'think-store/nexus.db', 'db/cc.db'].map((name) => readFileSync(w.file(name)).toString()).join();
+		for (const secret of ['ひみつの話', '組織の答え', '読んだ本文', 'test-secret-key']) assert.ok(!kept.includes(secret), secret);
+		return '組織の鍵の道: 画像・決まった形・Web で読んだ本文が機能まで届き、返事を失っても払うのは 1 回。鍵の誤りは「使えない」で返り、次を受けない。鍵も本文も残らない';
+	},
+});
+
+const kSummaryPage = 'a'.repeat(32);
+const kArticlePage = 'b'.repeat(32);
+const kPages = { [kSummaryPage]: { title: 'AIまとめ（企画案・提案・仕様）', text: 'クリックでコインが増える。\nコインは画面の上に出す。' }, [kArticlePage]: { title: '描画の記事', text: 'まとめて描くと、描画の回数が減る。\n回数は 100 から 10 になった。' } };
+const kPlaces = [
+	{ id: '200000000000000001', type: 4, name: 'Clicker', parent_id: null }, { id: '200000000000000002', type: 0, name: '企画相談', parent_id: '200000000000000001' },
+	{ id: '200000000000000004', type: 0, name: 'ai通知', parent_id: '200000000000000001' }, { id: '200000000000000005', type: 0, name: 'デイリーゴール', parent_id: null },
+];
+const kTeam = [
+	`INSERT INTO teams(id,name,slug,discord_category_id,created_at,updated_at) VALUES ('team_a','Clicker','clicker','200000000000000001',1,1)`,
+	`INSERT INTO team_surfaces(team_id,surface,channel_id) VALUES ('team_a','企画相談','200000000000000002'),('team_a','AI通知','200000000000000004')`,
+	`INSERT OR REPLACE INTO discord_config(key,value) VALUES ('team_discussion_notion_pages','{"team_a":"${kSummaryPage}"}')`,
+];
+// 頼みの文を見て、機能ごとの決まった答えを返す偽の AI
+function think_features({ asked, body, said, text }) {
+	const shape = (value) => said(text(JSON.stringify(value)));
+	if (asked.startsWith('チーム相談の投稿が')) return said(text(asked.split('\n').at(-1).includes('？') ? 'human' : 'none'));
+	if (asked.startsWith('チーム相談の問いかけ')) return shape({ answer: 'コインが増えます。', excerpts: [{ pageId: kSummaryPage, text: 'クリックでコインが増える。' }], opinion: null, references: [] });
+	if (asked.includes('チーム相談のファシリテーター')) return shape({ has_diff: true, summary: '色は青に決まりました。', current_summary: '色は青。' });
+	if (asked.startsWith('次の Discord 投稿は')) {
+		const goal = 'タイトル画面を仕上げる';
+		const accept = 'タイトル画面が出る';
+		return shape({ project: 'Cc', goalText: goal, acceptance: [accept], permissions: { merge: false, test: false, service: false, deploy: false }, actioTaskIds: [], quotes: [{ field: 'project', quote: 'Cc' }, { field: 'goalText', quote: goal }, { field: 'acceptance.0', quote: accept }] });
+	}
+	if (asked.startsWith('あなたはその日の作業目標')) return shape({ verdict: 'on_track', reason: '画面の commit がある', acceptance: [{ index: 0, outlook: 'reached', refs: [asked.match(/commit:[0-9a-f]{40}/)?.[0] ?? 'commit:none'] }] });
+	if (asked.startsWith('記事の主張について')) {
+		// 向きごとに別の資料を、Web 取得で本当に読んだことにする
+		const url = asked.includes('反例') ? 'https://source.example/2' : 'https://source.example/1';
+		const page = asked.includes('反例') ? '小さい画面では差が無い。' : '測定では、描画の回数が 100 から 10 に減った。';
+		const shown = { type: 'web_fetch_result', url, content: { type: 'document', title: '資料', source: { type: 'text', media_type: 'text/plain', data: page } } };
+		return said([{ type: 'server_tool_use', id: 's1', name: 'web_fetch', input: { url } }, { type: 'web_fetch_tool_result', tool_use_id: 's1', content: shown }, ...text(JSON.stringify({ notes: '控え', sources: [{ url, title: '資料', text: page }] }))], 'end_turn', { server_tool_use: { web_fetch_requests: 1 } });
+	}
+	if (asked.startsWith('記事を評価基準に沿って')) {
+		return shape({ summary: 'まとめて描く話', intent: '目的', audience: '開発者', difficulty: '中', conditions: '条件', category: '開発', tags: ['描画'], verdict: '採用候補', rationale: '裏付けがある', comparison: '無し', counterexamples: '小さい画面', effect: '改善量の主張なし',
+			claims: [{ statement: '回数が減る', articleQuote: '描画の回数が減る', sourceUrl: 'https://source.example/1', sourceQuote: '100 から 10 に減った' }], steps: [], technical: false, measurements: [] });
+	}
+	if (asked.includes('Unity 最適化')) return shape({ summary: 'まとめて描くと速くなります。', roles: [], sources: [1] });
+	return [500, { type: 'error', error: { type: 'api_error', message: `知らない頼み ${asked.slice(0, 200)} ${Object.keys(body)}` } }];
+}
+
+if (kGate && options['nexus-loop-api']) Object.assign(scenarios, {
+	// 議論: 質問への返事と、静かになった議論のまとめ。Notion はワーカーが読む
+	async feature_discussion(w) {
+		await w.open_features({ CONCORDIA_TEAM_DISCUSSION: '1', CONCORDIA_TEAM_DISCUSSION_REPLY: '1' }, kTeam);
+		await until('Discord につながる', () => w.products.gateway);
+		w.products.post('200000000000000002', 'クリックの効果を教えてもらえますか？');
+		await until('環境がつながるのを待つ', () => w.rows(`SELECT 1 FROM thinking_works WHERE work_key LIKE 'question:%'`).length === 1);
+		assert.deepEqual(w.written('discord', 'send'), []); // まだ何も書かない
+		await w.nexus_think_api(think_features);
+		const reply = await until('返事が付く', () => w.written('discord', 'send').find((each) => each.channel === '200000000000000002'));
+		assert.match(reply.body.content, /^コインが増えます。\n\nNotion の該当箇所\nAIまとめ（企画案・提案・仕様）\nクリックでコインが増える。/);
+		assert.deepEqual([...new Set(w.products.notion_calls.map((each) => each.token))], ['Bearer ntn-discussion']);
+		// 1 時間前に静かになった議論は、上げ直して読み直した後にまとめる
+		w.products.post('200000000000000002', '色は青にしましょう。', { at: Date.now() - 3_600_000 * 2, live: false });
+		w.products.history = w.products.history.slice(-1);
+		await w.stop(w.control);
+		w.sql(['DELETE FROM team_discussion_messages']);
+		await w.open_control();
+		const notice = await until('まとめが AI通知 に出る', () => w.written('discord', 'send').find((each) => each.channel === '200000000000000004'), 60_000);
+		assert.ok(JSON.stringify(notice.body).includes('色は青に決まりました。'));
+		const log = w.read('control.log') + w.read('worker.log');
+		for (const secret of ['ntn-discussion', 'クリックでコイン', '色は青', w.worker_tokens[kWorker]]) assert.ok(!log.includes(secret), secret);
+		return '質問への返事は、分類・Notion の読み取り・下書きの順に環境で進み、引用を確かめて 1 度だけ送る。静かになった議論のまとめも AI通知 に届く';
+	},
+	// ナレッジ: Slack で受けた Notion の記事を、ワーカーが読み、Web の裏付けと評価を環境で行う。検索は、資料を先に返してまとめを後から足す
+	async feature_knowledge(w) {
+		await w.open_features({ CONCORDIA_KNOWLEDGE_FLOW: '1', CONCORDIA_KNOWLEDGE_SEARCH: '1', CC_KNOWLEDGE_SLACK_SCOPES: 'T1/C00000002' }, [
+			`INSERT INTO knowledge_flow_settings(name,value) VALUES ('auto_receive','1')`,
+			'CREATE TABLE IF NOT EXISTS notion_map_pages(page_id TEXT PRIMARY KEY,root_id TEXT,title TEXT,url TEXT,path TEXT,depth INTEGER,summary TEXT,keywords TEXT,fetched_at INTEGER)',
+			`INSERT INTO notion_map_pages(page_id,root_id,title,url,path,depth,summary,keywords,fetched_at) VALUES ('p1','r','Unity 最適化の手引き','https://www.notion.so/p1','開発/Unity',1,'描画の負荷を減らす','["Unity","最適化"]',1)`,
+		]);
+		await until('Slack につながる', () => w.products.slack);
+		const article = () => w.rows('SELECT a.state, j.error, j.attempts, j.report FROM knowledge_flow_articles a JOIN knowledge_flow_jobs j ON j.article_id=a.id')[0];
+		w.products.slack_event({ type: 'message', channel: 'C00000002', user: 'U1', ts: '1.000001', text: `<https://www.notion.so/article-${kArticlePage}>` });
+		await until('Web の要る段で、環境の空きを待つ', () => article()?.error?.includes('環境の空きを待っています'));
+		assert.deepEqual([article().state, article().attempts], ['open', 0]);
+		w.products.slack_event({ type: 'function_executed', function: { callback_id: 'knowledge_search' }, function_execution_id: 'Fx1', user_id: 'U1', inputs: { channel_id: 'C00000003', query: 'Unity 最適化' } });
+		const posts = () => w.written('slack', 'chat.postMessage').filter((each) => each.body.channel === 'C00000003');
+		await until('見つかった資料が先に返る', () => posts().length === 2);
+		assert.match(posts()[1].body.text, /見つかった資料:\n1\. .*まとめは、できしだいここに続けます。$/s);
+		await w.nexus_think_api(think_features);
+		await until('まとめが後から付く', () => posts().some((each) => each.body.text.includes('まとめて描くと速くなります。')));
+		assert.equal(w.written('slack', 'functions.completeSuccess').length, 1);
+		await until('記事が人の確認待ちになる', () => article().state === 'review', 60_000);
+		const report = JSON.parse(article().report);
+		assert.equal(report.evaluation.verdict, '採用候補'); // 引用が、記事とワーカーが読んだ資料の両方にある
+		assert.deepEqual(report.evidence.map((each) => each.url), ['https://source.example/1', 'https://source.example/2']);
+		assert.deepEqual([...new Set(w.products.notion_calls.map((each) => each.token))], ['Bearer ntn-knowledge']);
+		assert.equal([...w.actio.tasks.values()][0].status, 'in_progress');
+		const usage = await call(w.ports.control, 'GET', '/v1/admin/budgets/org/anthropic', { headers: { 'x-concordia-admin-token': w.admin } });
+		assert.ok(JSON.stringify(usage.body).includes('"settled"'));
+		const kept = ['worker.log', 'control.log', 'nexus-think.log'].map((name) => w.read(name)).join() + ['worker.db', 'think-store/nexus.db'].map((name) => readFileSync(w.file(name)).toString()).join();
+		for (const secret of ['ntn-knowledge', '描画の回数', 'まとめて描く', 'test-secret-key']) assert.ok(!kept.includes(secret), secret);
+		return 'Slack の記事を、ワーカーが Notion から読み、Web の裏付け 2 回と評価を経て、人の確認待ちになる。検索は資料が先に返り、まとめが後から付く';
+	},
+	// デイリーゴール: 投稿の読み取り、git の証跡、判定
+	async feature_goals(w) {
+		await w.open_features({ CONCORDIA_DAILY_GOALS: '1' }, [`INSERT OR REPLACE INTO discord_config(key,value) VALUES ('daily_goal_channel_id','200000000000000005')`,
+			`INSERT INTO staff_members(platform,platform_user_id,role,first_seen_at,last_seen_at,updated_at) VALUES ('discord','300000000000000001','manager',1,1,1)`]);
+		await until('Discord につながる', () => w.products.gateway);
+		const nexus = await w.nexus_think_api(think_features);
+		w.products.post('200000000000000005', 'Cc: 今日はタイトル画面を仕上げるつもり。タイトル画面が出るところまで。');
+		const goal = await until('ゴールが登録される', () => w.rows('SELECT id, goal_text FROM daily_goals')[0]);
+		assert.equal(goal.goal_text, 'タイトル画面を仕上げる');
+		// 登録を 2 時間前にして、確認の時刻を過ぎさせる
+		await w.stop(w.control);
+		w.sql([`UPDATE daily_goals SET confirmed_at=confirmed_at-7200000`]);
+		await w.open_control();
+		const checked = await until('確認が残る', () => w.rows(`SELECT evidence, judgment FROM daily_goal_checkpoints`)[0], 60_000);
+		assert.ok(checked.evidence.includes('タイトル画面を足した'), checked.evidence);
+		assert.ok(!JSON.parse(checked.evidence).unavailable.includes('git'));
+		assert.equal(JSON.parse(checked.judgment).verdict, 'on_track');
+		assert.ok(w.works_of('daily_goal_git').every((row) => row.read_kind === 'git-log' && row.worker === kWorker));
+		assert.ok(!w.read('worker.log').includes('タイトル画面') && !w.read('worker.log').includes(w.file('repo')));
+		await w.stop(nexus);
+		return '投稿から読み取ったゴールが登録され、確認の時刻に、ワーカーが読んだ git の記録と一緒に判定が残る';
+	},
+});
+
+if (kGate && options['nexus-loop'] && options.asker) Object.assign(scenarios, {
+	// 頼む → 台帳 → ワーカー → Nexus → (偽の) Claude Code → 答えが台帳に入り、機能に 1 度だけ渡る
+	async think(w) {
+		await w.open_thinking();
+		w.nexus_think();
+		const one = await w.answered('one', '問い: ひみつの話');
+		assert.deepEqual([one.outcome, one.text, one.model], ['answered', '偽の答え', 'claude-e2e-1']);
+		assert.deepEqual([w.works().one.state, w.works().one.worker, w.works().one.input, w.works().one.reply], ['closed', kWorker, null, null]); // 渡した後は本文を残さない
+		assert.deepEqual(JSON.parse(w.works().one.usage), { input_tokens: 10, output_tokens: 2 });
+		const shaped = await w.answered('shaped', '形のある問い', { schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false } });
+		assert.deepEqual([shaped.structured, JSON.parse(shaped.text)], [true, { ok: true }]);
+		// 1 回の通信に収まらない入力は、分けて運ぶ
+		const long = 'あ'.repeat(500_000);
+		assert.equal((await w.answered('long', long)).outcome, 'answered');
+		const files = readdirSync(w.dir).filter((name) => name.startsWith('asked.'));
+		assert.equal(files.filter((name) => w.read(name).includes(long)).length, 1);
+		// 返事を失っても、二度目は動かさない
+		assert.equal(w.lines('thought'), 3);
+		for (const op of ['next', 'part', 'finish']) w.near.drop.set(`think ${op}`, 1);
+		assert.equal((await w.answered('lost', '問い')).outcome, 'answered');
+		assert.deepEqual([...w.near.drop.values()], [0, 0, 0]);
+		assert.equal(w.lines('thought'), 4);
+		await until('送り直しを、受け取り済みと答える', () => w.near.seen.some((each) => each.call === 'think' && each.body.includes('duplicate')));
+		// 個人の契約の Nexus は、Web の要る仕事を受けない。後ろの仕事は先に進む
+		assert.equal(await w.ask('web', '調べもの', { webFetchUses: 1 }), null);
+		assert.equal((await w.answered('after', '問い')).outcome, 'answered');
+		assert.equal(w.works().web.state, 'waiting');
+		const kept = ['worker.log', 'control.log', 'nexus-think.log'].map((name) => w.read(name)).join() + ['worker.db', 'think-store/nexus.db'].map((name) => readFileSync(w.file(name)).toString()).join();
+		for (const secret of ['ひみつの話', '偽の答え', w.worker_tokens[kWorker]]) assert.ok(!kept.includes(secret));
+		return '答えが機能に 1 度だけ渡り、使った数とモデルが残る。分けて運ぶ長い入力も、返事を失った時も、動くのは 1 回。Web の要る仕事は待つ。本文はどこにも残らない';
+	},
+	// 途中で落ちた・要らなくなった・トークンを取り消した
+	async think_cut(w) {
+		await w.open_thinking();
+		let nexus = w.nexus_think();
+		const began = (n) => until(`${n} 回目を考え始める`, () => w.lines('thought') === n);
+		const pid = () => Number(w.read('thought').trim().split('\n').at(-1));
+		const over = { aheadMs: 7 * 60_000 }; // 仕事の上限 1 分と、待つ 5 分を過ぎた時計
+		await w.ask('killed', '答えるまで 40 秒');
+		await began(1);
+		await w.stop(nexus, 'SIGKILL');
+		try { process.kill(pid(), 'SIGKILL'); } catch { /* もう居ない */ }
+		nexus = w.nexus_think();
+		assert.equal((await w.answered('next', '問い')).outcome, 'answered'); // 上がり直した後、次の仕事へ進む
+		assert.equal(w.lines('thought'), 2);
+		assert.equal(await w.ask('killed', '答えるまで 40 秒'), null); // 動かしたか分からない間は、待つ
+		const lost = await w.ask('killed', '答えるまで 40 秒', over);
+		assert.deepEqual([lost.outcome, lost.reason], ['failed', 'unknown']);
+		// トークンを取り消すと、答えは届かない。任せ直すと、もう 1 度考えずに届く
+		await w.ask('revoked', '答えるまで 6 秒');
+		await began(3);
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		await sleep(12_000);
+		assert.equal(await w.ask('revoked', '答えるまで 6 秒'), null);
+		assert.equal(w.works().revoked.state, 'running');
+		assert.equal(await w.ask('later', '問い'), null);
+		await sleep(3000);
+		assert.equal(w.works().later.state, 'waiting');
+		await w.trust({ thinking: true });
+		assert.equal((await w.answered('revoked', '答えるまで 6 秒', {}, 90_000)).outcome, 'answered');
+		assert.equal((await w.answered('later', '問い', {}, 90_000)).outcome, 'answered');
+		assert.equal(w.lines('thought'), 4);
+		// 終わった仕事は、次の知らせ (1 分ごと) で考えるのをやめる
+		await w.ask('ended', '答えるまで 300 秒', { timeoutMs: 600_000 });
+		await began(5);
+		assert.equal((await w.ask('ended', '答えるまで 300 秒', { aheadMs: 16 * 60_000 })).reason, 'unknown');
+		assert.ok(alive(pid()));
+		await until('考えるのをやめる', () => !alive(pid()), 80_000);
+		assert.equal((await w.answered('last', '問い')).outcome, 'answered');
+		assert.equal(w.lines('thought'), 6);
+		return '途中で落ちた仕事は二度と動かさず、管制が unknown で終える。取り消したトークンでは答えも次の仕事も通らず、任せ直すと考え直さずに届く。終わった仕事は 1 分ほどで考えるのをやめる';
+	},
+	// どれか 1 つでも切なら、考える仕事は渡らない
+	async think_off(w) {
+		await w.open_thinking({ flag: false });
+		const next = async () => { const { status, body } = await ask_worker(w.file('worker.sock'), { call: 'think', body: JSON.stringify({ op: 'next', claim: 'a'.repeat(40) }) }); return [status, body.error]; };
+		assert.equal(await w.nexus_think(false).gone, 0); // Nexus の側が切
+		assert.deepEqual(readdirSync(w.file('think-store')), []);
+		assert.equal(await w.ask('one', '問い'), null);
+		assert.deepEqual(await next(), [503, 'thinking_not_open']); // 管制の旗が切
+		let nexus = w.nexus_think();
+		await until('断られて間を空ける', () => w.near.count('think') > 0);
+		await sleep(4000);
+		await w.stop(nexus);
+		w.more.control = { CONCORDIA_DELEGATED_THINKING: '1' };
+		await w.restart_control();
+		await w.trust({});
+		assert.deepEqual(await next(), [403, 'thinking_not_allowed']); // 任せていないワーカー
+		const before = w.near.count('think');
+		nexus = w.nexus_think();
+		await until('断られて間を空ける', () => w.near.count('think') > before);
+		await sleep(4000);
+		assert.deepEqual([w.works().one.state, w.lines('thought')], ['waiting', 0]);
+		return 'Nexus が切・管制の旗が切・任せていないワーカーの、どれでも何も考えない';
 	},
 });
 

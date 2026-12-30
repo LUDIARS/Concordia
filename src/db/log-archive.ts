@@ -78,6 +78,22 @@ function archiveFileName(table: string, now: Date): string {
   return `${table}-${stamp}.zip`;
 }
 
+/**
+ * 既にある zip は上書きしない。 退避済みの行は DB から消えているので、 同名で書くと先の退避分を失う。
+ * 同じミリ秒の退避が重なったら `-2`, `-3` … を付けて別のファイルにする。
+ */
+async function writeNewArchive(dir: string, fileName: string, zip: Buffer): Promise<string> {
+  for (let attempt = 1; ; attempt += 1) {
+    const path = join(dir, attempt === 1 ? fileName : fileName.replace(/\.zip$/, `-${attempt}.zip`));
+    try {
+      await writeFile(path, zip, { flag: "wx" });
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+}
+
 const defaultYield = (): Promise<void> => new Promise<void>((resolve) => { setImmediate(resolve); });
 
 /**
@@ -133,13 +149,12 @@ export async function archiveAndPurgeOlderThan(
   }
 
   await mkdir(options.archiveDir, { recursive: true });
-  const archivePath = join(options.archiveDir, archiveFileName(spec.table, now));
   const zip = await buildZip(
     [{ name: `${spec.table}.jsonl`, data: Buffer.from(`${lines.join("\n")}\n`, "utf8") }],
     now,
   );
   // 削除は zip がディスクに載ってから。 ここで失敗したら 1 行も消さずに投げ返す。
-  await writeFile(archivePath, zip);
+  const archivePath = await writeNewArchive(options.archiveDir, archiveFileName(spec.table, now), zip);
 
   // 削除は rowid の範囲で行う。 IN (...) だと 1 文あたりのバインド変数上限
   // (SQLITE_MAX_VARIABLE_NUMBER) に chunkSize が縛られるうえ、 読みと消しの間に

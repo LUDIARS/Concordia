@@ -114,8 +114,8 @@ LAPILLI_TEST("口: 走行の一覧は、自分の終わっていない物だけ"
 	auto list = t.get("/v1/chat/sessions");
 	LAPILLI_CHECK_EQ(list.status, 200);
 	LAPILLI_CHECK_EQ(list.body.at("items").dump(),
-		std::string(R"([{"site_id":"site-a","run_id":"run-1","title":"受け口のテストを足す","project":"Concordia","provider":"claude","state":"active","connected":true,"observed_at":"2026-12-24T00:00:00.000Z"},)")
-			+ R"({"site_id":"site-a","run_id":"run/2","title":null,"project":"Concordia","provider":"claude","state":"waiting","connected":true,"observed_at":"2026-12-24T00:00:00.000Z"}])");
+		std::string(R"([{"site_id":"site-a","run_id":"run-1","title":"受け口のテストを足す","project":"Concordia","provider":"claude","state":"active","connected":true,"observed_at":"2026-12-24T00:00:00.000Z","assistant":false},)")
+			+ R"({"site_id":"site-a","run_id":"run/2","title":null,"project":"Concordia","provider":"claude","state":"waiting","connected":true,"observed_at":"2026-12-24T00:00:00.000Z","assistant":false}])");
 	t.relay.site_disconnected("site-a");
 	t.wall += nexus::kStaleAfterMs + 1;
 	list = t.get("/v1/chat/sessions");

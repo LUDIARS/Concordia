@@ -49,6 +49,7 @@ ControlAnswer RelayControl::attempt(session_runs::AttemptCall call, const std::s
 ControlAnswer RelayControl::recover(const std::string& body) { return ask(kRunRelayAttempt, Json{{"call", kRunRelayRecover}, {"proof", ""}, {"body", body}}); }
 ControlAnswer RelayControl::put(RelayCall call, const std::string& body) {
 	if (call == RelayCall::Think) return {503, R"({"error":"thinking_not_open"})"};	//この道には操作が無い
+	if (call == RelayCall::Loop) return {503, R"({"error":"loop_not_open"})"};
 	return ask(call == RelayCall::State ? kRunRelayState : kRunRelayHarness, Json{{"body", body}});
 }
 

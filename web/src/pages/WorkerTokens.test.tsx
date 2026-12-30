@@ -32,7 +32,7 @@ describe("WorkerTokens", () => {
     render(<WorkerTokens call={async <T,>(path: string, body?: unknown) => (path === "" && body ? { worker: "concordia_worker_vm", token: "ccw_secret" } as T : call!<T>(path, body))} />);
     await screen.findByText("concordia_worker_office");
     fireEvent.change(screen.getByLabelText("ワーカーの名前"), { target: { value: "concordia_worker_vm" } });
-    fireEvent.change(screen.getByLabelText(/任せる拠点/), { target: { value: "a, b" } });
+    fireEvent.change(screen.getByLabelText(/^任せる拠点/), { target: { value: "a, b" } });
     fireEvent.click(screen.getByRole("button", { name: "トークンを出す" }));
     const shown = await screen.findByRole("region", { name: "出したトークン" });
     expect(within(shown).getByText("ccw_secret")).toBeTruthy();

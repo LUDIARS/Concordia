@@ -39,7 +39,7 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 |---|---|
 | `v` | 2 |
 | `id` | 要求の番号。答えと合わせるため |
-| `call` | `hello`・`launcher`・`attempt`・`state`・`harness` |
+| `call` | `hello`・`launcher`・`attempt`・`state`・`harness`・`think`・`loop` |
 | `params` | 取り次ぎの中身 |
 | `known` | 予約の問い合わせで、持っている答えの SHA-256。同じなら 304 で中身を返さない |
 
@@ -56,6 +56,7 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 | ワーカーの名前 | `concordia_worker_` で始まる小文字の英数字と下線、50 文字まで |
 | 任せる拠点 | 登録のある拠点だけ。1 つの拠点を 2 台に任せない |
 | 考える仕事も任せるか | 出す時に選ぶ。既定は任せない。入れ替えても変わらない |
+| オートループを任せる拠点 | 出す時に、任せる拠点の中から 1 つ選ぶ。既定は無し。入れ替えても変わらない (第 10 章) |
 | 出した人・終わらせた人 | Cernere の利用者の番号 |
 | 期限 | 1〜365 日。画面の初めの値は 90 日 |
 | 最後に使った時刻 | 1 分ごとの細かさ |
@@ -141,3 +142,41 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 - 15 秒までの答えを待つ。WebSocket は 25 秒ごとの確かめで保つ
 
 CloudFront を前に置くときは、同じ機械の nginx で TLS を受ける。設定のひな形は `native/deploy/worker-entrance.conf.in`。CloudFront が付ける合言葉の見出しが無い要求を、管制に渡す前に断る。
+
+## 10. オートループの頼み (`loop`)
+
+コードの側の名前は `SPEC-CC-WORKER-GATE-LOOP`。
+
+各自の Nexus が回すオートループ ([auto-loop-cc.md](auto-loop-cc.md)) の届け出を、ワーカーが運ぶ。契約は `cc-loop/1`、本文は `{"contract":"cc-loop/1","op":…,"params":…}` の 3 つだけ (256 KiB まで)。
+中身と答えは、拠点のトークンで名乗る口と同じ。別の判断は足さない。
+
+| `op` | `params` | 同じ中身の口 |
+|---|---|---|
+| `status`・`claim`・`results` | その口の本文 | `POST /v1/nexus/loop`・`…/claims`・`…/results` |
+| `settings` | その口の本文 | `POST /v1/nexus/settings` |
+| `cards` | その口の本文 | `POST /v1/nexus/cards` |
+| `answers` | 読まない | `GET /v1/nexus/answers` |
+| `ack` | その口の本文 | `POST /v1/nexus/answers/ack` |
+
+- **だれの Nexus かは、接続の身元で決める。** トークンの「オートループを任せる拠点」が、その拠点になる。本文に拠点の欄は無く、書けば 400
+- 拠点の持ち主は `CONCORDIA_NEXUS_OWNERS`。設定を認める・カードに答えるのは、その人だけ (道が替わっても同じ)
+
+| 答え | 意味 |
+|---|---|
+| 403 `loop_not_allowed` | トークンが、オートループを任せていない (既定) |
+| 403 `site_not_active` | 任せた拠点の登録が無い |
+| 503 `loop_not_open` | 管制がまだつないでいない。Tailscale の道はいつもこれ |
+| 503 `nexus_loop_disabled` | 旗 `CONCORDIA_NEXUS_LOOP` が切。`settings` と `cards` も含めて、どの `op` も同じ |
+| 404 `not_found` | 知らない `op` |
+
+ワーカーは中を読まず、控えず、送り直さない。送り直しは Nexus が同じ番号でする。
+
+## 管制の固有URL（追加提案、旧口の移行期間）
+
+登録名をIDとして POST `/worker/{worker}/call` と GET `/worker/{worker}/ws` を追加する。既存の一意な登録名・トークン表・期限・回転・失効・サイト制約を使う。新しい子は固有URLを使い、親を先に更新する。親はパス、x-concordia-worker、Bearerの所有者の一致を要求する。旧口も認証は必須。TLSを入口で終端し、平文の区間は専用loopbackだけ。別親への権限は付与しない。
+
+既存の人向け管理口と承認手続きは変更しない。Cr停止中にも専用の管理用接続を初期化できるよう、親が明示的に CONCORDIA_LOCAL_WORKER_ENROLLMENT=1 を指定した時のみ、親機のloopbackから POST `/v1/admin/worker-tokens/control/issue` を追加する。転送・ブラウザ・混在資格は不可。既存の管理ヘッダーを要求し、登録済み1拠点・1日分のみ、思考と自動ループ権限なし。親がランダムな登録名とBearerを作り、名前の接頭辞を分ける。rotate/revokeは同じ管理口でこの方式の登録だけを対象とする。管理トークンを子へ渡さない。サービス実行時のCr認可は独立に維持する。
+
+管理CLI相当の直接HTTPで issue は `{"site":"登録済み拠点名"}`、同じ control 配下の rotate と revoke は `{"worker":"発行された登録名"}` をPOSTする。issue と rotate の応答は worker, token, expiresAt を含むので保管・ログ出力しない。失効時には新旧両方を止める。子の設定には既存の CONTROL_URL（HTTPSのオリジン）、NAME、TOKEN を CONCORDIA_WORKER_ 接頭辞で渡す。認可済みの親子管理に限り、既存SSO、拠点のトークン、ジョブの交換資格とは別に検証する。
+
+Linuxでの独立検収は、ビルド出力を B として `node native/tests/e2e/worker_control.mjs "$B/concordia" "$B/src/worker/concordia-worker"`。TLS終端、起動役とランナーは試験用。親子は実バイナリ、個別の一時DBを用い、合成1フレームの取得と結果返却、切断、再送、拒否、終了を検査する。本番サービスや外部プロバイダーには接続しない。

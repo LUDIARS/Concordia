@@ -16,12 +16,22 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 
 ## 届ける 1 組
 
-CI (`.github/workflows/native.yml`) は、テストに通ったビルドを画面 (`web/dist`) と合わせて 1 組にし、別のフォルダに広げて起動まで確かめてから成果物に残す。名前は `concordia-native-linux-x64` と `concordia-native-windows-x64`。main の物は 90 日、枝の物は 7 日で消える。
+CI (`.github/workflows/native.yml`) は、テストに通ったビルドを画面 (`web/dist`) と合わせて 1 組にし、別のフォルダに広げて起動まで確かめてから成果物に残す。名前は `concordia-native-linux-x64`。main の物は 90 日、枝の物は 7 日で消える。
+
+Windows は CI で回さない (2026-12-30 の決定)。Windows の PC で、同じ道具を使ってまとめる。`--revision` には、ビルドした作業場所の `git rev-parse HEAD` を書く。
+
+```sh
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure --timeout 300
+npm --prefix web ci
+cd web && npx --no-install vite build && cd ..
+node native/tools/package.mjs make --build build/native --revision <コミットの 40 桁> --web web/dist --out out/package
+```
 
 受け取った PC では、使うコミットを自分で書いて確かめる。コミット・OS・CPU・SHA-256 のどれかが違うと広げない。
 
 ```sh
-node native/tools/package.mjs check --from <成果物のフォルダ> --revision <コミットの 40 桁> --to <無いか空のフォルダ>
+node native/tools/package.mjs check --from <1 組のフォルダ> --revision <コミットの 40 桁> --to <無いか空のフォルダ>
 node native/tools/package.mjs smoke --dir <広げたフォルダ>
 ```
 
@@ -68,14 +78,14 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_MANAGEMENT` | `1` で CDGD のマネジメント (P9、決定 63) の書く側を開く: 任務・変更の受付・依頼・遮断器の書き込み、連合のタスク台帳への払い出し、Discord の「cdgd管理」のカード。`CONCORDIA_DB_PATH` が要る。払い出しには連合の待ち受け (`CONCORDIA_FEDERATION_LISTEN=1`) も要る。TS 版と同じ表とチャンネルに書くので、入れ替えまでは本番で点けない |
 | `CONCORDIA_MANAGEMENT_LISTEN` ほか | dots 専用の入口 (決定 63)。`1` で点け、`_LISTEN_PORT` が必須、`_LISTEN_HOST` は既定 127.0.0.1 (`tailscale` なら 100.64.0.0/10 を探す)。公開するときは `CONCORDIA_MANAGEMENT_PUBLIC_HOST` と `CONCORDIA_MANAGEMENT_CF_ACCESS_TEAM_DOMAIN`・`_AUD` (無ければ Excubitor の注入の `cloudflareAccess`)。`CONCORDIA_MANAGEMENT=1` のときだけ立つ |
 | `CONCORDIA_BOUNTY` | `1` でバグバウンティ (P9、決定 64) の書く側を開く: 報告の受付・仕分け・修正・催し、Actio の課題、Discord の `/bug` と「バグ報告」。`CONCORDIA_DB_PATH` が要る。仕分けと hotfix の払い出しには連合の待ち受け (`CONCORDIA_FEDERATION_LISTEN=1`) も要り、無ければ人の判断を待つ。TS 版と同じ表・チャンネル・コマンドを使うので、入れ替えまでは本番で点けない |
-| `CONCORDIA_AI` | `1` で Cc 自身の AI の呼び出しを開く (P9、決定 71)。全部 `ai/caller` を通り、組織の API キーと予算 (`/v1/admin/budgets`) が要る。組織の月の上限を決めるまでは呼ばない。`CONCORDIA_DB_PATH` が要る。切のときは、使う機能は「使えない」と理由を見せ、予算を書く口は 503 `ai_disabled` |
-| `CONCORDIA_ANTHROPIC_API_KEY` | 組織名義の API キー。起動時に読み取って環境から外し、ログ・応答に出さない。個人契約の CLI ログインは使わない |
-| `CONCORDIA_TEAM_DISCUSSION`・`CONCORDIA_TEAM_DISCUSSION_REPLY` | `1` でチームの議論のまとめ (30 分静かになったら「AI通知」へ) と、質問への自動の返事を別々に開く (P9、決定 71・72)。どちらも切なら投稿を集めず、Discord へ何も書かない。`CONCORDIA_MODE=org`・`CONCORDIA_DB_PATH`・`CONCORDIA_DISCORD_ENABLED=1`・`CONCORDIA_DISCORD_GATEWAY=1`・`CONCORDIA_AI=1` が要る |
+| `CONCORDIA_AI` | 無くなった (計画の決定 92)。管制は AI を呼ばず、AI の API キーも読まない。`1` のままなら、黙って AI の機能が止まらないように、起動を断って `CONCORDIA_DELEGATED_THINKING` を案内する。前に渡していた AI の API キーの環境変数は、管制の機械の設定からも外す (残すと、子のプロセスに引き継がれる) |
+| `CONCORDIA_TEAM_DISCUSSION`・`CONCORDIA_TEAM_DISCUSSION_REPLY` | `1` でチームの議論のまとめ (30 分静かになったら「AI通知」へ) と、質問への自動の返事を別々に開く (P9、決定 71・72)。どちらも切なら投稿を集めず、Discord へ何も書かない。`CONCORDIA_MODE=org`・`CONCORDIA_DB_PATH`・`CONCORDIA_DISCORD_ENABLED=1`・`CONCORDIA_DISCORD_GATEWAY=1` と、`CONCORDIA_DELEGATED_THINKING=1` が要る |
 | `CC_NOTION_TOKEN_TEAM_DISCUSSION` | 返事の資料に使う Notion の integration のトークン (読むだけ)。設定 `team_discussion_notion_pages` のページを共有しておく。起動時に読み取って環境から外す。無ければ Notion を使わず、理由を記録に出す |
-| `CONCORDIA_AI_MODEL_OPUS` / `_SONNET` / `_HAIKU` / `_FABLE` | 役割ごとのモデル ID を替えるとき。単価表に無いモデルは呼ばない |
-| `CONCORDIA_DAILY_GOALS` | `1` でデイリーゴール (P9、決定 71) を動かす: Discord の「デイリーゴール」への投稿からの登録と聞き返し、1 時間ごとの証跡集めと判定、不調の知らせ、9 時の知らせ、締切のまとめと Memoria への記載。`CONCORDIA_DB_PATH`・`CONCORDIA_DISCORD_ENABLED=1`・`CONCORDIA_DISCORD_GATEWAY=1` が要る (本文を読むので MESSAGE_CONTENT の intent も)。自由な文の読み取りと判定は `CONCORDIA_AI=1` のときだけ。時刻と間隔は設定の `daily_goal.*`、一時の停止は `/v1/admin/workflows` の `daily_goal`。日付はこの機械の現地時刻。切のとき Discord にも外にも書かない |
+| `CONCORDIA_AI_MODEL_OPUS` / `_SONNET` / `_HAIKU` / `_FABLE` | 委託する仕事の費用を見積もるときの、役割ごとのモデル ID を替えるとき。単価表に無いモデルの仕事は頼まない |
+| `CONCORDIA_DAILY_GOALS` | `1` でデイリーゴール (P9、決定 71) を動かす: Discord の「デイリーゴール」への投稿からの登録と聞き返し、1 時間ごとの証跡集めと判定、不調の知らせ、9 時の知らせ、締切のまとめと Memoria への記載。`CONCORDIA_DB_PATH`・`CONCORDIA_DISCORD_ENABLED=1`・`CONCORDIA_DISCORD_GATEWAY=1` が要る (本文を読むので MESSAGE_CONTENT の intent も)。自由な文の読み取りと判定は `CONCORDIA_DELEGATED_THINKING=1` のときだけ。時刻と間隔は設定の `daily_goal.*`、一時の停止は `/v1/admin/workflows` の `daily_goal`。日付はこの機械の現地時刻。切のとき Discord にも外にも書かない |
 | `CONCORDIA_MEMORIA_URL` | 日のまとめを書く Memoria (既定 `http://127.0.0.1:5180`) |
-| `CONCORDIA_KNOWLEDGE_FLOW` | `1` でナレッジフロー (P9、決定 71) を動かす: 監視先の Discord (`CONCORDIA_DISCORD_GATEWAY=1` のとき)・Slack (`CC_KNOWLEDGE_SLACK_SCOPES` のチャンネル、Socket Mode のとき) の投稿と 📚 から記事 URL を受け、本文の取得 → 裏付けの検索 2 回 → 評価を 1 件ずつ進め、スレッドへ知らせ、採用した資料を Memoria へ渡す。`CONCORDIA_DB_PATH` が要る。記事のタスクはプロジェクト `Cc` の Actio の紐付けに作る。AI は `CONCORDIA_AI` の口だけで、使えないときは理由を付けて保留にする。TS 版のワーカーと同じ表に書くので、両方を同時に動かさない。既定は切 |
+| `CONCORDIA_DELEGATED_THINKING` | `1` で、AI を使う機能 (ナレッジ検索・ナレッジフロー・デイリーゴール・議論) の「考える仕事」を、台帳 (`thinking/ledger`) を通して環境の Nexus に頼む。管制は AI を呼ばない。`CONCORDIA_DB_PATH` が要る。作業コピーの git の記録と Notion も環境のワーカーに読ませるので、`CC_NOTION_TOKEN_…` があっても使わない。費用は予算 (`/v1/admin/budgets`) で見るので、組織の月の上限を決めるまでは頼まない。`CONCORDIA_WORKER_GATE_URL` が要る。担当ワーカーがつながるまでは「受ける環境が無い」と見せて待つ。既定は切で、切なら、使う機能は「使えない」と理由を見せ、予算を書く口は 503 `ai_disabled`。約束は `spec/feature/delegated-thinking.md` |
+| `CONCORDIA_KNOWLEDGE_FLOW` | `1` でナレッジフロー (P9、決定 71) を動かす: 監視先の Discord (`CONCORDIA_DISCORD_GATEWAY=1` のとき)・Slack (`CC_KNOWLEDGE_SLACK_SCOPES` のチャンネル、Socket Mode のとき) の投稿と 📚 から記事 URL を受け、本文の取得 → 裏付けの検索 2 回 → 評価を 1 件ずつ進め、スレッドへ知らせ、採用した資料を Memoria へ渡す。`CONCORDIA_DB_PATH` が要る。記事のタスクはプロジェクト `Cc` の Actio の紐付けに作る。AI は委託 (`CONCORDIA_DELEGATED_THINKING=1`) だけで、使えないときは理由を付けて保留にする。TS 版のワーカーと同じ表に書くので、両方を同時に動かさない。既定は切 |
 | `CC_KNOWLEDGE_SLACK_SCOPES` | 任意。Slack で受ける場所 (`<チーム>/<チャンネル>` をカンマ区切り。TS 版と同じ)。画面で足した監視先も受ける |
 | `CC_NOTION_TOKEN_KNOWLEDGE_FLOW` | Notion の記事を読む integration のトークン (読むだけ)。起動時に読み取って環境から外す。無ければ Notion の記事は理由を付けて保留にする |
 | `CONCORDIA_KNOWLEDGE_SEARCH` | `1` でナレッジ検索 (P9、決定 71) を動かす: Slack の `@Bot ナレッジ検索 <語>` とワークフローのステップに、採用したナレッジ・`notion_map_*`・`chat_knowledge_chunks` (読むだけ) から探してまとめて答え、5 分ごとに文書のタグを付ける。`CONCORDIA_DB_PATH`・`CONCORDIA_SLACK_ENABLED=1`・`CONCORDIA_SLACK_SOCKET_MODE=1` が要る。AI が使えないときは理由と見つかった資料だけを返す。既定は切 |
@@ -84,7 +94,8 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_REACTIONS` | `1` でリアクション操作 (RWF、決定 71) を動かす: 依頼窓口のスレッドと TS 版のセッションのスレッドの投稿への Discord のリアクションを受け、割り当てを引いて連合のタスク台帳へ積む。割り当て・権限・方針の設定の書く口もこれで開く。`CONCORDIA_DB_PATH` と設定の鍵が要る。受けるには `CONCORDIA_DISCORD_GATEWAY=1` も要る。設定の `reaction_workflow_enabled` が切なら何もしない。切のとき書く口は 503 `reactions_disabled` |
 | `CONCORDIA_DIRECTOR` | `1` で Director の案件・工程を書く口と、30 分ごとの状態の確かめ (済み・止まり・停滞の記録、目標の面の状態カード、人の判断が要るときの管制への知らせ) を動かす (決定 71)。工程は起動しない。`CONCORDIA_DB_PATH` が要る。切のとき書く口は 503 `director_disabled` |
 | `CONCORDIA_CRON_AGENTS` | `1` で定時ジョブ (決定 71) を動かす: 宛先 (dots・duet・muse・grok・gemini) を決めたジョブだけを日本時間の予定で指令にし、返事が無ければ同じ指令 ID のまま送り直す (全部で 3 回。使い切ったら失敗にして管制へ知らせる)。指令の口 `/v1/instructions` もこれで開く。`CONCORDIA_DB_PATH` と設定の鍵が要る。切のとき宛先の書く口は 503 `cron_agents_disabled` |
-| `CONCORDIA_NEXUS_LOOP` | `1` で、各自の Nexus が回すオートループの状態 (`POST /v1/nexus/loop`・`/claims`・`/results`、決定 87) を受け、日報を出す。`CONCORDIA_DB_PATH` が要り、受けるには連合の口も要る。既定は切。切でも見る口と掃除は動く。点ける前に、Nexus の側に同じ点検が入っていることを確かめる。形は `spec/feature/auto-loop-cc.md` |
+| `CONCORDIA_NEXUS_LOOP` | `1` で、各自の Nexus が回すオートループの状態 (`POST /v1/nexus/loop`・`/claims`・`/results`、決定 87) を受け、日報を出す。`CONCORDIA_DB_PATH` と `CONCORDIA_NEXUS_SETTINGS=1` が要り (欠ければ起動しない)、受けるには連合の口も要る。既定は切。切でも見る口と掃除は動く。点ける前に、Nexus の側に同じ点検が入っていることを確かめる。形は `spec/feature/auto-loop-cc.md` |
+| `CONCORDIA_NEXUS_SETTINGS` | `1` で、各自の Nexus の設定を緩める変更を受けてカードに出し、その拠点の持ち主が画面で認めるまで効かせない (`/v1/nexus/settings`、決定 90)。`CONCORDIA_DB_PATH` が要り、受けるには連合の口、認めるには Cernere の SSO と `CONCORDIA_NEXUS_OWNERS` も要る。既定は切 (切なら 503 `nexus_settings_disabled`)。形は `spec/feature/nexus-cc-settings.md` |
 | `CONCORDIA_SESSION_RUNS` | `1` で、登録したワークフローの仕事をクラウドのセッションで 1 回だけ動かす台帳 (`/v1/session-runs`・`/v1/nexus/session-runs`・`/v1/admin/session-runs`) を開く。Cc は実行権と 1 回限りの鍵を出すだけで、セッションは起こさない。`CONCORDIA_DB_PATH` と下の 2 つが要る (欠ければ起動しない)。起動役が呼ぶ口には `CONCORDIA_FEDERATION_LISTEN=1` も要る。`1`・`0` 以外は起動しない。既定は切 (切なら 503 `session_runs_disabled`)。形は `spec/feature/session-runs.md` |
 | `CONCORDIA_SESSION_RUN_SECRET` | 鍵を計算するための Cc の秘密 (32 バイト以上)。起動時に読み取って環境から外し、ログ・応答に出さない。変えると、動いている実行の送り直しに答えられなくなる |
 | `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 台帳の世代の控えのファイル (DB のフォルダの外の絶対パス)。DB が前の控えに戻されたことを、これと比べて見つける。DB と一緒に控え・復元の対象にしない |
@@ -95,7 +106,7 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_INSTRUCTIONS_PUBLIC_HOST` | `/v1/instructions` を外へ出すホスト名。この宛先とトンネル経由の要求は、設定 `agent_instructions.intake_token` の鍵が要る |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |
 | `CONCORDIA_MANAGEMENT_TOKEN`・`CONCORDIA_BASE_URL`・`CONCORDIA_MANAGEMENT_CF_CLIENT_ID` / `_SECRET` | 別の実行ファイル `concordia-management-mcp` (dots の PC で動く CDGD の MCP server、stdio、決定 66) だけが読む。任務のトークンが要り、Cloudflare Access のサービストークンは両方か無し |
-| `CONCORDIA_ASSISTANT_CHAT` | `1` で Web から Cc の AI と話す口 (`/v1/chat/assistant`) を開く (P9、決定 83)。AI は組織の API キーと予算で呼び、道具は操作の一覧の `read` と `write` だけを本人の見える範囲で使う。人の権限が要る操作は動かせない。会話は表 `assistant_chat_threads`・`assistant_chat_messages` (C++ 版だけの表) に最後の発言から 30 日残す。`CONCORDIA_AI=1` と `CONCORDIA_DB_PATH` が要り、欠けていれば起動しない |
+| `CONCORDIA_ASSISTANT_CHAT` | `1` で Web から Cc の AI と話す口 (`/v1/chat/assistant`) を開く (P9、決定 91)。相手は本人の Nexus が開くセッションで、Cc は AI を呼ばず、会話も残さない。Nexus に渡す短い資格で使えるのは、操作の一覧の `read` と `write` だけで、本人の見える範囲に限る。`CONCORDIA_SESSION_CHAT=1` が要り、欠けていれば起動しない |
 | `CONCORDIA_INTERFACES` | `1` でクライアントの鍵 (`x-concordia-client-token`) を受ける (P9、決定 81)。鍵は `/v1/admin/interface-clients` で作り、グループと段 (`cards:read` など) を絞る。操作の一覧に無い口と、人の権限が要る操作は、鍵では使えない。`CONCORDIA_DB_PATH` が要る |
 | `CONCORDIA_BASE_URL`・`CONCORDIA_CLIENT_TOKEN`・`CONCORDIA_ADMIN_TOKEN` | 別の実行ファイル `concordia-cli` と `concordia-mcp` の接続先と鍵 (P9、決定 81)。管理トークンは CLI の人の権限が要る操作だけが使い、端末での確かめも要る。使い方は `spec/feature/cc-interfaces.md` |
 | `CONCORDIA_PRIVATE_ROOMS` | `1` で閉じた Discord のチャンネル (P9、決定 65) を扱う: 個人相談の `/hideout` と、報告用のプライベートチャンネルの作成。`CONCORDIA_DB_PATH`・`CONCORDIA_DISCORD_ENABLED=1`・`CONCORDIA_DISCORD_GATEWAY=1` が要る。TS 版と同じ表・カテゴリ・コマンドを使うので、入れ替えまでは本番で点けない |
@@ -120,6 +131,10 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` | 公開ホストの SSO と同じ値。サービス間の通信を開くときも必須 (Cernere とのセッションを開く) |
 | `CONCORDIA_*_RETENTION_DAYS` | 保存期間の日数 (TS 版と同じ 8 つの名前と既定: LOG_ARCHIVE 30・CHANNEL_ARCHIVE 30・HUMAN_MESSAGE_BODY 30・DELIVERED_INPUT_BODY 3・PERSONAL_METADATA 180・ONE_SHOT_PROMPT 30・ONE_SHOT_AUDIT 180・POLICY_VIOLATION_BLOCK 365)。C++ 版が使うのは今は PERSONAL_METADATA だけだが、旗に関わらず全部を確かめ、正の整数でない・監査の期間が本文の期間より短いときは起動しない (TS 版と同じ文) |
 | `CONCORDIA_DESK` | `1` で依頼窓口 (P7h、決定 44) の書く側を点ける: 新しい依頼の受付 (`POST /v1/desk/requests`)・人の操作 (対象を選ぶ・台帳へ積み直す・ランナーの着手の確認)・2 秒ごとの振り分け (本文の先頭の `[略号]`・語か `project` で登録簿 (`project_codes`) のプロジェクトを決め、Actio に `desk:<依頼 ID>` のタスクを作り、連合のタスク台帳に積む。Cc は LLM のセッションを起こさない)・確認の要る依頼の管制カード (`desk-project-selection`・`desk-routing-issue`)。台帳は `CONCORDIA_FEDERATION_LISTEN=1` のときだけで、無ければ Actio への登録で止める。持ち主からの依頼 (管理トークン・同じオリジンの画面からの持ち主の SSO・持ち主の Discord) はどのランナーも受け取れ (個人のランナーは契約 `subscription`)、それ以外は `untrusted_input` で積む (専用の組織ランナーだけ)。`CONCORDIA_DISCORD_GATEWAY=1` で `discord_config` の `chores_channel_id` があれば、そのチャンネルの投稿 1 件を依頼 1 件として受け (セッション操作の権限、つまり持ち主だけ)、投稿からスレッドを作って受付・状態・カードの開閉・催促を出す (intent に GUILD_MESSAGES・MESSAGE_CONTENT が要る。チャンネルは作らない)。表は TS 版と同じ `desk_requests` (移行 156・162) で、DB があれば切でも作るか確かめ、C++ 版の列 `requester_trusted` だけは足す。読む口 (`GET /v1/desk/requests`) は切でも答える。`1`・`0` 以外と、`1` で `CONCORDIA_DB_PATH` が無いときは起動しない。既定は切 (TS 版と同じ表・チャンネルに書くので P10 まで本番で点けない) |
+| `CONCORDIA_INSTRUCTIONS` | 既定OFF。専用の隔離DBでローカル管理者に限り指令を登録・取得・ACK・結果報告できる。`CONCORDIA_CRON_AGENTS=1`、公開用ホスト指定、既存の親配送台帳との併用は拒否。稼働中のDBを使い回さない。 |
+| `CONCORDIA_DESK_DELIVERY` | 依頼窓口の配信先。`muse` で Actio + 連合台帳の代わりに指令キューへ `agent=muse, type=run_task` で積む (前提: `CONCORDIA_DESK=1` と `CONCORDIA_INSTRUCTIONS=1`、欠ければ起動しない)。`ledger`・未設定は既存の配信先。それ以外の値は起動しない。muse のとき trusted でない依頼は Muse へ流さず `routing_issue=delivery` で止める。指令の ack で claimed / running、done で finished、failed は launch 扱い (retry-launch で新しい指令を積み直す) |
+| `CONCORDIA_DESK_PROJECTS` | Muse配信で登録簿が空のときだけ使うローカルの初期候補。JSON配列 `[{code, project, repo_path}]`。既存登録は上書きしない。 |
+| `CONCORDIA_SESSIONS` | 既定OFF。専用DBと直接loopbackの管理者認証が必要。既存Lapilliの同一ポートで `/ws?session=<id>` を受ける。登録確認値が必要なら `X-Concordia-Enrollment` ヘッダーのみ。URL内の確認値は拒否。Nexus観測元があれば `/v1/monitor/conflicts` は従来のNexus表示を維持する。 |
 | `CONCORDIA_WORKSPACE_ROOT` / `CONCORDIA_WORKSPACE_ROOTS` / `LUDIARS_ROOT` | 直指定の提出 (`POST /v1/prs/local/direct`) とチェックアウトの錠が許す作業の根 (TS 版と同じ読み方。`schema_meta` の `admin.workspace_roots` (無ければ `admin.workspace_root`) があればそちらが先、`ROOTS` は `;` 区切り) |
 | `CONCORDIA_DISCORD_ENABLED` | `1` で管制カードの催促を Discord の管制チャンネルへ出す (REST。Gateway は下の `CONCORDIA_DISCORD_GATEWAY`)。`CONCORDIA_DISCORD_TOKEN` (Bot のトークン) と `CONCORDIA_DISCORD_CONTROL_CHANNEL_ID` と `CONCORDIA_DB_PATH` が要る。持ち主の付いたカードは出さない。`CONCORDIA_DISCORD_API_BASE` はテスト用 (https か http://127.0.0.1:<port> だけ) |
 | `CONCORDIA_DISCORD_STATUS_CHANNEL_ID` | 任意。`CONCORDIA_DISCORD_ENABLED=1` のとき、Excubitor の観測からサービスの稼働の表をこのチャンネルの投稿に 1 分ごとに書き換える (通知を鳴らさない・メンションしない)。台帳は `discord_config` 表 (TS 版と同じキー)。Excubitor の場所は `CONCORDIA_EXCUBITOR_URL` |
@@ -209,7 +224,7 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `GET /v1/bounty/{public-reports,events}`・`GET|POST /v1/bounty/reports`・`/v1/admin/bounty/*` (催し・Cocoiru の鍵)・`GET /v1/projects/public-issues` (バグバウンティ。書くのは `CONCORDIA_BOUNTY=1` のとき、切なら 503 `bounty_disabled`。計画の決定 64)
 - `/v1/admin/budgets/{org,self,stop,ledger,refusals,log}` (Cc 自身の AI の予算と記録。読むのも管理トークン。計画の決定 71)。会社・人ごとの配分は持たないので `companies`・`people`・`hmac-keys` は空
 - `/v1/admin/interface-clients[/:id/revoke|/calls]` (CLI と MCP が使うクライアントの鍵の発行・失効・書いた操作の記録。管理トークン)・`GET /v1/interfaces/self` (鍵で使える操作の名前)。計画の決定 81
-- `GET /v1/chat/assistant`・`POST /v1/chat/assistant/threads`・`GET|DELETE /v1/chat/assistant/threads/:id`・`POST /v1/chat/assistant/threads/:id/messages` (Web で Cc の AI と話す。使えるのは SSO で名乗った人と、公開側でない loopback の画面。書くのは同じオリジンの画面から `application/json` だけ。`CONCORDIA_ASSISTANT_CHAT=1` でなければ 503 `assistant_chat_disabled`)。計画の決定 83、`spec/feature/cc-assistant-chat.md`
+- `GET /v1/chat/assistant`・`POST /v1/chat/assistant/sessions` (Web で Cc の AI と話す会話を、自分の Nexus に開いてもらう。開けた会話は `/v1/chat/sessions` の口で話す)。使えるのは SSO で名乗った拠点の持ち主本人だけ。書くのは同じオリジンの画面から `application/json` だけ。`CONCORDIA_ASSISTANT_CHAT=1` でなければ 503 `assistant_chat_disabled`。計画の決定 91、`spec/feature/cc-assistant-chat.md`
 - `GET /v1/daily-goals[?date=YYYY-MM-DD]`・`GET /v1/daily-goals/:id`・`GET /v1/daily-goals/days/:date` (デイリーゴール。読むだけで、同じ機械のサービスからだけ。設定で切なら 409 `workflow_disabled`。計画の決定 71)
 - `GET|POST /v1/admin/knowledge-channels`・`PUT /v1/admin/knowledge-channels/auto-receive` (記事を受ける場所)・`GET /v1/knowledge-flow/{review|articles}`・`POST /v1/knowledge-flow/articles/:id/{adopt|skill|skip|retry}`・`GET /v1/knowledge-flow/articles/:id/{knowledge|procedure|skill}.md`・`POST /v1/knowledge-flow/deliveries/:seq/retry` (ナレッジフローの記事レビュー。TS 版の `127.0.0.1:8787` の画面の代わり。読むのは管理者か同じ機械、書くのは管理トークン。`CONCORDIA_KNOWLEDGE_FLOW` が切なら書く口は 503 `knowledge_flow_disabled`。計画の決定 71)
 - `/v1/launch-proposals*`・`/v1/owner-tickets`・`/v1/owner-device-keys*`・`/v1/owner-entry/*`・`/v1/remote-owner-entry/*`・`POST /v1/instructions/desk-requests` (起動の提案と持ち主の窓口。計画の決定 70)
@@ -231,6 +246,7 @@ CONCORDIA_ANA_CONFIG=native/tests/ana/fixtures/surface-config.json build/native/
 - `GET /v1/taskflow/overview[?project=<code>]` (Actio のタスクの一覧。TS 版と同じ形で、写しを返して裏で読み直す。セッション・委託・PR・実行の欄は null と `not_started`。応答は `cache-control: no-store`。読めなければ `taskflow_actio_unavailable_or_invalid_scope`)
 - `GET /v1/admin/taskflow-triage[?date=YYYY-MM-DD]`・`POST /v1/admin/taskflow-triage/run` (棚卸しの記録と手動の実行。`CONCORDIA_ACTIO_TRIAGE=1` のときだけ動き、切なら GET は 404・run は 409。読むのは TS 版と同じく入口だけで守り、`run` には管理トークンが要る。棚卸しのカードへの答えも、手元からは管理トークンが要る)
 - `POST /v1/nexus/loop`・`/v1/nexus/loop/claims`・`/v1/nexus/loop/results` (各自の Nexus のオートループの状況・作業を取る届け出・結果。名乗り方は観測と同じ。`CONCORDIA_NEXUS_LOOP=1` でなければ 503 `nexus_loop_disabled`)・`GET /v1/nexus/loop` (自分の拠点の分)・`GET /v1/admin/auto-loop` (全部の拠点を合わせた状況。TS 版と同じ形に `sites`・`claims` を足した物。管理者か公開側でない loopback)・`POST /v1/admin/auto-loop/claims/release` (結果の分からない作業を人が空ける。管理トークン)
+- `GET|POST /v1/nexus/settings`・`POST /v1/nexus/settings/:site/{approve|decline|revoke}` (各自の Nexus の設定の一覧を受け、緩める変更を持ち主が認める・断る・取り消す。送る側の名乗り方は観測と同じ。選べるのは SSO で名乗った持ち主本人だけで、取り消しは管理トークンでもできる。`CONCORDIA_NEXUS_SETTINGS=1` でなければ見る口のほかは 503 `nexus_settings_disabled`)
 - `GET /v1/session-runs/ledger`・`POST /v1/session-runs`・`GET /v1/session-runs/requests/:id`・`POST /v1/session-runs/requests/:id/cancel` (登録したワークフローの依頼。この機械の中か管理トークン)・`POST /v1/session-runs/attempts/{claim|report|finish}` (ランナー。交換用の資格か鍵が要る)・`GET /v1/nexus/session-runs`・`POST /v1/nexus/session-runs/{launch|receipt}` (起動役。名乗り方は観測と同じ)・`/v1/admin/session-runs` の登録・片付け・再開 (管理者)。`CONCORDIA_SESSION_RUNS=1` のとき。`spec/feature/session-runs.md`
 - `GET /v1/admin/taskflow-confirmations`・`GET|POST /v1/admin/taskflow-confirmations/:date/projects/:project` (確認チェックシート。TS 版と同じ形・同じ守り: 管理者の SSO の人か公開側でない loopback (転送のヘッダが無く Host が localhost・127.0.0.1・[::1]) だけ、書き込みは `Sec-Fetch-Site: same-origin` と同じ Origin・`Content-Type: application/json`・128KiB まで。結果は Actio のタスクの本文に書き足す)
 - `POST /v1/prs/local/:id/merge`・`POST /v1/prs/local/:id/close` (local PR のマージと取り下げ。TS 版と同じ形。要求者は管理トークンか、持ち主の SSO (solo は持ち主本人、org は管理の役割) で同じ出所の要求だけ。それ以外は 403 `merge_authorizer_unknown` / `close_authorizer_unknown`、持ち主でない SSO は 403 `merge_not_authorized` / `close_not_authorized`。対象のリポジトリが登録簿 (`project_codes` の `repo_origin`) か `team_repos` に無ければ 403 `merge_project_scope_denied`。Revisor へは `revisor_config` の workflow token を Bearer で付ける (記録に出さない))
@@ -261,3 +277,12 @@ build/fuzz/fuzz/concordia_fuzz_protocol -max_total_time=600 native/fuzz/corpus/p
 ```
 
 落ちた入力は、直した後に `corpus/<target>/` へ足す。
+
+## Muse と Lictor の隔離受付
+
+以下の指令・セッション関連の全HTTP操作とWS接続は、直接loopback接続かつ既存の管理者認証に限定する。未設定・未認証・公開経路・転送経路・ブラウザーOrigin付きは拒否する。管理者資格を外部エージェントへ配布しない。専用の主体・宛先・プロジェクト認可を備えるまで、従来の無認証クライアントや公開トンネル経由の接続は非対応。同じセッションIDのプロジェクト・リポジトリ変更は拒否し、登録確認値は返さない。
+
+- `POST /v1/instructions`・`GET /v1/instructions?agent=&status=&limit=`・`POST /v1/instructions/:id/{ack|result}`・`GET /v1/instructions/:id` (外部エージェント宛て指令キュー。`CONCORDIA_INSTRUCTIONS=1` のときだけ。agent は `dots`・`duet`・`muse`・`grok`・`gemini`、type は `notify_only`・`run_task`・`status_query`・`playtest`・`card_triage`。`params.dedupe_key` が無ければ `dk_<32 桁>` を発行して入れる。ID は `inst:<agent>:<YYYYMMDDTHHMMSSZ>:<6 桁 hex>`。poll は古い順で limit 1〜20、acked 後 30 分を過ぎた指令は pending へ戻して再配信する。ack は新規 202・duplicate 200・終了済み 409、result は `{agent, status:done|failed, summary, detail?}` で新規 202・同じ結果の duplicate 200・違う結果 409、応答に `delivered:true, failed:false`。登録と 1 件取得は loopback だけ)
+- `POST|GET /v1/sessions`・`GET|PATCH|DELETE /v1/sessions/:id`・`PATCH|GET /v1/sessions/:id/working-targets`・`POST /v1/sessions/:id/{session-end-done|launch-stage|event|transcript-frame}`・`GET /v1/sessions/:id/{pending-tasks|discord-channels}`・`POST /v1/stat/:id`・`GET /v1/monitor/conflicts?repo=&branch=&exclude_session=`・WS `GET /ws?session=<id>` (Lictor の会話状況リレー。`CONCORDIA_SESSIONS=1` のときだけ。登録 id は Lictor 生成で応答は 2xx JSON。transcript-frame は `(session_id, seq)` の重複を保存せず `{ok:true, persisted:bool}`。pending-tasks は `{tasks:[]}` (配送は持たない)、discord-channels は 404、stat は保存のみ、conflicts は登録セッションから算出。`/ws` は上記 env の通り接続保持だけ。chat・delegation・permission・inject は 404 のまま)
+
+親子の外向きWSSは worker-gate の責務。上記のローカル受付は外部に公開しない。Lictor実機との新ヘッダー互換性・外部の委託資格検証は未検収。

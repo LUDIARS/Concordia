@@ -111,6 +111,24 @@ bool DraftStore::save_reading(const std::string& id, const std::vector<std::stri
 			   {text(parts), extracted ? Json(text(to_json(*extracted))) : Json(nullptr), text(missing), now, id}) == 1;
 }
 
+void DraftStore::save_parts(const std::string& id, const std::vector<std::string>& parts, std::int64_t now) {
+	exec("UPDATE daily_goal_drafts SET text_parts=?, updated_at=? WHERE id=? AND status='open'", {text(parts), now, id});
+}
+
+void DraftStore::keep_waiting(const Waiting& waiting) {
+	exec("INSERT OR REPLACE INTO daily_goal_readings (draft_id,message_id,channel_id,parent_id,received_at) VALUES (?,?,?,?,?)",
+		{waiting.draft_id, waiting.message_id, waiting.channel_id, org::or_null(waiting.parent_id), waiting.received_at});
+}
+void DraftStore::forget_waiting(const std::string& draft_id) { exec("DELETE FROM daily_goal_readings WHERE draft_id=?", {draft_id}); }
+std::vector<DraftStore::Waiting> DraftStore::waiting() {
+	std::vector<Waiting> out;
+	for (const auto& row : store_.read([](Tx& tx) { return tx.query("SELECT * FROM daily_goal_readings ORDER BY received_at, rowid"); })) {
+		const auto text_of = [&](const char* column) { return org::text_of(row, column); };
+		out.push_back({text_of("draft_id").value(), text_of("message_id").value(), text_of("channel_id").value(), text_of("parent_id"), row.at("received_at").get<std::int64_t>()});
+	}
+	return out;
+}
+
 void DraftStore::set_thread(const std::string& id, const std::string& thread_id, std::int64_t now) {
 	exec("UPDATE daily_goal_drafts SET thread_id=COALESCE(thread_id, ?), updated_at=? WHERE id=?", {thread_id, now, id});
 }

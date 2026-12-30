@@ -35,7 +35,16 @@ ReplyPort thread_reply(const slack::SlackWebApi& api, const std::string& channel
 		if (!*thread) *thread = org::text_of(*sent.body, "ts");
 	};
 	out.attach_html = [&api, channel, thread](const std::string& filename, const std::string& html, const std::string& comment) { require(api.upload_file(channel, *thread, filename, html, comment)); };
+	out.where = [channel, thread] { return Json{{"channel", channel}, {"thread", org::or_null(*thread)}}; };
 	return out;
+}
+
+void tell_step(const SlackDeps& deps, const char* method, const Json& body) {
+	if (const auto told = deps.api->call(method, body); !told.ok) deps.log("knowledge search workflow step answer failed: " + told.error);
+}
+//ワークフローのステップ id の出力に、最後の本文を入れる
+SearchDone step_output(const SlackDeps& deps, const std::string& id) {
+	return [deps, id](const SearchOutcome& result) { tell_step(deps, "functions.completeSuccess", Json{{"function_execution_id", id}, {"outputs", Json{{"result", result.text}}}}); };
 }
 
 } // namespace
@@ -60,21 +69,29 @@ void answer_mention(const SlackDeps& deps, const SearchInput& input) { deps.serv
 void answer_function(const SlackDeps& deps, const Json& event) {
 	const auto id = org::text_of(event, "function_execution_id").value_or("");
 	if (id.empty()) return;
-	slack::SlackCallResult told;
 	try {
 		if (!deps.service) throw std::runtime_error("ナレッジ検索は有効になっていません");
 		const auto inputs = object_at(event, "inputs");
 		const auto channel = org::text_of(inputs, "channel_id").value_or("");
 		if (channel.empty()) throw std::runtime_error("channel_id が指定されていません");
 		const auto user = org::text_of(event, "user_id");
-		const auto result = deps.service->search({"slack-function:" + id, channel, std::nullopt, user ? user : org::text_of(inputs, "user_id"), parse_workflow_query(org::text_of(inputs, "query"))},
-			thread_reply(*deps.api, channel, std::nullopt));
-		told = deps.api->call("functions.completeSuccess", Json{{"function_execution_id", id}, {"outputs", Json{{"result", result.text}}}});
+		auto reply = thread_reply(*deps.api, channel, std::nullopt);
+		reply.where = [where = reply.where, id] {
+			auto out = where();
+			out["step"] = id;
+			return out;
+		};
+		deps.service->search({"slack-function:" + id, channel, std::nullopt, user ? user : org::text_of(inputs, "user_id"), parse_workflow_query(org::text_of(inputs, "query"))},
+			reply, step_output(deps, id));
 	} catch (const std::exception& error) {
 		deps.log(std::string("knowledge search workflow step failed: ") + error.what());
-		told = deps.api->call("functions.completeError", Json{{"function_execution_id", id}, {"error", error.what()}});
+		tell_step(deps, "functions.completeError", Json{{"function_execution_id", id}, {"error", error.what()}});
 	}
-	if (!told.ok) deps.log("knowledge search workflow step answer failed: " + told.error);
+}
+
+Service::Reopened reopen(const SlackDeps& deps, const Json& where) {
+	const auto step = org::text_of(where, "step");
+	return {thread_reply(*deps.api, org::text_of(where, "channel").value_or(""), org::text_of(where, "thread")), step ? step_output(deps, *step) : SearchDone{}};
 }
 
 bool is_trial_action(const Json& payload) {

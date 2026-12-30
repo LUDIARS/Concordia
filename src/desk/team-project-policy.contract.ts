@@ -1,4 +1,4 @@
-import { teamRepositoryKey, type TeamDeskProject } from "./team-project-policy.js";
+import { teamRepositoryKey, type TeamDeskProject } from "./team-repository-key.js";
 
 export default {
   post(result: TeamDeskProject | null, teamRepositories: readonly string[], projects: readonly TeamDeskProject[]): boolean {

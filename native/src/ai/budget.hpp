@@ -1,6 +1,6 @@
 // Domain: org-key-budget
-// Cc 自身が組織の API キーで呼ぶ AI の費用の予算 (計画の決定 71、利用者「費用の上限はCcで動かすAPIのコストの予算作って止めるの以外は不要」)。
-// TS 版の組織キー予算 (src/org-budget/) のうち、Cc 自身の呼び出しに要る所だけを写した。
+// Cc が環境に委託する「考える仕事」の費用の予算 (計画の決定 71・92、利用者「費用の上限はCcで動かすAPIのコストの予算作って止めるの以外は不要」)。
+// TS 版の組織キー予算 (src/org-budget/) のうち、Cc 自身の仕事に要る所だけを写した。
 //   - 上限は「組織 (ベンダーごと)」と「Cc 自身」の 2 段。日と月は日本時間で区切る。組織の月の上限が無い間は呼ばない (既定値を持たない)。
 //   - 呼ぶ前に最大の費用を予約し、応答の usage で精算する。usage が分からなければ見積もり額のまま確定する。
 //     精算できなかった予約は期限を過ぎたら見積もり額で台帳へ移す (分からない費用を少なく数えない)。
@@ -70,9 +70,13 @@ public:
 
 	//estimate が無ければ uncountable。通らなければ止めた記録を書く (同じ理由は 1 時間に 1 行)
 	Reservation reserve(const std::string& vendor, const std::string& model, const std::string& feature, const std::optional<Amount>& estimate, std::int64_t ttl_ms);
-	//1 回だけ効く。model は応答のモデル
+	//1 回だけ効く。model は応答のモデル。空なら予約したモデル
 	void settle(const std::string& reservation_id, const std::string& model, const std::optional<Usage>& usage);
+	//始めなかった呼び出しの予約を消す。使った分には数えない
+	void release(const std::string& reservation_id);
 	std::size_t expire();
+	//今は 1 回も通らないと分かっているときの理由 (reserve と同じ符号)。何も記録しない
+	std::optional<std::string> refusal(const std::string& vendor);
 
 	std::optional<OrgLimits> org(const std::string& vendor);
 	std::optional<SelfLimits> self();

@@ -47,6 +47,12 @@ CREATE TABLE IF NOT EXISTS daily_goal_alerts (
 	id TEXT PRIMARY KEY, goal_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, verdict TEXT NOT NULL,
 	text TEXT NOT NULL, mention_user_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', intent INTEGER NOT NULL DEFAULT 0,
 	message_id TEXT, last_error TEXT, next_attempt_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS daily_goal_judgings (
+	goal_id TEXT PRIMARY KEY, at INTEGER NOT NULL, evidence TEXT
+);
+CREATE TABLE IF NOT EXISTS daily_goal_readings (
+	draft_id TEXT PRIMARY KEY, message_id TEXT NOT NULL, channel_id TEXT NOT NULL, parent_id TEXT, received_at INTEGER NOT NULL
 );)sql";
 
 struct Added {
@@ -87,7 +93,7 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 }
 
 std::vector<std::string> integer_columns() {
-	return {"confirmed_at", "created_at", "updated_at", "alert_streak_since", "alert_count", "at", "progress", "revision", "delivered_revision", "intent", "next_attempt_at", "no_goal_at"};
+	return {"confirmed_at", "created_at", "updated_at", "alert_streak_since", "alert_count", "at", "progress", "revision", "delivered_revision", "intent", "next_attempt_at", "no_goal_at", "received_at"};
 }
 
 } // namespace concordia::daily_goals

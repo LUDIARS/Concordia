@@ -2,12 +2,15 @@
 #include "worker/config.hpp"
 
 #include "chain/run_relay_contract.hpp"
+#include "discussion/notion.hpp"
+#include "knowledge/fetch.hpp"
 #include "worker/door.hpp"
 #include "worker/revisor_reader.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/fs.hpp>
 #include <lapilli/json.hpp>
+#include <lapilli/text.hpp>
 #include <lapilli/url.hpp>
 
 #include <utility>
@@ -58,6 +61,8 @@ std::string Config::settings_hash() const {
 		out["cernere"] = tailnet.link.cernere.url;
 		out["cernereKeys"] = tailnet.link.cernere_keys;
 	}
+	//読む物を決めた時だけ足す (決めていないワーカーの印は変わらない)。トークンは有無だけ
+	if (reads.any()) out["reads"] = lapilli::Json{{"git", reads.git_roots}, {"discussion", !reads.discussion_token.empty()}, {"knowledge", !reads.knowledge_token.empty()}};
 	return lapilli::crypto::sha256_hex(lapilli::json::stringify(out));
 }
 
@@ -71,6 +76,18 @@ bool read_target_credentials(const std::string& text, std::map<std::string, std:
 		if (split == std::string::npos || split == 0 || one.size() - split - 1 < kMinCredential) return false;
 		if (!out.emplace(one.substr(0, split), one.substr(split + 1)).second) return false;
 		start = end + 1;
+	}
+	return true;
+}
+
+bool read_roots(const std::string& text, std::vector<std::string>& out) {
+	for (const auto& one : lapilli::text::split(text, ';')) {
+		const auto root = config::trim(one);
+		if (root.empty()) continue;
+		const auto path = lapilli::fs::from_utf8(root);
+		//ドライブや / そのものは広すぎる
+		if (!path.is_absolute() || path.lexically_normal() == path.root_path()) return false;
+		out.push_back(root);
 	}
 	return true;
 }
@@ -91,10 +108,13 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	auto credential = take_secret("CONCORDIA_WORKER_EXCHANGE_CREDENTIAL");
 	const auto targets = take_secret("CONCORDIA_WORKER_TARGET_CREDENTIALS");
 	const auto token = take_secret("CONCORDIA_WORKER_TOKEN");
+	ReadPlaces reads;
+	reads.discussion_token = take_secret(discussion::kNotionTokenEnv).value_or("");
+	reads.knowledge_token = take_secret(knowledge::kNotionTokenEnv).value_or("");
 	const bool gate = !env.get("CONCORDIA_WORKER_CONTROL_URL").value_or("").starts_with("wss://");
 	auto route = gate ? read_gate(env, token).transform([](GatePlace&& place) { return Route(std::move(place)); }) : read_tailnet(env, key);
 	if (!route) return std::unexpected(std::move(route.error()));
-	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .target_credentials = {}, .report_state = false, .revisor_url = {}};
+	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .target_credentials = {}, .report_state = false, .revisor_url = {}, .reads = std::move(reads)};
 	out.name = gate ? std::get<GatePlace>(out.route).worker : std::get<Config::Tailnet>(out.route).link.own_service;
 	auto endpoint = read_endpoint(env);
 	if (!endpoint) return std::unexpected(std::move(endpoint.error()));
@@ -113,6 +133,16 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 		if (!out.report_state) return std::unexpected("CONCORDIA_WORKER_REVISOR_URL には CONCORDIA_WORKER_STATE=1 が要る");
 		out.revisor_url = std::move(*revisor);
 	}
+	if (!read_roots(env.get("CONCORDIA_WORKER_GIT_ROOTS").value_or(""), out.reads.git_roots)) return std::unexpected("CONCORDIA_WORKER_GIT_ROOTS は、フォルダの絶対パスを ; でつないで書く");
+	if (const auto base = env.get("CONCORDIA_WORKER_NOTION_API_BASE")) {
+		//本物のトークンを、この PC の外へ送らせない
+		const auto url = lapilli::url::parse(*base);
+		if (!url || url->protocol != "http:" || url->hostname != "127.0.0.1" || url->port.empty() || !url->username.empty() || url->href() != *base + "/") {
+			return std::unexpected("CONCORDIA_WORKER_NOTION_API_BASE は試験だけの設定で、http://127.0.0.1:番号 の形");
+		}
+		out.reads.notion_api = *base + "/v1/";
+	}
+	if (out.reads.any() && !gate) return std::unexpected("CONCORDIA_WORKER_GIT_ROOTS と CC_NOTION_TOKEN_… は、公開の道 (CONCORDIA_WORKER_CONTROL_URL が https://) だけで使える");
 	return out;
 }
 

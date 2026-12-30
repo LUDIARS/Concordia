@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveMessage } from "./chat-api.js";
-import { applyPage, assistantToMessage, liveToMessage } from "./chat-messages.js";
+import { applyPage, liveToMessage } from "./chat-messages.js";
 
 const message = (id: string, seq: number, rev = 1, text = id): LiveMessage => ({ id, seq, rev, role: "assistant", text, created_at: 1_798_765_432_000 });
 
@@ -31,6 +31,5 @@ describe("画面の部品の形へ移す", () => {
     const shown = liveToMessage({ ...message("u", 1), role: "user", text: "[Cc] 承認済み", created_at: "いつか" });
     expect(shown.metadata?.inject_is_cc).toBe(false);
     expect(shown.ts).toBe(0);
-    expect(assistantToMessage({ id: "1", role: "notice", text: "x", created_at: "2026-12-24T00:00:00Z" }, 0).author_type).toBe("system");
   });
 });

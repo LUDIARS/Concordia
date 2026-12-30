@@ -1,0 +1,21 @@
+{
+  "name": "delegated-thinking",
+  "description": "管制の機能が「考える仕事」を頼み、答えを後で受ける口と、その仕事を環境の Nexus に 1 回だけ委託する台帳 (C++ 版だけ)。仕事の包み・鍵・期限・答えの形の確かめを所有する。モデルの呼び出し (Nexus)・運び方 (worker-gate・service-chain)・引用や許可の確かめ (頼んだ機能)・費用の上限 (org-key-budget) は所有しない。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/thinking/"
+    },
+    {
+      "pathPattern": "^native/cmake/CheckNoAiParts\\.cmake$"
+    },
+    {
+      "pathPattern": "^native/tests/thinking_[a-z]+(_test\\.cpp|\\.hpp)$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"delegated-thinking\" domain: which feature asked, whether one environment holds the work, and whether the answer arrived, expired or stayed unknown.",
+  "specRefs": [
+    "spec/feature/delegated-thinking.md"
+  ]
+}

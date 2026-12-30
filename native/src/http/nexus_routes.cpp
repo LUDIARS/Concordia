@@ -100,19 +100,6 @@ ServerResponse receive_observations(const NexusRouteDeps& deps, const ServerRequ
 	return json(200, body);
 }
 
-ServerResponse receive_cards(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
-	if (!deps.cards) return error(503, "cards_unavailable");
-	const auto parsed = nexus::parse_card_report(request.body);
-	if (!parsed.value) return invalid(parsed.error);
-	const auto result = nexus::sync_cards(*deps.cards, site_id, nexus::owner_for(deps.owners, site_id), *parsed.value, deps.now_ms(), deps.new_id);
-	Json body = Json::object();
-	body["ok"] = true;
-	body["opened"] = result.opened;
-	body["refreshed"] = result.refreshed;
-	body["closed"] = result.closed;
-	return json(200, body);
-}
-
 ServerResponse receive_usage(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
 	if (!deps.usage_write_enabled) return error(503, "nexus_usage_disabled");
 	if (!deps.usage.store) return error(503, "nexus_usage_unavailable");
@@ -147,6 +134,30 @@ ServerResponse view_usage(const NexusRouteDeps& deps, const ServerRequest& reque
 	return response;
 }
 
+bool is_json_request(const ServerRequest& request) {
+	const auto type = request.header("content-type");
+	if (!type) return false;
+	std::string lower;
+	for (const char c : *type) lower.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+	const std::string trimmed = lapilli::text::js_trim(lower);
+	return trimmed == "application/json" || trimmed.rfind("application/json;", 0) == 0;
+}
+
+} // namespace
+
+ServerResponse take_cards(const NexusRouteDeps& deps, const std::string& site_id, const std::string& text) {
+	if (!deps.cards) return error(503, "cards_unavailable");
+	const auto parsed = nexus::parse_card_report(text);
+	if (!parsed.value) return invalid(parsed.error);
+	const auto result = nexus::sync_cards(*deps.cards, site_id, nexus::owner_for(deps.owners, site_id), *parsed.value, deps.now_ms(), deps.new_id);
+	Json body = Json::object();
+	body["ok"] = true;
+	body["opened"] = result.opened;
+	body["refreshed"] = result.refreshed;
+	body["closed"] = result.closed;
+	return json(200, body);
+}
+
 ServerResponse pending_answers(const NexusRouteDeps& deps, const std::string& site_id) {
 	if (!deps.answers) return error(503, "answers_unavailable");
 	Json answers = Json::array();
@@ -165,10 +176,10 @@ ServerResponse pending_answers(const NexusRouteDeps& deps, const std::string& si
 	return json(200, body);
 }
 
-ServerResponse ack_answers(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
+ServerResponse ack_answers(const NexusRouteDeps& deps, const std::string& site_id, const std::string& text) {
 	if (!deps.answers) return error(503, "answers_unavailable");
-	if (request.body.size() > kAckBodyLimit) return invalid("body: too large");
-	const auto parsed = lapilli::json::try_parse(request.body);
+	if (text.size() > kAckBodyLimit) return invalid("body: too large");
+	const auto parsed = lapilli::json::try_parse(text);
 	if (!parsed || !parsed->is_object()) return invalid("body: expected object");
 	for (const auto& [key, value] : parsed->items()) {
 		(void)value;
@@ -191,17 +202,6 @@ ServerResponse ack_answers(const NexusRouteDeps& deps, const ServerRequest& requ
 	body["acked"] = deps.answers->ack(site_id, list, deps.now_ms());
 	return json(200, body);
 }
-
-bool is_json_request(const ServerRequest& request) {
-	const auto type = request.header("content-type");
-	if (!type) return false;
-	std::string lower;
-	for (const char c : *type) lower.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
-	const std::string trimmed = lapilli::text::js_trim(lower);
-	return trimmed == "application/json" || trimmed.rfind("application/json;", 0) == 0;
-}
-
-} // namespace
 
 std::optional<ServerResponse> handle_card_answer(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const std::string_view path = request.path;
@@ -255,8 +255,8 @@ std::optional<ServerResponse> handle_nexus(const NexusRouteDeps& deps, const Ser
 		if (caller.rejection) return std::move(*caller.rejection);
 		if (path == kAnswers) return pending_answers(deps, *caller.site_id);
 		if (path == kUsage) return receive_usage(deps, request, *caller.site_id);
-		if (path == kAnswersAck) return ack_answers(deps, request, *caller.site_id);
-		return path == kObservations ? receive_observations(deps, request, *caller.site_id) : receive_cards(deps, request, *caller.site_id);
+		if (path == kAnswersAck) return ack_answers(deps, *caller.site_id, request.body);
+		return path == kObservations ? receive_observations(deps, request, *caller.site_id) : take_cards(deps, *caller.site_id, request.body);
 	}
 	if (post_path || path == kAnswers) return error(405, "method_not_allowed");
 	return error(404, "not_found");

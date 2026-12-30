@@ -3,6 +3,9 @@
 #include "http/worker_token_routes.hpp"
 
 #include "http/admin_guard.hpp"
+#include "web_sso/admin_actor.hpp"
+#include <lapilli/crypto.hpp>
+#include <lapilli/text.hpp>
 
 #include <algorithm>
 #include <set>
@@ -41,23 +44,35 @@ struct Ask {
 	std::string worker;
 	std::set<std::string> sites;
 	int days = 0;
-	bool thinking = false;	//考える仕事も任せる
+	worker_gate::Trust trust;	//出す時だけ
 
 	[[nodiscard]] Json json() const {
 		Json out{{"action", action}, {"worker", worker}};
 		if (action == "issue") out["sites"] = std::vector<std::string>(sites.begin(), sites.end());
 		if (action != "revoke") out["days"] = days;
-		if (thinking) out["thinking"] = true;
+		if (trust.thinking) out["thinking"] = true;
+		if (!trust.loop_site.empty()) out["loopSite"] = trust.loop_site;
 		return out;
 	}
 };
 
 std::optional<Ask> read_ask(const std::string& action, const Json& body) {
 	if (action != "issue" && action != "rotate" && action != "revoke") return std::nullopt;
-	const bool chosen = action == "issue" && body.contains("thinking");
-	if (chosen && !body.at("thinking").is_boolean()) return std::nullopt;
-	if (body.size() != (action == "issue" ? 3U + (chosen ? 1U : 0U) : action == "rotate" ? 2U : 1U) || !body.contains("worker") || !body.at("worker").is_string()) return std::nullopt;
-	Ask out{.action = action, .worker = body.at("worker").get<std::string>(), .sites = {}, .days = 0, .thinking = chosen && body.at("thinking").get<bool>()};
+	//任せる物は、出す時だけ書ける。書かなければ任せない
+	worker_gate::Trust trust;
+	std::size_t chosen = 0;
+	if (action == "issue" && body.contains("thinking")) {
+		if (!body.at("thinking").is_boolean()) return std::nullopt;
+		trust.thinking = body.at("thinking").get<bool>();
+		++chosen;
+	}
+	if (action == "issue" && body.contains("loopSite")) {
+		if (!body.at("loopSite").is_string() || body.at("loopSite").get<std::string>().empty()) return std::nullopt;
+		trust.loop_site = body.at("loopSite").get<std::string>();
+		++chosen;
+	}
+	if (body.size() != (action == "issue" ? 3U + chosen : action == "rotate" ? 2U : 1U) || !body.contains("worker") || !body.at("worker").is_string()) return std::nullopt;
+	Ask out{.action = action, .worker = body.at("worker").get<std::string>(), .sites = {}, .days = 0, .trust = std::move(trust)};
 	if (action == "issue") {
 		if (!body.contains("sites") || !body.at("sites").is_array()) return std::nullopt;
 		for (const auto& site : body.at("sites")) {
@@ -78,7 +93,7 @@ std::expected<Json, std::string> carry_out(const WorkerTokenRouteDeps& deps, con
 		if (!deps.revoke(ask.worker, by)) return std::unexpected("worker_not_found");
 		return Json{{"worker", ask.worker}};
 	}
-	const auto issued = ask.action == "issue" ? deps.issue(ask.worker, ask.sites, ask.days, by, ask.thinking) : deps.rotate(ask.worker, ask.days, by);
+	const auto issued = ask.action == "issue" ? deps.issue(ask.worker, ask.sites, ask.days, by, ask.trust) : deps.rotate(ask.worker, ask.days, by);
 	if (!issued) return std::unexpected(issued.error());
 	return Json{{"worker", ask.worker}, {"token", issued->token}, {"expiresAt", issued->expires_at}};
 }
@@ -143,6 +158,36 @@ std::optional<ServerResponse> handle_worker_tokens(const WorkerTokenRouteDeps& d
 	auto parts = path_segments(*rest);
 	const auto body = is_read(request) ? std::optional(Json::object()) : request.body.empty() ? std::optional(Json::object()) : lapilli::json::try_parse(request.body);
 	if (!body || !body->is_object()) return error_response(400, "invalid_body");
+	if (parts.size() == 2 && parts[0] == "control" && deps.local_enrollment) {
+		const auto denied = [] { return error_response(403, "local_control_only"); };
+		if (request.method != "POST" || !request.query.empty() || context.public_side || context.client || context.assistant || context.web_identity ||
+			context.admin_actor != web_sso::AdminActor::Allowed || (request.remote_address != "127.0.0.1" && request.remote_address != "::1")) return denied();
+		if (request.path != std::string(kRoot) + "/control/" + parts[1]) return denied();
+		int admins = 0, hosts = 0;
+		for (const auto& field : request.headers) {
+			const auto name = lapilli::text::ascii_lower(field.first);
+			if (name == "host") ++hosts;
+			if (name == "via" || name == "x-real-ip") return denied();
+			if (name == web_sso::kAdminTokenHeader) ++admins;
+			if (name == "origin" || name == "authorization" || name == "cookie" || name == "forwarded" ||
+				name.starts_with("x-forwarded-") || name.starts_with("cf-") || name.starts_with("sec-fetch-")) return denied();
+		}
+		if (hosts != 1 || admins != 1 || body->size() != 1) return denied();
+		const std::string prefix = "concordia_worker_ctl_";
+		const std::string by = "local-control:admin";
+		if (parts[1] == "issue" && body->contains("site") && body->at("site").is_string()) {
+			const auto worker = prefix + lapilli::crypto::random_hex(12);
+			return direct(deps, read_ask("issue", Json{{"worker", worker}, {"sites", Json::array({body->at("site")})}, {"days", 1}}), by);
+		}
+		if (!body->contains("worker") || !body->at("worker").is_string() || !body->at("worker").get<std::string>().starts_with(prefix)) return denied();
+		if (parts[1] == "revoke") return direct(deps, read_ask("revoke", *body), by);
+		if (parts[1] == "rotate") {
+			auto named = *body;
+			named["days"] = 1;
+			return direct(deps, read_ask("rotate", named), by);
+		}
+		return denied();
+	}
 	if (!parts.empty() && parts[0] == "requests") {
 		parts.erase(parts.begin());
 		return handle_requests(deps, request, context, parts, *body);

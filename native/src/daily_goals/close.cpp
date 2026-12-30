@@ -35,13 +35,15 @@ Goal Service::stop_by_human(const std::string& goal_id, const Actor& actor, std:
 }
 
 //最後の証跡を集め、受入条件ごとの到達のうち今も実在する物を残してから止める。証跡が集まらなくても止める
-void Service::stop_by_deadline(const Goal& goal, std::int64_t now) {
+bool Service::stop_by_deadline(const Goal& goal, std::int64_t now) {
+	std::optional<GitLog> git;
+	if (ports_.delegate && !goal.session_id && !(git = read_git(goal.id + ":deadline", goal, goal.confirmed_at))) return false;
 	Checkpoint checkpoint;
 	checkpoint.goal_id = goal.id;
 	checkpoint.at = now;
 	checkpoint.kind = "deadline";
 	checkpoint.decision = "deadline";
-	checkpoint.evidence = collect(goal, "deadline evidence");
+	checkpoint.evidence = collect(goal, "deadline evidence", git ? &*git : nullptr);
 	Json progress = Json::object();
 	std::size_t reached = 0;
 	for (const auto& item : goal.acceptance) {
@@ -56,6 +58,7 @@ void Service::stop_by_deadline(const Goal& goal, std::int64_t now) {
 	if (finish(goal, "deadline", "deadline", std::nullopt, now)) {
 		touch(goal.id, "締切: 受入条件 " + std::to_string(goal.acceptance.size()) + " 件中 " + std::to_string(reached) + " 件に到達の証跡があります");
 	}
+	return true;
 }
 
 void Service::close_due_days(std::int64_t now) {
@@ -75,9 +78,10 @@ void Service::advance_day(const std::string& date, std::int64_t now) {
 	if (!is_past_deadline(date, now, ports_.config().boundary)) return;
 	days.advance_close(date, "none", "stopping", now);
 	if (days.find(date).value().close_state == "stopping") {
-		for (const auto& goal : goals.on_date(date)) {
-			if (goal.active()) stop_by_deadline(goal, now);
-		}
+		bool waiting = false;
+		for (const auto& goal : goals.on_date(date)) waiting = (goal.active() && !stop_by_deadline(goal, now)) || waiting;
+		//環境が git の記録を読み終えたら、次の見回りで続ける
+		if (waiting) return;
 		drafts.expire_on(date, now);
 		days.save_summary(date, summarize(date), now);
 	}

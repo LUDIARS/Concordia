@@ -18,8 +18,8 @@ inline constexpr std::uint16_t kRunRelayState = 0x0c12;	//子が見た状態の�
 inline constexpr std::uint16_t kRunRelayHarness = 0x0c13;	//開発ツールの判定の記録 (harness_events)
 
 //取り次ぎの種類。どの道でも同じ
-//Think (考える仕事) は公開の道だけ。Tailscale の道には操作を作っていない
-enum class RelayCall { Launcher, Attempt, State, Harness, Think };
+//Think (考える仕事) と Loop (オートループ) は公開の道だけ。Tailscale の道には操作を作っていない
+enum class RelayCall { Launcher, Attempt, State, Harness, Think, Loop };
 
 inline constexpr const char* kRunRelayRecover = "recover";
 

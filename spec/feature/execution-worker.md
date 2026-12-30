@@ -49,6 +49,7 @@ status: draft
 | `declare` | `body` (使えるモデルの一覧) | 無い。ワーカーが期限まで持つ (第 6 章) |
 | `harness` | `body` (開発ツールの判定の記録の束) | 無い。ワーカーは控えず、管制の答えをそのまま返す (第 6 章) |
 | `think` | `body` (考える仕事の頼み。1000 KiB まで) | 無い。管制の考える仕事の台帳へ、そのまま運ぶ。読まない・控えない・送り直さない (第 6 章) |
+| `loop` | `body` (オートループの頼み。256 KiB まで) | 無い。拠点の身元を付けて、そのまま運ぶ。読まない・控えない・送り直さない (第 6 章) |
 | `status` | | このワーカーの様子。数だけで、番号も中身も出さない |
 
 `status` と `body` は、管制の台帳の口と同じ番号と本文。管制に届かないときとワーカーが自分で答えるときだけ、次の物が返る。
@@ -106,6 +107,9 @@ concordia-worker check              # 公開の道で、トークンが通るか
 | `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
 | `CONCORDIA_WORKER_STATE` | 任意。`1` なら、自分の様子と Nexus が申告した能力を管制へ送る。既定は切 |
 | `CONCORDIA_WORKER_REVISOR_URL` | 任意。同じ PC の Revisor の居場所 (`http://127.0.0.1:番号`)。書くと、その PR の状態も送る。上の `1` が要る。Cernere の登録も鍵も要らない。既定は切 |
+| `CONCORDIA_WORKER_GIT_ROOTS` | 任意。公開の道だけ。git の記録を読んで管制へ返してよい作業コピーの置き場 (絶対パス。`;` でつなぐ)。既定は無しで、git は読まない ([考える仕事の委託](delegated-thinking.md) 第 4 章) |
+| `CC_NOTION_TOKEN_TEAM_DISCUSSION`・`CC_NOTION_TOKEN_KNOWLEDGE_FLOW` | 任意。公開の道だけ。議論とナレッジフローのために Notion を読む連携トークン。無い種類は頼まれても受けない。秘匿値 |
+| `CONCORDIA_WORKER_NOTION_API_BASE` | 試験だけ。Notion の代わりに呼ぶ、同じ PC の口 (`http://127.0.0.1:番号`) |
 
 「任意」と書いた物のほかは全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
 
@@ -165,7 +169,15 @@ concordia-worker check              # 公開の道で、トークンが通るか
 - 本文には、チームの投稿や記事が入る。だから、起動や結果の取り次ぎとは別の許しにした。**トークンを出す時に「考える仕事も任せる」と選んだワーカーだけ**が運べる。ほかは 403 `thinking_not_allowed`
 - 返事を失ったら、同じ `claim` で Nexus が聞き直す。ワーカーは送り直さず、控えにもログにも残さない
 - 公開の道だけ。Tailscale の道には操作を作っていないので、503 `thinking_not_open`
-- **管制の台帳は、まだつないでいない** (別の枝)。つなぐまでは、許しがあっても 503 `thinking_not_open`
+- 管制の旗 `CONCORDIA_DELEGATED_THINKING` が切 (既定) なら、許しがあっても 503 `thinking_not_open`。台帳は [管制の考える仕事を、環境の Nexus に委託する](delegated-thinking.md)
+
+### オートループ (`loop`)
+
+同じ PC の Nexus が回すオートループの、状況・作業の届け出・結果・設定・カード・返事を運ぶ。契約は `cc-loop/1`。操作と断り方は [ワーカーが公開の 443 から管制へつなぐ道](worker-gate.md) 第 10 章。
+
+- 名乗る拠点は、トークンが決める。Nexus は拠点のトークンを持たなくてよい
+- **トークンを出す時に「オートループを任せる拠点」を選んだワーカーだけ**が運べる
+- 公開の道だけ。Tailscale の道は 503 `loop_not_open`
 
 ## 7. 確かめた範囲
 

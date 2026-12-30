@@ -243,6 +243,29 @@ LAPILLI_TEST("指令の口 (受け取り・受領・結果・一覧・公開側�
 	for (const auto& [job, summary] : data().at("lastSummaries").items()) LAPILLI_CHECK(same(org::or_null(instructions.last_done_summary(job)), summary, job));
 	for (const auto& [table, shape] : data().at("columns").items()) LAPILLI_CHECK(same(table_shape(db, table), shape, table));
 
+	// TLS終端からの転送を手元の操作と誤認しない。本文の解釈より先に拒否。
+	for (const auto* header : {"Forwarded", "X-Forwarded-For", "x-forwarded-proto", "x-real-ip", "via", "cf-ray", "cloudfront-viewer-address", "origin", "sec-fetch-site"}) {
+		for (const auto* suffix : {"?agent=muse", "/example/ack", "/example/result", "/history"}) {
+			const std::string path = suffix;
+			auto proxy = request_of(path == "/history" || path.front() == '?' ? "GET" : "POST", "/v1/instructions" + path, Json{{"raw", false}, {"body", nullptr}});
+			proxy.headers.emplace_back(header, "test");
+			LAPILLI_CHECK_EQ(http::handle_instructions(deps, proxy)->status, path == "/history" ? 403 : 401);
+		}
+	}
+	auto screen = request_of("GET", "/v1/instructions/history?limit=50", Json{{"raw", false}, {"body", nullptr}});
+	screen.headers.emplace_back("sec-fetch-site", "same-origin");
+	LAPILLI_CHECK_EQ(http::handle_instructions(deps, screen)->status, 200);
+	screen.headers.emplace_back("via", "gateway");
+	LAPILLI_CHECK_EQ(http::handle_instructions(deps, screen)->status, 403);
+	auto signed_poll = request_of("GET", "/v1/instructions?agent=dots", Json{{"raw", false}, {"body", nullptr}});
+	signed_poll.headers.emplace_back("forwarded", "test");
+	signed_poll.headers.emplace_back("authorization", "key-1");
+	LAPILLI_CHECK_EQ(http::handle_instructions(deps, signed_poll)->status, 200);
+	signed_poll.headers.emplace_back("Authorization", "key-1");
+	LAPILLI_CHECK_EQ(http::handle_instructions(deps, signed_poll)->status, 401);
+	signed_poll.headers.back().first = "x-excubitor-token";
+	LAPILLI_CHECK_EQ(http::handle_instructions(deps, signed_poll)->status, 401);
+
 	//持ち主の機械でも、ほかの機械から来た要求は鍵が要る。依頼の口は横取りしない
 	auto far = request_of("GET", "/v1/instructions?agent=dots", Json{{"raw", false}, {"body", nullptr}});
 	far.remote_address = "192.168.0.9";

@@ -36,7 +36,7 @@ struct FakeControl final : Control {
 	ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) override { return take(std::string(name_of(call)), proof + "|" + body); }
 	[[nodiscard]] std::string route() const override { return "fake"; }
 	ControlAnswer recover(const std::string& body) override { return take("recover", body); }
-	ControlAnswer put(chain::RelayCall call, const std::string& body) override { return take(call == chain::RelayCall::Harness ? "harness" : call == chain::RelayCall::Think ? "think" : "state", body); }
+	ControlAnswer put(chain::RelayCall call, const std::string& body) override { return take(call == chain::RelayCall::Harness ? "harness" : call == chain::RelayCall::Think ? "think" : call == chain::RelayCall::Loop ? "loop" : "state", body); }
 	[[nodiscard]] bool connected() const override { return true; }
 	int count(const std::string& call) const {
 		int out = 0;
@@ -320,6 +320,12 @@ LAPILLI_TEST("考える仕事は、読まず・控えず・送り直さずに取
 	LAPILLI_CHECK(world.desk->deliver());
 	LAPILLI_CHECK_EQ(world.control.count("think"), 2);
 	LAPILLI_CHECK_EQ(world.desk->answer(Json{{"contract", kDoorContract}, {"call", "think"}}).status, 400);
+	//オートループの頼みも同じ
+	const Json loop{{"contract", "cc-loop/1"}, {"op", "answers"}, {"params", nullptr}};
+	LAPILLI_CHECK_EQ(world.ask("loop", loop).status, 504);
+	LAPILLI_CHECK_EQ(world.control.asked.back(), "loop|" + loop.dump());
+	LAPILLI_CHECK(world.desk->deliver());
+	LAPILLI_CHECK_EQ(world.control.count("loop"), 1);
 }
 
 LAPILLI_TEST("Nexus の申告は手元に置くだけで、管制には聞かない") {

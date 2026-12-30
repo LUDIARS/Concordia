@@ -27,7 +27,15 @@ Runtime::Runtime(lapilli::sqlite::Database db, const GateConfig& config, const P
 	  relay_({.has_scope = {}, .workers = {}, .serves = [this](const std::string& worker, const std::string& site) { return tokens_.serves(worker, site); }, .authority_open = [] { return true; }, .now_ms = parts.now_ms,
 		  .log = parts.log}),
 	  gate_({.url = config.url, .port = config.port, .now_ms = parts.now_ms, .log = parts.log}, tokens_, relay_) {
-	relay_.attach({.ledger = parts.ledger, .sites = parts.sites, .state = parts.state, .harness = parts.harness, .think = parts.think});
+	relay_.attach({.ledger = parts.ledger, .sites = parts.sites, .state = parts.state, .harness = parts.harness, .think = parts.think, .loop = [this, parts](const std::string& worker, const std::string& body) { return loop(parts, worker, body); }});
+}
+
+session_runs::CallAnswer Runtime::loop(const Parts& parts, const std::string& worker, const std::string& body) {
+	const auto site = tokens_.loop_site(worker);
+	if (!site) return session_runs::error_answer(403, "loop_not_allowed");
+	//トークンを出した後に失効した拠点
+	if (!parts.sites->is_active(*site)) return session_runs::error_answer(403, "site_not_active");
+	return parts.loop ? parts.loop(*site, body) : session_runs::error_answer(503, "loop_not_open");
 }
 
 http::WorkerTokenRouteDeps token_routes(Runtime& runtime) {
@@ -38,7 +46,7 @@ http::WorkerTokenRouteDeps token_routes(Runtime& runtime) {
 		return http::IssuedToken{issued->token, shared::format_iso_ms(issued->expires_at)};
 	};
 	out.list = [&runtime] { return runtime.gate().workers(); };
-	out.issue = [&runtime, told](const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, bool thinking) { return told(runtime.tokens().issue(worker, sites, days, by, thinking)); };
+	out.issue = [&runtime, told](const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, const Trust& trust) { return told(runtime.tokens().issue(worker, sites, days, by, trust)); };
 	out.rotate = [&runtime, told](const std::string& worker, int days, const std::string& by) { return told(runtime.tokens().rotate(worker, days, by)); };
 	out.revoke = [&runtime](const std::string& worker, const std::string& by) {
 		const bool done = runtime.tokens().revoke(worker, by);

@@ -94,7 +94,7 @@ void GateControl::hold(std::int64_t for_ms) {
 GateControl::Said GateControl::post(const std::string& id, const std::string& frame) {
 	lapilli::http::ClientRequest request;
 	request.method = "POST";
-	request.url = place_.control.base + kCallPath;
+	request.url = place_.control.base + worker_path(place_.worker, false);
 	request.headers.emplace_back("content-type", "application/json");
 	request.headers.emplace_back("authorization", bearer(place_.token));
 	request.headers.emplace_back(kWorkerHeader, place_.worker);
@@ -241,7 +241,10 @@ ControlAnswer GateControl::attempt(AttemptCall call, const std::string& proof, c
 }
 
 ControlAnswer GateControl::recover(const std::string& body) { return told(ask("attempt", Json{{"call", chain::kRunRelayRecover}, {"proof", ""}, {"body", body}})); }
-ControlAnswer GateControl::put(chain::RelayCall call, const std::string& body) { return told(ask(call == chain::RelayCall::State ? "state" : call == chain::RelayCall::Think ? "think" : "harness", Json{{"body", body}})); }
+ControlAnswer GateControl::put(chain::RelayCall call, const std::string& body) {
+	const char* name = call == chain::RelayCall::State ? "state" : call == chain::RelayCall::Think ? "think" : call == chain::RelayCall::Loop ? "loop" : "harness";
+	return told(ask(name, Json{{"body", body}}));
+}
 
 bool GateControl::connected() const {
 	const std::lock_guard lock(mutex_);

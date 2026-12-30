@@ -39,6 +39,11 @@ struct NexusRouteDeps {
 	std::function<std::string()> new_id;
 };
 
+//名乗りを確かめた後の受け。ワーカーが運んだ物 (http/loop_call.hpp) もここを通る
+lapilli::http::ServerResponse take_cards(const NexusRouteDeps& deps, const std::string& site_id, const std::string& body);
+lapilli::http::ServerResponse pending_answers(const NexusRouteDeps& deps, const std::string& site_id);
+lapilli::http::ServerResponse ack_answers(const NexusRouteDeps& deps, const std::string& site_id, const std::string& body);
+
 //path が /v1/nexus か /v1/nexus/... なら答える。それ以外は nullopt
 std::optional<lapilli::http::ServerResponse> handle_nexus(const NexusRouteDeps& deps, const lapilli::http::ServerRequest& request,
 	const RequestContext& context);

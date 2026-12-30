@@ -45,6 +45,15 @@ public:
 	std::vector<Checkpoint> checkpoints(const std::string& goal_id);
 	//最後の確認。judged_only なら締切の記録を除く
 	std::optional<Checkpoint> last_checkpoint(const std::string& goal_id, bool judged_only);
+	//委託した判定の答えを待っている確認。管制が上げ直しても続けられるように残す。証跡は、集め終わるまで nullopt
+	struct Judging {
+		std::string goal_id;
+		std::int64_t at = 0;
+		std::optional<Evidence> evidence;
+	};
+	void keep_judging(const Judging& judging);
+	void forget_judging(const std::string& goal_id);
+	std::vector<Judging> judgings();
 	void add_timeline(const std::string& goal_id, std::int64_t at, const std::string& text);
 	std::vector<TimelineEntry> timeline(const std::string& goal_id);	//最後の 20 件 (古い順)
 
@@ -76,7 +85,20 @@ public:
 	std::vector<Draft> unregistered_on(const std::string& business_date);
 	std::vector<std::string> open_dates();
 	bool save_reading(const std::string& id, const std::vector<std::string>& parts, const std::optional<Extracted>& extracted, const std::vector<std::string>& missing, std::int64_t now);
+	//読み取りを待つ間に本文を失わないよう、先に残す
+	void save_parts(const std::string& id, const std::vector<std::string>& parts, std::int64_t now);
 	void set_thread(const std::string& id, const std::string& thread_id, std::int64_t now);
+	//委託した読み取りの答えを待っている投稿。parent_id はスレッドの中の投稿だけにある
+	struct Waiting {
+		std::string draft_id;
+		std::string message_id;
+		std::string channel_id;
+		std::optional<std::string> parent_id;
+		std::int64_t received_at = 0;
+	};
+	void keep_waiting(const Waiting& waiting);	//同じ下書きの前の物は置き換える
+	void forget_waiting(const std::string& draft_id);
+	std::vector<Waiting> waiting();	//受けた順
 	bool mark_registered(const std::string& id, const std::string& goal_id, std::int64_t now);
 	std::int64_t expire_on(const std::string& business_date, std::int64_t now);
 

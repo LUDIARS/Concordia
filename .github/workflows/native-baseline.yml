@@ -1,0 +1,22 @@
+name: Native baseline
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - run: |
+          git submodule update --init --depth 1 lib/lapilli
+          test "$(git -C lib/lapilli rev-parse HEAD)" = "$(git rev-parse HEAD:lib/lapilli)"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libssl-dev libsqlite3-dev
+          cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCONCORDIA_NATIVE_TESTS=ON
+          cmake --build build/native --parallel 2
+          ctest --test-dir build/native --no-tests=error --output-on-failure --timeout 300 --parallel 2

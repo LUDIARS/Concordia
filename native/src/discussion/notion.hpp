@@ -39,6 +39,7 @@ struct NotionDeps {
 	std::function<std::int64_t()> now_ms;	//単調な時計
 	std::function<void(std::chrono::milliseconds)> sleep;
 	const std::atomic<bool>* cancel = nullptr;
+	std::string api = "https://api.notion.com/v1/";	//試験だけが替える
 };
 
 class NotionReader {

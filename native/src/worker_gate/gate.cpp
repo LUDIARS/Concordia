@@ -3,6 +3,8 @@
 #include "worker_gate/gate.hpp"
 
 #include "shared/iso_time.hpp"
+#include "chain/run_relay_contract.hpp"
+#include <lapilli/text.hpp>
 
 #include <lapilli/crypto.hpp>
 
@@ -73,8 +75,18 @@ void Gate::handle(ServerRequest&& request, const Responder& responder) {
 		(void)responder.send(plain(403, "not_allowed"));
 		return;
 	}
-	const bool socket = request.path == kSocketPath;
-	if (!request.query.empty() || (request.path != kCallPath && !socket)) {
+	const auto name = request.header(kWorkerHeader).value_or("");
+	const auto count = [&](std::string_view key) {
+		return std::ranges::count_if(request.headers, [&](const auto& pair) { return lapilli::text::ascii_lower(pair.first) == key; });
+	};
+	if (count("authorization") != 1 || count(kWorkerHeader) > 1 || count("host") != 1) {
+		(void)responder.send(plain(401, "unauthorized"));
+		return;
+	}
+	const bool named = chain::is_worker_name(name);
+	const bool socket = request.path == kSocketPath || (named && request.path == worker_path(name, true));
+	const bool call = request.path == kCallPath || (named && request.path == worker_path(name, false));
+	if (!request.query.empty() || (!call && !socket)) {
 		(void)responder.send(plain(404, "not_found"));
 		return;
 	}
@@ -186,6 +198,7 @@ Json Gate::serve(const std::string& worker, const Json& ask) {
 		: call == "state"				 ? std::optional(chain::RelayCall::State)
 		: call == "harness"				 ? std::optional(chain::RelayCall::Harness)
 		: call == "think"				 ? std::optional(chain::RelayCall::Think)
+		: call == "loop"				 ? std::optional(chain::RelayCall::Loop)
 										 : std::nullopt;
 	if (!kind) return said(400, R"({"error":"invalid_body"})");
 	if (*kind == chain::RelayCall::Think && !tokens_.thinks(worker)) return said(403, R"({"error":"thinking_not_allowed"})");

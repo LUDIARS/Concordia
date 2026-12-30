@@ -14,6 +14,11 @@
 //  状態の報告 (どちらの道でも)
 //   CONCORDIA_WORKER_STATE                  任意。1 なら、自分の様子と Nexus が申告した能力を管制へ送る。0・未設定は送らない
 //   CONCORDIA_WORKER_REVISOR_URL            任意。同じ PC の Revisor の居場所 (http://127.0.0.1:番号)。書くと、その PR の状態も送る。CONCORDIA_WORKER_STATE=1 が要る
+//  管制の頼みで読む物 (worker/reads.hpp)。どれも公開の道だけで、トークンを「考える仕事も任せる」で出しておく。書いた物だけを読む
+//   CONCORDIA_WORKER_GIT_ROOTS              任意。git の記録を読んでよいフォルダの絶対パス。いくつもあれば ; でつなぐ。その下の作業コピーだけを読む
+//   CC_NOTION_TOKEN_TEAM_DISCUSSION         任意。議論の資料を読む Notion の連携トークン (読むだけの物)。秘匿値。読んだら環境から消す
+//   CC_NOTION_TOKEN_KNOWLEDGE_FLOW          任意。ナレッジフローの記事を読む Notion の連携トークン。同じ扱い
+//   CONCORDIA_WORKER_NOTION_API_BASE        試験だけ。Notion の代わりに読む http://127.0.0.1:番号
 #pragma once
 #include "chain/link_config.hpp"
 #include "worker/gate_control.hpp"
@@ -22,8 +27,18 @@
 #include <map>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace concordia::worker {
+
+//管制の頼みで読んでよい物。空なら読まない
+struct ReadPlaces {
+	std::vector<std::string> git_roots;
+	std::string discussion_token;	//秘匿値
+	std::string knowledge_token;	//秘匿値
+	std::string notion_api;	//試験だけ。空なら本物
+	[[nodiscard]] bool any() const { return !git_roots.empty() || !discussion_token.empty() || !knowledge_token.empty(); }
+};
 
 struct Config {
 	//Tailscale の中の道
@@ -39,6 +54,7 @@ struct Config {
 	std::map<std::string, std::string> target_credentials;	//秘匿値。起動先 → 資格
 	bool report_state = false;
 	std::string revisor_url;	//空なら読まない
+	ReadPlaces reads;
 	//控えに残す、適用した設定の印。秘密は入れない
 	[[nodiscard]] std::string settings_hash() const;
 };

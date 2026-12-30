@@ -41,16 +41,6 @@ std::int64_t steady_ms() { return std::chrono::duration_cast<std::chrono::millis
 
 std::string text_at(const Json& value, const char* key) { return value.is_object() ? org::text_of(value, key).value_or("") : ""; }
 
-//AI を呼べないときに見せる文。呼べるなら空
-std::string ai_notice(const ai::Caller* caller) {
-	const auto reason = caller ? caller->unavailable() : std::optional<std::string>("disabled");
-	if (!reason) return {};
-	ai::Reply reply;
-	reply.outcome = *reason == "budget_unavailable" ? ai::Outcome::BudgetRefused : ai::Outcome::NoKey;
-	reply.reason = *reason;
-	return reply.notice();
-}
-
 //記事のタスクを読み書きする相手 (Actio の紐付け)
 actio::Binding task_binding(const actio::Runtime& actio, const projects::ProjectCodesRepository* projects) {
 	const auto project = projects ? projects->find_by_code(kTaskProject) : std::nullopt;
@@ -69,11 +59,12 @@ actio::Binding task_binding(const actio::Runtime& actio, const projects::Project
 KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 	: deps_(std::move(deps)), store_(prepared(deps_.open_db()), all_integers()), clock_{shared::now_ms, shared::random_uuid} {
 	if (!active()) return;
-	const auto ask = [caller = deps_.caller](const ai::Request& request) { return caller->call(request); };
+	const auto ask = [desk = deps_.desk](const thinking::Work& work) { return desk->ask(work); };
+	auto* const delegate = deps_.desk && deps_.desk->delegated() ? deps_.desk : nullptr;
 	const auto bot_user = [this] { return slack_bot_user(); };
 	intake_ = std::make_unique<http::SlowLane>(1, 256);
 	if (deps_.flow) {
-		if (deps_.notion_token) {
+		if (deps_.notion_token && !delegate) {
 			notion_ = std::make_unique<discussion::NotionReader>(discussion::NotionDeps{*deps_.notion_token, deps_.fetch, steady_ms, [](std::chrono::milliseconds time) { std::this_thread::sleep_for(time); }, &stopping_});
 		}
 		knowledge::FetchPorts fetch;
@@ -82,7 +73,7 @@ KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 		fetch.notion = notion_.get();
 		fetch.now_iso = [] { return shared::format_iso_ms(shared::now_ms()); };
 		auto tasks = task_ports();
-		worker_ = std::make_unique<knowledge::Worker>(store_, knowledge::WorkerPorts{std::move(tasks), [fetch](const std::string& url) { return knowledge::fetch_article(url, fetch); }, ask, clock_});
+		worker_ = std::make_unique<knowledge::Worker>(store_, knowledge::WorkerPorts{std::move(tasks), [fetch](const std::string& url) { return knowledge::fetch_article(url, fetch); }, ask, clock_, delegate});
 		if (deps_.discord) {
 			discord_ = std::make_unique<knowledge::DiscordIntake>(store_, knowledge::DiscordIntakeDeps{std::make_shared<const teams::Guild>(deps_.discord, deps_.guild_id),
 				[allowed = deps_.allowed](const std::string& user) { return allowed(staff::Platform::discord, user, staff::StaffCapability::knowledge_intake); }, deps_.log});
@@ -99,8 +90,9 @@ KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 	if (deps_.search) {
 		answers_ = std::make_unique<http::SlowLane>(2, 32);
 		search_ = std::make_unique<knowledge_search::Service>(store_, knowledge_search::ServicePorts{ask, [](const std::string& text) { return slack::neutralize(text); },
-			[this](const std::string& prompt) { return submit_trial(prompt); }, shared::now_ms, deps_.log});
-		periodics_.push_back(std::make_unique<shared::Periodic>("knowledge search tagging", 5min, [this] { search_->tag_next(); }, deps_.log));
+			[this](const std::string& prompt) { return submit_trial(prompt); }, shared::now_ms, deps_.log, delegate != nullptr});
+		periodics_.push_back(std::make_unique<shared::Periodic>("knowledge search tagging", 5min, [this] { search_->start_tagging(); }, deps_.log));
+		periodics_.push_back(std::make_unique<shared::Periodic>("knowledge search answers", 1s, [this] { search_->advance(); }, deps_.log));
 	}
 	if (deps_.slack) deps_.slack->receive_events([this](const slack::EventEnvelope& envelope) { on_slack(envelope); });
 }
@@ -110,7 +102,7 @@ http::KnowledgeRouteDeps KnowledgeRuntime::routes() {
 	out.store = &store_;
 	out.enabled = deps_.flow;
 	out.clock = clock_;
-	out.notice = [this] { return deps_.flow ? ai_notice(deps_.caller) : std::string("ナレッジフローは切です (CONCORDIA_KNOWLEDGE_FLOW)。"); };
+	out.notice = [this] { return deps_.flow ? thinking::unavailable_notice(deps_.desk) : std::string("ナレッジフローは切です (CONCORDIA_KNOWLEDGE_FLOW)。"); };
 	return out;
 }
 
@@ -118,21 +110,29 @@ std::string KnowledgeRuntime::describe() const {
 	std::string out = std::string("knowledge flow ") + (deps_.flow ? "on" : "off") + ", knowledge search " + (deps_.search ? "on" : "off");
 	if (deps_.flow) {
 		out += std::string(" (articles from") + (discord_ ? " Discord" : "") + (deps_.slack ? " Slack" : "") + (!discord_ && !deps_.slack ? " nowhere: needs the Discord gateway or Slack" : "") + "; review at /v1/knowledge-flow/review" +
-			(notion_ ? "" : std::string("; Notion articles are held: ") + knowledge::kNotionTokenEnv + " is not set") + "; X posts are held: no key to read them)";
+			(deps_.desk && deps_.desk->delegated() ? std::string("; Notion articles are read by the workers") : notion_ ? "" : std::string("; Notion articles are held: ") + knowledge::kNotionTokenEnv + " is not set") + "; X posts are held: no key to read them)";
 	}
-	if (const auto notice = ai_notice(deps_.caller); !notice.empty()) out += "; AI is unavailable, so articles are held and questions only get the list of documents";
+	if (deps_.desk && deps_.desk->delegated()) out += "; the thinking is delegated to Nexus through the workers";
+	else if (const auto notice = thinking::unavailable_notice(deps_.desk); !notice.empty()) out += "; AI is unavailable, so articles are held and questions only get the list of documents";
 	return out;
 }
 
 void KnowledgeRuntime::start() {
+	if (search_ && deps_.slack && deps_.desk->delegated()) search_->restore([deps = search_deps()](const Json& where) { return knowledge_search::reopen(deps, where); });
 	for (const auto& periodic : periodics_) periodic->start();
 }
 
 void KnowledgeRuntime::stop() {
-	stopping_ = true;
+	const bool first = !stopping_.exchange(true);
 	if (intake_) intake_->stop();
 	if (answers_) answers_->stop();
 	for (const auto& periodic : periodics_) periodic->stop();
+	if (!first || !search_) return;
+	try {
+		search_->advance();
+	} catch (const std::exception& error) {
+		deps_.log(std::string("knowledge search could not be finished: ") + error.what());
+	}
 }
 
 bool KnowledgeRuntime::on_dispatch(const notify::GatewayDispatch& dispatch) {

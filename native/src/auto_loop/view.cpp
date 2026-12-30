@@ -22,6 +22,7 @@ std::string reason_text(const std::string& code) {
 		{"no_report", "オートループの状況を知らせている Nexus がありません。"},
 		{"switched_off", "Nexus のオートループは OFF です。"},
 		{"owner_unknown", "持ち主の Actio の利用者が Nexus の設定に無いので、個人タスクかどうかを確かめられません。"},
+		{"settings_not_approved", "Nexus の設定ファイルでは ON ですが、持ち主がまだ Cc で認めていません。"},
 		{"scheduler_not_running", "Nexus の巡回が動いていません。"},
 	};
 	const auto it = kTexts.find(code);

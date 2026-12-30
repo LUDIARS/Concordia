@@ -12,6 +12,7 @@
 #include <lapilli/test/check.hpp>
 
 #include <functional>
+#include <set>
 
 using namespace concordia;
 using namespace concordia::test;
@@ -47,6 +48,7 @@ struct World {
 	std::unique_ptr<nexus::AnswerRepository> answers;
 	http::AutoLoopRouteDeps deps;
 	int serial = 0;
+	std::set<std::string> unapproved;	//持ち主が設定を認めていない拠点
 
 	World() {
 		auto db = net.files.open();
@@ -54,6 +56,7 @@ struct World {
 		answers = std::make_unique<nexus::AnswerRepository>(std::move(db));
 		deps.sites = &net.sites;
 		deps.answers = answers.get();
+		deps.settings_approved = [this](const std::string& site) { return !unapproved.contains(site); };
 		deps.view = {&store, true, net.owners, [this] {
 						 std::vector<nexus::MachineSite> out;
 						 for (const auto& site : net.sites.list()) out.push_back({site.site_id, site.name, site.last_seen_at, false});
@@ -159,6 +162,21 @@ LAPILLI_TEST("同じ作業は 1 台にしか渡さない。動いていると名
 	//15 分報告が無ければ、新しい作業は渡さない
 	w.net.now += 15 * kMinute + 1;
 	LAPILLI_CHECK_EQ(w.refusal("site-a", claim_body("a-3", "t3")), std::string("loop_not_running"));
+}
+
+LAPILLI_TEST("持ち主が設定を認めていない拠点には、ほかの条件がそろっても渡さない") {
+	World w;
+	w.status("site-a", report());
+	w.unapproved.insert("site-a");
+	LAPILLI_CHECK_EQ(w.refusal("site-a", claim_body("a-1", "t1")), std::string("settings_not_approved"));
+	LAPILLI_CHECK(w.admin_view().at("claims").empty());
+	w.unapproved.clear();
+	LAPILLI_CHECK_EQ(w.refusal("site-a", claim_body("a-1", "t1")), std::string());
+	//認めたかを確かめられないときも渡さない
+	w.deps.settings_approved = nullptr;
+	LAPILLI_CHECK_EQ(w.refusal("site-a", claim_body("a-2", "t2")), std::string("settings_not_approved"));
+	w.status("site-a", report(Json::array(), Json{{"switchedOn", true}, {"running", false}, {"stopReasons", Json::array({"settings_not_approved"})}}));
+	LAPILLI_CHECK(w.admin_view().at("sites").at(0).at("stopReasons").at(0).at("text").get<std::string>().find("まだ Cc で認めていません") != std::string::npos);
 }
 
 LAPILLI_TEST("終わった作業は、中身が変わるまで渡さない。失敗と返却は取り直せる") {
@@ -393,6 +411,15 @@ LAPILLI_TEST("組み立て: 旗には DB が要り、失効した拠点の作業
 	}
 	LAPILLI_CHECK(refused);
 	deps.open_db = [&] { return net.files.open(); };
+	//設定を認める機能が切なら、点けない
+	refused = false;
+	try {
+		app::AutoLoopRuntime without_settings(deps);
+	} catch (const std::runtime_error&) {
+		refused = true;
+	}
+	LAPILLI_CHECK(refused);
+	deps.settings_approved = [](const std::string&) { return true; };
 	app::AutoLoopRuntime runtime(deps);
 	http::RouteDeps routes;
 	routes.nexus.sites = &net.sites;

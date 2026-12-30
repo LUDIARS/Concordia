@@ -48,6 +48,8 @@ public:
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> harness{};
 		//考える仕事の台帳 (thinking::Ledger::answer)。本文は {op, …}。ここでは読まない
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> think{};
+		//オートループの頼み (契約 cc-loop/1)。ここでは読まない
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> loop{};
 	};
 	explicit RunRelayService(Options options) : options_(std::move(options)) {}
 

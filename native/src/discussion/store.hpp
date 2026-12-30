@@ -65,6 +65,11 @@ struct QuestionPost {
 	std::string text;
 	bool mentions_bot = false;
 };
+//委託した返事のうち、終わっていない物。管制を上げ直した後に、頼んだ仕事の続きから始めるために残す
+struct WaitingAnswer {
+	std::int64_t received_at = 0;	//初めに受け付けた時刻
+	std::optional<std::string> audience;	//問いだと分かった後は、向けた相手
+};
 
 class DiscussionStore {
 public:
@@ -91,7 +96,9 @@ public:
 	void save_decision(const Candidate& job, const std::optional<Decision>& decision);
 	bool claim_delivery(const Candidate& job);
 	void save_delivery(const Candidate& job, const std::optional<Receipt>& receipt, bool checkpoint, const char* state);
-	void recover();	//前の起動で止まった行を戻す
+	//前の起動で止まった行を戻す。keep_running なら、判定を待っている行はそのまま残す (running で読む)
+	void recover(bool keep_running = false);
+	std::vector<Candidate> running();	//判定を待っている範囲
 	bool has_daily_range(const Candidate& job);
 
 	std::string accumulate(const DailyKey& range, const std::string& delta);
@@ -100,7 +107,13 @@ public:
 	DailyPart begin_part(const DailyKey& key, const std::optional<DailyPart>& previous, std::int64_t started_at);
 	void receive_part(const DailyKey& key, std::int64_t generation, const std::string& message_id);
 
-	bool reserve_answer(const QuestionPost& post);
+	//同じ投稿を 2 度は受け付けない。waiting_since があれば、終わるまで WaitingAnswer も残す
+	bool reserve_answer(const QuestionPost& post, std::optional<std::int64_t> waiting_since = std::nullopt);
+	std::optional<WaitingAnswer> waiting_answer(const QuestionPost& post);	//受け付けた後に投稿の文が変わっていれば nullopt
+	void save_audience(const std::string& message_id, const std::string& audience);
+	void forget_waiting(const std::string& message_id);
+	//since より後に受け付けて、まだ送っていない返事を、もう一度受け付けられるようにする。それより前の物は忘れる
+	void resume_answers(std::int64_t since);
 	std::int64_t send_delay(const std::string& channel_id, std::int64_t now);
 	bool begin_send(const QuestionPost& post, std::int64_t now);
 	void confirm_answer(const std::string& message_id, const std::string& reply_id);

@@ -1,0 +1,4 @@
+PASS strict import, distinct groups, duplicate names, revoked, stale, ACL, explicit start only
+PASS personal/receipt-total-line receipt=s1 run=run-1 projection=pending raw=waiting_person -> waiting_person -> completed (replay same id, changed inputs refused)
+PASS foundation/revisor-test-review receipt=s2 run=run-8 projection=pending raw=waiting_person -> waiting_person -> cancelled (replay same id, changed inputs refused)
+PASS game-testing/ingenium-autoplay receipt=s3 run=run-14 projection=pending raw=waiting_person -> waiting_person -> completed (replay same id, changed inputs refused)

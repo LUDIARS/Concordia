@@ -44,13 +44,14 @@
 //   POST /v1/github/webhook・/v1/github/issue-runs …  GitHub の Issue から作業を始める流れ (http/github_routes.hpp。P9)
 //   POST /v1/nexus/hooks・GET /v1/harness/audit  各自の Nexus のフックの記録 (http/hook_log_routes.hpp。P9)
 //   POST|GET /v1/nexus/work・GET /v1/work/repos  各自の Nexus が報告する作業 (http/work_routes.hpp。P9)
+//   /v1/nexus/settings …  各自の Nexus の設定を、持ち主が認める (http/nexus_settings_routes.hpp。計画の決定 90)
 //   GET /v1/nexus/{gate-facts|pr-state}  各自の Nexus の編集ゲートが読む事実 (http/gate_facts_routes.hpp。P9)
 //   /v1/admin/worker-tokens … ワーカーに渡すトークン (http/worker_token_routes.hpp)
 //   /v1/session-runs …・/v1/nexus/session-runs …・/v1/admin/session-runs …  クラウドのセッションで 1 回だけ動かす台帳 (http/session_run_routes.hpp)
 //   /v1/nexus/proposals …・/v1/dictionary-proposals …・/v1/shared-memories …  辞書の更新の提案 (http/change_proposal_routes.hpp。P9)
 //   /v1/chat/sessions …・GET /v1/chat/requests/:id  動いているセッションとの会話。拠点の持ち主本人だけ (http/session_chat_routes.hpp。P9)
 //   /v1/admin/interface-clients …・GET /v1/interfaces/self  CLI と MCP が使うクライアントの鍵 (http/interface_routes.hpp。P9)
-//   /v1/chat/assistant …  Web で Cc の AI と話す (http/assistant_chat_routes.hpp。P9)
+//   /v1/chat/assistant …  Web で Cc の AI と話す会話を、自分の Nexus に開いてもらう (http/session_chat_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET /loops・/v1/loops[/:workflow/:key]  ワークフローのループを見る画面と口。読むだけ (http/loops_routes.hpp。P9)
@@ -67,8 +68,8 @@
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
 #include "http/actio_chat_routes.hpp"
-#include "http/assistant_chat_routes.hpp"
 #include "http/auto_loop_routes.hpp"
+#include "http/nexus_settings_routes.hpp"
 #include "http/hook_log_routes.hpp"
 #include "http/admin_settings_routes.hpp"
 #include "http/bot_admin_routes.hpp"
@@ -104,6 +105,8 @@
 #include "http/discussion_routes.hpp"
 #include "http/knowledge_routes.hpp"
 #include "http/desk_routes.hpp"
+#include "http/instructions_routes.hpp"
+#include "http/session_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/management_routes.hpp"
 #include "http/sharing_routes.hpp"
@@ -174,7 +177,6 @@ struct RouteDeps {
 	BountyRouteDeps bounty;	//バグバウンティ (P9)
 	AiBudgetRouteDeps ai_budget;	//Cc 自身の AI の予算 (P9)
 	InterfaceRouteDeps interfaces;	//クライアントの鍵 (P9)
-	AssistantChatRouteDeps assistant_chat;	//Cc の AI との会話。CONCORDIA_ASSISTANT_CHAT=1 のとき
 	DailyGoalRouteDeps daily_goals;	//デイリーゴール (P9)
 	DiscussionRouteDeps discussion;	//チームの議論の添付 (P9)
 	KnowledgeRouteDeps knowledge;	//ナレッジフロー (計画の決定 71)
@@ -186,6 +188,7 @@ struct RouteDeps {
 	PrivateChannelRouteDeps private_channels;
 	RelayHealthRouteDeps relay_health;	//Discord の配達の点検 (P9)
 	AutoLoopRouteDeps auto_loop;	//各自の Nexus が回すオートループの状態。受けるのは CONCORDIA_NEXUS_LOOP=1 のときだけ (決定 87)
+	NexusSettingsRouteDeps nexus_settings;	//各自の Nexus の設定を認める。受けるのも認めるのも CONCORDIA_NEXUS_SETTINGS=1 のときだけ (決定 90)
 	LoopRouteDeps loops;	//ワークフローのループの見える化。CONCORDIA_LOOPS=1 のときだけ (決定 89)
 	GithubRouteDeps github;	//GitHub の Issue から作業を始める流れ (P9)
 	ManagementRouteDeps management;
@@ -223,6 +226,11 @@ struct RouteDeps {
 	IntegrationAdminDeps integration_admin;
 	//Web の画面 (P8)。null なら配らない (どの道も今まで通り 404)
 	const web::StaticSite* web = nullptr;
+
+	//外部エージェント宛て指令キュー。repo が無ければ /v1/instructions は生やさない (CONCORDIA_INSTRUCTIONS=1)
+	MuseInstructionRouteDeps instructions;
+	//Lictor の会話状況リレーの受け口。repo が無ければ /v1/sessions 等は生やさない (CONCORDIA_SESSIONS=1)
+	SessionRouteDeps sessions;
 };
 
 class Routes {
@@ -230,8 +238,6 @@ public:
 	explicit Routes(RouteDeps deps);
 	lapilli::http::ServerResponse handle(const lapilli::http::ServerRequest& request) const;
 	lapilli::http::ServerResponse handle(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
-	//Web で話している Cc の AI が動かす操作。HTTP の外へ出ずに同じ口をたどる
-	lapilli::http::ServerResponse handle_assistant(const interfaces::Call& call, const AssistantPerson& person) const;
 
 private:
 	lapilli::http::ServerResponse dispatch(const lapilli::http::ServerRequest& request, const RequestContext& context) const;

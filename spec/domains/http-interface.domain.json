@@ -4,6 +4,7 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
+    { "pathPattern": "^native/tests/ws_server_test\\.cpp$" },
     {
       "pathPattern": "(^|/)tests/mcp-(core-server|settings-tools)\\.test\\.ts$"
     },

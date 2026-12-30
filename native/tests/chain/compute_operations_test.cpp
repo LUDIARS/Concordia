@@ -214,6 +214,9 @@ LAPILLI_TEST("chain compute: a refusal starts nothing and keeps its word") {
 	next = refusal(0x0d05, {}, true);
 	LAPILLI_CHECK_EQ(side.words(build()), "busy retryable");
 	LAPILLI_CHECK_EQ(side.words(aws(Json{{"runner", "no id"}})), excubitor::kComputeInvalid);
+	//頼んだ人が待ち始めるより先に断られても、知らせるのは頼んだ人にだけ
+	next = refusal(0x0d07, "launch_disabled");
+	for (int i = 0; i < 200; ++i) LAPILLI_CHECK_EQ(side.words(aws()), "launch_disabled");
 	LAPILLI_CHECK_EQ(fake.orders(), std::size_t{0});
 	LAPILLI_CHECK_EQ(side.settled_count(), std::size_t{0});
 }

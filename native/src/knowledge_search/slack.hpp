@@ -30,6 +30,8 @@ std::optional<SearchInput> mention_search(const std::string& team, const Json& e
 void answer_mention(const SlackDeps& deps, const SearchInput& input);
 //event は function_executed
 void answer_function(const SlackDeps& deps, const Json& event);
+//前の起動の控え (ReplyPort::where) から、同じ所への返信先を作る
+Service::Reopened reopen(const SlackDeps& deps, const Json& where);
 //event は block_actions の payload。このボタンでなければ false
 bool is_trial_action(const Json& payload);
 void answer_trial(const SlackDeps& deps, const Json& payload);

@@ -4,11 +4,16 @@
  * 未設定・空は「どのプロジェクトも無効」。 値が壊れていれば起動時に投げる (黙って無効にしない)。
  * 純関数: env を読むのは呼び手 (runtime)。
  */
-import { isAbsolute } from "node:path";
+import { posix, win32 } from "node:path";
 import { z } from "zod";
 
 const projectCode = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
 const text = z.string().trim().min(1).max(500);
+
+/** 設定は Windows の本番と Linux の検査の両方で読む。 動かしている OS に依らず、 どちらの書き方の絶対パスも受ける。 */
+function isAbsolute(value: string): boolean {
+  return posix.isAbsolute(value) || win32.isAbsolute(value);
+}
 
 const Replay = z.object({
   command: text,

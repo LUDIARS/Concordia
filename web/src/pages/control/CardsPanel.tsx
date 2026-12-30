@@ -9,6 +9,8 @@ import { usePolling } from "./usePolling.js";
 import { CardDescription } from "./CardDescription.js";
 import { CardAnswer } from "./CardAnswer.js";
 import { answerForm, cardConversation } from "./card-answer.js";
+import { NexusSettings } from "../nexus-settings/NexusSettings.js";
+import { settingsCardSite } from "../nexus-settings/nexus-settings-api.js";
 import { ReconnectingStatus } from "../../components/ReconnectingStatus.js";
 
 const KIND_LABEL: Record<ControlCardView["card_kind"], string> = { human_action: "アクション", human_judgment: "判断" };
@@ -95,6 +97,7 @@ export function CardsPanel({ openCards }: { openCards: ReturnType<typeof usePoll
         {card.state === "discarded" && <span className="text-subtle">破棄: {card.discard_reason ? DISCARD_LABEL[card.discard_reason] : "理由不明"}</span>}
       </div>
       <CardAnswer card={card} onAnswered={reload} />
+      {settingsCardSite(card) !== null && <NexusSettings siteId={settingsCardSite(card)!} onChanged={reload} />}
       <div className="flex gap-3 text-sm">
         {card.link && <a href={card.link} className="text-accent underline">{answerForm(card) ? "詳しい中身" : "回答する"}</a>}
         {card.session_id && <a href={cardConversation(card) ?? `/sessions/${card.session_id}`} className="text-accent underline">セッション</a>}

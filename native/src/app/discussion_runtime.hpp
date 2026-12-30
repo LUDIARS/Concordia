@@ -5,7 +5,6 @@
 //   - 繋がったら過去の投稿を読み直し、終わったチームから判定を始める。24 時間以内の質問は、まだ受け付けていなければ返事をする
 // Thread-safety: observe は Gateway の糸、口は HTTP の糸から呼んでよい。start・stop は 1 本の糸から
 #pragma once
-#include "ai/caller.hpp"
 #include "discussion/answerer.hpp"
 #include "discussion/attachments.hpp"
 #include "discussion/facilitator.hpp"
@@ -15,6 +14,7 @@
 #include "http/discussion_routes.hpp"
 #include "http/slow_lane.hpp"
 #include "shared/periodic.hpp"
+#include "thinking/desk.hpp"
 
 #include <atomic>
 #include <condition_variable>
@@ -33,8 +33,8 @@ struct DiscussionRuntimeDeps {
 	std::shared_ptr<const teams::Guild> guild;	//本社のサーバー。無ければ口だけ
 	bool facilitate = false;
 	bool reply = false;
-	std::optional<std::string> notion_token;	//無ければ Notion を使わない
-	ai::Caller* caller = nullptr;
+	std::optional<std::string> notion_token;	//無ければ Notion を使わない。委託なら環境が読むので使わない
+	thinking::Desk* desk = nullptr;	//考える仕事を頼む口
 	std::function<std::optional<std::string>(const std::string& key)> config;	//discord_config
 	discussion::Fetch fetch;	//Notion と Discord の CDN
 	std::function<void(const std::string&)> log;
@@ -53,7 +53,6 @@ public:
 	[[nodiscard]] std::string describe() const;
 
 	void start();
-	//AI の口を先に止めておくと、呼び出し中の判定もすぐ終わる
 	void stop();
 	void observe(const std::string& event, const lapilli::json::Json& data);
 	//Gateway が READY になった。初めてなら過去の投稿を読み直す
@@ -65,13 +64,17 @@ private:
 	void recover_history();
 	void recover_team(const std::string& team_id);
 	bool history_ready(const std::string& team_id);
-	discussion::RunResult run(const std::string& prompt, const std::vector<ai::Image>& images, const std::optional<lapilli::json::Json>& schema, int timeout_ms);
-	std::vector<discussion::Material> read_notion(const discussion::Sources& sources, const std::string& question, const std::function<bool()>& still_eligible);
+	std::optional<discussion::RunResult> run(thinking::Work work);
+	std::optional<std::vector<discussion::Material>> read_notion(const discussion::MaterialRequest& request);
+	std::optional<std::vector<discussion::Material>> read_by_worker(const discussion::MaterialRequest& request);	//委託。環境のワーカーに読ませる
+	std::vector<discussion::Material> without_notion(const discussion::MaterialRequest& request, const std::string& why);	//手元の資料だけで続ける。それも無ければ投げる
+	[[nodiscard]] bool delegated() const { return deps_.desk && deps_.desk->delegated(); }
 	bool pause(std::chrono::milliseconds time);	//止められたら false
 	void send_loop();
 
 	DiscussionRuntimeDeps deps_;
 	std::atomic<bool> stopping_{false};
+	std::atomic<bool> closed_{false};	//委託した仕事を受ける環境が無いと、もう記録した
 	discussion::DiscussionStore store_;
 	std::unique_ptr<discussion::PostCollector> collector_;
 	discussion::AttachmentDeps attachments_;

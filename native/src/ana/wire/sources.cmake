@@ -13,4 +13,6 @@ list(APPEND CONCORDIA_ANA_TESTS
 	wire_frame
 	wire_registry
 	wire_tls
+	wire_calls
+	wire_limits
 )

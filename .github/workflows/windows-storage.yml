@@ -1,0 +1,72 @@
+name: Concordia PR 41 Windows storage with pinned Lorica
+on:
+  push:
+    branches: ['ci/windows-storage-a858136a']
+    paths: ['.github/workflows/windows-storage.yml']
+permissions:
+  contents: read
+jobs:
+  windows-storage:
+    if: github.repository == 'LUDIARS/Concordia' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: 'a858136a93d3075582d29b2645fa35807525574f'
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: LUDIARS/Lorica
+          ref: bf6e494bb709b9c567e1f73c40968e35553dffe1
+          path: pinned-lorica
+          persist-credentials: false
+      - name: Check pinned Windows configuration and actual owner-only storage
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne 'a858136a93d3075582d29b2645fa35807525574f') { throw 'wrong checkout' }
+          git submodule update --init --depth 1 lib/lapilli
+          if ($LASTEXITCODE -or (git -C lib/lapilli rev-parse HEAD) -ne '1e0376759104bdffce5defeb1cf0125c59a135cc') { throw 'dependency' }
+          @'
+          #include "config/private_directory.hpp"
+          #include <stdexcept>
+          #include <cstdio>
+          namespace fs = std::filesystem;
+          using concordia::config::PrivateDirectory;
+          int main() {
+            auto dir = fs::current_path() / "test-store";
+            int stage = 10;
+            try {
+              {
+                PrivateDirectory storage(dir, true);
+                if (!storage.created()) return 1;
+                stage = 11; storage.commit("fixture-one");
+                stage = 12; if (storage.load() != "fixture-one") return 2;
+                try { PrivateDirectory second(dir, false); return 3; } catch(const std::runtime_error&) {}
+                stage = 13; storage.export_admin("synthetic");
+                try { storage.export_admin("synthetic"); return 4; } catch(const std::runtime_error&) {}
+              }
+              {
+                stage = 14; PrivateDirectory reopened(dir, false);
+                if (reopened.load() != "fixture-one") return 5;
+                stage = 15; reopened.commit("fixture-two");
+                if (reopened.load() != "fixture-two") return 6;
+              }
+              stage = 16; fs::create_hard_link(dir/"parent.keys", dir/"hardlink");
+              try { PrivateDirectory other(dir, false); other.load(); return 7; } catch(const std::runtime_error&) {}
+              fs::remove_all(dir);
+              return 0;
+            } catch (...) { std::printf("storage failure stage %d\n", stage); return 8; }
+          }
+          '@ | Set-Content -Path check.cpp -Encoding ascii
+      - name: MSVC x64
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++latest /EHsc /utf-8 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 /Inative\src /Ilib\lapilli\native\include /Ipinned-lorica\include /c native\src\config\local_secrets.cpp
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++latest /EHsc /utf-8 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_WIN32_WINNT=0x0A00 /Inative\src check.cpp native\src\config\private_directory_win.cpp advapi32.lib
+          if errorlevel 1 exit /b 1
+          check.exe
+          if errorlevel 1 exit /b 1

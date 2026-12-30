@@ -10,6 +10,7 @@ related:
   - ./cc-assistant-chat.md
   - ./nexus-cc-intake.md
   - ./nexus-cc-dictionary.md
+  - ./nexus-cc-settings.md
 updated: 2026-12-24
 ---
 
@@ -23,6 +24,7 @@ C++ 版の Cc の口を使う画面 (計画の決定 80〜83)。画面は口を�
 |---|---|---|
 | 会話 | `/chat`・`/chat/assistant/:id`・`/chat/session/:site/:run` | `/v1/chat/*` |
 | 判断カードに答える | `/control` のカードの中 | `POST /v1/control/cards/:id/answer` |
+| Nexus の設定を認める | `/control` のカードの中と、`/settings` の「Nexus の設定」 | `/v1/nexus/settings` |
 | 作業の一覧 | `/work-items` | `GET /v1/nexus/work` |
 | 組織の辞書 | `/dictionary` | `/v1/dictionary-proposals`・`GET /v1/dictionary`・`GET /v1/dictionary/installs` |
 | クライアントの鍵 | `/settings` の「クライアントの鍵」 | `/v1/admin/interface-clients` |
@@ -65,6 +67,7 @@ C++ 版の Cc の口を使う画面 (計画の決定 80〜83)。画面は口を�
 | 出所 | 答え方 | 答えられる人 | 送る前の確かめ |
 |---|---|---|---|
 | `nexus-judgment:` | 短い文 (2000 文字まで) | カードの持ち主本人 | いつもする (元に戻せない判断かどうかが Cc に届かないため) |
+| `nexus-settings:` | 足される物と外れる物を全部見て、「認める」「断る」のボタン | 拠点の持ち主本人 | しない (中身の全部を同じ欄に出している)。取り消しは確かめる |
 | `actio-triage:` | 「対象を cancelled にする」「保留する」のボタン | 管理者 | 取り消す方だけ |
 
 - 拠点の持ち主が登録されていないカードは、欄の代わりに理由を出す。

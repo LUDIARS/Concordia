@@ -37,6 +37,8 @@ ServerResponse claim(const AutoLoopRouteDeps& deps, const std::string& site_id, 
 	const auto parsed = auto_loop::parse_claim(body);
 	if (!parsed.value) return invalid_report(parsed.error);
 	const auto answer = [](bool granted, std::string_view reason) { return json_response(200, Json{{"ok", true}, {"granted", granted}, {"reason", granted ? Json(nullptr) : Json(std::string(reason))}}); };
+	//Nexus の側の守りが外れていても、認められていない拠点には渡さない
+	if (!deps.settings_approved || !deps.settings_approved(site_id)) return answer(false, "settings_not_approved");
 	if (parsed.value->card_id && !is_approved(deps, site_id, *parsed.value->card_id)) return answer(false, "approval_not_found");
 	const auto refusal = deps.view.store->claim(site_id, *parsed.value);
 	return answer(refusal == auto_loop::Refusal::None, auto_loop::name_of(refusal));

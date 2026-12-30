@@ -19,6 +19,7 @@ AutoLoopRuntime::AutoLoopRuntime(AutoLoopRuntimeDeps deps) : deps_(std::move(dep
 		if (deps_.enabled) throw std::runtime_error("CONCORDIA_NEXUS_LOOP=1 needs CONCORDIA_DB_PATH");
 		return;
 	}
+	if (deps_.enabled && !deps_.settings_approved) throw std::runtime_error("CONCORDIA_NEXUS_LOOP=1 needs CONCORDIA_NEXUS_SETTINGS=1 (the owner approves the loop there)");
 	store_ = std::make_unique<auto_loop::Store>(deps_.open_db(), deps_.clock);
 	sweeper_ = std::make_unique<shared::Periodic>("auto loop sweep", std::chrono::hours(1), [this] { store_->sweep(); }, deps_.log, true);
 	if (!deps_.enabled || !deps_.discord || !deps_.config) return;
@@ -34,6 +35,7 @@ void AutoLoopRuntime::connect(http::RouteDeps& deps) {
 	auto& routes = deps.auto_loop;
 	routes.sites = deps.nexus.sites;
 	routes.answers = deps.nexus.answers;
+	routes.settings_approved = deps_.settings_approved;
 	routes.view.store = store_.get();
 	routes.view.enabled = deps_.enabled;
 	routes.view.owners = deps.nexus.owners;

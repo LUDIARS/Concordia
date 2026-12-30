@@ -44,6 +44,7 @@
 //   POST /v1/github/webhook・/v1/github/issue-runs …  GitHub の Issue から作業を始める流れ (http/github_routes.hpp。P9)
 //   POST /v1/nexus/hooks・GET /v1/harness/audit  各自の Nexus のフックの記録 (http/hook_log_routes.hpp。P9)
 //   POST|GET /v1/nexus/work・GET /v1/work/repos  各自の Nexus が報告する作業 (http/work_routes.hpp。P9)
+//   /v1/nexus/settings …  各自の Nexus の設定を、持ち主が認める (http/nexus_settings_routes.hpp。計画の決定 90)
 //   GET /v1/nexus/{gate-facts|pr-state}  各自の Nexus の編集ゲートが読む事実 (http/gate_facts_routes.hpp。P9)
 //   /v1/admin/worker-tokens … ワーカーに渡すトークン (http/worker_token_routes.hpp)
 //   /v1/session-runs …・/v1/nexus/session-runs …・/v1/admin/session-runs …  クラウドのセッションで 1 回だけ動かす台帳 (http/session_run_routes.hpp)
@@ -69,6 +70,7 @@
 #include "http/actio_chat_routes.hpp"
 #include "http/assistant_chat_routes.hpp"
 #include "http/auto_loop_routes.hpp"
+#include "http/nexus_settings_routes.hpp"
 #include "http/hook_log_routes.hpp"
 #include "http/admin_settings_routes.hpp"
 #include "http/bot_admin_routes.hpp"
@@ -186,6 +188,7 @@ struct RouteDeps {
 	PrivateChannelRouteDeps private_channels;
 	RelayHealthRouteDeps relay_health;	//Discord の配達の点検 (P9)
 	AutoLoopRouteDeps auto_loop;	//各自の Nexus が回すオートループの状態。受けるのは CONCORDIA_NEXUS_LOOP=1 のときだけ (決定 87)
+	NexusSettingsRouteDeps nexus_settings;	//各自の Nexus の設定を認める。受けるのも認めるのも CONCORDIA_NEXUS_SETTINGS=1 のときだけ (決定 90)
 	LoopRouteDeps loops;	//ワークフローのループの見える化。CONCORDIA_LOOPS=1 のときだけ (決定 89)
 	GithubRouteDeps github;	//GitHub の Issue から作業を始める流れ (P9)
 	ManagementRouteDeps management;

@@ -454,7 +454,7 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 |---|---|
 | `switchedOn`・`running`・`stampede` | スイッチ・いま巡回しているか・スタンピード。`running` が真なら、スイッチは入で、止まっている理由は空 |
 | `scope` | `all-enabled` か `owner-personal-only` |
-| `stopReasons` | 止まっている理由の語。Cc が文を持つのは `switched_off`・`owner_unknown`・`scheduler_not_running`。ほかの語はそのまま見せる。20 件まで |
+| `stopReasons` | 止まっている理由の語。Cc が文を持つのは `switched_off`・`owner_unknown`・`scheduler_not_running`・`settings_not_approved` (ファイルでは入だが、持ち主がまだ認めていない)。ほかの語はそのまま見せる。20 件まで |
 | `projects`・`categories` | 500 件・200 件まで。`code` は Cc のプロジェクトのコード、`label` は Actio のカテゴリ。6 つの件数は全部要る |
 | `slots`・`tasksState` | 使っている枠と上限。Actio の写しの具合 (`loading`・`ready`・`stale`) |
 | `claims` | いま持っている届け出 ID の**全部** (200 件まで)。Cc で持っているはずの作業が無ければ「結果が分からない」になる |
@@ -475,6 +475,7 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 - `check.rulesVersion` は、写している言葉の規則の版。今は 1。古ければ 400。
 - `check.result` は `clear` (点検して、人の権限は要らないと決まった) か `approved` (人が承認した)。迷った・AI が使えなかった・読み切れなかった作業は `clear` にしない。
 - `approved` のときは `cardId` (自分が第 3 章で出したカードの `cardId`) が要る。Cc は、その拠点のカードへの最後の返事を読み直し、承認と読めなければ断る。
+- 持ち主がオートループの設定を認めていない拠点は `settings_not_approved` で断る。設定を送って、認められるまで待つ ([各自の Nexus の設定を Cc で認める](nexus-cc-settings.md))。
 - 応答は 200 `{"ok":true,"granted":true,"reason":null}` か `{"ok":true,"granted":false,"reason":"held"}`。`granted` が真のときだけ始める。応答が無い・5xx なら始めずに、同じ `claimId` と中身で送り直す。
 
 ### 11.3 結果 `POST /v1/nexus/loop/results`
@@ -492,4 +493,5 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 - メモリの取り下げを Nexus から送る口。今は管理者が消す。
 
 編集ゲートと push の直前の確かめで Nexus が読む事実は [編集ゲートの事実を Nexus が読む約束](nexus-cc-gate-facts.md)。
+設定を緩める変更を持ち主が認める口は [各自の Nexus の設定を Cc で認める](nexus-cc-settings.md)。
 カードに答える欄と、作業の一覧・更新の提案・会話の画面は [Cc の Web の画面](cc-web-screens.md)。

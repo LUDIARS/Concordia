@@ -143,6 +143,8 @@ import { repinSession } from "../control/repin-session.js";
 import { AdminState } from "../admin/state.js";
 import { takeAdminTokenFromEnv } from "../admin/admin-token-env.js";
 import { takeRemoteCallerTokenFromEnv } from "../shared/remote-caller-token.js";
+import { takeTendentiaCallerTokenFromEnv } from "../shared/tendentia-caller-token.js";
+import { startLostGrokRunSweep } from "../delegation/tendentia-grok/lost-runs.js";
 import { takeWidgetCallerTokenFromEnv } from "../shared/widget-caller-token.js";
 import { takeOwnerStampTokenFromEnv } from "../shared/owner-stamp-token.js";
 import { OwnerDeviceKeysRepository } from "../owner-widget-entry/device-key-repo.js";
@@ -752,6 +754,8 @@ export async function startBackend(): Promise<BackendHandle> {
   const adminActorToken = takeAdminTokenFromEnv();
   // 本人のリモート MCP (Duet / dots 等) が `/v1/admin/spawn-session` や `/v1/remote-owner-entry/*` に付けるトークンも、同じく env から取り出して消す (無ければ受けない)。
   const remoteCallerToken = takeRemoteCallerTokenFromEnv();
+  // Tendentia の collector が Grok の委託に付けるトークンも、同じく env から取り出して消す (無ければ受けない)。
+  const tendentiaCallerToken = takeTendentiaCallerTokenFromEnv();
   // 本人の iPhone ウィジェットブリッジが付けるトークンも、同じく env から取り出して消す (無ければ受けない)。
   const widgetCallerToken = takeWidgetCallerTokenFromEnv();
   // 本人の端末印トークン (Lictor 直接端末セッション登録用) も env から取り出して消す (子プロセスへ引き継がない)。
@@ -3067,6 +3071,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const app = buildApp({
     adminActorToken,
     remoteCallerToken,
+    tendentiaCallerToken,
     widgetCallerToken,
     ownerStampToken,
     ownerDeviceKeys,
@@ -3772,6 +3777,7 @@ export async function startBackend(): Promise<BackendHandle> {
     // 終了済み run にプロセスが残っていないか (ゾンビ委託)。 run が completed / failed に
     // なっても claude.exe が終了せず 1 コアを焼き続ける事象への対策 (2026-09-05)。
     // 検出は常時、 kill は admin.delegation_finished_run_auto_reap が ON のときだけ。
+    trackPostListenHandle(startLostGrokRunSweep(delegationRepo));
     trackPostListenHandle(
       startFinishedRunReaper({
         runs: delegationRepo,

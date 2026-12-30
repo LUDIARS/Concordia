@@ -218,7 +218,7 @@ LAPILLI_TEST("認められるのは、SSO で名乗った持ち主本人だけ")
 	auto client = signed_in("user-a");
 	client.client = "k-1";
 	auto assistant = signed_in("user-a");
-	assistant.assistant = http::AssistantActor{true, true};
+	assistant.assistant = http::AssistantActor{true};
 	auto token = InboundSites::admin();
 	token.viewer.user_id = "user-a";	//名乗りの無い利用者 ID だけでは通さない
 	for (const auto& who : {http::RequestContext{}, InboundSites::admin(), InboundSites::user("user-a"), signed_in("user-b"), signed_in("boss", true), client, assistant, token}) {

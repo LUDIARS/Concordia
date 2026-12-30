@@ -8,6 +8,9 @@
       "pathPattern": "(^|/)native/src/thinking/"
     },
     {
+      "pathPattern": "^native/cmake/CheckNoAiParts\\.cmake$"
+    },
+    {
       "pathPattern": "^native/tests/thinking_[a-z]+(_test\\.cpp|\\.hpp)$"
     }
   ],

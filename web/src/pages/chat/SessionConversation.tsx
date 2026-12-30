@@ -20,7 +20,7 @@ type View = Pick<SessionPage, "status" | "closed_reason" | "state" | "truncated"
 const notUsed = async () => undefined;
 
 /**
- * 動いているセッションとの会話。本文はこの部品の中 (メモリ) にだけ置く。
+ * 動いているセッションとの会話 (Cc の AI との会話も、Nexus が開いたセッションの 1 つ)。本文はこの部品の中 (メモリ) にだけ置く。
  * 読むのをやめると Cc が Nexus へ「もう見ていない」と伝えるので、隠れた画面では読まない。
  *
  * @implements spec/feature/cc-web-screens.md — 動いているセッションとの会話
@@ -65,10 +65,11 @@ export function SessionConversation({ site, run, session }: { site: string; run:
   };
   const waitingFor = (kind: TrackedRequest["kind"]) => requests.items.some((item) => item.kind === kind && item.result === "pending");
 
+  const assistant = session?.assistant === true;
   return (
-    <section aria-label="セッションとの会話" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <ConversationHeader title={session?.title || session?.project || run}
-        note={[session?.project, session?.provider, stateText(view?.state ?? session?.state)].filter(Boolean).join(" · ")}>
+    <section aria-label={assistant ? "Cc の AI との会話" : "セッションとの会話"} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <ConversationHeader title={session?.title || (assistant ? "Cc の AI" : session?.project || run)}
+        note={[assistant ? "頼んだ作業は、人がカードで承認するまで始まりません" : null, session?.project, session?.provider, stateText(view?.state ?? session?.state)].filter(Boolean).join(" · ")}>
         <button type="button" disabled={!open || waitingFor("interrupt")} onClick={() => void control("interrupt")}
           className="rounded border border-border px-2 py-1 text-xs hover:bg-muted disabled:opacity-50">止める</button>
         <button type="button" disabled={!open || waitingFor("end")} onClick={() => void control("end")}
@@ -76,6 +77,7 @@ export function SessionConversation({ site, run, session }: { site: string; run:
       </ConversationHeader>
       <ConversationLog version={messages}>
         {view?.truncated && <p className="text-center text-xs text-subtle">これより前の文は、Nexus の画面で見られます。</p>}
+        {assistant && open && shown.length === 0 && <p className="text-sm text-subtle">今の作業・カード・使用量の様子を聞いたり、作業を頼んだりできます。</p>}
         {shown.map(({ message, view: plain }) => plain
           ? <MessageItem key={message.id} message={plain} onAnswer={notUsed} onPermission={notUsed} />
           : <PromptCard key={message.id} message={message} disabled={!open} onReply={reply(message.prompt!.id)}
@@ -84,7 +86,7 @@ export function SessionConversation({ site, run, session }: { site: string; run:
       <SessionStatus view={view} error={error} onReload={reload} />
       <SentList items={requests.items} onDismiss={requests.dismiss} />
       {controlError && <p role="alert" className="px-4 py-1 text-xs text-danger">{controlError}</p>}
-      <ChatInput onSubmit={submit} disabled={!open} emojiPicker={false} placeholder="このセッションへ送る文" />
+      <ChatInput onSubmit={submit} disabled={!open} emojiPicker={false} placeholder={assistant ? "Cc の AI に聞く・頼む" : "このセッションへ送る文"} />
     </section>
   );
 }

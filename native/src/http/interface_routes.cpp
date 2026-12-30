@@ -66,6 +66,14 @@ ServerResponse self(const interfaces::Client& client) {
 	return json_response(200, Json{{"name", client.name}, {"grants", client.grants}, {"operations", operations}});
 }
 
+Json assistant_operations() {
+	Json out = Json::array();
+	for (const auto& operation : interfaces::catalog()) {
+		if (interfaces::offered_to_assistant(operation)) out.push_back(operation.name());
+	}
+	return out;
+}
+
 } // namespace
 
 std::optional<ServerResponse> handle_interfaces(const InterfaceRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
@@ -111,20 +119,38 @@ std::optional<ServerResponse> pass_client(const InterfaceRouteDeps& deps, const 
 	return response;
 }
 
-AssistantPerson assistant_person(const ServerRequest& request, const RequestContext& context) {
-	return {context.viewer.user_id, context.public_side, {!viewer_rejection(request, context), context.admin_actor == web_sso::AdminActor::Allowed}};
+interfaces::AssistantScope assistant_scope(const ServerRequest& request, const RequestContext& context) {
+	return {context.viewer.user_id.value_or(""), context.public_side, !viewer_rejection(request, context)};
 }
 
-ServerResponse pass_assistant(const ServerRequest& request, const AssistantPerson& person, const std::function<ServerResponse(const RequestContext&)>& next) {
+std::optional<ServerResponse> pass_assistant(const InterfaceRouteDeps& deps, const ServerRequest& request, const RequestContext& context,
+	const std::function<ServerResponse(const ServerRequest&, const RequestContext&)>& next) {
+	const auto token = request.header(kAssistantTokenHeader);
+	if (!token) return std::nullopt;
+	if (context.public_side) return error_response(403, "not_public");
+	if (!federation::is_allowed_federation_remote(request.remote_address)) return error_response(403, "remote_not_allowed");
+	if (!deps.passes) return error_response(503, "assistant_chat_disabled");
+	const auto scope = deps.passes->find(lapilli::text::js_trim(*token));
+	if (!scope) return error_response(401, "invalid_assistant_token");
+	if (request.path == kSelf) return is_read(request) ? json_response(200, Json{{"name", kAssistantName}, {"operations", assistant_operations()}}) : error_response(405, "method_not_allowed");
 	const auto* operation = interfaces::match_operation(request);
 	if (operation == nullptr) return error_response(403, "operation_not_listed");
 	if (operation->level == interfaces::Level::Human || !operation->web_only.empty()) return json_response(403, Json{{"error", "human_only"}, {"operation", operation->name()}});
+	if (!interfaces::offered_to_assistant(*operation)) return json_response(403, Json{{"error", "not_for_assistant"}, {"operation", operation->name()}});
+	ServerRequest inner;
+	inner.method = request.method;
+	inner.target = request.target;
+	inner.path = request.path;
+	inner.query = request.query;
+	inner.body = request.body;
+	if (!request.body.empty()) inner.headers.emplace_back("content-type", "application/json");
+	inner.remote_address = kAssistantName;	//番地ではないので、loopback と tailnet の信用は効かない
 	RequestContext inside;
-	inside.viewer.user_id = person.user_id;
-	inside.public_side = person.public_side;
+	inside.viewer.user_id = scope->user_id;
+	inside.public_side = scope->public_side;
 	inside.admin_actor = web_sso::AdminActor::Missing;
-	inside.assistant = person.sees;
-	return next(inside);
+	inside.assistant = AssistantActor{scope->reads_pages};
+	return next(inner, inside);
 }
 
 } // namespace concordia::http

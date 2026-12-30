@@ -31,6 +31,9 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           submodules: true
+          # tests/qs-lock.test.ts と tests/http-client-lock.test.ts は、過去の特定のコミットの
+          # package-lock.json を `git show` で読む。既定の浅い取得 (最新 1 件) ではそのコミットが無く落ちる。
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4

@@ -3,6 +3,9 @@ import { z } from "zod";
 export const TeamRoleName = z.string().trim().min(1).max(100)
   .refine(name => !name.startsWith("@") && !/[\u0000-\u001f]/.test(name));
 
+export const TeamRoleNames = z.array(TeamRoleName)
+  .max(20).refine(names => new Set(names).size === names.length);
+
 export const TeamRoleAssignmentRequest = z.object({
   role_name: TeamRoleName,
   action: z.enum(["add", "remove"]),

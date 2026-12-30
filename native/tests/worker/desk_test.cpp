@@ -2,6 +2,8 @@
 // ワーカーの判断と控え: 意図を先に残すこと、動いたか分からない物を二度と起動しないこと、結果を預かって届けること。管制は偽物。
 #include "worker/desk.hpp"
 
+#include "shared/iso_time.hpp"
+
 #include <lapilli/test/check.hpp>
 
 #include <filesystem>
@@ -34,6 +36,7 @@ struct FakeControl final : Control {
 	ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) override { return take(std::string(name_of(call)), proof + "|" + body); }
 	[[nodiscard]] std::string route() const override { return "fake"; }
 	ControlAnswer recover(const std::string& body) override { return take("recover", body); }
+	ControlAnswer put(chain::RelayCall call, const std::string& body) override { return take(call == chain::RelayCall::Harness ? "harness" : "state", body); }
 	[[nodiscard]] bool connected() const override { return true; }
 	int count(const std::string& call) const {
 		int out = 0;
@@ -47,6 +50,7 @@ struct World {
 	FakeControl control;
 	std::unique_ptr<Store> store;
 	std::unique_ptr<Desk> desk;
+	Capabilities capabilities{[this] { return now; }};
 	std::string path;
 
 	explicit World(const std::string& at = ":memory:") : path(at) { open(); }
@@ -54,7 +58,7 @@ struct World {
 		desk.reset();
 		store.reset();
 		store = Store::open(path, [this] { return now; });
-		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .exchange_credential = kCredential, .worker = "concordia_worker_a", .version = "v", .log = {}});
+		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .capabilities = &capabilities, .exchange_credential = kCredential, .worker = "concordia_worker_a", .version = "v", .log = {}});
 	}
 	ControlAnswer ask(const std::string& call, const Json& body, const std::string& proof = "") const {
 		return desk->answer(Json{{"contract", kDoorContract}, {"call", call}, {"site", "site-a"}, {"token", "site-token"}, {"proof", proof}, {"body", body.dump()}});
@@ -227,4 +231,68 @@ LAPILLI_TEST("知らない契約・頼み・形は断り、様子には数だけ
 	const auto status = lapilli::json::parse(world.ask("status", Json::object()).body);
 	LAPILLI_CHECK_EQ(status.at("runs").at("open").get<int>(), 1);
 	LAPILLI_CHECK(status.at("control").at("connected").get<bool>());
+}
+
+LAPILLI_TEST("開発ツールの判定の記録は、形を確かめてそのまま取り次ぎ、管制の答えをそのまま返す") {
+	World world;
+	const auto event = [](std::int64_t sequence) {
+		return Json{{"eventId", "e-" + std::to_string(sequence)}, {"evaluationId", "v-1"}, {"ruleId", "git.push"}, {"sequence", sequence}, {"observedAt", "2027-01-15T08:00:00.000Z"}, {"severity", "error"}, {"decision", "deny"},
+			{"summary", "push は承認が要る"}, {"evidenceRef", nullptr}};
+	};
+	const auto batch = [&](Json events) {
+		return Json{{"schemaVersion", 1}, {"kind", "events"}, {"orgId", "org"}, {"environmentId", "env"}, {"workerId", "concordia_worker_a"}, {"workflowRunId", "run-1"}, {"nodeId", "n1"}, {"attempt", 1}, {"events", std::move(events)}};
+	};
+	world.control.say = [](const std::string&) { return ControlAnswer{200, R"({"accepted":true,"upTo":4})"}; };
+	const auto good = batch(Json::array({event(3), event(4)}));
+	const auto answer = world.ask("harness", good);
+	LAPILLI_CHECK_EQ(answer.status, 200);
+	LAPILLI_CHECK_EQ(answer.body, std::string(R"({"accepted":true,"upTo":4})"));
+	LAPILLI_CHECK_EQ(lapilli::json::parse(world.control.asked.at(0).substr(std::string("harness|").size())), good);
+	//管制が受けられない間も、ワーカーは預からない。送り直すのは Nexus
+	world.control.say = [](const std::string&) { return ControlAnswer{503, R"({"error":"harness_not_kept"})"}; };
+	LAPILLI_CHECK_EQ(world.ask("harness", good).status, 503);
+	const auto sent = world.control.asked.size();
+	const auto refuse = [&](Json body, int status = 400) {
+		LAPILLI_CHECK_EQ(world.ask("harness", body).status, status);
+		LAPILLI_CHECK_EQ(world.control.asked.size(), sent);
+	};
+	auto changed = [&](const char* key, Json value) {
+		auto one = event(3);
+		one[key] = std::move(value);
+		return batch(Json::array({std::move(one)}));
+	};
+	refuse(batch(Json::array()));
+	refuse(batch(Json::array({event(3), event(5)})));	//番号が続いていない
+	refuse(changed("command", "git push"));	//生のコマンドの欄は無い
+	refuse(changed("summary", "token ghp_1" + std::string(35, 'a')));
+	refuse(changed("summary", "a\nb"));
+	refuse(changed("decision", "maybe"));
+	refuse(changed("ruleId", nullptr));	//規則が無いのは、許した時だけ
+	auto other = good;
+	other["workerId"] = "concordia_worker_b";
+	refuse(other, 403);
+	//抜けた分と、試行の終わり
+	auto gap = batch(Json::array());
+	gap.erase("events");
+	gap["kind"] = "gap";
+	gap["from"] = 5;
+	gap["to"] = 9;
+	gap["reason"] = "expired";
+	LAPILLI_CHECK_EQ(world.ask("harness", gap).status, 503);
+	gap["to"] = 4;
+	LAPILLI_CHECK_EQ(world.ask("harness", gap).status, 400);
+	auto close = gap;
+	for (const char* key : {"from", "to", "reason"}) close.erase(key);
+	close["kind"] = "close";
+	close["lastSequence"] = 9;
+	LAPILLI_CHECK_EQ(world.ask("harness", close).status, 503);
+}
+
+LAPILLI_TEST("Nexus の申告は手元に置くだけで、管制には聞かない") {
+	World world;
+	const Json body{{"schemaVersion", 1}, {"observedAt", shared::format_iso_ms(world.now)}, {"expiresAt", shared::format_iso_ms(world.now + 60'000)}, {"settingsVersion", nullptr}, {"capabilities", Json::array()}};
+	LAPILLI_CHECK_EQ(world.ask("declare", body).status, 200);
+	LAPILLI_CHECK_EQ(world.ask("declare", Json::object()).status, 400);
+	LAPILLI_CHECK(world.capabilities.until().has_value());
+	LAPILLI_CHECK(world.control.asked.empty());
 }

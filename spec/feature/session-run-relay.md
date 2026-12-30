@@ -35,13 +35,15 @@ status: draft
 |---|---|---|
 | 起動役の取り次ぎ | `0x0c10` | `{call: reserved か launch か receipt, site, token, body}` |
 | ランナーの取り次ぎ | `0x0c11` | `{call: claim か report か finish, proof, body}`、`{call: recover, proof: "", body}` |
+| 状態の写し | `0x0c12` (仮) | `{body}`。権限は `state:put` ([状態の写し](state-mirror.md)) |
+| 判定の記録 | `0x0c13` (仮) | `{body}`。権限は `harness:put` ([ワーカー](execution-worker.md) 第 6 章) |
 
 答えは `{status, body}` (HTTP の口と同じ番号と本文)。契約の版は 1、断りの番号は [委託](../interface/delegation-service.md) と同じ表。
 
 確かめる順は次のとおり。
 
 1. 相手の証明書が、Cernere の一覧にあるそのサービスの物か (ほかのサービス間の通信と同じ)
-2. そのサービスが `CONCORDIA_WORKERS` にあり、権限 `session-run:relay` を持つか
+2. そのサービスが `CONCORDIA_WORKERS` にあり、その操作の権限 (起動役とランナーの取り次ぎは `session-run:relay`) を持つか
 3. 拠点が、そのワーカーに任せた物か。違えば 403 `site_not_allowed`。ある PC から漏れたトークンや資格を、別の PC から使わせない
 4. 拠点のトークン、交換用の資格、鍵 (台帳の決まりのまま)
 5. 起動の許し (`launch`) と実行権 (`claim`) は、管制と Cernere のセッションが今開いている時だけ。閉じていれば 503 `waiting_for_authority` で、台帳は動かさない

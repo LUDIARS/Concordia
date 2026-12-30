@@ -4,6 +4,7 @@
 //   503 control_unreachable・control_unavailable・control_refused   管制の台帳は何も変わっていない
 //   504 control_no_answer                                          届いたか分からない
 #pragma once
+#include "chain/run_relay_contract.hpp"
 #include "session_runs/calls.hpp"
 
 #include <string>
@@ -24,6 +25,8 @@ public:
 	virtual ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) = 0;
 	//預かった結果を届ける。ランナーの鍵は持っていないので、このワーカーの名前で届ける
 	virtual ControlAnswer recover(const std::string& body) = 0;
+	//状態の写し (State) と判定の記録 (Harness) を渡す。本文はそのまま
+	virtual ControlAnswer put(chain::RelayCall call, const std::string& body) = 0;
 	//いま管制とつながっているか
 	[[nodiscard]] virtual bool connected() const = 0;
 	//いま使っている道の名前 (様子に見せるだけ)

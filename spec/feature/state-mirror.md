@@ -14,8 +14,9 @@ status: draft
 管制を別の PC に移すと、本社の PC のサービスを直に読めなくなる。本社に残る子 (`concordia-worker`) が読んで送り、管制は**最新の写し**と**見た時刻**だけを持つ。
 価値は UX-CC-W3 (終わったこと、通ったこと、マージしたことを取り違えない) と UX-CC-W5 (中断しても安全に続けられる)。
 
-今あるのは、Revisor の PR だけを、送る側と受ける側の部品として通した所まで。**どこからも呼ばれていない。**
-子と管制の接続、画面、ハーネスの判定の記録は含まない。
+今あるのは、子自身の様子、Nexus が申告した能力、Revisor の PR を、子から管制の写しまで通した所まで。**既定は両側とも切。** 写しを見せる画面はまだ無い。
+管制は `CONCORDIA_STATE_MIRROR_DB_PATH` (本体とは別の DB の絶対パス) を書いた時だけ受け、無ければ 503 `state_not_kept` と答える。子の設定は [ワーカー](execution-worker.md) 第 4・6 章。
+ハーネスの判定の記録は含まない。
 
 ## 1. 変えない決まり
 
@@ -29,10 +30,12 @@ status: draft
 | 部品 | すること | しないこと |
 |---|---|---|
 | `revisor_reporter` (子) | 変わるまで待つ、読む、決めた項目だけの封筒にする、受けたと言われるまで同じ物を送る | 控えを残す。別の糸を持つ。サービスを変える |
+| `list_reporter` (子) | 手元で全部を読める短い一覧の、変わった分と消えた物を送る | 同上 |
+| `outbox` (子) | 2 つの送る側が使う。番号を付け、受けたと言われるまで同じ封筒を持つ | |
 | `envelope` | 封筒の形を確かめる | |
 | `mirror` (管制) | 番号を確かめて写しに当てる。取り直しを頼む | 画面、権限、通知 |
 
-どちらも、運び方を知らない。子は `revisor(操作, params)` と `control(本文)` を、管制は確かめた後の `Sender` と本文を渡される。
+どれも、運び方を知らない。`revisor_reporter` は `revisor(操作, params)` と `control(本文)` を、管制は確かめた後の `Sender` と本文を渡される。
 
 ## 3. 封筒 (`state.put`)
 
@@ -42,16 +45,17 @@ status: draft
 |---|---|
 | `schemaVersion` | 1 |
 | `environmentId`、`workerId`、`generation` | 接続で確かめた相手と同じでなければ断る |
-| `source` | 今は `revisor` だけ |
+| `source` | `revisor`・`worker` |
 | `epoch` | 全部を送り始めるたびに子が作る、推測できない番号 |
 | `sequence` | `epoch` の中で 1 から続く番号 |
 | `kind` | `snapshot` (全部)、`change` (変わった物)、`confirmed` (聞いて、変わっていなかった) |
 | `observedAt` | 正本に聞いた時刻 (UTC) |
-| `items` | `subject` (`local-pr/<ID>`)、`subjectVersion` (head)、`revision` (`updatedAt`)、`body` か `removed` |
+| `items` | `subject` (`local-pr/<ID>`・`worker/<名前>`・`capability/<番号>`)、`subjectVersion` (PR の head)、`revision` (PR は `updatedAt`、ほかは変わったか確かめた時刻)、`body` か `removed` |
 | `part`、`last` | `snapshot` を分けた番号と、最後の印 |
 | `unreadable` | 正本にはあるが、決めた形にできず送れなかった件数。0 なら省く |
 
-`body` は、リポジトリ、番号、題、状態、head と base、審査した head、審査の番号、済んだ段、検査の名前・結果・時間、判定の語と点としきい値、理由と助言の件数、
+`worker/…` と `capability/…` の `body` は [ワーカー](execution-worker.md) 第 6 章の項目。
+`local-pr/…` の `body` は、リポジトリ、番号、題、状態、head と base、審査した head、審査の番号、済んだ段、検査の名前・結果・時間、判定の語と点としきい値、理由と助言の件数、
 審査の版 (`reviewBasis`) と今の版 (`basisInForce`)。差分、審査の本文、テストの出力、理由の文、作業フォルダは、欄が無いので通らない。
 鍵の形をした題は子が null にする。伏せていない物は管制が断る。
 
@@ -89,11 +93,13 @@ status: draft
 
 ## 6. 番号
 
-`state.wait` は Revisor の仮の番号 `0x080D`。`state.put` の番号は決めていない。運ぶ口を持つ側が、AIFormat の表への登録と合わせて決める。
+`state.wait` は Revisor の仮の番号 `0x080D`。`state.put` は [取り次ぎ](session-run-relay.md) の仮の番号 `0x0c12` か、公開の道の `state`。どちらも AIFormat の表に載せる時に決まる。
 
 ## 7. 試験
 
 | 試験 | 本物 | 偽物 |
 |---|---|---|
 | `state_mirror`、`state_mirror_reporter` (CTest) | 封筒、受ける側と SQLite、送る側 | Revisor、時計、接続 |
+| `worker.reports`・`chain.run_relay` (CTest) | 様子と能力の報告、写し、サービス間の接続 | Revisor の答え |
+| `tests/e2e/session_run_loop.mjs` の `state` (手で動かす) | 管制と子の実行ファイル、写しの DB | Cernere |
 | `tests/e2e/state_mirror_revisor.mjs` (手で動かす) | Revisor のサーバー・審査のワーカー・DB・サービス間の接続、送る側、受ける側と SQLite | Cernere、審査の中の解析、子と管制の接続 |

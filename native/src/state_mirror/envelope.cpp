@@ -14,7 +14,6 @@ namespace {
 
 constexpr std::int64_t kMaxNumber = 9'007'199'254'740'991;
 constexpr std::size_t kMaxTests = 200;
-constexpr const char* kLocalPr = "local-pr/";
 
 //鍵の形をした文は、子が伏せて送る。伏せていなければ受けない
 std::string plain(const Json& object, const std::string& path, const char* key, std::size_t max) {
@@ -89,16 +88,42 @@ Json read_local_pr(const Json& value, const std::string& path) {
 	return out;
 }
 
-Item read_item(const Json& value, const std::string& path) {
+Json read_worker(const Json& value, const std::string& path) {
+	body::strict(value, path, {"version", "route", "settingsHash", "assignments", "keptResults", "capabilitiesUntil"});
+	return Json{{"version", body::token(value, path, "version", 100)}, {"route", body::one_of(value, path, "route", {"wss", "https", "tailnet"})}, {"settingsHash", body::token(value, path, "settingsHash", 64)},
+		{"assignments", body::count(value, path, "assignments", kMaxNumber)}, {"keptResults", body::count(value, path, "keptResults", kMaxNumber)},
+		{"capabilitiesUntil", is_null(value, "capabilitiesUntil") ? Json(nullptr) : Json(body::iso_time(value, path, "capabilitiesUntil"))}};
+}
+Json read_capability(const Json& value, const std::string& path) {
+	body::strict(value, path, {"provider", "model", "version", "operations", "efforts", "available", "reason", "observedAt", "expiresAt", "settingsVersion"});
+	return Json{{"provider", body::token(value, path, "provider", 64)}, {"model", body::token(value, path, "model", 128)}, {"version", nullable_token(value, path, "version", 128)},
+		{"operations", tokens(value, path, "operations", 16)}, {"efforts", tokens(value, path, "efforts", 16)}, {"available", body::boolean(value, path, "available")},
+		{"reason", nullable_token(value, path, "reason", 64)}, {"observedAt", body::iso_time(value, path, "observedAt")}, {"expiresAt", body::iso_time(value, path, "expiresAt")},
+		{"settingsVersion", nullable_token(value, path, "settingsVersion", 128)}};
+}
+
+//出どころごとの、受ける種類
+using ReadBody = Json (*)(const Json& value, const std::string& path);
+ReadBody reader_of(std::string_view source, std::string_view subject) {
+	const auto kind = subject.substr(0, subject.find('/'));
+	if (kind.size() + 1 >= subject.size()) return nullptr;
+	if (source == kRevisorSource && kind == "local-pr") return read_local_pr;
+	if (source == kWorkerSource && kind == "worker") return read_worker;
+	if (source == kWorkerSource && kind == "capability") return read_capability;
+	return nullptr;
+}
+
+Item read_item(const Json& value, const std::string& path, std::string_view source) {
 	body::strict(value, path, {"subject", "subjectVersion", "revision", "removed", "body"});
 	Item out;
 	out.subject = body::token(value, path, "subject", 200);
-	if (!out.subject.starts_with(kLocalPr) || out.subject.size() == std::string_view(kLocalPr).size()) body::fail(path + ".subject: unexpected value");
+	const auto read = reader_of(source, out.subject);
+	if (read == nullptr) body::fail(path + ".subject: unexpected value");
 	out.subject_version = body::optional_token(value, path, "subjectVersion", 64);
 	out.revision = body::iso_time(value, path, "revision");
 	out.removed = value.contains("removed") && body::boolean(value, path, "removed");
 	if (out.removed == value.contains("body")) body::fail(path + ".body: required unless removed");
-	if (!out.removed) out.body = read_local_pr(value.at("body"), path + ".body");
+	if (!out.removed) out.body = read(value.at("body"), path + ".body");
 	return out;
 }
 
@@ -110,8 +135,7 @@ Envelope read_envelope(const Json& root) {
 	out.environment_id = body::token(root, top, "environmentId", 64);
 	out.worker_id = body::token(root, top, "workerId", 64);
 	out.generation = body::count(root, top, "generation", kMaxNumber);
-	//今、項目を決めてある出どころは 1 つだけ
-	out.source = body::one_of(root, top, "source", {kRevisorSource});
+	out.source = body::one_of(root, top, "source", {kRevisorSource, kWorkerSource});
 	out.epoch = body::token(root, top, "epoch", 64);
 	out.sequence = body::count(root, top, "sequence", kMaxNumber);
 	if (out.sequence == 0) body::fail("body.sequence: must be at least 1");
@@ -128,7 +152,7 @@ Envelope read_envelope(const Json& root) {
 	out.unreadable = body::optional_count(root, top, "unreadable", kMaxNumber).value_or(0);
 	if (out.kind == EnvelopeKind::Confirmed) return out;
 	for (const auto& item : body::array(root, top, "items", kMaxItems)) {
-		out.items.push_back(read_item(item, "body.items[" + std::to_string(out.items.size()) + "]"));
+		out.items.push_back(read_item(item, "body.items[" + std::to_string(out.items.size()) + "]", out.source));
 		if (out.kind == EnvelopeKind::Snapshot && out.items.back().removed) body::fail("body.items: a snapshot has no removed item");
 	}
 	return out;
@@ -144,9 +168,9 @@ nexus::Parsed<Envelope> parse_envelope(std::string_view text) {
 	}
 }
 
-std::string item_error(const Json& item) {
+std::string item_error(const Json& item, std::string_view source) {
 	try {
-		(void)read_item(item, "item");
+		(void)read_item(item, "item", source);
 		return {};
 	} catch (const body::Invalid& invalid) {
 		return invalid.message;

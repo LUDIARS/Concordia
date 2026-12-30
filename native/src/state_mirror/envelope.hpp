@@ -20,11 +20,12 @@ using lapilli::json::Json;
 inline constexpr std::size_t kMaxItems = 200;	//1 つの封筒の件数
 inline constexpr std::size_t kMaxEnvelope = std::size_t{256} * 1024;	//子と管制の間の、本文 1 つの上限と同じ
 inline constexpr const char* kRevisorSource = "revisor";
+inline constexpr const char* kWorkerSource = "worker";	//子が自分について言う: 様子と、同じ PC の Nexus が申告した能力
 
 enum class EnvelopeKind { Snapshot, Change, Confirmed };
 
 struct Item {
-	std::string subject;	//種類と ID ("local-pr/<ID>")
+	std::string subject;	//種類と ID ("local-pr/<ID>"・"worker/<名前>"・"capability/<番号>")
 	std::optional<std::string> subject_version;	//PR なら審査した head
 	std::string revision;	//正本の側の版。文字の順が新しさの順
 	bool removed = false;
@@ -48,6 +49,6 @@ struct Envelope {
 
 nexus::Parsed<Envelope> parse_envelope(std::string_view text);
 //1 件が受けられる形でない理由。受けられるなら空。子が送る前に見る
-std::string item_error(const Json& item);
+std::string item_error(const Json& item, std::string_view source = kRevisorSource);
 
 } // namespace concordia::state_mirror

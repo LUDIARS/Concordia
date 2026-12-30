@@ -22,6 +22,7 @@
 #include "app/proposal_runtime.hpp"
 #include "app/sharing_runtime.hpp"
 #include "app/gate_facts_runtime.hpp"
+#include "app/state_mirror_runtime.hpp"
 #include "app/cron_runtime.hpp"
 #include "app/director_runtime.hpp"
 #include "app/reaction_runtime.hpp"
@@ -2565,6 +2566,7 @@ int main() {
 	}
 	//クラウドのセッションで 1 回だけ動かす台帳 (spec/feature/session-runs.md)。Cc からは起動しない。既定は切
 	std::unique_ptr<app::SessionRunRuntime> session_run_runtime;
+	std::unique_ptr<app::StateMirrorRuntime> state_mirror_runtime;	//子が見た状態の写し。既定は切
 	std::unique_ptr<worker_gate::Runtime> gate_runtime;	//公開の 443 から来るワーカーを受ける (spec/feature/worker-gate.md)。台帳より先に止める
 	try {
 		if (auto runs = app::read_session_run_config(env, config::take_secret_env, kept_db_path)) {
@@ -2572,10 +2574,13 @@ int main() {
 				org::Clock{shared::now_ms, shared::random_uuid}, log);
 			session_run_runtime->connect(deps);
 		}
+		state_mirror_runtime = app::StateMirrorRuntime::open(env, shared::now_ms);
+		std::function<session_runs::CallAnswer(const std::string&, const std::string&)> take_state;
+		if (state_mirror_runtime) take_state = [mirror = state_mirror_runtime.get()](const std::string& worker, const std::string& body) { return mirror->take(worker, body); };
 		//ワーカー用 Cc からの取り次ぎを、台帳と拠点の登録につなぐ
 		if (auto* relay = chain_runtime ? chain_runtime->run_relay() : nullptr) {
 			if (!session_run_runtime || deps.nexus.sites == nullptr) throw std::runtime_error("CONCORDIA_WORKER_LISTEN needs CONCORDIA_SESSION_RUNS=1 and CONCORDIA_FEDERATION_LISTEN=1");
-			relay->attach({.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites});
+			relay->attach({.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state});
 			deps.session_runs.workers = [relay] { return relay->workers(); };
 			std::cerr << "concordia: takes session run relays from workers on port " << chain_runtime->worker_port() << "\n";
 		}
@@ -2585,8 +2590,9 @@ int main() {
 			const auto port = gate_config->port;
 			auto* link = &chain_runtime->link();	//身元の正本は Cernere
 			gate_runtime = std::make_unique<worker_gate::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(*gate_config),
-				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites,
-					.authority = {.listed = [link] { return link->authority_listed(); }, .admits = [link](const std::string& worker, const std::string& key) { return link->registered(worker, key, chain::kRunRelayScope); }, .open = [link] { return link->authority_open(); }, .on_change = [link](std::function<void()> changed) { link->on_authority_change(std::move(changed)); }},
+				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state,
+					.authority = {.listed = [link] { return link->authority_listed(); }, .admits = [link](const std::string& worker, const std::string& key) { return link->registered(worker, key); },
+						.allows = [link](const std::string& worker, const std::string& scope) { return link->has_scope(worker, scope); }, .open = [link] { return link->authority_open(); }, .on_change = [link](std::function<void()> changed) { link->on_authority_change(std::move(changed)); }},
 					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
 			deps.worker_nodes = worker_gate::node_routes(*gate_runtime);
 			deps.session_runs.workers = [gate = gate_runtime.get(), others = deps.session_runs.workers] {

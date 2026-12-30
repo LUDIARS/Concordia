@@ -4,10 +4,13 @@
 //   reserved・launch・receipt   site と token (拠点の名乗り) と body
 //   claim                       body。この環境の交換用の資格は、ここで付ける
 //   report・finish              proof (ランナーが持つ鍵) と body
+//   declare                     body。Nexus が、使えるモデルの一覧を期限付きで申告する (capabilities.hpp)
+//   harness                     body。開発ツールの判定の記録を管制へ取り次ぐ (harness_events/batch.hpp)。ここでは控えない
 //   status                      このワーカーの様子
 // 起動と実行権は、管制に聞く前に意図を残す。残せなければ聞かない。動いたか分からない試行には、二度と許しを出さない。
 // Thread-safety: thread-safe
 #pragma once
+#include "worker/capabilities.hpp"
 #include "worker/control.hpp"
 #include "worker/store.hpp"
 
@@ -25,6 +28,7 @@ public:
 	struct Options {
 		Control* control = nullptr;
 		Store* store = nullptr;
+		Capabilities* capabilities = nullptr;
 		std::string exchange_credential;	//秘匿値。だれにも返さない
 		std::string worker;
 		std::string version;
@@ -43,6 +47,7 @@ private:
 	ControlAnswer claim(const std::string& body);
 	ControlAnswer report(const std::string& key, const std::string& body);
 	ControlAnswer finish(const std::string& key, const std::string& body);
+	ControlAnswer harness(const std::string& body) const;
 
 	Options options_;
 };

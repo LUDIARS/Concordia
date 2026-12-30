@@ -43,7 +43,7 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 | `id` | 要求の番号 (乱数)。使い回しを断る |
 | `at` | 時刻 (管制の時計に合わせた物)。前後 60 秒まで |
 | `epoch` | 管制の起動の印。違えば、何もせずに今の印を返す |
-| `call` | `hello`・`connect` (WSS を開く要求だけ)・`launcher`・`attempt` |
+| `call` | `hello`・`connect` (WSS を開く要求だけ)・`launcher`・`attempt`・`state`・`harness` |
 | `params` | 取り次ぎの中身 |
 | `known` | 予約の問い合わせで、持っている答えの SHA-256。同じなら 304 で中身を返さない |
 
@@ -58,7 +58,7 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 |---|---|
 | 名前と公開鍵 (期限・失効を含む) | Cernere (`service_transport_keys`) |
 | 管制につないでよいこと | Cernere (`relay_pairs`) |
-| 取り次いでよいこと (`session-run:relay`) | Cernere (`service_scopes`) |
+| 取り次いでよいこと。`launcher`・`attempt` は `session-run:relay`、`state` は `state:put`、`harness` は `harness:put` | Cernere (`service_scopes`)。無ければ、その操作だけを 403 `scope_missing` で断る |
 | 任せる拠点 | 管制 (表 `worker_site_assignments`) |
 
 名前は Cernere の登録の名前 (`storage_slug`) で、`concordia_worker_` で始まる小文字の英数字と下線、50 文字まで。

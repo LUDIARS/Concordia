@@ -41,6 +41,7 @@ public:
 	ControlAnswer launcher(session_runs::LauncherCall call, const std::string& site, const std::string& token, const std::string& body) override;
 	ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) override;
 	ControlAnswer recover(const std::string& body) override;
+	ControlAnswer put(chain::RelayCall call, const std::string& body) override;
 	[[nodiscard]] bool connected() const override;
 	[[nodiscard]] std::string route() const override;
 	//要求 1 つずつの道で名乗ってみる。通れば空、通らなければ人が読む理由 (初めの設定と復旧で使う)

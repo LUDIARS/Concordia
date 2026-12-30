@@ -56,6 +56,7 @@ struct World {
 	std::atomic<bool> authority = true;	//つながっているか
 	std::atomic<bool> listed = true;
 	std::mutex cernere_mutex;
+	std::set<std::string> scopes{chain::kRunRelayScope};
 	std::set<std::pair<std::string, std::string>> keys;	//認めた (名前, 鍵の指紋)
 	std::function<void()> changed;
 	PrivateKey key = PrivateKey::generate();
@@ -72,11 +73,18 @@ struct World {
 	void open() {
 		gate = std::make_unique<Runtime>(gate_data.open(), GateConfig{.url = *parse_gate_url(base), .port = port, .key = key},
 			Runtime::Parts{.ledger = runs.ledger.get(), .sites = &runs.net.sites,
+				.state = [](const std::string& worker, const std::string& body) { return session_runs::CallAnswer{200, Json{{"from", worker}, {"body", body}}}; },
+				.harness = {},
 				.authority = {.listed = [this] { return listed.load(); },
 					.admits =
 						[this](const std::string& worker, const std::string& fingerprint) {
 							const std::lock_guard lock(cernere_mutex);
 							return keys.contains({worker, fingerprint});
+						},
+					.allows =
+						[this](const std::string&, const std::string& scope) {
+							const std::lock_guard lock(cernere_mutex);
+							return scopes.contains(scope);
 						},
 					.open = [this] { return authority.load(); }, .on_change = [this](std::function<void()> next) { changed = std::move(next); }},
 				.others = {{"concordia_worker_office", {"site-b"}}},
@@ -477,4 +485,28 @@ LAPILLI_TEST("管制の設定は、3 つそろった時だけ開き、鍵の形�
 	LAPILLI_CHECK(read("http://cc.example.com", "11114", "x").error().starts_with("CONCORDIA_WORKER_GATE_URL"));
 	const auto refused = read("https://cc.example.com", "11114", "not-a-key").error();
 	LAPILLI_CHECK(refused.starts_with("CONCORDIA_WORKER_GATE_KEY") && refused.find("not-a-key") == std::string::npos);
+}
+
+LAPILLI_TEST("状態と判定の記録は、それぞれの権限を持つワーカーだけが渡せ、起動の権限では渡せない") {
+	World world;
+	const auto me = world.enrolled();
+	for (const bool socket : {false, true}) {
+		const auto control = world.connect(me, socket);
+		if (socket) wait_until([&] { return control->route() == "wss"; });
+		{
+			const std::lock_guard lock(world.cernere_mutex);
+			world.scopes = {chain::kRunRelayScope};
+		}
+		LAPILLI_CHECK_EQ(world.json(control->put(chain::RelayCall::State, "x"), 403).at("error").get<std::string>(), std::string("scope_missing"));
+		LAPILLI_CHECK_EQ(world.reserved(*control).status, 200);
+		{
+			const std::lock_guard lock(world.cernere_mutex);
+			world.scopes = {chain::kStatePutScope, chain::kHarnessPutScope};
+		}
+		const auto taken = world.json(control->put(chain::RelayCall::State, "封筒"));
+		LAPILLI_CHECK_EQ(taken.at("from").get<std::string>(), kName);	//送り手の名前は、接続の鍵で決まる
+		LAPILLI_CHECK_EQ(taken.at("body").get<std::string>(), std::string("封筒"));
+		LAPILLI_CHECK_EQ(world.json(control->put(chain::RelayCall::Harness, "{}"), 503).at("error").get<std::string>(), std::string("harness_not_kept"));
+		LAPILLI_CHECK_EQ(control->attempt(AttemptCall::Finish, "k", "{}").status, 403);
+	}
 }

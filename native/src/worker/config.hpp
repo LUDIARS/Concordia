@@ -9,12 +9,16 @@
 //   (2) Tailscale の中の相互の証明書 (spec/feature/session-run-relay.md)
 //   CONCORDIA_WORKER_CONTROL_URL            管制の居場所 (wss://…)。CONCORDIA_WORKER_NAME と下の Cernere の設定も要る
 //   CONCORDIA_WORKER_EXCHANGE_CREDENTIAL    必須。この環境の起動先の、交換用の資格。秘匿値。読んだら環境から消す
+//  状態の報告 (どちらの道でも)
+//   CONCORDIA_WORKER_STATE                  任意。1 なら、自分の様子と Nexus が申告した能力を管制へ送る。0・未設定は送らない
+//   CONCORDIA_WORKER_REVISOR                任意。1 なら、同じ PC の Revisor の PR の状態も送る。CONCORDIA_WORKER_STATE=1 と、下の Cernere の設定が要る
 //   CONCORDIA_SERVICE_LINK_KEY、CONCORDIA_CERNERE_CLIENT_ID・_SECRET、CONCORDIA_SERVICE_LINK_CERNERE_KEYS・_CERNERE_URL   chain/link_config.hpp と同じ
 #pragma once
 #include "chain/link_config.hpp"
 #include "worker/identity.hpp"
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -31,6 +35,9 @@ struct Config {
 	std::string endpoint;
 	std::string state_path;
 	std::string exchange_credential;	//秘匿値
+	bool report_state = false;
+	bool report_revisor = false;
+	std::optional<chain::LinkConfig> local_link;	//公開の道で、同じ PC のサービスを読む時だけ要る。Tailscale の道では、管制への接続と同じ物を使う
 	//控えに残す、適用した設定の印。秘密は入れない
 	[[nodiscard]] std::string settings_hash() const;
 };

@@ -21,6 +21,7 @@ import https from 'node:https';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import tls from 'node:tls';
 
 const options = {};
@@ -257,6 +258,7 @@ class World {
 		this.name = name;
 		this.dir = mkdtempSync(join(tmpdir(), `run-loop-${name}-`));
 		this.children = new Set();
+		this.more = { control: {}, worker: {} }; // 足す設定
 		this.doors = [];
 		this.workflows = 0;
 		mkdirSync(join(this.dir, 'db'));
@@ -328,7 +330,7 @@ class World {
 			CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(this.ports.control), CONCORDIA_DB_PATH: this.file('db/cc.db'), CONCORDIA_DB_CREATE: '1',
 			CONCORDIA_SECRET_KEY: this.secrets.box, CONCORDIA_ADMIN_TOKEN: this.admin, CONCORDIA_FEDERATION_LISTEN: '1', CONCORDIA_FEDERATION_LISTEN_PORT: String(this.ports.federation),
 			CONCORDIA_SERVICE_LINK: '1', CONCORDIA_SERVICE_LINK_TENANT: 'e2e', CONCORDIA_SESSION_RUNS: '1', CONCORDIA_SESSION_RUN_SECRET: this.secrets.run,
-			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), ...this.identity('control'),
+			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), ...this.identity('control'), ...this.more.control,
 			...(kGate
 				? { CONCORDIA_WORKER_GATE_URL: this.wire.url, CONCORDIA_WORKER_GATE_PORT: String(this.ports.workers), CONCORDIA_WORKER_GATE_KEY: this.secrets.gate }
 				: { CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`, CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }]) }),
@@ -340,6 +342,7 @@ class World {
 		this.worker = this.start('worker', resolve(options.worker), [], {
 			CONCORDIA_WORKER_ENDPOINT: this.file('worker.sock'), CONCORDIA_WORKER_STATE_PATH: this.file('worker.db'), CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials['head-office'],
 			...(kGate ? this.gate_env() : { CONCORDIA_WORKER_NAME: kWorker, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, ...this.identity('worker') }),
+			...this.more.worker,
 		});
 		await this.ready(this.worker, 'ワーカー', async () => (await this.worker_status().catch(() => null))?.ok);
 		// 子は Web の待受を持たない: TCP の待受が 1 つも無い
@@ -470,6 +473,66 @@ const scenarios = {
 		for (const secret of secrets) assert.ok(!written.includes(secret));
 		if (kGate) assert.equal((await w.worker_status()).control.route, kRoute === 'gate' ? 'wss' : 'https');
 		return '依頼 → 台帳 → ワーカー → 起動役 → ランナー → 製品 → 結果。失敗した仕事は failed。同じ依頼の送り直しでは動かない';
+	},
+	async state(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		const say = (call, body) => ask_worker(w.file('worker.sock'), { call, body: JSON.stringify(body) });
+		const declare = (models, seconds = 600) => say('declare', {
+			schemaVersion: 1, observedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + seconds * 1000).toISOString(), settingsVersion: 's1',
+			capabilities: models.map((model) => ({ provider: 'claude', model, version: '1', operations: ['run'], efforts: ['high'], available: true, reason: null })),
+		});
+		// 管制の写し。対象 → 本文
+		const mirror = () => {
+			if (!existsSync(w.file('db/mirror.db'))) return {};
+			const db = new DatabaseSync(w.file('db/mirror.db'), { readOnly: true });
+			try { return Object.fromEntries(db.prepare('SELECT subject, body FROM state_mirror_items WHERE removed_at IS NULL').all().map((row) => [row.subject, JSON.parse(row.body)])); } catch { return {}; } finally { db.close(); }
+		};
+		const models = () => Object.entries(mirror()).filter(([subject]) => subject.startsWith('capability/')).map(([, body]) => body.model).sort().join();
+		assert.equal((await declare(['m1'])).status, 200);
+		await sleep(6000);
+		assert.ok(!existsSync(w.file('db/mirror.db'))); // 既定は切
+		w.more = { control: { CONCORDIA_STATE_MIRROR_DB_PATH: w.file('db/mirror.db') }, worker: { CONCORDIA_WORKER_STATE: '1' } };
+		await w.stop(w.worker);
+		await w.stop(w.control);
+		await w.open_control();
+		await w.open_worker();
+		await declare(['m1', 'm2']);
+		await sleep(6000);
+		assert.deepEqual(mirror(), {}); // Cernere で権限が付くまで、写しには何も入らない
+		await w.in_cernere(`grant ${kWorker} session-run:relay state:put harness:put`);
+		await until('様子と能力が写しに出る', () => models() === 'm1,m2', 90_000);
+		assert.equal(mirror()[`worker/${kWorker}`].route, { tailnet: 'tailnet', gate: 'wss', 'gate-short': 'https' }[kRoute]);
+		// 仕事の道は、状態の報告と一緒に動く
+		const one = await w.order('one', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// 管制が落ちている間の変化に、戻った後で追いつく
+		await w.stop(w.control, 'SIGKILL');
+		await declare(['m2', 'm3']);
+		await sleep(3000);
+		await w.open_control();
+		await until('追いつく', () => models() === 'm2,m3', 120_000);
+		// 写しを捨てても、全部が戻る
+		await w.stop(w.control);
+		for (const name of ['mirror.db', 'mirror.db-wal', 'mirror.db-shm']) rmSync(w.file(`db/${name}`), { force: true });
+		await w.open_control();
+		await until('写しを作り直す', () => models() === 'm2,m3', 120_000);
+		// ワーカーが上がり直すと、Nexus が申告し直すまで能力は無い
+		await w.stop(w.worker, 'SIGKILL');
+		await w.open_worker();
+		await until('申告が消える', () => mirror()[`worker/${kWorker}`]?.capabilitiesUntil === null && models() === '', 90_000);
+		await declare(['m4'], 8);
+		await until('申告が戻る', () => models() === 'm4', 60_000);
+		await until('期限が切れると消える', () => models() === '', 60_000);
+		// 判定の記録: 管制が受ける台帳を持つまで、受けたとは言わない
+		const event = { eventId: 'e1', evaluationId: 'v1', ruleId: 'git.push', sequence: 1, observedAt: new Date().toISOString(), severity: 'error', decision: 'deny', summary: '承認が要る', evidenceRef: null };
+		const batch = { schemaVersion: 1, kind: 'events', orgId: 'org', environmentId: 'env', workerId: kWorker, workflowRunId: 'r1', nodeId: 'n1', attempt: 1, events: [event] };
+		const kept = await say('harness', batch);
+		assert.deepEqual([kept.status, kept.body.error], [503, 'harness_not_kept']);
+		assert.equal((await say('harness', { ...batch, events: [{ ...event, command: 'git push' }] })).status, 400);
+		const written = readFileSync(w.file('db/mirror.db'), 'latin1') + w.read('worker.log');
+		for (const secret of [w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin]) assert.ok(!written.includes(secret));
+		return '既定は切。入れると、様子と能力が管制の写しに出て、管制・写し・ワーカーのどれが落ちても追いつき、期限の切れた能力は消える';
 	},
 	async lost_answers(w) {
 		await w.product('ok', 'sleep 1; exit 0');

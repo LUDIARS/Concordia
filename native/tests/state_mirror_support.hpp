@@ -20,7 +20,7 @@ namespace concordia::test {
 using lapilli::json::Json;
 
 inline constexpr std::int64_t kMirrorStart = 1798600000000;
-inline const state_mirror::Sender kOffice{"env-office", "concordia-worker-office", 3};
+inline const state_mirror::Sender kOffice{"env-office", "concordia_worker_office", 3};
 
 struct MirrorWorld {
 	TempDb files;

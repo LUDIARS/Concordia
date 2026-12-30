@@ -145,7 +145,7 @@ LAPILLI_TEST("ほかの環境・ほかの子・古い世代を名乗る物は、
 	(void)opened(world);
 	auto body = envelope("e1", 2, "change", world.now, items({pr_item("a", "failed", kMirrorStart + 9)}));
 	LAPILLI_CHECK_EQ(world.send(body, {"env-other", kOffice.worker_id, 3}).at("reason"), Json("identity"));
-	LAPILLI_CHECK_EQ(world.send(body, {kOffice.environment_id, "concordia-worker-b", 3}).at("reason"), Json("identity"));
+	LAPILLI_CHECK_EQ(world.send(body, {kOffice.environment_id, "concordia_worker_b", 3}).at("reason"), Json("identity"));
 	LAPILLI_CHECK_EQ(world.send(body, {kOffice.environment_id, kOffice.worker_id, 4}).at("reason"), Json("identity"));
 	body["generation"] = 2;
 	LAPILLI_CHECK_EQ(world.send(body, {kOffice.environment_id, kOffice.worker_id, 2}).at("reason"), Json("stale_generation"));

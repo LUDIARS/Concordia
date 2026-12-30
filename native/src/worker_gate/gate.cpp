@@ -203,7 +203,7 @@ Gate::Reply Gate::answer(std::string_view text_in, bool connecting) {
 	if (!options_.authority.listed()) return unsigned_reply(503, "waiting_for_authority", kUntilListed);
 	const auto& node = frame->sender;
 	const auto key = key_fingerprint(frame->public_key);
-	if (!options_.authority.admits(node, key) || !opens(*frame, Direction::Ask)) return unsigned_reply(401, "unauthorized");
+	if (!chain::is_worker_name(node) || !options_.authority.admits(node, key) || !opens(*frame, Direction::Ask)) return unsigned_reply(401, "unauthorized");
 	const auto parsed = lapilli::json::try_parse(frame->payload);
 	const auto ask = parsed && parsed->is_object() ? *parsed : Json::object();
 	const auto id = text(ask, "id", kMaxId);
@@ -235,9 +235,15 @@ Gate::Reply Gate::serve(const std::string& node, const Json& ask) {
 	const auto call = ask.at("call").get<std::string>();
 	const auto said = [&](int status, const std::string& body) { return sealed(200, node, Json{{"id", id}, {"status", status}, {"body", body}}); };
 	if (call == "hello" || call == "connect") return said(200, "{}");
-	if (call != "launcher" && call != "attempt") return said(400, R"({"error":"invalid_body"})");
+	const auto kind = call == "launcher" ? std::optional(chain::RelayCall::Launcher)
+		: call == "attempt"			 ? std::optional(chain::RelayCall::Attempt)
+		: call == "state"			 ? std::optional(chain::RelayCall::State)
+		: call == "harness"			 ? std::optional(chain::RelayCall::Harness)
+									 : std::nullopt;
+	if (!kind) return said(400, R"({"error":"invalid_body"})");
+	if (!options_.authority.allows(node, chain::scope_of(*kind))) return said(403, R"({"error":"scope_missing"})");
 	const auto params = ask.find("params");
-	const auto answer = relay_.answer(call == "launcher", node, params == ask.end() ? Json() : *params);
+	const auto answer = relay_.answer(*kind, node, params == ask.end() ? Json() : *params);
 	auto body = lapilli::json::stringify(answer.body);
 	//予約の問い合わせで、前と同じ中身なら、中身を送らない
 	const auto known = text(ask, "known", 64);

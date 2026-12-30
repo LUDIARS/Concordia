@@ -32,7 +32,7 @@ public:
 	struct Options {
 		std::function<bool(std::string_view service, std::string_view scope)> has_scope;
 		WorkerSites workers;
-		//その場で変わる登録 (worker_gate/nodes.hpp) を見るとき。渡せば workers は使わない
+		//その場で変わる登録 (worker_gate/assignments.hpp) を見るとき。渡せば workers は使わない
 		std::function<bool(const std::string& worker, const std::string& site)> serves{};
 		//いま Cernere とつながっているか。新しい起動の許し (launch と claim) は、これが true の間だけ出す。無ければ出さない
 		std::function<bool()> authority_open;
@@ -43,6 +43,9 @@ public:
 	struct Desk {
 		session_runs::Ledger* ledger = nullptr;
 		federation::SitesRepo* sites = nullptr;
+		//子の状態と判定の記録を受ける所。無ければ 503。台帳は使わない
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> state{};
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> harness{};
 	};
 	explicit RunRelayService(Options options) : options_(std::move(options)) {}
 
@@ -52,20 +55,22 @@ public:
 	[[nodiscard]] lapilli::Json workers() const;
 
 	//要求 1 つに答える。相手 (worker) と、その権限は、運ぶ側が先に確かめる。形の違う要求は 400、台帳を使えなければ 503
-	session_runs::CallAnswer answer(bool launcher_call, const std::string& worker, const lapilli::Json& params);
+	session_runs::CallAnswer answer(RelayCall call, const std::string& worker, const lapilli::Json& params);
 	//運び方を外した答え。試験からも呼ぶ
 	session_runs::CallAnswer launcher(const std::string& worker, const lapilli::Json& params);
 	session_runs::CallAnswer attempt(const std::string& worker, const lapilli::Json& params);
 
 private:
-	using Handler = session_runs::CallAnswer (RunRelayService::*)(const std::string& worker, const lapilli::Json& params);
-	celeritas::Operation operation(std::uint16_t number, Handler run);
-	session_runs::CallAnswer carried(Handler run, const std::string& worker, const lapilli::Json& params);
+	celeritas::Operation operation(std::uint16_t number, RelayCall call);
+	session_runs::CallAnswer carried(RelayCall call, const std::string& worker, const lapilli::Json& params);
+	//中身を読まずに渡す
+	session_runs::CallAnswer handed(RelayCall call, const std::string& worker, const lapilli::Json& params);
 	//新しい起動を許してよいか
 	[[nodiscard]] bool may_start() const { return options_.authority_open && options_.authority_open(); }
 	[[nodiscard]] bool serves(const std::string& worker, const std::string& site) const;
 
 	Options options_;
+	Desk desk_;	//ledger_ を入れる前に入れ、後は変えない
 	std::atomic<session_runs::Ledger*> ledger_{nullptr};
 	std::atomic<federation::SitesRepo*> sites_{nullptr};
 	mutable std::mutex mutex_;

@@ -46,6 +46,8 @@ status: draft
 | `reserved`・`launch`・`receipt` | `site`・`token` (拠点の名乗り)・`body` | `/v1/nexus/session-runs`、`…/launch`、`…/receipt` |
 | `claim` | `body` | `/v1/session-runs/attempts/claim`。**交換用の資格はワーカーが付ける** |
 | `report`・`finish` | `proof` (ランナーが受け取った鍵)・`body` | `…/report`、`…/finish` |
+| `declare` | `body` (使えるモデルの一覧) | 無い。ワーカーが期限まで持つ (第 6 章) |
+| `harness` | `body` (開発ツールの判定の記録の束) | 無い。ワーカーは控えず、管制の答えをそのまま返す (第 6 章) |
 | `status` | | このワーカーの様子。数だけで、番号も中身も出さない |
 
 `status` と `body` は、管制の台帳の口と同じ番号と本文。管制に届かないときとワーカーが自分で答えるときだけ、次の物が返る。
@@ -103,22 +105,69 @@ concordia-worker check              # 管制に認められるか、WebSocket �
 | `CONCORDIA_WORKER_EXCHANGE_CREDENTIAL` | 起動先を登録したときに 1 度だけ返る資格。秘匿値 |
 | `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
 
-公開の道では、名前は身元のファイルにあるので `CONCORDIA_WORKER_NAME` は要らない (書くなら同じ名前)。それ以外は全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
+| `CONCORDIA_WORKER_STATE` | 任意。`1` なら、自分の様子と Nexus が申告した能力を管制へ送る。既定は切 |
+| `CONCORDIA_WORKER_REVISOR` | 任意。`1` なら、同じ PC の Revisor の PR の状態も送る。上の `1` と、`CONCORDIA_SERVICE_LINK_*` が要る (公開の道でも)。既定は切 |
+
+公開の道では、名前は身元のファイルにあるので `CONCORDIA_WORKER_NAME` は要らない (書くなら同じ名前)。「任意」と書いた物のほかは全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
 
 ## 5. 差し替えられる所
 
 管制への道は `worker/control.hpp` の形だけを通る。実装は 2 つ: Tailscale の中の wss と両側の証明書 (`worker/relay_control.hpp`) と、公開の 443 (`worker/gate_control.hpp`、[worker-gate](worker-gate.md))。口・控え・判断は同じ。
 
-## 6. 確かめた範囲
+## 6. 管制へ送る状態と、判定の記録
+
+管制への接続は増やさない。起動と結果を運ぶ同じ道で、操作と権限だけが違う ([取り次ぎ](session-run-relay.md) 第 2 章)。報告は別の糸で動き、止まっても仕事は進む。
+
+### 状態 (最新だけでよい物)
+
+封筒・番号・取り直し・新しさは [状態の写し](state-mirror.md) のまま。出どころは 2 つ。
+
+- `worker`: 自分の様子 (版、使っている道、設定の印、開いている割当の数、預かっている結果の数、申告の期限) と、能力。5 秒ごとに見て、変わった分だけ送る。
+- `revisor`: 同じ PC の Revisor の PR。Revisor とのサービス間の接続で読む。
+
+渡せなければ同じ封筒を持って、間を倍々に 60 秒まで空ける。封筒の相手の欄はどちらもワーカーの名前、世代はいつも 1。身元は接続の鍵で決まり、Cernere の世代はワーカーに渡らないため。
+
+### 能力 (`declare`)
+
+正本は Nexus。ワーカーは確かめ直さず、足さない。
+
+```json
+{ "schemaVersion": 1, "observedAt": "…", "expiresAt": "…", "settingsVersion": "…",
+  "capabilities": [ { "provider": "…", "model": "…", "version": "…", "operations": ["run"], "efforts": ["high"], "available": true, "reason": null } ] }
+```
+
+- 1 回の申告で全部を入れ替える。200 件、128 KiB まで。`provider`・`model`・`version` の同じ組は 1 件。
+- 期限は 1 時間まで。過ぎたら一覧から外し、管制の写しからも消える。ワーカーは控えに書かないので、上がり直すと次の申告まで空になる。
+- 残量・契約プラン・鍵の欄は無い。知らない欄があれば全部を断り、前の申告のまま。
+
+### 判定の記録 (`harness`、1 件も失えない物)
+
+控えるのは Nexus だけ。管制が受けたと答えた番号の後ろを、Nexus が送り直す。控えを 2 か所に作ると、どちらが正しいか決められないので、ワーカーは預からない。
+
+束は 1 つの試行 (`workflowRunId`・`nodeId`・`attempt`) の分だけ。256 KiB まで。どの束にも `schemaVersion`・`orgId`・`environmentId`・`workerId` が要る。
+
+| `kind` | 中身 |
+|---|---|
+| `events` | 続いた番号の記録 1〜500 件。`eventId`、`evaluationId`、`ruleId`、`sequence`、`observedAt`、`severity`、`decision`、`summary`、`evidenceRef` |
+| `gap` | 送れなくなった番号の範囲 `from`〜`to` と、決まった理由の語 `reason` |
+| `close` | 試行の最後の番号 `lastSequence` |
+
+- ワーカーは、知らない欄、続いていない番号、鍵の形をした文、改行、ほかのワーカーの名前を、管制へ送る前に断る。生のコマンド・引数・パス・例外の文には欄が無い。
+- `ruleId` が無くてよいのは、許した (`allow`) 時だけ。
+- `environmentId`・試行が、管制の渡した割当と合うかは管制が照らす。**管制にはまだ受ける台帳が無く、いつも 503 `harness_not_kept` と答える。** 記録は Nexus の側に残る。
+
+## 7. 確かめた範囲
 
 - `native/tests/worker/desk_test.cpp`: 判断と控え (管制は偽物)
+- `native/tests/worker/reports_test.cpp`: 様子と能力の報告。写しは本物、管制への道は偽物
 - `native/tests/worker/door_test.cpp`: 本物の Unix ソケットと名前付きパイプ
-- `native/tests/chain/run_relay_test.cpp`: 本物の接続と台帳で、`recover` を含む
+- `native/tests/chain/run_relay_test.cpp`: 本物の接続と台帳で、`recover`、状態、Revisor (偽物) を読む所を含む
 - `native/tests/worker/separate.cmake`: 2 つの実行ファイルと届ける 1 組の中身
 - `native/tests/e2e/session_run_loop.mjs`: 本物の実行ファイルの通し ([取り次ぎ](session-run-relay.md) 第 5 章)。ワーカーの TCP の待受が 0 であることも見る
 
 ## まだ無い物
 
 - 親の画面からの設定の配布と署名、工程 (stepId) ごとの割当、能力での選択
-- 本社のほかのサービス (Revisor・Actio など) への取り次ぎ
+- 判定の記録を受ける管制の台帳、Excubitor のサービスの状態
+- 本社のほかのサービス (Revisor・Actio など) に、管制から頼むための取り次ぎ
 - 本社PC・別の PC の間・本物の Cernere での確かめ

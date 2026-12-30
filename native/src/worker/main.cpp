@@ -17,6 +17,7 @@
 #include "worker/gate_control.hpp"
 #include "worker/identity.hpp"
 #include "worker/relay_control.hpp"
+#include "worker/reports.hpp"
 
 #include <lapilli/json.hpp>
 
@@ -129,11 +130,17 @@ int run(const config::Env& env) {
 	auto config = worker::read_config(env, config::take_secret_env);
 	if (!config) return refuse(config.error());
 	const auto store = worker::Store::open(config->state_path, shared::now_ms);
-	if (!store->adopt(config->name, config->settings_hash())) return refuse("CONCORDIA_WORKER_STATE_PATH の控えは、別のワーカーの物");
+	const auto settings_hash = config->settings_hash();
+	if (!store->adopt(config->name, settings_hash)) return refuse("CONCORDIA_WORKER_STATE_PATH の控えは、別のワーカーの物");
 	const auto listener = worker::listen(config->endpoint);
-	std::shared_ptr<chain::ServiceLink> link;	//Tailscale の道だけが使う
+	std::shared_ptr<chain::ServiceLink> link;	//Tailscale の道と、同じ PC のサービスを読む時に使う
 	std::unique_ptr<worker::Control> control;
 	if (auto* identity = std::get_if<worker::Identity>(&config->route)) {
+		if (config->local_link) {
+			auto started = chain::ServiceLink::start(*config->local_link, log);
+			if (!started) return refuse(started.error());
+			link = std::move(*started);
+		}
 		control = std::make_unique<worker::GateControl>(std::move(*identity), worker::GateControl::Options{.now_ms = shared::now_ms, .log = log});
 	} else {
 		const auto& tailnet = std::get<worker::Config::Tailnet>(config->route);
@@ -142,7 +149,15 @@ int run(const config::Env& env) {
 		link = std::move(*started);
 		control = std::make_unique<worker::RelayControl>(link, tailnet.control);
 	}
-	worker::Desk desk({.control = control.get(), .store = store.get(), .exchange_credential = std::move(config->exchange_credential), .worker = config->name, .version = version_of(env), .log = log});
+	worker::Capabilities capabilities(shared::now_ms);
+	worker::Desk desk({.control = control.get(), .store = store.get(), .capabilities = &capabilities, .exchange_credential = std::move(config->exchange_credential), .worker = config->name, .version = version_of(env), .log = log});
+	std::unique_ptr<worker::Reports> reports;	//接続を先に閉じると、待っている読み取りがすぐ終わる
+	if (config->report_state) {
+		reports = std::make_unique<worker::Reports>(worker::Reports::Options{
+			.self = {.control = control.get(), .store = store.get(), .capabilities = &capabilities, .worker = config->name, .version = version_of(env), .settings_hash = settings_hash, .now_ms = shared::now_ms},
+			.revisor = config->report_revisor ? worker::revisor_reader(link) : worker::AskRevisor{},
+			.log = log});
+	}
 	log(config->name + " is ready");
 	{
 		const Delivery delivery(desk);

@@ -16,12 +16,8 @@ namespace concordia::state_mirror {
 
 namespace {
 
-constexpr std::int64_t kWholeEveryMs = 60LL * 60 * 1000;	//消えた PR は、全部を読むと分かる
-constexpr std::int64_t kConfirmEveryMs = 30'000;
 constexpr std::int64_t kRecentMs = 30LL * 24 * 60 * 60 * 1000;	//終わった PR を写しに置く間
 constexpr std::int64_t kOverlapMs = 2'000;	//updatedAfter は「より後」なので、同じ時刻の変化を落とさないように戻る
-constexpr std::size_t kPartItems = 100;
-constexpr std::size_t kPartBytes = kMaxEnvelope - std::size_t{16} * 1024;
 constexpr std::size_t kMaxTitle = 1024;
 constexpr std::size_t kMaxTestName = 400;
 constexpr std::size_t kMaxTests = 200;
@@ -139,62 +135,6 @@ std::vector<Json> RevisorReporter::changed(const Json& records) {
 	return out;
 }
 
-void RevisorReporter::add(const char* kind, std::int64_t observed_at, Json items, std::int64_t part, bool last) {
-	Json envelope{{"schemaVersion", 1}, {"environmentId", identity_.environment_id}, {"workerId", identity_.worker_id}, {"generation", identity_.generation}, {"source", kRevisorSource}, {"epoch", epoch_},
-		{"sequence", ++sequence_}, {"kind", kind}, {"observedAt", shared::format_iso_ms(observed_at)}};
-	if (!unreadable_.empty()) envelope["unreadable"] = unreadable_.size();
-	if (!items.is_null()) envelope["items"] = std::move(items);
-	if (part != 0) {
-		envelope["part"] = part;
-		envelope["last"] = last;
-	}
-	pending_.push_back(envelope.dump());
-	confirmed_at_ = observed_at;
-}
-
-namespace {
-
-//1 つの封筒に入る大きさずつに分ける。空でも 1 つ
-std::vector<Json> parts_of(std::vector<Json> items) {
-	std::vector<Json> out{Json::array()};
-	std::size_t bytes = 0;
-	for (auto& item : items) {
-		const auto size = item.dump().size() + 1;
-		if (!out.back().empty() && (out.back().size() == kPartItems || bytes + size > kPartBytes)) {
-			out.push_back(Json::array());
-			bytes = 0;
-		}
-		bytes += size;
-		out.back().push_back(std::move(item));
-	}
-	return out;
-}
-
-} // namespace
-
-ReportStep RevisorReporter::flush() {
-	while (!pending_.empty()) {
-		const auto answer = ports_.control(pending_.front());
-		if (!answer) {
-			reason_ = answer.error();
-			return ReportStep::ControlAway;
-		}
-		if (at(*answer, "accepted") == Json(true)) pending_.pop_front();
-		if (at(*answer, "resync") == Json(true)) {
-			whole_ = true;
-			pending_.clear();
-			return ReportStep::Resync;
-		}
-		if (at(*answer, "accepted") != Json(true)) {
-			reason_ = text(*answer, "reason") + (text(*answer, "detail").empty() ? "" : ": " + text(*answer, "detail"));
-			whole_ = true;
-			pending_.clear();
-			return ReportStep::Refused;
-		}
-	}
-	return ReportStep::Sent;
-}
-
 //position は、読む前に受けた物。読んでいる間の変化は、次の待ちが知らせる
 ReportStep RevisorReporter::read_all(const Json& position) {
 	const auto observed_at = ports_.now_ms();
@@ -210,20 +150,16 @@ ReportStep RevisorReporter::read_all(const Json& position) {
 	sent_.clear();
 	unreadable_.clear();
 	latest_.clear();
-	epoch_ = ports_.new_epoch();
-	sequence_ = 0;
-	const auto parts = parts_of(changed(found));	//2 つの読み取りの両方にある物は、1 つになる
-	for (std::size_t i = 0; i < parts.size(); ++i) add("snapshot", observed_at, parts[i], static_cast<std::int64_t>(i) + 1, i + 1 == parts.size());
+	auto items = changed(found);	//2 つの読み取りの両方にある物は、1 つになる
+	outbox_.restart(ports_.new_epoch(), observed_at, std::move(items), unreadable_.size());
 	position_ = position;
-	whole_ = false;
-	whole_at_ = observed_at;
-	return flush();
+	return outbox_.flush(reason_);
 }
 
 ReportStep RevisorReporter::step() {
 	reason_.clear();
-	if (!pending_.empty()) return flush();
-	const auto whole = whole_ || ports_.now_ms() - whole_at_ >= kWholeEveryMs;
+	if (!outbox_.empty()) return outbox_.flush(reason_);
+	const auto whole = outbox_.wants_whole(ports_.now_ms());	//消えた PR は、全部を読むと分かる
 	const auto answer = ports_.revisor(kRevisorStateWait, whole ? Json::object() : position_);
 	if (!answer) {
 		reason_ = answer.error();
@@ -245,14 +181,10 @@ ReportStep RevisorReporter::step() {
 		items = changed(*found);
 		position_ = position;
 	}
-	if (!items.empty()) {
-		for (auto& part : parts_of(std::move(items))) add("change", observed_at, std::move(part));
-	} else if (observed_at - confirmed_at_ >= kConfirmEveryMs) {
-		add("confirmed", observed_at, nullptr);
-	} else {
-		return ReportStep::Quiet;
-	}
-	return flush();
+	if (!items.empty()) outbox_.change(observed_at, std::move(items), unreadable_.size());
+	else if (outbox_.wants_confirm(observed_at)) outbox_.confirm(observed_at, unreadable_.size());
+	else return ReportStep::Quiet;
+	return outbox_.flush(reason_);
 }
 
 } // namespace concordia::state_mirror

@@ -21,6 +21,9 @@ public:
 	struct Parts {
 		session_runs::Ledger* ledger = nullptr;	//どれも stop まで生かす
 		federation::SitesRepo* sites = nullptr;
+		//子の状態と判定の記録を受ける所 (chain::RunRelayService::Desk)。無ければ 503
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> state{};
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> harness{};
 		Authority authority;	//機械の身元の正本 (Cernere)
 		chain::WorkerSites others;	//ほかの道のワーカー。名前と拠点を重ねない
 		std::function<std::int64_t()> now_ms;

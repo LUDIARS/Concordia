@@ -25,7 +25,7 @@ Runtime::Runtime(lapilli::sqlite::Database db, GateConfig config, const Parts& p
 	  relay_({.has_scope = {}, .workers = {}, .serves = [this](const std::string& worker, const std::string& site) { return assignments_.serves(worker, site); }, .authority_open = parts.authority.open, .now_ms = parts.now_ms,
 		  .log = parts.log}),
 	  gate_({.url = config.url, .key = std::move(config.key), .authority = parts.authority, .port = config.port, .now_ms = parts.now_ms, .log = parts.log}, assignments_, relay_), on_change_(parts.authority.on_change) {
-	relay_.attach({.ledger = parts.ledger, .sites = parts.sites});
+	relay_.attach({.ledger = parts.ledger, .sites = parts.sites, .state = parts.state, .harness = parts.harness});
 	on_change_([this] { gate_.recheck(); });
 }
 

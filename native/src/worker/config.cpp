@@ -77,7 +77,7 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	const auto name = env.get("CONCORDIA_WORKER_NAME");
 	auto route = gate ? read_gate(env) : read_tailnet(env, key);
 	if (!route) return std::unexpected(std::move(route.error()));
-	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}};
+	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .report_state = false, .report_revisor = false, .local_link = {}};
 	out.name = gate ? std::get<Identity>(out.route).node : std::get<Config::Tailnet>(out.route).link.own_service;
 	if (name && *name != out.name) return std::unexpected("CONCORDIA_WORKER_NAME が、身元の名前と違う");
 	auto endpoint = read_endpoint(env);
@@ -87,6 +87,16 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	if (!lapilli::fs::from_utf8(out.state_path).is_absolute()) return std::unexpected("CONCORDIA_WORKER_STATE_PATH は絶対パスで書く");
 	if (!credential || credential->size() < kMinCredential) return std::unexpected("CONCORDIA_WORKER_EXCHANGE_CREDENTIAL には、起動先を登録したときに 1 度だけ返る資格を入れる");
 	out.exchange_credential = std::move(*credential);
+	for (const auto& [flag, on] : {std::pair{"CONCORDIA_WORKER_STATE", &out.report_state}, std::pair{"CONCORDIA_WORKER_REVISOR", &out.report_revisor}}) {
+		const auto value = env.get(flag).value_or("0");
+		if (value != "1" && value != "0") return std::unexpected(std::string(flag) + " は 1 か 0");
+		*on = value == "1";
+	}
+	if (out.report_revisor && !out.report_state) return std::unexpected("CONCORDIA_WORKER_REVISOR=1 には CONCORDIA_WORKER_STATE=1 が要る");
+	if (out.report_revisor && gate) {
+		if (auto identity = chain::read_identity(env, key, "CONCORDIA_WORKER_REVISOR=1", out.local_link.emplace()); !identity) return std::unexpected(std::move(identity.error()));
+		out.local_link->own_service = out.name;
+	}
 	return out;
 }
 

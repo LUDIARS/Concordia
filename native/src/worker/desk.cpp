@@ -1,6 +1,8 @@
 // Domain: execution-worker
 #include "worker/desk.hpp"
 
+#include "harness_events/batch.hpp"
+
 #include <exception>
 #include <optional>
 #include <string_view>
@@ -48,6 +50,11 @@ ControlAnswer Desk::answer(const Json& ask) {
 	const auto body = text(ask, "body", std::size_t{256} * 1024);
 	try {
 		if (call == "status") return said(200, status());
+		if (call == "harness") return harness(body);
+		if (call == "declare") {
+			const auto refused = options_.capabilities->declare(body);
+			return refused.empty() ? said(200, Json{{"ok", true}}) : said(400, Json{{"error", "invalid_body"}, {"detail", refused}});
+		}
 		if (const auto launcher = session_runs::parse_launcher_call(call)) {
 			const auto site = text(ask, "site", kMaxName);
 			const auto token = text(ask, "token", kMaxSecret);
@@ -136,6 +143,14 @@ ControlAnswer Desk::finish(const std::string& key, const std::string& body) {
 	}
 	//管制が受け取ったと確かめるまで、ここから届け続ける。ランナーは終わってよい
 	return said(202, Json{{"ok", true}, {"status", "kept"}, {"reason", nullptr}});
+}
+
+ControlAnswer Desk::harness(const std::string& body) const {
+	const auto batch = harness_events::parse_batch(body);
+	if (!batch.value) return said(400, Json{{"error", "invalid_body"}, {"detail", batch.error}});
+	//ほかのワーカーの記録は運ばない。環境・実行・工程・試行は、管制が割当と照らす
+	if (batch.value->worker_id != options_.worker) return error(403, "wrong_worker");
+	return options_.control->put(chain::RelayCall::Harness, lapilli::json::stringify(batch.value->body));
 }
 
 bool Desk::deliver() {

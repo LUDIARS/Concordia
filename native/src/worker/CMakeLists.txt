@@ -1,6 +1,7 @@
 # 各環境に置く子の Cc (concordia-worker)。説明: spec/feature/execution-worker.md。
 # 管制の concordia はこのライブラリを使わず、届ける 1 組にも入れない。
 add_library(concordia_worker STATIC
+	capabilities.cpp
 	config.cpp
 	desk.cpp
 	door.cpp
@@ -10,6 +11,7 @@ add_library(concordia_worker STATIC
 	gate_socket.cpp
 	identity.cpp
 	relay_control.cpp
+	reports.cpp
 	secret_file_posix.cpp
 	secret_file_windows.cpp
 	store.cpp
@@ -35,7 +37,7 @@ endif()
 
 if(CONCORDIA_NATIVE_TESTS)
 	find_package(OpenSSL 3 REQUIRED)
-	foreach(name desk door)
+	foreach(name desk door reports)
 		add_executable(concordia_test_worker_${name} "${PROJECT_SOURCE_DIR}/tests/worker/${name}_test.cpp")
 		target_link_libraries(concordia_test_worker_${name} PRIVATE concordia_worker Lapilli::test_main)
 		target_include_directories(concordia_test_worker_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")

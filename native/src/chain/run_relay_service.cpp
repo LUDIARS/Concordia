@@ -50,6 +50,7 @@ void exactly(const Json& params, std::size_t count) {
 } // namespace
 
 void RunRelayService::attach(const Desk& desk) {
+	desk_ = desk;
 	sites_.store(desk.sites);
 	ledger_.store(desk.ledger);
 }
@@ -62,20 +63,22 @@ bool RunRelayService::serves(const std::string& worker, const std::string& site)
 
 std::vector<celeritas::Operation> RunRelayService::operations() {
 	std::vector<celeritas::Operation> out;
-	out.push_back(operation(kRunRelayLauncher, &RunRelayService::launcher));
-	out.push_back(operation(kRunRelayAttempt, &RunRelayService::attempt));
+	out.push_back(operation(kRunRelayLauncher, RelayCall::Launcher));
+	out.push_back(operation(kRunRelayAttempt, RelayCall::Attempt));
+	out.push_back(operation(kRunRelayState, RelayCall::State));
+	out.push_back(operation(kRunRelayHarness, RelayCall::Harness));
 	return out;
 }
 
-celeritas::Operation RunRelayService::operation(std::uint16_t number, Handler run) {
+celeritas::Operation RunRelayService::operation(std::uint16_t number, RelayCall call) {
 	celeritas::Operation out;
 	out.number = number;
 	out.contract_versions = {kRunRelayVersion};
 	out.errors = kErrors;
-	out.handle = [this, run](celeritas::Request&& request, const celeritas::Reply& reply) {
+	out.handle = [this, call](celeritas::Request&& request, const celeritas::Reply& reply) {
 		const auto& worker = request.caller.service;
-		if (!options_.workers.contains(worker) || !options_.has_scope(worker, kRunRelayScope)) {
-			reply.refuse(refusal(DelegationError::forbidden, std::string("the service is not a registered worker with ") + kRunRelayScope));
+		if (!options_.workers.contains(worker) || !options_.has_scope(worker, scope_of(call))) {
+			reply.refuse(refusal(DelegationError::forbidden, std::string("the service is not a registered worker with ") + scope_of(call)));
 			return;
 		}
 		if (ledger_.load() == nullptr) {
@@ -83,7 +86,7 @@ celeritas::Operation RunRelayService::operation(std::uint16_t number, Handler ru
 			return;
 		}
 		try {
-			const auto answer = carried(run, worker, from_portus(request.params));
+			const auto answer = carried(call, worker, from_portus(request.params));
 			auto bytes = portus::cbor_encode(to_portus(Json{{"status", answer.status}, {"body", lapilli::json::stringify(answer.body)}})).bytes;
 			if (bytes) reply.finish(std::move(*bytes));
 			else reply.refuse(refusal(DelegationError::unavailable, "the answer cannot be encoded"));
@@ -94,13 +97,19 @@ celeritas::Operation RunRelayService::operation(std::uint16_t number, Handler ru
 	return out;
 }
 
-CallAnswer RunRelayService::carried(Handler run, const std::string& worker, const Json& params) {
+CallAnswer RunRelayService::carried(RelayCall call, const std::string& worker, const Json& params) {
 	{
 		const std::lock_guard lock(mutex_);
 		seen_[worker] = options_.now_ms();
 	}
 	try {
-		return (this->*run)(worker, params);
+		switch (call) {
+		case RelayCall::Launcher: return launcher(worker, params);
+		case RelayCall::Attempt: return attempt(worker, params);
+		case RelayCall::State:
+		case RelayCall::Harness: break;
+		}
+		return handed(call, worker, params);
 	} catch (const BadParams&) {
 		throw;
 	} catch (const std::exception& error) {
@@ -110,14 +119,21 @@ CallAnswer RunRelayService::carried(Handler run, const std::string& worker, cons
 	}
 }
 
-CallAnswer RunRelayService::answer(bool launcher_call, const std::string& worker, const Json& params) {
+CallAnswer RunRelayService::answer(RelayCall call, const std::string& worker, const Json& params) {
 	if (ledger_.load() == nullptr) return session_runs::error_answer(503, "control_unavailable");
 	if (!params.is_object()) return session_runs::error_answer(400, "invalid_body");
 	try {
-		return carried(launcher_call ? &RunRelayService::launcher : &RunRelayService::attempt, worker, params);
+		return carried(call, worker, params);
 	} catch (const BadParams&) {
 		return session_runs::error_answer(400, "invalid_body");
 	}
+}
+
+CallAnswer RunRelayService::handed(RelayCall call, const std::string& worker, const Json& params) {
+	const auto body = text(params, "body", kRunRelayMaxBody);
+	exactly(params, 1);
+	const auto& take = call == RelayCall::State ? desk_.state : desk_.harness;
+	return take ? take(worker, body) : session_runs::error_answer(503, call == RelayCall::State ? "state_not_kept" : "harness_not_kept");
 }
 
 CallAnswer RunRelayService::launcher(const std::string& worker, const Json& params) {

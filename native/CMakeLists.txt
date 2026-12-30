@@ -124,8 +124,11 @@ add_library(concordia_core STATIC
 	src/session_runs/contract.cpp
 	src/session_runs/epoch.cpp
 	src/session_runs/ledger.cpp
+	src/harness_events/batch.cpp
 	src/state_mirror/envelope.cpp
+	src/state_mirror/list_reporter.cpp
 	src/state_mirror/mirror.cpp
+	src/state_mirror/outbox.cpp
 	src/state_mirror/revisor_reporter.cpp
 	src/loops/definitions.cpp
 	src/loops/transition.cpp
@@ -531,6 +534,7 @@ add_library(concordia_core STATIC
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
 	src/app/gate_facts_runtime.cpp
+	src/app/state_mirror_runtime.cpp
 	src/app/nexus_inbound.cpp
 	src/app/session_chat_runtime.cpp
 	src/app/proposal_dictionary.cpp

@@ -28,7 +28,7 @@ portus::ServiceLinkAnswer call_cernere(const celeritas::Peer& cernere, portus::S
 	return {std::nullopt, std::string(celeritas::to_string(answer.lost))};
 }
 
-bool carried_from_workers(std::uint16_t operation) { return operation == kRunRelayLauncher || operation == kRunRelayAttempt; }
+bool carried_from_workers(std::uint16_t operation) { return operation >= kRunRelayLauncher && operation <= kRunRelayHarness; }
 
 } // namespace
 

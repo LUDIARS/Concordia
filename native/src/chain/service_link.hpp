@@ -53,10 +53,10 @@ public:
 	[[nodiscard]] bool authority_open() const { return session_ && session_->open(); }
 	//Cernere から、相手の一覧を一度でも受け取ったか
 	[[nodiscard]] bool authority_listed() const { return !trust_.revision().empty(); }
-	//最後に受け取った一覧で、その鍵 (指紋) がそのサービスの物で、権限も登録されているか
-	[[nodiscard]] bool registered(const std::string& service, const std::string& key_sha256, std::string_view scope) const {
-		return trust_.service_for_key(key_sha256) == service && trust_.has_scope(service, scope);
-	}
+	//最後に受け取った一覧で、その鍵 (指紋) がそのサービスの物か
+	[[nodiscard]] bool registered(const std::string& service, const std::string& key_sha256) const { return trust_.service_for_key(key_sha256) == service; }
+	//そのサービスに、その権限が登録されているか
+	[[nodiscard]] bool has_scope(std::string_view service, std::string_view scope) const { return trust_.has_scope(service, scope); }
 	//一覧が変わるたびに、セッションの糸から呼ぶ。始めた後にも入れられる
 	void on_authority_change(std::function<void()> changed);
 	//そのサービスを呼ぶときの serviceAuth。取りに行く間は待つ。呼んでよい相手でない・取れないなら空

@@ -19,6 +19,7 @@ public:
 	ControlAnswer launcher(session_runs::LauncherCall call, const std::string& site, const std::string& token, const std::string& body) override;
 	ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) override;
 	ControlAnswer recover(const std::string& body) override;
+	ControlAnswer put(chain::RelayCall call, const std::string& body) override;
 	[[nodiscard]] bool connected() const override { return peer_.route().has_value(); }
 	[[nodiscard]] std::string route() const override { return "tailnet"; }
 

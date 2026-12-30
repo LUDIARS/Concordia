@@ -13,11 +13,20 @@ namespace concordia::chain {
 inline constexpr std::uint16_t kRunRelayVersion = 1;
 inline constexpr std::uint16_t kRunRelayLauncher = 0x0c10;
 inline constexpr std::uint16_t kRunRelayAttempt = 0x0c11;
+//仮の番号 (AIFormat の表に載せるまで)。params は {body}
+inline constexpr std::uint16_t kRunRelayState = 0x0c12;	//子が見た状態の写し (state_mirror)
+inline constexpr std::uint16_t kRunRelayHarness = 0x0c13;	//開発ツールの判定の記録 (harness_events)
+
+//取り次ぎの種類。どの道でも同じ
+enum class RelayCall { Launcher, Attempt, State, Harness };
 
 inline constexpr const char* kRunRelayRecover = "recover";
 
 //Cernere の登録で、ワーカーに要る権限
 inline constexpr const char* kRunRelayScope = "session-run:relay";
+inline constexpr const char* kStatePutScope = "state:put";
+inline constexpr const char* kHarnessPutScope = "harness:put";
+constexpr const char* scope_of(RelayCall call) { return call == RelayCall::State ? kStatePutScope : call == RelayCall::Harness ? kHarnessPutScope : kRunRelayScope; }
 //ワーカーの名前 (Cernere の登録の名前) の頭
 inline constexpr const char* kWorkerPrefix = "concordia_worker_";
 

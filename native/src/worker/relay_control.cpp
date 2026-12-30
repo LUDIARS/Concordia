@@ -47,5 +47,6 @@ ControlAnswer RelayControl::attempt(session_runs::AttemptCall call, const std::s
 	return ask(kRunRelayAttempt, Json{{"call", std::string(session_runs::name_of(call))}, {"proof", proof}, {"body", body}});
 }
 ControlAnswer RelayControl::recover(const std::string& body) { return ask(kRunRelayAttempt, Json{{"call", kRunRelayRecover}, {"proof", ""}, {"body", body}}); }
+ControlAnswer RelayControl::put(RelayCall call, const std::string& body) { return ask(call == RelayCall::State ? kRunRelayState : kRunRelayHarness, Json{{"body", body}}); }
 
 } // namespace concordia::worker

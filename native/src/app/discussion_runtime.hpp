@@ -33,7 +33,7 @@ struct DiscussionRuntimeDeps {
 	std::shared_ptr<const teams::Guild> guild;	//本社のサーバー。無ければ口だけ
 	bool facilitate = false;
 	bool reply = false;
-	std::optional<std::string> notion_token;	//無ければ Notion を使わない
+	std::optional<std::string> notion_token;	//無ければ Notion を使わない。委託なら環境が読むので使わない
 	thinking::Desk* desk = nullptr;	//考える仕事を頼む口
 	std::function<std::optional<std::string>(const std::string& key)> config;	//discord_config
 	discussion::Fetch fetch;	//Notion と Discord の CDN
@@ -65,12 +65,16 @@ private:
 	void recover_team(const std::string& team_id);
 	bool history_ready(const std::string& team_id);
 	std::optional<discussion::RunResult> run(thinking::Work work);
-	std::vector<discussion::Material> read_notion(const discussion::Sources& sources, const std::string& question, const std::function<bool()>& still_eligible);
+	std::optional<std::vector<discussion::Material>> read_notion(const discussion::MaterialRequest& request);
+	std::optional<std::vector<discussion::Material>> read_by_worker(const discussion::MaterialRequest& request);	//委託。環境のワーカーに読ませる
+	std::vector<discussion::Material> without_notion(const discussion::MaterialRequest& request, const std::string& why);	//手元の資料だけで続ける。それも無ければ投げる
+	[[nodiscard]] bool delegated() const { return deps_.desk && deps_.desk->delegated(); }
 	bool pause(std::chrono::milliseconds time);	//止められたら false
 	void send_loop();
 
 	DiscussionRuntimeDeps deps_;
 	std::atomic<bool> stopping_{false};
+	std::atomic<bool> closed_{false};	//委託した仕事を受ける環境が無いと、もう記録した
 	discussion::DiscussionStore store_;
 	std::unique_ptr<discussion::PostCollector> collector_;
 	discussion::AttachmentDeps attachments_;

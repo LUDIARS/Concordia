@@ -28,6 +28,8 @@ struct Page {
 	std::string fetched_at;
 };
 Page to_page(std::string url, std::string title, std::string text, std::string fetched_at);
+//題が空なら本文の 1 行目を題にする
+Page titled_page(const std::string& url, const std::string& title, std::string text, std::string fetched_at);
 Json page_json(const Page& page);
 Page read_page_json(const Json& value);
 

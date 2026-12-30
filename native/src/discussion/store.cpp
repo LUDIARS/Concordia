@@ -17,7 +17,7 @@ struct Table {
 	const char* ddl;
 };
 //TS 版の移行 163・164・165・167・168・169 を当てた後の形
-constexpr std::array<Table, 6> kTables = {{
+constexpr std::array<Table, 7> kTables = {{
 	{"team_discussion_messages", "CREATE TABLE team_discussion_messages(team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,channel_id TEXT NOT NULL,message_id TEXT NOT NULL,"
 								 "author_id TEXT NOT NULL,content TEXT NOT NULL,revision INTEGER NOT NULL,guild_id TEXT,surface_id TEXT,created_at INTEGER,"
 								 "attachments_json TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(team_id,message_id));"
@@ -37,6 +37,8 @@ constexpr std::array<Table, 6> kTables = {{
 	{"team_discussion_answer_receipts", "CREATE TABLE team_discussion_answer_receipts(message_id TEXT PRIMARY KEY,channel_id TEXT NOT NULL,"
 										"team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,attempted_at INTEGER,reply_id TEXT);"
 										"CREATE INDEX idx_team_discussion_answer_channel_attempt ON team_discussion_answer_receipts(channel_id, attempted_at) WHERE attempted_at IS NOT NULL"},
+	//TS 版には無い
+	{"team_discussion_answer_waiting", "CREATE TABLE team_discussion_answer_waiting(message_id TEXT PRIMARY KEY,text_sha256 TEXT NOT NULL,received_at INTEGER NOT NULL,audience TEXT)"},
 }};
 
 Json receipts_json(const std::vector<std::string>& ids) { return Json(lapilli::json::stringify(Json(ids))); }
@@ -50,7 +52,7 @@ void ensure_discussion_schema(lapilli::sqlite::Database& db) {
 }
 
 std::vector<std::string> integer_columns() {
-	return {"revision", "created_at", "attempted_at", "generation", "started_at", "part", "last_post_at", "attempt_at", "article_id"};
+	return {"revision", "created_at", "attempted_at", "generation", "started_at", "part", "last_post_at", "attempt_at", "article_id", "received_at"};
 }
 
 std::optional<std::string> DiscussionStore::owner_of(const std::string& surface_id, const std::optional<std::string>& category_id) {
@@ -250,17 +252,40 @@ void DiscussionStore::save_delivery(const Candidate& job, const std::optional<Re
 	});
 }
 
-void DiscussionStore::recover() {
+void DiscussionStore::recover(bool keep_running) {
 	store_.write([&](org::Tx& tx) {
 		return tx.exec(R"(UPDATE team_discussion_facilitation AS f SET state=CASE
         WHEN state='running' THEN 'failed'
         WHEN EXISTS (SELECT 1 FROM team_discussion_daily_ranges d WHERE d.guild_id=f.guild_id
           AND d.team_id=f.team_id AND d.channel_id=f.channel_id AND d.through_id=f.attempt_through) THEN 'ready'
         ELSE 'unknown' END
-      WHERE guild_id=? AND state IN ('running','sending')
+      WHERE guild_id=? AND (state='sending' OR (state='running' AND ?=0))
         AND EXISTS (SELECT 1 FROM teams t WHERE t.id=team_id AND t.subsidiary_id IS NULL))",
-			{guild_id_});
+			{guild_id_, keep_running ? 1 : 0});
 	});
+}
+
+std::vector<Candidate> DiscussionStore::running() {
+	std::vector<Candidate> out;
+	for (const auto& row : store_.read([&](org::Tx& tx) {
+			return tx.query(R"(SELECT f.team_id, f.channel_id, f.surface_id, f.attempt_through, f.current_summary, f.evaluated_through, m.created_at
+      FROM team_discussion_facilitation f JOIN teams t ON t.id=f.team_id
+      JOIN team_discussion_messages m ON m.guild_id=f.guild_id AND m.team_id=f.team_id AND m.channel_id=f.channel_id AND m.message_id=f.attempt_through
+      WHERE f.guild_id=? AND f.state='running' AND t.subsidiary_id IS NULL ORDER BY m.created_at, m.message_id)",
+				{guild_id_});
+		})) {
+		Candidate job;
+		job.team_id = text_at(row, "team_id");
+		job.channel_id = text_at(row, "channel_id");
+		job.surface_id = text_at(row, "surface_id");
+		job.latest_id = text_at(row, "attempt_through");
+		job.last_post_at = row.at("created_at").get<std::int64_t>();
+		job.current_summary = text_at(row, "current_summary");
+		job.evaluated_through = text_at(row, "evaluated_through");
+		job.day = discussion_day(job.last_post_at);
+		out.push_back(std::move(job));
+	}
+	return out;
 }
 
 bool DiscussionStore::has_daily_range(const Candidate& job) {
@@ -322,11 +347,39 @@ void DiscussionStore::receive_part(const DailyKey& key, std::int64_t generation,
 	if (changed != 1) throw std::runtime_error("Daily discussion part changed before receipt");
 }
 
-bool DiscussionStore::reserve_answer(const QuestionPost& post) {
+bool DiscussionStore::reserve_answer(const QuestionPost& post, std::optional<std::int64_t> waiting_since) {
 	return store_.write([&](org::Tx& tx) {
-		return tx.exec("INSERT INTO team_discussion_answer_receipts(message_id, channel_id, team_id) VALUES (?, ?, ?) ON CONFLICT(message_id) DO NOTHING",
-			{post.id, post.channel_id, post.team_id});
-	}) == 1;
+		const bool reserved = tx.exec("INSERT INTO team_discussion_answer_receipts(message_id, channel_id, team_id) VALUES (?, ?, ?) ON CONFLICT(message_id) DO NOTHING",
+			{post.id, post.channel_id, post.team_id}) == 1;
+		if (reserved && waiting_since) {
+			tx.exec("INSERT INTO team_discussion_answer_waiting(message_id, text_sha256, received_at) VALUES (?, ?, ?) ON CONFLICT(message_id) DO NOTHING",
+				{post.id, lapilli::crypto::sha256_hex(post.text), *waiting_since});
+		}
+		return reserved;
+	});
+}
+
+std::optional<WaitingAnswer> DiscussionStore::waiting_answer(const QuestionPost& post) {
+	const auto row = store_.read([&](org::Tx& tx) {
+		return tx.first("SELECT received_at, audience FROM team_discussion_answer_waiting WHERE message_id=? AND text_sha256=?", {post.id, lapilli::crypto::sha256_hex(post.text)});
+	});
+	if (!row) return std::nullopt;
+	return WaitingAnswer{row->at("received_at").get<std::int64_t>(), org::text_of(*row, "audience")};
+}
+
+void DiscussionStore::save_audience(const std::string& message_id, const std::string& audience) {
+	store_.write([&](org::Tx& tx) { return tx.exec("UPDATE team_discussion_answer_waiting SET audience=? WHERE message_id=?", {audience, message_id}); });
+}
+
+void DiscussionStore::forget_waiting(const std::string& message_id) {
+	store_.write([&](org::Tx& tx) { return tx.exec("DELETE FROM team_discussion_answer_waiting WHERE message_id=?", {message_id}); });
+}
+
+void DiscussionStore::resume_answers(std::int64_t since) {
+	store_.write([&](org::Tx& tx) {
+		tx.exec("DELETE FROM team_discussion_answer_receipts WHERE attempted_at IS NULL AND message_id IN (SELECT message_id FROM team_discussion_answer_waiting WHERE received_at>?)", {since});
+		return tx.exec("DELETE FROM team_discussion_answer_waiting WHERE received_at<=? OR message_id IN (SELECT message_id FROM team_discussion_answer_receipts)", {since});
+	});
 }
 
 std::int64_t DiscussionStore::send_delay(const std::string& channel_id, std::int64_t now) {

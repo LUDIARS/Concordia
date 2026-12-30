@@ -73,6 +73,7 @@ private:
 	void process(const Job& job);
 	template <class Run>
 	Json stage(const Job& job, const std::string& name, Run&& run);
+	Page read_notion(const Job& job, const std::string& page_id);	//環境に読ませる。まだなら Waiting を投げる
 	thinking::Reply ask(const Job& job, const std::string& stage, thinking::Work work);
 	Prior prior_adoptions(std::int64_t id, const Page& article);
 	void fail(const Job& job, const std::string& why, bool hold);

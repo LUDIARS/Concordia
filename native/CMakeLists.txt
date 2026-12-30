@@ -388,6 +388,7 @@ add_library(concordia_core STATIC
 	src/discussion/local_search.cpp
 	src/discussion/notice.cpp
 	src/discussion/notion.cpp
+	src/discussion/notion_reads.cpp
 	src/discussion/policy.cpp
 	src/discussion/posts.cpp
 	src/discussion/store.cpp

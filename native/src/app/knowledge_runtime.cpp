@@ -64,7 +64,7 @@ KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 	const auto bot_user = [this] { return slack_bot_user(); };
 	intake_ = std::make_unique<http::SlowLane>(1, 256);
 	if (deps_.flow) {
-		if (deps_.notion_token) {
+		if (deps_.notion_token && !delegate) {
 			notion_ = std::make_unique<discussion::NotionReader>(discussion::NotionDeps{*deps_.notion_token, deps_.fetch, steady_ms, [](std::chrono::milliseconds time) { std::this_thread::sleep_for(time); }, &stopping_});
 		}
 		knowledge::FetchPorts fetch;
@@ -110,7 +110,7 @@ std::string KnowledgeRuntime::describe() const {
 	std::string out = std::string("knowledge flow ") + (deps_.flow ? "on" : "off") + ", knowledge search " + (deps_.search ? "on" : "off");
 	if (deps_.flow) {
 		out += std::string(" (articles from") + (discord_ ? " Discord" : "") + (deps_.slack ? " Slack" : "") + (!discord_ && !deps_.slack ? " nowhere: needs the Discord gateway or Slack" : "") + "; review at /v1/knowledge-flow/review" +
-			(notion_ ? "" : std::string("; Notion articles are held: ") + knowledge::kNotionTokenEnv + " is not set") + "; X posts are held: no key to read them)";
+			(deps_.desk && deps_.desk->delegated() ? std::string("; Notion articles are read by the workers") : notion_ ? "" : std::string("; Notion articles are held: ") + knowledge::kNotionTokenEnv + " is not set") + "; X posts are held: no key to read them)";
 	}
 	if (deps_.desk && deps_.desk->delegated()) out += "; the thinking is delegated to Nexus through the workers";
 	else if (const auto notice = thinking::unavailable_notice(deps_.desk); !notice.empty()) out += "; AI is unavailable, so articles are held and questions only get the list of documents";

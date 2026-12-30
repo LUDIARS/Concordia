@@ -1,9 +1,10 @@
 // Domain: team-discussion-conversation
 // P9 のチームの議論 (計画の決定 71、P9-11): 決まり・文面・答えの検査・資料の読み取り・手元の検索・判定の進行・返事の進行・口が
 // TS 版 (native/parity/tools/team-discussion.mjs) と同じかを見る。AI・Notion・Web・Discord は偽物。
-// Notion の REST の守り (親ページの外を読まない)・旗・全体の流れは C++ 版だけのテストで見る。
+// Notion の REST の守り (親ページの外を読まない)・旗・全体の流れ・環境への委託は C++ 版だけのテストで見る。
 #include "ai/desk.hpp"
 #include "app/discussion_runtime.hpp"
+#include "discussion/notion_reads.hpp"
 #include "discussion/link_reader.hpp"
 #include "discussion/local_search.hpp"
 #include "org/registry.hpp"
@@ -12,6 +13,7 @@
 #include "shared/number_text.hpp"
 #include "shared/text.hpp"
 #include "shared/unicode.hpp"
+#include "thinking_support.hpp"
 
 #include <filesystem>
 #include <lapilli/test/check.hpp>
@@ -512,9 +514,10 @@ LAPILLI_TEST("質問への返事は、判定・資料・下書き・間隔・読
 	Json runs = Json::array();
 	AnswererPorts ports;
 	ports.sources_for_team = [&](const std::string& team_id) { return sources_for_team(config, team_id); };
-	ports.read_notion = [&](const Sources& sources, const std::string&, const std::function<bool()>&) -> std::vector<Material> {
+	ports.read_notion = [&](const MaterialRequest& request) {
 		if (!page) throw NotionError("unavailable");
-		return {{sources.summary_page_id, "AIまとめ（企画案・提案・仕様）", *page, "https://www.notion.so/" + sources.summary_page_id}};
+		const auto& id = request.sources.summary_page_id;
+		return std::vector<Material>{{id, "AIまとめ（企画案・提案・仕様）", *page, "https://www.notion.so/" + id}};
 	};
 	ports.read_local = [&](const Sources& sources, const std::string& question) { return read_local_material(world.store->raw(), question, sources); };
 	ports.run = [&](const std::string&, const std::string& prompt, const std::optional<Json>&) {
@@ -578,7 +581,7 @@ LAPILLI_TEST("質問の答えを待つ間は送る糸を止めず、同じ仕事
 	int wakes = 0;
 	AnswererPorts ports;
 	ports.sources_for_team = [](const std::string&) { return std::optional(Sources{"p", {}, {}, false}); };
-	ports.read_notion = [&](const auto&, const auto&, const auto&) { return ++reads, std::vector<Material>{{"p", "題", "根拠", std::nullopt}}; };
+	ports.read_notion = [&](const auto&) { return ++reads, std::vector<Material>{{"p", "題", "根拠", std::nullopt}}; };
 	ports.run = [&](const std::string& key, const std::string&, const std::optional<Json>&) { return keys.push_back(key), reply ? std::optional(RunResult{true, *reply}) : std::nullopt; };
 	ports.owns_team = [](const std::string&) { return true; };
 	ports.warn = [&](const std::string& message) { world.warnings.push_back(message); };
@@ -604,7 +607,7 @@ LAPILLI_TEST("先に受けた質問の下書きを待ち、別のチャンネル
 	std::vector<std::string> sent;
 	AnswererPorts ports;
 	ports.sources_for_team = [](const std::string&) { return std::optional(Sources{"p", {}, {}, false}); };
-	ports.read_notion = [](const auto&, const auto&, const auto&) { return std::vector<Material>{{"p", "題", "根拠", std::nullopt}}; };
+	ports.read_notion = [](const auto&) { return std::vector<Material>{{"p", "題", "根拠", std::nullopt}}; };
 	ports.run = [](const std::string&, const std::string& prompt, const std::optional<Json>& schema) {
 		return RunResult{true, !schema ? prompt.find("雑談") != std::string::npos ? "none" : "human" : R"({"answer":"答え","excerpts":[{"pageId":"p","text":"根拠"}],"opinion":null,"references":[]})"};
 	};
@@ -751,6 +754,165 @@ void fill(FakeNotion& notion) {
 }
 
 } // namespace
+
+namespace {
+
+//委託の口。受ける環境が無い間は、まだ来ていないことにする (app/discussion_runtime の run と同じ)
+std::optional<RunResult> ask_nexus(test::FakeNexus& nexus, const std::string& key, const std::string& prompt, const std::optional<Json>& schema) {
+	thinking::Work work;
+	work.feature = "discussion";
+	work.key = key;
+	work.prompt = prompt;
+	work.schema = schema;
+	const auto reply = nexus.ledger->ask(work);
+	if (!reply || reply->closed()) return std::nullopt;
+	return RunResult{reply->ok(), reply->text};
+}
+
+} // namespace
+
+LAPILLI_TEST("委託したまとめは、チャンネルごとに並べて頼み、環境がつながるまで待つ。上げ直しても同じ範囲で続ける") {
+	World world;
+	world.discord.now = 1'800'000'000'000;
+	test::FakeNexus nexus;
+	nexus.now = world.discord.now;
+	nexus.open = false;
+	nexus.restart();
+	const auto say = [&](const std::string& channel, const std::string& content) {
+		const auto post = parse_post(Json{{"id", FakeDiscord::flake(world.discord.now, 1)}, {"channel_id", channel}, {"content", content}, {"author", Json{{"id", "300000000000000001"}}}, {"attachments", Json::array()}, {"mentions", Json::array()}, {"type", 0}});
+		LAPILLI_CHECK(post && world.collector->collect(*post));
+		world.discord.now += 1000;
+	};
+	std::unique_ptr<Facilitator> worker;
+	const auto start = [&] {
+		FacilitatorPorts ports;
+		ports.owns_team = [](const std::string&) { return true; };
+		ports.history_ready = [](const std::string&) { return true; };
+		ports.run = [&](const std::string& key, const std::string& prompt, const std::vector<thinking::Image>&) { return ask_nexus(nexus, key, prompt, decision_schema()); };
+		ports.deliver = [](const Delivery&) -> std::optional<Receipt> { return std::nullopt; };
+		ports.warn = [&](const std::string& message) { world.warnings.push_back(message); };
+		ports.now = [&] { return world.discord.now; };
+		ports.delegated = true;
+		worker = std::make_unique<Facilitator>(*world.store, std::move(ports));
+	};
+	const auto states = [&] {
+		std::string out;
+		for (const auto& row : world.store->raw().read([](org::Tx& tx) { return tx.query("SELECT state FROM team_discussion_facilitation ORDER BY channel_id"); })) out += (out.empty() ? "" : ",") + text(row, "state");
+		return out;
+	};
+	start();
+	say("200000000000000002", "先のチャンネル");
+	say("200000000000000005", "後のチャンネル");
+	world.discord.now += 60 * 60'000;
+	for (int i = 0; i < 4; ++i) worker->tick();
+	LAPILLI_CHECK_EQ(states(), "running,running");
+	nexus.open = true;
+	worker->tick();
+	const auto first = nexus.take().value();
+	LAPILLI_CHECK(text(first, "prompt").find("先のチャンネル") != std::string::npos);
+	LAPILLI_CHECK_EQ(nexus.answer_text(R"({"has_diff":false,"summary":"","current_summary":""})"), 200);
+	worker->tick();
+	LAPILLI_CHECK_EQ(states(), "done,running");
+
+	//上げ直す間に次の投稿が来ても、頼んだ範囲の答えを受け取る
+	LAPILLI_CHECK(text(nexus.take().value(), "prompt").find("後のチャンネル") != std::string::npos);
+	say("200000000000000005", "続きの投稿");
+	nexus.restart();
+	start();
+	worker->tick();
+	LAPILLI_CHECK_EQ(states(), "done,running");
+	LAPILLI_CHECK_EQ(nexus.answer_text(R"({"has_diff":true,"summary":"差分","current_summary":"全体"})"), 200);
+	worker->tick();
+	LAPILLI_CHECK(states() == "done,ready" && !nexus.take() && world.warnings.empty());
+}
+
+LAPILLI_TEST("委託した返事は、分類・資料・下書きを順に待つ。上げ直した後は済んだ段の次から続け、30 分を過ぎたらやめる") {
+	World world;
+	world.discord.now = 1'800'000'000'000;
+	test::FakeNexus nexus;
+	const auto tick = [&](std::int64_t ms) { nexus.now = world.discord.now += ms; };
+	tick(0);
+	nexus.restart();
+	std::vector<std::string> sent;
+	std::optional<std::vector<Material>> material;
+	std::vector<std::int64_t> waited;
+	std::unique_ptr<Answerer> answerer;
+	constexpr std::int64_t kGiveUp = 30 * 60'000;
+	const auto start = [&] {
+		if (answerer) answerer->stop();
+		nexus.restart();
+		AnswererPorts ports;
+		ports.sources_for_team = [](const std::string&) { return std::optional(Sources{"p", {}, {}, false}); };
+		ports.read_notion = [&](const MaterialRequest& request) { return waited.push_back(request.waited_ms), material; };
+		ports.run = [&](const std::string& key, const std::string& prompt, const std::optional<Json>& schema) { return ask_nexus(nexus, key, prompt, schema); };
+		ports.owns_team = [](const std::string&) { return true; };
+		ports.warn = [&](const std::string& message) { world.warnings.push_back(message); };
+		ports.now = [&] { return world.discord.now; };
+		ports.post = [](const std::function<void()>& job) { return job(), true; };
+		ports.wake = [] {};
+		ports.give_up_ms = kGiveUp;
+		ports.cancel = [&](const std::string& key) { nexus.ledger->cancel("discussion", key); };
+		world.store->resume_answers(world.discord.now - kGiveUp);
+		answerer = std::make_unique<Answerer>(*world.store, std::move(ports));
+	};
+	const auto receive = [&](const std::string& id, const std::string& content = "質問") {
+		answerer->receive({id, "c", "team_a", content, false}, {[](const std::string&) {}, [] { return true; }, [&sent, id](const std::string&) { return sent.push_back(id), "r" + id; }});
+	};
+	const auto waiting = [&] { return world.store->raw().read([](org::Tx& tx) { return tx.query("SELECT message_id FROM team_discussion_answer_waiting"); }).size(); };
+	start();
+	receive("1");
+	LAPILLI_CHECK(!nexus.take().value().at("schema").is_object());
+	nexus.answer_text("human");
+	answerer->pump();
+	tick(5000);
+	answerer->pump();
+	LAPILLI_CHECK(waited == std::vector<std::int64_t>({0, 5000}) && waiting() == 1);
+
+	//上げ直した後: 分類はやり直さず、資料から
+	start();
+	receive("1");
+	LAPILLI_CHECK(!nexus.take() && waited.size() == 3);
+	material = std::vector<Material>{{"p", "題", "根拠", std::nullopt}};
+	answerer->pump();
+	LAPILLI_CHECK(nexus.take().value().at("schema").is_object());
+	nexus.answer_text(R"({"answer":"答え","excerpts":[{"pageId":"p","text":"根拠"}],"opinion":null,"references":[]})");
+	answerer->pump();
+	answerer->pump();
+	LAPILLI_CHECK(sent == std::vector<std::string>{"1"} && waiting() == 0);
+	//返事をした投稿は、上げ直しても受け直さない
+	start();
+	receive("1");
+	LAPILLI_CHECK(!nexus.take() && !answerer->pump());
+
+	//待つ間に書き換えられた投稿には返事をしない
+	receive("2");
+	start();
+	receive("2", "書き換えた質問");
+	LAPILLI_CHECK(!answerer->pump() && waiting() == 0 && !nexus.take());
+
+	//30 分は初めに受けた時刻から数える。過ぎたら頼んだ仕事もやめる
+	receive("3");
+	tick(20 * 60'000);
+	start();
+	receive("3");
+	tick(11 * 60'000);
+	answerer->pump();
+	LAPILLI_CHECK(!nexus.take() && !answerer->pump() && sent.size() == 1);
+	LAPILLI_CHECK_EQ(lapilli::json::stringify(world.warnings), R"(["team discussion Notion reply waiting failed for message 3"])");
+	start();
+	receive("3");
+	LAPILLI_CHECK(!nexus.take() && waiting() == 0);
+}
+
+LAPILLI_TEST("環境が読んだ Notion のページは、形を確かめ、Notion の外の URL を貼らない") {
+	const auto id = std::string(32, 'a');
+	const auto page = [&](const Json& url) { return Json{{"pages", Json::array({Json{{"pageId", id}, {"title", "題"}, {"text", "本文"}, {"url", url}}})}}; };
+	const auto url_of = [&](const Json& url) { return parse_pages(page(url)).value().front().url.value(); };
+	LAPILLI_CHECK_EQ(url_of("https://www.notion.so/x-" + id), "https://www.notion.so/x-" + id);
+	for (const Json& bad : {Json("https://notion.so.example/x"), Json("http://www.notion.so/x"), Json("https://u:p@www.notion.so/x"), Json(nullptr)}) LAPILLI_CHECK_EQ(url_of(bad), "https://www.notion.so/" + id);
+	LAPILLI_CHECK(parse_pages(pages_json({}))->empty());
+	for (const Json& bad : {Json(nullptr), Json::object(), Json{{"pages", Json::array({1})}}, Json{{"pages", Json::array({Json{{"pageId", "p"}, {"title", ""}, {"text", ""}}})}}}) LAPILLI_CHECK(!parse_pages(bad));
+}
 
 LAPILLI_TEST("Notion はまとめの節と、設定したルートの子孫の記事だけを読む") {
 	FakeNotion notion;
@@ -989,7 +1151,7 @@ struct Whole {
 		}
 		return R"({"has_diff":true,"summary":"差分","current_summary":"全体"})";
 	}
-	explicit Whole(bool facilitate, bool reply, bool with_key = true, bool with_token = true) {
+	explicit Whole(bool facilitate, bool reply, bool with_key = true, bool with_token = true, thinking::Desk* delegate = nullptr) {
 		auto db = world.files.open();
 		ai::ensure_budget_schema(db);
 		budget_store = std::make_unique<org::Store>(std::move(db), ai::budget_integer_columns());
@@ -1018,7 +1180,7 @@ struct Whole {
 		deps.facilitate = facilitate;
 		deps.reply = reply;
 		if (with_token) deps.notion_token = "secret-token";
-		deps.desk = desk.get();
+		deps.desk = delegate ? delegate : desk.get();
 		deps.config = [](const std::string&) { return std::optional<std::string>(R"({"team_a":")" + hex_id(1) + R"("})"); };
 		deps.fetch = [this](const lapilli::http::ClientRequest& request) { return notion.handle(request); };
 		deps.log = [this](const std::string& line) {
@@ -1088,6 +1250,48 @@ LAPILLI_TEST("Notion のトークンか API キーが無ければ、理由を記
 	LAPILLI_CHECK(without_key.wait([&] { return without_key.logged("classification failed"); }));
 	without_key.runtime->stop();
 	LAPILLI_CHECK(without_key.logged("API キーが設定されていない") && without_key.world.discord.writes.empty() && without_key.asked.empty());
+}
+
+LAPILLI_TEST("委託なら、AI も Notion も管制から呼ばず、環境に考えさせ、読ませて返事をする") {
+	test::FakeNexus nexus;
+	nexus.open = false;
+	Whole whole(false, true, true, true, nexus.ledger.get());
+	LAPILLI_CHECK_EQ(whole.runtime->describe(), "team discussion: summary off, reply on; reading, summaries and replies are delegated to Nexus and the workers");
+	const auto message = Whole::post(shared::now_ms(), 1, "クリックの効果を確認してもらえますか");
+	whole.world.discord.current[message.at("id").get<std::string>()] = message;
+	whole.runtime->start();
+	whole.runtime->observe("MESSAGE_CREATE", message);
+	LAPILLI_CHECK(whole.wait([&] { return whole.logged("つながるのを待っています"); }));
+	nexus.open = true;
+	std::optional<Json> work;
+	LAPILLI_CHECK(whole.wait([&] { return (work = nexus.take()).has_value(); }));
+	LAPILLI_CHECK(text(*work, "prompt").starts_with("チーム相談の投稿が"));
+	nexus.answer_text("human");
+	LAPILLI_CHECK(whole.wait([&] { return (work = nexus.take_read(kReadMaterial)).has_value(); }));
+	LAPILLI_CHECK(same(work->at("params"), Json{{"summaryPageId", hex_id(1)}, {"rootPageIds", Json::array()}, {"question", "クリックの効果を確認してもらえますか"}}, "params"));
+	nexus.answer_text(lapilli::json::stringify(pages_json({{hex_id(1), "まとめ", "クリックでコインが増える。", std::nullopt}})));
+	LAPILLI_CHECK(whole.wait([&] { return (work = nexus.take()).has_value(); }));
+	LAPILLI_CHECK(text(*work, "prompt").find("クリックでコインが増える。") != std::string::npos);
+	nexus.answer_text(Whole::ai_answer("チーム相談の問いかけ"));
+	LAPILLI_CHECK(whole.wait([&] { return whole.count("SELECT count(*) FROM team_discussion_answer_receipts WHERE reply_id IS NOT NULL") == 1; }));
+	whole.runtime->stop();
+	LAPILLI_CHECK_EQ(whole.world.discord.writes.size(), std::size_t{2});
+	LAPILLI_CHECK(whole.world.discord.writes[1].at("body").at("content").get<std::string>().starts_with("コインが増えます。\n\nNotion の該当箇所\nまとめ\nクリックでコインが増える。"));
+	LAPILLI_CHECK(whole.asked.empty() && whole.notion.calls.empty());
+}
+
+LAPILLI_TEST("環境が Notion を読めなければ、手元の資料が無い限り返事をせず、理由を記録する") {
+	test::FakeNexus nexus;
+	Whole whole(false, true, true, true, nexus.ledger.get());
+	whole.runtime->start();
+	whole.runtime->observe("MESSAGE_CREATE", Whole::post(shared::now_ms(), 1, "質問です？"));
+	LAPILLI_CHECK(whole.wait([&] { return nexus.take().has_value(); }));
+	nexus.answer_text("human");
+	LAPILLI_CHECK(whole.wait([&] { return nexus.take_read(kReadMaterial).has_value(); }));
+	nexus.answer(Json{{"outcome", "unavailable"}, {"model", ""}, {"usage", nullptr}, {"reason", "no_token"}});
+	LAPILLI_CHECK(whole.wait([&] { return whole.logged("Notion read failed"); }));
+	whole.runtime->stop();
+	LAPILLI_CHECK(whole.logged("Notion を使えません (読める環境がありません)") && whole.world.discord.writes.empty());
 }
 
 LAPILLI_TEST("旗が両方とも切なら、投稿を集めず何も動かさない") {

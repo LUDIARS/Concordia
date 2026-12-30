@@ -20,7 +20,12 @@ std::string post_key(const std::string& prefix, const std::string& guild_id, con
 	return lapilli::crypto::sha256_hex(prefix + ":" + guild_id + ":" + suffix).substr(0, 24);
 }
 
-IntakeResult reply(std::string text) { return {IntakeResult::Kind::reply, std::move(text), "", std::nullopt, std::nullopt}; }
+IntakeResult reply(std::string text) {
+	IntakeResult out;
+	out.kind = IntakeResult::Kind::reply;
+	out.reply = std::move(text);
+	return out;
+}
 
 } // namespace
 
@@ -67,32 +72,43 @@ IntakeResult Service::edited(const std::string& text, const std::string& message
 }
 
 //書式で足りない項目があり、自由な文も混じるときだけ、全文を AI に読ませる
-ExtractionResult Service::extract(const std::vector<std::string>& parts, const std::string& text) {
+std::optional<ExtractionResult> Service::extract(const Draft& draft, const std::vector<std::string>& parts, const std::string& text) {
 	if (is_structured_post(text)) {
 		auto structured = parse_structured_post(text);
 		const bool complete = structured.project && structured.goal_text && !structured.acceptance.empty();
-		if (complete || std::all_of(parts.begin(), parts.end(), is_structured_post)) return {std::move(structured), ""};
+		if (complete || std::all_of(parts.begin(), parts.end(), is_structured_post)) return ExtractionResult{std::move(structured), ""};
 	}
-	return ports_.extract(text);
+	return ports_.extract(draft.id + ":" + lapilli::crypto::sha256_hex(text), text);
+}
+
+IntakeResult Service::resume(const Reading& reading) {
+	const std::lock_guard lock(intake_mutex_);
+	return read(reading.draft, reading.parts, reading.actor, reading.now);
 }
 
 IntakeResult Service::read(const Draft& draft, const std::vector<std::string>& parts, const Actor& actor, std::int64_t now) {
 	const auto boundary = ports_.config().boundary;
 	const auto thread = [&draft](std::string text, std::optional<std::string> goal_id = std::nullopt) {
-		return IntakeResult{IntakeResult::Kind::thread, std::move(text), draft.id, draft.thread_id, std::move(goal_id)};
+		return IntakeResult{IntakeResult::Kind::thread, std::move(text), draft.id, draft.thread_id, std::move(goal_id), std::nullopt};
 	};
 	if (is_past_deadline(draft.business_date, now, boundary)) {
 		drafts.expire_on(draft.business_date, now);
 		return thread(draft.business_date + " の締切を過ぎたため、この下書きは登録しません。新しく投稿してください。");
 	}
 	const auto text = lapilli::text::js_join(parts, "\n\n");
-	const auto extraction = extract(parts, text);
-	if (!extraction.extracted) {
+	const auto extraction = extract(draft, parts, text);
+	if (!extraction) {
+		IntakeResult waiting;
+		waiting.kind = IntakeResult::Kind::waiting;
+		waiting.reading = Reading{draft, parts, actor, now};
+		return waiting;
+	}
+	if (!extraction->extracted) {
 		const std::vector<std::string> all = {"project", "goal", "acceptance"};
 		drafts.save_reading(draft.id, parts, std::nullopt, all, now);
-		return thread(draft_reply({std::nullopt, std::nullopt, all, extraction.error}));
+		return thread(draft_reply({std::nullopt, std::nullopt, all, extraction->error}));
 	}
-	const auto extracted = guard_extraction(text, *extraction.extracted).extracted;
+	const auto extracted = guard_extraction(text, *extraction->extracted).extracted;
 	const auto resolved = extracted.project ? ports_.project(*extracted.project) : std::nullopt;
 	const auto decision = evaluate_draft(extracted, resolved);
 	drafts.save_reading(draft.id, parts, extracted, decision.missing, now);

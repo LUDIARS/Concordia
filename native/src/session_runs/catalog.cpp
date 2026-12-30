@@ -71,7 +71,11 @@ Operation read_operation(const Json& value, const std::string& path) {
 		if (!contains({"payment", "publish", "merge", "production-change", "delete"}, effect)) body::fail(path + ".effects: unexpected value");
 	}
 	if (out.automatic && !effects.empty()) body::fail(path + ".automatic: a person decides operations with effects");
-	check_eligibility(value, path);
+	//証拠が無くても、クラウドでない起動先へは出せる
+	if (value.contains("eligibility")) {
+		check_eligibility(value, path);
+		out.cloud_eligible = true;
+	}
 	return out;
 }
 
@@ -106,11 +110,20 @@ TargetForm read_target(const Json& root) {
 	body::strict(root, top, {"schemaVersion", "id", "provider", "environmentId", "launcherSite"});
 	body::schema_version(root, top);
 	//ほかの提供元は、規約と鍵の渡し方を確かめるまで足さない
-	(void)body::one_of(root, top, "provider", {"claude-cloud"});
-	return {body::token(root, top, "id", 64), body::token(root, top, "environmentId", 200), body::token(root, top, "launcherSite", 200)};
+	const auto provider = parse_provider(body::one_of(root, top, "provider", {"claude-cloud", "worker"}));
+	if (!provider) body::fail("body.provider: unexpected value");
+	return {body::token(root, top, "id", 64), *provider, body::token(root, top, "environmentId", 200), body::token(root, top, "launcherSite", 200)};
 }
 
 } // namespace
+
+std::string_view name_of(Provider value) { return value == Provider::Worker ? "worker" : "claude-cloud"; }
+std::optional<Provider> parse_provider(std::string_view text) {
+	for (const auto each : {Provider::ClaudeCloud, Provider::Worker}) {
+		if (name_of(each) == text) return each;
+	}
+	return std::nullopt;
+}
 
 std::string_view name_of(Denial value) {
 	switch (value) {
@@ -127,6 +140,7 @@ std::string_view name_of(Denial value) {
 	case Denial::InputOutOfScope: return "input_out_of_scope";
 	case Denial::TargetNotRegistered: return "target_not_registered";
 	case Denial::TargetNotVerified: return "target_not_verified";
+	case Denial::NotCloudEligible: return "not_cloud_eligible";
 	case Denial::UsageLimit: return "usage_limit";
 	case Denial::SameRequestActive: return "same_request_active";
 	case Denial::SameRequestUnknown: return "same_request_unknown";
@@ -159,8 +173,9 @@ std::optional<Denial> scope_denial(const Submission& submission, const Workflow*
 	return known ? std::nullopt : std::optional(Denial::InputOutOfScope);
 }
 
-std::optional<Denial> target_denial(const std::optional<TargetState>& target) {
+std::optional<Denial> target_denial(const std::optional<TargetState>& target, const Operation* operation) {
 	if (!target) return Denial::TargetNotRegistered;
+	if (target->provider == Provider::ClaudeCloud && operation && !operation->cloud_eligible) return Denial::NotCloudEligible;
 	if (!target->verified) return Denial::TargetNotVerified;
 	if (target->blocked) return Denial::UsageLimit;
 	return std::nullopt;

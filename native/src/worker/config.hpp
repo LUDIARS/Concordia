@@ -1,0 +1,49 @@
+// Domain: execution-worker
+// ワーカーの設定。初めの登録と復旧は、この PC の人が行う (spec/feature/execution-worker.md 第 4 章)。
+//   CONCORDIA_WORKER_NAME                   必須。ワーカーの名前 (concordia_worker_…)
+//   CONCORDIA_WORKER_ENDPOINT               必須。同じ PC の中の口。Unix ソケットの絶対パスか \\.\pipe\名前
+//   CONCORDIA_WORKER_STATE_PATH             必須。控えのファイルの絶対パス
+//   CONCORDIA_WORKER_CONTROL_URL            必須。管制の居場所。道は URL の形で決まる
+//     https://…  公開の 443 (spec/feature/worker-gate.md)。CONCORDIA_WORKER_TOKEN も要る
+//     wss://…    Tailscale の中の相互の証明書 (spec/feature/session-run-relay.md)。下の Cernere の設定も要る
+//   CONCORDIA_WORKER_TOKEN                  管制が出したトークン。秘匿値。読んだら環境から消す。入れ替えは、値を替えて起動し直す
+//   CONCORDIA_WORKER_EXCHANGE_CREDENTIAL    必須。この環境の起動先の、交換用の資格。秘匿値。読んだら環境から消す
+//  Tailscale の道だけ
+//   CONCORDIA_SERVICE_LINK_KEY、CONCORDIA_CERNERE_CLIENT_ID・_SECRET、CONCORDIA_SERVICE_LINK_CERNERE_KEYS・_CERNERE_URL   chain/link_config.hpp と同じ
+//  状態の報告 (どちらの道でも)
+//   CONCORDIA_WORKER_STATE                  任意。1 なら、自分の様子と Nexus が申告した能力を管制へ送る。0・未設定は送らない
+//   CONCORDIA_WORKER_REVISOR_URL            任意。同じ PC の Revisor の居場所 (http://127.0.0.1:番号)。書くと、その PR の状態も送る。CONCORDIA_WORKER_STATE=1 が要る
+#pragma once
+#include "chain/link_config.hpp"
+#include "worker/gate_control.hpp"
+
+#include <expected>
+#include <string>
+#include <variant>
+
+namespace concordia::worker {
+
+struct Config {
+	//Tailscale の中の道
+	struct Tailnet {
+		chain::LinkConfig link;	//own_service がワーカーの名前
+		chain::PeerPlace control;
+	};
+	std::string name;	//ワーカーの名前
+	std::variant<GatePlace, Tailnet> route;
+	std::string endpoint;
+	std::string state_path;
+	std::string exchange_credential;	//秘匿値
+	bool report_state = false;
+	std::string revisor_url;	//空なら読まない
+	//控えに残す、適用した設定の印。秘密は入れない
+	[[nodiscard]] std::string settings_hash() const;
+};
+//足りない・形が違うなら、名前で始まる理由。値は載せない
+std::expected<Config, std::string> read_config(const config::Env& env, const chain::SecretReader& take_secret);
+//公開の道のつなぎ先だけ (つながるかを確かめる側)。トークンは環境から消す
+std::expected<GatePlace, std::string> read_gate_place(const config::Env& env, const chain::SecretReader& take_secret);
+//口の場所だけ (様子を聞く側)
+std::expected<std::string, std::string> read_endpoint(const config::Env& env);
+
+} // namespace concordia::worker

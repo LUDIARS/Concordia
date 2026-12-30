@@ -48,6 +48,8 @@ struct RuntimeDeps {
 	std::function<std::expected<ActioBasis, BasisFailure>(const TaskRef&)> basis;
 	std::string web_base;	//カードのリンクの頭
 	bool loops_page = false;	//画面 /loops がある (上の帯に道を出す)
+	//管制ビューの中身 (control_view/board.hpp の形)。ended は、運営エンジンのその実行が終わったか。空なら、何も受けていない
+	std::function<Json(const std::function<bool(const std::string& run)>& ended)> control;
 	std::vector<ProviderEntry> providers;	//設定のほかに足す提供者
 	std::function<std::int64_t()> now;	//空なら壁時計
 	std::function<void(const std::string&)> log;
@@ -78,6 +80,7 @@ public:
 	void stop();
 
 	[[nodiscard]] const Config& config() const { return config_; }
+	Json control();
 	Engine& engine() { return *engine_; }
 	http::SlowLane& lane() { return lane_; }
 	std::int64_t now() const { return deps_.now(); }

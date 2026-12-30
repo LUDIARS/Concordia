@@ -28,10 +28,12 @@ portus::ServiceLinkAnswer call_cernere(const celeritas::Peer& cernere, portus::S
 	return {std::nullopt, std::string(celeritas::to_string(answer.lost))};
 }
 
+bool carried_from_workers(std::uint16_t operation) { return operation >= kRunRelayLauncher && operation <= kRunRelayHarness; }
+
 } // namespace
 
 ServiceLink::ServiceLink(Started, const LinkConfig& config)
-	: trust_(kSelfService, {.service = kCernereService, .keys = config.cernere_keys}) {}
+	: trust_(config.own_service, {.service = kCernereService, .keys = config.cernere_keys}) {}
 
 std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(const LinkConfig& config, const Log& log, const MakeOperations& operations) {
 	std::string certificate;
@@ -42,14 +44,18 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 	}
 	auto out = std::make_unique<ServiceLink>(Started(), config);
 	celeritas::NodeOptions options;
-	options.service = kSelfService;
+	options.service = config.own_service;
 	options.identity = {.certificate_pem = certificate, .private_key_pem = config.private_key_pem};
 	options.peer_check = [&trust = out->trust_](const celeritas::PeerKey& key) { return trust.service_for_key(key.sha256); };
-	options.local = static_cast<bool>(operations);
+	//ワーカーの取り次ぎだけを受けるときは、同じ PC の名前を取らない
+	options.local = operations && (config.delegation || !config.remote);
+	if (config.remote) options.remote = celeritas::RemoteListener{.address = config.remote->address, .port = config.remote->port};
 	if (operations) {
 		options.local_name = config.own_local_name;
 		options.operations = operations(out->trust_);
 		options.verify = [&trust = out->trust_](const celeritas::Credentials& credentials) -> std::optional<celeritas::Caller> {
+			//委託は同じ PC からだけ受ける。別の PC から受けるのは、ワーカーの取り次ぎだけ
+			if (credentials.route == celeritas::Route::Remote && !carried_from_workers(credentials.operation)) return std::nullopt;
 			//利用者の証明を受ける操作は無い。付いていたら、確かめられないので断る
 			if (!credentials.subject_auth.empty()) return std::nullopt;
 			if (!trust.accepts({credentials.service_auth, credentials.connected_service, credentials.connected_key})) return std::nullopt;
@@ -78,8 +84,9 @@ std::expected<std::unique_ptr<ServiceLink>, std::string> ServiceLink::start(cons
 ServiceLink::~ServiceLink() { stop(); }
 
 celeritas::Peer ServiceLink::peer(const char* service, const PeerPlace& place) const {
-	return node_->peer({.service = service, .local_name = place.local_name, .url = place.url});
+	return node_->peer({.service = service, .local_name = place.local_name, .url = place.url, .local = !place.remote_only});
 }
+std::uint16_t ServiceLink::remote_port() const { return node_->remote_port(); }
 std::string ServiceLink::service_auth(std::string_view service) { return session_ ? session_->token_for(service).value_or("") : std::string(); }
 void ServiceLink::forget_auth(std::string_view service) { session_->forget_token(service); }
 

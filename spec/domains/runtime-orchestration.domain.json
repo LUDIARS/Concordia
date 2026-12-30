@@ -38,7 +38,7 @@
       "pathPattern": "(^|/)native/src/app/"
     },
     {
-      "pathPattern": "(^|/)native/src/main\\.cpp$"
+      "pathPattern": "(^|/)native/src/(?:worker_)?main\\.[ch]pp$"
     }
   ],
   "cardTemplate": "Summarise the runtime-orchestration domain: periodic runtime loops and their lifecycle ownership.",

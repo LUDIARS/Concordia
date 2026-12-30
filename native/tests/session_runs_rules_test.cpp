@@ -52,6 +52,22 @@ LAPILLI_TEST("登録の決まり: 本人の仕事・個人契約・実行物の�
 	LAPILLI_CHECK_EQ(target.error, std::string("body.provider: unexpected value"));
 }
 
+LAPILLI_TEST("委託条件の証拠が無い操作は、登録できてもクラウドの起動先へは出せない") {
+	auto operation = capture_operation();
+	operation.erase("eligibility");
+	const auto local = runs::parse_workflow(workflow_form(Json{{"operations", Json::array({operation})}}).dump());
+	const auto cloud = runs::parse_workflow(workflow_form().dump());
+	LAPILLI_CHECK(local.value && cloud.value);
+	const auto* without = &local.value->operations.at(0);
+	const auto* with = &cloud.value->operations.at(0);
+	const runs::TargetState worker{.provider = runs::Provider::Worker, .verified = true};
+	const runs::TargetState claude{.provider = runs::Provider::ClaudeCloud, .verified = true};
+	LAPILLI_CHECK(!runs::target_denial(worker, without) && !runs::target_denial(worker, with) && !runs::target_denial(claude, with));
+	LAPILLI_CHECK(runs::target_denial(claude, without) == runs::Denial::NotCloudEligible);
+	LAPILLI_CHECK(runs::target_denial(std::nullopt, with) == runs::Denial::TargetNotRegistered);
+	LAPILLI_CHECK_EQ(std::string(runs::name_of(runs::Denial::NotCloudEligible)), std::string("not_cloud_eligible"));
+}
+
 LAPILLI_TEST("委託条件: 撮影だけは、軽くても LLM が要らなくても出せる。大きさと環境の条件は残る") {
 	LAPILLI_CHECK_EQ(refused_eligibility(Json{{"repositoryBytes", 50'000'000}}), std::string());
 	LAPILLI_CHECK(refused_eligibility(Json{{"repositoryBytes", 50'000'001}}).ends_with("over 50 MB"));

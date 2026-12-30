@@ -11,6 +11,7 @@
 // Thread-safety: 状態を持たない。
 #pragma once
 #include "http/access.hpp"
+#include "http/local_names.hpp"
 
 #include <lapilli/http/server.hpp>
 
@@ -27,6 +28,7 @@ namespace concordia::http {
 struct AssistantChatRouteDeps {
 	chat::AssistantService* service = nullptr;	//旗が切なら空
 	std::function<void(const std::string&)> log;
+	LocalNames names;	//手元の画面を開く名前
 };
 
 std::optional<lapilli::http::ServerResponse> handle_assistant_chat(const AssistantChatRouteDeps& deps, const lapilli::http::ServerRequest& request, const RequestContext& context);

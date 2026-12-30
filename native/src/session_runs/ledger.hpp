@@ -90,9 +90,13 @@ public:
 	std::optional<Refusal> receipt(const std::string& site_id, const Receipt& receipt);
 
 	// ---- ランナー ----
+	//その交換用の資格の起動先を任せた拠点。知らない資格なら空
+	std::optional<std::string> launcher_site_of(const std::string& credential);
 	ClaimAnswer claim(const std::string& credential, const ClaimAsk& ask);
 	ReportAnswer report(const std::string& key, const Report& report);
 	FinishAnswer finish(const std::string& key, const Finish& finish);
+	//起動先がそのワーカーの環境である試行の結果を、鍵の代わりに相手の名前で受ける。数え方は finish と同じ
+	FinishAnswer finish_by_worker(const std::string& worker, const Finish& finish);
 
 	// ---- 人 (by は口が確かめた人) ----
 	//交換用の資格の値。ここで 1 度だけ返す
@@ -113,6 +117,13 @@ public:
 	void sweep();
 
 private:
+	//結果を渡しに来た相手。鍵を持つランナーか、接続で確かめたワーカー
+	struct Bearer {
+		const std::string* key = nullptr;
+		const std::string* worker = nullptr;
+	};
+	FinishAnswer finish_as(const Bearer& bearer, const Finish& finish);
+
 	struct Turn;
 	struct Writing;	//書き込み 1 回 (ledger.cpp)
 	void synchronize(Turn& turn, const std::optional<LedgerMark>& outside) const;

@@ -12,12 +12,14 @@ add_library(concordia_chain STATIC
 	memoria_link.cpp
 	operation_ledger.cpp
 	revisor_operations.cpp
+	run_relay_service.cpp
 	runtime.cpp
 	screen_chains.cpp
 	service_link.cpp
 	service_operations.cpp
 	single_call.cpp
 	work_threads.cpp
+	worker_listen.cpp
 )
 target_include_directories(concordia_chain PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(concordia_chain PUBLIC concordia_core concordia_ana Celeritas::celeritas)
@@ -35,4 +37,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		add_test(NAME concordia.chain.${name} COMMAND concordia_test_chain_${name})
 	endforeach()
 	target_link_libraries(concordia_test_chain_screen_chains PRIVATE lapilli_boost)
+	#通しの試験 (tests/e2e/session_run_loop.mjs、手で動かす) の相手。CTest からは動かさない
+	add_executable(concordia_fake_cernere "${PROJECT_SOURCE_DIR}/tests/e2e/fake_cernere_main.cpp")
+	target_link_libraries(concordia_fake_cernere PRIVATE concordia_chain OpenSSL::Crypto)
+	target_include_directories(concordia_fake_cernere PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+	concordia_configure_test(concordia_fake_cernere)
+	concordia_place_runtime_dlls(concordia_fake_cernere)
 endif()

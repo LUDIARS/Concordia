@@ -14,6 +14,7 @@ status: draft
 `POST /api/v1/services/:code/control` を使う。
 local PR のマージ、提出、審査のやり直しを Revisor に頼む所は、[Revisor に頼む仕事](#revisor-に頼む仕事) に、
 AWS、Colab、Revisor のビルドを Excubitor に頼む所は、[計算の仕事](#計算の仕事) に、
+各環境のワーカーからの取り次ぎは [session-run-relay](session-run-relay.md) に、
 一度だけ答える操作は [Actio・Genius・Memoria を呼ぶ](#actiogeniusmemoria-を呼ぶ) に、ほかのサービスから委託を受ける所は、最後の [受ける委託](#受ける委託) に書く。
 
 正本は次のとおりで、ここには Concordia の側で決めたことだけを書く。

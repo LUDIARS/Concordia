@@ -1,0 +1,9 @@
+.views { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,220px)); gap:0 10px; }
+.views label { margin:10px 0; min-width:0; }
+.views select { text-overflow:ellipsis; }
+.counts { margin:0 0 12px; }
+.counts > .issue { flex-basis:100%; }
+.who { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 8px; }
+.who .soft { font-weight:400; overflow-wrap:anywhere; }
+@media(max-width:780px) { .views { grid-template-columns:1fr 1fr; } }
+@media(max-width:359px) { .nav nav .ghost { padding:6px 4px; font-size:13px; } }

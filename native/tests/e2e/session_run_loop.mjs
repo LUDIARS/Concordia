@@ -1,0 +1,1009 @@
+// Domain: session-runs
+// 依頼から結果返却までの通しの試験 (spec/feature/session-run-relay.md 第 5 章)。手で動かす。CTest には入れていない。
+//
+//   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
+//        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
+//        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep] \
+//        [--cli <concordia-cli>] [--cernere-build <cernere-server のフォルダ> --cernere-migrations <migrations>]
+//
+// 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
+// 偽物: Cernere (下の --cernere-build を渡した時を除く)、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
+// --route は、ワーカーから管制への道。tailnet (既定) は相互の証明書の wss。gate は公開の 443 の道で、TLS を終わらせる偽の入り口を間に置く。
+// gate-short は、その入り口が WebSocket だけを通さない時 (要求 1 つずつの道だけで動く)。openssl の命令が要る。
+// --nginx を渡すと、偽の入り口と管制の間に、本物の nginx と本番の設定のひな形 (native/deploy/worker-entrance.conf.in) を置く。
+// 偽の入り口は、CloudFront のように、合言葉の見出しを付けて TLS でつなぎ直す。
+// 公開の道のワーカーは、管制が出したトークンで名乗る。トークンは、Cernere でログインした管理者の Cookie で、画面と同じ口から出す。
+// --cernere-build を渡すと、Cernere が本物 (C++ 版) になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
+// 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import tls from 'node:tls';
+import { FakeCernere, RealCernere, free_port, kPublicHost } from './cernere.mjs';
+
+const options = {};
+for (let i = 2; i < process.argv.length; ++i) {
+	const name = process.argv[i].replace(/^--/, '');
+	options[name] = ['slow', 'keep'].includes(name) ? true : process.argv[++i];
+}
+for (const name of ['concordia', 'worker', 'launcher', 'runner', ...((options.route ?? 'tailnet') === 'tailnet' ? ['cernere'] : [])]) assert.ok(options[name], `--${name} が要る`);
+
+const kRoute = options.route ?? 'tailnet';
+assert.ok(['tailnet', 'gate', 'gate-short'].includes(kRoute));
+const kGate = kRoute !== 'tailnet';
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const kShell = realpathSync('/bin/sh');
+const definition_of = (version) => sha256(`definition ${version}`);
+const kWorker = 'concordia_worker_e2e';
+const kSite = 'head-office';
+const kHeavy = 'concordia_worker_heavy'; // 2 台目を使う筋書きだけが上げる
+const kHeavySite = 'heavy-door';
+const kCloudSite = 'cloud-door';
+
+async function until(what, check, ms = 40_000) {
+	for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+		const value = await check();
+		if (value) return value;
+	}
+	throw new Error(`時間切れ: ${what}`);
+}
+
+async function call(port, method, path, { body, headers = {} } = {}) {
+	const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
+		method, body: body === undefined ? undefined : JSON.stringify(body),
+		headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
+	});
+	const text = await answer.text();
+	return { status: answer.status, body: text ? JSON.parse(text) : null };
+}
+
+// ブラウザのふり。Host と、画面から送った時だけ付く見出しを付ける
+function browse(port, method, path, { body, headers = {} } = {}) {
+	return new Promise((done, fail) => {
+		const origin = method === 'GET' ? {} : { origin: `https://${kPublicHost}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
+		http.request({ host: '127.0.0.1', port, method, path, headers: { host: kPublicHost, ...origin, ...headers } }, async (answer) => {
+			const text = Buffer.concat(await answer.toArray()).toString();
+			let read = text;
+			try { read = JSON.parse(text); } catch { /* JSON でない断り */ }
+			done({ status: answer.statusCode, body: read, cookie: answer.headers['set-cookie']?.[0]?.split(';')[0] });
+		}).on('error', fail).end(body === undefined ? undefined : JSON.stringify(body));
+	});
+}
+
+// HTTP の中継。drop に書いた口は、相手に届けてから、返事だけを捨てる。add は見出しを足す (提供元の通信の出口のふり)
+class HttpDoor {
+	constructor(target, add = {}) {
+		this.target = target;
+		this.add = add;
+		this.drop = new Map();
+		this.seen = [];
+	}
+	async open() {
+		this.server = http.createServer((ask, reply) => {
+			const chunks = [];
+			ask.on('data', (chunk) => chunks.push(chunk)).on('end', () => {
+				const headers = { ...ask.headers, ...this.add, host: `127.0.0.1:${this.target}` };
+				const on = http.request({ host: '127.0.0.1', port: this.target, method: ask.method, path: ask.url, headers }, (answer) => {
+					const back = [];
+					answer.on('data', (chunk) => back.push(chunk)).on('end', () => {
+						this.seen.push({ path: ask.url, status: answer.statusCode, body: Buffer.concat(back).toString() });
+						const left = this.drop.get(ask.url) ?? 0;
+						if (left > 0) {
+							this.drop.set(ask.url, left - 1);
+							ask.socket.destroy();
+							return;
+						}
+						reply.writeHead(answer.statusCode, answer.headers).end(Buffer.concat(back));
+					});
+				});
+				on.on('error', () => ask.socket.destroy());
+				on.end(Buffer.concat(chunks));
+			});
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		return this;
+	}
+	count(path) { return this.seen.filter((each) => each.path === path).length; }
+	close() { this.server.closeAllConnections(); this.server.close(); }
+}
+
+// ワーカーの口の前に立つ中継 (Unix ソケット)。drop に書いた頼みは、ワーカーに届けてから、答えだけを捨てる
+class LocalDoor {
+	constructor(path, target) {
+		this.path = path;
+		this.target = target;
+		this.drop = new Map();
+		this.seen = [];
+	}
+	async open() {
+		this.server = net.createServer((near) => {
+			let asked = '';
+			const far = net.connect(this.target);
+			far.on('error', () => near.destroy());
+			near.on('error', () => far.destroy());
+			near.on('data', (part) => { asked += part; far.write(part); }).on('close', () => far.destroy());
+			let answered = '';
+			far.on('data', (part) => {
+				answered += part;
+				if (!answered.endsWith('\n')) return;
+				const { call } = JSON.parse(asked);
+				this.seen.push({ call, ...JSON.parse(answered) });
+				const left = this.drop.get(call) ?? 0;
+				if (left > 0) this.drop.set(call, left - 1);
+				else near.write(answered);
+				near.end();
+			}).on('close', () => near.end());
+		}).listen(this.path);
+		await new Promise((done) => this.server.once('listening', done));
+		return this;
+	}
+	count(call) { return this.seen.filter((each) => each.call === call).length; }
+	close() { this.server.close(); }
+}
+
+// ワーカーの口に直に頼む
+async function ask_worker(path, ask) {
+	const socket = net.connect(path);
+	socket.setEncoding('utf8');
+	let line = '';
+	socket.write(`${JSON.stringify({ contract: 'cc-worker-door/1', ...ask })}\n`);
+	for await (const part of socket) line += part;
+	const answer = JSON.parse(line);
+	return { status: answer.status, body: JSON.parse(answer.body) };
+}
+
+// ワーカーと管制の間の回線。cut で全部を切り、つながらなくする
+class Wire {
+	constructor(target) { this.target = target; this.sockets = new Set(); this.up = true; }
+	async open() {
+		this.server = net.createServer((near) => {
+			if (!this.up) return near.destroy();
+			const far = net.connect(this.target, '127.0.0.1');
+			for (const [socket, other] of [[near, far], [far, near]]) {
+				this.sockets.add(socket);
+				socket.on('error', () => {}).on('close', () => { this.sockets.delete(socket); other.destroy(); });
+				socket.pipe(other);
+			}
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		return this;
+	}
+	cut() { this.up = false; for (const socket of this.sockets) socket.destroy(); }
+	mend() { this.up = true; }
+	close() { this.cut(); this.server.close(); }
+}
+
+// 公開の入り口のふり (トンネルや CloudFront): TLS をここで終わらせて、中の口へ平文で渡す。sockets を false にすると、WebSocket だけを通さない
+class Entrance {
+	constructor(dir, target) { this.dir = dir; this.target = target; this.lines = new Set(); this.up = true; this.sockets = kRoute === 'gate'; this.upgrades = 0; }
+	async open() {
+		this.ca = join(this.dir, 'entrance.pem');
+		const key = join(this.dir, 'entrance.key');
+		execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', this.ca], { stdio: 'ignore' });
+		this.server = tls.createServer({ key: readFileSync(key), cert: readFileSync(this.ca) }, (near) => {
+			near.on('error', () => {});
+			if (!this.up) return near.destroy();
+			near.once('data', (head) => {
+				const upgrade = String(head).startsWith('GET /worker/ws');
+				if (upgrade && !this.sockets) return near.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n');
+				if (upgrade) this.upgrades += 1;
+				const far = net.connect(this.target, '127.0.0.1');
+				for (const [socket, other] of [[near, far], [far, near]]) {
+					const line = { socket, upgrade };
+					this.lines.add(line);
+					socket.on('error', () => {}).on('close', () => { this.lines.delete(line); other.destroy(); });
+				}
+				far.write(head);
+				near.pipe(far);
+				far.pipe(near);
+			});
+		}).on('tlsClientError', () => {}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		this.url = `https://localhost:${this.port}`;
+		return this;
+	}
+	cut() { this.up = false; for (const { socket } of this.lines) socket.destroy(); }
+	mend() { this.up = true; }
+	allow_sockets(yes) { this.sockets = yes; if (!yes) for (const { socket, upgrade } of this.lines) if (upgrade) socket.destroy(); }
+	close() { this.cut(); this.server.close(); }
+}
+
+// CloudFront のふりの後ろ半分と、本物の nginx。見出しを 1 つ足して (来た物は上書き)、TLS で nginx へ渡す
+class Front {
+	constructor(dir, entrance, gate) { this.dir = dir; this.entrance = entrance; this.gate = gate; }
+	async open() {
+		this.origin = await free_port();
+		this.secret = randomBytes(32).toString('hex');
+		const file = (name) => join(this.dir, name);
+		mkdirSync(file('nginx'));
+		writeFileSync(file('nginx/secret'), `"${this.secret}" 1;\n`, { mode: 0o600 });
+		const values = { LISTEN: `127.0.0.1:${this.origin}`, NAME: 'localhost', GATE: this.gate, CERT: file('entrance.pem'), KEY: file('entrance.key'), SECRET: file('nginx/secret'), ACME: file('nginx'), LOG: file('nginx/access.log') };
+		const template = readFileSync(new URL('../../deploy/worker-entrance.conf.in', import.meta.url), 'utf8');
+		writeFileSync(file('nginx/entrance.conf'), template.replace(/^#.*\n/gm, '').replace(/@([A-Z]+)@/g, (_, name) => { assert.ok(values[name], name); return values[name]; }));
+		const temp = ['client_body', 'proxy', 'fastcgi', 'uwsgi', 'scgi'].map((name) => `${name}_temp_path ${file(`nginx/${name}`)};`).join(' ');
+		writeFileSync(file('nginx/nginx.conf'), `daemon off; master_process off; pid ${file('nginx/pid')}; error_log ${file('nginx/error.log')}; events {} http { ${temp} include ${file('nginx/entrance.conf')}; }\n`);
+		this.nginx = spawn(resolve(options.nginx), ['-c', file('nginx/nginx.conf'), '-e', file('nginx/error.log')], { cwd: this.dir, stdio: 'ignore' });
+		const agent = new https.Agent({ keepAlive: true });
+		const place = { host: '127.0.0.1', port: this.origin, servername: 'localhost', ca: readFileSync(this.entrance.ca), agent };
+		const headers = (from) => ({ ...from.headers, 'x-origin-verify': this.secret });
+		this.server = http.createServer((ask, answer) => {
+			const far = https.request({ ...place, method: ask.method, path: ask.url, headers: headers(ask) }, (got) => { answer.writeHead(got.statusCode, got.headers); got.pipe(answer); });
+			far.on('error', () => { if (answer.headersSent) answer.destroy(); else answer.writeHead(502, { 'content-type': 'text/html' }).end('<html>bad gateway</html>'); });
+			ask.pipe(far);
+		}).on('upgrade', (ask, near, head) => {
+			const far = tls.connect({ host: place.host, port: place.port, servername: place.servername, ca: place.ca }, () => {
+				far.write(`${ask.method} ${ask.url} HTTP/1.1\r\n${Object.entries(headers(ask)).map(([name, value]) => `${name}: ${value}\r\n`).join('')}\r\n`);
+				far.write(head);
+				near.pipe(far).pipe(near);
+			});
+			near.on('error', () => far.destroy()).on('close', () => far.destroy());
+			far.on('error', () => near.destroy()).on('close', () => near.destroy());
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		await until('nginx が始まる', () => new Promise((done) => { const probe = net.connect(this.origin, '127.0.0.1', () => { probe.destroy(); done(true); }).on('error', () => done(false)); }));
+		// CloudFront を通らない要求と、知らない道は、管制まで届かない
+		const status = (path, more) => new Promise((done, fail) => { https.request({ ...place, agent: undefined, path, method: 'POST', headers: { host: 'localhost', ...more } }, (got) => { got.resume(); done(got.statusCode); }).on('error', fail).end('x'); });
+		assert.equal(await status('/worker/call', {}), 403);
+		assert.equal(await status('/worker/call', { 'x-origin-verify': 'wrong' }), 403);
+		assert.equal(await status('/v1/health', { 'x-origin-verify': this.secret }), 404);
+		return this;
+	}
+	close() { this.nginx?.kill('SIGKILL'); this.server?.closeAllConnections(); this.server?.close(); }
+}
+
+class World {
+	constructor(name) {
+		this.name = name;
+		this.dir = mkdtempSync(join(tmpdir(), `run-loop-${name}-`));
+		this.children = new Set();
+		this.more = { control: {}, worker: {} }; // 足す設定
+		this.doors = [];
+		this.workflows = 0;
+		mkdirSync(join(this.dir, 'db'));
+		mkdirSync(join(this.dir, 'epoch'));
+	}
+	file(name) { return join(this.dir, name); }
+	read(name) { return existsSync(this.file(name)) ? readFileSync(this.file(name), 'utf8') : ''; }
+	// この一式のフォルダで動いている製品とその子 (ほかの筋書きの物は数えない)
+	running(mark) {
+		return readdirSync('/proc').filter((pid) => {
+			try { return /^\d+$/.test(pid) && readlinkSync(`/proc/${pid}/cwd`) === this.dir && readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(mark) && alive(pid); } catch { return false; }
+		}).map(Number);
+	}
+	starts(key) { return this.read(`starts-${key}`).split('\n').filter(Boolean).length; }
+
+	start(label, command, args, env, stdin = 'ignore') {
+		const log = openSync(this.file(`${label}.log`), 'a');
+		// 環境は渡した物だけ。この PC の鍵や設定を持ち込まない
+		const child = spawn(command, args, { cwd: this.dir, stdio: [stdin, stdin === 'pipe' ? 'pipe' : log, log], env: { PATH: '/usr/bin:/bin', HOME: this.dir, LANG: 'C.UTF-8', ...env } });
+		child.gone = new Promise((done) => child.once('exit', (code, signal) => { this.children.delete(child); done(code ?? signal); }));
+		this.children.add(child);
+		return child;
+	}
+	async stop(child, signal = 'SIGTERM') {
+		child.kill(signal);
+		const gone = await Promise.race([child.gone, sleep(15_000).then(() => 'late')]);
+		if (gone === 'late') { child.kill('SIGKILL'); await child.gone; }
+		return gone;
+	}
+
+	async open() {
+		this.ports = {};
+		for (const name of ['cernere', 'control', 'federation', 'workers']) this.ports[name] = await free_port();
+		this.wire = kGate ? await new Entrance(this.dir, this.ports.workers).open() : await new Wire(this.ports.workers).open();
+		this.doors.push(this.wire);
+		if (kGate && options.nginx) {
+			const front = new Front(this.dir, this.wire, this.ports.workers);
+			this.doors.push(front);
+			await front.open();
+			this.wire.target = front.port;
+		}
+		if (kGate) {
+			this.web_cernere = options['cernere-build'] ? new RealCernere(this.dir, { build: options['cernere-build'], migrations: options['cernere-migrations'] }) : new FakeCernere();
+			await this.web_cernere.open();
+			this.identity = () => ({});
+		} else {
+			const cernere = this.cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
+			const key = await new Promise((done, fail) => { cernere.stdout.once('data', (data) => done(String(data).trim())); cernere.gone.then(() => fail(new Error('偽の Cernere が始まらない'))); });
+			this.identity = (role) => ({
+				CONCORDIA_SERVICE_LINK_KEY: this.read(`${role}.pem`), CONCORDIA_CERNERE_CLIENT_ID: 'id', CONCORDIA_CERNERE_CLIENT_SECRET: 'secret',
+				CONCORDIA_SERVICE_LINK_CERNERE_KEYS: key, CONCORDIA_SERVICE_LINK_CERNERE_URL: `wss://127.0.0.1:${this.ports.cernere}`,
+			});
+		}
+		this.admin = randomBytes(24).toString('hex');
+		this.secrets = { box: randomBytes(32).toString('base64'), run: randomBytes(32).toString('hex') };
+		this.worker_tokens = {};
+		await this.open_control();
+		this.tokens = {};
+		for (const site of [kSite, kCloudSite, kHeavySite]) {
+			const made = await this.human('/v1/federation/sites', { site_id: site });
+			assert.equal(made.status, 201, JSON.stringify(made.body));
+			this.tokens[site] = made.body.token;
+		}
+		this.credentials = {};
+		await this.add_target('head-office', 'worker', kWorker, kSite);
+		await this.add_target('claude-cloud-a', 'claude-cloud', 'env-e2e', kCloudSite);
+		if (kGate) {
+			await this.sign_in();
+			await this.issue(kWorker, [kSite]);
+		}
+		await this.open_worker();
+		this.near = await new LocalDoor(this.file('near.sock'), this.file('worker.sock')).open(); // 起動役とランナーから、ワーカー用 Cc まで
+		this.doors.push(this.near);
+		await until('ワーカーが管制に届く', async () => (await ask_worker(this.file('worker.sock'), { call: 'reserved', site: kSite, token: this.tokens[kSite] })).status === 200);
+		return this;
+	}
+	async open_control() {
+		this.control = this.start('control', resolve(options.concordia), [], {
+			CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(this.ports.control), CONCORDIA_DB_PATH: this.file('db/cc.db'), CONCORDIA_DB_CREATE: '1',
+			CONCORDIA_SECRET_KEY: this.secrets.box, CONCORDIA_ADMIN_TOKEN: this.admin, CONCORDIA_FEDERATION_LISTEN: '1', CONCORDIA_FEDERATION_LISTEN_PORT: String(this.ports.federation),
+			...(kGate ? this.web_cernere.control_env() : { CONCORDIA_SERVICE_LINK: '1', CONCORDIA_SERVICE_LINK_TENANT: 'e2e' }), CONCORDIA_SESSION_RUNS: '1', CONCORDIA_SESSION_RUN_SECRET: this.secrets.run,
+			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), ...this.identity('control'), ...this.more.control,
+			...(kGate
+				? { CONCORDIA_WORKER_GATE_URL: this.wire.url, CONCORDIA_WORKER_GATE_PORT: String(this.ports.workers) }
+				: { CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`, CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }, { service: kHeavy, sites: [kHeavySite] }]) }),
+		});
+		await this.up(this.ports.control, this.control, '管制');
+		assert.ok(listening(this.control.pid).length >= 3); // 数え方が効いていること: 管制は画面・連合・ワーカーの口を待つ
+	}
+	async open_worker() {
+		this.worker = this.start('worker', resolve(options.worker), [], {
+			CONCORDIA_WORKER_ENDPOINT: this.file('worker.sock'), CONCORDIA_WORKER_STATE_PATH: this.file('worker.db'), CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials['head-office'],
+			...(kGate ? this.gate_env() : { CONCORDIA_WORKER_NAME: kWorker, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, ...this.identity('worker') }),
+			...this.more.worker,
+		});
+		await this.ready(this.worker, 'ワーカー', async () => (await this.worker_status().catch(() => null))?.ok);
+		// 子は Web の待受を持たない: TCP の待受が 1 つも無い
+		assert.deepEqual(listening(this.worker.pid), []);
+	}
+	gate_env(name = kWorker) {
+		return { CONCORDIA_WORKER_NAME: name, CONCORDIA_WORKER_CONTROL_URL: this.wire.url, CONCORDIA_WORKER_TOKEN: this.worker_tokens[name], SSL_CERT_FILE: this.wire.ca };
+	}
+	// ワーカーのプログラムで、つながるかだけを確かめる
+	async check_worker(more = {}) {
+		const child = this.start('check', resolve(options.worker), ['check'], { ...this.gate_env(), ...more }, 'pipe');
+		let said = '';
+		child.stdout.on('data', (data) => { said += data; });
+		await new Promise((done) => child.once('close', done)); // 書いた物を読み終えてから
+		return { code: await child.gone, said };
+	}
+	// 管理者が Cernere でログインして、管制の画面に入る
+	async sign_in() {
+		const entered = await browse(this.ports.control, 'GET', '/v1/admin/worker-tokens', { headers: { 'cf-access-jwt-assertion': await this.web_cernere.assertion() } });
+		assert.equal(entered.status, 200, JSON.stringify(entered.body));
+		assert.ok(entered.cookie);
+		this.cookie = entered.cookie;
+	}
+	// 画面から送る。管理トークンは付けない
+	screen(path, body, headers = {}) { return browse(this.ports.control, body === undefined ? 'GET' : 'POST', path, { body, headers: { cookie: this.cookie, ...headers } }); }
+	async issue(worker, sites, days = 30) {
+		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days });
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		return this.worker_tokens[worker] = made.body.token;
+	}
+	async listed(worker = kWorker) { return (await this.human_reads('/v1/admin/worker-tokens')).body.workers.find((row) => row.service === worker); }
+	human_reads(path) { return call(this.ports.control, 'GET', path, { headers: { 'x-concordia-admin-token': this.admin } }); }
+	// Cernere の管理者がすること
+	async in_cernere(line) {
+		const done = new Promise((ready) => this.cernere.stdout.once('data', ready));
+		this.cernere.stdin.write(`${line}\n`);
+		assert.equal(String(await done).trim(), 'done');
+	}
+	// 2 台目の環境。起動先 heavy と、その口 (heavy.sock)
+	async open_heavy() {
+		if (!this.credentials.heavy) {
+			await this.add_target('heavy', 'worker', kHeavy, kHeavySite);
+			if (kGate) await this.issue(kHeavy, [kHeavySite]);
+			else await this.in_cernere(`worker ${kHeavy}`);
+		}
+		const socket = this.file('heavy.sock');
+		if (!this.heavy_near) this.doors.push(this.heavy_near = await new LocalDoor(this.file('heavy-near.sock'), socket).open());
+		this.heavy = this.start('heavy', resolve(options.worker), [], {
+			CONCORDIA_WORKER_ENDPOINT: socket, CONCORDIA_WORKER_STATE_PATH: this.file('heavy.db'), CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials.heavy,
+			...(kGate ? this.gate_env(kHeavy) : { CONCORDIA_WORKER_NAME: kHeavy, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, ...this.identity(kHeavy) }),
+		});
+		await this.ready(this.heavy, '2 台目のワーカー', async () => (await ask_worker(socket, { call: 'reserved', site: kHeavySite, token: this.tokens[kHeavySite] }).catch(() => null))?.status === 200);
+	}
+	heavy_launcher() {
+		return this.launcher('launcher-heavy', { site: kHeavySite, cc: { worker_endpoint: this.heavy_near.path },
+			targets: { heavy: { type: 'ex-runner', runner: resolve(options.runner), config: this.file('runner-heavy.json'), log_file: this.file('runner-heavy.log') } } });
+	}
+	async worker_status() { return (await ask_worker(this.file('worker.sock'), { call: 'status' })).body; }
+	up(port, child, what) { return this.ready(child, what, async () => (await call(port, 'GET', '/health').catch(() => null))?.status === 200); }
+	async ready(child, what, check) {
+		let gone;
+		child.gone.then((code) => { gone = code; });
+		await until(`${what}が始まる`, async () => {
+			if (gone !== undefined) throw new Error(`${what}が終わった (${gone}): ${this.dir}`);
+			return check();
+		});
+	}
+	human(path, body) { return call(this.ports.control, 'POST', path, { body, headers: { 'x-concordia-admin-token': this.admin } }); }
+	async add_target(id, provider, environmentId, launcherSite) {
+		const made = await this.human('/v1/admin/session-runs/targets', { schemaVersion: 1, id, provider, environmentId, launcherSite });
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		this.credentials[id] = made.body.exchangeCredential;
+		assert.equal((await this.human(`/v1/admin/session-runs/targets/${id}/state`, { verified: true })).status, 200);
+	}
+
+	// 製品。始まった数を 1 行ずつ残す。script の $1 は依頼の名前
+	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a'] } = {}) {
+		this.products = (this.products ?? []).filter((each) => each.operation !== operation);
+		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`)], cwd: this.dir, describe: { place: 'e2e' } });
+		const form = {
+			schemaVersion: 1, id: `flow-${operation}`, name: operation, version, definitionHash: definition_of(version), contract: 'personal', ownerWork: true,
+			limits: { maxConcurrent: 3, maxPerDay: 20, maxConsecutiveFailures: 5 },
+			operations: [{
+				service: 'e2e', operation, kind: 'one-shot', profiles: ['cpu'], targets, inputKeys, timeLimitSec, cleanupSec, automatic: true, effects: [],
+				requires: { executableSha256: sha256(readFileSync(executable)), place: 'e2e' },
+				eligibility: { repositoryBytes: 1000, standardEnvironment: true, largeDependencyClone: false, heavyWork: false, needsLlm: false, capture: true },
+			}],
+		};
+		const made = await this.human('/v1/admin/session-runs/workflows', form);
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		for (const [file, where] of [['runner.json', { workerEndpoint: this.near.path }], ['runner-heavy.json', { workerEndpoint: this.file('heavy-near.sock') }], ['runner-cloud.json', this.egress && { ccUrl: `http://127.0.0.1:${this.egress.port}` }]]) {
+			if (where) writeFileSync(this.file(file), JSON.stringify({ ...where, logDir: this.file('product-logs'), products: this.products }));
+		}
+	}
+	launcher(label = 'launcher', { site = kSite, cc = { worker_endpoint: this.near.path }, targets } = {}) {
+		writeFileSync(this.file(`${label}.json`), JSON.stringify({
+			cc: { ...cc, site_id: site, token_env: 'E2E_SITE_TOKEN' }, poll_sec: 1,
+			targets: targets ?? { 'head-office': { type: 'ex-runner', runner: resolve(options.runner), config: this.file('runner.json'), log_file: this.file('runner.log') } },
+		}));
+		return this.start(label, resolve(options.launcher), ['--config', this.file(`${label}.json`)], { E2E_SITE_TOKEN: this.tokens[site] });
+	}
+	async order(name, operation, target = 'head-office', { version = '1', input = {} } = {}) {
+		this.epoch ??= (await call(this.ports.control, 'GET', '/v1/session-runs/ledger')).body.ledgerEpoch;
+		const made = await call(this.ports.control, 'POST', '/v1/session-runs', {
+			body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id: `flow-${operation}`, version, definitionHash: definition_of(version) }, service: 'e2e', operation, profile: 'cpu', target, input: { name, ...input } },
+		});
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		return made.body;
+	}
+	async run(id) { return (await call(this.ports.control, 'GET', `/v1/session-runs/requests/${id}`)).body.run; }
+	async reach(id, states, ms) {
+		let last;
+		try {
+			return await until(states, async () => { last = await this.run(id); return [states].flat().includes(last?.state) && last; }, ms);
+		} catch { throw new Error(`${states} にならない。今は ${JSON.stringify(last)}`); }
+	}
+
+	async close(failed) {
+		for (const child of [...this.children].reverse()) await this.stop(child);
+		for (const door of this.doors) door.close();
+		await this.web_cernere?.close();
+		if (!failed && !options.keep) rmSync(this.dir, { recursive: true, force: true });
+	}
+}
+
+// そのプロセスが開いている TCP の待受
+function listening(pid) {
+	const mine = new Set(readdirSync(`/proc/${pid}/fd`).map((fd) => { try { return /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`))?.[1]; } catch { return undefined; } }));
+	return ['tcp', 'tcp6'].filter((name) => existsSync(`/proc/net/${name}`)).flatMap((name) => readFileSync(`/proc/net/${name}`, 'utf8').split('\n').slice(1).map((line) => line.trim().split(/\s+/)))
+		.filter((row) => row[3] === '0A' && mine.has(row[9])).map((row) => row[1]);
+}
+const alive = (pid) => { try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
+const scenarios = {
+	async normal(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		await w.product('bad', 'exit 7');
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		const done = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown']);
+		assert.equal(done.state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		const again = await w.order('one', 'ok'); // 同じ依頼の送り直し
+		assert.ok(again.duplicate);
+		assert.equal(again.run.requestId, run.requestId);
+		const bad = await w.order('two', 'bad');
+		assert.equal((await w.reach(bad.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'failed');
+		await sleep(2500);
+		assert.equal(w.starts('one'), 1);
+		assert.equal(w.starts('two'), 1);
+		// 秘密は、製品の環境にも、ログにも、ワーカーの控えにも出ない
+		const key = JSON.parse(w.near.seen.find((each) => each.call === 'claim').body).key;
+		assert.ok(key);
+		const written = ['env-one', 'launcher.log', 'runner.log', 'control.log', 'worker.log'].map((name) => w.read(name)).join('\n') + readFileSync(w.file('worker.db'), 'latin1');
+		const secrets = [key, w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin];
+		if (kGate) secrets.push(w.worker_tokens[kWorker]);
+		for (const secret of secrets) assert.ok(!written.includes(secret));
+		if (kGate) assert.equal((await w.worker_status()).control.route, kRoute === 'gate' ? 'wss' : 'https');
+		return '依頼 → 台帳 → ワーカー → 起動役 → ランナー → 製品 → 結果。失敗した仕事は failed。同じ依頼の送り直しでは動かない';
+	},
+	async state(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		const say = (call, body) => ask_worker(w.file('worker.sock'), { call, body: JSON.stringify(body) });
+		const declare = (models, seconds = 600) => say('declare', {
+			schemaVersion: 1, observedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + seconds * 1000).toISOString(), settingsVersion: 's1',
+			capabilities: models.map((model) => ({ provider: 'claude', model, version: '1', operations: ['run'], efforts: ['high'], available: true, reason: null })),
+		});
+		// 管制の写し。対象 → 本文
+		const mirror = () => {
+			if (!existsSync(w.file('db/mirror.db'))) return {};
+			const db = new DatabaseSync(w.file('db/mirror.db'), { readOnly: true });
+			try { return Object.fromEntries(db.prepare('SELECT subject, body FROM state_mirror_items WHERE removed_at IS NULL').all().map((row) => [row.subject, JSON.parse(row.body)])); } catch { return {}; } finally { db.close(); }
+		};
+		const models = () => Object.entries(mirror()).filter(([subject]) => subject.startsWith('capability/')).map(([, body]) => body.model).sort().join();
+		assert.equal((await declare(['m1'])).status, 200);
+		await sleep(6000);
+		assert.ok(!existsSync(w.file('db/mirror.db'))); // 既定は切
+		w.more = { control: { CONCORDIA_STATE_MIRROR_DB_PATH: w.file('db/mirror.db') }, worker: { CONCORDIA_WORKER_STATE: '1' } };
+		await w.stop(w.worker);
+		await w.stop(w.control);
+		await w.open_control();
+		await w.open_worker();
+		await declare(['m1', 'm2']);
+		await sleep(6000);
+		if (!kGate) {
+			assert.deepEqual(mirror(), {}); // Cernere で権限が付くまで、写しには何も入らない
+			await w.in_cernere(`grant ${kWorker} session-run:relay state:put harness:put`);
+		}
+		await until('様子と能力が写しに出る', () => models() === 'm1,m2', 90_000);
+		assert.equal(mirror()[`worker/${kWorker}`].route, { tailnet: 'tailnet', gate: 'wss', 'gate-short': 'https' }[kRoute]);
+		// 仕事の道は、状態の報告と一緒に動く
+		const one = await w.order('one', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// 管制が落ちている間の変化に、戻った後で追いつく
+		await w.stop(w.control, 'SIGKILL');
+		await declare(['m2', 'm3']);
+		await sleep(3000);
+		await w.open_control();
+		await until('追いつく', () => models() === 'm2,m3', 120_000);
+		// 写しを捨てても、全部が戻る
+		await w.stop(w.control);
+		for (const name of ['mirror.db', 'mirror.db-wal', 'mirror.db-shm']) rmSync(w.file(`db/${name}`), { force: true });
+		await w.open_control();
+		await until('写しを作り直す', () => models() === 'm2,m3', 120_000);
+		// ワーカーが上がり直すと、Nexus が申告し直すまで能力は無い
+		await w.stop(w.worker, 'SIGKILL');
+		await w.open_worker();
+		await until('申告が消える', () => mirror()[`worker/${kWorker}`]?.capabilitiesUntil === null && models() === '', 90_000);
+		await declare(['m4'], 8);
+		await until('申告が戻る', () => models() === 'm4', 60_000);
+		await until('期限が切れると消える', () => models() === '', 60_000);
+		// 判定の記録: 管制が受ける台帳を持つまで、受けたとは言わない
+		const event = { eventId: 'e1', evaluationId: 'v1', ruleId: 'git.push', sequence: 1, observedAt: new Date().toISOString(), severity: 'error', decision: 'deny', summary: '承認が要る', evidenceRef: null };
+		const batch = { schemaVersion: 1, kind: 'events', orgId: 'org', environmentId: 'env', workerId: kWorker, workflowRunId: 'r1', nodeId: 'n1', attempt: 1, events: [event] };
+		const kept = await say('harness', batch);
+		assert.deepEqual([kept.status, kept.body.error], [503, 'harness_not_kept']);
+		assert.equal((await say('harness', { ...batch, events: [{ ...event, command: 'git push' }] })).status, 400);
+		const written = readFileSync(w.file('db/mirror.db'), 'latin1') + w.read('worker.log');
+		for (const secret of [w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin]) assert.ok(!written.includes(secret));
+		return '既定は切。入れると、様子と能力が管制の写しに出て、管制・写し・ワーカーのどれが落ちても追いつき、期限の切れた能力は消える';
+	},
+	async versions(w) {
+		const tool = w.file('tool');
+		copyFileSync(kShell, tool);
+		chmodSync(tool, 0o755);
+		await w.product('job', 'sleep 4; exit 0', { executable: tool });
+		w.launcher();
+		const ended = ['succeeded', 'failed', 'unknown'];
+		const one = await w.order('one', 'job');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		// 動いている間に、定義の版とワーカーの版を替える。動いている物は前の版のまま終わる
+		await w.product('job', 'exit 0', { executable: tool, version: '2' });
+		w.more.worker = { EXCUBITOR_SERVICE_VERSION: 'next' };
+		await w.stop(w.worker);
+		await w.open_worker();
+		assert.equal((await w.worker_status()).version, 'next');
+		const first = await w.reach(one.run.requestId, ended, 60_000);
+		assert.deepEqual([first.state, first.workflow.version], ['succeeded', '1']);
+		// 前の版の依頼は、近い版に読み替えずに断る。新しい版は通る
+		const old = await w.order('old', 'job');
+		assert.deepEqual([old.run.state, old.run.reason], ['denied', 'workflow_version_mismatch']);
+		const two = await w.order('two', 'job', 'head-office', { version: '2' });
+		assert.equal((await w.reach(two.run.requestId, ended, 60_000)).state, 'succeeded');
+		// 実行ファイルだけが替わると、登録と違うので始まらない。登録し直すと動く
+		appendFileSync(tool, '\n');
+		const three = await w.order('three', 'job', 'head-office', { version: '2' });
+		await until('許しが出ずに終わる', () => w.near.seen.some((each) => each.call === 'claim' && JSON.parse(each.body).granted === false));
+		await sleep(2000);
+		assert.equal(w.starts('three'), 0);
+		assert.notEqual((await w.run(three.run.requestId)).state, 'succeeded');
+		await w.product('job', 'exit 0', { executable: tool, version: '3' });
+		const four = await w.order('four', 'job', 'head-office', { version: '3' });
+		assert.equal((await w.reach(four.run.requestId, ended, 60_000)).state, 'succeeded');
+		for (const name of ['one', 'two', 'four']) assert.equal(w.starts(name), 1);
+		return '動いている間に定義とワーカーの版を替えても、その仕事は前の版で終わる。前の版の依頼と、登録と違う実行ファイルは始まらない';
+	},
+	async heavy_tests(w) {
+		// 軽い段は本社、重いテストは別の環境。名前ごとの特別扱いは無く、登録した起動先だけで決まる
+		await w.product('light', 'sleep 1; exit 0');
+		await w.product('tests', `sleep ${kRoute === 'gate-short' ? 40 : 5}; test "$3" != bad`, { inputKeys: ['name', 'base', 'head', 'manifest'], targets: ['heavy'] });
+		await w.open_heavy();
+		w.launcher();
+		const heavy = w.heavy_launcher();
+		const ended = ['succeeded', 'failed', 'unknown'];
+		const tests = (name, head) => w.order(name, 'tests', 'heavy', { input: { base: 'b1', head, manifest: 'm1' } });
+		const good = await tests('good', 'h1');
+		await until('重いテストが始まる', () => w.starts('good') === 1);
+		// 重いテストの間も、本社の仕事は進む
+		const light = await w.order('light', 'light');
+		assert.equal((await w.reach(light.run.requestId, ended)).state, 'succeeded');
+		assert.equal(w.running('good').length, 1);
+		// 本社の起動先では、この仕事を頼めない。同じ依頼の送り直しは動かない
+		assert.equal((await w.order('stray', 'tests', 'head-office', { input: { base: 'b1', head: 'h1', manifest: 'm1' } })).run.reason, 'target_out_of_scope');
+		assert.ok((await tests('good', 'h1')).duplicate);
+		// 本社のワーカーは、別の環境に任せた割当を実行できない
+		const attempt = JSON.parse(w.heavy_near.seen.findLast((each) => each.call === 'reserved' && each.body.includes('attemptId')).body).reserved.at(-1).attemptId;
+		const thief = w.start('runner-thief', resolve(options.runner), ['--config', w.file('runner.json')], {}, 'pipe');
+		thief.stdin.end(`${JSON.stringify({ schemaVersion: 1, attemptId: attempt, ledgerEpoch: w.epoch, service: 'e2e', operation: 'tests', profile: 'cpu', target: 'heavy' })}\n`);
+		assert.equal(await thief.gone, 4);
+		assert.equal((await w.reach(good.run.requestId, ended, 60_000)).state, 'succeeded');
+		// 落ちたテストは failed のまま。自動ではやり直さない
+		const bad = await tests('bad', 'bad');
+		assert.equal((await w.reach(bad.run.requestId, ended, 60_000)).state, 'failed');
+		// 任せた環境が居ない間は待つだけで、ほかの環境へは回さない。戻れば 1 回だけ動く
+		await w.stop(heavy);
+		await w.stop(w.heavy, 'SIGKILL');
+		const later = await tests('later', 'h2');
+		await sleep(5000);
+		assert.equal((await w.run(later.run.requestId)).state, 'reserved');
+		await w.open_heavy();
+		w.heavy_launcher();
+		assert.equal((await w.reach(later.run.requestId, ended, 60_000)).state, 'succeeded');
+		for (const name of ['good', 'bad', 'later', 'light']) assert.equal(w.starts(name), 1);
+		return '重いテストだけが別の環境で動き、結果と失敗が管制に返る。その環境が居ない間は待ち、勝手に回さず、やり直さない';
+	},
+	async lost_answers(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		for (const name of ['receipt', 'claim', 'finish']) w.near.drop.set(name, 1);
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		await until('受付と結果の送り直し', () => w.near.count('receipt') === 2 && w.near.count('finish') === 2);
+		assert.equal(w.near.count('claim'), 2);
+		assert.equal(w.starts('one'), 1);
+		// 起動の許しの返事を失ったら、起動しない
+		w.near.drop.set('launch', 1);
+		const lost = await w.order('two', 'ok');
+		await w.reach(lost.run.requestId, 'launching');
+		await sleep(4000);
+		assert.equal(w.starts('two'), 0);
+		assert.equal((await w.run(lost.run.requestId)).state, 'launching');
+		return '受付・許し・結果の返事を 1 回ずつ捨てても、製品は 1 回だけ。起動の許しの返事を捨てると 0 回で、二度は起動しない';
+	},
+	async cut_line(w) {
+		await w.product('ok', 'sleep 3; exit 0');
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		w.wire.cut();
+		await until('切れている間に製品が終わる', () => w.running('one').length === 0);
+		await sleep(2000);
+		assert.notEqual((await w.run(run.requestId)).state, 'succeeded');
+		w.wire.mend();
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		return 'ワーカーと管制の間を切り、その間に仕事が終わっても、つながり直した後に結果が入る。製品は 1 回だけ';
+	},
+	async restarts(w) {
+		await w.product('ok', 'sleep 4; exit 0');
+		const launcher = w.launcher();
+		const { run } = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		await w.stop(launcher, 'SIGKILL'); // 起動役・ワーカー・管制を、仕事の途中で強制して落とす
+		await w.stop(w.worker, 'SIGKILL');
+		await w.stop(w.control, 'SIGKILL');
+		assert.equal(w.running('one').length, 1);
+		await sleep(4000);
+		await w.open_control();
+		await w.open_worker();
+		w.launcher('launcher-again');
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		const next = await w.order('two', 'ok');
+		assert.equal((await w.reach(next.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		return '仕事の途中で起動役・ワーカー・管制を強制終了しても、仕事は続き、上げ直した後に結果が入る。次の依頼も通る';
+	},
+	async kept_result(w) {
+		await w.product('ok', 'sleep 2; exit 0');
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		await w.stop(w.control, 'SIGKILL');
+		await until('ワーカーが結果を預かり、ランナーが終わる', () => w.near.seen.some((each) => each.call === 'finish' && each.status === 202) && w.read('runner.log').includes('keeps the result'), 60_000);
+		await w.stop(w.worker, 'SIGKILL'); // 預かったまま落ちて、管制が居ない間に上がる
+		await w.open_worker();
+		assert.equal((await w.worker_status()).results.undelivered, 1);
+		await w.open_control();
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		await until('控えから消える', async () => (await w.worker_status()).results.undelivered === 0);
+		assert.equal(w.starts('one'), 1);
+		return '管制が居ない間に終わった仕事の結果をワーカーが預かり、ランナーは終わる。ワーカーを強制終了しても、上げ直した後に結果が入る';
+	},
+	async doubles(w) {
+		await w.product('ok', 'sleep 2; exit 0');
+		w.launcher('launcher-1');
+		w.launcher('launcher-2');
+		const ids = [];
+		for (let i = 0; i < 4; ++i) {
+			const { run } = await w.order(`job-${i}`, 'ok');
+			ids.push(run.requestId);
+			assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		}
+		for (let i = 0; i < 4; ++i) assert.equal(w.starts(`job-${i}`), 1);
+		// 同じ試行の番号で、ランナーをもう 2 つ動かす (終わった後と、動いている間)
+		const { run } = await w.order('last', 'ok');
+		await until('製品が始まる', () => w.starts('last') === 1);
+		const attempts = w.near.seen.filter((each) => each.call === 'reserved').flatMap((each) => JSON.parse(each.body).reserved ?? []);
+		for (const attempt of [attempts[0], attempts.at(-1)]) {
+			const extra = w.start('runner-extra', resolve(options.runner), ['--config', w.file('runner.json')], {}, 'pipe');
+			extra.stdin.end(`${JSON.stringify({ schemaVersion: 1, attemptId: attempt.attemptId, ledgerEpoch: attempt.ledgerEpoch, service: attempt.service, operation: attempt.operation, profile: attempt.profile, target: attempt.target })}\n`);
+			assert.equal(await extra.gone, 4);
+		}
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		assert.equal(w.starts('last'), 1);
+		assert.equal(w.starts('job-0'), 1);
+		return '起動役を 2 つ動かしても、1 つの依頼で製品は 1 回だけ (5 件)。同じ番号のランナーは許しが出ずに終わる';
+	},
+	async cancel(w) {
+		await w.product('long', 'setsid sh -c "sleep 300; :" "$1" & (trap "" TERM; sleep 300) & wait', { timeLimitSec: 600 });
+		w.launcher();
+		const { run } = await w.order('one', 'long');
+		await until('製品と子が動く', () => w.running('one').length >= 2);
+		assert.equal((await call(w.ports.control, 'POST', `/v1/session-runs/requests/${run.requestId}/cancel`, { body: {} })).status, 200);
+		const done = await w.reach(run.requestId, ['cancelled', 'failed', 'unknown', 'succeeded'], 60_000);
+		assert.equal(done.state, 'cancelled');
+		assert.equal(w.running('one').length, 0);
+		return '動いている仕事を取り消すと、別のセッションに逃げた子まで止まり、cancelled になる';
+	},
+	async leftover(w) {
+		await w.product('leaves', 'setsid sh -c "trap \\"\\" TERM; while :; do sleep 1; done" "$1" & sleep 1; exit 0', { cleanupSec: 6 });
+		w.launcher();
+		const { run } = await w.order('one', 'leaves');
+		const done = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000);
+		assert.equal(w.running('one').length, 0);
+		assert.equal(done.state, 'succeeded');
+		return '製品が終わった後に残る子 (止めてと頼んでも聞かない物) を、強制して止めてから結果を返す';
+	},
+	async cloud_cli(w) {
+		// 提供元の通信の出口のふり。資格の見出しを付けて、管制へ渡す。本物では、この道はまだ閉じている
+		w.egress = await new HttpDoor(w.ports.control, { 'x-concordia-exchange-credential': w.credentials['claude-cloud-a'] }).open();
+		w.doors.push(w.egress);
+		await w.product('ok', 'sleep 1; exit 0');
+		// 偽の CLI (起動役は実行ファイルだけを受けるので、sh に読ませる): 言われた文から番号を読み、「クラウドの中」でランナーを始めて、すぐ終わる
+		writeFileSync(w.file('claude'), `#!/bin/sh
+echo called >> cli-calls
+[ "$1" = --cloud ] || exit 9
+set -- $2
+printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","operation":"ok","profile":"cpu","target":"claude-cloud-a"}\\n' "$2" "$3" |
+	setsid ${resolve(options.runner)} --config ${w.file('runner-cloud.json')} > /dev/null 2>> cloud-runner.log
+`);
+		writeFileSync(w.file('terminal'), '#!/bin/sh\necho opened >> windows\nexec "$@"\n');
+		chmodSync(w.file('terminal'), 0o755);
+		w.launcher('launcher', { site: kCloudSite, cc: { http_url: `http://127.0.0.1:${w.ports.control}` }, targets: {
+			'claude-cloud-a': { type: 'claude-cli', mode: 'window', command: kShell, args: [w.file('claude'), '--cloud', 'run {attemptId} {ledgerEpoch}'], cwd: w.dir, terminal: [w.file('terminal')] },
+		} });
+		const { run } = await w.order('one', 'ok', 'claude-cloud-a');
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		await sleep(2500);
+		assert.equal(w.starts('one'), 1);
+		assert.equal(w.read('cli-calls').trim(), 'called');
+		assert.equal(w.read('windows').trim(), 'opened');
+		return '起動役が窓を 1 つ開いて (偽の) CLI を 1 回呼び、その先のランナーの結果が台帳に入る';
+	},
+	async runner_killed(w) {
+		await w.product('long', 'while :; do sleep 1; done', { timeLimitSec: 1200 });
+		w.launcher();
+		const { run } = await w.order('one', 'long');
+		await until('製品が始まる', () => w.running('one').length === 1);
+		const product = w.running('one')[0];
+		const runner = Number(/^PPid:\s+(\d+)/m.exec(readFileSync(`/proc/${product}/status`, 'utf8'))[1]);
+		assert.ok(readFileSync(`/proc/${runner}/cmdline`, 'utf8').includes(w.file('runner.json')));
+		process.kill(runner, 'SIGKILL');
+		await until('製品も終わる', () => w.running('one').length === 0, 5000);
+		const done = await w.reach(run.requestId, ['unknown', 'succeeded', 'failed'], 400_000);
+		assert.equal(done.state, 'unknown');
+		assert.equal(w.starts('one'), 1);
+		return 'ランナーを強制終了すると製品も止まり、5 分で unknown になる。自動では出し直さない';
+	},
+};
+
+// Tailscale の道だけの筋書き。この道の身元は、Cernere の一覧で決まる
+if (!kGate) Object.assign(scenarios, {
+	async authority_lost(w) {
+		await w.product('ok', 'sleep 30; exit 0');
+		w.launcher();
+		const one = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		w.cernere.kill('SIGSTOP'); // Cernere が答えなくなる
+		await sleep(25_000);
+		const two = await w.order('two', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		await sleep(3000);
+		assert.equal(w.starts('two'), 0);
+		assert.equal((await w.run(two.run.requestId)).state, 'reserved');
+		w.cernere.kill('SIGCONT');
+		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'], 120_000)).state, 'succeeded');
+		assert.equal(w.starts('two'), 1);
+		return 'Cernere が答えない間は新しい起動が 0 回で、動いていた仕事の結果は入る。戻ると 1 回だけ始まる';
+	},
+});
+
+// 公開の道だけの筋書き
+if (kGate) Object.assign(scenarios, {
+	async socket_lost(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		const route = async () => (await w.worker_status()).control.route;
+		w.wire.allow_sockets(true);
+		await until('WSS が開く', async () => (await route()) === 'wss', 70_000);
+		w.wire.allow_sockets(false); // 入り口が WebSocket だけを切って、通さなくなる
+		await until('要求 1 つずつの道に替わる', async () => (await route()) === 'https');
+		const one = await w.order('one', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(await route(), 'https');
+		w.wire.allow_sockets(true);
+		await until('WSS に戻る', async () => (await route()) === 'wss', 70_000);
+		const two = await w.order('two', 'ok');
+		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
+		assert.equal(w.starts('one') + w.starts('two'), 2);
+		return 'WSS だけが切れても、要求 1 つずつの道で依頼が最後まで進み、戻れば WSS に戻る。製品は 1 回ずつ';
+	},
+	async cernere_lost(w) {
+		await w.product('ok', 'sleep 2; exit 0');
+		w.launcher();
+		const running = await w.order('running', 'ok');
+		await until('製品が始まる', () => w.starts('running') === 1);
+		await w.web_cernere.stop();
+		assert.equal((await w.reach(running.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// ワーカーは管制が確かめるので、新しい仕事も進む
+		const fresh = await w.order('fresh', 'ok');
+		assert.equal((await w.reach(fresh.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// 管制が起動し直しても、ワーカーはつながる
+		await w.stop(w.control, 'SIGKILL');
+		await w.open_control();
+		await until('ワーカーが戻る', async () => (await w.listed())?.lastSeenAt, 90_000);
+		const again = await w.order('again', 'ok');
+		assert.equal((await w.reach(again.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// 人の操作だけが止まる
+		const refused = await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {});
+		assert.equal(refused.status, 503, JSON.stringify(refused.body));
+		await w.web_cernere.start();
+		await until('人の操作が戻る', async () => (await w.screen('/v1/admin/worker-tokens')).status === 200, 60_000);
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		return 'Cernere が止まっても、つながっているワーカーは切れず、新しい仕事も管制の再起動の後も進む。止まるのは、人のログインとトークンの発行・取り消しだけ';
+	},
+	async only_signed_in(w) {
+		const path = '/v1/admin/worker-tokens';
+		const ask = { worker: kHeavy, sites: [kHeavySite], days: 30 };
+		const refused = {
+			loopback: await call(w.ports.control, 'POST', path, { body: ask }),
+			admin_token: await w.human(path, ask),
+			no_cookie: await browse(w.ports.control, 'POST', path, { body: ask }),
+			forged_cookie: await w.screen(path, ask, { cookie: `${w.cookie.split('=')[0]}=ces_${'a'.repeat(43)}` }),
+			forged_login: await browse(w.ports.control, 'POST', path, { body: ask, headers: { 'cf-access-jwt-assertion': 'e30.e30.e30' } }),
+			other_origin: await w.screen(path, ask, { origin: 'https://evil.example' }),
+			other_site: await w.screen(path, ask, { 'sec-fetch-site': 'cross-site' }),
+		};
+		assert.deepEqual(Object.fromEntries(Object.entries(refused).map(([name, { status }]) => [name, status])), { loopback: 403, admin_token: 403, no_cookie: 401, forged_cookie: 401, forged_login: 403, other_origin: 403, other_site: 403 });
+		// 同じログインで出せて、見えるのは 1 度だけ。だれが出したかが残る
+		const token = await w.issue(kHeavy, [kHeavySite]);
+		const listed = await w.human_reads(path);
+		assert.ok(!JSON.stringify(listed.body).includes(token.slice(4)));
+		assert.match(listed.body.workers.find((row) => row.service === kHeavy).issuedBy, /^[0-9a-f-]{36}$/);
+		assert.equal((await w.screen(path, ask)).status, 409);
+		for (const name of ['cc.db', 'cc.db-wal']) if (existsSync(w.file(`db/${name}`))) assert.ok(!readFileSync(w.file(`db/${name}`), 'latin1').includes(token));
+		// 取り違えと、作り物のトークン
+		assert.equal((await w.check_worker()).code, 0);
+		const wrong = await w.check_worker({ CONCORDIA_WORKER_TOKEN: token });
+		assert.deepEqual([wrong.code, /別の名前/.test(wrong.said)], [1, true]);
+		assert.equal((await w.check_worker({ CONCORDIA_WORKER_TOKEN: `ccw_${'a'.repeat(43)}` })).code, 1);
+		// 組織から外した管理者は、もう出せない
+		await w.web_cernere.remove_admin();
+		const removed = await w.screen(`${path}/${kHeavy}/rotate`, { days: 30 });
+		assert.ok([401, 403].includes(removed.status), JSON.stringify(removed));
+		// 記録に、トークンは出ない
+		for (const log of ['control.log', 'worker.log', 'check.log']) for (const secret of [token, w.worker_tokens[kWorker]]) assert.ok(!w.read(log).includes(secret), log);
+		return 'トークンを出せるのは、Cernere でログインした管理者の画面だけ。管理トークン・同じ機械・作り物の Cookie・別の画面からの送信は全部断る。組織から外すと出せなくなる';
+	},
+	// 端末から頼み、画面で許す。--cli が要る
+	async by_terminal(w) {
+		const start = (...args) => {
+			const child = w.start('cli', resolve(options.cli), ['worker-token', ...args], { CONCORDIA_BASE_URL: `http://127.0.0.1:${w.ports.control}`, CONCORDIA_ADMIN_TOKEN: w.admin }, 'pipe');
+			child.said = '';
+			child.stdout.on('data', (data) => { child.said += data; });
+			return child;
+		};
+		const codes = () => [...w.read('cli.log').matchAll(/^ {2}([A-Z2-9]{4}-[A-Z2-9]{4})$/gm)].map(([, code]) => code);
+		const path = (code, rest = '') => `/v1/admin/worker-tokens/requests/${code}${rest}`;
+		const issue = start('issue', '--worker', kHeavy, '--sites', kHeavySite, '--days', '7');
+		const code = await until('合言葉が出る', () => codes()[0]);
+		// 頼んだだけでは何も変わらない。管理トークンでは許せず、中身も見られない
+		assert.equal((await w.human(path(code, '/approve'), {})).status, 403);
+		assert.equal((await w.human_reads(path(code))).status, 403);
+		assert.equal(await w.listed(kHeavy), undefined);
+		const asked = await w.screen(path(code));
+		assert.deepEqual(asked.body, { action: 'issue', worker: kHeavy, sites: [kHeavySite], days: 7 });
+		const approved = await w.screen(path(code, '/approve'), {});
+		assert.equal(approved.body.state, 'approved');
+		assert.ok(!JSON.stringify(approved.body).includes('ccw_')); // 許した画面には値が出ない
+		assert.equal((await w.screen(path(code, '/approve'), {})).status, 404); // 2 度は許せない
+		assert.equal(await issue.gone, 0);
+		assert.match(issue.said, /^ccw_[A-Za-z0-9_-]{43}\n$/); // 標準出力は値だけ
+		w.worker_tokens[kHeavy] = issue.said.trim();
+		assert.equal((await w.check_worker(w.gate_env(kHeavy))).code, 0);
+		assert.ok(!w.read('cli.log').includes(issue.said.trim()));
+		// 断る
+		const revoke = start('revoke', '--worker', kHeavy);
+		const second = await until('2 つ目の合言葉', () => codes()[1]);
+		assert.equal((await w.screen(path(second, '/decline'), {})).body.state, 'declined');
+		assert.equal(await revoke.gone, 1);
+		assert.equal((await w.check_worker(w.gate_env(kHeavy))).code, 0);
+		return '端末から頼むと合言葉が出て、ログインした管理者が画面で許した時だけ、その端末にトークンが 1 度出る。断れば何も変わらない';
+	},
+	async revoked(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		if (kRoute === 'gate') await until('WSS が開く', async () => (await w.listed()).connected, 70_000);
+		const began = Date.now();
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		if (kRoute === 'gate') await until('接続が切れる', async () => (await w.worker_status()).control.route !== 'wss');
+		const cut = Date.now() - began;
+		assert.equal((await w.check_worker()).code, 1);
+		const { run } = await w.order('one', 'ok');
+		await sleep(5000);
+		assert.equal(w.starts('one'), 0);
+		assert.equal((await w.run(run.requestId)).state, 'reserved');
+		await w.stop(w.worker);
+		await w.issue(kWorker, [kSite]);
+		await w.open_worker();
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.equal(w.starts('one'), 1);
+		return `取り消した機械は${kRoute === 'gate' ? ` ${cut} ミリ秒で切れて` : ''}何も始められず、新しいトークンを置くと、待っていた依頼が 1 回だけ動く`;
+	},
+	async rotated(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		const old = w.worker_tokens[kWorker];
+		const made = await w.screen(`/v1/admin/worker-tokens/${kWorker}/rotate`, { days: 30 });
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		// 置き換えるまで、前のトークンで動き続ける
+		const one = await w.order('one', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		await w.stop(w.worker);
+		w.worker_tokens[kWorker] = made.body.token;
+		await w.open_worker();
+		const two = await w.order('two', 'ok');
+		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.ok((await w.listed()).previousUntil);
+		assert.equal((await w.check_worker({ CONCORDIA_WORKER_TOKEN: old })).code, 0);
+		assert.equal(w.starts('one') + w.starts('two'), 2);
+		return 'トークンを入れ替えても仕事が止まらず、控えもそのまま使える。前の物は 1 時間だけ残る';
+	},
+});
+
+const names = options.only ? options.only.split(',') : Object.keys(scenarios).filter((name) => (options.slow || name !== 'runner_killed') && (options.cli || name !== 'by_terminal'));
+const results = await Promise.all(names.map(async (name) => {
+	const world = new World(name);
+	const began = Date.now();
+	let failed;
+	let said;
+	try {
+		await world.open();
+		said = await scenarios[name](world);
+	} catch (error) {
+		failed = error;
+	}
+	await world.close(failed).catch((error) => { failed ??= error; });
+	const time = `${Math.round((Date.now() - began) / 1000)} 秒`;
+	console.log(failed ? `not ok - ${name} (${time})\n  ${failed.stack}\n  記録: ${world.dir}` : `ok - ${name} (${time}): ${said}`);
+	return !failed;
+}));
+console.log(`# scenarios ${results.length} fail ${results.filter((ok) => !ok).length}`);
+process.exitCode = results.every(Boolean) ? 0 : 1;

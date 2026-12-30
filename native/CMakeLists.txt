@@ -117,11 +117,20 @@ add_library(concordia_core STATIC
 	src/auto_loop/reporter.cpp
 	src/auto_loop/store.cpp
 	src/auto_loop/view.cpp
+	src/session_runs/answers.cpp
+	src/session_runs/calls.cpp
 	src/session_runs/catalog.cpp
 	src/session_runs/claims.cpp
 	src/session_runs/contract.cpp
 	src/session_runs/epoch.cpp
 	src/session_runs/ledger.cpp
+	src/harness_events/batch.cpp
+	src/harness_ledger/ledger.cpp
+	src/state_mirror/envelope.cpp
+	src/state_mirror/list_reporter.cpp
+	src/state_mirror/mirror.cpp
+	src/state_mirror/outbox.cpp
+	src/state_mirror/revisor_reporter.cpp
 	src/loops/definitions.cpp
 	src/loops/transition.cpp
 	src/loops/step_store.cpp
@@ -228,6 +237,7 @@ add_library(concordia_core STATIC
 	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
 	src/http/access.cpp
+	src/http/local_names.cpp
 	src/http/actio_chat_routes.cpp
 	src/web_sso/policy.cpp
 	src/web_sso/config.cpp
@@ -352,6 +362,7 @@ add_library(concordia_core STATIC
 	src/http/work_routes.cpp
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
+	src/http/worker_token_routes.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
@@ -365,6 +376,7 @@ add_library(concordia_core STATIC
 	src/interfaces/catalog.cpp
 	src/interfaces/catalog_table.cpp
 	src/interfaces/cli.cpp
+	src/interfaces/worker_token_command.cpp
 	src/interfaces/clients.cpp
 	src/interfaces/fields.cpp
 	src/interfaces/mcp.cpp
@@ -524,6 +536,7 @@ add_library(concordia_core STATIC
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
 	src/app/gate_facts_runtime.cpp
+	src/app/state_mirror_runtime.cpp
 	src/app/nexus_inbound.cpp
 	src/app/session_chat_runtime.cpp
 	src/app/proposal_dictionary.cpp
@@ -545,7 +558,7 @@ target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapill
 concordia_configure_target(concordia_core)
 
 add_executable(concordia src/main.cpp)
-target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain)
+target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
 
@@ -560,6 +573,19 @@ concordia_configure_target(concordia-cli)
 add_executable(concordia-mcp src/mcp_main.cpp)
 target_link_libraries(concordia-mcp PRIVATE concordia_core)
 concordia_configure_target(concordia-mcp)
+
+# 届ける 1 組 (native/tools/package.mjs)。実行ファイルと、OS の部品でない共有ライブラリを 1 つのフォルダに並べる
+set(CONCORDIA_PROGRAMS concordia concordia-cli concordia-mcp concordia-management-mcp)
+if(UNIX)
+	set_target_properties(${CONCORDIA_PROGRAMS} PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+install(TARGETS ${CONCORDIA_PROGRAMS} RUNTIME DESTINATION . COMPONENT package)
+if(WIN32)
+	# vcpkg の DLL は、ビルドが実行ファイルの隣に写している
+	install(DIRECTORY "$<TARGET_FILE_DIR:concordia>/" DESTINATION . COMPONENT package FILES_MATCHING PATTERN "*.dll")
+else()
+	install(TARGETS lorica_contracts LIBRARY DESTINATION . COMPONENT package NAMELINK_SKIP)
+endif()
 
 
 if(CONCORDIA_NATIVE_TESTS)
@@ -676,8 +702,12 @@ if(CONCORDIA_NATIVE_TESTS)
 		session_runs_rules
 		session_runs_flow
 		session_runs_restore
+		state_mirror
+		state_mirror_reporter
+		harness_ledger
 		loops
 		loops_view
+		local_names
 		github_issues
 		org_notices
 		unicode
@@ -689,6 +719,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		concordia_configure_test(concordia_test_${name})
 		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
 	endforeach()
+	#本物の Revisor とつなぐ試験 (tests/e2e/state_mirror_revisor.mjs) の片側。CTest には入れない
+	add_executable(concordia_state_mirror_trial tests/e2e/state_mirror_trial.cpp)
+	target_link_libraries(concordia_state_mirror_trial PRIVATE concordia_core)
+	concordia_configure_target(concordia_state_mirror_trial)
 	#gh の起動のテストは身代わりの実行ファイルを gh として置く
 	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)
 	concordia_configure_target(concordia_fake_gh)
@@ -710,6 +744,10 @@ add_subdirectory(src/ana)
 
 # サービス間の通信
 add_subdirectory(src/chain)
+
+# 各環境に置く子の Cc (別のプログラム)
+add_subdirectory(src/worker_gate)
+add_subdirectory(src/worker)
 
 # 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)
 add_subdirectory(fuzz)

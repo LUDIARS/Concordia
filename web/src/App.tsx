@@ -1,6 +1,7 @@
 import { Route, Routes, useMatch } from "react-router-dom";
 import { Nav, type NavItem } from "./components/Nav.js";
 import { Monitor } from "./pages/Monitor.js";
+import { WorkerTokens } from "./pages/WorkerTokens.js";
 import { Work } from "./pages/Work.js";
 import { Chores } from "./pages/Chores.js";
 import { Desk } from "./pages/Desk.js";
@@ -74,6 +75,7 @@ const NAV: NavItem[] = [
   { to: "/ws-cleanup", label: "整理", section: "運用" },
   { to: "/library", label: "記憶整理", section: "運用" },
   { to: "/federation", label: "拠点", section: "運用" },
+  { to: "/workers", label: "ワーカー", section: "運用" },
   { to: "/muse-instructions", label: "Muse 指令", section: "運用" },
   { to: "/rules", label: "ルール", section: "運用" },
   { to: "/dictionary", label: "組織の辞書", section: "運用" },
@@ -149,6 +151,7 @@ export function App() {
           <Route path="/staff" element={<Staff />} />
           <Route path="/subsidiaries" element={<Subsidiaries />} />
           <Route path="/federation" element={<Federation />} />
+          <Route path="/workers" element={<WorkerTokens />} />
           <Route path="/muse-instructions" element={<MuseInstructions />} />
           <Route path="/rules" element={<Rules />} />
           <Route path="/projects" element={<ProjectCodes />} />

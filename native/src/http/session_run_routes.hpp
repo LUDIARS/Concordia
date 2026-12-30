@@ -31,8 +31,12 @@ inline constexpr std::string_view kExchangeCredentialHeader = "x-concordia-excha
 struct SessionRunRouteDeps {
 	session_runs::Ledger* ledger = nullptr;	//無ければ 503
 	federation::SitesRepo* sites = nullptr;	//無ければ起動役の口は 503 nexus_unavailable
+	std::function<lapilli::json::Json()> workers;	//つないでくるワーカー用 Cc の一覧 (CONCORDIA_WORKER_LISTEN のときだけ)
 	std::function<void(const std::string&)> log;	//台帳を使えないときの記録 (鍵や本文は渡さない)
 };
+
+//authorization の Bearer の値。無い・形が違えば空
+std::optional<std::string> bearer_key(const lapilli::http::ServerRequest& request);
 
 std::optional<lapilli::http::ServerResponse> handle_session_runs(const SessionRunRouteDeps& deps, const lapilli::http::ServerRequest& request, const RequestContext& context);
 

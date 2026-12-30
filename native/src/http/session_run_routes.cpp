@@ -5,7 +5,7 @@
 #include "federation/transport_policy.hpp"
 #include "http/admin_guard.hpp"
 #include "http/nexus_caller.hpp"
-#include "shared/iso_time.hpp"
+#include "session_runs/answers.hpp"
 
 #include <lapilli/text.hpp>
 
@@ -24,7 +24,6 @@ namespace {
 constexpr std::string_view kRoot = "/v1/session-runs";
 constexpr std::string_view kNexusRoot = "/v1/nexus/session-runs";
 constexpr std::string_view kAdminRoot = "/v1/admin/session-runs";
-constexpr std::string_view kBearer = "Bearer ";
 
 //鍵と資格を含む答えがあるので、どれも残させない
 ServerResponse private_json(int status, const Json& body) {
@@ -33,16 +32,7 @@ ServerResponse private_json(int status, const Json& body) {
 	return response;
 }
 
-Json reason_json(const std::optional<runs::Refusal>& refusal) { return refusal ? Json(std::string(runs::name_of(*refusal))) : Json(nullptr); }
-Json time_json(std::int64_t at) { return Json(shared::format_iso_ms(at)); }
-
-std::optional<std::string> bearer(const ServerRequest& request) {
-	const auto header = request.header("authorization");
-	if (!header) return std::nullopt;
-	const auto value = lapilli::text::js_trim(*header);
-	if (value.size() <= kBearer.size() || !value.starts_with(kBearer)) return std::nullopt;
-	return value.substr(kBearer.size());
-}
+ServerResponse answered(const runs::CallAnswer& answer) { return private_json(answer.status, answer.body); }
 
 // ---- 依頼元 ----
 
@@ -87,49 +77,15 @@ ServerResponse requests(const SessionRunRouteDeps& deps, const ServerRequest& re
 
 // ---- ランナー ----
 
-ServerResponse claim(runs::Ledger& ledger, const ServerRequest& request) {
-	const auto credential = request.header(kExchangeCredentialHeader);
-	if (!credential || credential->empty()) return error_response(401, "unauthorized");
-	const auto parsed = runs::parse_claim(request.body);
-	if (!parsed.value) return invalid_report(parsed.error);
-	const auto answer = ledger.claim(std::string(*credential), *parsed.value);
-	if (!answer.authorized) return error_response(401, "unauthorized");
-	if (answer.refusal) return private_json(200, Json{{"ok", true}, {"granted", false}, {"reason", reason_json(answer.refusal)}});
-	return private_json(200, Json{{"ok", true}, {"granted", true}, {"reason", nullptr}, {"key", answer.key}, {"work", answer.work}, {"leaseExpiresAt", time_json(answer.lease_expires_at)},
-		{"expiresAt", time_json(answer.expires_at)}});
-}
-
-ServerResponse report(runs::Ledger& ledger, const ServerRequest& request) {
-	const auto key = bearer(request);
-	if (!key) return error_response(401, "unauthorized");
-	const auto parsed = runs::parse_report(request.body);
-	if (!parsed.value) return invalid_report(parsed.error);
-	const auto answer = ledger.report(*key, *parsed.value);
-	if (!answer.authorized) return error_response(401, "unauthorized");
-	return private_json(200, Json{{"ok", true}, {"accepted", !answer.refusal}, {"reason", reason_json(answer.refusal)},
-		{"leaseExpiresAt", answer.refusal ? Json(nullptr) : time_json(answer.lease_expires_at)}, {"cancel", answer.cancel || answer.refusal.has_value()}});
-}
-
-ServerResponse finish(runs::Ledger& ledger, const ServerRequest& request) {
-	const auto key = bearer(request);
-	if (!key) return error_response(401, "unauthorized");
-	const auto parsed = runs::parse_finish(request.body);
-	if (!parsed.value) return invalid_report(parsed.error);
-	const auto answer = ledger.finish(*key, *parsed.value);
-	if (!answer.authorized) return error_response(401, "unauthorized");
-	const char* status = answer.refusal ? "rejected" : answer.duplicate ? "duplicate" : "accepted";
-	return private_json(200, Json{{"ok", true}, {"status", status}, {"reason", reason_json(answer.refusal)}, {"state", std::string(runs::name_of(answer.state))}});
-}
-
 ServerResponse attempts(const SessionRunRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::vector<std::string>& parts) {
 	//交換用の資格を提供元の出口で付ける形を本物で確かめるまで、外からは受けない
 	if (context.public_side) return error_response(403, "not_public");
 	if (!federation::is_allowed_federation_remote(request.remote_address)) return error_response(403, "remote_not_allowed");
-	const bool known = parts.size() == 2 && (parts[1] == "claim" || parts[1] == "report" || parts[1] == "finish");
-	if (!known) return error_response(404, "not_found");
+	const auto call = parts.size() == 2 ? runs::parse_attempt_call(parts[1]) : std::nullopt;
+	if (!call) return error_response(404, "not_found");
 	if (request.method != "POST") return error_response(405, "method_not_allowed");
-	if (parts[1] == "claim") return claim(*deps.ledger, request);
-	return parts[1] == "report" ? report(*deps.ledger, request) : finish(*deps.ledger, request);
+	const auto proof = *call == runs::AttemptCall::Claim ? request.header(kExchangeCredentialHeader) : bearer_key(request);
+	return answered(runs::answer_attempt(*deps.ledger, *call, proof.value_or(""), request.body));
 }
 
 ServerResponse callers(const SessionRunRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
@@ -149,23 +105,10 @@ ServerResponse callers(const SessionRunRouteDeps& deps, const ServerRequest& req
 ServerResponse launcher(const SessionRunRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
 	auto caller = authenticate_nexus(deps.sites, request, context);
 	if (caller.rejection) return std::move(*caller.rejection);
-	const auto& site_id = *caller.site_id;
-	if (rest.empty()) {
-		if (!is_read(request)) return error_response(405, "method_not_allowed");
-		return private_json(200, Json{{"ok", true}, {"reserved", deps.ledger->reserved(site_id)}});
-	}
-	if (rest != "launch" && rest != "receipt") return error_response(404, "not_found");
-	if (request.method != "POST") return error_response(405, "method_not_allowed");
-	if (rest == "launch") {
-		const auto parsed = runs::parse_launch(request.body);
-		if (!parsed.value) return invalid_report(parsed.error);
-		const auto answer = deps.ledger->launch(site_id, *parsed.value);
-		return private_json(200, Json{{"ok", true}, {"granted", !answer.refusal}, {"reason", reason_json(answer.refusal)}, {"claimBy", answer.refusal ? Json(nullptr) : time_json(answer.claim_by)}});
-	}
-	const auto parsed = runs::parse_receipt(request.body);
-	if (!parsed.value) return invalid_report(parsed.error);
-	const auto refusal = deps.ledger->receipt(site_id, *parsed.value);
-	return private_json(200, Json{{"ok", true}, {"recorded", !refusal}, {"reason", reason_json(refusal)}});
+	const auto call = rest.empty() ? std::optional(runs::LauncherCall::Reserved) : runs::parse_launcher_call(rest);
+	if (!call || rest == runs::name_of(runs::LauncherCall::Reserved)) return error_response(404, "not_found");
+	if (rest.empty() ? !is_read(request) : request.method != "POST") return error_response(405, "method_not_allowed");
+	return answered(runs::answer_launcher(*deps.ledger, *call, *caller.site_id, request.body));
 }
 
 // ---- 人 ----
@@ -228,7 +171,10 @@ ServerResponse decide(runs::Ledger& ledger, const std::vector<std::string>& part
 ServerResponse admin(const SessionRunRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
 	if (is_read(request)) {
 		if (auto rejected = viewer_rejection(request, context)) return std::move(*rejected);
-		return rest.empty() ? private_json(200, deps.ledger->admin_view()) : error_response(404, "not_found");
+		if (!rest.empty()) return error_response(404, "not_found");
+		auto view = deps.ledger->admin_view();
+		view["workers"] = deps.workers ? deps.workers() : Json::array();
+		return private_json(200, view);
 	}
 	if (request.method != "POST" || rest.empty()) return error_response(405, "method_not_allowed");
 	auto proof = human_proof(context);
@@ -243,6 +189,15 @@ ServerResponse answer(const SessionRunRouteDeps& deps, const ServerRequest& requ
 }
 
 } // namespace
+
+std::optional<std::string> bearer_key(const ServerRequest& request) {
+	constexpr std::string_view kBearer = "Bearer ";
+	const auto header = request.header("authorization");
+	if (!header) return std::nullopt;
+	const auto value = lapilli::text::js_trim(*header);
+	if (value.size() <= kBearer.size() || !value.starts_with(kBearer)) return std::nullopt;
+	return value.substr(kBearer.size());
+}
 
 std::optional<ServerResponse> handle_session_runs(const SessionRunRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	if (!path_below(request.path, kNexusRoot) && !path_below(request.path, kAdminRoot) && !path_below(request.path, kRoot)) return std::nullopt;

@@ -4,6 +4,7 @@
   "membership": [
     { "pathPattern": "(^|/)native/src/chain/" },
     { "pathPattern": "(^|/)native/tests/chain/" },
+    { "pathPattern": "(^|/)native/tests/e2e/fake_cernere_main\\.cpp$" },
     { "pathPattern": "(^|/)native/cmake/ConcordiaChainDependencies\\.cmake$" },
     { "pathPattern": "(^|/)spec/feature/service-chain\\.md$" },
     { "pathPattern": "(^|/)spec/feature/screen-chains\\.md$" }

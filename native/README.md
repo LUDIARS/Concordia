@@ -14,6 +14,21 @@ ctest --test-dir build/native --output-on-failure
 
 Boost のアーカイブを展開するときに文字コードで失敗する環境では、`LC_ALL=C.UTF-8` を付けて cmake を実行する。
 
+## 届ける 1 組
+
+CI (`.github/workflows/native.yml`) は、テストに通ったビルドを画面 (`web/dist`) と合わせて 1 組にし、別のフォルダに広げて起動まで確かめてから成果物に残す。名前は `concordia-native-linux-x64` と `concordia-native-windows-x64`。main の物は 90 日、枝の物は 7 日で消える。
+
+受け取った PC では、使うコミットを自分で書いて確かめる。コミット・OS・CPU・SHA-256 のどれかが違うと広げない。
+
+```sh
+node native/tools/package.mjs check --from <成果物のフォルダ> --revision <コミットの 40 桁> --to <無いか空のフォルダ>
+node native/tools/package.mjs smoke --dir <広げたフォルダ>
+```
+
+`smoke` は空の DB と仮の設定で起動して止めるだけで、外のサービスにも本番の DB にもつながない。動かす PC に要る物は、Linux は OpenSSL 3 と SQLite3 (Ubuntu 24.04 の `libssl3t64`・`libsqlite3-0`)、Windows は Visual C++ の再頒布可能パッケージ (2015-2022、x64)。広げたフォルダの中の実行ファイルと共有ライブラリは、分けて置かない。
+
+ワーカー用 Cc (`concordia-worker`) は別の 1 組で、管制の 1 組には入らない。成果物の名前は `concordia-worker-native-linux-x64` と `concordia-worker-native-windows-x64`。`check` と `smoke` は同じ形で使う。
+
 ## 起動 (確認用)
 
 | env | 意味 |
@@ -73,6 +88,9 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_SESSION_RUNS` | `1` で、登録したワークフローの仕事をクラウドのセッションで 1 回だけ動かす台帳 (`/v1/session-runs`・`/v1/nexus/session-runs`・`/v1/admin/session-runs`) を開く。Cc は実行権と 1 回限りの鍵を出すだけで、セッションは起こさない。`CONCORDIA_DB_PATH` と下の 2 つが要る (欠ければ起動しない)。起動役が呼ぶ口には `CONCORDIA_FEDERATION_LISTEN=1` も要る。`1`・`0` 以外は起動しない。既定は切 (切なら 503 `session_runs_disabled`)。形は `spec/feature/session-runs.md` |
 | `CONCORDIA_SESSION_RUN_SECRET` | 鍵を計算するための Cc の秘密 (32 バイト以上)。起動時に読み取って環境から外し、ログ・応答に出さない。変えると、動いている実行の送り直しに答えられなくなる |
 | `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 台帳の世代の控えのファイル (DB のフォルダの外の絶対パス)。DB が前の控えに戻されたことを、これと比べて見つける。DB と一緒に控え・復元の対象にしない |
+| `CONCORDIA_WORKER_LISTEN`・`CONCORDIA_WORKERS` | 任意。各環境のワーカー用 Cc (別のプログラム `concordia-worker`) からの取り次ぎを受ける。待ち受ける `<番地>:<port>` (loopback か Tailscale の数字の番地だけ) と、受けてよいワーカーと任せる拠点の JSON の配列。片方だけなら起動しない。`CONCORDIA_SERVICE_LINK=1`・`CONCORDIA_SESSION_RUNS=1`・`CONCORDIA_FEDERATION_LISTEN=1` も要る。形は `spec/feature/session-run-relay.md`。ワーカーの側の設定は `spec/feature/execution-worker.md` |
+| `CONCORDIA_WORKER_GATE_URL`・`_PORT`・`_KEY` | 任意。ワーカーを公開の 443 から受ける。公開の URL、127.0.0.1 で待つ port、答えに署名する Ed25519 の秘密鍵 (PEM、秘匿値)。3 つそろった時だけ開く。上と同じ 3 つの設定も要る。形は `spec/feature/worker-gate.md` |
+| `CONCORDIA_STATE_MIRROR_DB_PATH` | 任意。ワーカーが送る状態の写しを置く、本体とは別の DB の絶対パス。無ければ受けない (`spec/feature/state-mirror.md`) |
 | `CONCORDIA_LOOPS` | `1` で、ワークフローのループを見せる画面 `/loops` と `/v1/loops` を開き、段の移りを表 `loop_steps` に残す (P9、決定 89)。`CONCORDIA_DB_PATH` が要る。ほかの台帳は読むだけで、ワークフローを止める・進める口は無い。既定は切で、切なら表も作らない。約束は `spec/feature/workflow-loops.md` |
 | `CONCORDIA_INSTRUCTIONS_PUBLIC_HOST` | `/v1/instructions` を外へ出すホスト名。この宛先とトンネル経由の要求は、設定 `agent_instructions.intake_token` の鍵が要る |
 | `CONCORDIA_WIDGET_CALLER_TOKEN` / `CONCORDIA_REMOTE_CALLER_TOKEN` | 持ち主の窓口を呼ぶウィジェットと、離れた窓口 (remote MCP) の呼び出し元の鍵。起動時に読み取って環境から外す。無ければその入口は閉じたまま |
@@ -132,6 +150,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
 | `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |
 | `CONCORDIA_SECRET_KEY` | 拠点のトークン・LINE の秘密値・Discord のチャットの中継トークン・Revisor の workflow token (`revisor_config`) を復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
+| `CONCORDIA_LOCAL_HOST_NAMES` | 任意。手元の口を開く名前 (カンマ区切り、ホスト名だけ)。数字の番地・`localhost`・1 語の名前 (PC の名前)・`.localhost`・`.local`・`.ts.net` は書かなくても答える。ほかの名前で来た要求は 403 `host_not_allowed` (公開ホストとトンネルからの要求は別)。書き間違いがあれば起動しない |
 | `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (欠ければ起動しない) |
 | `CONCORDIA_ADMIN_TOKEN` | 管理トークン。ヘッダー `x-concordia-admin-token` が一致した要求だけ管理者として見る (owner 付きの要件・タスク台帳)。起動時に env から消す |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |

@@ -1,0 +1,60 @@
+# ワーカー用の入り口: CloudFront から来た TLS を受けて、管制の専用の口 (127.0.0.1) へ渡す nginx の設定のひな形。
+# 説明: spec/feature/worker-gate.md 第 9 章。http { } の中から include する (conf.d に置く)。
+#   @LISTEN@   443                    @NAME@       ワーカーがつなぐ公開の名前
+#   @GATE@     CONCORDIA_WORKER_GATE_PORT           @CERT@・@KEY@ 公開の名前の証明書 (中間も含む) と鍵
+#   @SECRET@   CloudFront が付ける合言葉のファイル。1 行に `"値" 1;`。root だけが読める。入れ替えの間だけ 2 行
+#   @ACME@     証明書の更新の確かめに使うフォルダ
+# 記録には、見出しも本文も書かない。本文は一時ファイルにも書かない。
+
+map_hash_bucket_size 128;	# 64 文字の合言葉が入る大きさ。既定のままだと nginx が始まらない
+map $http_x_origin_verify $worker_from_front {
+	default 0;
+	include @SECRET@;
+}
+log_format worker_entrance '$time_iso8601 $status $request_method $uri $request_time $upstream_status';
+
+server {
+	listen @LISTEN@ ssl default_server;
+	server_name @NAME@;
+	server_tokens off;
+	ssl_certificate @CERT@;
+	ssl_certificate_key @KEY@;
+	ssl_protocols TLSv1.2 TLSv1.3;
+	access_log @LOG@ worker_entrance;
+
+	client_header_timeout 10s;
+	client_body_timeout 10s;
+	client_max_body_size 1m;
+	client_body_buffer_size 1m;
+	proxy_max_temp_file_size 0;
+	proxy_connect_timeout 5s;
+	proxy_read_timeout 20s;
+
+	if ($worker_from_front = 0) {
+		return 403;
+	}
+
+	proxy_set_header Host $http_host;
+	proxy_set_header X-Origin-Verify "";
+
+	location = /worker/call {
+		proxy_pass http://127.0.0.1:@GATE@;
+	}
+	location = /worker/ws {
+		proxy_pass http://127.0.0.1:@GATE@;
+		proxy_http_version 1.1;
+		proxy_set_header Host $http_host;
+		proxy_set_header X-Origin-Verify "";
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection "upgrade";
+		# 25 秒ごとに両側が確かめ合う。それが 2 回抜けたら切る
+		proxy_read_timeout 75s;
+		proxy_send_timeout 75s;
+	}
+	location ^~ /.well-known/acme-challenge/ {
+		root @ACME@;
+	}
+	location / {
+		return 404;
+	}
+}

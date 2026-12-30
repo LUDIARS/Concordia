@@ -28,6 +28,7 @@ enum class Denial {
 	InputOutOfScope,
 	TargetNotRegistered,
 	TargetNotVerified,
+	NotCloudEligible,	//クラウドへ出してよい証拠 (委託条件) が登録に無い
 	UsageLimit,
 	SameRequestActive,
 	SameRequestUnknown,
@@ -47,6 +48,7 @@ struct Operation {
 	std::int64_t time_limit_ms = 0;
 	std::int64_t cleanup_ms = 0;
 	bool automatic = false;	//人の判断を挟まずに進めてよいか
+	bool cloud_eligible = false;	//委託条件の証拠が登録にある
 };
 
 struct Limits {
@@ -65,10 +67,16 @@ struct Workflow {
 	[[nodiscard]] const Operation* find(std::string_view service, std::string_view operation) const;
 };
 
+//起動先の種類。クラウドのセッションか、ワーカー用 Cc のある環境か (spec/feature/session-run-relay.md)
+enum class Provider { ClaudeCloud, Worker };
+std::string_view name_of(Provider value);
+std::optional<Provider> parse_provider(std::string_view text);
+
 //起動先。鍵の値を LLM に見せずに渡せるかは人が確かめる
 struct TargetForm {
 	std::string id;
-	std::string environment_id;
+	Provider provider = Provider::ClaudeCloud;
+	std::string environment_id;	//クラウドの環境の番号、またはワーカーのサービスの名前
 	std::string launcher_site;	//起動してよい拠点
 };
 
@@ -77,13 +85,15 @@ struct WorkflowState {
 	std::int64_t failures = 0;	//続けて失敗した数
 };
 struct TargetState {
+	Provider provider = Provider::ClaudeCloud;
 	bool verified = false;
 	bool blocked = false;	//使用量の上限で止めている
 };
 
 //登録の範囲と状態だけで決まる分。同時数・1 日の数・同じ依頼は台帳が確かめる。current は今の版、無ければ登録なし
 std::optional<Denial> scope_denial(const Submission& submission, const Workflow* current, const WorkflowState& state);
-std::optional<Denial> target_denial(const std::optional<TargetState>& target);
+//operation は、登録に無ければ nullptr (範囲の側で先に断る)
+std::optional<Denial> target_denial(const std::optional<TargetState>& target, const Operation* operation);
 
 //本文は登録した形のまま DB に残し、読むときも同じ検査を通す
 nexus::Parsed<Workflow> parse_workflow(std::string_view text);

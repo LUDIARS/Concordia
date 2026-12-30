@@ -13,11 +13,19 @@ std::expected<std::unique_ptr<Runtime>, std::string> Runtime::start(const LinkCo
 	ensure_operation_ledger_schema(db);
 	auto out = std::make_unique<Runtime>(Started());
 	ServiceLink::MakeOperations operations;
-	if (config.delegation) {
+	if (config.delegation || config.remote) {
 		operations = [&](const portus::ServiceTrust& trust) {
-			out->delegations_ = std::make_unique<DelegationService>(DelegationServiceOptions{
-				.has_scope = [&trust](std::string_view service, std::string_view scope) { return trust.has_scope(service, scope); }, .log = log});
-			return out->delegations_->operations();
+			const auto has_scope = [&trust](std::string_view service, std::string_view scope) { return trust.has_scope(service, scope); };
+			std::vector<celeritas::Operation> taken;
+			if (config.delegation) {
+				out->delegations_ = std::make_unique<DelegationService>(DelegationServiceOptions{.has_scope = has_scope, .log = log});
+				taken = out->delegations_->operations();
+			}
+			if (config.remote) {
+				out->run_relay_ = std::make_unique<RunRelayService>(RunRelayService::Options{.has_scope = has_scope, .workers = config.workers, .serves = {}, .authority_open = [runtime = out.get()] { return runtime->authority_open(); }, .now_ms = shared::now_ms, .log = log});
+				for (auto& operation : out->run_relay_->operations()) taken.push_back(std::move(operation));
+			}
+			return taken;
 		};
 	}
 	auto link = ServiceLink::start(config, log, operations);

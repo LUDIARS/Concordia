@@ -163,6 +163,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (auto hooks = handle_hook_log(deps_.hook_log, request, context)) return std::move(*hooks);	//handle_nexus は知らない道を 404 にするので先に
 	if (auto work = handle_work(deps_.work, request, context)) return std::move(*work);
 	if (auto facts = handle_gate_facts(deps_.gate_facts, request, context)) return std::move(*facts);
+	if (auto tokens = handle_worker_tokens(deps_.worker_tokens, request, context)) return std::move(*tokens);
 	if (auto runs = handle_session_runs(deps_.session_runs, request, context)) return std::move(*runs);
 	if (auto loops = handle_loops(deps_.loops, request, context)) return std::move(*loops);
 	if (auto loop = handle_auto_loop(deps_.auto_loop, request, context)) return std::move(*loop);

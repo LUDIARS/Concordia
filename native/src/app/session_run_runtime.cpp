@@ -44,7 +44,7 @@ SessionRunRuntime::SessionRunRuntime(lapilli::sqlite::Database db, SessionRunCon
 	  sweeper_("session run sweep", kSweepEvery, [this] { ledger_.sweep(); }, log_, true) {}
 
 void SessionRunRuntime::connect(http::RouteDeps& deps) {
-	deps.session_runs = {&ledger_, deps.nexus.sites, log_};
+	deps.session_runs = {&ledger_, deps.nexus.sites, {}, log_};
 	const auto status = ledger_.status();
 	log_("session runs on (epoch " + status.epoch + (status.halted ? "; halted: the ledger was restored and waits for a person" : "") + "; Cc starts no cloud session by itself" +
 		(deps.nexus.sites ? "" : "; the launcher needs CONCORDIA_FEDERATION_LISTEN=1") + ")");

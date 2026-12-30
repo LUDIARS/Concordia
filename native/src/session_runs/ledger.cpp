@@ -139,8 +139,12 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 	org::ensure_table(db, "session_run_ledger",
 		"CREATE TABLE session_run_ledger (id INTEGER PRIMARY KEY CHECK (id=1), counter INTEGER NOT NULL, epoch TEXT NOT NULL, sequence INTEGER NOT NULL, halted INTEGER NOT NULL, "
 		"halt_reason TEXT NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL)");
+	//起動先の種類を足す前に作られた表には、列だけを足す (前の行は全部クラウド)
+	if (const auto columns = db.table_columns("session_run_targets"); !columns.empty() && std::ranges::find(columns, "provider") == columns.end()) {
+		db.exec("ALTER TABLE session_run_targets ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude-cloud'");
+	}
 	org::ensure_table(db, "session_run_targets",
-		"CREATE TABLE session_run_targets (id TEXT PRIMARY KEY, environment_id TEXT NOT NULL, launcher_site TEXT NOT NULL, credential_hash TEXT NOT NULL UNIQUE, verified INTEGER NOT NULL, "
+		"CREATE TABLE session_run_targets (id TEXT PRIMARY KEY, provider TEXT NOT NULL DEFAULT 'claude-cloud', environment_id TEXT NOT NULL, launcher_site TEXT NOT NULL, credential_hash TEXT NOT NULL UNIQUE, verified INTEGER NOT NULL, "
 		"blocked INTEGER NOT NULL, blocked_until INTEGER, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL)");
 	org::ensure_table(db, "session_run_workflows",
 		"CREATE TABLE session_run_workflows (workflow_id TEXT NOT NULL, version TEXT NOT NULL, definition TEXT NOT NULL, registered_at INTEGER NOT NULL, registered_by TEXT NOT NULL, "
@@ -205,10 +209,10 @@ struct Ledger::Turn {
 		}
 	}
 	[[nodiscard]] std::optional<TargetState> target(const std::string& id) const {
-		const auto row = tx.first("SELECT verified, blocked, blocked_until FROM session_run_targets WHERE id=?", {id});
+		const auto row = tx.first("SELECT provider, verified, blocked, blocked_until FROM session_run_targets WHERE id=?", {id});
 		if (!row) return std::nullopt;
 		const auto until = maybe_number(*row, "blocked_until");
-		return TargetState{number(*row, "verified") == 1, number(*row, "blocked") == 1 && (!until || now < *until)};
+		return TargetState{known(parse_provider(text(*row, "provider")), "target provider"), number(*row, "verified") == 1, number(*row, "blocked") == 1 && (!until || now < *until)};
 	}
 	[[nodiscard]] std::optional<Denial> occupancy(const Submission& submission, const std::string& hash, const Limits& limits) const {
 		const auto count = [&](const std::string& where, const std::vector<Json>& params) {
@@ -341,9 +345,9 @@ SubmitAnswer Ledger::submit(const Submission& submission) {
 		if (turn.halted) return {Kind::Halted, {}};
 		const auto current = current_workflow(turn.tx, submission.workflow_id);
 		auto denial = scope_denial(submission, current ? &current->workflow : nullptr, current ? current->state : WorkflowState{});
-		if (!denial) denial = target_denial(turn.target(submission.target));
-		if (!denial) denial = turn.occupancy(submission, hash, current->workflow.limits);
 		const auto* operation = current ? current->workflow.find(submission.service, submission.operation) : nullptr;
+		if (!denial) denial = target_denial(turn.target(submission.target), operation);
+		if (!denial) denial = turn.occupancy(submission, hash, current->workflow.limits);
 		const auto request_id = options_.clock.id("srq_");
 		const auto attempt_id = turn.mark.epoch + "." + lapilli::crypto::base64url_encode(options_.random_bytes(32));
 		turn.tx.exec("INSERT INTO session_run_requests (request_id, idempotency_key, attempt_id, epoch, request_hash, workflow_id, workflow_version, service, operation, profile, target, kind, input, "
@@ -393,12 +397,13 @@ std::vector<Json> Ledger::reserved(const std::string& site_id) {
 	return Writing{*this}([&](Turn& turn) {
 		std::vector<Json> out;
 		if (turn.halted) return out;
-		for (const auto& row : turn.tx.query("SELECT r.*, t.environment_id AS environment_id FROM session_run_requests r JOIN session_run_targets t ON t.id=r.target "
+		for (const auto& row : turn.tx.query("SELECT r.*, t.environment_id AS environment_id, t.provider AS provider FROM session_run_requests r JOIN session_run_targets t ON t.id=r.target "
 											 "WHERE r.state='reserved' AND r.epoch=? AND t.launcher_site=? ORDER BY r.created_at, r.request_id",
 				 {turn.mark.epoch, site_id})) {
 			const auto run = run_of(row);
 			out.push_back(Json{{"attemptId", run.attempt_id}, {"ledgerEpoch", run.epoch}, {"workflowId", run.workflow_id}, {"workflowVersion", run.workflow_version}, {"service", run.service},
-				{"operation", run.operation}, {"profile", run.profile}, {"target", run.target}, {"environmentId", text(row, "environment_id")}, {"requestHash", run.request_hash},
+				{"operation", run.operation}, {"profile", run.profile}, {"target", run.target}, {"provider", text(row, "provider")}, {"environmentId", text(row, "environment_id")},
+				{"requestHash", run.request_hash},
 				{"launchBy", time_json(run.launch_by)}});
 		}
 		return out;
@@ -474,6 +479,14 @@ std::optional<Refusal> Ledger::receipt(const std::string& site_id, const Receipt
 }
 
 // ---- ランナー ----
+
+std::optional<std::string> Ledger::launcher_site_of(const std::string& credential) {
+	const auto hash = lapilli::crypto::sha256_hex(credential);
+	return store_.read([&](org::Tx& tx) -> std::optional<std::string> {
+		const auto row = tx.first("SELECT launcher_site FROM session_run_targets WHERE credential_hash=?", {hash});
+		return row ? org::text_of(*row, "launcher_site") : std::nullopt;
+	});
+}
 
 ClaimAnswer Ledger::claim(const std::string& credential, const ClaimAsk& ask) {
 	const auto credential_hash = lapilli::crypto::sha256_hex(credential);
@@ -564,16 +577,24 @@ ReportAnswer Ledger::report(const std::string& key, const Report& report) {
 	});
 }
 
-FinishAnswer Ledger::finish(const std::string& key, const Finish& finish) {
+FinishAnswer Ledger::finish(const std::string& key, const Finish& finish) { return finish_as({.key = &key}, finish); }
+FinishAnswer Ledger::finish_by_worker(const std::string& worker, const Finish& finish) { return finish_as({.worker = &worker}, finish); }
+
+FinishAnswer Ledger::finish_as(const Bearer& bearer, const Finish& finish) {
 	const auto hash = finish_hash(finish);
 	return Writing{*this}([&](Turn& turn) -> FinishAnswer {
 		const auto row = row_by(turn.tx, "attempt_id", finish.attempt_id);
 		if (!row) return {};
 		auto run = run_of(*row);
-		if (!fits(key, run.key_hash)) {
-			turn.event(run.request_id, "finish_refused", "wrong_key");
+		//ワーカーは、自分の環境の起動先で、実行権を渡し終えた試行だけ
+		const bool allowed = bearer.key != nullptr
+			? fits(*bearer.key, run.key_hash)
+			: run.key_hash && turn.tx.first("SELECT 1 AS n FROM session_run_targets WHERE id=? AND provider=? AND environment_id=?", {run.target, std::string(name_of(Provider::Worker)), *bearer.worker});
+		if (!allowed) {
+			turn.event(run.request_id, "finish_refused", bearer.key != nullptr ? "wrong_key" : "wrong_worker");
 			return {};
 		}
+		if (bearer.worker != nullptr) turn.event(run.request_id, "finish_by_worker", *bearer.worker);
 		FinishAnswer out;
 		out.authorized = true;
 		out.state = run.state;
@@ -609,10 +630,10 @@ std::string Ledger::register_target(const TargetForm& form, const std::string& b
 		auto credential = lapilli::crypto::base64url_encode(options_.random_bytes(32));
 		//作り直しは、前の資格と確認の印を無効にする
 		turn.revoke("target", form.id, true, "target_changed");
-		turn.tx.exec("INSERT INTO session_run_targets (id, environment_id, launcher_site, credential_hash, verified, blocked, updated_at, updated_by) VALUES (?,?,?,?,0,0,?,?) "
-					 "ON CONFLICT(id) DO UPDATE SET environment_id=excluded.environment_id, launcher_site=excluded.launcher_site, credential_hash=excluded.credential_hash, verified=0, blocked=0, "
+		turn.tx.exec("INSERT INTO session_run_targets (id, provider, environment_id, launcher_site, credential_hash, verified, blocked, updated_at, updated_by) VALUES (?,?,?,?,?,0,0,?,?) "
+					 "ON CONFLICT(id) DO UPDATE SET provider=excluded.provider, environment_id=excluded.environment_id, launcher_site=excluded.launcher_site, credential_hash=excluded.credential_hash, verified=0, blocked=0, "
 					 "blocked_until=NULL, updated_at=excluded.updated_at, updated_by=excluded.updated_by",
-			{form.id, form.environment_id, form.launcher_site, lapilli::crypto::sha256_hex(credential), turn.now, by});
+			{form.id, std::string(name_of(form.provider)), form.environment_id, form.launcher_site, lapilli::crypto::sha256_hex(credential), turn.now, by});
 		turn.advances = true;
 		return credential;
 	});
@@ -696,7 +717,7 @@ Json Ledger::admin_view() {
 	return Writing{*this}([&](Turn& turn) {
 		Json targets = Json::array();
 		for (const auto& row : turn.tx.query("SELECT * FROM session_run_targets ORDER BY id")) {
-			targets.push_back(Json{{"id", text(row, "id")}, {"provider", "claude-cloud"}, {"environmentId", text(row, "environment_id")}, {"launcherSite", text(row, "launcher_site")},
+			targets.push_back(Json{{"id", text(row, "id")}, {"provider", text(row, "provider")}, {"environmentId", text(row, "environment_id")}, {"launcherSite", text(row, "launcher_site")},
 				{"verified", number(row, "verified") == 1}, {"usageLimited", turn.target(text(row, "id"))->blocked}, {"usageLimitedUntil", time_json(maybe_number(row, "blocked_until"))},
 				{"updatedAt", time_json(number(row, "updated_at"))}, {"updatedBy", text(row, "updated_by")}});
 		}

@@ -20,8 +20,8 @@ using namespace worker_gate;
 
 namespace {
 
-constexpr std::int64_t kActiveEvery = 1'000;
-constexpr std::int64_t kIdleEvery = 15'000;
+constexpr std::int64_t kActiveEvery = 5'000;	//ひと月続けても、入り口の無料の量 (100 万回) に収まる間
+constexpr std::int64_t kIdleEvery = 30'000;
 constexpr std::int64_t kSlowestEvery = 60'000;
 constexpr std::int64_t kStaysActive = 60'000;
 constexpr std::int64_t kFirstRetry = 1'000;

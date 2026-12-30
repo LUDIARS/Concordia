@@ -367,25 +367,25 @@ LAPILLI_TEST("続けて送りすぎると、待つ時間を付けて断り、子
 	LAPILLI_CHECK_EQ(control->launcher(LauncherCall::Receipt, "site-a", "t", "{}").status, 401);
 }
 
-LAPILLI_TEST("要求 1 つずつの道では、仕事が無い間は 15 秒おきに聞き、その間は前の答えを返す") {
+LAPILLI_TEST("要求 1 つずつの道では、仕事が無い間は 30 秒おきに聞き、その間は前の答えを返す") {
 	World world;
 	const auto control = world.connect(world.enrolled(), false);
 	const auto count = [&] { return World::json(world.reserved(*control)).at("reserved").size(); };
 	LAPILLI_CHECK_EQ(count(), std::size_t{0});
 	(void)world.runs.submit(world.runs.order("one"));
-	world.now += 10'000;
+	world.now += 25'000;
 	LAPILLI_CHECK_EQ(count(), std::size_t{0});	//まだ聞いていない
 	LAPILLI_CHECK_EQ(control->launcher(LauncherCall::Reserved, "site-a", "wrong", "").status, 401);	//前の答えは、同じトークンの相手にだけ
-	world.now += 7'000;
+	world.now += 9'000;
 	LAPILLI_CHECK_EQ(count(), std::size_t{1});
 	(void)world.runs.submit(world.runs.order("two", Json{{"input", Json{{"date", "2"}}}}));
-	world.now += 1'200;	//仕事がある間は 1 秒おき
+	world.now += 6'000;	//仕事がある間は 5 秒おき
 	LAPILLI_CHECK_EQ(count(), std::size_t{2});
-	world.now += 1'200;
+	world.now += 6'000;
 	LAPILLI_CHECK_EQ(count(), std::size_t{2});	//変わっていない (中身は送られてこない)
 	//管制が居なければ、間を空ける。控えた答えを、今の答えとして返さない
 	world.gate.reset();
-	world.now += 1'200;
+	world.now += 6'000;
 	LAPILLI_CHECK_EQ(world.reserved(*control).status, 503);
 	world.open();
 	LAPILLI_CHECK_EQ(world.reserved(*control).status, 503);	//まだ聞かない

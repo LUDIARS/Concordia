@@ -3,18 +3,21 @@
 //
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
-//        [--route tailnet|gate|gate-short] [--only a,b] [--slow] [--keep]
+//        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
 // 偽物: Cernere、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
 // --route は、ワーカーから管制への道。tailnet (既定) は相互の証明書の wss。gate は公開の 443 の道で、TLS を終わらせる偽の入り口を間に置く。
 // gate-short は、その入り口が WebSocket だけを通さない時 (要求 1 つずつの道だけで動く)。openssl の命令が要る。
+// --nginx を渡すと、偽の入り口と管制の間に、本物の nginx と本番の設定のひな形 (native/deploy/worker-entrance.conf.in) を置く。
+// 偽の入り口は、CloudFront のように、合言葉の見出しを付けて TLS でつなぎ直す。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -205,6 +208,50 @@ class Entrance {
 	close() { this.cut(); this.server.close(); }
 }
 
+// CloudFront のふりの後ろ半分と、本物の nginx。見出しを 1 つ足して (来た物は上書き)、TLS で nginx へ渡す
+class Front {
+	constructor(dir, entrance, gate) { this.dir = dir; this.entrance = entrance; this.gate = gate; }
+	async open() {
+		this.origin = await free_port();
+		this.secret = randomBytes(32).toString('hex');
+		const file = (name) => join(this.dir, name);
+		mkdirSync(file('nginx'));
+		writeFileSync(file('nginx/secret'), `"${this.secret}" 1;\n`, { mode: 0o600 });
+		const values = { LISTEN: `127.0.0.1:${this.origin}`, NAME: 'localhost', GATE: this.gate, CERT: file('entrance.pem'), KEY: file('entrance.key'), SECRET: file('nginx/secret'), ACME: file('nginx'), LOG: file('nginx/access.log') };
+		const template = readFileSync(new URL('../../deploy/worker-entrance.conf.in', import.meta.url), 'utf8');
+		writeFileSync(file('nginx/entrance.conf'), template.replace(/^#.*\n/gm, '').replace(/@([A-Z]+)@/g, (_, name) => { assert.ok(values[name], name); return values[name]; }));
+		const temp = ['client_body', 'proxy', 'fastcgi', 'uwsgi', 'scgi'].map((name) => `${name}_temp_path ${file(`nginx/${name}`)};`).join(' ');
+		writeFileSync(file('nginx/nginx.conf'), `daemon off; master_process off; pid ${file('nginx/pid')}; error_log ${file('nginx/error.log')}; events {} http { ${temp} include ${file('nginx/entrance.conf')}; }\n`);
+		this.nginx = spawn(resolve(options.nginx), ['-c', file('nginx/nginx.conf'), '-e', file('nginx/error.log')], { cwd: this.dir, stdio: 'ignore' });
+		const agent = new https.Agent({ keepAlive: true });
+		const place = { host: '127.0.0.1', port: this.origin, servername: 'localhost', ca: readFileSync(this.entrance.ca), agent };
+		const headers = (from) => ({ ...from.headers, 'x-origin-verify': this.secret });
+		this.server = http.createServer((ask, answer) => {
+			const far = https.request({ ...place, method: ask.method, path: ask.url, headers: headers(ask) }, (got) => { answer.writeHead(got.statusCode, got.headers); got.pipe(answer); });
+			far.on('error', () => { if (answer.headersSent) answer.destroy(); else answer.writeHead(502, { 'content-type': 'text/html' }).end('<html>bad gateway</html>'); });
+			ask.pipe(far);
+		}).on('upgrade', (ask, near, head) => {
+			const far = tls.connect({ host: place.host, port: place.port, servername: place.servername, ca: place.ca }, () => {
+				far.write(`${ask.method} ${ask.url} HTTP/1.1\r\n${Object.entries(headers(ask)).map(([name, value]) => `${name}: ${value}\r\n`).join('')}\r\n`);
+				far.write(head);
+				near.pipe(far).pipe(near);
+			});
+			near.on('error', () => far.destroy()).on('close', () => far.destroy());
+			far.on('error', () => near.destroy()).on('close', () => near.destroy());
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.port = this.server.address().port;
+		await until('nginx が始まる', () => new Promise((done) => { const probe = net.connect(this.origin, '127.0.0.1', () => { probe.destroy(); done(true); }).on('error', () => done(false)); }));
+		// CloudFront を通らない要求と、知らない道は、管制まで届かない
+		const status = (path, more) => new Promise((done, fail) => { https.request({ ...place, agent: undefined, path, method: 'POST', headers: { host: 'localhost', ...more } }, (got) => { got.resume(); done(got.statusCode); }).on('error', fail).end('x'); });
+		assert.equal(await status('/worker/call', {}), 403);
+		assert.equal(await status('/worker/call', { 'x-origin-verify': 'wrong' }), 403);
+		assert.equal(await status('/v1/health', { 'x-origin-verify': this.secret }), 404);
+		return this;
+	}
+	close() { this.nginx?.kill('SIGKILL'); this.server?.closeAllConnections(); this.server?.close(); }
+}
+
 class World {
 	constructor(name) {
 		this.name = name;
@@ -245,6 +292,12 @@ class World {
 		for (const name of ['cernere', 'control', 'federation', 'workers']) this.ports[name] = await free_port();
 		this.wire = kGate ? await new Entrance(this.dir, this.ports.workers).open() : await new Wire(this.ports.workers).open();
 		this.doors.push(this.wire);
+		if (kGate && options.nginx) {
+			const front = new Front(this.dir, this.wire, this.ports.workers);
+			this.doors.push(front);
+			await front.open();
+			this.wire.target = front.port;
+		}
 		const cernere = this.cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
 		const key = await new Promise((done, fail) => { cernere.stdout.once('data', (data) => done(String(data).trim())); cernere.gone.then(() => fail(new Error('偽の Cernere が始まらない'))); });
 		this.identity = (role) => ({

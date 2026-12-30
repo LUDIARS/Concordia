@@ -109,7 +109,7 @@ INV-02 は Tailscale の道にも当てる。セッションが切れたこと�
 |---|---|
 | ふだん | WSS 1 本。25 秒ごとに生きているかを確かめる |
 | 切れた時・通らない時 | `POST /worker/call` に替え、WSS を開き直し続ける。間は倍々で 60 秒まで |
-| 仕事の有無の問い合わせ (WSS が無い間) | 動きがある間は 1 秒、無い間は 15 秒。失敗は倍々で 60 秒まで。前後 10% ずらす |
+| 仕事の有無の問い合わせ (WSS が無い間) | 動きがある間は 5 秒、無い間は 30 秒。WSS が通らないまま 1 台が動き続けても、月に約 60 万回。失敗は倍々で 60 秒まで。前後 10% ずらす |
 | `Retry-After` | その間は何も送らない (60 秒まで) |
 | 同じ機械の 2 本目の接続 | 新しい方を残す |
 
@@ -134,4 +134,17 @@ INV-02 は Tailscale の道にも当てる。セッションが切れたこと�
 - `native/tests/chain/run_relay_test.cpp`: 一覧の読み方。本物の接続の、偽の Cernere
 - `native/tests/e2e/session_run_loop.mjs --route gate`・`gate-short`: 本物の実行ファイル、TLS を終わらせる偽の入り口、偽の Cernere。登録・失効・鍵の作り直し・WSS だけの切断・Cernere の停止を含む
 
+- 同じ通しに `--nginx <nginx>` を渡すと、本物の nginx と第 9 章のひな形を間に置く
+
 本物の入り口 (CloudFront)、本物の Cernere、Windows、別の PC の間では、まだ確かめていない。
+
+## 9. 入り口
+
+入り口に要ることは次のとおり。種類は問わない。
+
+- TLS を終わらせ、`Host` を公開の名前のまま、見出し `x-concordia-worker` と WebSocket の見出しを落とさずに渡す
+- `/worker/call` と `/worker/ws` だけを渡す。画面・管理・連合の口は渡さない
+- 答えを溜めない・書き換えない。本文 (1 MiB まで) と見出しを記録しない
+- 15 秒までの答えを待つ。WebSocket は 25 秒ごとの確かめで保つ
+
+CloudFront を前に置くときは、同じ機械の nginx で TLS を受ける。設定のひな形は `native/deploy/worker-entrance.conf.in`。CloudFront が付ける合言葉の見出しが無い要求を、管制に渡す前に断る。

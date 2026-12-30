@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <iterator>
 #include <set>
+#include <utility>
 
 namespace concordia::knowledge {
 
@@ -25,6 +26,8 @@ struct StageFailed {
 };
 //Cc を止めている。失敗には数えない
 struct Stopping {};
+//頼んだ答えがまだ来ていない。次の advance で続ける
+struct Waiting {};
 
 std::string text_at(const Json& row, const char* key) { return org::text_of(row, key).value_or(""); }
 
@@ -45,11 +48,16 @@ std::vector<Page> independent_sources(const Page& article, const std::vector<Res
 void Worker::advance() {
 	seed_jobs(store_, ports_.clock);
 	send_status();
-	auto job = next_job();
-	if (!job || !runnable(*job)) return;
+	auto job = std::exchange(waiting_, std::nullopt);
+	if (!job) {
+		job = next_job();
+		if (!job || !runnable(*job)) return;
+	}
 	try {
 		process(*job);
 	} catch (const Stopping&) {
+	} catch (const Waiting&) {
+		waiting_ = std::move(job);
 	}
 }
 
@@ -107,13 +115,14 @@ Json Worker::stage(const Job& job, const std::string& name, Run&& run) {
 	return result;
 }
 
-ai::Reply Worker::ask(ai::Request request) {
-	request.timeout_ms = kStageTimeoutMs;
-	auto reply = ports_.ask(request);
-	if (reply.ok()) return reply;
-	if (reply.reason == "stopping") throw Stopping{};
-	const bool hold = reply.outcome == ai::Outcome::NoKey || reply.outcome == ai::Outcome::BudgetRefused;
-	throw StageFailed{reply.notice(), hold};
+thinking::Reply Worker::ask(const Job& job, const std::string& stage, thinking::Work work) {
+	work.key = std::to_string(job.id) + ":" + std::to_string(job.generation) + ":" + stage + ":" + std::to_string(job.attempts);
+	work.timeout_ms = kStageTimeoutMs;
+	auto reply = ports_.ask(work);
+	if (!reply) throw Waiting{};
+	if (reply->ok()) return std::move(*reply);
+	if (reply->reason == "stopping") throw Stopping{};
+	throw StageFailed{reply->notice(), reply->blocked()};
 }
 
 void Worker::process(const Job& job) {
@@ -139,8 +148,9 @@ void Worker::process(const Job& job) {
 		std::vector<Research> findings;
 		for (std::size_t direction = 0; direction < std::size(kResearchDirections); ++direction) {
 			step = std::string("裏付けの検索「") + kResearchDirections[direction] + "」";
-			findings.push_back(read_research_json(stage(job, "research-" + std::to_string(direction), [&] {
-				const auto reply = ask(research_request(article, kResearchDirections[direction]));
+			const auto name = "research-" + std::to_string(direction);
+			findings.push_back(read_research_json(stage(job, name, [&] {
+				const auto reply = ask(job, name, research_request(article, kResearchDirections[direction]));
 				const auto found = parse_research(reply.json.value_or(Json()), reply.pages, now());
 				if (!found) throw StageFailed{"AI の答えの形が違います"};
 				return research_json(*found);
@@ -160,7 +170,7 @@ void Worker::process(const Job& job) {
 		}
 		step = "評価";
 		const auto evaluation = stage(job, "evaluation", [&] {
-			const auto reply = ask(evaluation_request(Json{{"article", page_json(article)}, {"sources", sources}, {"unavailable", unavailable}, {"previous", prior.items}, {"research", notes}}));
+			const auto reply = ask(job, "evaluation", evaluation_request(Json{{"article", page_json(article)}, {"sources", sources}, {"unavailable", unavailable}, {"previous", prior.items}, {"research", notes}}));
 			auto parsed = parse_evaluation(reply.json.value_or(Json()));
 			if (!parsed) throw StageFailed{"AI の答えの形が違います"};
 			return std::move(*parsed);

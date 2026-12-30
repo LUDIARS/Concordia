@@ -2,8 +2,8 @@
 // 投稿の中のリンクと添付を、件数の上限の中で確かめる。読めなかった物は理由を付けて「未確認」にする。
 // Thread-safety: 関数だけ
 #pragma once
-#include "ai/messages.hpp"
 #include "discussion/policy.hpp"
+#include "thinking/desk.hpp"
 
 #include <functional>
 #include <map>
@@ -37,7 +37,7 @@ struct LinkRead {
 	bool operator==(const LinkRead&) const = default;
 };
 //画像か、読めなかった理由
-using ImageRead = std::variant<ai::Image, std::string>;
+using ImageRead = std::variant<thinking::Image, std::string>;
 
 struct LinkTarget {
 	std::string url;	//見せる形 (問い合わせの部分を落とした物)
@@ -64,7 +64,7 @@ struct EvidencePorts {
 
 struct Evidence {
 	Json posts = Json::array();
-	std::vector<ai::Image> images;
+	std::vector<thinking::Image> images;
 };
 //active が偽になったら (停止・所有が外れた) 投げる
 Evidence prepare_evidence(const Scope& scope, const std::vector<StoredPost>& posts, const EvidencePorts& ports, const std::function<bool()>& active);

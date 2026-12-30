@@ -1,4 +1,5 @@
 // チームの議論: Notion・添付・画像の資料と、通しの動き (team_discussion の続き)
+#include "ai/desk.hpp"
 #include "team_discussion_kit.hpp"
 
 using namespace concordia::test::discussion_kit;
@@ -247,8 +248,8 @@ LAPILLI_TEST("まとめに渡す画像は、中身の形で種類を決め、CDN
 	a.message(Json{{"plan.jpg", "image/jpeg"}, {"memo.txt", "text/plain"}});
 	a.file("plan.jpg", "application/octet-stream", kPng);
 	const auto images = a.read({"a1"});
-	LAPILLI_CHECK_EQ(std::get<ai::Image>(images.at("a1")).media_type, "image/png");
-	LAPILLI_CHECK_EQ(std::get<ai::Image>(images.at("a1")).base64, lapilli::crypto::base64_encode(kPng));
+	LAPILLI_CHECK_EQ(std::get<thinking::Image>(images.at("a1")).media_type, "image/png");
+	LAPILLI_CHECK_EQ(std::get<thinking::Image>(images.at("a1")).base64, lapilli::crypto::base64_encode(kPng));
 	LAPILLI_CHECK(a.read({"a2"}).empty());	//画像でない添付は選ばない
 	a.file("plan.jpg", "image/jpeg", "GIF?");
 	LAPILLI_CHECK_EQ(reason(a.read({"a1"}), "a1"), "対応していない画像形式です（PNG/JPEG/GIF/WebPのみ）");
@@ -340,6 +341,7 @@ struct Whole {
 	std::unique_ptr<org::Store> budget_store;
 	std::unique_ptr<ai::BudgetStore> budget;
 	std::unique_ptr<ai::Caller> caller;
+	std::unique_ptr<ai::CallerDesk> desk;
 	std::unique_ptr<app::DiscussionRuntime> runtime;
 
 	static Json ai_answer(const std::string& prompt) {
@@ -370,6 +372,7 @@ struct Whole {
 			return FakeDiscord::answer(200, Json{{"model", "claude-sonnet-5-5"}, {"stop_reason", "end_turn"}, {"content", Json::array({Json{{"type", "text"}, {"text", ai_answer(prompt)}}})}, {"usage", Json{{"input_tokens", 1}, {"output_tokens", 1}}}});
 		};
 		caller = std::make_unique<ai::Caller>(budget.get(), std::move(ai_deps));
+		desk = std::make_unique<ai::CallerDesk>(*caller, shared::now_ms);
 		fill(notion);
 		app::DiscussionRuntimeDeps deps;
 		deps.open_db = [this] { return world.files.open(); };
@@ -377,7 +380,7 @@ struct Whole {
 		deps.facilitate = facilitate;
 		deps.reply = reply;
 		if (with_token) deps.notion_token = "secret-token";
-		deps.caller = caller.get();
+		deps.desk = desk.get();
 		deps.config = [](const std::string&) { return std::optional<std::string>(R"({"team_a":")" + hex_id(1) + R"("})"); };
 		deps.fetch = [this](const lapilli::http::ClientRequest& request) { return notion.handle(request); };
 		deps.log = [this](const std::string& line) {

@@ -299,7 +299,7 @@ changed first and works against both, so it can ship before the Actio change.
 - Migration input (`src/developer-tools/actio-sync-migration/sources.ts`): reads every page with
   `include=description`, because the plan compares bodies.
 - Other `GET /api/tasks` callers in Cc read Memoria (`src/memoria/client.ts`,
-  `src/morning/scheduler.ts`, `src/discord/commands/mmtask.ts`, the Memoria pull procedure in
+  `src/discord/commands/mmtask.ts`, the Memoria pull procedure in
   `src/delegation/parttimer-prompts.ts`); they are a different API and are unchanged. Actio reads by
   id (`src/bounty/actio-adapter.ts`, `getReference`, dependency reads in `planning()`) are unchanged.
 

@@ -292,7 +292,7 @@ MCP サーバ (別プロセス) が読む env:
 |------|--------|--------|------|
 | `CONCORDIA_EXCUBITOR_URL` | `http://127.0.0.1:17332` | `excubitor/client.ts`, `discord/bot.ts`, `discord/commands/excubitor.ts` | Excubitor (サービス監視・起動制御) の base URL。 |
 | `EXCUBITOR_URL` | (同上) | 同上 | Excubitor 慣用キー。 `CONCORDIA_EXCUBITOR_URL` 未設定時のみ使う。 |
-| `CONCORDIA_MEMORIA_URL` | `http://127.0.0.1:5180` | `memoria/client.ts`, `morning/scheduler.ts` | Memoria (タスク管理) の base URL。 |
+| `CONCORDIA_MEMORIA_URL` | `http://127.0.0.1:5180` | `memoria/client.ts` | Memoria (タスク管理) の base URL。 |
 | `ANATOMIA_BASE_URL` | `http://127.0.0.1:4200` | `harness/data-sufficiency.ts`, `harness/prompt-research.ts` | Anatomia (リポジトリ解析) の base URL。 |
 | `THALEIA_BASE_URL` | `http://127.0.0.1:8890` | 同上 | Thaleia (ドキュメント / 仕様) の base URL。 |
 | `CONCORDIA_PROMPT_RESEARCH_ANATOMIA_URL` | `ANATOMIA_BASE_URL` | `harness/prompt-research.ts` | prompt research だけ別の Anatomia を向ける上書き。 |

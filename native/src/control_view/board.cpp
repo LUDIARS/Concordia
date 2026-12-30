@@ -106,7 +106,7 @@ const char* verdict_of(const Json& pr, const Basis& basis, const Counted& tests,
 	if (check == "action_required") return "returned";
 	if (check == "failed" || text(pr.at("decision"), "state") == "failed") return "review_stopped";
 	//1 件でも動いていない・動かせなかった・分からない検査があれば、通ったとは言わない
-	if (tests.rows.empty() || tests.count("passed") != static_cast<int>(tests.rows.size()) || !basis.head_known || !score || !threshold) return "unverified";
+	if (tests.rows.empty() || std::cmp_not_equal(tests.count("passed"), tests.rows.size()) || !basis.head_known || !score || !threshold) return "unverified";
 	if (too_risky(*score, *threshold)) return "score_over";
 	return "waiting_acceptance";
 }

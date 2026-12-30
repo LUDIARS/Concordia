@@ -3,13 +3,16 @@
 //   予算: 単価・見積もり・精算・期間・予約と精算の手順・画面の口を、TS 版 (native/parity/tools/ai-budget.mjs) と照らす。
 //   呼び出し: 偽の応答で確かめる。本物の API は呼ばない。
 #include "ai/caller.hpp"
+#include "ai/desk.hpp"
 #include "app/ai_runtime.hpp"
 #include "http/ai_budget_routes.hpp"
 #include "settings_support.hpp"
 
 #include <lapilli/test/check.hpp>
 
+#include <chrono>
 #include <cstdio>
+#include <thread>
 
 using namespace concordia;
 using namespace concordia::test;
@@ -522,4 +525,36 @@ LAPILLI_TEST("呼べないと分かっている理由は、呼ばずに答え、
 	LAPILLI_CHECK_EQ(caller.blocked()->reason, std::string("stopped"));
 	LAPILLI_CHECK_EQ(f.budget->refusals(std::nullopt, {}).total, std::int64_t{0});
 	LAPILLI_CHECK(api.requests.empty());
+}
+
+LAPILLI_TEST("頼む口: 待たずに受け、同じ名前の仕事は 1 回だけ呼び、答えは 1 度だけ渡す") {
+	Fixture f;
+	f.budget->put_org("anthropic", {{}, {100'000'000, std::nullopt}, 0}, "");
+	FakeApi api;
+	for (const char* text : {"一", "二"}) api.answer(message("end_turn", Json::array({text_block(text)})));
+	ai::Caller caller(f.budget.get(), api.deps(f));
+	ai::CallerDesk desk(caller, [&f] { return f.now; });
+	thinking::Work work;
+	work.feature = "discussion";
+	work.key = "a";
+	work.prompt = "問い";
+	const auto wait = [&](const thinking::Work& asked) {
+		auto reply = desk.ask(asked);
+		for (int i = 0; !reply && i < 500; ++i) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			reply = desk.ask(asked);
+		}
+		return reply.value();
+	};
+	LAPILLI_CHECK(!desk.ask(work));
+	LAPILLI_CHECK_EQ(wait(work).text, std::string("一"));
+	LAPILLI_CHECK_EQ(wait(work).text, std::string("二"));	//受け取った後は新しい仕事
+	desk.stop();
+	LAPILLI_CHECK_EQ(desk.ask(work).value().reason, std::string("stopping"));
+	auto off = api.deps(f);
+	off.enabled = false;
+	ai::Caller disabled(f.budget.get(), std::move(off));
+	ai::CallerDesk refusing(disabled, [&f] { return f.now; });
+	LAPILLI_CHECK(refusing.ask(work).value().outcome == thinking::Outcome::NoKey);
+	LAPILLI_CHECK(thinking::unavailable_notice(&refusing).find("CONCORDIA_AI") != std::string::npos && thinking::unavailable_notice(&desk).empty());
 }

@@ -464,6 +464,35 @@ LAPILLI_TEST("結果を置いた枝とコミットは、そのまま残す。知
 	LAPILLI_CHECK_EQ(view.at("acceptance").get<std::string>(), std::string("not_checked"));
 }
 
+LAPILLI_TEST("どの実行のどの工程の何回目かを実行権と一緒に渡し、渡した先だけを「渡した」と答える") {
+	RunWorld w;
+	w.ready();
+	const auto made = w.human("targets", Json{{"schemaVersion", 1}, {"id", "claude-a"}, {"provider", "claude-cloud"}, {"environmentId", "env"}, {"launcherSite", "site-a"}, {"relayWorker", "concordia_worker_a"}});
+	w.credentials["claude-a"] = made.body.at("exchangeCredential").get<std::string>();
+	LAPILLI_CHECK_EQ(w.human("targets/claude-a/state", Json{{"verified", true}}).status, 200);
+	const Json step{{"workflowRunId", "run-1"}, {"nodeId", "build"}, {"attempt", 2}};
+	for (const Json& bad : {Json{{"attempt", 0}}, Json{{"nodeId", ""}}, Json{{"visits", 1}}}) LAPILLI_CHECK_EQ(w.submit(w.order("bad", Json{{"step", merged(step, bad)}})).status, 400);
+	const auto row = reserve(w, "shot-1", Json{{"step", step}});
+	LAPILLI_CHECK_EQ(w.run(id_of(row)).at("step"), step);
+	//同じキーで工程が違えば、別の依頼
+	LAPILLI_CHECK(w.submit(w.order("shot-1", Json{{"step", step}})).body.at("duplicate").get<bool>());
+	LAPILLI_CHECK_EQ(w.submit(w.order("shot-1", Json{{"step", merged(step, Json{{"attempt", 3}})}})).error(), std::string("conflict"));
+	LAPILLI_CHECK_EQ(w.submit(w.order("shot-1")).error(), std::string("conflict"));
+	const auto assigned = [&](const std::string& worker, std::int64_t attempt = 2) { return w.ledger->assigned(worker, {"run-1", "build", attempt}); };
+	FakeProvider provider;
+	auto runner = launched(w, provider, row);
+	LAPILLI_CHECK(!assigned("concordia_worker_a"));	//まだ渡していない
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(runner.work.at("step"), step);
+	LAPILLI_CHECK(assigned("concordia_worker_a"));
+	LAPILLI_CHECK(!assigned("concordia_worker_b"));
+	LAPILLI_CHECK(!assigned("concordia_worker_a", 1));
+	LAPILLI_CHECK_EQ(runner.finish_status(), std::string("accepted"));
+	LAPILLI_CHECK(assigned("concordia_worker_a"));	//終わった後に届く記録も捨てない
+	const auto outside = reserve(w, "shot-2");
+	LAPILLI_CHECK(w.run(id_of(outside)).at("step").is_null());
+}
+
 LAPILLI_TEST("クラウドの起動先の結果を自分の名前で届けられるのは、人が取り次ぎ役に登録したワーカーだけ") {
 	RunWorld w;
 	w.ready();

@@ -79,7 +79,7 @@ std::map<std::string, Json> read_input(const Json& root) {
 
 Submission read_submission(const Json& root) {
 	const std::string top = "body";
-	body::strict(root, top, {"schemaVersion", "idempotencyKey", "ledgerEpoch", "requester", "workflow", "service", "operation", "profile", "target", "input"});
+	body::strict(root, top, {"schemaVersion", "idempotencyKey", "ledgerEpoch", "requester", "workflow", "service", "operation", "profile", "target", "input", "step"});
 	body::schema_version(root, top);
 	Submission out;
 	out.idempotency_key = body::token(root, top, "idempotencyKey", 200);
@@ -95,6 +95,12 @@ Submission read_submission(const Json& root) {
 	out.profile = body::token(root, top, "profile", 64);
 	out.target = body::token(root, top, "target", 64);
 	out.input = read_input(root);
+	if (root.contains("step") && !root.at("step").is_null()) {
+		const auto& step = fields::object(root, top, "step");
+		body::strict(step, "body.step", {"workflowRunId", "nodeId", "attempt"});
+		out.step = Step{body::token(step, "body.step", "workflowRunId", 200), body::token(step, "body.step", "nodeId", 200), body::count(step, "body.step", "attempt", 1'000'000)};
+		if (out.step->attempt < 1) body::fail("body.step.attempt: starts at 1");
+	}
 	return out;
 }
 
@@ -279,6 +285,10 @@ Json input_json(const std::map<std::string, Json>& input) {
 	Json out = Json::object();
 	for (const auto& [key, value] : input) out[key] = value;
 	return out;
+}
+
+Json step_json(const std::optional<Step>& step) {
+	return step ? Json{{"workflowRunId", step->workflow_run_id}, {"nodeId", step->node_id}, {"attempt", step->attempt}} : Json(nullptr);
 }
 
 std::string request_hash(const Submission& submission) {

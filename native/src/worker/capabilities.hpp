@@ -29,6 +29,7 @@ private:
 	std::function<std::int64_t()> now_ms_;
 	std::mutex mutex_;
 	std::vector<lapilli::Json> items_;
+	std::int64_t observed_at_ = 0;	//最後に受けた申告の時刻。期限が切れても忘れない
 	std::int64_t expires_at_ = 0;
 };
 

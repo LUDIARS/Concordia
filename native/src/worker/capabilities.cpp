@@ -26,13 +26,13 @@ constexpr std::int64_t kClockSlack = 60'000;
 std::string Capabilities::declare(const std::string& text) {
 	const auto now = now_ms_();
 	std::vector<Json> items;
+	std::int64_t observed_at = 0;
 	std::int64_t expires_at = 0;
 	try {
 		const auto root = body::parse(text, kMaxBody);
 		const std::string top = "body";
 		body::strict(root, top, {"schemaVersion", "observedAt", "expiresAt", "settingsVersion", "capabilities"});
 		body::schema_version(root, top);
-		std::int64_t observed_at = 0;
 		const auto observed = body::iso_time(root, top, "observedAt", &observed_at);
 		const auto expires = body::iso_time(root, top, "expiresAt", &expires_at);
 		if (observed_at > now + kClockSlack) body::fail("body.observedAt: is in the future");
@@ -56,7 +56,10 @@ std::string Capabilities::declare(const std::string& text) {
 		return invalid.message;
 	}
 	const std::lock_guard lock(mutex_);
+	//時計が戻った申告で入れ替えると、番号の戻った分は管制の写しに当たらず、ここと写しが食い違う
+	if (observed_at < observed_at_) return "body.observedAt: is before the last declaration";
 	items_ = std::move(items);
+	observed_at_ = observed_at;
 	expires_at_ = expires_at;
 	return {};
 }

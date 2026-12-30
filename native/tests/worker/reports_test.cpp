@@ -124,6 +124,11 @@ LAPILLI_TEST("申告は全部を入れ替え、形の違う物・長すぎる期
 	}
 	LAPILLI_CHECK_EQ(world.capabilities.items().size(), std::size_t{1});
 	const auto first = world.capabilities.items().at(0).at("subject");
+	//前の申告より古い時刻は、時計が戻った物として断る
+	auto older = world.declaration(Json::array());
+	older["observedAt"] = shared::format_iso_ms(world.mirror.now - 1000);
+	LAPILLI_CHECK_EQ(world.capabilities.declare(older.dump()), std::string("body.observedAt: is before the last declaration"));
+	LAPILLI_CHECK_EQ(world.capabilities.items().size(), std::size_t{1});
 	world.mirror.now += 1000;
 	LAPILLI_CHECK_EQ(world.capabilities.declare(world.declaration(Json::array({world.model("m1")})).dump()), std::string());
 	LAPILLI_CHECK_EQ(world.capabilities.items().at(0).at("subject"), first);	//同じ組は、同じ番号

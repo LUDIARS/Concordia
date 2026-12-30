@@ -81,6 +81,8 @@ public:
 	// ---- 依頼元 ----
 	SubmitAnswer submit(const Submission& submission);
 	std::optional<Json> find(const std::string& request_id);
+	//その工程のその回の実行権を、そのワーカーの環境 (か、そのワーカーが取り次ぐ起動先) に渡したか。終わった試行でも true
+	bool assigned(const std::string& worker, const Step& step);
 	enum class Cancel { Cancelled, Requested, AlreadyOver, NotFound };
 	Cancel cancel(const std::string& request_id, const std::string& by);
 

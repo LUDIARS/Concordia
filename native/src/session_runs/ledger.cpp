@@ -27,7 +27,7 @@ constexpr const char* kActive = "('reserved','launching','claimed','running')";
 
 const std::vector<std::string>& integers() {
 	static const std::vector<std::string> columns = {"n", "counter", "sequence", "halted", "verified", "blocked", "blocked_until", "enabled", "failures", "issued_day", "launch_by", "claim_by",
-		"lease_expires_at", "expires_at", "report_sequence", "observed_at", "health_ok", "remaining", "cancel_requested", "restored", "created_at", "updated_at", "launched_at", "claimed_at",
+		"lease_expires_at", "step_attempt", "expires_at", "report_sequence", "observed_at", "health_ok", "remaining", "cancel_requested", "restored", "created_at", "updated_at", "launched_at", "claimed_at",
 		"finished_at", "resolved_at", "registered_at", "at"};
 	return columns;
 }
@@ -43,6 +43,12 @@ template <class T>
 T known(std::optional<T> value, const char* what) {
 	if (!value) throw std::runtime_error(std::string("session run ledger: unknown ") + what);
 	return *value;
+}
+
+std::optional<Step> step_of(const Json& row) {
+	const auto run = org::text_of(row, "step_run");
+	if (!run) return std::nullopt;
+	return Step{*run, text(row, "step_node"), number(row, "step_attempt")};
 }
 
 Run run_of(const Json& row) {
@@ -82,7 +88,7 @@ Json run_json(const Json& row) {
 		{"workflow", Json{{"id", run.workflow_id}, {"version", run.workflow_version}}}, {"service", run.service}, {"operation", run.operation}, {"profile", run.profile}, {"target", run.target},
 		{"ledgerEpoch", run.epoch}, {"requestHash", run.request_hash}, {"key", name_of(run.key)}, {"createdAt", time_json(number(row, "created_at"))},
 		{"updatedAt", time_json(number(row, "updated_at"))}, {"launchedAt", time_json(maybe_number(row, "launched_at"))}, {"claimedAt", time_json(maybe_number(row, "claimed_at"))},
-		{"finishedAt", time_json(maybe_number(row, "finished_at"))}, {"cancelRequested", run.cancel_requested}};
+		{"finishedAt", time_json(maybe_number(row, "finished_at"))}, {"cancelRequested", run.cancel_requested}, {"step", step_json(step_of(row))}};
 	out["receipt"] = org::text_of(row, "receipt") ? Json{{"result", text(row, "receipt")}, {"remoteId", org::or_null(org::text_of(row, "remote_id"))}} : Json(nullptr);
 	out["product"] = org::text_of(row, "product_state") ? Json{{"state", text(row, "product_state")}, {"observedAt", time_json(maybe_number(row, "observed_at"))}} : Json(nullptr);
 	out["cleanup"] = org::text_of(row, "cleanup") ? Json{{"state", text(row, "cleanup")}, {"remaining", or_null(maybe_number(row, "remaining"))}} : Json(nullptr);
@@ -148,7 +154,7 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 	};
 	add("session_run_targets", "provider", "TEXT NOT NULL DEFAULT 'claude-cloud'");
 	add("session_run_targets", "relay_worker", "TEXT");
-	add("session_run_requests", "evidence", "TEXT");
+	for (const auto& [column, type] : {std::pair{"evidence", "TEXT"}, std::pair{"step_run", "TEXT"}, std::pair{"step_node", "TEXT"}, std::pair{"step_attempt", "INTEGER"}}) add("session_run_requests", column, type);
 	org::ensure_table(db, "session_run_targets",
 		"CREATE TABLE session_run_targets (id TEXT PRIMARY KEY, provider TEXT NOT NULL DEFAULT 'claude-cloud', environment_id TEXT NOT NULL, launcher_site TEXT NOT NULL, credential_hash TEXT NOT NULL UNIQUE, verified INTEGER NOT NULL, "
 		"blocked INTEGER NOT NULL, blocked_until INTEGER, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL, relay_worker TEXT)");
@@ -164,10 +170,11 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 		"state TEXT NOT NULL, reason TEXT, key_state TEXT NOT NULL, issued_day INTEGER, launch_by INTEGER NOT NULL, claim_by INTEGER, lease_expires_at INTEGER, expires_at INTEGER, "
 		"holder_hash TEXT, key_hash TEXT, receipt TEXT, remote_id TEXT, report_sequence INTEGER NOT NULL, product_state TEXT, product TEXT, observed_at INTEGER, health_ok INTEGER, "
 		"outcome_hash TEXT, outcome TEXT, cleanup TEXT, remaining INTEGER, cancel_requested INTEGER NOT NULL, restored INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, "
-		"launched_at INTEGER, claimed_at INTEGER, finished_at INTEGER, resolution TEXT, resolved_by TEXT, resolved_at INTEGER, evidence TEXT);"
+		"launched_at INTEGER, claimed_at INTEGER, finished_at INTEGER, resolution TEXT, resolved_by TEXT, resolved_at INTEGER, evidence TEXT, step_run TEXT, step_node TEXT, step_attempt INTEGER);"
 		"CREATE INDEX idx_session_run_requests_state ON session_run_requests(state, updated_at);"
 		"CREATE INDEX idx_session_run_requests_hash ON session_run_requests(request_hash, state);"
 		"CREATE INDEX idx_session_run_requests_workflow ON session_run_requests(workflow_id, issued_day)");
+	db.exec("CREATE INDEX IF NOT EXISTS idx_session_run_requests_step ON session_run_requests(step_run, step_node, step_attempt)");
 	org::ensure_table(db, "session_run_events",
 		"CREATE TABLE session_run_events (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);"
 		"CREATE INDEX idx_session_run_events_request ON session_run_events(request_id, id)");
@@ -345,7 +352,7 @@ SubmitAnswer Ledger::submit(const Submission& submission) {
 		//戻す前に動いたかもしれないキー。行が無くても受けない
 		if (submission.ledger_epoch != turn.mark.epoch) return {Kind::StaleEpoch, {}};
 		if (const auto same = row_by(turn.tx, "idempotency_key", submission.idempotency_key)) {
-			if (text(*same, "request_hash") != hash) return {Kind::Conflict, {}};
+			if (text(*same, "request_hash") != hash || step_json(step_of(*same)) != step_json(submission.step)) return {Kind::Conflict, {}};
 			return {Kind::Duplicate, run_json(*same)};
 		}
 		if (turn.halted) return {Kind::Halted, {}};
@@ -357,11 +364,13 @@ SubmitAnswer Ledger::submit(const Submission& submission) {
 		const auto request_id = options_.clock.id("srq_");
 		const auto attempt_id = turn.mark.epoch + "." + lapilli::crypto::base64url_encode(options_.random_bytes(32));
 		turn.tx.exec("INSERT INTO session_run_requests (request_id, idempotency_key, attempt_id, epoch, request_hash, workflow_id, workflow_version, service, operation, profile, target, kind, input, "
-					 "state, reason, key_state, issued_day, launch_by, report_sequence, cancel_requested, restored, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,?,?)",
+					 "state, reason, key_state, issued_day, launch_by, report_sequence, cancel_requested, restored, created_at, updated_at, step_run, step_node, step_attempt) "
+					 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,?,?,?)",
 			{request_id, submission.idempotency_key, attempt_id, turn.mark.epoch, hash, submission.workflow_id, submission.workflow_version, submission.service, submission.operation,
 				submission.profile, submission.target, std::string(name_of(operation ? operation->kind : session_runs::Kind::OneShot)), lapilli::json::stringify(input_json(submission.input)),
 				std::string(name_of(denial ? RunState::Denied : RunState::Reserved)), denial ? Json(std::string(name_of(*denial))) : Json(nullptr),
-				std::string(name_of(denial ? KeyState::Revoked : KeyState::Issued)), denial ? Json(nullptr) : Json(japan_day(turn.now)), turn.now + kLaunchWithinMs, turn.now, turn.now});
+				std::string(name_of(denial ? KeyState::Revoked : KeyState::Issued)), denial ? Json(nullptr) : Json(japan_day(turn.now)), turn.now + kLaunchWithinMs, turn.now, turn.now,
+				submission.step ? Json(submission.step->workflow_run_id) : Json(nullptr), submission.step ? Json(submission.step->node_id) : Json(nullptr), submission.step ? Json(submission.step->attempt) : Json(nullptr)});
 		turn.event(request_id, denial ? "denied" : "reserved", denial ? std::string(name_of(*denial)) : "registration " + submission.workflow_id + "@" + submission.workflow_version);
 		if (!denial) turn.advances = true;
 		return {Kind::Recorded, run_json(*row_by(turn.tx, "request_id", request_id))};
@@ -372,6 +381,14 @@ std::optional<Json> Ledger::find(const std::string& request_id) {
 	return Writing{*this}([&](Turn& turn) {
 		const auto row = row_by(turn.tx, "request_id", request_id);
 		return row ? std::optional(run_json(*row)) : std::nullopt;
+	});
+}
+
+bool Ledger::assigned(const std::string& worker, const Step& step) {
+	return Writing{*this}([&](Turn& turn) {
+		return turn.tx.first("SELECT 1 AS n FROM session_run_requests r JOIN session_run_targets t ON t.id=r.target WHERE r.step_run=? AND r.step_node=? AND r.step_attempt=? AND r.key_hash IS NOT NULL "
+							 "AND ((t.provider=? AND t.environment_id=?) OR t.relay_worker=?)",
+			{step.workflow_run_id, step.node_id, step.attempt, std::string(name_of(Provider::Worker)), worker, worker}).has_value();
 	});
 }
 
@@ -542,7 +559,7 @@ ClaimAnswer Ledger::claim(const std::string& credential, const ClaimAsk& ask) {
 		for (const auto& [name, value] : operation->requirements) requirements[name] = value;
 		out.work = Json{{"requestId", run.request_id}, {"workflow", Json{{"id", run.workflow_id}, {"version", run.workflow_version}}}, {"kind", name_of(run.kind)}, {"service", run.service},
 			{"operation", run.operation}, {"profile", run.profile}, {"target", run.target}, {"input", lapilli::json::parse(text(*row, "input"))}, {"requires", std::move(requirements)},
-			{"requestHash", run.request_hash}, {"timeLimitMs", operation->time_limit_ms}, {"cleanupMs", operation->cleanup_ms}};
+			{"requestHash", run.request_hash}, {"timeLimitMs", operation->time_limit_ms}, {"cleanupMs", operation->cleanup_ms}, {"step", step_json(step_of(*row))}};
 		return out;
 	});
 }

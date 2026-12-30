@@ -274,7 +274,8 @@ LAPILLI_TEST("起動先の種類を足す前の表は、前の行をクラウド
 		auto db = world.data.open();
 		db.exec("ALTER TABLE session_run_targets DROP COLUMN provider");
 		db.exec("ALTER TABLE session_run_targets DROP COLUMN relay_worker");
-		db.exec("ALTER TABLE session_run_requests DROP COLUMN evidence");
+		db.exec("DROP INDEX idx_session_run_requests_step");
+		for (const char* column : {"evidence", "step_run", "step_node", "step_attempt"}) db.exec(std::string("ALTER TABLE session_run_requests DROP COLUMN ") + column);
 	}
 	world.open();
 	const auto made = world.human("targets", Json{{"schemaVersion", 1}, {"id", "head-office"}, {"provider", "worker"}, {"environmentId", "concordia_worker_a"}, {"launcherSite", "site-a"}});

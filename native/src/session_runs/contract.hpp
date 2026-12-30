@@ -29,6 +29,14 @@ std::string_view name_of(Kind value);
 std::optional<Kind> parse_kind(std::string_view text);
 
 //依頼元が出す要求
+//この依頼が、ワークフローのどの実行の、どの工程の、何回目の働きかけか。運営エンジンが付ける
+struct Step {
+	std::string workflow_run_id;
+	std::string node_id;
+	std::int64_t attempt = 1;	//その実行のその工程へ出した働きかけを、1 から数えた番号
+};
+Json step_json(const std::optional<Step>& step);
+
 struct Submission {
 	std::string idempotency_key;
 	std::string ledger_epoch;	//キーを作ったときの世代
@@ -41,8 +49,9 @@ struct Submission {
 	std::string profile;
 	std::string target;
 	std::map<std::string, Json> input;	//文字列・整数・真偽だけ
+	std::optional<Step> step;	//ワークフローの外の依頼には無い
 };
-//中身の印。キーと世代は入れない (同じキーで中身が違うことを見分けるため)
+//中身の印。キーと世代は入れない (同じキーで中身が違うことを見分けるため)。どの工程からの依頼かも入れない (同じ仕事が 2 つ同時に動かないように)
 std::string request_hash(const Submission& submission);
 Json input_json(const std::map<std::string, Json>& input);
 

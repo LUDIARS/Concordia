@@ -8,6 +8,7 @@
 //     wss://…    Tailscale の中の相互の証明書 (spec/feature/session-run-relay.md)。下の Cernere の設定も要る
 //   CONCORDIA_WORKER_TOKEN                  管制が出したトークン。秘匿値。読んだら環境から消す。入れ替えは、値を替えて起動し直す
 //   CONCORDIA_WORKER_EXCHANGE_CREDENTIAL    必須。この環境の起動先の、交換用の資格。秘匿値。読んだら環境から消す
+//   CONCORDIA_WORKER_TARGET_CREDENTIALS     任意。結果を取り次ぐクラウドの起動先の資格。起動先=資格 を , でつなぐ。秘匿値。読んだら環境から消す
 //  状態の報告 (どちらの道でも)
 //   CONCORDIA_WORKER_STATE                  任意。1 なら、自分の様子と Nexus が申告した能力を管制へ送る。0・未設定は送らない
 //   CONCORDIA_WORKER_REVISOR                任意。1 なら、同じ PC の Revisor の PR の状態も送る。CONCORDIA_WORKER_STATE=1 と、下の Cernere の設定が要る
@@ -17,6 +18,7 @@
 #include "worker/gate_control.hpp"
 
 #include <expected>
+#include <map>
 #include <optional>
 #include <string>
 #include <variant>
@@ -34,6 +36,7 @@ struct Config {
 	std::string endpoint;
 	std::string state_path;
 	std::string exchange_credential;	//秘匿値
+	std::map<std::string, std::string> target_credentials;	//秘匿値。起動先 → 資格
 	bool report_state = false;
 	bool report_revisor = false;
 	std::optional<chain::LinkConfig> local_link;	//公開の道で、同じ PC のサービスを読む時だけ要る。Tailscale の道では、管制への接続と同じ物を使う

@@ -86,6 +86,9 @@ Json run_json(const Json& row) {
 	out["receipt"] = org::text_of(row, "receipt") ? Json{{"result", text(row, "receipt")}, {"remoteId", org::or_null(org::text_of(row, "remote_id"))}} : Json(nullptr);
 	out["product"] = org::text_of(row, "product_state") ? Json{{"state", text(row, "product_state")}, {"observedAt", time_json(maybe_number(row, "observed_at"))}} : Json(nullptr);
 	out["cleanup"] = org::text_of(row, "cleanup") ? Json{{"state", text(row, "cleanup")}, {"remaining", or_null(maybe_number(row, "remaining"))}} : Json(nullptr);
+	//結果を置いた所。中身は確かめていない
+	const auto evidence = org::text_of(row, "evidence");
+	out["evidence"] = evidence ? lapilli::json::parse(*evidence) : Json(nullptr);
 	//実行の終わりは、撮影やサービスの検収ではない
 	out["acceptance"] = "not_checked";
 	out["resolution"] = run.resolved ? Json{{"conclusion", text(row, "resolution")}, {"by", text(row, "resolved_by")}, {"at", time_json(maybe_number(row, "resolved_at"))}} : Json(nullptr);
@@ -139,13 +142,16 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 	org::ensure_table(db, "session_run_ledger",
 		"CREATE TABLE session_run_ledger (id INTEGER PRIMARY KEY CHECK (id=1), counter INTEGER NOT NULL, epoch TEXT NOT NULL, sequence INTEGER NOT NULL, halted INTEGER NOT NULL, "
 		"halt_reason TEXT NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL)");
-	//起動先の種類を足す前に作られた表には、列だけを足す (前の行は全部クラウド)
-	if (const auto columns = db.table_columns("session_run_targets"); !columns.empty() && std::ranges::find(columns, "provider") == columns.end()) {
-		db.exec("ALTER TABLE session_run_targets ADD COLUMN provider TEXT NOT NULL DEFAULT 'claude-cloud'");
-	}
+	//前に作られた表には、列だけを足す (起動先の種類が無い行は全部クラウド)
+	const auto add = [&db](const char* table, const char* column, const char* type) {
+		if (const auto columns = db.table_columns(table); !columns.empty() && std::ranges::find(columns, column) == columns.end()) db.exec(std::string("ALTER TABLE ") + table + " ADD COLUMN " + column + " " + type);
+	};
+	add("session_run_targets", "provider", "TEXT NOT NULL DEFAULT 'claude-cloud'");
+	add("session_run_targets", "relay_worker", "TEXT");
+	add("session_run_requests", "evidence", "TEXT");
 	org::ensure_table(db, "session_run_targets",
 		"CREATE TABLE session_run_targets (id TEXT PRIMARY KEY, provider TEXT NOT NULL DEFAULT 'claude-cloud', environment_id TEXT NOT NULL, launcher_site TEXT NOT NULL, credential_hash TEXT NOT NULL UNIQUE, verified INTEGER NOT NULL, "
-		"blocked INTEGER NOT NULL, blocked_until INTEGER, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL)");
+		"blocked INTEGER NOT NULL, blocked_until INTEGER, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL, relay_worker TEXT)");
 	org::ensure_table(db, "session_run_workflows",
 		"CREATE TABLE session_run_workflows (workflow_id TEXT NOT NULL, version TEXT NOT NULL, definition TEXT NOT NULL, registered_at INTEGER NOT NULL, registered_by TEXT NOT NULL, "
 		"PRIMARY KEY (workflow_id, version))");
@@ -158,7 +164,7 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 		"state TEXT NOT NULL, reason TEXT, key_state TEXT NOT NULL, issued_day INTEGER, launch_by INTEGER NOT NULL, claim_by INTEGER, lease_expires_at INTEGER, expires_at INTEGER, "
 		"holder_hash TEXT, key_hash TEXT, receipt TEXT, remote_id TEXT, report_sequence INTEGER NOT NULL, product_state TEXT, product TEXT, observed_at INTEGER, health_ok INTEGER, "
 		"outcome_hash TEXT, outcome TEXT, cleanup TEXT, remaining INTEGER, cancel_requested INTEGER NOT NULL, restored INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, "
-		"launched_at INTEGER, claimed_at INTEGER, finished_at INTEGER, resolution TEXT, resolved_by TEXT, resolved_at INTEGER);"
+		"launched_at INTEGER, claimed_at INTEGER, finished_at INTEGER, resolution TEXT, resolved_by TEXT, resolved_at INTEGER, evidence TEXT);"
 		"CREATE INDEX idx_session_run_requests_state ON session_run_requests(state, updated_at);"
 		"CREATE INDEX idx_session_run_requests_hash ON session_run_requests(request_hash, state);"
 		"CREATE INDEX idx_session_run_requests_workflow ON session_run_requests(workflow_id, issued_day)");
@@ -586,10 +592,10 @@ FinishAnswer Ledger::finish_as(const Bearer& bearer, const Finish& finish) {
 		const auto row = row_by(turn.tx, "attempt_id", finish.attempt_id);
 		if (!row) return {};
 		auto run = run_of(*row);
-		//ワーカーは、自分の環境の起動先で、実行権を渡し終えた試行だけ
+		//ワーカーは、自分の環境の起動先か、取り次ぐと人が登録したクラウドの起動先で、実行権を渡し終えた試行だけ
 		const bool allowed = bearer.key != nullptr
 			? fits(*bearer.key, run.key_hash)
-			: run.key_hash && turn.tx.first("SELECT 1 AS n FROM session_run_targets WHERE id=? AND provider=? AND environment_id=?", {run.target, std::string(name_of(Provider::Worker)), *bearer.worker});
+			: run.key_hash && turn.tx.first("SELECT 1 AS n FROM session_run_targets WHERE id=? AND ((provider=? AND environment_id=?) OR relay_worker=?)", {run.target, std::string(name_of(Provider::Worker)), *bearer.worker, *bearer.worker});
 		if (!allowed) {
 			turn.event(run.request_id, "finish_refused", bearer.key != nullptr ? "wrong_key" : "wrong_worker");
 			return {};
@@ -614,9 +620,10 @@ FinishAnswer Ledger::finish_as(const Bearer& bearer, const Finish& finish) {
 		run.key = KeyState::Closed;
 		run.outcome_hash = hash;
 		turn.save(run, before);
-		turn.tx.exec("UPDATE session_run_requests SET outcome=?, cleanup=?, remaining=?, finished_at=?, product_state=? WHERE request_id=?",
+		turn.tx.exec("UPDATE session_run_requests SET outcome=?, cleanup=?, remaining=?, finished_at=?, product_state=?, evidence=? WHERE request_id=?",
 			{std::string(name_of(finish.outcome)), std::string(name_of(finish.cleanup)), or_null(finish.remaining), turn.now,
-				finish.cleanup == Cleanup::Clean ? Json(std::string(name_of(ProductState::Exited))) : row->at("product_state"), run.request_id});
+				finish.cleanup == Cleanup::Clean ? Json(std::string(name_of(ProductState::Exited))) : row->at("product_state"),
+				finish.evidence ? Json(lapilli::json::stringify(*finish.evidence)) : Json(nullptr), run.request_id});
 		turn.advances = true;
 		out.state = run.state;
 		return out;
@@ -630,10 +637,10 @@ std::string Ledger::register_target(const TargetForm& form, const std::string& b
 		auto credential = lapilli::crypto::base64url_encode(options_.random_bytes(32));
 		//作り直しは、前の資格と確認の印を無効にする
 		turn.revoke("target", form.id, true, "target_changed");
-		turn.tx.exec("INSERT INTO session_run_targets (id, provider, environment_id, launcher_site, credential_hash, verified, blocked, updated_at, updated_by) VALUES (?,?,?,?,?,0,0,?,?) "
+		turn.tx.exec("INSERT INTO session_run_targets (id, provider, environment_id, launcher_site, credential_hash, verified, blocked, updated_at, updated_by, relay_worker) VALUES (?,?,?,?,?,0,0,?,?,?) "
 					 "ON CONFLICT(id) DO UPDATE SET provider=excluded.provider, environment_id=excluded.environment_id, launcher_site=excluded.launcher_site, credential_hash=excluded.credential_hash, verified=0, blocked=0, "
-					 "blocked_until=NULL, updated_at=excluded.updated_at, updated_by=excluded.updated_by",
-			{form.id, std::string(name_of(form.provider)), form.environment_id, form.launcher_site, lapilli::crypto::sha256_hex(credential), turn.now, by});
+					 "blocked_until=NULL, updated_at=excluded.updated_at, updated_by=excluded.updated_by, relay_worker=excluded.relay_worker",
+			{form.id, std::string(name_of(form.provider)), form.environment_id, form.launcher_site, lapilli::crypto::sha256_hex(credential), turn.now, by, org::or_null(form.relay_worker)});
 		turn.advances = true;
 		return credential;
 	});
@@ -717,7 +724,7 @@ Json Ledger::admin_view() {
 	return Writing{*this}([&](Turn& turn) {
 		Json targets = Json::array();
 		for (const auto& row : turn.tx.query("SELECT * FROM session_run_targets ORDER BY id")) {
-			targets.push_back(Json{{"id", text(row, "id")}, {"provider", text(row, "provider")}, {"environmentId", text(row, "environment_id")}, {"launcherSite", text(row, "launcher_site")},
+			targets.push_back(Json{{"id", text(row, "id")}, {"provider", text(row, "provider")}, {"environmentId", text(row, "environment_id")}, {"launcherSite", text(row, "launcher_site")}, {"relayWorker", org::or_null(org::text_of(row, "relay_worker"))},
 				{"verified", number(row, "verified") == 1}, {"usageLimited", turn.target(text(row, "id"))->blocked}, {"usageLimitedUntil", time_json(maybe_number(row, "blocked_until"))},
 				{"updatedAt", time_json(number(row, "updated_at"))}, {"updatedBy", text(row, "updated_by")}});
 		}

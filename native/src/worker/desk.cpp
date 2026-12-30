@@ -112,7 +112,8 @@ ControlAnswer Desk::claim(const std::string& body) {
 	const auto nonce = ask ? text(*ask, "nonce", kMaxSecret) : std::string();
 	if (attempt.empty() || nonce.empty()) return error(400, "invalid_body");
 	if (!options_.store->begin_claim(attempt, nonce)) return said(200, Json{{"ok", true}, {"granted", false}, {"reason", "not_assigned_here"}});
-	auto answer = options_.control->attempt(AttemptCall::Claim, options_.exchange_credential, body);
+	const auto own = options_.target_credentials.find(options_.store->target_of(attempt));
+	auto answer = options_.control->attempt(AttemptCall::Claim, own == options_.target_credentials.end() ? options_.exchange_credential : own->second, body);
 	const auto told = answer.status == 200 ? object_of(answer.body) : std::nullopt;
 	if (told && flag(*told, "granted")) options_.store->claimed(attempt, text(*told, "key", kMaxSecret));
 	return answer;
@@ -130,9 +131,11 @@ ControlAnswer Desk::finish(const std::string& key, const std::string& body) {
 	if (!ask) return error(400, "invalid_body");
 	const auto attempt = text(*ask, "attemptId", kMaxName);
 	//預かる物は後で自分の名前で届けるので、実行権を渡した相手の物だけを預かる
-	if (!options_.store->holds(attempt, key)) return error(401, "unauthorized");
+	const bool with_key = options_.store->holds(attempt, key);
+	if (!with_key && !options_.store->claimed_with(attempt, key)) return error(401, "unauthorized");
 	if (!options_.store->keep(attempt, body)) return said(200, Json{{"ok", true}, {"status", "rejected"}, {"reason", "different_result"}});
-	auto answer = options_.control->attempt(AttemptCall::Finish, key, body);
+	//鍵の無い相手の物は、作り直した後と同じく、ワーカーの名前で届ける
+	auto answer = with_key ? options_.control->attempt(AttemptCall::Finish, key, body) : options_.control->recover(body);
 	if (answer.status == 200) {
 		options_.store->delivered(attempt);
 		return answer;

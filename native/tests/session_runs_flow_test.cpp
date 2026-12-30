@@ -1,6 +1,7 @@
 // Domain: session-runs
 // クラウドのセッションで 1 回だけ動かす台帳 (spec/feature/session-runs.md) を、偽の起動役・起動口・ランナーで口から通して確かめる。
 // 番号 T1・T2・T3・T5・T9・T11 は仕様書の第 12 章。DB を戻す T4 は session_runs_restore_test。
+#include "session_runs/answers.hpp"
 #include "session_runs_support.hpp"
 
 #include <functional>
@@ -438,6 +439,56 @@ LAPILLI_TEST("撮影と常駐サービスの成否を混ぜず、片付いてい
 	LAPILLI_CHECK_EQ(liar.first.finish(Json{{"cleanup", Json{{"state", "unknown"}, {"remaining", 0}}}}).status, 400);
 	LAPILLI_CHECK_EQ(liar.first.finish(Json{{"cleanup", Json{{"state", "clean"}, {"remaining", nullptr}}}}).status, 400);
 	LAPILLI_CHECK_EQ(liar.first.finish(Json{{"artifacts", Json::array()}}).detail(), std::string("body.artifacts: unknown key"));
+}
+
+LAPILLI_TEST("結果を置いた枝とコミットは、そのまま残す。知らない欄や形の違う物は受けず、別のコミットは違う結果と数える") {
+	RunWorld w;
+	w.ready();
+	FakeProvider provider;
+	const auto row = reserve(w, "shot-1");
+	auto runner = launched(w, provider, row);
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK(w.run(id_of(row)).at("evidence").is_null());
+	const std::string commit(40, 'a');
+	const Json files{{"ref", "claude/run-1-files"}, {"commit", std::string(64, 'b')}, {"count", 2}};
+	const Json good{{"repository", "ludiars/runs"}, {"ref", "claude/run-1"}, {"commit", commit}, {"files", files}};
+	for (const Json& more : {Json{{"commit", "main"}}, Json{{"commit", std::string(40, 'G')}}, Json{{"url", "https://x"}}, Json{{"files", Json{{"ref", "x"}}}}, Json{{"filesProblem", "too_large"}}, Json{{"repository", "a b"}}}) {
+		LAPILLI_CHECK_EQ(runner.finish(Json{{"evidence", merged(good, more)}}).status, 400);
+	}
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"evidence", good}}), std::string("accepted"));
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"evidence", good}}), std::string("duplicate"));
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"evidence", merged(good, Json{{"commit", std::string(40, 'c')}})}}), std::string("rejected"));
+	const auto view = w.run(id_of(row));
+	LAPILLI_CHECK_EQ(view.at("state").get<std::string>(), std::string("succeeded"));
+	LAPILLI_CHECK_EQ(view.at("evidence"), good);
+	LAPILLI_CHECK_EQ(view.at("acceptance").get<std::string>(), std::string("not_checked"));
+}
+
+LAPILLI_TEST("クラウドの起動先の結果を自分の名前で届けられるのは、人が取り次ぎ役に登録したワーカーだけ") {
+	RunWorld w;
+	w.ready();
+	const auto target = [&](const Json& more) {
+		return w.human("targets", merged(Json{{"schemaVersion", 1}, {"id", "claude-a"}, {"provider", "claude-cloud"}, {"environmentId", "env"}, {"launcherSite", "site-a"}, {"relayWorker", "concordia_worker_a"}}, more));
+	};
+	LAPILLI_CHECK_EQ(target(Json{{"provider", "worker"}}).status, 400);
+	const auto made = target(Json::object());
+	LAPILLI_CHECK_EQ(made.status, 200);
+	w.credentials["claude-a"] = made.body.at("exchangeCredential").get<std::string>();
+	LAPILLI_CHECK_EQ(w.human("targets/claude-a/state", Json{{"verified", true}}).status, 200);
+	LAPILLI_CHECK_EQ(w.admin_view().at("targets").at(0).at("relayWorker").get<std::string>(), std::string("concordia_worker_a"));
+	LAPILLI_CHECK(w.admin_view().at("targets").at(1).at("relayWorker").is_null());
+	FakeProvider provider;
+	const auto row = reserve(w, "shot-1");
+	auto runner = launched(w, provider, row);
+	const auto deliver = [&](const std::string& worker) { return session_runs::answer_recovered(*w.ledger, worker, runner.finish_body().dump()).status; };
+	LAPILLI_CHECK_EQ(deliver("concordia_worker_a"), 401);	//まだだれも実行権を持っていない
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(deliver("concordia_worker_b"), 401);
+	//途絶えて「不明」になった後でも受ける
+	w.net.now += 6 * kRunMinute;
+	LAPILLI_CHECK_EQ(w.state(id_of(row)), std::string("unknown"));
+	LAPILLI_CHECK_EQ(deliver("concordia_worker_a"), 200);
+	LAPILLI_CHECK_EQ(w.state(id_of(row)), std::string("succeeded"));
 }
 
 LAPILLI_TEST("同じキーで中身が違えば断り、30 日の後も同じキーは動かない") {

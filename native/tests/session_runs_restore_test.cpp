@@ -273,6 +273,8 @@ LAPILLI_TEST("起動先の種類を足す前の表は、前の行をクラウド
 	{
 		auto db = world.data.open();
 		db.exec("ALTER TABLE session_run_targets DROP COLUMN provider");
+		db.exec("ALTER TABLE session_run_targets DROP COLUMN relay_worker");
+		db.exec("ALTER TABLE session_run_requests DROP COLUMN evidence");
 	}
 	world.open();
 	const auto made = world.human("targets", Json{{"schemaVersion", 1}, {"id", "head-office"}, {"provider", "worker"}, {"environmentId", "concordia_worker_a"}, {"launcherSite", "site-a"}});

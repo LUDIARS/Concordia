@@ -5,10 +5,11 @@
     { "pathPattern": "(^|/)native/src/worker/" },
     { "pathPattern": "(^|/)native/src/harness_events/" },
     { "pathPattern": "(^|/)native/tests/worker/" },
-    { "pathPattern": "(^|/)spec/feature/execution-worker\\.md$" }
+    { "pathPattern": "(^|/)spec/feature/(?:execution-worker|run-branch)\\.md$" }
   ],
   "specRefs": [
     "spec/feature/execution-worker.md",
+    "spec/feature/run-branch.md",
     "spec/feature/session-run-relay.md"
   ],
   "presetRules": [],

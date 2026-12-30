@@ -58,7 +58,7 @@ struct World {
 		desk.reset();
 		store.reset();
 		store = Store::open(path, [this] { return now; });
-		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .capabilities = &capabilities, .exchange_credential = kCredential, .worker = "concordia_worker_a", .version = "v", .log = {}});
+		desk = std::make_unique<Desk>(Desk::Options{.control = &control, .store = store.get(), .capabilities = &capabilities, .exchange_credential = kCredential, .target_credentials = {{"cloud", "cloud-secret"}}, .worker = "concordia_worker_a", .version = "v", .log = {}});
 	}
 	ControlAnswer ask(const std::string& call, const Json& body, const std::string& proof = "") const {
 		return desk->answer(Json{{"contract", kDoorContract}, {"call", call}, {"site", "site-a"}, {"token", "site-token"}, {"proof", proof}, {"body", body.dump()}});
@@ -110,6 +110,25 @@ LAPILLI_TEST("許しの出た割当だけに実行権を聞き、資格はここ
 	LAPILLI_CHECK_EQ(world.ask("report", World::finish_body("a"), "key-1").status, 200);
 	LAPILLI_CHECK_EQ(World::field(world.ask("finish", World::finish_body("a"), "key-1"), "status"), std::string("accepted"));
 	LAPILLI_CHECK_EQ(world.store->counts().undelivered, 0);
+}
+
+LAPILLI_TEST("クラウドの起動先には、その起動先の資格を付ける。鍵を失った取り次ぎ役の結果は、聞いた時の乱数で確かめて、ワーカーの名前で届ける") {
+	World world;
+	world.granting();
+	auto launch = World::launch_body("c");
+	launch["target"] = "cloud";
+	LAPILLI_CHECK(World::granted(world.ask("launch", launch)));
+	//実行権が出る前の乱数では、何も届けない
+	LAPILLI_CHECK_EQ(world.ask("finish", World::finish_body("c"), "n1").status, 401);
+	const auto claimed = world.ask("claim", World::claim_body("c"));
+	LAPILLI_CHECK(World::granted(claimed));
+	LAPILLI_CHECK(claimed.body.find("cloud-secret") == std::string::npos);
+	LAPILLI_CHECK(world.control.asked.back().starts_with("claim|cloud-secret|"));
+	LAPILLI_CHECK_EQ(world.ask("report", World::finish_body("c"), "n1").status, 401);
+	LAPILLI_CHECK_EQ(world.ask("finish", World::finish_body("c"), "n2").status, 401);
+	LAPILLI_CHECK_EQ(World::field(world.ask("finish", World::finish_body("c"), "n1"), "status"), std::string("accepted"));
+	LAPILLI_CHECK_EQ(world.control.asked.back(), "recover|" + World::finish_body("c").dump());
+	LAPILLI_CHECK_EQ(world.control.count("finish"), 0);
 }
 
 LAPILLI_TEST("起動の許しが出たか分からない試行は、二度と管制に聞かない。届かなかったと分かれば、また聞ける") {

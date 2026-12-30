@@ -60,6 +60,22 @@ std::string Config::settings_hash() const {
 	return lapilli::crypto::sha256_hex(lapilli::json::stringify(out));
 }
 
+namespace {
+
+bool read_target_credentials(const std::string& text, std::map<std::string, std::string>& out) {
+	for (std::size_t start = 0; start <= text.size();) {
+		const auto end = std::min(text.find(',', start), text.size());
+		const auto one = text.substr(start, end - start);
+		const auto split = one.find('=');
+		if (split == std::string::npos || split == 0 || one.size() - split - 1 < kMinCredential) return false;
+		if (!out.emplace(one.substr(0, split), one.substr(split + 1)).second) return false;
+		start = end + 1;
+	}
+	return true;
+}
+
+} // namespace
+
 std::expected<GatePlace, std::string> read_gate_place(const config::Env& env, const chain::SecretReader& take_secret) { return read_gate(env, take_secret("CONCORDIA_WORKER_TOKEN")); }
 
 std::expected<std::string, std::string> read_endpoint(const config::Env& env) {
@@ -72,11 +88,12 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	//断るときも、置いてある秘密は環境に残さない
 	const auto key = take_secret("CONCORDIA_SERVICE_LINK_KEY");
 	auto credential = take_secret("CONCORDIA_WORKER_EXCHANGE_CREDENTIAL");
+	const auto targets = take_secret("CONCORDIA_WORKER_TARGET_CREDENTIALS");
 	const auto token = take_secret("CONCORDIA_WORKER_TOKEN");
 	const bool gate = !env.get("CONCORDIA_WORKER_CONTROL_URL").value_or("").starts_with("wss://");
 	auto route = gate ? read_gate(env, token).transform([](GatePlace&& place) { return Route(std::move(place)); }) : read_tailnet(env, key);
 	if (!route) return std::unexpected(std::move(route.error()));
-	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .report_state = false, .report_revisor = false, .local_link = {}};
+	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .target_credentials = {}, .report_state = false, .report_revisor = false, .local_link = {}};
 	out.name = gate ? std::get<GatePlace>(out.route).worker : std::get<Config::Tailnet>(out.route).link.own_service;
 	auto endpoint = read_endpoint(env);
 	if (!endpoint) return std::unexpected(std::move(endpoint.error()));
@@ -85,6 +102,7 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	if (!lapilli::fs::from_utf8(out.state_path).is_absolute()) return std::unexpected("CONCORDIA_WORKER_STATE_PATH は絶対パスで書く");
 	if (!credential || credential->size() < kMinCredential) return std::unexpected("CONCORDIA_WORKER_EXCHANGE_CREDENTIAL には、起動先を登録したときに 1 度だけ返る資格を入れる");
 	out.exchange_credential = std::move(*credential);
+	if (targets && !read_target_credentials(*targets, out.target_credentials)) return std::unexpected("CONCORDIA_WORKER_TARGET_CREDENTIALS は、起動先=資格 を , でつないで書く");
 	for (const auto& [flag, on] : {std::pair{"CONCORDIA_WORKER_STATE", &out.report_state}, std::pair{"CONCORDIA_WORKER_REVISOR", &out.report_revisor}}) {
 		const auto value = env.get(flag).value_or("0");
 		if (value != "1" && value != "0") return std::unexpected(std::string(flag) + " は 1 か 0");

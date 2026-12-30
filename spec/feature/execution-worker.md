@@ -45,7 +45,7 @@ status: draft
 |---|---|---|
 | `reserved`・`launch`・`receipt` | `site`・`token` (拠点の名乗り)・`body` | `/v1/nexus/session-runs`、`…/launch`、`…/receipt` |
 | `claim` | `body` | `/v1/session-runs/attempts/claim`。**交換用の資格はワーカーが付ける** |
-| `report`・`finish` | `proof` (ランナーが受け取った鍵)・`body` | `…/report`、`…/finish` |
+| `report`・`finish` | `proof` (ランナーが受け取った鍵。`finish` は、実行権を聞いた時の乱数でもよい)・`body` | `…/report`、`…/finish` |
 | `declare` | `body` (使えるモデルの一覧) | 無い。ワーカーが期限まで持つ (第 6 章) |
 | `harness` | `body` (開発ツールの判定の記録の束) | 無い。ワーカーは控えず、管制の答えをそのまま返す (第 6 章) |
 | `status` | | このワーカーの様子。数だけで、番号も中身も出さない |
@@ -79,11 +79,11 @@ SQLite のファイル 1 つ (`CONCORDIA_WORKER_STATE_PATH`)。1 つの控えを
 | CC-WORKER-INV-01 | 意図を残せなければ、管制に聞かない。許しが出ても、残せなければ渡さない |
 | CC-WORKER-INV-02 | 起動の答えを失った試行 (`unsure`) と、一度聞いた試行には、二度と許しを渡さない。届かなかったと分かったときだけ、また聞ける |
 | CC-WORKER-INV-03 | 起動の許しを渡していない試行の実行権は、管制に聞かずに断る。控えを失ったら、前の割当は動かない側に倒れる |
-| CC-WORKER-INV-04 | 預かる結果は、その試行の鍵を持つランナーの物だけ。違う結果には替えない |
+| CC-WORKER-INV-04 | 預かる結果は、その試行の鍵か、実行権が出た時の乱数を持つ相手の物だけ。違う結果には替えない |
 | CC-WORKER-INV-05 | 結果は、管制が受け取ったと確かめるまで届け続ける。受け取らないと答えた物は、送るのをやめて、人が見るために残す |
 
 作り直した後のワーカーは、ランナーの鍵を持っていない。代わりに**自分の名前で**届ける (`recover`)。管制は、起動先がそのワーカーの環境 (`provider: worker` と `environmentId`) で、
-実行権を渡し終えた試行だけを受け、台帳に `finish_by_worker` と残す。数え方はランナーの `finish` と同じ (同じ結果は `duplicate`、違う結果は `rejected`)。
+実行権を渡し終えた試行か、起動先の `relayWorker` にその名前がある試行 ([run-branch](run-branch.md)) だけを受け、台帳に `finish_by_worker` と残す。数え方はランナーの `finish` と同じ (同じ結果は `duplicate`、違う結果は `rejected`)。
 
 ## 4. 動かし方
 
@@ -101,6 +101,7 @@ concordia-worker check              # 公開の道で、トークンが通るか
 | `CONCORDIA_WORKER_CONTROL_URL` | 管制の居場所。`https://…` なら公開の道 ([worker-gate](worker-gate.md))、`wss://…` なら Tailscale の道 |
 | `CONCORDIA_WORKER_TOKEN` | 公開の道だけ。管制の画面で出したトークン。秘匿値 |
 | `CONCORDIA_WORKER_EXCHANGE_CREDENTIAL` | 起動先を登録したときに 1 度だけ返る資格。秘匿値 |
+| `CONCORDIA_WORKER_TARGET_CREDENTIALS` | 任意。結果を取り次ぐクラウドの起動先の資格。`起動先=資格` を `,` でつなぐ。秘匿値 |
 | `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
 | `CONCORDIA_WORKER_STATE` | 任意。`1` なら、自分の様子と Nexus が申告した能力を管制へ送る。既定は切 |
 | `CONCORDIA_WORKER_REVISOR` | 任意。`1` なら、同じ PC の Revisor の PR の状態も送る。上の `1` と、`CONCORDIA_SERVICE_LINK_*` が要る (公開の道でも)。既定は切 |

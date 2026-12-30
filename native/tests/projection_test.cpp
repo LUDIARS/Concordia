@@ -2,6 +2,7 @@
 #include "service_status/projection.hpp"
 
 #include <lapilli/test/check.hpp>
+#include <algorithm>
 
 using namespace concordia::service_status;
 

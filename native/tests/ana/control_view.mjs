@@ -48,11 +48,11 @@ test('管制ビュー',{timeout:120_000},async t=>{
 				pull(4,{headSha:'b'.repeat(40)}),pull(5,{checkStatus:'running',tests:[]}),pull(6,{tests:[{name:'unit',status:'interrupted'}]}),
 				pull(7,{decision:{state:'needs_human',riskScore:'40',riskThreshold:'15'}}),pull(8,{decision:{state:'auto_ok',riskScore:'3',riskThreshold:'15'}}),pull(9,{status:'merged'}),pull(10,{reviewBasis:null})]));
 			await page.read('PR',()=>page.card(1));
-			for (const [number,label] of [[1,'正式検収待ち'],[2,'未検証'],[3,'試験FAIL'],[4,'版が変わった'],[5,'審査中'],[6,'未検証'],[7,'スコア不足'],[8,'正式検収待ち']])
+			for (const [number,label] of [[1,'正式検収待ち'],[2,'未検証'],[3,'試験FAIL'],[4,'版が変わった'],[5,'審査中'],[6,'未検証'],[7,'リスクが高い'],[8,'正式検収待ち']])
 				assert.ok(mark(page.card(number),label),number+' は '+label+': '+page.card(number).textContent);
 			assert.ok(mark(page.card(2),'未実行 ') === undefined && mark(page.card(2),'未実行'));
 			assert.ok(mark(page.card(6),'実行できず'));
-			assert.match(page.card(4).textContent,/再審査が要る ・ 変わった物: 審査した head/);
+			assert.match(page.card(4).textContent,/再審査が要る ・ 変わった物: head/);
 			assert.match(page.card(8).textContent,/Revisor は通過 ・ 正式合格ではありません/);
 			assert.match(page.card(10).textContent,/審査の版は不明/);
 			assert.match(page.text(),/要対応 8審査中 1今は不明 0/);
@@ -60,9 +60,27 @@ test('管制ビュー',{timeout:120_000},async t=>{
 			assert.doesNotMatch(page.text().replaceAll('正式合格ではありません',''),/合格/);
 		});
 
+		await t.test('前の版の結果は、今の結果に見えない。リスクは大きいほど危ないと読める',()=>{
+			const rows = number => page.card(number).querySelectorAll('.pair').map(p=>p.textContent);
+			assert.ok(rows(4).includes('実測（検査）前の版で 成功 1') && rows(4).includes('予測（リスクの見込み）前の版で 12 ・ しきい値 15 以内'),rows(4).join('|'));
+			assert.ok(rows(4).includes('審査した head'+'a'.repeat(40)) && rows(4).includes('今の head'+'b'.repeat(40)),rows(4).join('|'));
+			assert.ok(mark(page.card(4),'前の版で 成功 ・ 1.2 秒').classes().includes('quiet') && !page.card(4).querySelectorAll('details .mark').some(m=>m.classes().includes('good')));
+			assert.ok(rows(7).includes('予測（リスクの見込み）40 ・ しきい値 15 を超えた'),rows(7).join('|'));
+			assert.ok(rows(5).includes('予測（リスクの見込み）今の版の物か不明 ・ 12 ・ しきい値 15 以内'),rows(5).join('|'));
+			assert.doesNotMatch(page.text(),/スコア不足/);
+		});
+
+		await t.test('急ぐ物から並び、今いる見出しが選ばれ、子は短い名前が先に出る',()=>{
+			assert.deepEqual(page.document.querySelectorAll('[data-review]').map(c=>c.getAttribute('data-review').slice(9)),['3','4','7','2','6','1','8','10','5','9']);
+			const tabs = page.document.querySelectorAll('nav button');
+			assert.deepEqual(tabs.map(b=>b.textContent),['エディター','定義一覧','実行一覧','管制ビュー']);
+			assert.deepEqual(tabs.filter(b=>b.getAttribute('aria-current')==='page').map(b=>b.textContent),['管制ビュー']);
+			assert.equal(page.card(1).querySelector('.who').textContent,'office'+office);
+		});
+
 		await t.test('点が低くても試験FAIL のまま。予測と実測は別の行に出す',()=>{
 			const rows = page.card(3).querySelectorAll('.pair').map(p=>p.textContent);
-			assert.ok(rows.includes('実測（検査）試験FAIL 1') && rows.includes('予測（リスクの見込み）2 / しきい値 15'),rows.join('|'));
+			assert.ok(rows.includes('実測（検査）試験FAIL 1') && rows.includes('予測（リスクの見込み）2 ・ しきい値 15 以内'),rows.join('|'));
 		});
 
 		await t.test('絞り込み、折りたたみ、終わった PR を操作でき、読み直しても開いたまま',async ()=>{

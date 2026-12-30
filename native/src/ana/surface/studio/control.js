@@ -40,9 +40,22 @@ function kept(key,label,...kids) {
 // Three separate facts: how the state was collected, what each test did, and where the whole review stands.
 const collections = {current:['good','✓','最新'],syncing:['hold','…','同期中'],stale:['hold','◷','古い'],conflict:['bad','!','食い違い']};
 const verdicts = {merged:['quiet','−','main に入った'],closed:['quiet','−','取り下げ'],reviewing:['act','▶','審査中'],version_changed:['hold','!','版が変わった'],test_failed:['bad','✕','試験FAIL'],
-	returned:['bad','✕','差し戻し'],review_stopped:['bad','!','審査が止まった'],unverified:['hold','◇','未検証'],score_over:['hold','!','スコア不足'],waiting_acceptance:['hold','◇','正式検収待ち']};
+	returned:['bad','✕','差し戻し'],review_stopped:['bad','!','審査が止まった'],unverified:['hold','◇','未検証'],score_over:['hold','!','リスクが高い'],waiting_acceptance:['hold','◇','正式検収待ち']};
 const testStates = {passed:['good','✓','成功'],failed:['bad','✕','試験FAIL'],unrun:['quiet','−','未実行'],error:['hold','!','実行できず'],running:['act','▶','実行中'],unknown:['hold','?','結果が分からない']};
-const changes = {head:'審査した head',reviewPolicy:'審査の決まり',testDefinition:'検査の定義'};
+const changes = {head:'head',reviewPolicy:'審査の決まり',testDefinition:'検査の定義'};
+// The first name people use; the registered one stays beside it.
+const shortName = id => id.replace(/^concordia_worker_(?=.)/,'');
+const named = id => div('who',el('strong',{},shortName(id)),shortName(id)!==id && tag('soft',id));
+const unusable = {usage_limit:'使用量の上限',not_signed_in:'サインインしていない',rejected:'断られた',unavailable:'つながらない'};
+// Revisor's risk: the larger, the more dangerous. Above the threshold, or from 100 on, it does not merge by itself.
+function forecastText(f) {
+	if (f.score===null) return 'まだ出ていない';
+	if (f.over===null) return f.score+' ・ しきい値は不明';
+	if (!f.over) return f.score+' ・ しきい値 '+f.threshold+' 以内';
+	return [f.score,Number(f.score)>Number(f.threshold) && 'しきい値 '+f.threshold+' を超えた',Number(f.score)>=100 && '100 以上は再審査'].filter(Boolean).join(' ・ ');
+}
+// Whose results these are. A result of another version never reads as one of this version.
+const whose = {previous:'前の版で ',unsure:'今の版の物か不明 ・ '};
 const over = r => r.verdict==='merged' || r.verdict==='closed';
 const pressing = r => ['version_changed','test_failed','returned','review_stopped','unverified','score_over','waiting_acceptance'].includes(r.verdict);
 const fresh = row => row.collection==='current';
@@ -55,20 +68,21 @@ const verdictMark = row => {
 };
 function reviewCard(r) {
 	const count = Object.entries(testStates).filter(([k])=>r.measured[k]>0).map(([k,v])=>v[2]+' '+r.measured[k]);
+	const changed = r.changed.map(k=>changes[k]||k).join('、'), from = whose[r.evidence] || '', now = fresh(r) && r.evidence==='current';
 	return el('article',{class:'sheet','data-review':r.id},
 		div('bar',el('h3',{},r.repository+' #'+r.number),div('inline',verdictMark(r),collected(r))),
 		div('',r.title || '題は表示できません'),lastSeen(r),
-		r.verdict==='waiting_acceptance' && div('soft',r.revisorPassed?'Revisor は通過 ・ 正式合格ではありません':'検査とスコアは満たした ・ 人の判断が残っています'),
-		r.changed.length>0 && div('issue','再審査が要る ・ 変わった物: '+r.changed.map(k=>changes[k]||k).join('、')),
+		r.verdict==='waiting_acceptance' && div('soft',r.revisorPassed?'Revisor は通過 ・ 正式合格ではありません':'検査は成功、リスクはしきい値以内 ・ 人の判断が残っています'),
+		r.changed.length>0 && (r.verdict==='reviewing'?div('soft','前の審査から変わった物: '+changed):div('issue','再審査が要る ・ 変わった物: '+changed)),
 		!r.basisKnown && !over(r) && div('soft','審査の版は不明'),
-		pair('実測（検査）',count.join(' ・ ') || '記録なし'),
-		pair('予測（リスクの見込み）',r.forecast.score===null?'まだ出ていない':r.forecast.score+' / しきい値 '+(r.forecast.threshold??'不明')),
-		kept(r.id,'検査と対象の版',r.tests.map(t=>{
+		pair('実測（検査）',count.length?from+count.join(' ・ '):'記録なし'),
+		pair('予測（リスクの見込み）',(r.forecast.score===null?'':from)+forecastText(r.forecast)),
+		kept(r.id,'検査と対象の版',r.evidence==='unsure' && r.tests.length>0 && div('soft','今の版の結果か、前の審査の結果かが分かりません。'),r.tests.map(t=>{
 			const [tone,sign,label] = testStates[t.state] || testStates.unknown;
-			return div('bar section',el('strong',{},t.name),signed(fresh(r)?tone:'quiet',sign,label+(t.durationMs===null?'':' ・ '+(t.durationMs/1000).toFixed(1)+' 秒')));
+			return div('bar section',el('strong',{},t.name),signed(now?tone:'quiet',sign,(r.evidence==='previous'?whose.previous:'')+label+(t.durationMs===null?'':' ・ '+(t.durationMs/1000).toFixed(1)+' 秒')));
 		}),!r.tests.length && div('soft','検査の記録がありません。通ったとは言えません。'),
-			pair('head',r.head || '不明'),pair('base',r.base || '不明'),pair('指摘',r.reasonCount+' 件 ・ 助言 '+r.advisoryCount+' 件'),div('soft','証跡を開く口は、まだ Revisor にありません。')),
-		div('times',r.workerId));
+			r.reviewedHead===r.head?pair('head（審査した物と同じ）',r.head || '不明'):[pair('審査した head',r.reviewedHead || '不明'),pair('今の head',r.head || '不明')],pair('base',r.base || '不明'),pair('指摘',r.reasonCount+' 件 ・ 助言 '+r.advisoryCount+' 件'),div('soft','証跡を開く口は、まだ Revisor にありません。')),
+		named(r.workerId));
 }
 const uncollected = {waiting_for_earlier:'途中の番号が届いていない',lost:'送れなかった記録がある',conflict:'食い違いがある',tail_missing:'最後まで届いていない',not_closed:'終わりの知らせが来ていない'};
 // The result of the run, the harness judgements and their collection never stand in for each other.
@@ -83,8 +97,8 @@ function harnessLine(run) {
 		tag('soft','許可 '+sum('allow')),missing.length>0 ? [signed('hold','?','収集不明'),tag('soft',missing.map(k=>uncollected[k]||k).join('、'))] : tag('soft',mine.every(h=>h.collection==='complete')?'最後まで届いた':'届いている途中'));
 }
 function workerCard(w) {
-	const live = c => fresh(c) ? (c.available?['good','✓','使える']:['quiet','−','使えない'+(c.reason?' ・ '+c.reason:'')]) : ['hold','◷','今は不明'];
-	return div('sheet',div('bar',el('strong',{},w.workerId),collected(w)),lastSeen(w),
+	const live = c => fresh(c) ? (c.available?['good','✓','使える']:['quiet','−','使えない'+(c.reason?' ・ '+(unusable[c.reason] || 'ほかの理由（'+c.reason+'）'):'')]) : ['hold','◷','今は不明'];
+	return div('sheet',div('bar',named(w.workerId),collected(w)),lastSeen(w),
 		w.state ? [pair('つなぎ方',{wss:'WSS',https:'短い HTTPS',tailnet:'Tailscale'}[w.state.route] || w.state.route),pair('持っている仕事',w.state.assignments+' 件 ・ 届けていない結果 '+w.state.keptResults+' 件')] : div('soft','子の様子は届いていません。'),
 		title('Nexus が申告した能力'),w.capabilities.map(c=>div('section',div('bar',el('strong',{},c.provider+' / '+c.model),signed(...live(c))),
 			div('soft','版 '+(c.version || '不明')+' ・ Nexus が確かめた時刻 '+when(c.observedAt)+' ・ 期限 '+when(c.expiresAt)))),
@@ -101,11 +115,11 @@ function liveBoard() {
 	const from = b.mirror.filter(m=>m.source==='revisor' && mine(m));
 	const workers = b.workers.filter(mine);
 	return [title('審査（Revisor）'),
-		from.length ? [div('inline',tag('pill','要対応 '+open.filter(r=>fresh(r) && pressing(r)).length),tag('pill','審査中 '+open.filter(r=>fresh(r) && r.verdict==='reviewing').length),
-			tag('pill','今は不明 '+open.filter(r=>!fresh(r)).length)),
-			from.filter(m=>m.unreadable>0).map(m=>div('issue',m.workerId+' ・ 送れなかった PR が '+m.unreadable+' 件あります。')),
-			from.filter(m=>m.clockAhead).map(m=>div('issue',m.workerId+' ・ PC の時計が管制より進んでいます。')),
-			from.filter(m=>m.collection!=='current').map(m=>div('issue',m.workerId+' ・ '+(collections[m.collection]?.[2] || '不明')+' ・ 最後に確かめたのは '+when(m.observedAt))),
+		from.length ? [div('inline counts',tag('pill','要対応 '+open.filter(r=>fresh(r) && pressing(r)).length),tag('pill','審査中 '+open.filter(r=>fresh(r) && r.verdict==='reviewing').length),
+			tag('pill','今は不明 '+open.filter(r=>!fresh(r)).length),
+			from.filter(m=>m.unreadable>0).map(m=>div('issue',shortName(m.workerId)+' ・ 送れなかった PR が '+m.unreadable+' 件あります。')),
+			from.filter(m=>m.clockAhead).map(m=>div('issue',shortName(m.workerId)+' ・ PC の時計が管制より進んでいます。')),
+			from.filter(m=>m.collection!=='current').map(m=>div('issue',shortName(m.workerId)+' ・ '+(collections[m.collection]?.[2] || '不明')+' ・ 最後に確かめたのは '+when(m.observedAt)))),
 			shown.map(reviewCard),!shown.length && div('sheet',from.every(m=>m.collection==='current')?'当てはまる PR はありません。':'当てはまる PR は見えていません。今の件数は不明です。'),
 			done.length>0 && kept('done','終わった PR ・ '+done.length+' 件',done.map(reviewCard))]
 			: div('sheet',signed('quiet','−','未受信'),div('soft','Revisor の状態は、一度も届いていません。')),
@@ -146,8 +160,8 @@ function controlBoard() {
 	const waiting=live.decisions.filter(x=>!replaced.has(x.run) && rows.some(r=>r.id===x.run));
 	const filter=(name,items,k)=>el('label',{},name,select(name,items,control[k],v=>{control[k]=v;if (k==='env') control.worker='all';draw();}));
 	return div('wrap narrow',div('bar',el('h1',{},'管制ビュー'),btn('再読込',showBoard)),
-		div('inline',filter('環境',[['cc','この Cc'],...(d?[['sandbox','隔離試験（合成）']]:[])],'env'),
-			!sandbox && control.board?.mirror && filter('子',[['all','すべて'],...[...new Set(control.board.mirror.map(m=>m.workerId))].map(k=>[k,k])],'worker'),
+		div('views',d && filter('環境',[['cc','この Cc'],['sandbox','隔離試験（合成）']],'env'),
+			!sandbox && control.board?.mirror && filter('子',[['all','すべて'],...[...new Set(control.board.mirror.map(m=>m.workerId))].map(k=>[k,shortName(k)])],'worker'),
 			!sandbox && control.board?.mirror && filter('PR',[['open','開いている物すべて'],['pressing','要対応だけ'],['unknown','今は不明だけ']],'show'),
 			sandbox && filter('ワーカー',[['all','すべて'],...Object.keys(d.children).map(k=>[k,k])],'worker'),
 			sandbox && filter('仕事',[['all','すべて'],['actio.task','Actio'],['revisor.review','Revisor']],'service')),

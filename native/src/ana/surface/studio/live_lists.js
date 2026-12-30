@@ -167,7 +167,7 @@ function drawLive() {
 	const label = at?.getAttribute('aria-label'), run = at?.closest('[data-run]')?.dataset.run;
 	const caret = at?.tagName==='INPUT' && at.type==='text' ? [at.selectionStart,at.selectionEnd] : null;
 	root.replaceChildren(topBar(tag('soft',live.verified?'本人と確かめられています':''),!live.verified && live.ready && btn('本人の確認',askToken,'','person'),
-			canView() && page!=='エディター' && page!=='管制ビュー' && btn('管制ビュー',showBoard),page==='エディター' && work && live.verified && work.steps.some(s=>partOf(s)?.summary?.includes('delegation /')) && btn('子の設定',workerDirectory),page==='エディター' && work && btn('シートを書出',exportSheet),page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
+			page==='エディター' && work && live.verified && work.steps.some(s=>partOf(s)?.summary?.includes('delegation /')) && btn('子の設定',workerDirectory),page==='エディター' && work && btn('シートを書出',exportSheet),page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
 		live.error && div('wrap narrow',div('issue',live.error)),page==='管制ビュー'?controlBoard():page==='エディター'?liveEditor():page==='定義一覧'?liveDefinitions():liveRuns());
 	const back = label ? root.querySelector('[aria-label="'+CSS.escape(label)+'"]') : run && root.querySelector('[data-run="'+run+'"] button');
 	back?.focus({preventScroll:true});

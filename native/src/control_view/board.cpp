@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace concordia::control_view {
 
@@ -44,6 +45,7 @@ std::optional<double> decimal(const Json& value) {
 struct Basis {
 	Json changed = Json::array();
 	bool known = true;
+	bool head_known = true;
 	void compare(const char* name, const Json& before, const Json& now) {
 		if (before.is_null() || now.is_null()) known = false;
 		else if (before != now) changed.push_back(name);
@@ -52,6 +54,7 @@ struct Basis {
 Basis basis_of(const Json& pr) {
 	Basis out;
 	out.compare("head", pr.at("reviewedHeadSha"), pr.at("headSha"));
+	out.head_known = out.known;
 	const auto& basis = pr.at("reviewBasis");
 	const auto& now = pr.at("basisInForce");
 	//前の審査に付いた版で、今の審査を語らない
@@ -79,20 +82,32 @@ Counted tests_of(const Json& pr) {
 	return out;
 }
 
+bool under_review(const Json& pr) { return text(pr, "checkStatus") == "queued" || text(pr, "checkStatus") == "running"; }
+
+//検査の結果と点が、どの版の物か。Revisor は審査し直す間も前の結果を残すので、審査中の物は今の物とは限らない
+const char* evidence_of(const Json& pr, const Basis& basis) {
+	if (text(pr, "status") != "open") return "current";	//終わった物は、終わった時の版で読む
+	if (under_review(pr) || !basis.head_known) return "unsure";
+	return basis.changed.empty() ? "current" : "previous";
+}
+
+//Revisor の点は大きいほど危ない。しきい値を超えるか 100 以上なら、自動では入らない (Revisor の pr_disposition.cpp と同じ)
+bool too_risky(double score, double threshold) { return score >= 100 || score > threshold; }
+
 //上から順に見て、最初に当たった物
 const char* verdict_of(const Json& pr, const Basis& basis, const Counted& tests, const std::optional<double>& score, const std::optional<double>& threshold) {
 	const auto status = text(pr, "status");
 	const auto check = text(pr, "checkStatus");
 	if (status == "merged") return "merged";
 	if (status == "closed") return "closed";
-	if (check == "queued" || check == "running") return "reviewing";
+	if (under_review(pr)) return "reviewing";
 	if (!basis.changed.empty()) return "version_changed";
 	if (tests.count("failed") > 0) return "test_failed";
 	if (check == "action_required") return "returned";
 	if (check == "failed" || text(pr.at("decision"), "state") == "failed") return "review_stopped";
 	//1 件でも動いていない・動かせなかった・分からない検査があれば、通ったとは言わない
-	if (tests.rows.empty() || tests.count("passed") != static_cast<int>(tests.rows.size()) || !score || !threshold) return "unverified";
-	if (*score > *threshold) return "score_over";
+	if (tests.rows.empty() || tests.count("passed") != static_cast<int>(tests.rows.size()) || !basis.head_known || !score || !threshold) return "unverified";
+	if (too_risky(*score, *threshold)) return "score_over";
 	return "waiting_acceptance";
 }
 
@@ -104,10 +119,22 @@ Json review_row(const Json& stream, const std::string& collection, const Json& i
 	const auto score = decimal(decision.at("riskScore"));
 	const auto threshold = decimal(decision.at("riskThreshold"));
 	return Json{{"id", item.at("subject")}, {"environmentId", stream.at("environmentId")}, {"workerId", stream.at("workerId")}, {"collection", collection}, {"observedAt", stream.at("observedAt")},
-		{"revision", item.at("revision")}, {"repository", pr.at("repository")}, {"number", pr.at("number")}, {"title", pr.at("title")}, {"head", pr.at("headSha")}, {"base", pr.at("baseRef")},
+		{"revision", item.at("revision")}, {"repository", pr.at("repository")}, {"number", pr.at("number")}, {"title", pr.at("title")}, {"head", pr.at("headSha")}, {"reviewedHead", pr.at("reviewedHeadSha")}, {"base", pr.at("baseRef")},
 		{"verdict", verdict_of(pr, basis, tests, score, threshold)}, {"revisorPassed", text(decision, "state") == "auto_ok"}, {"changed", basis.changed}, {"basisKnown", basis.known},
-		{"forecast", Json{{"score", decision.at("riskScore")}, {"threshold", decision.at("riskThreshold")}}}, {"tests", tests.rows}, {"measured", tests.counts}, {"reasonCount", pr.at("reasonCount")},
+		{"forecast", Json{{"score", decision.at("riskScore")}, {"threshold", decision.at("riskThreshold")}, {"over", score && threshold ? Json(too_risky(*score, *threshold)) : Json(nullptr)}}}, {"evidence", evidence_of(pr, basis)}, {"tests", tests.rows}, {"measured", tests.counts}, {"reasonCount", pr.at("reasonCount")},
 		{"advisoryCount", pr.at("advisoryCount")}};
+}
+
+//並べる場所。小さいほど上
+std::pair<int, int> place_of(const Json& row) {
+	const auto verdict = text(row, "verdict");
+	if (verdict == "merged" || verdict == "closed") return {2, 0};
+	int rank = 5;
+	if (verdict == "test_failed" || verdict == "returned" || verdict == "review_stopped") rank = 0;
+	else if (verdict == "version_changed" || verdict == "score_over") rank = 1;
+	else if (verdict == "unverified") rank = 2;
+	else if (verdict == "waiting_acceptance") rank = 3;
+	return {row.at("collection") == Json("current") ? 0 : 1, rank};
 }
 
 Json worker_row(const Json& stream, const std::string& collection, std::int64_t now_ms) {
@@ -140,11 +167,12 @@ Json board(const Json& mirror, const Json& harness, std::int64_t now_ms) {
 		if (stream.at("source") != Json(state_mirror::kRevisorSource)) continue;
 		for (const auto& item : stream.at("items")) out["reviews"].push_back(review_row(stream, collection, item));
 	}
-	//人が見る順: 開いている物を先に、新しい順
+	//人が見る順: 今も確かな物、最後に見えただけの物、終わった物。その中は急ぐ順、同じなら新しい順
 	auto& reviews = out["reviews"].get_ref<Json::array_t&>();
 	std::ranges::stable_sort(reviews, [](const Json& left, const Json& right) {
-		const auto over = [](const Json& row) { return row.at("verdict") == Json("merged") || row.at("verdict") == Json("closed"); };
-		return over(left) != over(right) ? over(right) : text(left, "revision") > text(right, "revision");
+		const auto a = place_of(left);
+		const auto b = place_of(right);
+		return a != b ? a < b : text(left, "revision") > text(right, "revision");
 	});
 	return out;
 }

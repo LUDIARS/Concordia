@@ -19,11 +19,11 @@ await world.send('office','snapshot',world.pulls([
 	pull(102,{title:'検査が落ちた。予測の点は低い',checkStatus:'action_required',tests:[passed,{name:'結合テスト',status:'failed',durationMs:92_000},{name:'lint',status:'passed',durationMs:800}],...decision('2')}),
 	pull(103,{title:'動いていない検査がある',tests:[passed,{name:'e2e',status:'skipped'},{name:'Windows',status:'interrupted'}],...decision('4')}),
 	pull(104,{title:'審査の後に head が進んだ',headSha:'b'.repeat(40)}),
-	pull(105,{title:'審査の途中',checkStatus:'running',tests:[]}),
+	pull(105,{title:'審査し直している途中。前の結果が残っている',checkStatus:'running'}),
 	pull(106,{title:'検査は通ったが、予測の点がしきい値より高い',...decision('40')}),
 	pull(107,{title:'Revisor は通過。検収はまだ',...decision('3','auto_ok')}),
 	pull(108,{title:'マージ済み',status:'merged',...decision('3','merged')})]));
-await world.send('office-self','snapshot',[worker(office,now,{keptResults:1}),capability('a',now),capability('b',now,{available:false,reason:'not_signed_in'})],{source:'worker'});
+await world.send('office-self','snapshot',[worker(office,now,{keptResults:1}),capability('a',now),capability('b',now,{available:false,reason:'usage_limit'})],{source:'worker'});
 // 開発機: 10 分前から届いていない
 await world.send('builder','snapshot',world.pulls([pull(201,{repository:'Example/Tool',title:'最後に見えた時は検収待ち'}),
 	pull(202,{repository:'Example/Tool',title:'最後に見えた時は試験FAIL',checkStatus:'action_required',tests:[{name:'unit',status:'failed',durationMs:900}]})]),{worker:builder,at:now-10*minute});

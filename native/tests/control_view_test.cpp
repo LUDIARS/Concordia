@@ -59,9 +59,54 @@ LAPILLI_TEST("未実行・実行できず・分からない検査は未検証、
 	const auto row = world.row(with_tests({"passed", "failed", "skipped", "error", "running", "new_word"}));
 	LAPILLI_CHECK_EQ(row.at("verdict"), Json("test_failed"));
 	LAPILLI_CHECK_EQ(row.at("measured"), (Json{{"passed", 1}, {"failed", 1}, {"unrun", 1}, {"error", 1}, {"running", 1}, {"unknown", 1}}));
-	LAPILLI_CHECK_EQ(row.at("forecast"), (Json{{"score", "12.5"}, {"threshold", "15"}}));	//予測は実測と混ざらない
+	LAPILLI_CHECK_EQ(row.at("forecast"), (Json{{"score", "12.5"}, {"threshold", "15"}, {"over", false}}));	//予測は実測と混ざらない
 	LAPILLI_CHECK_EQ(world.verdict(with_decision("needs_human", 40, 15)), std::string("score_over"));
 	LAPILLI_CHECK_EQ(world.verdict(with_decision("needs_human", nullptr, 15)), std::string("unverified"));
+}
+
+LAPILLI_TEST("リスクは大きいほど危ない。しきい値ちょうどは以内で、100 以上はしきい値に依らず高い") {
+	World world;
+	const auto over = [&](int score, int threshold) { return world.row(with_decision("needs_human", score, threshold)); };
+	LAPILLI_CHECK_EQ(over(15, 15).at("forecast").at("over"), Json(false));
+	LAPILLI_CHECK_EQ(over(15, 15).at("verdict"), Json("waiting_acceptance"));
+	LAPILLI_CHECK_EQ(over(16, 15).at("verdict"), Json("score_over"));
+	LAPILLI_CHECK_EQ(over(100, 100).at("forecast").at("over"), Json(true));
+	LAPILLI_CHECK_EQ(over(100, 100).at("verdict"), Json("score_over"));
+	LAPILLI_CHECK(world.row(with_decision("needs_human", 5, nullptr)).at("forecast").at("over").is_null());
+}
+
+LAPILLI_TEST("検査の結果がどの版の物かを分ける。審査中と、審査した head が分からない物は、今の物と言わない") {
+	World world;
+	const auto moved = with(passed(), "headSha", std::string(40, 'b'));
+	LAPILLI_CHECK_EQ(world.row(passed()).at("evidence"), Json("current"));
+	LAPILLI_CHECK_EQ(world.row(moved).at("evidence"), Json("previous"));
+	LAPILLI_CHECK_EQ(world.row(moved).at("reviewedHead"), Json(std::string(40, 'a')));
+	for (const auto* status : {"queued", "running"}) {
+		LAPILLI_CHECK_EQ(world.row(with(passed(), "checkStatus", status)).at("evidence"), Json("unsure"));
+		LAPILLI_CHECK_EQ(world.row(with(moved, "checkStatus", status)).at("evidence"), Json("unsure"));
+	}
+	const auto headless = world.row(with(passed(), "reviewedHeadSha", nullptr));
+	LAPILLI_CHECK_EQ(headless.at("evidence"), Json("unsure"));
+	LAPILLI_CHECK_EQ(headless.at("verdict"), Json("unverified"));
+	LAPILLI_CHECK_EQ(world.row(with(moved, "status", "merged")).at("evidence"), Json("current"));
+}
+
+LAPILLI_TEST("急ぐ物から並べ、今は不明の物はその後、終わった物は最後") {
+	World world;
+	const auto named = [](const char* id, Json record) {
+		record["id"] = id;
+		return state_mirror::local_pr_item(record);
+	};
+	(void)world.send(test::envelope("epoch-order", 1, "snapshot", world.now, Json::array({named("done", with(passed(), "status", "merged")), named("running", with(passed(), "checkStatus", "running")), named("waiting", passed()),
+		named("unrun", with_tests({"skipped"})), named("risky", with_decision("needs_human", 40, 15)), named("failed", with_tests({"failed"}))})));
+	auto old = test::envelope("epoch-old", 1, "snapshot", world.now - state_mirror::kFreshMs - 1, Json::array({named("old", with_tests({"failed"}))}));
+	old["environmentId"] = "env-home";
+	old["workerId"] = "concordia_worker_home";
+	LAPILLI_CHECK(world.send(old, {"env-home", "concordia_worker_home", 3}).at("accepted").get<bool>());
+	std::string order;
+	const auto board = world.board();
+	for (const auto& row : board.at("reviews")) order += row.at("id").get<std::string>().substr(9) + " ";
+	LAPILLI_CHECK_EQ(order, std::string("failed risky unrun waiting running old done "));
 }
 
 LAPILLI_TEST("審査した後で head か決まりが変われば、前の合格を使わない。しきい値の変更は数えない") {

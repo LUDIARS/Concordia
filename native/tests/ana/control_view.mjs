@@ -1,7 +1,11 @@
 // 管制ビューの画面: 本物の口・写し・判定の台帳と、画面の本物のスクリプトを通す。子・Revisor・時計は試験の物。ブラウザーは使わないので、見た目 (幅・折り返し) は確かめない。
 // 使い方: node native/tests/ana/control_view.mjs <concordia_ana_studio_test_host>
 import assert from 'node:assert/strict';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
+import {pathToFileURL} from 'node:url';
 import {builder,iso,judged,minute,office,pull,startHost} from './control_view_host.mjs';
 import {openPage} from './tiny_dom.mjs';
 
@@ -9,7 +13,15 @@ async function openView(base) {
 	const html = await (await fetch(base+'/ana/workflows')).text();
 	const page = openPage(base);
 	const script = html.slice(html.indexOf('>',html.lastIndexOf('<script'))+1,html.lastIndexOf('</script>'));
-	new Function(...Object.keys(page.globals),script)(...Object.values(page.globals));
+	//配られた画面のスクリプトを、そのまま 1 つのファイルにして読み込む。画面の部品 (document など) は引数で渡す
+	const folder = await mkdtemp(join(tmpdir(),'control-view-'));
+	try {
+		const file = join(folder,'page.mjs');
+		await writeFile(file,'export default function ('+Object.keys(page.globals).join(',')+') {\n'+script+'\n}\n');
+		(await import(pathToFileURL(file).href)).default(...Object.values(page.globals));
+	} finally {
+		await rm(folder,{recursive:true});
+	}
 	const button = (name,within=page.document) => within.querySelectorAll('button').find(b=>b.textContent===name);
 	const until = async (look,what)=>{
 		for (let i=0;i<200;++i) {const found = look(); if (found) return found; await new Promise(r=>setTimeout(r,25));}

@@ -14,15 +14,15 @@ const root = mkdtempSync(join(tmpdir(), 'package-test-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 let made = 0;
 
-function packed(change = {}) {
+function packed(change = {}, program = 'concordia') {
   const from = join(root, `from-${++made}`);
   const inside = join(root, `inside-${made}`);
   mkdirSync(from);
   mkdirSync(inside);
-  writeFileSync(join(inside, 'concordia'), 'x');
-  execFileSync('tar', ['-czf', 'concordia.tar.gz', '-C', `../inside-${made}`, '.'], { cwd: from });
-  const sha256 = createHash('sha256').update(readFileSync(join(from, 'concordia.tar.gz'))).digest('hex');
-  writeFileSync(join(from, 'MANIFEST.json'), JSON.stringify({ service: 'concordia', revision: REVISION, platform: process.platform, arch: process.arch, web: false, sha256, ...change }));
+  writeFileSync(join(inside, program), 'x');
+  execFileSync('tar', ['-czf', `${program}.tar.gz`, '-C', `../inside-${made}`, '.'], { cwd: from });
+  const sha256 = createHash('sha256').update(readFileSync(join(from, `${program}.tar.gz`))).digest('hex');
+  writeFileSync(join(from, 'MANIFEST.json'), JSON.stringify({ service: program, revision: REVISION, platform: process.platform, arch: process.arch, web: false, sha256, ...change }));
   return { from, to: join(root, `to-${made}`), revision: REVISION };
 }
 
@@ -51,5 +51,15 @@ test('空でないフォルダには広げず、中の物も変えない', () =>
 test('コミットの短い名前や枝の名前は受け付けない', () => {
   assert.throws(() => check({ ...packed(), revision: 'main' }), PackageError);
   assert.throws(() => make({ build: root, revision: 'aaaaaaaa', out: join(root, 'never') }), PackageError);
+  assert.equal(existsSync(join(root, 'never')), false);
+});
+
+test('ワーカーは別の 1 組。知らない service と、ワーカーに画面を入れることは断る', () => {
+  const box = packed({}, 'concordia-worker');
+  assert.equal(check(box).service, 'concordia-worker');
+  assert.deepEqual(readdirSync(box.to).sort(), ['MANIFEST.json', 'concordia-worker']);
+  assert.throws(() => check(packed({ service: '../x' })), PackageError);
+  assert.throws(() => check(packed({ service: 'concordia-worker' })), PackageError);
+  assert.throws(() => make({ build: root, revision: REVISION, out: join(root, 'never'), service: 'concordia-worker', web: root }), PackageError);
   assert.equal(existsSync(join(root, 'never')), false);
 });

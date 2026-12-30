@@ -56,7 +56,7 @@ struct LinkConfig {
 	std::optional<PeerPlace> memoria;	//頼まないなら空。同じ PC の Memoria だけ
 	bool delegation = false;	//委託を受ける
 	bool compute = false;	//AWS、Colab、Revisor のビルドを Excubitor に頼む。同じ PC の Excubitor だけ
-	std::optional<RemotePlace> remote;	//ワーカー用 Cc の取り次ぎを受ける。role=control だけ (worker_config.hpp)
+	std::optional<RemotePlace> remote;	//ワーカー用 Cc の取り次ぎを受ける。管制だけ (worker_listen.hpp)
 	WorkerSites workers;	//受けてよいワーカーと、その拠点
 	std::string own_local_name;	//待ち受ける名前。空なら concordia (試験だけが替える。env には無い)
 };

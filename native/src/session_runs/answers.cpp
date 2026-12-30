@@ -45,44 +45,24 @@ CallAnswer report(Ledger& ledger, const std::string& key, const std::string& bod
 					 {"leaseExpiresAt", answer.refusal ? Json(nullptr) : time_json(answer.lease_expires_at)}, {"cancel", answer.cancel || answer.refusal.has_value()}}};
 }
 
-CallAnswer finish(Ledger& ledger, const std::string& key, const std::string& body) {
-	const auto parsed = parse_finish(body);
-	if (!parsed.value) return invalid(parsed.error);
-	const auto answer = ledger.finish(key, *parsed.value);
+CallAnswer finished(const FinishAnswer& answer) {
 	if (!answer.authorized) return error_answer(401, "unauthorized");
 	const char* status = answer.refusal ? "rejected" : answer.duplicate ? "duplicate" : "accepted";
 	return {200, Json{{"ok", true}, {"status", status}, {"reason", reason_json(answer.refusal)}, {"state", std::string(name_of(answer.state))}}};
 }
 
+CallAnswer finish(Ledger& ledger, const std::string& key, const std::string& body) {
+	const auto parsed = parse_finish(body);
+	if (!parsed.value) return invalid(parsed.error);
+	return finished(ledger.finish(key, *parsed.value));
+}
+
 } // namespace
 
-std::string_view name_of(LauncherCall value) {
-	switch (value) {
-	case LauncherCall::Reserved: return "reserved";
-	case LauncherCall::Launch: return "launch";
-	case LauncherCall::Receipt: return "receipt";
-	}
-	return "reserved";
-}
-std::string_view name_of(AttemptCall value) {
-	switch (value) {
-	case AttemptCall::Claim: return "claim";
-	case AttemptCall::Report: return "report";
-	case AttemptCall::Finish: return "finish";
-	}
-	return "claim";
-}
-std::optional<LauncherCall> parse_launcher_call(std::string_view text) {
-	for (const auto each : {LauncherCall::Reserved, LauncherCall::Launch, LauncherCall::Receipt}) {
-		if (name_of(each) == text) return each;
-	}
-	return std::nullopt;
-}
-std::optional<AttemptCall> parse_attempt_call(std::string_view text) {
-	for (const auto each : {AttemptCall::Claim, AttemptCall::Report, AttemptCall::Finish}) {
-		if (name_of(each) == text) return each;
-	}
-	return std::nullopt;
+CallAnswer answer_recovered(Ledger& ledger, const std::string& worker, const std::string& body) {
+	const auto parsed = parse_finish(body);
+	if (!parsed.value) return invalid(parsed.error);
+	return finished(ledger.finish_by_worker(worker, *parsed.value));
 }
 
 CallAnswer error_answer(int status, std::string_view error) { return {status, Json{{"error", std::string(error)}}}; }

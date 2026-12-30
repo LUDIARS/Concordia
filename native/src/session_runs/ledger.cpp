@@ -577,16 +577,24 @@ ReportAnswer Ledger::report(const std::string& key, const Report& report) {
 	});
 }
 
-FinishAnswer Ledger::finish(const std::string& key, const Finish& finish) {
+FinishAnswer Ledger::finish(const std::string& key, const Finish& finish) { return finish_as({.key = &key}, finish); }
+FinishAnswer Ledger::finish_by_worker(const std::string& worker, const Finish& finish) { return finish_as({.worker = &worker}, finish); }
+
+FinishAnswer Ledger::finish_as(const Bearer& bearer, const Finish& finish) {
 	const auto hash = finish_hash(finish);
 	return Writing{*this}([&](Turn& turn) -> FinishAnswer {
 		const auto row = row_by(turn.tx, "attempt_id", finish.attempt_id);
 		if (!row) return {};
 		auto run = run_of(*row);
-		if (!fits(key, run.key_hash)) {
-			turn.event(run.request_id, "finish_refused", "wrong_key");
+		//ワーカーは、自分の環境の起動先で、実行権を渡し終えた試行だけ
+		const bool allowed = bearer.key != nullptr
+			? fits(*bearer.key, run.key_hash)
+			: run.key_hash && turn.tx.first("SELECT 1 AS n FROM session_run_targets WHERE id=? AND provider=? AND environment_id=?", {run.target, std::string(name_of(Provider::Worker)), *bearer.worker});
+		if (!allowed) {
+			turn.event(run.request_id, "finish_refused", bearer.key != nullptr ? "wrong_key" : "wrong_worker");
 			return {};
 		}
+		if (bearer.worker != nullptr) turn.event(run.request_id, "finish_by_worker", *bearer.worker);
 		FinishAnswer out;
 		out.authorized = true;
 		out.state = run.state;

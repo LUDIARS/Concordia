@@ -1,10 +1,11 @@
 // Domain: service-chain
 // ワーカー用 Cc の取り次ぎ。管制とワーカーは本物の接続 (127.0.0.1 の wss) でつなぎ、台帳も本物。Cernere・起動役・ランナーは偽物。
-#include "chain/run_relay_client.hpp"
 #include "chain/runtime.hpp"
-#include "chain/worker_config.hpp"
+#include "chain/worker_listen.hpp"
 #include "fake_cernere.hpp"
 #include "session_runs_support.hpp"
+#include "worker/config.hpp"
+#include "worker/relay_control.hpp"
 
 #include <chrono>
 #include <memory>
@@ -21,6 +22,13 @@ namespace {
 
 const std::string kHash(64, 'a');
 const std::string kSecret(43, 's');
+#ifdef _WIN32
+const std::string kEndpoint = R"(\\.\pipe\worker)";
+const std::string kState = "C:/data/worker.db";
+#else
+const std::string kEndpoint = "/run/worker.sock";
+const std::string kState = "/data/worker.db";
+#endif
 
 //管制 1 つと、ワーカー 1 つ
 struct World {
@@ -28,29 +36,29 @@ struct World {
 	test::FakeCernere cernere;
 	std::string control_key = test::new_key();
 	std::string worker_key = test::new_key();
-	std::string worker = "concordia-worker-a";
+	std::string service = "concordia-worker-a";
 	std::unique_ptr<Runtime> control;
 	std::shared_ptr<ServiceLink> link;
-	std::unique_ptr<RunRelayClient> client;
+	std::unique_ptr<worker::RelayControl> client;
 
 	World() {
 		runs.ready();
 		cernere.enroll(kSelfService, control_key);
-		cernere.enroll(worker, worker_key);
-		cernere.allow(worker, kSelfService);
-		cernere.grant(worker, {kRunRelayScope});
+		cernere.enroll(service, worker_key);
+		cernere.allow(service, kSelfService);
+		cernere.grant(service, {kRunRelayScope});
 		cernere.open();
 		open_control();
-		link = std::shared_ptr<ServiceLink>(std::move(*ServiceLink::start(config(worker, worker_key), {})));
+		link = std::shared_ptr<ServiceLink>(std::move(*ServiceLink::start(config(service, worker_key), {})));
 		connect();
 	}
 	~World() {
 		if (link) link->stop();
 		if (control) control->stop();
 	}
-	LinkConfig config(const std::string& service, const std::string& key) const {
+	LinkConfig config(const std::string& own_service, const std::string& key) const {
 		LinkConfig out;
-		out.own_service = service;
+		out.own_service = own_service;
 		out.private_key_pem = key;
 		out.client_id = "id";
 		out.client_secret = "secret";
@@ -62,12 +70,12 @@ struct World {
 	void open_control(std::uint16_t port = 0, bool attach = true) {
 		auto options = config(kSelfService, control_key);
 		options.remote = RemotePlace{.address = "127.0.0.1", .port = port};
-		options.workers = {{worker, {"site-a"}}, {"concordia-worker-b", {"site-b"}}};
+		options.workers = {{service, {"site-a"}}, {"concordia-worker-b", {"site-b"}}};
 		control = std::move(*Runtime::start(options, lapilli::sqlite::Database::open(":memory:", {.create = true}), {}, {}));
 		if (attach) control->run_relay()->attach({.ledger = runs.ledger.get(), .sites = &runs.net.sites});
 	}
 	void connect() {
-		client = std::make_unique<RunRelayClient>(link, PeerPlace{.url = "wss://127.0.0.1:" + std::to_string(control->worker_port()), .local_name = {}, .remote_only = true});
+		client = std::make_unique<worker::RelayControl>(link, PeerPlace{.url = "wss://127.0.0.1:" + std::to_string(control->worker_port()), .local_name = {}, .remote_only = true});
 	}
 	Json launcher(LauncherCall call, const std::string& body = "", int status = 200, const std::string& site = "site-a", const std::string& token = "") {
 		const auto answer = client->launcher(call, site, token.empty() ? runs.net.tokens.at(site) : token, body);
@@ -128,10 +136,39 @@ LAPILLI_TEST("任せていない拠点と起動先、違うトークンは断る
 	LAPILLI_CHECK_EQ(world.attempt(AttemptCall::Claim, "unknown-credential", runner.claim_body(Json{{"attemptId", world.runs.epoch() + ".x"}}), 401).at("error").get<std::string>(), std::string("unauthorized"));
 }
 
+LAPILLI_TEST("預かった結果は、起動先がそのワーカーの環境で、実行権を渡し終えた試行だけ、鍵なしで受ける") {
+	World world;
+	world.settle();
+	const auto target = [&](const std::string& environment) {
+		const auto made = world.runs.human("targets", Json{{"schemaVersion", 1}, {"id", "claude-a"}, {"provider", "worker"}, {"environmentId", environment}, {"launcherSite", "site-a"}});
+		world.runs.credentials["claude-a"] = made.body.at("exchangeCredential").get<std::string>();
+		LAPILLI_CHECK_EQ(world.runs.human("targets/claude-a/state", Json{{"verified", true}}).status, 200);
+	};
+	const auto recover = [&](const Json& body) { return world.client->recover(body.dump()); };
+	const auto claimed = [&](const std::string& name) {
+		const auto run = world.runs.submit(world.runs.order(name)).body.at("run");
+		const auto ask = test::FakeLauncher::ask_of(world.launcher(LauncherCall::Reserved).at("reserved")[0]);
+		LAPILLI_CHECK(world.launcher(LauncherCall::Launch, ask.dump()).at("granted").get<bool>());
+		test::FakeRunner runner{world.runs, ask.at("attemptId").get<std::string>()};
+		LAPILLI_CHECK_EQ(recover(runner.finish_body()).status, 401);	//まだだれも実行権を持っていない
+		LAPILLI_CHECK(world.attempt(AttemptCall::Claim, world.runs.credentials.at("claude-a"), runner.claim_body()).at("granted").get<bool>());
+		return std::pair{run.at("requestId").get<std::string>(), runner.finish_body()};
+	};
+	target(world.service);
+	const auto [mine, result] = claimed("one");
+	LAPILLI_CHECK_EQ(lapilli::json::parse(recover(result).body).at("status").get<std::string>(), std::string("accepted"));
+	LAPILLI_CHECK_EQ(lapilli::json::parse(recover(result).body).at("status").get<std::string>(), std::string("duplicate"));
+	LAPILLI_CHECK_EQ(world.runs.state(mine), std::string("succeeded"));
+	target("concordia-worker-b");
+	const auto [theirs, other] = claimed("two");
+	LAPILLI_CHECK_EQ(recover(other).status, 401);
+	LAPILLI_CHECK_EQ(world.runs.state(theirs), std::string("claimed"));
+}
+
 LAPILLI_TEST("権限を外したワーカーは断られ、台帳が開く前は後で試せると答える") {
 	World world;
 	world.settle();
-	world.cernere.grant(world.worker, {});
+	world.cernere.grant(world.service, {});
 	std::string error;
 	for (int i = 0; i < 200 && error != "control_refused"; ++i) {
 		const auto answer = world.client->launcher(LauncherCall::Reserved, "site-a", world.runs.net.tokens.at("site-a"), "");
@@ -139,7 +176,7 @@ LAPILLI_TEST("権限を外したワーカーは断られ、台帳が開く前は
 		std::this_thread::sleep_for(std::chrono::milliseconds(20));
 	}
 	LAPILLI_CHECK_EQ(error, std::string("control_refused"));
-	world.cernere.grant(world.worker, {kRunRelayScope});
+	world.cernere.grant(world.service, {kRunRelayScope});
 	world.settle();
 	const auto port = world.control->worker_port();
 	world.control->stop();
@@ -157,10 +194,10 @@ LAPILLI_TEST("権限を外したワーカーは断られ、台帳が開く前は
 	world.settle();
 }
 
-LAPILLI_TEST("管制の待ち受けは loopback と Tailscale の番地だけで、役が違えば設定を断る") {
+LAPILLI_TEST("管制の待ち受けは loopback と Tailscale の番地だけで、片方だけの設定は断る") {
 	const std::string workers = R"([{"service":"concordia-worker-a","sites":["site-a","site-b"]}])";
-	const auto read = [&](const std::string& listen, const std::string& list, config::Role role = config::Role::control) {
-		return read_worker_listen(config::MapEnv({{"CONCORDIA_WORKER_LISTEN", listen}, {"CONCORDIA_WORKERS", list}}), role);
+	const auto read = [&](const std::string& listen, const std::string& list) {
+		return read_worker_listen(config::MapEnv({{"CONCORDIA_WORKER_LISTEN", listen}, {"CONCORDIA_WORKERS", list}}));
 	};
 	const auto good = read("100.70.1.2:11113", workers);
 	LAPILLI_CHECK(good && *good);
@@ -173,17 +210,17 @@ LAPILLI_TEST("管制の待ち受けは loopback と Tailscale の番地だけで
 			 R"([{"service":"concordia-worker-a","sites":["site-a"]},{"service":"concordia-worker-b","sites":["site-a"]}])"}) {
 		LAPILLI_CHECK(!read("127.0.0.1:1", list));
 	}
-	LAPILLI_CHECK(!read("127.0.0.1:1", workers, config::Role::single));
-	LAPILLI_CHECK(!*read_worker_listen(config::MapEnv(), config::Role::single));
+	LAPILLI_CHECK(!*read_worker_listen(config::MapEnv()));
+	LAPILLI_CHECK(!read_worker_listen(config::MapEnv({{"CONCORDIA_WORKERS", workers}})));
 }
 
 LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由で断り、秘密は環境から取り出す") {
-	std::map<std::string, std::string, std::less<>> good{{"CONCORDIA_WORKER_NAME", "concordia-worker-a"}, {"CONCORDIA_WORKER_CONTROL_URL", "wss://100.70.1.2:11113"}, {"CONCORDIA_CERNERE_CLIENT_ID", "id"},
+	std::map<std::string, std::string, std::less<>> good{{"CONCORDIA_WORKER_NAME", "concordia-worker-a"}, {"CONCORDIA_WORKER_CONTROL_URL", "wss://100.70.1.2:11113"}, {"CONCORDIA_WORKER_ENDPOINT", kEndpoint}, {"CONCORDIA_WORKER_STATE_PATH", kState}, {"CONCORDIA_CERNERE_CLIENT_ID", "id"},
 		{"CONCORDIA_CERNERE_CLIENT_SECRET", "secret"}, {"CONCORDIA_SERVICE_LINK_CERNERE_KEYS", kHash}};
 	std::vector<std::string> taken;
 	std::string credential = kSecret;
 	const auto read = [&](std::map<std::string, std::string, std::less<>> values) {
-		return read_worker_config(config::MapEnv(std::move(values)), [&](std::string_view name) -> std::optional<std::string> {
+		return worker::read_config(config::MapEnv(std::move(values)), [&](std::string_view name) -> std::optional<std::string> {
 			taken.emplace_back(name);
 			if (name == "CONCORDIA_SERVICE_LINK_KEY") return "key";
 			return credential.empty() ? std::nullopt : std::optional(credential);
@@ -195,7 +232,7 @@ LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由
 	LAPILLI_CHECK(config->control.remote_only);
 	LAPILLI_CHECK(taken == (std::vector<std::string>{"CONCORDIA_SERVICE_LINK_KEY", "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL"}));
 	for (const auto& [name, value] : {std::pair{"CONCORDIA_WORKER_NAME", "concordia"}, std::pair{"CONCORDIA_WORKER_NAME", "concordia-worker-"}, std::pair{"CONCORDIA_WORKER_CONTROL_URL", "https://x"},
-			 std::pair{"CONCORDIA_WORKER_CONTROL_URL", ""}, std::pair{"CONCORDIA_SERVICE_LINK_CERNERE_KEYS", ""}}) {
+			 std::pair{"CONCORDIA_WORKER_CONTROL_URL", ""}, std::pair{"CONCORDIA_WORKER_ENDPOINT", "worker"}, std::pair{"CONCORDIA_WORKER_STATE_PATH", "worker.db"}, std::pair{"CONCORDIA_SERVICE_LINK_CERNERE_KEYS", ""}}) {
 		auto values = good;
 		values[name] = value;
 		const auto refused = read(values);

@@ -1,10 +1,12 @@
 // Domain: service-chain
 // ワーカー用 Cc が、台帳の口 (起動役とランナー) を管制の Cc へ取り次ぐ操作 (契約 0x0c)。形は spec/feature/session-run-relay.md。
-// 要求 {call, site, token, body} か {call, proof, body}、応答 {status, body}。body は口の本文の文字列のままで、間では読まない。
+// 要求 {call, site, token, body} か {call, proof, body}、応答 {status, body}。
+// call=recover は、ワーカーが預かった結果を届ける。proof は空で、相手は接続で確かめる。body は口の本文の文字列のままで、間では読まない。
 #pragma once
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace concordia::chain {
 
@@ -12,10 +14,18 @@ inline constexpr std::uint16_t kRunRelayVersion = 1;
 inline constexpr std::uint16_t kRunRelayLauncher = 0x0c10;
 inline constexpr std::uint16_t kRunRelayAttempt = 0x0c11;
 
+inline constexpr const char* kRunRelayRecover = "recover";
+
 //Cernere の登録で、ワーカーに要る権限
 inline constexpr const char* kRunRelayScope = "session-run:relay";
 //ワーカーの名前 (Cernere の登録の名前) の頭
 inline constexpr const char* kWorkerPrefix = "concordia-worker-";
+
+//名前の決まり: 頭の後ろに小文字の英数字とハイフン。接続で名乗れる長さまで
+constexpr bool is_worker_name(std::string_view name) {
+	const std::string_view prefix = kWorkerPrefix;
+	return name.starts_with(prefix) && name.size() > prefix.size() && name.size() <= 64 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string_view::npos;
+}
 
 inline constexpr std::size_t kRunRelayMaxBody = std::size_t{256} * 1024;	//口の本文 1 つ
 inline constexpr std::chrono::milliseconds kRunRelayWait{15000};	//管制の答えを待つ上限

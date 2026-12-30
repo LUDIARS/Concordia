@@ -1,16 +1,17 @@
 // Domain: session-runs
-// 依頼から結果返却までの通しの試験 (spec/feature/session-run-relay.md 第 6 章)。手で動かす。CTest には入れていない。
+// 依頼から結果返却までの通しの試験 (spec/feature/session-run-relay.md 第 5 章)。手で動かす。CTest には入れていない。
 //
-//   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --cernere <concordia_fake_cernere> \
-//        --launcher <nexus-launcher> --runner <excubitor-session-runner> [--only a,b] [--slow] [--keep]
+//   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
+//        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
+//        [--only a,b] [--slow] [--keep]
 //
-// 本物: 管制の Cc、ワーカー用 Cc、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
+// 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
 // 偽物: Cernere、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -21,7 +22,7 @@ for (let i = 2; i < process.argv.length; ++i) {
 	const name = process.argv[i].replace(/^--/, '');
 	options[name] = ['slow', 'keep'].includes(name) ? true : process.argv[++i];
 }
-for (const name of ['concordia', 'cernere', 'launcher', 'runner']) assert.ok(options[name], `--${name} が要る`);
+for (const name of ['concordia', 'worker', 'cernere', 'launcher', 'runner']) assert.ok(options[name], `--${name} が要る`);
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
@@ -94,6 +95,51 @@ class HttpDoor {
 	close() { this.server.closeAllConnections(); this.server.close(); }
 }
 
+// ワーカーの口の前に立つ中継 (Unix ソケット)。drop に書いた頼みは、ワーカーに届けてから、答えだけを捨てる
+class LocalDoor {
+	constructor(path, target) {
+		this.path = path;
+		this.target = target;
+		this.drop = new Map();
+		this.seen = [];
+	}
+	async open() {
+		this.server = net.createServer((near) => {
+			let asked = '';
+			const far = net.connect(this.target);
+			far.on('error', () => near.destroy());
+			near.on('error', () => far.destroy());
+			near.on('data', (part) => { asked += part; far.write(part); }).on('close', () => far.destroy());
+			let answered = '';
+			far.on('data', (part) => {
+				answered += part;
+				if (!answered.endsWith('\n')) return;
+				const { call } = JSON.parse(asked);
+				this.seen.push({ call, ...JSON.parse(answered) });
+				const left = this.drop.get(call) ?? 0;
+				if (left > 0) this.drop.set(call, left - 1);
+				else near.write(answered);
+				near.end();
+			}).on('close', () => near.end());
+		}).listen(this.path);
+		await new Promise((done) => this.server.once('listening', done));
+		return this;
+	}
+	count(call) { return this.seen.filter((each) => each.call === call).length; }
+	close() { this.server.close(); }
+}
+
+// ワーカーの口に直に頼む
+async function ask_worker(path, ask) {
+	const socket = net.connect(path);
+	socket.setEncoding('utf8');
+	let line = '';
+	socket.write(`${JSON.stringify({ contract: 'cc-worker-door/1', ...ask })}\n`);
+	for await (const part of socket) line += part;
+	const answer = JSON.parse(line);
+	return { status: answer.status, body: JSON.parse(answer.body) };
+}
+
 // ワーカーと管制の間の回線。cut で全部を切り、つながらなくする
 class Wire {
 	constructor(target) { this.target = target; this.sockets = new Set(); this.up = true; }
@@ -153,7 +199,7 @@ class World {
 
 	async open() {
 		this.ports = {};
-		for (const name of ['cernere', 'control', 'federation', 'workers', 'worker']) this.ports[name] = await free_port();
+		for (const name of ['cernere', 'control', 'federation', 'workers']) this.ports[name] = await free_port();
 		const cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
 		const key = await new Promise((done, fail) => { cernere.stdout.once('data', (data) => done(String(data).trim())); cernere.gone.then(() => fail(new Error('偽の Cernere が始まらない'))); });
 		this.identity = (role) => ({
@@ -175,35 +221,39 @@ class World {
 		this.wire = await new Wire(this.ports.workers).open();
 		this.doors.push(this.wire);
 		await this.open_worker();
-		this.near = await new HttpDoor(this.ports.worker).open(); // 起動役とランナーから、ワーカー用 Cc まで
+		this.near = await new LocalDoor(this.file('near.sock'), this.file('worker.sock')).open(); // 起動役とランナーから、ワーカー用 Cc まで
 		this.doors.push(this.near);
-		await until('ワーカーが管制に届く', async () => (await call(this.ports.worker, 'GET', '/v1/nexus/session-runs', { headers: this.site_headers(kSite) })).status === 200);
+		await until('ワーカーが管制に届く', async () => (await ask_worker(this.file('worker.sock'), { call: 'reserved', site: kSite, token: this.tokens[kSite] })).status === 200);
 		return this;
 	}
-	site_headers(site) { return { 'x-concordia-site-id': site, authorization: `Bearer ${this.tokens[site]}` }; }
 	async open_control() {
 		this.control = this.start('control', resolve(options.concordia), [], {
-			CONCORDIA_MODE: 'org', CONCORDIA_ROLE: 'control', CONCORDIA_PORT: String(this.ports.control), CONCORDIA_DB_PATH: this.file('db/cc.db'), CONCORDIA_DB_CREATE: '1',
+			CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(this.ports.control), CONCORDIA_DB_PATH: this.file('db/cc.db'), CONCORDIA_DB_CREATE: '1',
 			CONCORDIA_SECRET_KEY: this.secrets.box, CONCORDIA_ADMIN_TOKEN: this.admin, CONCORDIA_FEDERATION_LISTEN: '1', CONCORDIA_FEDERATION_LISTEN_PORT: String(this.ports.federation),
 			CONCORDIA_SERVICE_LINK: '1', CONCORDIA_SERVICE_LINK_TENANT: 'e2e', CONCORDIA_SESSION_RUNS: '1', CONCORDIA_SESSION_RUN_SECRET: this.secrets.run,
 			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`,
 			CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }]), ...this.identity('control'),
 		});
 		await this.up(this.ports.control, this.control, '管制');
+		assert.ok(listening(this.control.pid).length >= 3); // 数え方が効いていること: 管制は画面・連合・ワーカーの口を待つ
 	}
 	async open_worker() {
-		this.worker = this.start('worker', resolve(options.concordia), [], {
-			CONCORDIA_ROLE: 'worker', CONCORDIA_PORT: String(this.ports.worker), CONCORDIA_WORKER_NAME: kWorker, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`,
-			CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials['head-office'], ...this.identity('worker'),
+		this.worker = this.start('worker', resolve(options.worker), [], {
+			CONCORDIA_WORKER_NAME: kWorker, CONCORDIA_WORKER_ENDPOINT: this.file('worker.sock'), CONCORDIA_WORKER_STATE_PATH: this.file('worker.db'),
+			CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials['head-office'], ...this.identity('worker'),
 		});
-		await this.up(this.ports.worker, this.worker, 'ワーカー');
+		await this.ready(this.worker, 'ワーカー', async () => (await this.worker_status().catch(() => null))?.ok);
+		// 子は Web の待受を持たない: TCP の待受が 1 つも無い
+		assert.deepEqual(listening(this.worker.pid), []);
 	}
-	async up(port, child, what) {
+	async worker_status() { return (await ask_worker(this.file('worker.sock'), { call: 'status' })).body; }
+	up(port, child, what) { return this.ready(child, what, async () => (await call(port, 'GET', '/health').catch(() => null))?.status === 200); }
+	async ready(child, what, check) {
 		let gone;
 		child.gone.then((code) => { gone = code; });
 		await until(`${what}が始まる`, async () => {
 			if (gone !== undefined) throw new Error(`${what}が終わった (${gone}): ${this.dir}`);
-			return (await call(port, 'GET', '/health').catch(() => null))?.status === 200;
+			return check();
 		});
 	}
 	human(path, body) { return call(this.ports.control, 'POST', path, { body, headers: { 'x-concordia-admin-token': this.admin } }); }
@@ -229,13 +279,13 @@ class World {
 		};
 		const made = await this.human('/v1/admin/session-runs/workflows', form);
 		assert.equal(made.status, 200, JSON.stringify(made.body));
-		for (const [file, port] of [['runner.json', this.near.port], ['runner-cloud.json', this.egress?.port]]) {
-			if (port) writeFileSync(this.file(file), JSON.stringify({ ccUrl: `http://127.0.0.1:${port}`, logDir: this.file('product-logs'), products: this.products }));
+		for (const [file, where] of [['runner.json', { workerEndpoint: this.near.path }], ['runner-cloud.json', this.egress && { ccUrl: `http://127.0.0.1:${this.egress.port}` }]]) {
+			if (where) writeFileSync(this.file(file), JSON.stringify({ ...where, logDir: this.file('product-logs'), products: this.products }));
 		}
 	}
-	launcher(label = 'launcher', { site = kSite, port = this.near.port, targets } = {}) {
+	launcher(label = 'launcher', { site = kSite, cc = { worker_endpoint: this.near.path }, targets } = {}) {
 		writeFileSync(this.file(`${label}.json`), JSON.stringify({
-			cc: { http_url: `http://127.0.0.1:${port}`, site_id: site, token_env: 'E2E_SITE_TOKEN' }, poll_sec: 1,
+			cc: { ...cc, site_id: site, token_env: 'E2E_SITE_TOKEN' }, poll_sec: 1,
 			targets: targets ?? { 'head-office': { type: 'ex-runner', runner: resolve(options.runner), config: this.file('runner.json'), log_file: this.file('runner.log') } },
 		}));
 		return this.start(label, resolve(options.launcher), ['--config', this.file(`${label}.json`)], { E2E_SITE_TOKEN: this.tokens[site] });
@@ -263,6 +313,12 @@ class World {
 	}
 }
 
+// そのプロセスが開いている TCP の待受
+function listening(pid) {
+	const mine = new Set(readdirSync(`/proc/${pid}/fd`).map((fd) => { try { return /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`))?.[1]; } catch { return undefined; } }));
+	return ['tcp', 'tcp6'].filter((name) => existsSync(`/proc/net/${name}`)).flatMap((name) => readFileSync(`/proc/net/${name}`, 'utf8').split('\n').slice(1).map((line) => line.trim().split(/\s+/)))
+		.filter((row) => row[3] === '0A' && mine.has(row[9])).map((row) => row[1]);
+}
 const alive = (pid) => { try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
 const scenarios = {
 	async normal(w) {
@@ -281,24 +337,24 @@ const scenarios = {
 		await sleep(2500);
 		assert.equal(w.starts('one'), 1);
 		assert.equal(w.starts('two'), 1);
-		// 秘密は、製品の環境にもログにも出ない
-		const key = JSON.parse(w.near.seen.find((each) => each.path.endsWith('/claim')).body).key;
+		// 秘密は、製品の環境にも、ログにも、ワーカーの控えにも出ない
+		const key = JSON.parse(w.near.seen.find((each) => each.call === 'claim').body).key;
 		assert.ok(key);
-		const written = ['env-one', 'launcher.log', 'runner.log', 'control.log', 'worker.log'].map((name) => w.read(name)).join('\n');
+		const written = ['env-one', 'launcher.log', 'runner.log', 'control.log', 'worker.log'].map((name) => w.read(name)).join('\n') + readFileSync(w.file('worker.db'), 'latin1');
 		for (const secret of [key, w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin]) assert.ok(!written.includes(secret));
 		return '依頼 → 台帳 → ワーカー → 起動役 → ランナー → 製品 → 結果。失敗した仕事は failed。同じ依頼の送り直しでは動かない';
 	},
 	async lost_answers(w) {
 		await w.product('ok', 'sleep 1; exit 0');
-		for (const path of ['/v1/nexus/session-runs/receipt', '/v1/session-runs/attempts/claim', '/v1/session-runs/attempts/finish']) w.near.drop.set(path, 1);
+		for (const name of ['receipt', 'claim', 'finish']) w.near.drop.set(name, 1);
 		w.launcher();
 		const { run } = await w.order('one', 'ok');
 		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
-		await until('受付と結果の送り直し', () => w.near.count('/v1/nexus/session-runs/receipt') === 2 && w.near.count('/v1/session-runs/attempts/finish') === 2);
-		assert.equal(w.near.count('/v1/session-runs/attempts/claim'), 2);
+		await until('受付と結果の送り直し', () => w.near.count('receipt') === 2 && w.near.count('finish') === 2);
+		assert.equal(w.near.count('claim'), 2);
 		assert.equal(w.starts('one'), 1);
 		// 起動の許しの返事を失ったら、起動しない
-		w.near.drop.set('/v1/nexus/session-runs/launch', 1);
+		w.near.drop.set('launch', 1);
 		const lost = await w.order('two', 'ok');
 		await w.reach(lost.run.requestId, 'launching');
 		await sleep(4000);
@@ -339,6 +395,22 @@ const scenarios = {
 		assert.equal((await w.reach(next.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'succeeded');
 		return '仕事の途中で起動役・ワーカー・管制を強制終了しても、仕事は続き、上げ直した後に結果が入る。次の依頼も通る';
 	},
+	async kept_result(w) {
+		await w.product('ok', 'sleep 2; exit 0');
+		w.launcher();
+		const { run } = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		await w.stop(w.control, 'SIGKILL');
+		await until('ワーカーが結果を預かり、ランナーが終わる', () => w.near.seen.some((each) => each.call === 'finish' && each.status === 202) && w.read('runner.log').includes('keeps the result'), 60_000);
+		await w.stop(w.worker, 'SIGKILL'); // 預かったまま落ちて、管制が居ない間に上がる
+		await w.open_worker();
+		assert.equal((await w.worker_status()).results.undelivered, 1);
+		await w.open_control();
+		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		await until('控えから消える', async () => (await w.worker_status()).results.undelivered === 0);
+		assert.equal(w.starts('one'), 1);
+		return '管制が居ない間に終わった仕事の結果をワーカーが預かり、ランナーは終わる。ワーカーを強制終了しても、上げ直した後に結果が入る';
+	},
 	async doubles(w) {
 		await w.product('ok', 'sleep 2; exit 0');
 		w.launcher('launcher-1');
@@ -353,7 +425,7 @@ const scenarios = {
 		// 同じ試行の番号で、ランナーをもう 2 つ動かす (終わった後と、動いている間)
 		const { run } = await w.order('last', 'ok');
 		await until('製品が始まる', () => w.starts('last') === 1);
-		const attempts = w.near.seen.filter((each) => each.path === '/v1/nexus/session-runs').flatMap((each) => JSON.parse(each.body).reserved ?? []);
+		const attempts = w.near.seen.filter((each) => each.call === 'reserved').flatMap((each) => JSON.parse(each.body).reserved ?? []);
 		for (const attempt of [attempts[0], attempts.at(-1)]) {
 			const extra = w.start('runner-extra', resolve(options.runner), ['--config', w.file('runner.json')], {}, 'pipe');
 			extra.stdin.end(`${JSON.stringify({ schemaVersion: 1, attemptId: attempt.attemptId, ledgerEpoch: attempt.ledgerEpoch, service: attempt.service, operation: attempt.operation, profile: attempt.profile, target: attempt.target })}\n`);
@@ -399,7 +471,7 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 `);
 		writeFileSync(w.file('terminal'), '#!/bin/sh\necho opened >> windows\nexec "$@"\n');
 		chmodSync(w.file('terminal'), 0o755);
-		w.launcher('launcher', { site: kCloudSite, port: w.ports.control, targets: {
+		w.launcher('launcher', { site: kCloudSite, cc: { http_url: `http://127.0.0.1:${w.ports.control}` }, targets: {
 			'claude-cloud-a': { type: 'claude-cli', mode: 'window', command: kShell, args: [w.file('claude'), '--cloud', 'run {attemptId} {ledgerEpoch}'], cwd: w.dir, terminal: [w.file('terminal')] },
 		} });
 		const { run } = await w.order('one', 'ok', 'claude-cloud-a');

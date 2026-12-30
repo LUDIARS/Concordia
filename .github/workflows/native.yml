@@ -74,12 +74,22 @@ jobs:
           node native/tools/package.mjs make --build build/native --revision ${{ github.sha }} --web web/dist --out out/package
           node native/tools/package.mjs check --from out/package --revision ${{ github.sha }} --to out/unpacked
           node native/tools/package.mjs smoke --dir out/unpacked
+          node native/tools/package.mjs make --build build/native --revision ${{ github.sha }} --service concordia-worker --out out/worker-package
+          node native/tools/package.mjs check --from out/worker-package --revision ${{ github.sha }} --to out/worker-unpacked
+          node native/tools/package.mjs smoke --dir out/worker-unpacked
 
       # main の物は切り替えに使うので長く、枝の物は試すだけなので短く残す
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: concordia-native-linux-x64
           path: out/package/
+          if-no-files-found: error
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: concordia-worker-native-linux-x64
+          path: out/worker-package/
           if-no-files-found: error
           retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
           compression-level: 0
@@ -127,12 +137,22 @@ jobs:
           node native/tools/package.mjs make --build build/native --revision ${{ github.sha }} --web web/dist --out out/package
           node native/tools/package.mjs check --from out/package --revision ${{ github.sha }} --to out/unpacked
           node native/tools/package.mjs smoke --dir out/unpacked
+          node native/tools/package.mjs make --build build/native --revision ${{ github.sha }} --service concordia-worker --out out/worker-package
+          node native/tools/package.mjs check --from out/worker-package --revision ${{ github.sha }} --to out/worker-unpacked
+          node native/tools/package.mjs smoke --dir out/worker-unpacked
 
       # main の物は切り替えに使うので長く、枝の物は試すだけなので短く残す
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: concordia-native-windows-x64
           path: out/package/
+          if-no-files-found: error
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: concordia-worker-native-windows-x64
+          path: out/worker-package/
           if-no-files-found: error
           retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
           compression-level: 0

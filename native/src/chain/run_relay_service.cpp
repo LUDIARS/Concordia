@@ -122,10 +122,12 @@ CallAnswer RunRelayService::launcher(const std::string& worker, const Json& para
 }
 
 CallAnswer RunRelayService::attempt(const std::string& worker, const Json& params) {
-	const auto call = session_runs::parse_attempt_call(text(params, "call", 16));
+	const auto name = text(params, "call", 16);
+	const auto call = session_runs::parse_attempt_call(name);
 	const auto proof = text(params, "proof", kMaxSecret);
 	const auto body = text(params, "body", kRunRelayMaxBody);
 	exactly(params, 3);
+	if (name == kRunRelayRecover) return session_runs::answer_recovered(*ledger_.load(), worker, body);
 	if (!call) throw BadParams("call is unknown");
 	auto& ledger = *ledger_.load();
 	if (*call == session_runs::AttemptCall::Claim && !proof.empty()) {

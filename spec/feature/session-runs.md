@@ -16,7 +16,7 @@ status: draft
 価値は UX-CC-W2 (重複せずに再開できる) と UX-CC-W5 (中断しても安全に続けられる)。
 
 ここにあるのは台帳と、起動役・ランナーが呼ぶ口まで。起動口を実際に呼ぶ起動役 (Nexus の `nexus-launcher`) とランナー (Excubitor の `excubitor-session-runner`) は、それぞれのリポジトリにある。
-ここの試験は、どちらも偽物で行う (本物の実行ファイルをつないだ通しの試験は、取り次ぎの文書の第 6 章)。別の PC で動かすときの取り次ぎは [session-run-relay](session-run-relay.md)。
+ここの試験は、どちらも偽物で行う (本物の実行ファイルをつないだ通しの試験は、取り次ぎの文書の第 5 章)。別の PC で動かすときの取り次ぎは [session-run-relay](session-run-relay.md)。
 
 ## 1. 利用者の決定 (2026-12-29、原文)
 

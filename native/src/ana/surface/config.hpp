@@ -7,7 +7,7 @@
 //   CONCORDIA_ANA_CONFIG   任意。下の形の JSON のファイル。無ければ、誰も操作できず、フローも提供者も無い
 //     { "publicHost": false,
 //       "roles": [{"person": Id, "roles": [Name], "projects": [Id か "*"]}],
-//       "providers": {"revisor": {"projects": [...]}, "nexus": {"projects": [...]}},
+//       "providers": {"revisor": {"projects": [...]}, "nexus": {"projects": [...]}, "sessionRuns": {"projects": [...]}},
 //       "targets": [{"project", "targetId", "repoId", "repo", "remoteId", "remoteRef", "url"}],
 //       "flows": ["フロー定義のファイル"],
 //       "workflows": {"projects": [...]},   (書いたプロジェクトだけ、画面 /ana/workflows で作った物を登録して動かせる。無ければ画面は模擬だけ)
@@ -69,6 +69,7 @@ struct Config {
 	std::vector<RoleGrant> roles;
 	std::set<std::string> revisor_projects;	//空なら使わない
 	std::set<std::string> nexus_projects;
+	std::set<std::string> job_projects;	//登録した仕事を頼んでよいプロジェクト
 	std::vector<PublishTarget> targets;
 	std::vector<FlowDefinition> flows;
 	std::set<std::string> workflow_projects;	//空なら画面からの登録を開かない

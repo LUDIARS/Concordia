@@ -97,7 +97,9 @@ Engine::Fixed Engine::fix(const std::string& project, const FlowDefinition& flow
 		if (!state.ask) continue;
 		const auto action = out.actions.find(*state.ask);
 		if (action == out.actions.end() || !action->second || !action->second->exec.write) continue;
-		//書込は、宣言が求めていなくても人の判断を付ける。実サービスの書込は、承認の独立検証が決まるまで開かない
+		//人の登録で範囲を縛った仕事は、登録が許可にあたる (開いている提供者だけ)
+		if (!action->second->auth.human_approval && deps_.services.registered_writes(out.pins.at(*state.ask).service)) continue;
+		//ほかの書込は、宣言が求めていなくても人の判断を付ける。実サービスの書込は、承認の独立検証が決まるまで開かない
 		if (!state.decision) out.errors.push_back({"flow." + state.id + ".decision", "書込には人の判断が要る"});
 		if (!deps_.services.approved_writes(out.pins.at(*state.ask).service)) out.errors.push_back({"flow." + state.id, "このサービスへの書込はまだ有効にしていない"});
 	}

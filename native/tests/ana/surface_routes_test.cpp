@@ -28,7 +28,7 @@ http::RequestContext context_of(Who who) {
 }
 
 config::ModeDecision solo() { return {config::Mode::solo, "owner-1"}; }
-config::ModeDecision org() { return {config::Mode::org, std::nullopt}; }
+config::ModeDecision org_mode() { return {config::Mode::org, std::nullopt}; }
 
 ServerRequest get(const std::string& target) {
 	ServerRequest out;
@@ -89,10 +89,10 @@ LAPILLI_TEST("who the person is") {
 		return person.id == id && person.verified == verified;
 	};
 	LAPILLI_CHECK(check(solo(), Who::token, "owner-1", true));
-	LAPILLI_CHECK(check(org(), Who::token, "", false));	//組織では、管理トークンは誰の証明にもならない
+	LAPILLI_CHECK(check(org_mode(), Who::token, "", false));	//組織では、管理トークンは誰の証明にもならない
 	LAPILLI_CHECK(check(solo(), Who::local, "", false));
-	LAPILLI_CHECK(check(org(), Who::local, "", false));
-	LAPILLI_CHECK(check(org(), Who::sso_reviewer, "reviewer-1", true));
+	LAPILLI_CHECK(check(org_mode(), Who::local, "", false));
+	LAPILLI_CHECK(check(org_mode(), Who::sso_reviewer, "reviewer-1", true));
 	auto both = context_of(Who::sso_reviewer);
 	both.admin_actor = web_sso::AdminActor::Allowed;
 	LAPILLI_CHECK_EQ(surface::person_of(solo(), both).id, std::string("reviewer-1"));	//SSO の人を、トークンで持ち主に読み替えない
@@ -126,7 +126,7 @@ LAPILLI_TEST("starting a run by role") {
 	const auto again = lapilli::json::parse(h.send(start).body);	//ソロの持ち主は、SSO でもトークンでも同じ人
 	LAPILLI_CHECK(again["existing"] == true);
 	LAPILLI_CHECK_EQ(h.refusal(post("/v1/ana/runs", Http::start_body("s2")), 409), std::string("busy"));
-	h.mode = org();
+	h.mode = org_mode();
 	LAPILLI_CHECK_EQ(h.refusal(start, 403, Who::token), std::string("identity_required"));
 }
 

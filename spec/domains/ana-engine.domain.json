@@ -7,10 +7,12 @@
     },
     { "pathPattern": "(^|/)native/src/ana/" },
     { "pathPattern": "(^|/)native/tests/ana/" },
-    { "pathPattern": "(^|/)spec/feature/ana-cc\\.md$" }
+    { "pathPattern": "(^|/)spec/feature/ana-(cc|workflow-studio|workflow-live)\\.md$" }
   ],
   "specRefs": [
     "spec/feature/ana-cc.md",
+    "spec/feature/ana-workflow-live.md",
+    "spec/feature/ana-workflow-studio.md",
     "spec/ux/product.md",
     "spec/architecture/ddd.md",
     "spec/feature/control-cards.md"

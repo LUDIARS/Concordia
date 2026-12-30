@@ -80,6 +80,7 @@ Json run(const Json& input, const std::string& file, int port, const std::string
 }
 } // namespace
 
+// NOLINTNEXTLINE(cpp-rules-C3.2): テストが起動する相手役のプログラムで、テストの部品は使わない (§C3)
 int main(int argc, char** argv) {
 	if (argc != 2) return 2;
 	try {

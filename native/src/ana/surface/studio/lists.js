@@ -142,12 +142,16 @@ function runList() {
 	return div('wrap narrow',div('bar',el('h1',{},'実行一覧'),tag('pill',visible.length+' 件')),
 		div('soft intro','合成イベント ・ このタブのみ ・ 時刻は端末の現地時間'),filters(runs.map(r=>r.definition)),visible.map(runCard));
 }
-function draw() {
-	const disabled = !accepted(draft);
-	root.replaceChildren(div('mast',div('bar nav',
+function topBar(...tools) {
+	const swap = (key,label)=>btn(label,()=>{mode=key; page=key==='cc'?'定義一覧':'エディター'; navigate(page);},'swap','',{'aria-pressed':String(mode===key)});
+	return div('mast',div('bar nav',
 		el('nav',{},['エディター','定義一覧','実行一覧'].map(k=>btn(k,()=>navigate(k),'ghost','',{'aria-current':k===page?'page':null}))),
-		div('inline',tag('pill','模擬専用'),page==='エディター' && btn('保存',save,'','save',{disabled:disabled && !reserved(draft)}),
-			page==='エディター' && btn('テスト',testDialog,'main','play',{disabled})))),
+		div('inline',cc && div('swaps',swap('cc','この Cc'),swap('sample','見本')),tools)));
+}
+function draw() {
+	if (mode==='cc') return drawLive();
+	const disabled = !accepted(draft);
+	root.replaceChildren(topBar(tag('pill','模擬専用'),page==='エディター' && btn('保存',save,'','save',{disabled:disabled && !reserved(draft)}),
+			page==='エディター' && btn('テスト',testDialog,'main','play',{disabled})),
 		page==='エディター'?editor():page==='定義一覧'?definitions():runList());
 }
-draw();

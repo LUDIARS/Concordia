@@ -7,6 +7,7 @@
 #pragma once
 #include "ana/connect/actio_basis.hpp"
 #include "ana/connect/agent_runs.hpp"
+#include "ana/connect/job_runs.hpp"
 #include "ana/engine/engine.hpp"
 #include "ana/ledger/sqlite_store.hpp"
 #include "ana/surface/config.hpp"
@@ -39,6 +40,10 @@ struct RuntimeDeps {
 	pr::RevisorFetch revisor_fetch;	//空なら普通の HTTP
 	federation::TaskLedger* tasks = nullptr;	//連合の口を立てていなければ空
 	nexus::ObservationStore* observations = nullptr;
+	session_runs::Ledger* jobs = nullptr;	//クラウドと各環境で 1 回だけ動かす台帳。動かしていなければ空
+	std::string owner;	//Cc の持ち主の利用者 ID。組織なら空
+	bool registered_jobs = false;	//登録した仕事を、段ごとの承認なしで頼んでよいか
+	bool approved_jobs = false;	//人の承認の後に頼んでよいか
 	control_cards::ControlCardRepository* cards = nullptr;	//空ならカードを作らない
 	std::function<std::expected<ActioBasis, BasisFailure>(const TaskRef&)> basis;
 	std::string web_base;	//カードのリンクの頭
@@ -52,7 +57,8 @@ struct RuntimeDeps {
 struct ServiceStatus {
 	ServiceRegistry::ServiceView view;
 	std::set<std::string> projects;
-	bool approved_writes = false;
+	bool writes_open = false;	//書込を頼めるか
+	bool registered = false;	//書込に、段ごとの人の判断が要らない (人の登録が範囲を縛る)
 	std::string note;	//今は使えない事情。無ければ空
 };
 
@@ -85,6 +91,9 @@ public:
 	workflows::Book* workflows() { return book_.get(); }
 	const workflows::Book* workflows() const { return book_.get(); }
 	std::optional<AgentRunView> agent_run(const std::string& execution);
+	std::optional<JobRunView> job_run(const std::string& execution) { return jobs_ ? jobs_->view(execution) : std::nullopt; }
+	//段に入れられる、登録した仕事
+	Json job_presets() const { return jobs_ ? ana::job_presets(*deps_.jobs) : Json::array(); }
 	std::expected<ActioBasis, BasisFailure> basis(const TaskRef& ref) const;
 
 	//人の操作の後に、次の回を待たずに進める
@@ -109,6 +118,7 @@ private:
 	ServiceRegistry services_;
 	std::unique_ptr<DelegationVault> vault_;
 	std::shared_ptr<AgentRuns> agents_;
+	std::shared_ptr<JobRuns> jobs_;
 	std::shared_ptr<RevisorProvider> revisor_;
 	struct Extra {
 		std::set<std::string> projects;

@@ -35,6 +35,7 @@ public:
 	void connect(http::RouteDeps& deps);
 	void start() { sweeper_.start(); }
 	void stop() { sweeper_.stop(); }
+	session_runs::Ledger& ledger() { return ledger_; }
 
 private:
 	std::function<void(const std::string&)> log_;

@@ -245,7 +245,7 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 
 		auto kicks = Json::array();
 		for (const auto& kick : ledger::kicks_of_run(tx, id)) {
-			if (kick.pin.service == kAgentService && !kick.execution.empty()) agents.emplace_back(kicks.size(), kick.execution);
+			if ((kick.pin.service == kAgentService || kick.pin.service == kJobService) && !kick.execution.empty()) agents.emplace_back(kicks.size(), kick.execution);
 			kicks.push_back(kick_json(runtime, flow, kick));
 		}
 		(*out)["kicks"] = std::move(kicks);
@@ -280,6 +280,12 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 		(*out)["trace"] = std::move(trace);
 	});
 	for (const auto& [index, execution] : agents) {
+		if (const auto job = runtime.job_run(execution)) {
+			auto& kick = (*out)["kicks"][index];
+			kick[job->unknown ? "agentUnknown" : "agentSummary"] = job->text;
+			if (job->request_id) kick["request"] = *job->request_id;
+			continue;
+		}
 		const auto view = runtime.agent_run(execution);
 		if (!view) continue;
 		auto& kick = (*out)["kicks"][index];
@@ -311,7 +317,7 @@ Json services_view(const Runtime& runtime) {
 	Json out = Json::array();
 	for (const auto& status : runtime.services()) {
 		Json row = {{"service", status.view.service}, {"ready", status.view.catalog != nullptr && status.view.problem.empty()}, {"allowedSubjects", status.view.subjects},
-			{"allowedProjects", status.projects}, {"approvedWrites", status.approved_writes}};
+			{"allowedProjects", status.projects}, {"approvedWrites", status.writes_open}};
 		put(row, "problem", status.view.problem);
 		put(row, "note", status.note);
 		if (status.view.catalog) {

@@ -74,17 +74,17 @@ Outcome parts(const Runtime& runtime, const std::optional<std::string>& project)
 			const Action& action = *status.view.catalog->action(raw.at("subject").get_ref<const std::string&>());
 			std::string why = status.note;
 			if (const auto pin = runtime.resolve(*project, action.subject); !pin) why = pin.error();
-			else if (action.exec.write && !status.approved_writes) why = "このサービスへの書込はまだ有効にしていない";
+			else if (action.exec.write && !status.writes_open) why = "このサービスへの書込はまだ有効にしていない";
 			else if (action.auth.person) why = "本人の操作が要る機能は、委譲の口ができるまで動かない";
 			else if (action.lifecycle.state != LifeState::active) why = "廃止予定か廃止";
 			Json part = {{"subject", action.subject}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")},
-				{"writes", action.exec.write}, {"usable", why.empty()}};
+				{"writes", action.exec.write}, {"confirm", action.exec.write && !status.registered}, {"usable", why.empty()}};
 			if (!why.empty()) part["why"] = std::move(why);
 			if (action.auth.role) part["role"] = *action.auth.role;
 			actions.push_back(std::move(part));
 		}
 	}
-	return Json{{"project", *project}, {"actions", std::move(actions)}, {"roles", roles_in(runtime.config(), *project)}};
+	return Json{{"project", *project}, {"actions", std::move(actions)}, {"roles", roles_in(runtime.config(), *project)}, {"presets", {{std::string(kJobStart), runtime.job_presets()}}}};
 }
 
 Outcome one(Runtime& runtime, const Person& person, const std::string& uid) {

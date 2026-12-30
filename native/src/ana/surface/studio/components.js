@@ -66,7 +66,7 @@ function modelInfo(game=false) {
 const dialog = document.querySelector('dialog');
 const close = () => dialog.close();
 function show(label,...kids) {
-	dialog.replaceChildren(div('bar',title(label),btn('',close,'ghost','close',{'aria-label':'閉じる'})),...kids.flat());
+	dialog.replaceChildren(div('bar',title(label),btn('',close,'ghost','close',{'aria-label':'閉じる'})),...kids.flat(Infinity).filter(k=>k || k===0));
 	if (!dialog.open) dialog.showModal();
 	dialog.scrollTop = 0;
 }

@@ -121,6 +121,21 @@ void Runtime::add_builtin() {
 		agents_ = std::make_shared<AgentRuns>(open_db(config_), std::move(options));
 		add({std::string(kAgentService), agents_, {std::string(kAgentTaskRun)}, config_.nexus_projects, false}, "書込の承認を確かめる方法が決まるまで、依頼を受けない");
 	}
+	if (!config_.job_projects.empty()) {
+		if (deps_.jobs == nullptr) throw std::runtime_error("ana: 提供者 sessionRuns には実行の台帳が要る (CONCORDIA_SESSION_RUNS=1)");
+		JobRunsDeps options;
+		options.ledger = deps_.jobs;
+		options.owner_started = [this](const std::string& id) {
+			std::optional<Run> run;
+			read([&](LedgerTx& tx) { run = ledger::run(tx, id); });
+			return run && !deps_.owner.empty() && run->requester == deps_.owner;
+		};
+		options.now = deps_.now;
+		options.new_id = new_id;
+		jobs_ = std::make_shared<JobRuns>(open_db(config_), std::move(options));
+		add({std::string(kJobService), jobs_, {std::string(kJobStart)}, config_.job_projects, deps_.approved_jobs, deps_.registered_jobs},
+			deps_.approved_jobs || deps_.registered_jobs ? "" : "画面からの起動を開くかが決まるまで、頼まない");
+	}
 }
 
 void Runtime::add_wire() {
@@ -214,8 +229,9 @@ std::vector<ServiceStatus> Runtime::services() const {
 	std::vector<ServiceStatus> out;
 	for (auto& view : services_.services()) {
 		const auto& extra = extras_.at(view.service);
-		const bool writes = services_.approved_writes(view.service);
-		out.push_back({std::move(view), extra.projects, writes, extra.note});
+		const bool registered = services_.registered_writes(view.service);
+		const bool writes = registered || services_.approved_writes(view.service);
+		out.push_back({std::move(view), extra.projects, writes, registered, extra.note});
 	}
 	return out;
 }

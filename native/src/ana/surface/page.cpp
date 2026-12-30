@@ -99,7 +99,7 @@ function el(tag, props, ...children) {
 		if (name === "on") node.addEventListener("click", value);
 		else node.setAttribute(name, value === true ? "" : String(value));
 	}
-	for (const child of children.flat()) {
+	for (const child of children.flat(Infinity)) {
 		if (child === undefined || child === null || child === false || child === "") continue;
 		node.append(child instanceof Node ? child : document.createTextNode(String(child)));
 	}
@@ -407,6 +407,9 @@ std::string workflow_html(const std::string& nonce, const web::Screens& screens,
 #include "studio_style.inc"
 	out += "</style></head><body>" + web::screen_bar(web::Screen::workflows, screens) + "<main id=\"studio\"></main><dialog></dialog><script nonce=\"" + nonce + "\">" + kElements + "const cc = " + (live ? "true" : "false") + ";\n";
 #include "studio_script.inc"
+	if (live) {
+#include "studio_live.inc"
+	} else out += "let mode = 'sample';\ndraw();\n";
 	return out + "</script></body></html>";
 }
 

@@ -1,0 +1,25 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ワーカーの接続状況</title><link rel="stylesheet" href="style.css">
+<header><b>Concordia　/　Worker</b><span>隔離 HTTP 試験　·　合成サービス</span></header>
+<main>
+<small>LOCAL　/　TOKYO-01</small>
+<h1>ワーカーの接続状況</h1>
+<section><div class="row"><h2>中央 Cc　·　AWS 模擬</h2><strong id="Cc">未確認</strong></div>
+<p id="stamp"></p><aside id="message" role="status">照会中</aside></section>
+<div class="cols">
+<section><h2>ローカルサービス</h2>
+<div class="row"><b>Excubitor</b><strong id="Ex">未確認</strong></div>
+<p>プロセス監視</p>
+<div class="row"><b>Nexus</b><strong id="Nexus">未確認</strong></div>
+<p>セッション実行</p>
+<hr><button id="check" disabled>接続を検査</button><button id="reload">表示を更新</button>
+<p id="role"></p></section>
+<section><h2>登録候補の設定</h2>
+<label>サービス<select id="service" disabled><option value="pictor">Pictor</option><option value="studio">Ergo Studio</option></select></label>
+<label>実行プロファイル<select id="profile" disabled><option value="cpu">CPU</option><option value="headless">ヘッドレス</option><option value="gpu">GPU</option></select></label>
+<button id="save" disabled>ローカルに保存</button>
+<p id="result" role="status"></p>
+<ul id="drafts"></ul></section></div>
+<footer>登録候補はこの端末だけに保存されます。中央への申請・承認・起動は行いません。</footer>
+</main><script src="local.js"></script></html>

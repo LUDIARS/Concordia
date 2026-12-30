@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の Actio の口 (TS 版 src/gen5-flow/adapters/actio-tasks.ts・actio-task-writer.ts の写し)。
 //   - 状態の読み取り (CC-GEN5-STATUS-05): 終わっていないタスク (open・in_progress・blocked) を 500 件 × 2 ページまで読み、
 //     超えた分は読まずに truncated にする

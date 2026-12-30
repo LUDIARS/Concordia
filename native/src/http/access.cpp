@@ -1,3 +1,4 @@
+// Domain: http-interface
 #include "http/access.hpp"
 
 #include "web_sso/admin_actor.hpp"
@@ -28,6 +29,11 @@ bool Access::needs_lane(const ServerRequest& request) const {
 AccessResult Access::resolve(const ServerRequest& request, bool allow_login) const {
 	const auto header = reader_of(request);
 	AccessResult result;
+	if (options_.sso && needs_lane(request) && request.method == "POST" && request.path == kGithubWebhookPath) {
+		//GitHub は SSO を通れない。口の側が署名で確かめる (http/github_routes.cpp)。見る人も管理者も付けない
+		result.context.public_side = true;
+		return result;
+	}
 	if (options_.sso) {
 		web_sso::GateOptions gate;
 		gate.public_host = options_.sso->public_host;
@@ -55,13 +61,15 @@ AccessResult Access::resolve(const ServerRequest& request, bool allow_login) con
 		//公開ホストを有効にしていなくても、トンネル由来の要求は公開側として扱う (loopback 限りの口を開けない)
 		result.context.public_side = web_sso::has_tunnel_headers(header);
 	}
-	const auto presented = request.header(web_sso::kAdminTokenHeader);
-	const std::optional<std::string> trimmed =
-		presented ? std::optional<std::string>(lapilli::text::js_trim(*presented)) : std::nullopt;
 	//管理の更新の口は TS 版の adminActorGuard と同じく、入口を通った後でトークンだけを見る
-	result.context.admin_actor = web_sso::decide_admin_actor(trimmed, options_.admin_token);
+	result.context.admin_actor = admin_actor(request);
 	if (result.context.admin_actor == web_sso::AdminActor::Allowed) result.context.viewer.is_admin = true;
 	return result;
+}
+
+web_sso::AdminActor Access::admin_actor(const ServerRequest& request) const {
+	const auto presented = request.header(web_sso::kAdminTokenHeader);
+	return web_sso::decide_admin_actor(presented ? std::optional<std::string>(lapilli::text::js_trim(*presented)) : std::nullopt, options_.admin_token);
 }
 
 ServerResponse answer(const Access& access,

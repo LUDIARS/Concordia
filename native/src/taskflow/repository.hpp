@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しの日次の予約・人の判断・確認チェックシートの保存 (TS 版 src/taskflow/triage-repository.ts・
 // confirmation-repository.ts の写し)。表は TS 版の移行 181 (actio_triage_*) と 184 (actio_checksheet_*) と同じ形:
 // 無ければ作り、あれば要る列があるかを確かめる (足りなければ TriageSchemaError で起動を止める)。
@@ -96,6 +97,7 @@ struct ConfirmationJob {
 	std::string binding_key;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class TriageRepository {
 public:
 	//ensure_triage_schema を済ませた接続を渡す

@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Excubitor のサービス一覧 (GET /api/v1/services)。TS 版 adapters/excubitor-services.ts の写し。
 // 一覧の読み方と base URL は Excubitor の読み取り (excubitor/client、TS 版 excubitor/client.ts) と同じものを使う。
 // 待つ上限は 5 秒 (TS 版 runtime の EXCUBITOR_TIMEOUT_MS)。

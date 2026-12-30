@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // サービスの応答本文の解釈 (TS 版 src/discord-chat-relay/replies.ts・notice-answer.ts の写し。
 // spec/feature/discord-chat-relay.md §サービスの応答と Discord への投稿・§お知らせチャンネル、DCR-INV-08・15)。
 // 人の発言への応答は {"replies":[{"text":"..."}]} (0〜5 件、各 text は Discord の 1 投稿に収まる 1〜2000 字)。

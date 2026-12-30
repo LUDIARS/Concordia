@@ -9,3 +9,4 @@ export { AllSettingsSection } from "./sections/AllSettingsSection.js";
 export { GithubIssueWorkflowSection } from "./sections/GithubIssueWorkflowSection.js";
 export { LineWebhookSecretsSection } from "./sections/LineWebhookSecretsSection.js";
 export { DiscordChatRelaySecretsSection } from "./sections/DiscordChatRelaySecretsSection.js";
+export { InterfaceClientsSection } from "./sections/InterfaceClientsSection.js";

@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // LINE の reply API と push API の呼び出し (TS 版 src/line-webhook/reply-client.ts・push-client.ts の写し。
 // spec/feature/line-webhook-relay.md §サービスの応答と LINE への返信・§LINE push の受け口)。
 // 受け口からは差し替え可能な関数として渡し、テストでは実 LINE を呼ばない。失敗は投げずに結果で返す。

@@ -18,6 +18,12 @@
     },
     {
       "pathPattern": "(^|/)web/src/pages/monitor/RelayHealthSection(.test)?.tsx$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/relay_health/"
+    },
+    {
+      "pathPattern": "^native/tests/relay_health_test\\.cpp$"
     }
   ],
   "cardTemplate": "Explain how a stalled Discord delivery is detected from stored messages and delivery records, which reason categories are recorded when delivery stops, and where the stop is shown and announced.",

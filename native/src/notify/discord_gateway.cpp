@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 #include "notify/discord_gateway.hpp"
 
 #include "notify/ws_link.hpp"

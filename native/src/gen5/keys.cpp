@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 #include "gen5/keys.hpp"
 
 #include "gen5/steps.hpp"
@@ -17,14 +18,16 @@ std::string gen5_event_key(std::string_view kind, std::string_view origin_key, s
 }
 
 std::string gen5_job_key(JobKind kind, std::string_view origin_key) {
-	const char* name = "proposal";
-	switch (kind) {
-	case JobKind::Proposal: name = "proposal"; break;
-	case JobKind::Adoption: name = "adoption"; break;
-	case JobKind::Implement: name = "implement"; break;
-	case JobKind::Replay: name = "replay"; break;
-	}
-	return std::string(name) + ":" + gen5_digest(origin_key);
+	const auto name = [kind]() -> std::string {
+		switch (kind) {
+		case JobKind::Proposal: return "proposal";
+		case JobKind::Adoption: return "adoption";
+		case JobKind::Implement: return "implement";
+		case JobKind::Replay: return "replay";
+		}
+		return "proposal";
+	}();
+	return name + ":" + gen5_digest(origin_key);
 }
 
 std::string gen5_proposal_id(std::string_view origin_event_key) {

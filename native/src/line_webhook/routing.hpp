@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // イベントの振り分け (TS 版 src/line-webhook/routing.ts と routing-text.ts の写し。spec/feature/line-webhook-relay.md §振り分け)。
 // 1 つの LINE チャネルを複数サービスで共用し、「グループ + 言葉」で回し先を決める。
 // 結果は「サービス × トーク」ごとの回し先で、Cc はそれぞれを 1 本文にして送る

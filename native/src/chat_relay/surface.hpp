@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // Discord チャット中継の Discord 面 (TS 版 src/discord/chat-relay-surface.ts・chat-relay-notice.ts と、
 // bot.ts の messageCreate のうち中継に渡す部分の写し。spec/feature/discord-chat-relay.md §受信・§サービスの応答と
 // Discord への投稿・§お知らせチャンネル、DCR-INV-02・05・08・13〜15)。
@@ -50,6 +51,7 @@ std::int64_t snowflake_ms(std::string_view id);
 
 //スレッド (チャンネルの種類 10・11・12) の親を覚える。Gateway の GUILD_CREATE・CHANNEL_*・THREAD_* から集め、
 //知らないチャンネルは呼び出し側が REST で読んで remember する。糸をまたいで使える
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ChannelPlaces {
 public:
 	explicit ChannelPlaces(std::string guild_id) : guild_id_(std::move(guild_id)) {}

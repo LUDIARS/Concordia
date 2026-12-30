@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 要求ごとの「誰が見ているか」と入口の判定 (P5)。
 //  - 公開ホスト (CONCORDIA_WEB_PUBLIC_HOST) を有効にしていれば、公開側の要求は Cernere の SSO で判定する
 //    (web_sso/gate。TS 版と同じ文言・status・Cookie)。通った人は Cernere の利用者 ID と組織ロールで見る。
@@ -19,6 +20,15 @@
 
 namespace concordia::http {
 
+inline constexpr const char* kAssistantName = "cc-ai";	//Cc の AI が書いた物の記録に残す名前
+
+//Cc の AI が、話している本人の代わりに動かす要求の印 (http/interface_routes の pass_assistant だけが付ける)。
+//操作の一覧の read と write だけが通っている。管理者の印・管理トークン・loopback の信用は持たず、ここには本人が読める範囲だけを写す
+struct AssistantActor {
+	bool reads_pages = false;	//本人が、管理者か手元の loopback だけに見せる口を読めるか
+	bool reads_with_token = false;	//本人が、管理トークンの要る口を読めるか
+};
+
 struct RequestContext {
 	hub::Viewer viewer;
 	//公開側から来た要求 (公開ホスト宛て、またはトンネル由来のヘッダー付き)
@@ -27,6 +37,10 @@ struct RequestContext {
 	web_sso::AdminActor admin_actor = web_sso::AdminActor::NotConfigured;
 	//公開ホストの Cernere SSO を通った人 (TS 版の c.get("concordiaWebIdentity")。確認チェックシートの actor に使う)
 	std::optional<web_sso::EnterpriseSession> web_identity;
+	//クライアントの鍵 (http/interface_routes) で来た要求の鍵の ID。操作の一覧にある物だけが通っている
+	std::optional<std::string> client;
+	std::string client_name;	//その鍵に付けた名前 (管理者が付ける)
+	std::optional<AssistantActor> assistant;
 };
 
 struct AccessResult {
@@ -46,10 +60,15 @@ struct AccessOptions {
 	std::function<std::int64_t()> now;
 };
 
+//署名で確かめるので、公開ホストでも SSO を通さない口
+inline constexpr std::string_view kGithubWebhookPath = "/v1/github/webhook";
+
 class Access {
 public:
 	explicit Access(AccessOptions options);
 	[[nodiscard]] AccessResult resolve(const lapilli::http::ServerRequest& request, bool allow_login = true) const;
+	//管理トークンの見出しだけを見る (通信もセッションの確かめもしない)
+	[[nodiscard]] web_sso::AdminActor admin_actor(const lapilli::http::ServerRequest& request) const;
 	//Cernere に問い合わせうる要求 (作業の列で答える)
 	[[nodiscard]] bool needs_lane(const lapilli::http::ServerRequest& request) const;
 

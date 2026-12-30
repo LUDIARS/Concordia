@@ -3,7 +3,7 @@
  */
 
 import { getTaskflowOverview } from './lib/taskflow-failure.js';
-import { sendWithAdminToken } from './lib/admin-token.js';
+import { sendWithAdminToken, sendWrite } from './lib/admin-token.js';
 import { ownerClaudeHeaders } from './lib/owner-claude-view.js';
 
 const BASE = "";
@@ -216,7 +216,9 @@ export interface RelayDropCount {
 
 export interface RelaySessionHealth {
   sessionId: string;
-  channelId: string;
+  /** C++ 版の Cc が送り先ごとに付ける名前 (無い・空ならチャンネルかセッションで示す)。 */
+  label?: string;
+  channelId: string | null;
   state: "ok" | "pending" | "stalled";
   undelivered: number;
   oldestUndeliveredId: number | null;
@@ -379,10 +381,8 @@ async function revisorTestsRequest<T>(
 ): Promise<T> {
   const path = `/v1/project-codes/${encodeURIComponent(code)}/revisor-tests`
     + (name === undefined ? "" : `/${encodeURIComponent(name)}`);
-  const r = await fetch(`${BASE}${path}`, {
-    method,
-    ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-  });
+  const init = { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) };
+  const r = await (method === "GET" ? fetch(`${BASE}${path}`, init) : sendWrite(`${BASE}${path}`, init));
   const json = await r.json().catch(() => null) as { error?: unknown } | null;
   if (!r.ok) throw new RevisorTestsError(r.status, typeof json?.error === "string" ? json.error : "unknown");
   return json as T;
@@ -395,7 +395,7 @@ async function get<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, {
+  const r = await sendWrite(`${BASE}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -405,7 +405,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function put<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, {
+  const r = await sendWrite(`${BASE}${path}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -415,7 +415,7 @@ async function put<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function patch<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, {
+  const r = await sendWrite(`${BASE}${path}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -425,7 +425,7 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function del<T>(path: string): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, { method: "DELETE" });
+  const r = await sendWrite(`${BASE}${path}`, { method: "DELETE" });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return (await r.json()) as T;
 }
@@ -668,12 +668,15 @@ export interface CostFeedReport {
 export interface OrgCostRow {
   id: string | null;
   name: string;
-  tokens: number;
+  /** null は不明 (C++ 版の Cc で、拠点から使用量の報告が無い)。 */
+  tokens: number | null;
+  /** C++ 版の Cc だけ。cc_ai は Cc 自身の AI、nexus は拠点の Nexus の報告。 */
+  source?: "cc_ai" | "nexus";
 }
 export interface OrgCostReport {
   headOffice: OrgCostRow;
   subsidiaries: OrgCostRow[];
-  totalTokens: number;
+  totalTokens: number | null;
   label: string;
 }
 /** 1 セッション (= 1 チャンネル) の現在の context/cost。 */
@@ -898,6 +901,33 @@ export interface AutoLoopStatus {
   categoriesState: "loading" | "ready" | "stale";
   /** 実効値: いま本当に巡回しているかと、 止まっている理由 (保存値が ON でも OFF になりうる)。 */
   effective: AutoLoopEffective;
+  /** C++ 版だけ: ループとスイッチは各自の Nexus が持ち、 この画面は読むだけ (spec/feature/auto-loop-cc.md)。 */
+  managedBy?: "nexus";
+  sites?: AutoLoopSite[];
+  claims?: AutoLoopClaim[];
+}
+
+/** 1 つの拠点 (Nexus) から届いた状況。 15 分途絶えたら `unknown`。 */
+export interface AutoLoopSite {
+  siteId: string;
+  siteName: string | null;
+  receivedAt: string;
+  state: "reporting" | "unknown";
+  running: boolean;
+  stampede: boolean;
+  stopReasons: Array<{ code: string; text: string }>;
+  slots: { used: number; limit: number };
+}
+
+/** どの拠点がどの作業を持っているか。 `releasable` は、 人が空けられる (結果が分からない) 作業。 */
+export interface AutoLoopClaim {
+  siteId: string;
+  claimId: string;
+  reference: string;
+  project: string;
+  state: "held" | "unknown";
+  releasable: boolean;
+  claimedAt: string;
 }
 
 /** オートループの実効値 (spec/feature/org-key-budget.md §12 の D9)。 */
@@ -926,6 +956,8 @@ export const api = {
     adminSend<{ label: string; enabled: boolean }>("PUT", "/v1/admin/auto-loop/categories/toggle", { label, enabled }),
   setAutoLoopStampede: (enabled: boolean) =>
     adminSend<{ stampede: boolean }>("PUT", "/v1/admin/auto-loop/mode/stampede", { enabled }),
+  releaseAutoLoopClaim: (siteId: string, claimId: string) =>
+    adminSend<{ ok: boolean }>("POST", "/v1/admin/auto-loop/claims/release", { site_id: siteId, claim_id: claimId }),
   knowledgeChannels: () => get<KnowledgeChannelSettings>("/v1/admin/knowledge-channels"),
   knowledgeChannelSet: (target:string,enabled:boolean) => post<KnowledgeChannelSettings>("/v1/admin/knowledge-channels",{target,enabled}),
   knowledgeAutoReceiveSet: (enabled:boolean) => put<KnowledgeChannelSettings>("/v1/admin/knowledge-channels/auto-receive",{enabled}),
@@ -1004,11 +1036,14 @@ export const api = {
     get<{
       machines: Array<{
         host: string;
-        active: number;
-        lost: number;
-        ended: number;
-        abandoned: number;
-        last_seen_at: number;
+        /** null は不明 (C++ 版の Cc で、報告の無い機械)。 */
+        active: number | null;
+        lost: number | null;
+        ended: number | null;
+        abandoned: number | null;
+        last_seen_at: number | null;
+        /** C++ 版の Cc だけ。unknown は報告が無く、動いているかも止まっているかも分からない。 */
+        state?: "reporting" | "unknown";
       }>;
     }>("/v1/machines"),
   projectCodes: () =>
@@ -1131,11 +1166,11 @@ export const api = {
   githubIssueRuns: (limit = 50) =>
     get<{ runs: GithubIssueRun[] }>(`/v1/github/issue-runs?limit=${limit}`),
   githubIssueRunApprove: (id: string) =>
-    post<{ ok: boolean; outcome: string }>(`/v1/github/issue-runs/${encodeURIComponent(id)}/approve`, {}),
+    adminSend<{ ok: boolean; outcome: string }>("POST", `/v1/github/issue-runs/${encodeURIComponent(id)}/approve`, {}),
   githubIssueRunReject: (id: string, reason: string) =>
-    post<{ ok: boolean }>(`/v1/github/issue-runs/${encodeURIComponent(id)}/reject`, { reason }),
+    adminSend<{ ok: boolean }>("POST", `/v1/github/issue-runs/${encodeURIComponent(id)}/reject`, { reason }),
   githubIssueRunRetry: (id: string) =>
-    post<{ ok: boolean }>(`/v1/github/issue-runs/${encodeURIComponent(id)}/retry`, {}),
+    adminSend<{ ok: boolean }>("POST", `/v1/github/issue-runs/${encodeURIComponent(id)}/retry`, {}),
   adminSpawn: (body: {
     provider?: SpawnProvider;
     /** delegation テンプレ call_name 起動。 指定時は provider/model/既定 cwd をテンプレから採用 */
@@ -1893,7 +1928,7 @@ export interface RequesterProfileWrite {
 
 /** 企画の書き込み。 拒否の理由 (error の code) をそのまま投げ、画面が文に直す。 */
 async function sendBountyEvent(method: "POST" | "PATCH", path: string, body: unknown): Promise<{ event: BountyEvent }> {
-  const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const r = await sendWrite(`${BASE}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const json = await r.json().catch(() => null) as { error?: unknown; event?: BountyEvent } | null;
   if (!r.ok || !json?.event) throw new Error(typeof json?.error === "string" ? json.error : `${r.status} ${path}`);
   return { event: json.event };
@@ -1904,7 +1939,9 @@ export interface Team {
   subsidiary_id: string | null;
   name: string;
   slug: string;
-  settings: TeamSettings;
+  /** 読めない設定は null。理由は settings_error。 */
+  settings: TeamSettings | null;
+  settings_error?: string;
   rules_text: string;
   repos: string[];
   metrics?: TeamMetrics;

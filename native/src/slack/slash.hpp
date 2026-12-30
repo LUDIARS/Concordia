@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Slack の slash コマンド (`/concordia <sub>` と `/co-<sub>`) に答える (TS 版 src/slack/slash.ts の runSlackSlash・formatHelp と
 // bot.ts の slash_commands の受け口の写し。計画の決定 28・35、P6e)。
 //   - 残すのは stat / prs / help だけ。spawn・end・rename・/co-spawn はセッションのためのもの (決定 28 の B) で、C++ 版の Cc には無い

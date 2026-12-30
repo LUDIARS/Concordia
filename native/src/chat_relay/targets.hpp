@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 // Discord チャット中継の転送先登録 (TS 版 src/discord-chat-relay/targets.ts の写し。
 // spec/feature/discord-chat-relay.md §転送先の登録、DCR-INV-01・12・13)。
 // 設定 `services.discord_chat_relay_targets` は 1 行 1 件の JSON オブジェクト

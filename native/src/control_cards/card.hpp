@@ -1,3 +1,4 @@
+// Domain: control-cards
 // 管制カード (spec/feature/control-cards.md)。TS 版 src/control-cards/card-domain.ts の型の写し。
 // カードの解決の正本は出所 (CC-V5-INV-02)。C++ 版 (P2) では出所は Hub (source_kind = hub:<code>) だけ。
 #pragma once

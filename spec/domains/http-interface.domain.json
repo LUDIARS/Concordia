@@ -45,6 +45,15 @@
     },
     {
       "pathPattern": "(^|/)tests/harness-reliability/conflux.*\\.test\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/(?:http|interfaces)/"
+    },
+    {
+      "pathPattern": "(^|/)native/src/(?:cli|mcp)_main\\.cpp$"
+    },
+    {
+      "pathPattern": "^native/tests/(?:interfaces|routes|slow_lane|web_static|zod_schema)_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"http-interface\" domain: External access surfaces: the HTTP/Hono REST API that hooks report to, the MCP server, and the web monitoring frontend.",
@@ -71,6 +80,7 @@
     "spec/feature/actio-chat-transport.md",
     "spec/feature/inject-context-gating.md",
     "spec/feature/command-script-catalog.md",
-    "spec/feature/shared-available-one-shot.md"
+    "spec/feature/shared-available-one-shot.md",
+    "spec/feature/cc-web-screens.md"
   ]
 }

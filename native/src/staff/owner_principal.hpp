@@ -1,3 +1,4 @@
+// Domain: governance
 // Cc の持ち主 (owner principal) と、持ち主が許した相手の識別 (TS 版 src/staff/owner-principal.ts と
 // owner-principal-env.ts の写し)。
 // 持ち主と許した相手は env だけで決め、設定画面・API・AI セッションからは変えられない。未設定なら誰も持ち主にならない

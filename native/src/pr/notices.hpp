@@ -1,3 +1,4 @@
+// Domain: governance
 // Revisor の知らせの受け口と、受け口が使われるまでの読み直しの代わり (P7e、決定 41 の C4)。
 //   - TS 版は Revisor の知らせを共有チャット (Discord) の投稿として受け、src/shared/revisor-terminal-notice.ts の書式で終局を読む。
 //     C++ 版は Revisor 専用の受け口 (POST /v1/revisor/notices、Hub のサービスごとの鍵 x-hub-token) で同じ本文を受ける
@@ -28,10 +29,10 @@ struct CheckoutPublishedNotice {
 std::optional<CheckoutPublishedNotice> parse_checkout_published_notice(const std::string& text);
 lapilli::Json checkout_published_json(const std::optional<CheckoutPublishedNotice>& notice);
 
-//終局の知らせの先頭行 (Revisor が共有チャットへ出す文と同じ)。kind は merged | failed | action_required
+//終局の知らせの先頭行 (Revisor が共有チャットへ出す文と同じ)。kind は merged | bypass_merged | failed | action_required
 std::string revisor_terminal_headline(const std::string& kind, const std::string& repository, long long number);
 
-//local PR の状態から終局の種類を読む (merged → merged、審査の失敗 → failed、要対応 → action_required、それ以外は nullopt)
+//local PR の状態から終局の種類を読む (merged → merged (要約には印が無いので、審査を通さないマージも merged)、審査の失敗 → failed、要対応 → action_required、それ以外は nullopt)
 std::optional<std::string> terminal_kind_of(const LocalPr& pr);
 
 struct NoticeWatcherDeps {
@@ -42,6 +43,7 @@ struct NoticeWatcherDeps {
 };
 
 //読み直しの代わり。前回から終局へ変わった PR だけを知らせる
+//Thread-safety: thread-safe (前回の写しは mutex_ の中。NoticeWatcherDeps の関数は同時に呼ばれる)。再入: 鍵の中で now を呼ぶので、now から poll を呼ばない。notice は鍵を外してから呼ぶ
 class RevisorNoticeWatcher {
 public:
 	explicit RevisorNoticeWatcher(NoticeWatcherDeps deps);

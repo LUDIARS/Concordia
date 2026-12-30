@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push の本文の暗号化 (RFC 8291、Content-Encoding: aes128gcm の 1 レコード)。
 // TS 版は web-push パッケージ (http_ece) に任せていた。形は web-push の既定と同じ:
 //   本文 = salt (16) || rs (4、ビッグエンディアン、4096) || idlen (1) = 65 || keyid = 送り手の一時の公開鍵 (65) || 暗号文 || tag (16)

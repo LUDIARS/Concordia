@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手の入口 (TS 版 application/driver.ts の写し、spec/feature/gen5-flow-driver.md 契約 C2)。
 //
 // 変更列に入った記録・受付台帳の記録・Revisor への提出と終局通知を受け、Gen5 が有効なプロジェクトなら:
@@ -51,6 +52,7 @@ struct DriverDeps {
 //改善提案の受け付けの記録の summary (TS 版 proposal-job.ts gen5ProposalSummary、1900 字で詰める)
 std::string proposal_summary(std::string_view origin_summary);
 
+//Thread-safety: thread-safe (on_* と idle はどの糸からでも呼べる)。例外は stop で、持ち主の 1 本の糸から呼ぶ。再入: 観測の処理の中から on_* は積めるが、idle と stop は呼ばない (自分を待つ)
 class Driver {
 public:
 	explicit Driver(DriverDeps deps);

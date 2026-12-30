@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Cc のタスクの一覧 GET /v1/taskflow/overview の芯。TS 版の次の写し:
 //   src/taskflow/overview.ts (行の組み立て・並べ・数え)、actio-overview-cache.ts・actio-overview-cache-policy.ts (写しの持ち方)、
 //   actio-store.ts の scanForOverview・loadOverview・document・overviewDocument、subsidiary-scope.ts (組織の絞り込み)
@@ -72,6 +73,7 @@ struct OverviewView {
 
 //TS 版 ActioOverviewCache: 範囲 (全体か project の小文字) ごとの写し。古ければ 1 本の糸で順に読み直し、待たずに今の写しを返す。
 //初めての読み取りだけ 400ms まで待つ。時間切れ・繋がらないなどの失敗では前の写しを残し、範囲の違反などでは捨てる
+//Thread-safety: thread-safe (写しと列は mutex_ の中)。例外は stop で、持ち主の 1 本の糸から呼ぶ。再入: load と warn は鍵の外で呼ぶが、stop は呼ばない (自分の糸を待つ)。now は鍵の中で呼ぶ
 class OverviewCache {
 public:
 	using Load = std::function<OverviewScan()>;

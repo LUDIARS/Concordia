@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 指示者の受け渡し (TS 版 actio-acting-for.ts の写し)。説明は acting_for.hpp。
 #include "actio/acting_for.hpp"
 

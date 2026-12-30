@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手 (TS 版 driver.test.ts と同じ場合)。変更列は一時ファイルの DB に置き、見張りと同じく seq で読んで渡す
 #include "gen5/driver.hpp"
 #include "gen5/driver_adapters.hpp"

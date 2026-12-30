@@ -4,6 +4,9 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
+    {
+      "pathPattern": "^native/fuzz/discussion/"
+    },
     { "pathPattern": "(^|/)src/team-discussion-conversation/[^/]+\\.ts$" },
     { "pathPattern": "(^|/)src/discord/team-discussion-(conversation|delivery|daily-delivery|history)(\\.test|\\.contract)?\\.ts$" },
     { "pathPattern": "(^|/)src/discord/team-discussion-notice(\\.contract)?\\.ts$" },
@@ -11,7 +14,10 @@
     { "pathPattern": "(^|/)src/discord/team-attachment-(reader|fetcher)(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/shared/team-discussion-attachments\\.ts$" },
     { "pathPattern": "(^|/)src/db/team-discussion-(conversation|link-cache|daily|answer)-migration\\.ts$" },
-    { "pathPattern": "(^|/)src/rules/claude-image-input(\\.test)?\\.ts$" }
+    { "pathPattern": "(^|/)src/rules/claude-image-input(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)native/src/discussion/" },
+    { "pathPattern": "^native/tests/team_discussion_(?:kit|answer_test|sources_test)\\.[ch]pp$" },
+    { "pathPattern": "^native/tests/team_discussion_test\\.cpp$" }
   ],
   "cardTemplate": "Explain the quiet period, channel scope, evaluation materials and link cache, evaluated and delivered positions, and delivery recovery.",
   "specRefs": ["spec/feature/team-discussion-conversation.md", "spec/feature/teams.md", "spec/feature/sprint-dialogues.md", "spec/ux/product.md", "spec/architecture/ddd.md"]

@@ -1,4 +1,7 @@
+// Domain: gen5-flow
+// @spec Gen5 ループの送り手 (段階・周回・振り分け・中継・再試遊) / 段階の切り替わりと周回 (CC-GEN5-DRIVE-02)
 #include "gen5/cycle.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/text.hpp>
 
@@ -52,7 +55,7 @@ std::optional<int> parse_cycle_summary(std::string_view summary) {
 	const std::string_view digits = summary.substr(digits_from, i - digits_from);
 	//int に収まらない桁は読めないものとする (TS は 2^53 まで。周回がそこまで行くことはない)
 	if (digits.size() > 9) return std::nullopt;
-	const int number = std::stoi(std::string(digits));
+	const int number = shared::require_integer<int>(digits);
 	if (number <= 0) return std::nullopt;
 	return number;
 }

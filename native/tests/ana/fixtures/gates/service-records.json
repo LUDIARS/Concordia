@@ -1,0 +1,46 @@
+{
+  "project": "p1",
+  "repo": "sample",
+  "profiles": {
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+      "base": "ffffffffffffffffffffffffffffffffffffffff",
+      "manifest": "e522b18adfb851b30bbf16105ccb50c2d064ba4724552fb9f9c5605ec467766b",
+      "results": {
+        "architecture": "passed",
+        "integration": "passed"
+      }
+    },
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+      "base": "9999999999999999999999999999999999999999",
+      "manifest": "beddcd9c92b406e413d17f4a9065ab455a7cb396ac33f708fda342f706ca0c78",
+      "results": {
+        "architecture": "passed",
+        "integration": "failed"
+      }
+    },
+    "cccccccccccccccccccccccccccccccccccccccc": {
+      "base": "ffffffffffffffffffffffffffffffffffffffff",
+      "manifest": "e522b18adfb851b30bbf16105ccb50c2d064ba4724552fb9f9c5605ec467766b",
+      "results": {
+        "architecture": "passed",
+        "integration": "unrun"
+      }
+    },
+    "dddddddddddddddddddddddddddddddddddddddd": {
+      "base": "ffffffffffffffffffffffffffffffffffffffff",
+      "manifest": "e522b18adfb851b30bbf16105ccb50c2d064ba4724552fb9f9c5605ec467766b",
+      "results": {
+        "architecture": "passed",
+        "integration": "missing-proof"
+      }
+    },
+    "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {
+      "base": "ffffffffffffffffffffffffffffffffffffffff",
+      "manifest": "e522b18adfb851b30bbf16105ccb50c2d064ba4724552fb9f9c5605ec467766b",
+      "results": {
+        "architecture": "passed",
+        "integration": "running"
+      }
+    }
+  }
+}

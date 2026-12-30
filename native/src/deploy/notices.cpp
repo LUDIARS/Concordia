@@ -1,3 +1,4 @@
+// Domain: service-deployed-notify
 // 配備とリリースの知らせの中身 (P7g)。説明は notices.hpp。
 #include "deploy/notices.hpp"
 
@@ -65,7 +66,9 @@ std::string replace_all(std::string text, std::string_view from, std::string_vie
 bool is_word_char(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
 bool is_ascii_alpha(char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; }
 
-std::string unique_key(const NotifyTarget& target) { return target.kind + ":" + target.target; }
+std::string unique_key(const NotifyTarget& target) {
+	return target.kind + ":" + (target.subsidiary_id ? *target.subsidiary_id + ":" : std::string()) + target.target;
+}
 
 std::vector<NotifyTarget> unique_targets(const std::vector<NotifyTarget>& targets) {
 	std::set<std::string> seen;
@@ -127,7 +130,11 @@ struct Shape {
 
 // ---- 宛先 ----
 
-Json target_json(const NotifyTarget& target) { return Json{{"kind", target.kind}, {"target", target.target}}; }
+Json target_json(const NotifyTarget& target) {
+	Json out{{"kind", target.kind}, {"target", target.target}};
+	if (target.subsidiary_id && !target.subsidiary_id->empty()) out["subsidiaryId"] = *target.subsidiary_id;
+	return out;
+}
 
 std::vector<NotifyTarget> parse_deploy_notify(const std::string& raw) {
 	const auto parsed = lapilli::json::try_parse(raw);
@@ -188,24 +195,53 @@ Json resolution_json(const TargetResolution& resolution) {
 	return Json{{"targets", std::move(targets)}, {"hqCount", resolution.hq_count}, {"subsidiaryEligible", resolution.subsidiary_eligible}};
 }
 
-TargetResolution resolve_deployment_targets(const std::vector<NotifyTarget>& hq, const std::vector<NotifyTarget>& project_targets,
-	const std::optional<std::string>& workflow, const std::optional<NotificationPolicy>& policy) {
-	TargetResolution out;
-	if (policy) {
-		if (!policy->enabled) return out;
-		const std::vector<NotifyTarget> chosen = policy->hq ? hq : std::vector<NotifyTarget>{};
-		std::vector<NotifyTarget> all = chosen;
-		all.insert(all.end(), project_targets.begin(), project_targets.end());
-		out.targets = unique_targets(all);
-		out.hq_count = unique_targets(chosen).size();
-		out.subsidiary_eligible = policy->subsidiary_scope != "none";
-		return out;
+bool is_project_in_scope(const std::string& project, const std::vector<std::string>& projects) {
+	const auto name = lapilli::text::ascii_lower(lapilli::text::js_trim(project));
+	if (name.empty()) return false;
+	return std::any_of(projects.begin(), projects.end(), [&](const std::string& p) { return lapilli::text::ascii_lower(lapilli::text::js_trim(p)) == name; });
+}
+
+namespace {
+
+//明示の設定でこの子会社へ配るか。無効な子会社にはどの範囲でも配らない (TS 版 isSubsidiaryInPolicyScope)
+bool is_in_policy_scope(const NotificationPolicy& policy, const std::string& project, const SubsidiaryCandidate& candidate) {
+	if (!policy.enabled || !candidate.enabled) return false;
+	if (policy.subsidiary_scope == "operating") return is_project_in_scope(project, candidate.projects);
+	if (policy.subsidiary_scope == "selected") {
+		return std::find(policy.subsidiary_ids.begin(), policy.subsidiary_ids.end(), candidate.subsidiary_id) != policy.subsidiary_ids.end();
 	}
-	std::vector<NotifyTarget> all = hq;
-	all.insert(all.end(), project_targets.begin(), project_targets.end());
+	return policy.subsidiary_scope == "all";
+}
+
+//need_bot なら、子会社の Bot が無い子会社のチャンネルは落とす (明示の設定では残して本社の Bot で送る)
+void add_subsidiary_target(std::vector<NotifyTarget>& out, const SubsidiaryCandidate& row, bool need_bot) {
+	if (row.kind != "subsidiary-channel") {
+		out.push_back({row.kind, row.target});
+		return;
+	}
+	const auto target = row.target.empty() ? row.intake_channel_id.value_or("") : row.target;
+	if (target.empty() || (need_bot && row.bot_token_enc.value_or("").empty())) return;
+	out.push_back({row.kind, target, row.subsidiary_id, row.bot_token_enc});
+}
+
+} // namespace
+
+TargetResolution resolve_deployment_targets(const TargetInput& input) {
+	TargetResolution out;
+	if (input.policy && !input.policy->enabled) return out;
+	const auto hq = input.policy && !input.policy->hq ? std::vector<NotifyTarget>{} : input.hq;
+	auto all = hq;
+	all.insert(all.end(), input.project_targets.begin(), input.project_targets.end());
+	out.subsidiary_eligible = input.policy ? input.policy->subsidiary_scope != "none" : input.workflow == "revisor";
+	for (const auto& row : input.subsidiaries) {
+		if (input.policy) {
+			if (is_in_policy_scope(*input.policy, input.project, row)) add_subsidiary_target(all, row, false);
+		} else if (out.subsidiary_eligible && row.enabled && is_project_in_scope(input.project, row.projects)) {
+			add_subsidiary_target(all, row, true);
+		}
+	}
 	out.targets = unique_targets(all);
 	out.hq_count = unique_targets(hq).size();
-	out.subsidiary_eligible = workflow == std::optional<std::string>("revisor");
 	return out;
 }
 
@@ -234,14 +270,14 @@ std::optional<std::size_t> match_project_row(const std::vector<ProjectRowLike>& 
 
 // ---- 本文 ----
 
-std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes) {
+std::string compose_deployment_notice(const ServiceDeployedEvent& event, const std::optional<RevisorChanges>& changes, const std::string& resolved) {
 	const auto head = "[" + event.code + "] デプロイ反映 " + lapilli::text::js_slice(event.previous_hash, 0, 7) + "→" +
 		lapilli::text::js_slice(event.current_hash, 0, 7) + " / " + event.version;
 	if (!changes) return head + "\n反映のみ（Revisor の差分情報を取得できませんでした）";
 	auto lines = split_lines(lapilli::text::js_trim(changes->notice));
 	if (lines.size() > 10) lines.resize(10);
 	const auto notice = join(lines, "\n");
-	return join_present({head, "merged PR " + std::to_string(changes->pull_requests) + " 本", notice.empty() ? "" : "> " + replace_all(notice, "\n", "\n> ")});
+	return join_present({head, "merged PR " + std::to_string(changes->pull_requests) + " 本", notice.empty() ? "" : "> " + replace_all(notice, "\n", "\n> "), resolved});
 }
 
 std::string compose_release_notice(const ReleasePublishedEvent& event) {
@@ -434,6 +470,36 @@ Json delivery_results_json(const std::vector<DeliveryResult>& results) {
 	return out;
 }
 
+std::string target_key(const NotifyTarget& target) { return target.kind + ":" + target.target; }
+
+namespace {
+
+std::vector<std::string> keys_of(const std::vector<NotifyTarget>& targets) {
+	std::vector<std::string> out;
+	for (const auto& target : targets) out.push_back(target_key(target));
+	return out;
+}
+
+struct NoticeTurn {
+	const NoticeLedger& ledger;
+	~NoticeTurn() {
+		if (ledger.end) ledger.end();
+	}
+};
+
+DeliveryOutcome deliver_due(const std::vector<NotifyTarget>& targets, const std::vector<std::string>& due, const NoticeLedger& ledger, const std::string& content,
+	const DeliveryPorts& ports) {
+	std::vector<NotifyTarget> now;
+	for (const auto& target : targets) {
+		if (std::find(due.begin(), due.end(), target_key(target)) != due.end()) now.push_back(target);
+	}
+	auto out = deliver_notice(now, content, ports);
+	for (const auto& result : out.delivered) ledger.delivered(target_key(result.target));
+	return out;
+}
+
+} // namespace
+
 DeliveryOutcome deliver_notice(const std::vector<NotifyTarget>& targets, const std::string& content, const DeliveryPorts& ports) {
 	DeliveryOutcome out;
 	for (const auto& target : targets) {
@@ -444,6 +510,9 @@ DeliveryOutcome deliver_notice(const std::vector<NotifyTarget>& targets, const s
 			} else if (target.kind == "slack") {
 				if (!ports.slack) throw std::runtime_error("delivery failed");
 				ports.slack(target.target, content);
+			} else if (target.kind == "subsidiary-channel") {
+				if (!ports.subsidiary_channel) throw std::runtime_error("delivery failed");
+				ports.subsidiary_channel(target.target, target.bot_token_enc, content);
 			} else {
 				if (!ports.cc_channel) throw std::runtime_error("delivery failed");
 				ports.cc_channel(content);
@@ -463,18 +532,20 @@ Json deployment_outcome_json(const DeploymentOutcome& outcome) {
 		{"failed", delivery_results_json(outcome.results.failed)}, {"fallback", outcome.fallback}};
 }
 
-DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, const NoticeLedger& ledger,
 	const DeploymentLookup& lookup, const DeliveryPorts& ports) {
 	DeploymentOutcome out;
-	if (!claim(event.code, event.current_hash)) {
+	const auto project = lookup.find_project(event.code);
+	//登録の無いサービスでも本社には「反映のみ」で知らせる
+	const auto targets = project ? project->targets : lookup.hq_targets ? lookup.hq_targets() : std::vector<NotifyTarget>{};
+	const auto due = ledger.begin(keys_of(targets));
+	if (!due) {
 		out.duplicate = true;
 		return out;
 	}
-	const auto project = lookup.find_project(event.code);
+	const NoticeTurn turn{ledger};
 	if (!project) {
-		//登録の無いサービスでも本社には「反映のみ」で知らせる
-		const auto hq = lookup.hq_targets ? lookup.hq_targets() : std::vector<NotifyTarget>{};
-		out.results = deliver_notice(hq, compose_deployment_notice(event, std::nullopt), ports);
+		out.results = deliver_due(targets, *due, ledger, compose_deployment_notice(event, std::nullopt), ports);
 		out.fallback = true;
 		return out;
 	}
@@ -486,7 +557,15 @@ DeploymentOutcome handle_service_deployment(const ServiceDeployedEvent& event, c
 			changes.reset();
 		}
 	}
-	out.results = deliver_notice(project->targets, compose_deployment_notice(event, changes), ports);
+	std::string resolved;
+	if (changes && lookup.resolved_reports) {
+		try {
+			resolved = lookup.resolved_reports(project->code, event, changes->numbers);
+		} catch (const std::exception&) {
+			resolved.clear();
+		}
+	}
+	out.results = deliver_due(targets, *due, ledger, compose_deployment_notice(event, changes, resolved), ports);
 	out.fallback = !changes.has_value();
 	return out;
 }
@@ -498,30 +577,37 @@ Json release_outcome_json(const ReleaseOutcome& outcome) {
 		{"failed", delivery_results_json(outcome.results.failed)}};
 }
 
-ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const std::function<bool(const std::string&, const std::string&)>& claim,
+ReleaseOutcome handle_release_published(const ReleasePublishedEvent& event, const NoticeLedger& ledger,
 	const std::function<std::vector<NotifyTarget>(const std::string& repository)>& targets, const DeliveryPorts& ports) {
 	ReleaseOutcome out;
-	if (!claim(event.repository, event.tag)) {
+	const auto resolved = targets(event.repository);
+	const auto due = ledger.begin(keys_of(resolved));
+	if (!due) {
 		out.duplicate = true;
 		return out;
 	}
-	const auto resolved = targets(event.repository);
+	const NoticeTurn turn{ledger};
 	if (resolved.empty()) {
 		out.unconfigured = true;
 		return out;
 	}
-	out.results = deliver_notice(resolved, compose_release_notice(event), ports);
+	out.results = deliver_due(resolved, *due, ledger, compose_release_notice(event), ports);
 	return out;
 }
 
-std::vector<NotifyTarget> release_targets(const std::optional<ReleaseProject>& project, const std::vector<NotifyTarget>& hq) {
+std::vector<NotifyTarget> release_targets(const std::optional<ReleaseProject>& project, const std::vector<NotifyTarget>& hq,
+	const SubsidiaryCandidates& subsidiaries) {
 	if (!project) return dedupe_targets(hq);
-	return resolve_deployment_targets(hq, {}, project->revisor_workflow, parse_notification_policy(project->release_notification)).targets;
+	const auto policy = parse_notification_policy(project->release_notification);
+	return resolve_deployment_targets({project->project, hq, {}, project->revisor_workflow, subsidiaries ? subsidiaries(policy.has_value()) : std::vector<SubsidiaryCandidate>{}, policy})
+		.targets;
 }
 
-std::vector<NotifyTarget> deploy_targets(const std::string& deploy_notify, const std::optional<std::string>& deploy_notification,
-	const std::optional<std::string>& revisor_workflow, const std::vector<NotifyTarget>& hq) {
-	return resolve_deployment_targets(hq, parse_deploy_notify(deploy_notify), revisor_workflow, parse_notification_policy(deploy_notification)).targets;
+std::vector<NotifyTarget> deploy_targets(const std::string& project, const std::string& deploy_notify, const std::optional<std::string>& deploy_notification,
+	const std::optional<std::string>& revisor_workflow, const std::vector<NotifyTarget>& hq, const SubsidiaryCandidates& subsidiaries) {
+	const auto policy = parse_notification_policy(deploy_notification);
+	return resolve_deployment_targets({project, hq, parse_deploy_notify(deploy_notify), revisor_workflow,
+		subsidiaries ? subsidiaries(policy.has_value()) : std::vector<SubsidiaryCandidate>{}, policy}).targets;
 }
 
 // ---- パッケージ更新 ----

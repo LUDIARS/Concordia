@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // LINE webhook のサービス登録 (TS 版 src/line-webhook/targets.ts の写し。spec/feature/line-webhook-relay.md §サービスの登録)。
 // 設定 `services.line_webhook_targets` は 1 行 1 件の JSON オブジェクト
 // (`{"name","url","host"?,"enabled","channel"?,"keywords"?}`) の一覧で、schema_meta に JSON 配列の文字列として置かれる。

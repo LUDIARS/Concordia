@@ -1,0 +1,5157 @@
+{
+ "steps": [
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": "{",
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "invalid request"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": "5",
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "invalid request"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {},
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "invalid request"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PUT",
+    "path": "/users/@me"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "invalid request"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/users/@me",
+    "more": 1
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "invalid request"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": ""
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "invalid request"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/users/@me",
+    "body": []
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "invalid request"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/users/@me"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/users/@me",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/users/@me/guilds"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/guilds/123456789012345678/channels"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/channels",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/guilds/123456789012345678/channels?x=%2e"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/channels?x=%2e",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/guilds/654321/channels"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/guilds/123456789012345678/threads/active"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/threads/active",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111"
+   },
+   "answer": {
+    "status": 200,
+    "body": {
+     "guild_id": "123456789012345678"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/11111",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/messages"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111/messages",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/messages?limit=5"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111/messages?limit=5",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/messages/22222"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111/messages/22222",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/messages/22222/threads"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/threads/archived/public"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111/threads/archived/public",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/threads/archived/private"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/messages/"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/1111"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111/%2e%2e"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/11111#a"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels\\11111"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "https://attacker.example/"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/22222"
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "channel guild mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/22222",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/33333"
+   },
+   "answer": {
+    "status": 404,
+    "body": {
+     "error": "channel unavailable"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/33333",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/44444"
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "channel guild mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/44444",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/users/@me"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/users/@me/guilds"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/123456789012345678/channels"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/channels",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/123456789012345678/channels?x=%2e"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/channels?x=%2e",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/654321/channels"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/123456789012345678/threads/active"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/messages"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111/messages",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/messages?limit=5"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111/messages?limit=5",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/messages/22222"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/messages/22222/threads"
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111/messages/22222/threads",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/threads/archived/public"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/threads/archived/private"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/messages/"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/1111"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111/%2e%2e"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/11111#a"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels\\11111"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "https://attacker.example/"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/22222"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/33333"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/channels/44444"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/users/@me"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/users/@me/guilds"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/guilds/123456789012345678/channels"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/guilds/123456789012345678/channels?x=%2e"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/guilds/654321/channels"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/guilds/123456789012345678/threads/active"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111"
+   },
+   "answer": {
+    "status": 200,
+    "body": {
+     "guild_id": "123456789012345678"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111",
+     "method": "PATCH",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/messages"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/messages?limit=5"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/messages/22222"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/messages/22222/threads"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/threads/archived/public"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/threads/archived/private"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/messages/"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/1111"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111/%2e%2e"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111#a"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels\\11111"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "https://attacker.example/"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/22222"
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "channel guild mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/33333"
+   },
+   "answer": {
+    "status": 404,
+    "body": {
+     "error": "channel unavailable"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/33333",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/44444"
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "channel guild mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/44444",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "12",
+    "method": "GET",
+    "path": "/users/@me"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "none",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/users/@me"
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "chat credentials or team scope unavailable"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "other",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/users/@me"
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "guild mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/123456789012345678/channels",
+    "body": {
+     "name": "新しい",
+     "parent_id": "11111"
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/channels",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": "{\"name\":\"新しい\",\"parent_id\":\"11111\"}"
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/123456789012345678/channels",
+    "body": {
+     "name": "新しい",
+     "parent_id": "22222"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "channel guild mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/123456789012345678/channels",
+    "body": {
+     "name": "新しい",
+     "parent_id": null
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/channels",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": "{\"name\":\"新しい\",\"parent_id\":null}"
+    }
+   ]
+  },
+  {
+   "at": 1000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "POST",
+    "path": "/guilds/123456789012345678/channels",
+    "body": {
+     "name": "新しい",
+     "parent_id": 5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/guilds/123456789012345678/channels",
+     "method": "POST",
+     "auth": "Bot tok",
+     "body": "{\"name\":\"新しい\",\"parent_id\":5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     404,
+     {}
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "PATCH",
+    "path": "/channels/11111",
+    "body": {
+     "name": "x"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "body": {
+     "guild_id": "123456789012345678"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/11111",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    },
+    {
+     "url": "https://discord.com/api/v10/channels/11111",
+     "method": "PATCH",
+     "auth": "Bot tok",
+     "body": "{\"name\":\"x\"}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "team",
+    "platform": "discord",
+    "workspaceId": "123456789012345678",
+    "method": "GET",
+    "path": "/channels/33333"
+   },
+   "answer": {
+    "status": 503,
+    "body": {
+     "error": "chat integration failed"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://discord.com/api/v10/channels/33333",
+     "method": "GET",
+     "auth": "Bot tok",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "auth.test",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 200,
+    "body": {
+     "ok": true,
+     "team_id": "T1"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/auth.test",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": null
+    },
+    {
+     "url": "https://slack.com/api/auth.test",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "conversations.info",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/conversations.info",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "conversations.history",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/conversations.history",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "conversations.replies",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/conversations.replies",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "conversations.list",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/conversations.list",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "conversations.create",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/conversations.create",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "conversations.setTopic",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/conversations.setTopic",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "conversations.archive",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/conversations.archive",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "chat.postMessage",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 201,
+    "body": {
+     "made": true
+    },
+    "retry_after": "7"
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/chat.postMessage",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": "{\"channel\":\"C1\",\"n\":1.5}"
+    }
+   ]
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "chat.delete",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "/auth.test",
+    "body": {
+     "channel": "C1",
+     "n": 1.5
+    }
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "GET",
+    "path": "auth.test"
+   },
+   "answer": {
+    "status": 400,
+    "body": {
+     "error": "unsupported chat operation"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 601000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": true,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T2",
+    "method": "POST",
+    "path": "chat.postMessage",
+    "body": {
+     "text": "あ"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "Slack workspace mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": []
+  },
+  {
+   "at": 5000000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     500,
+     {}
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "chat.postMessage"
+   },
+   "answer": {
+    "status": 500,
+    "body": {
+     "error": "Slack identity unavailable"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/auth.test",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": null
+    }
+   ]
+  },
+  {
+   "at": 5000000,
+   "replies": {
+    "/channels/11111": [
+     200,
+     {
+      "guild_id": "123456789012345678"
+     }
+    ],
+    "/channels/22222": [
+     200,
+     {
+      "guild_id": "999999"
+     }
+    ],
+    "/channels/33333": [
+     0,
+     null
+    ],
+    "/channels/44444": [
+     200,
+     {}
+    ],
+    "auth.test": [
+     200,
+     {
+      "ok": false,
+      "team_id": "T1"
+     }
+    ]
+   },
+   "body": {
+    "teamId": "slack",
+    "platform": "slack",
+    "workspaceId": "T1",
+    "method": "POST",
+    "path": "chat.postMessage"
+   },
+   "answer": {
+    "status": 403,
+    "body": {
+     "error": "Slack workspace mismatch"
+    },
+    "retry_after": null
+   },
+   "calls": [
+    {
+     "url": "https://slack.com/api/auth.test",
+     "method": "POST",
+     "auth": "Bearer xoxb",
+     "body": null
+    }
+   ]
+  }
+ ],
+ "secrets": [
+  {
+   "env": {},
+   "value": ""
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": " "
+   },
+   "value": ""
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{}"
+   },
+   "value": ""
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatSharedSecret\":\"fixture\"}"
+   },
+   "value": "fixture"
+  },
+  {
+   "env": {
+    "ACTIO_CHAT_SHARED_SECRET": "",
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "bad"
+   },
+   "value": ""
+  },
+  {
+   "env": {
+    "ACTIO_CHAT_SHARED_SECRET": "o"
+   },
+   "value": "o"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatSharedSecret\":1}"
+   },
+   "error": "Invalid Actio chat runtime configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "[]"
+   },
+   "error": "Invalid Actio chat runtime configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "null"
+   },
+   "error": "Invalid Actio chat runtime configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{x"
+   },
+   "error": "Invalid Actio chat runtime configuration"
+  }
+ ],
+ "destinations": [
+  {
+   "env": {},
+   "value": []
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[]"
+   },
+   "value": []
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[]}"
+   },
+   "value": []
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"}]"
+   },
+   "value": [
+    {
+     "teamId": "KD",
+     "subsidiaryId": "glab",
+     "workspaceId": "123456"
+    }
+   ]
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"}]}"
+   },
+   "value": [
+    {
+     "teamId": "KD",
+     "subsidiaryId": "glab",
+     "workspaceId": "123456"
+    }
+   ]
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"},{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"}]"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"},{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"}]}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"bad\"}]"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"bad\"}]}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "null"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":null}"
+   },
+   "value": []
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "{}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":{}}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"credentialSource\":\"headquarters\"}]"
+   },
+   "value": [
+    {
+     "teamId": "KD",
+     "subsidiaryId": "glab",
+     "workspaceId": "123456",
+     "credentialSource": "headquarters"
+    }
+   ]
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"credentialSource\":\"headquarters\"}]}"
+   },
+   "value": [
+    {
+     "teamId": "KD",
+     "subsidiaryId": "glab",
+     "workspaceId": "123456",
+     "credentialSource": "headquarters"
+    }
+   ]
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"credentialSource\":\"subsidiary\"}]"
+   },
+   "value": [
+    {
+     "teamId": "KD",
+     "subsidiaryId": "glab",
+     "workspaceId": "123456",
+     "credentialSource": "subsidiary"
+    }
+   ]
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"credentialSource\":\"subsidiary\"}]}"
+   },
+   "value": [
+    {
+     "teamId": "KD",
+     "subsidiaryId": "glab",
+     "workspaceId": "123456",
+     "credentialSource": "subsidiary"
+    }
+   ]
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"credentialSource\":\"x\"}]"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"credentialSource\":\"x\"}]}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"more\":1}]"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"KD\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\",\"more\":1}]}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[{\"teamId\":\"\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"}]"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[{\"teamId\":\"\",\"subsidiaryId\":\"glab\",\"workspaceId\":\"123456\"}]}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[5]"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{\"actioChatDestinations\":[5]}"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "{}"
+   },
+   "value": []
+  },
+  {
+   "env": {
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "[]"
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": ""
+   },
+   "error": "Invalid Actio chat destination configuration"
+  },
+  {
+   "env": {
+    "CONCORDIA_ACTIO_CHAT_DESTINATIONS": "[]",
+    "EXCUBITOR_SERVICE_CONFIG_JSON": "bad"
+   },
+   "value": []
+  }
+ ]
+}

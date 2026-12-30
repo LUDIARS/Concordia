@@ -1,3 +1,4 @@
+// Domain: persistence
 // 表示用の文字列の整え方と ID。
 #pragma once
 #include <cstddef>

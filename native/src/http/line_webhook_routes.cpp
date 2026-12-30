@@ -1,9 +1,11 @@
+// Domain: http-interface
 #include "http/line_webhook_routes.hpp"
 
 #include "federation/transport_policy.hpp"
 #include "http/staff_routes.hpp"
 #include "http/zod_check.hpp"
 #include "line_webhook/hub.hpp"
+#include "shared/number_text.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/text.hpp>
@@ -136,7 +138,7 @@ Json describe_link(const lw::TalkLinkRow& row) {
 std::optional<std::int64_t> parse_link_id(const std::string& raw) {
 	if (raw.empty() || raw.size() > 15) return std::nullopt;
 	if (!std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; })) return std::nullopt;
-	return std::stoll(raw);
+	return shared::require_integer<long long>(raw);
 }
 
 ServerResponse channels_route(const LineWebhookAdminDeps& deps, const ServerRequest& request, const std::vector<std::string>& parts) {

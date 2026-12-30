@@ -1,7 +1,9 @@
+// Domain: taskflow
 // Actio の口のテストの共通の道具: Node 版が書き出した期待値 (native/parity/fixtures/actio.json) の読み込みと、
 // JSON の鍵の順を問わない比べ方、期待値の binding の読み方、本物の HTTP で答える偽の Actio。
 #pragma once
 #include "actio/binding.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/http/server.hpp>
 #include <lapilli/json.hpp>
@@ -91,7 +93,8 @@ inline std::optional<concordia::actio::BindingScope> scope_of(const Json& value)
 }
 
 //本物の HTTP で答える偽の Actio (127.0.0.1 のテスト用のポート)。道 ("GET /api/tasks"。クエリは含めない) ごとの答えを
-//順に返し (最後の答えを繰り返す)、来た要求を覚える。答えの無い道は 404
+//順に返し (最後の答えを繰り返す)、来た要求を覚える。答えの無い道は 404。
+//Thread-safety: 答えるのはサーバーの糸で、mutex が守る。欄を直に読むのは、来る要求が無くなってから
 struct FakeActio {
 	std::mutex mutex;
 	std::map<std::string, std::vector<std::pair<int, std::string>>> answers;

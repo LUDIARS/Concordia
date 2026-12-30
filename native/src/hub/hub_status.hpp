@@ -1,3 +1,4 @@
+// Domain: service-hub
 // hub-status v1 (spec/design/hub-status.md §2) の型と、その型の検査 (純関数)。
 // 知らない項目は無視する (§6)。型に合わないものは検査の失敗として返し、Cc は unreachable と表示する。
 #pragma once

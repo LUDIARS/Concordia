@@ -1,3 +1,4 @@
+// Domain: service-hub
 // Hub の表 (管制モニターに出す、サービスごとの今の状態)。
 //  - 届かない・古いときは前の値を出さない (CC-HUB-INV-01)
 //  - owner 付きの要件は、持ち主と管理者にだけ見せる (運用モード M7)
@@ -47,6 +48,7 @@ struct ReadOutcome {
 	std::string error;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: CardSink は鍵を外してから呼ぶので、そこから呼び返してよい
 class HubBoard {
 public:
 	HubBoard(const HubConfig& config, CardSink& cards);

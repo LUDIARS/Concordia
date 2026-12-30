@@ -1,3 +1,4 @@
+// Domain: http-interface
 // 外の源を読む口 (今は /v1/gen5/...) を HTTP の I/O の糸から外して答える小さな作業の列。
 // 糸の数と待ち行列の長さに上限を持ち、溢れたら 503 busy をすぐ返す (I/O の糸を止めない)。
 #pragma once
@@ -12,6 +13,7 @@
 
 namespace concordia::http {
 
+//Thread-safety: thread-safe (post はどの糸からでも呼べる)。例外は stop で、持ち主の 1 本の糸から呼ぶ。再入: 仕事の中から post は呼べるが、stop は呼ばない (自分の糸を待つ)
 class SlowLane {
 public:
 	using Job = std::function<void()>;
@@ -38,5 +40,9 @@ private:
 //slow(request) に当たる要求は lane で、それ以外は I/O の糸でそのまま答える
 lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
 	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane);
+
+//lane に当たる要求だけを lane で答え、それ以外は rest に渡す
+lapilli::http::Handler divert(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+	std::function<bool(const lapilli::http::ServerRequest& request)> matches, SlowLane& lane, lapilli::http::Handler rest);
 
 } // namespace concordia::http

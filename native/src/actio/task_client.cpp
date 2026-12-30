@@ -1,3 +1,4 @@
+// Domain: taskflow
 // Cc のタスクの Actio での読み書きの芯 (TS 版 actio-task-client.ts の写し)。説明は task_client.hpp。
 #include "actio/task_client.hpp"
 

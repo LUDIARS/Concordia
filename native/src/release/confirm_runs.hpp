@@ -1,3 +1,4 @@
+// Domain: governance
 // 確認 (develop に入った変更を人が動かして確かめる) の台帳 (P7f)。TS 版の次の写し:
 //   - src/db/confirm-runs-repo.ts (confirm_runs の読み書き。1 PR に 1 行で、同じ merge を何度見ても 1 行)
 //   - src/inbox/read-model.ts の confirmPendingItems (確認待ちの要約。管制カード「確認待ち」の本文)
@@ -69,6 +70,7 @@ struct ErrorUpdate {
 };
 
 //接続 1 本を mutex で守る (HTTP・作業の列・見回りの糸から呼ぶ)
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: now_ms と new_id は鍵の中で呼ぶので、そこから呼び返さない
 class ConfirmRunsRepository {
 public:
 	//ensure_confirm_schema を済ませた接続を渡す。now_ms と new_id はテストで差し替える

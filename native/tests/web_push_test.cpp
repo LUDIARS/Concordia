@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // Web Push (計画の決定 34、P6d)。TS 版 src/db/web-push-repo.test.ts の場合、RFC 8291 付録 A の値、
 // 受け手の側で OpenSSL だけを使って復号する確かめ、VAPID の JWT の署名の検証、購読の口、送り手と後始末、
 // 管制カードが開いたとき・催促のきっかけを試す。
@@ -79,6 +80,7 @@ Receiver new_receiver() {
 	if (EVP_PKEY_get_octet_string_param(r.key.get(), OSSL_PKEY_PARAM_PUB_KEY, pub, sizeof pub, &length) != 1 || length != 65) {
 		throw std::runtime_error("pub");
 	}
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で返す (§C2.5)
 	r.public_key.assign(reinterpret_cast<char*>(pub), length);
 	r.auth = lapilli::crypto::random_bytes(16);
 	return r;
@@ -114,6 +116,7 @@ std::string hkdf(std::string_view salt, std::string_view ikm, std::string_view i
 		OSSL_PARAM_construct_end(),
 	};
 	std::string out(length, '\0');
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int ok = EVP_KDF_derive(ctx, reinterpret_cast<unsigned char*>(out.data()), length, params);
 	EVP_KDF_CTX_free(ctx);
 	if (ok != 1) throw std::runtime_error("hkdf");
@@ -135,6 +138,7 @@ std::optional<std::string> receiver_decrypt(const Receiver& receiver, std::strin
 	EVP_PKEY_derive_set_peer(dctx, peer.get());
 	std::string ecdh(32, '\0');
 	std::size_t length = 32;
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int derived = EVP_PKEY_derive(dctx, reinterpret_cast<unsigned char*>(ecdh.data()), &length);
 	EVP_PKEY_CTX_free(dctx);
 	if (derived != 1) return std::nullopt;
@@ -148,15 +152,18 @@ std::optional<std::string> receiver_decrypt(const Receiver& receiver, std::strin
 	EVP_CIPHER_CTX* c = EVP_CIPHER_CTX_new();
 	EVP_DecryptInit_ex(c, EVP_aes_128_gcm(), nullptr, nullptr, nullptr);
 	EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_SET_IVLEN, 12, nullptr);
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	EVP_DecryptInit_ex(c, nullptr, nullptr, reinterpret_cast<const unsigned char*>(cek.data()), reinterpret_cast<const unsigned char*>(nonce.data()));
 	const std::size_t ct_length = sealed.size() - 16;
 	std::string plain(ct_length, '\0');
 	int written = 0;
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	EVP_DecryptUpdate(c, reinterpret_cast<unsigned char*>(plain.data()), &written, reinterpret_cast<const unsigned char*>(sealed.data()),
 		static_cast<int>(ct_length));
 	std::string tag = sealed.substr(ct_length);
 	EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_SET_TAG, 16, tag.data());
 	int tail = 0;
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int ok = EVP_DecryptFinal_ex(c, reinterpret_cast<unsigned char*>(plain.data()) + written, &tail);
 	EVP_CIPHER_CTX_free(c);
 	if (ok != 1) return std::nullopt;
@@ -172,7 +179,9 @@ std::optional<std::string> receiver_decrypt(const Receiver& receiver, std::strin
 bool verify_es256(std::string_view public_key, std::string_view signing_input, std::string_view raw_signature) {
 	if (raw_signature.size() != 64) return false;
 	ECDSA_SIG* sig = ECDSA_SIG_new();
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	BIGNUM* r = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw_signature.data()), 32, nullptr);
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	BIGNUM* s = BN_bin2bn(reinterpret_cast<const unsigned char*>(raw_signature.data()) + 32, 32, nullptr);
 	ECDSA_SIG_set0(sig, r, s);
 	unsigned char* der = nullptr;
@@ -181,6 +190,7 @@ bool verify_es256(std::string_view public_key, std::string_view signing_input, s
 	Pkey key = peer_public(public_key);
 	EVP_MD_CTX* md = EVP_MD_CTX_new();
 	EVP_DigestVerifyInit_ex(md, nullptr, "SHA256", nullptr, nullptr, key.get(), nullptr);
+	//NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の口はバイトを unsigned char* で受ける (§C2.5)
 	const int ok = EVP_DigestVerify(md, der, static_cast<std::size_t>(der_length), reinterpret_cast<const unsigned char*>(signing_input.data()),
 		signing_input.size());
 	EVP_MD_CTX_free(md);
@@ -254,7 +264,7 @@ LAPILLI_TEST("受け手の側で OpenSSL だけを使って開ける (毎回の�
 	LAPILLI_CHECK(receiver_decrypt(receiver, encrypt_aes128gcm("", receiver.public_key, receiver.auth)) == std::optional<std::string>(""));
 	const std::string largest(kMaxPlaintextBytes, 'x');
 	const auto big = encrypt_aes128gcm(largest, receiver.public_key, receiver.auth);
-	LAPILLI_CHECK_EQ(big.size(), std::size_t(4096));
+	LAPILLI_CHECK_EQ(big.size(), std::size_t{4096});
 	LAPILLI_CHECK(receiver_decrypt(receiver, big) == std::optional<std::string>(largest));
 }
 
@@ -295,11 +305,11 @@ LAPILLI_TEST("VAPID: JWT の署名を公開鍵で確かめられ、中身と Aut
 	LAPILLI_CHECK(audience == std::optional<std::string>("https://fcm.googleapis.com"));
 	const auto jwt = make_vapid_jwt(*audience, kDefaultVapidSubject, 1765700000 + kVapidExpirySeconds, keys);
 	const auto parts = split(jwt, '.');
-	LAPILLI_CHECK_EQ(parts.size(), std::size_t(3));
+	LAPILLI_CHECK_EQ(parts.size(), std::size_t{3});
 	LAPILLI_CHECK_EQ(b64u(parts[0]), std::string(R"({"typ":"JWT","alg":"ES256"})"));
 	const auto claims = lapilli::json::parse(b64u(parts[1]));
 	LAPILLI_CHECK_EQ(claims["aud"].get<std::string>(), std::string("https://fcm.googleapis.com"));
-	LAPILLI_CHECK_EQ(claims["exp"].get<std::int64_t>(), std::int64_t(1765700000 + 43200));
+	LAPILLI_CHECK_EQ(claims["exp"].get<std::int64_t>(), std::int64_t{1765700000 + 43200});
 	LAPILLI_CHECK_EQ(claims["sub"].get<std::string>(), std::string("mailto:concordia@localhost"));
 	LAPILLI_CHECK(verify_es256(keys.public_key, parts[0] + "." + parts[1], b64u(parts[2])));
 	//中身を変えたら通らない
@@ -312,8 +322,8 @@ LAPILLI_TEST("VAPID: 保存の形 (base64url) から読み、組が合わない�
 	const auto keys = generate_vapid_keys();
 	const auto pub = lapilli::crypto::base64url_encode(keys.public_key);
 	const auto priv = lapilli::crypto::base64url_encode(keys.private_key);
-	LAPILLI_CHECK_EQ(pub.size(), std::size_t(87));
-	LAPILLI_CHECK_EQ(priv.size(), std::size_t(43));
+	LAPILLI_CHECK_EQ(pub.size(), std::size_t{87});
+	LAPILLI_CHECK_EQ(priv.size(), std::size_t{43});
 	const auto decoded = decode_vapid_keys(pub, priv);
 	LAPILLI_CHECK(decoded && decoded->public_key == keys.public_key && decoded->private_key == keys.private_key);
 	LAPILLI_CHECK(!decode_vapid_keys(lapilli::crypto::base64url_encode(generate_vapid_keys().public_key), priv));
@@ -333,9 +343,9 @@ LAPILLI_TEST("保存: 届いたら連続の失敗の数を 0 に戻す (TS 版�
 	repo->upsert(sub, 1);
 	repo->record_failure(sub.endpoint, 2);
 	repo->record_failure(sub.endpoint, 3);
-	LAPILLI_CHECK_EQ(repo->list_active().at(0).fail_count, std::int64_t(2));
+	LAPILLI_CHECK_EQ(repo->list_active().at(0).fail_count, std::int64_t{2});
 	repo->record_success(sub.endpoint);
-	LAPILLI_CHECK_EQ(repo->list_active().at(0).fail_count, std::int64_t(0));
+	LAPILLI_CHECK_EQ(repo->list_active().at(0).fail_count, std::int64_t{0});
 }
 
 LAPILLI_TEST("保存: 5 回続けて失敗した購読は止め、同じ endpoint を購読し直すと戻る (TS 版と同じ)") {
@@ -344,19 +354,46 @@ LAPILLI_TEST("保存: 5 回続けて失敗した購読は止め、同じ endpoin
 	repo->upsert(sub, 1);
 	for (int attempt = 0; attempt < 5; ++attempt) repo->record_failure(sub.endpoint, attempt + 2);
 	LAPILLI_CHECK(repo->list_active().empty());
-	LAPILLI_CHECK_EQ(repo->count_all(), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo->count_all(), std::size_t{1});
 	repo->upsert(sub, 10);
-	LAPILLI_CHECK_EQ(repo->list_active().size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(repo->list_active().at(0).fail_count, std::int64_t(0));
+	LAPILLI_CHECK_EQ(repo->list_active().size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(repo->list_active().at(0).fail_count, std::int64_t{0});
+}
+
+LAPILLI_TEST("保存: 購読した人を覚え、人の分からない購読し直し・別の人の購読・解除で外れる") {
+	auto repo = fresh_repo();
+	const auto r = new_receiver();
+	auto input = subscription_for(r, "https://push.example.test/s", "c1");
+	input.user_id = "u1";
+	repo->upsert(input, 1);
+	LAPILLI_CHECK_EQ(repo->list_active("u1").size(), std::size_t{1});
+	LAPILLI_CHECK(repo->list_active("u2").empty());
+	input.user_id = "u2";
+	repo->upsert(input, 2);
+	LAPILLI_CHECK(repo->list_active("u1").empty());
+	LAPILLI_CHECK_EQ(repo->list_active("u2").size(), std::size_t{1});
+	input.user_id.reset();
+	repo->upsert(input, 3);
+	LAPILLI_CHECK(repo->list_active("u2").empty());
+	LAPILLI_CHECK_EQ(repo->list_active().size(), std::size_t{1});
+	input.user_id = "u1";
+	repo->upsert(input, 4);
+	//別の client の解除では外れない
+	repo->remove(input.endpoint, std::string("c2"));
+	LAPILLI_CHECK_EQ(repo->list_active("u1").size(), std::size_t{1});
+	repo->remove(input.endpoint, std::string("c1"));
+	input.user_id.reset();
+	repo->upsert(input, 5);
+	LAPILLI_CHECK(repo->list_active("u1").empty());
 }
 
 LAPILLI_TEST("保存: client を付けた解除はその client の購読だけを消す") {
 	auto repo = fresh_repo();
 	repo->upsert(SubscriptionInput{"a", "https://push.example.test/1", "k1k1k1k1", "a1a1a1a1"}, 1);
 	repo->remove("https://push.example.test/1", std::string("b"));
-	LAPILLI_CHECK_EQ(repo->count_all(), std::size_t(1));
+	LAPILLI_CHECK_EQ(repo->count_all(), std::size_t{1});
 	repo->remove("https://push.example.test/1", std::string("a"));
-	LAPILLI_CHECK_EQ(repo->count_all(), std::size_t(0));
+	LAPILLI_CHECK_EQ(repo->count_all(), std::size_t{0});
 }
 
 LAPILLI_TEST("保存: TS 版が作った表をそのまま使い、列が足りなければ断る") {
@@ -478,7 +515,7 @@ struct RouteFixture {
 	RouteFixture() {
 		deps.repo = repo.get();
 		deps.public_key = "BPUBLIC";
-		deps.now_seconds = [] { return std::int64_t(100); };
+		deps.now_seconds = [] { return std::int64_t{100}; };
 	}
 
 	lapilli::http::ServerResponse call(std::string method, std::string path, std::string body = {},
@@ -512,7 +549,7 @@ LAPILLI_TEST("購読の口: 公開鍵を配り、購読・解除する。他所�
 		{{"content-type", "application/json; charset=utf-8"}, {"sec-fetch-site", "cross-site"}});
 	LAPILLI_CHECK_EQ(cross.status, 403);
 	LAPILLI_CHECK_EQ(cross.body, std::string(R"({"error":"cross-origin subscription changes are forbidden"})"));
-	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t(0));
+	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t{0});
 
 	auto ok = f.call("POST", "/v1/push/subscriptions", kSubscribeBody,
 		{{"content-type", "Application/JSON; charset=utf-8"}, {"sec-fetch-site", "same-origin"}});
@@ -520,15 +557,22 @@ LAPILLI_TEST("購読の口: 公開鍵を配り、購読・解除する。他所�
 	LAPILLI_CHECK_EQ(ok.body, std::string(R"({"ok":true})"));
 	LAPILLI_CHECK_EQ(f.repo->list_active().at(0).client_id, std::string("c1"));
 
+	//入口を通った人が購読すると、その人に結び付く
+	LAPILLI_CHECK(f.repo->list_active("cernere-1").empty());
+	f.context.viewer.user_id = "cernere-1";
+	LAPILLI_CHECK_EQ(f.call("POST", "/v1/push/subscriptions", kSubscribeBody).status, 200);
+	LAPILLI_CHECK_EQ(f.repo->list_active("cernere-1").size(), std::size_t{1});
+	f.context.viewer.user_id.reset();
+
 	auto bad = f.call("POST", "/v1/push/subscriptions", "{not json");
 	LAPILLI_CHECK_EQ(bad.status, 400);
 	LAPILLI_CHECK(bad.body.find("Expected object, received null") != std::string::npos);
 
 	//別の client の解除では消えない
 	LAPILLI_CHECK_EQ(f.call("DELETE", "/v1/push/subscriptions", R"({"client_id":"c2","endpoint":"https://push.example.test/s1"})").status, 200);
-	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t(1));
+	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t{1});
 	LAPILLI_CHECK_EQ(f.call("DELETE", "/v1/push/subscriptions", R"({"client_id":"c1","endpoint":"https://push.example.test/s1"})").status, 200);
-	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t(0));
+	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t{0});
 
 	LAPILLI_CHECK_EQ(f.call("GET", "/v1/push/subscriptions").status, 404);
 	LAPILLI_CHECK_EQ(f.call("GET", "/v1/push/other").status, 404);
@@ -555,7 +599,7 @@ struct SenderFixture {
 		SenderOptions options;
 		options.keys = keys;
 		options.policy = policy;
-		options.now_seconds = [] { return std::int64_t(1765700000); };
+		options.now_seconds = [] { return std::int64_t{1765700000}; };
 		options.fetch = [this](const ClientRequest& request) {
 			requests.push_back(request);
 			ClientResponse response;
@@ -581,12 +625,12 @@ LAPILLI_TEST("送り手: web-push と同じヘッダーで送り、本文は購�
 	const auto receiver = new_receiver();
 	const auto input = subscription_for(receiver);
 	f.repo->upsert(input, 1);
-	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t(2); }, [](const std::string&) {});
+	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t{2}; }, [](const std::string&) {});
 	const auto notification = card_opened_notification(card());
 	LAPILLI_CHECK(notification.has_value());
 	const auto report = service.notify(*notification);
-	LAPILLI_CHECK_EQ(report.delivered, std::size_t(1));
-	LAPILLI_CHECK_EQ(f.requests.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(report.delivered, std::size_t{1});
+	LAPILLI_CHECK_EQ(f.requests.size(), std::size_t{1});
 	const auto& request = f.requests[0];
 	LAPILLI_CHECK_EQ(request.method, std::string("POST"));
 	LAPILLI_CHECK_EQ(request.url, input.endpoint);
@@ -626,30 +670,50 @@ LAPILLI_TEST("送り手: 404 / 410 は購読を消し、他の失敗は数えて
 	f.status_for["https://push.example.test/gone404"] = 404;
 	f.status_for["https://push.example.test/flaky"] = 500;
 	std::vector<std::string> warnings;
-	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t(2); }, [&warnings](const std::string& m) { warnings.push_back(m); });
+	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t{2}; }, [&warnings](const std::string& m) { warnings.push_back(m); });
 	const Notification n{"t", "b", "tag", "id"};
 	auto report = service.notify(n);
-	LAPILLI_CHECK_EQ(report.removed, std::size_t(2));
-	LAPILLI_CHECK_EQ(report.failed, std::size_t(1));
-	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t(1));
-	LAPILLI_CHECK_EQ(f.repo->list_active().at(0).fail_count, std::int64_t(1));
+	LAPILLI_CHECK_EQ(report.removed, std::size_t{2});
+	LAPILLI_CHECK_EQ(report.failed, std::size_t{1});
+	LAPILLI_CHECK_EQ(f.repo->count_all(), std::size_t{1});
+	LAPILLI_CHECK_EQ(f.repo->list_active().at(0).fail_count, std::int64_t{1});
 	//ログに endpoint を出さない
 	for (const auto& w : warnings) LAPILLI_CHECK(w.find("push.example.test") == std::string::npos);
 	f.status_for["https://push.example.test/flaky"] = 201;
 	service.notify(n);
-	LAPILLI_CHECK_EQ(f.repo->list_active().at(0).fail_count, std::int64_t(0));
+	LAPILLI_CHECK_EQ(f.repo->list_active().at(0).fail_count, std::int64_t{0});
 	f.status_for["https://push.example.test/flaky"] = 503;
 	for (int i = 0; i < 5; ++i) service.notify(n);
 	LAPILLI_CHECK(f.repo->list_active().empty());
+}
+
+LAPILLI_TEST("送り手: 持ち主のある知らせはその人の購読にだけ送る") {
+	SenderFixture f;
+	const auto a = new_receiver();
+	const auto b = new_receiver();
+	const auto c = new_receiver();
+	auto mine = subscription_for(a, "https://push.example.test/mine", "a");
+	mine.user_id = "owner-1";
+	auto other = subscription_for(b, "https://push.example.test/other", "b");
+	other.user_id = "owner-2";
+	f.repo->upsert(mine, 1);
+	f.repo->upsert(other, 1);
+	f.repo->upsert(subscription_for(c, "https://push.example.test/unknown", "c"), 1);
+	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t{2}; }, [](const std::string&) {});
+	LAPILLI_CHECK_EQ(service.notify(*card_opened_notification(card("x", std::string("owner-1")))).delivered, std::size_t{1});
+	LAPILLI_CHECK_EQ(f.requests.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(f.requests[0].url, std::string("https://push.example.test/mine"));
+	LAPILLI_CHECK_EQ(service.notify(*card_opened_notification(card())).delivered, std::size_t{3});
+	LAPILLI_CHECK_EQ(service.notify(*card_opened_notification(card("x", std::string("nobody")))).attempted, std::size_t{0});
 }
 
 LAPILLI_TEST("送り手: 判定を通らない押し出し先・読めない鍵の行は送らずに失敗として数える") {
 	SenderFixture f;
 	f.repo->upsert(SubscriptionInput{"x", "http://push.example.test/plain", "BCVxsr7N_eNgVRqvHt", "BTBZMqHH6r4Tts7J"}, 1);
 	f.repo->upsert(SubscriptionInput{"y", "https://push.example.test/badkeys", "not-a-point-xxxx", "BTBZMqHH6r4Tts7J"}, 1);
-	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t(2); }, [](const std::string&) {});
+	WebPushService service(*f.repo, f.sender(), [] { return std::int64_t{2}; }, [](const std::string&) {});
 	const auto report = service.notify(Notification{"t", "b", "tag", "id"});
-	LAPILLI_CHECK_EQ(report.failed, std::size_t(2));
+	LAPILLI_CHECK_EQ(report.failed, std::size_t{2});
 	LAPILLI_CHECK(f.requests.empty());
 }
 
@@ -668,8 +732,9 @@ LAPILLI_TEST("送り手: 試験の口の押し出し先だけは loopback へつ
 
 //---- 知らせの中身ときっかけ ----
 
-LAPILLI_TEST("知らせ: 持ち主の付いたカード・開いていないカードは送らない。催促は 1 行目を題にする") {
-	LAPILLI_CHECK(!card_opened_notification(card("x", std::string("owner-1"))));
+LAPILLI_TEST("知らせ: 開いていないカードは送らず、持ち主のカードは宛先にその人を付ける。催促は 1 行目を題にする") {
+	LAPILLI_CHECK(card_opened_notification(card("x", std::string("owner-1")))->owner_user_id == std::optional<std::string>("owner-1"));
+	LAPILLI_CHECK(!card_opened_notification(card())->owner_user_id);
 	auto closed = card();
 	closed.state = control_cards::CardState::closed;
 	LAPILLI_CHECK(!card_opened_notification(closed));
@@ -678,11 +743,11 @@ LAPILLI_TEST("知らせ: 持ち主の付いたカード・開いていないカ�
 	LAPILLI_CHECK(reminder.has_value());
 	LAPILLI_CHECK_EQ(reminder->title, std::string("⏰ 管制カードの催促 (人間の判断、3 時間経過、actio)"));
 	LAPILLI_CHECK_EQ(reminder->body, std::string("Actio のタスクを確かめてほしい"));
-	LAPILLI_CHECK(!card_reminder_notification(card("x", std::string("owner-1")), text));
+	LAPILLI_CHECK(card_reminder_notification(card("x", std::string("owner-1")), text)->owner_user_id == std::optional<std::string>("owner-1"));
 	const std::string long_summary(400, 'a');
 	auto big = card();
 	big.summary = long_summary;
-	LAPILLI_CHECK_EQ(lapilli::text::js_length(card_opened_notification(big)->body), std::size_t(180));
+	LAPILLI_CHECK_EQ(lapilli::text::js_length(card_opened_notification(big)->body), std::size_t{180});
 }
 
 LAPILLI_TEST("催促: Discord を点けているときは記録は Discord の結果のまま、Web Push は同じ予定に 1 回だけ") {
@@ -705,18 +770,20 @@ LAPILLI_TEST("催促: Discord を点けているときは記録は Discord の�
 	LAPILLI_CHECK(!deliver(control_cards::ReminderInput{c, text, std::nullopt}));
 	LAPILLI_CHECK(!deliver(control_cards::ReminderInput{c, text, std::nullopt}));
 	LAPILLI_CHECK_EQ(discord_calls, 2);
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t{1});
 	discord_ok = true;
 	LAPILLI_CHECK(deliver(control_cards::ReminderInput{c, text, std::nullopt}) == std::optional<std::string>("control-channel"));
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t{1});
 	//次の予定 (remind_at が動いた) ではまた出す
 	c.remind_at = 2000;
 	deliver(control_cards::ReminderInput{c, text, std::nullopt});
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(2));
-	//持ち主の付いたカードは Web Push に出さない
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t{2});
+	//持ち主の付いたカードは Discord に渡さず Web Push だけに出し、その結果で記録する
+	const auto before = discord_calls;
 	const auto owned = card("y", std::string("owner-1"));
-	deliver(control_cards::ReminderInput{owned, text, std::nullopt});
-	LAPILLI_CHECK_EQ(pushed.size(), std::size_t(2));
+	LAPILLI_CHECK(deliver(control_cards::ReminderInput{owned, text, std::nullopt}) == std::optional<std::string>("web-push"));
+	LAPILLI_CHECK_EQ(pushed.size(), std::size_t{3});
+	LAPILLI_CHECK_EQ(discord_calls, before);
 }
 
 LAPILLI_TEST("催促: Web Push だけのときは購読があれば web-push で記録し、購読が無ければ記録しない") {
@@ -741,12 +808,12 @@ LAPILLI_TEST("催促: Web Push だけのときは購読があれば web-push で
 	std::int64_t now = due;
 	control_cards::ReminderPorts ports{cards, deliver, [&now] { return now; }, [](std::int64_t) { return false; }, [](const std::string&) {}};
 	LAPILLI_CHECK(control_cards::run_reminders(ports).empty());
-	LAPILLI_CHECK_EQ(cards.reminder_count("card-a"), std::size_t(0));
+	LAPILLI_CHECK_EQ(cards.reminder_count("card-a"), std::size_t{0});
 	subscribers = 2;
 	now = due + 60'000;
-	LAPILLI_CHECK_EQ(control_cards::run_reminders(ports).size(), std::size_t(1));
-	LAPILLI_CHECK_EQ(cards.reminder_count("card-a"), std::size_t(1));
-	LAPILLI_CHECK_EQ(pushes, std::size_t(2));
+	LAPILLI_CHECK_EQ(control_cards::run_reminders(ports).size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(cards.reminder_count("card-a"), std::size_t{1});
+	LAPILLI_CHECK_EQ(pushes, std::size_t{2});
 	//次の予定は 24 時間後
 	LAPILLI_CHECK(cards.find("card-a")->remind_at == std::optional<std::int64_t>(now + control_cards::kReminderRepeatMs));
 }
@@ -763,10 +830,10 @@ LAPILLI_TEST("カードが開いた: 新しく作ったときと閉じたカー�
 	item.summary = "見てほしい";
 	cards.open("c1", item, 1);
 	cards.open("c2", item, 2);	//開いたまま: 同じカードを返すだけ
-	LAPILLI_CHECK_EQ(opened.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(opened.size(), std::size_t{1});
 	cards.close("c1", "resolved_at_source", 3);
 	cards.open("c3", item, 4);	//開き直し
-	LAPILLI_CHECK_EQ(opened.size(), std::size_t(2));
+	LAPILLI_CHECK_EQ(opened.size(), std::size_t{2});
 	LAPILLI_CHECK_EQ(opened[1], std::string("c1"));
 	//知らせの側が投げてもカードは作られる
 	cards.set_opened_listener([](const control_cards::ControlCard&) { throw std::runtime_error("boom"); });

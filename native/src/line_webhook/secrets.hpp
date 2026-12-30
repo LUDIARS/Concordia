@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // LINE の秘密値と push の設定の読み書き (TS 版 src/line-webhook/channel-secrets.ts と push-token.ts (保存) の写し。
 // spec/feature/line-webhook-relay.md §秘密値)。
 // 置き場所は TS 版と同じ schema_meta の同じキー (`line_webhook.channel.<channel>.*`・`line_webhook.service.<service>.*`)。
@@ -34,6 +35,7 @@ public:
 	virtual void remove(const std::string& key) = 0;
 };
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class SchemaMetaSettings final : public SettingsStore {
 public:
 	//schema_meta が無ければ TS 版と同じ形で作り、あれば key / value の列を確かめる
@@ -49,6 +51,7 @@ private:
 };
 
 //テスト用 (値はそのまま持つ)。broken にしたキーは「復号できない」として nullopt を返す
+//Thread-safety: thread-safe (get・set・remove は mutex_ の中)。例外は rows と broken で、ほかの糸が使う前後にだけ直に触る。再入: 呼び返しは無い
 class MemorySettings final : public SettingsStore {
 public:
 	std::optional<std::string> get(const std::string& key) override;

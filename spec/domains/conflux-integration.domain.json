@@ -7,7 +7,9 @@
     { "pathPattern": "(^|/)src/conflux/.*\\.ts$" },
     { "pathPattern": "(^|/)src/api/conflux\\.ts$" },
     { "pathPattern": "(^|/)src/db/gen5-merge-return-migration\\.ts$" },
-    { "pathPattern": "(^|/)spec/feature/merge-playtest-return\\.md$" }
+    { "pathPattern": "(^|/)spec/feature/merge-playtest-return\\.md$" },
+    { "pathPattern": "(^|/)native/src/conflux/" },
+    { "pathPattern": "^native/tests/merge_observer_test\\.cpp$" }
   ],
   "specRefs": [
     "spec/feature/conflux-integration.md",

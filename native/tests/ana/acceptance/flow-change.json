@@ -1,0 +1,30 @@
+{
+  "flow": "change",
+  "rev": 1,
+  "summary": "変更を作り、審査に出し、公開を確かめる",
+  "start": {"by": ["person"]},
+  "inputs": {"order": {"type": "id", "required": true}},
+  "initial": "produce",
+  "states": [
+    {
+      "id": "produce",
+      "summary": "変更を作る",
+      "ask": "change.code.produce",
+      "with": {"order": {"input": "order"}},
+      "result": {"produced": "submit", "failed": "fell", "cancelled": "halted", "timed_out": "fell"}
+    },
+    {
+      "id": "submit",
+      "summary": "審査に出す",
+      "ask": "review.change.submit",
+      "with": {"change": {"ref": "change"}, "head": {"ref": "head"}},
+      "decision": {"role": "merger", "command": "この版を審査に出す", "reason": "出した版が公開の対象になる", "expiresMs": 3600000},
+      "result": {"submitted": "published", "failed": "fell", "cancelled": "halted", "timed_out": "fell", "denied": "halted", "expired": "halted"}
+    },
+    {"id": "published", "summary": "公開まで確かめた", "end": "completed"},
+    {"id": "fell", "summary": "できなかった", "end": "failed"},
+    {"id": "halted", "summary": "やめた", "end": "cancelled"}
+  ],
+  "criteria": [{"id": "submitted", "state": "submit", "outcome": "submitted"}],
+  "publication": {"change": {"ref": "change"}, "head": {"ref": "head"}, "pr": {"ref": "pr"}}
+}

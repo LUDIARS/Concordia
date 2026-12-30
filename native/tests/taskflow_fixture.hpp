@@ -1,3 +1,4 @@
+// Domain: taskflow
 // P7c のテストの共通の道具: Node 版が書き出した期待値 (native/parity/fixtures/taskflow.json、native/parity/tools/taskflow.mjs) の
 // 読み込み、randomUUID の ID を出てきた順の uuid-<n> に置き換える比べ方、期待値の形と C++ 版の型の行き来、
 // 台本どおりに答える偽の Actio (TS 版の fakeActio と同じ答え方)。
@@ -10,6 +11,7 @@
 #include "taskflow/scan.hpp"
 
 #include "actio_fixture.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/url.hpp>
 
@@ -24,7 +26,8 @@
 namespace taskflow_fixture {
 
 using lapilli::Json;
-using namespace concordia;
+namespace actio = concordia::actio;
+namespace taskflow = concordia::taskflow;
 using actio_fixture::same;
 
 inline const Json& fixture() {
@@ -216,7 +219,7 @@ inline Json jobs_json(const std::vector<taskflow::ConfirmationJob>& jobs) {
 	return out;
 }
 
-//TS 版 fakeActio: 一覧 (project と status で絞る)・1 件・PATCH (本文を重ねて updatedAt を変える)。送った要求を覚える
+//TS 版 fakeActio: 一覧 (project と status で絞る)・1 件・PATCH (本文を重ねて updatedAt を変える)。送った要求を覚える。Thread-safety: thread-safe (mutex_ が守る)
 class FakeActio {
 public:
 	explicit FakeActio(const Json& tasks, std::set<std::string> fail_patch = {}, std::string updated_at = "2026-12-14T01:00:00.000Z")

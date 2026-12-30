@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しと確認チェックシートの保存 (TS 版 triage-repository.ts・confirmation-repository.ts の写し)。説明は repository.hpp。
 #include "taskflow/repository.hpp"
 
@@ -116,7 +117,7 @@ void TriageRepository::save(const TriageReport& report, const std::vector<Triage
 	}
 	{
 		auto day = db_.prepare("INSERT INTO actio_checksheet_days VALUES (?, ?)");
-		day.bind_all(report.date, std::int64_t(report.discovery_failed ? 1 : 0));
+		day.bind_all(report.date, static_cast<std::int64_t>(report.discovery_failed ? 1 : 0));
 		day.run();
 	}
 	for (const auto& project : confirmations) {

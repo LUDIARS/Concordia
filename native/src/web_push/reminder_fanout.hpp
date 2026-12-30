@@ -1,3 +1,4 @@
+// Domain: session-message-webui
 // 管制カードの催促の届け先に Web Push (計画の決定 28、P6d) と Slack の Hub のチャンネル (決定 35、P6e) を足す。
 // 催促の判定と記録は control_cards/reminder のまま。記録と送り直しを決める届け先は、点けているうちの最初のもの
 // (Discord → Slack → Web Push)。残りは写しで、同じ催促の予定 (remind_at) ごとに 1 回だけ並べて出す
@@ -6,7 +7,7 @@
 //   - Discord が無く Slack を点けているとき: Slack が送れたら "slack" で記録する (送れなければ次の回に送り直す)。Web Push は写し
 //   - Web Push だけのとき: 有効な購読が 1 件でもあれば出したものとして "web-push" で記録する
 //     (届かなかった購読は購読ごとに失敗の数を足す。購読が 0 件なら記録せず、次の回にまた見る)
-//   - 持ち主の付いたカードは Slack にも Web Push にも出さない (共有のチャンネルで、購読も利用者に結び付いていないため)
+//   - 持ち主の付いたカードは共有のチャンネル (Discord・Slack) に出さず、Web Push でその人の購読にだけ送る。記録も Web Push の結果で決める
 #pragma once
 #include "control_cards/reminder.hpp"
 #include "web_push/notification.hpp"

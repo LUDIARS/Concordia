@@ -1,8 +1,10 @@
+// Domain: nexus-intake
 // Nexus → Cc の観測とカードの受け口の中身 (spec/feature/nexus-cc-intake.md)。
 // 本文の読み取り (形が違えば理由付きで断る)、観測の写し (メモリ)、カードを管制カードへ写す同期。
 // 出所が正本 (CC-V5-INV-02): カードの開け閉めは Nexus の報告に従い、Cc からは閉じない。
 #pragma once
 #include "control_cards/repository.hpp"
+#include "nexus/report_body.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -56,16 +58,11 @@ struct CardReport {
 	std::vector<NexusCard> cards;
 };
 
-template <class T>
-struct Parsed {
-	std::optional<T> value;
-	std::string error;	//value が無いときの理由 (英語の 1 行)
-};
-
 Parsed<ObservationReport> parse_observation_report(std::string_view body);
 Parsed<CardReport> parse_card_report(std::string_view body);
 
 //拠点ごとの観測の写し。どの糸から呼んでもよい
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class ObservationStore {
 public:
 	struct ApplyResult {
@@ -85,11 +82,14 @@ public:
 	ApplyResult apply(const std::string& site_id, const ObservationReport& report, std::int64_t now_ms);
 	//24 時間より前に受けたものを捨ててから返す (拠点 ID・走行 ID の順)
 	std::vector<SiteView> view(std::int64_t now_ms);
+	//この起動の間に最後に受けた報告の時刻 (走行が 0 件の報告も数える)。無ければ nullopt
+	std::optional<std::int64_t> last_report_ms(const std::string& site_id) const;
 	void forget(const std::string& site_id);
 
 private:
-	std::mutex mutex_;
+	mutable std::mutex mutex_;
 	std::map<std::string, std::map<std::string, Entry>> sites_;
+	std::map<std::string, std::int64_t> last_reports_;
 };
 
 //CONCORDIA_NEXUS_OWNERS: "拠点ID=利用者ID" をカンマ区切り。形が違えば std::invalid_argument

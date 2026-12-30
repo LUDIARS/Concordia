@@ -1,3 +1,4 @@
+// Domain: discord-chat-relay
 #include "chat_relay/payload.hpp"
 
 #include "shared/iso_time.hpp"

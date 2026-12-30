@@ -1,3 +1,4 @@
+// Domain: management
 // 変更列 (management_events) の読み書きのうち、Gen5 の送り手が使う分
 // (TS 版 src/management/repository.ts と service.ts の recordInternalEvent の写し)。
 // 表は TS 版 (migration 「cdgd-management」) と同じ形。無ければ同じ形で作り、あれば要る列を確かめる。
@@ -43,7 +44,9 @@ struct InternalEventInput {
 //入力の形が合わない (TS 版 ManagementInputError invalid_input)
 class EventInputError : public std::invalid_argument {
 public:
-	using std::invalid_argument::invalid_argument;
+	explicit EventInputError(const std::string& message, std::string error_code = "invalid_input")
+		: std::invalid_argument(message), code(std::move(error_code)) {}
+	std::string code;	//口の応答の error
 };
 
 class EventLogSchemaError : public std::runtime_error {
@@ -55,10 +58,11 @@ inline constexpr std::size_t kSummaryLimit = 2000;
 
 //TS 版 domain.ts の requireKey / requireKind / requireProject / requireText と同じ検査。前後の空白は落として返す
 std::string require_key(std::string_view value, std::string_view field);
-std::string require_kind(std::string_view value);
+std::string require_kind(std::string_view value, std::string_view field = "kind");
 std::string require_project(std::string_view value);
 std::string require_text(std::string_view value, std::string_view field, std::size_t limit);
 
+//Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: 呼び返しは無い
 class EventLog {
 public:
 	explicit EventLog(lapilli::sqlite::Database db);

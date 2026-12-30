@@ -1,4 +1,7 @@
+// Domain: request-desk
 #include "desk/policy.hpp"
+
+#include <lapilli/text.hpp>
 
 #include <algorithm>
 #include <set>
@@ -179,7 +182,7 @@ ParsedDeskMessage parse_desk_message(std::string_view text) {
 std::optional<std::string> desk_body_problem(std::string_view body) {
 	const auto trimmed = js_trim_all(body);
 	if (trimmed.empty()) return "依頼の本文が空です";
-	if (code_point_count(trimmed) > kDeskBodyMaxChars) return "依頼は " + std::to_string(kDeskBodyMaxChars) + " 文字以内で書いてください";
+	if (lapilli::text::js_length(trimmed) > kDeskBodyMaxChars) return "依頼は " + std::to_string(kDeskBodyMaxChars) + " 文字以内で書いてください";
 	return std::nullopt;
 }
 
@@ -363,6 +366,7 @@ std::optional<DeskRequestPatch> decide_ledger_step(const DeskRequest& request, c
 		return patch;
 	}
 	case S::failed: return give_up("ランナーの作業が失敗しました: " + reason);
+	case S::result_unknown: return give_up("作業の結果が分かりません: " + reason);
 	case S::needs_human: return give_up("ランナーが人の判断を求めました。判断を Actio タスクに書いてから再投入してください: " + reason);
 	case S::rejected: return give_up("ランナーが依頼を断りました: " + reason);
 	}
@@ -413,6 +417,8 @@ std::string code_point_slice(std::string_view text, std::size_t count) {
 	for (std::size_t n = 0; n < count && at < text.size(); ++n) at += decode_at(text, at).second;
 	return std::string(text.substr(0, at));
 }
+
+std::string js_collapse_spaces(std::string_view text) { return collapse_spaces(text); }
 
 std::size_t code_point_count(std::string_view text) {
 	std::size_t n = 0;

@@ -1,3 +1,4 @@
+// Domain: taskflow
 // 棚卸しの動き (TS 版 src/taskflow/triage-runtime.ts・confirmation-application.ts・discord/actio-triage.ts の写し)。
 //   - 毎日 JST 08:00 以降の最初の回に 1 回だけ、本社の紐付けの Actio の未着手を読んで分類し、記録・整理案・
 //     確認チェックシートを保存する (読み取りは別の糸。HTTP の POST /run からも始められる)
@@ -69,6 +70,7 @@ std::string jst_minute(std::int64_t epoch_ms);
 
 enum class AnswerOutcome { decided, not_found, already_decided, invalid_option };
 
+//Thread-safety: thread-safe (口・見回りの糸から呼べる)。例外は start と stop で、持ち主の 1 本の糸から呼ぶ。再入: TriageRuntimeOptions の関数は鍵を持ったまま呼ぶことがあるので、そこから呼び返さない
 class TriageRuntime {
 public:
 	explicit TriageRuntime(TriageRuntimeOptions options);

@@ -1,3 +1,4 @@
+// Domain: chat-platforms
 // Discord の REST (v10) でチャンネルへ 1 通送る、通知の最小の送り手 (計画の決定 28、P6a)。
 // Gateway (WebSocket) にはつながない。受け口 (slash コマンド・人の投稿) は P6 の続き。
 // サービスの稼働の表 (P6b) のために、通知を鳴らさない送信 (nonce 付き)・書き換え・削除・最近の投稿の読み取りも持つ。
@@ -25,9 +26,19 @@ inline constexpr int kDiscordSuppressNotifications = 1 << 12;
 //Discord の JSON エラーの code: Unknown Message (消えた投稿)
 inline constexpr std::int64_t kDiscordUnknownMessage = 10008;
 
+//REST の 1 回の呼び出しの結果。配達の点検 (relay_health/) に渡す。本文とトークンは載せない
+struct DiscordCallNote {
+	std::string method;
+	std::string path;	//"/channels/.." (クエリ付き)
+	bool ok = false;
+	int status = 0;	//応答が無ければ 0
+	std::optional<std::int64_t> code;	//Discord の JSON エラーの code
+};
+
 struct DiscordRestConfig {
 	std::string api_base = std::string(kDiscordApiBase);
 	std::string token;
+	std::function<void(const DiscordCallNote&)> observe = {};	//呼び出しが終わるたびに呼ぶ (任意)
 };
 
 using Fetch = std::function<lapilli::http::ClientResponse(const lapilli::http::ClientRequest&)>;
@@ -78,9 +89,18 @@ public:
 	//Bot 自身の利用者 ID
 	std::optional<std::string> current_user_id() const;
 	//path は api_base の後ろ ("/channels/..")。429 は send_message と同じく 1 回だけ待つ
-	DiscordCallResult call(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body) const;
+	//audit_reason はサーバーの監査ログに残る理由
+	DiscordCallResult call(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body,
+		const std::string& audit_reason = {}) const;
+	//添付付き (multipart/form-data。payload_json と files[n])。429 は call と同じ
+	DiscordCallResult call_multipart(const std::string& method, const std::string& path, const lapilli::Json& payload,
+		std::vector<lapilli::http::FormPart> files) const;
+	//Discord の添付 (cdn.discordapp.com / media.discordapp.net の https) を読む。読めなければ投げる (URL は文言に出さない)
+	std::string read_attachment(const std::string& url) const;
 
 private:
+	DiscordCallResult perform(const std::string& method, const std::string& path, lapilli::http::ClientRequest request) const;
+	DiscordCallResult exchange(const std::string& method, const std::string& path, lapilli::http::ClientRequest request) const;
 	DiscordRestConfig config_;
 	Fetch fetch_;
 	Sleep sleep_;

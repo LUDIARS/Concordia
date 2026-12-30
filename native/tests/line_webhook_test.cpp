@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // P6c: LINE の中継の純粋な部分 (TS 版 src/line-webhook/targets.test.ts・routing.test.ts・reply-shaping.test.ts・
 // push.test.ts の場合を写す。署名と転送の頭は signature / relay-headers の取り決めから)
 #include "line_webhook/line_api.hpp"

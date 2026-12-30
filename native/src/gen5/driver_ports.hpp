@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // Gen5 の送り手 (C2) が使う口 (TS 版 src/gen5-flow/application/driver-ports.ts の写しのうち C++ 版に作る分)。
 // 状態を読む口 (status_service.hpp、契約 C1) とは別: こちらは書く側。
 // LLM を起動する口 (Calliope・実装のセッション・再試遊の起動) は作らない (計画の決定 13)。

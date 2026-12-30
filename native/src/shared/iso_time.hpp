@@ -1,3 +1,4 @@
+// Domain: persistence
 // ISO 8601 の時刻 (hub-status の observedAt / since) と epoch ミリ秒の変換。
 #pragma once
 #include <cstdint>

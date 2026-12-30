@@ -1,3 +1,4 @@
+// Domain: gen5-flow
 // 送り手が LLM の作業を配分に出す口 (C++ 版だけ、計画の決定 21)。
 // Cc は LLM を起動しない。作業はタスク台帳に積み、Nexus か組織のランナーが引き取る。
 // gen5 は federation に依らないよう、この口だけを見る (つなぐのは main)。
@@ -29,7 +30,7 @@ public:
 	virtual ~TaskDistributor() = default;
 	//積んだタスクの ID
 	virtual std::string submit(const DistributedTaskRequest& request) = 0;
-	//知らない ID (管制が再起動して台帳が消えた) なら nullopt
+	//知らない ID (行が消えた) なら nullopt
 	virtual std::optional<DistributedTaskStatus> status(const std::string& task_id) const = 0;
 };
 

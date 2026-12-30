@@ -1,3 +1,4 @@
+// Domain: governance
 // P7d: GitHub PR のキュー (pr_records・gh の取り込みと同期・Markdown・チャンネルの投稿)・Revisor local PR の読み取り・口・
 // Discord の /prs と /rv-prs・Slack の /concordia prs。
 // 期待値は TS 版 (src/db/pr-records-repo.ts・pr/queue.ts・render.ts・normalize.ts・full-sync.ts・reconcile.ts・revisor-client.ts・
@@ -21,6 +22,7 @@
 #include "shared/periodic.hpp"
 #include "shared/repo_origin.hpp"
 #include "shared/secret_box.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
@@ -36,6 +38,12 @@
 #include <mutex>
 #include <sstream>
 #include <thread>
+
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
+#include <stdlib.h>
+#endif
 
 using namespace concordia;
 using namespace concordia::pr;
@@ -623,18 +631,18 @@ LAPILLI_TEST("reconcile: gh pr list の状態の写し方・argv・壊れた出�
 
 LAPILLI_TEST("gh: 本物の起動 (シェルなし・同じ argv)・終了コード・時間切れ・出力の上限・見つからないとき") {
 	TempDir dir;
-	const auto script = dir.path / "gh";
-	{
-		std::ofstream out(script);
-		out << "#!/bin/sh\n"
-			   "if [ \"$1\" = fail ]; then echo oops >&2; exit 3; fi\n"
-			   "if [ \"$1\" = sleep ]; then exec sleep 5; fi\n"
-			   "for a in \"$@\"; do printf '[%s]' \"$a\"; done\n";
-	}
-	std::filesystem::permissions(script, std::filesystem::perms::owner_all);
+#ifdef _WIN32
+	const std::string gh = "gh.exe";
+	constexpr char separator = ';';
+#else
+	const std::string gh = "gh";
+	constexpr char separator = ':';
+#endif
+	const auto script = dir.path / gh;
+	std::filesystem::copy_file(CONCORDIA_FAKE_GH, script);
 	const char* old_path = std::getenv("PATH");
 	const std::string saved = old_path ? old_path : "";
-	setenv("PATH", (dir.path.string() + ":" + saved).c_str(), 1);
+	setenv("PATH", (dir.path.string() + separator + saved).c_str(), 1);
 	const auto run = gh_cli_runner();
 	LAPILLI_CHECK_EQ(run({"search", "prs", "--owner", "a b", "$(x)"}, std::chrono::milliseconds(5000), 1024),
 		std::string("[search][prs][--owner][a b][$(x)]"));
@@ -646,12 +654,12 @@ LAPILLI_TEST("gh: 本物の起動 (シェルなし・同じ argv)・終了コー
 		}
 		return std::string("(no error)");
 	};
-	LAPILLI_CHECK_EQ(failure_of({"fail"}, std::chrono::milliseconds(5000), 1024), std::string("gh exited with code 3"));
-	LAPILLI_CHECK_EQ(failure_of({"sleep"}, std::chrono::milliseconds(300), 1024), std::string("gh timed out after 300ms"));
-	LAPILLI_CHECK_EQ(failure_of({std::string(100, 'x')}, std::chrono::milliseconds(5000), 10), std::string("gh output exceeded 10 bytes"));
+	LAPILLI_CHECK_EQ(failure_of({"fail"}, std::chrono::milliseconds(5000), 1024), gh + std::string(" exited with code 3"));
+	LAPILLI_CHECK_EQ(failure_of({"sleep"}, std::chrono::milliseconds(300), 1024), gh + std::string(" timed out after 300ms"));
+	LAPILLI_CHECK_EQ(failure_of({std::string(100, 'x')}, std::chrono::milliseconds(5000), 10), gh + std::string(" output exceeded 10 bytes"));
 	setenv("PATH", dir.path.string().c_str(), 1);
 	std::filesystem::remove(script);
-	LAPILLI_CHECK_EQ(failure_of({"x"}, std::chrono::milliseconds(5000), 1024), std::string("spawn gh ENOENT"));
+	LAPILLI_CHECK_EQ(failure_of({"x"}, std::chrono::milliseconds(5000), 1024), "spawn " + gh + " ENOENT");
 	setenv("PATH", saved.c_str(), 1);
 }
 

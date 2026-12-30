@@ -1,3 +1,4 @@
+// Domain: revisor-credentials
 // Revisor の連携の設定 (workflow token) の状態と解決 (TS 版 src/pr/revisor-config.ts の revisorConfigStatus・
 // resolveRevisorWorkflowToken と src/pr/revisor-token.ts の写し)。保存 (PUT) は P7e。
 //   - 出所は DB の revisor_config の workflow_token_enc だけ (env は読まない。TS 版と同じ)

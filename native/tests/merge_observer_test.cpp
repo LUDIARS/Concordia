@@ -1,3 +1,4 @@
+// Domain: conflux-integration
 // P7e: Conflux の設定・マージ後の再試遊の受付 (MergeReturnService と createMergeObserver)・Conflux へのフック・表の DDL。
 // 期待値は TS 版 (src/conflux/config.ts・policy.ts・merge-return-policy.ts・merge-return-service.ts・merge-return-repository.ts・
 // merge-observer.ts・移行 152・153) を native/parity/tools/revisor_write.mjs で動かして書き出したもの
@@ -6,12 +7,17 @@
 #include "conflux/merge_return.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/repo_origin.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
 
+#ifdef _WIN32
+#include "support/msvc/posix_shim.hpp"
+#else
 #include <unistd.h>
+#endif
 
 #include <filesystem>
 #include <fstream>
@@ -315,6 +321,11 @@ LAPILLI_TEST("config refuses agents other than ingenium and unknown keys") {
 	const auto ok = read(R"({"Cc":{"platforms":["windows"],"agent":"ingenium","build":false}})");
 	LAPILLI_CHECK(ok.any());
 	LAPILLI_CHECK(!ok.merge_returns.at("Cc").build);
+	//TS 版 main (fe73e5501) の値: Amicii も ingenium に切り替わったので C++ 版でもそのまま読める (旧値の Ai は muse で、C++ 版は起動しなかった)
+	const auto main_value = read(R"({"Amicii":{"platforms":["windows"],"agent":"ingenium","build":false},"ICE":{"platforms":["windows"],"agent":"ingenium","build":false}})");
+	LAPILLI_CHECK_EQ(main_value.merge_returns.size(), std::size_t{2});
+	LAPILLI_CHECK_EQ(main_value.merge_returns.at("Amicii").agent, std::string("ingenium"));
+	LAPILLI_CHECK_THROWS_AS(read(R"({"Ai":{"platforms":["mac"],"agent":"muse","build":false}})"), ConfluxConfigError);
 	LAPILLI_CHECK(!read_conflux_config([](const char*) -> std::optional<std::string> { return std::nullopt; }).any());
 }
 

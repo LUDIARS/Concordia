@@ -1,3 +1,4 @@
+// Domain: line-webhook-relay
 // お知らせの push (TS 版 src/line-webhook/push-talks.ts・notice-push.ts の写し。
 // spec/feature/line-webhook-relay.md §お知らせの push、LINE-WH-INV-28〜30)。
 // Discord のお知らせへのサービスの応答 (linePush) を、そのサービスを「ふだんの相手」にしているトークへ送る。

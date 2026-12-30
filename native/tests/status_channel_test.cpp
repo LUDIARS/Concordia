@@ -1,3 +1,4 @@
+// Domain: service-status
 // サービスの稼働のチャンネル (TS 版 render.test.ts / publisher.test.ts の写しと、Discord の REST の口)
 #include "notify/discord_config.hpp"
 #include "notify/discord_rest.hpp"
@@ -9,6 +10,7 @@
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
 
+#include <concepts>
 #include <map>
 #include <stdexcept>
 
@@ -109,7 +111,7 @@ StatusProjection projection(Health state = Health::up) {
 	return p;
 }
 
-template <typename F>
+template <std::invocable F>
 std::string thrown(F&& f) {
 	try {
 		f();
@@ -263,8 +265,8 @@ LAPILLI_TEST("稼働の表: 多くても全部のサービスをページに分�
 }
 
 LAPILLI_TEST("稼働の表の範囲: 本社は選び分けが無く、拠点とサービスを並べて記録する") {
-	LAPILLI_CHECK(notify::headquarters_status_scope(std::nullopt) == R"({"policy":1,"selection":null,"sites":null,"visible":null})");
-	LAPILLI_CHECK(notify::headquarters_status_scope(projection()) == R"({"policy":1,"selection":null,"sites":["self/HQ"],"visible":["self/cc"]})");
+	LAPILLI_CHECK(notify::status_scope(std::nullopt) == R"({"policy":1,"selection":null,"sites":null,"visible":null})");
+	LAPILLI_CHECK(notify::status_scope(projection()) == R"({"policy":1,"selection":null,"sites":["self/HQ"],"visible":["self/cc"]})");
 }
 
 LAPILLI_TEST("稼働の表: 観測が読めないときは前の範囲の記録を使い、記録を書き換えない") {
@@ -281,12 +283,13 @@ LAPILLI_TEST("稼働の表: 観測が読めないときは前の範囲の記録�
 	snapshot.generated_at = 1000;
 	snapshot.stale_after_ms = 60000;
 	snapshot.sites.push_back(StatusSite{"self", "HQ", true, true, false});
+	const auto store = notify::discord_status_store(config);
 	notify::StatusChannelPorts ports{
 		[&]() -> StatusSnapshot {
 			if (fail) throw std::runtime_error("down");
 			return snapshot;
 		},
-		publisher, config, [] { return 1000.0; }, [&](const std::string& m) { warnings.push_back(m); }};
+		publisher, store, [] { return 1000.0; }, [&](const std::string& m) { warnings.push_back(m); }};
 	notify::refresh_status_channel(ports);
 	const auto scope = config.get("service_status_effective_scope");
 	LAPILLI_CHECK(scope.has_value());
@@ -307,7 +310,7 @@ LAPILLI_TEST("Discord の口: 通知を鳴らさない送信・消えた投稿�
 		answers.erase(answers.begin());
 		return a;
 	};
-	notify::DiscordRest rest(notify::DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	notify::DiscordRest rest(notify::DiscordRestConfig{.api_base = "https://discord.test/api/v10", .token = "tok"}, fetch, [](auto) {});
 	const std::string channel = "234567890123456789";
 	ClientResponse created;
 	created.status = 200;

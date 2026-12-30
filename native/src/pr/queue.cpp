@@ -1,3 +1,4 @@
+// Domain: governance
 // PR のキューと Markdown (TS 版 queue.ts・render.ts・chat-read-models.ts の写し)。説明は queue.hpp。
 #include "pr/queue.hpp"
 

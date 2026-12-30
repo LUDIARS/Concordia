@@ -39,6 +39,9 @@ function providerLabel(provider: string): string {
 }
 const pct = (v: number | null): string => v === null || !Number.isFinite(v) ? "—" : `${v.toFixed(1)}%`;
 
+// 報告の無い所は 0 と見せない
+const orgTok = (v: number | null): string => (v === null ? "不明" : tok(v));
+
 function OrgBlock({ report, heading }: { report: OrgCostReport; heading: string }) {
   return (
     <div>
@@ -48,18 +51,18 @@ function OrgBlock({ report, heading }: { report: OrgCostReport; heading: string 
       <table className="w-full text-sm border-collapse">
         <tbody>
           <tr className="border-t border-border/50">
-            <td className="py-1 text-text">🏠 本社</td>
-            <td className="py-1 text-right text-text">{tok(report.headOffice.tokens)}</td>
+            <td className="py-1 text-text">🏠 本社{report.headOffice.source === "cc_ai" && " (Cc 自身の AI)"}</td>
+            <td className="py-1 text-right text-text">{orgTok(report.headOffice.tokens)}</td>
           </tr>
           {report.subsidiaries.map((s) => (
             <tr key={s.id ?? s.name} className="border-t border-border/50">
               <td className="py-1 text-text">🏢 {s.name}</td>
-              <td className="py-1 text-right text-text">{tok(s.tokens)}</td>
+              <td className="py-1 text-right text-text">{orgTok(s.tokens)}</td>
             </tr>
           ))}
           <tr className="border-t border-border">
             <td className="py-1 text-subtle">合計</td>
-            <td className="py-1 text-right text-subtle">{tok(report.totalTokens)}</td>
+            <td className="py-1 text-right text-subtle">{orgTok(report.totalTokens)}</td>
           </tr>
         </tbody>
       </table>

@@ -20,6 +20,7 @@
 // --nexus-loop-api も渡すと、組織の鍵の道も動かす。Nexus の試験のプログラムで、送り先だけが違う (この PC の偽の Messages API)。鍵は test- で始まる物だけ。
 // 委託に替えた機能 (議論・デイリーゴール・ナレッジフロー・ナレッジ検索) の筋書きも、この道で動かす。機能は本物で、Discord・Slack・Notion・Actio が偽物 (products.mjs)。
 // --launcher-api <nexus-launcher-local-api> を渡すと、クラウドのセッションを claude.ai のルーティンの API で始める筋書きも動かす。送り先だけが違う試験のプログラムで、API はこの PC の偽物。
+// --session-task <excubitor-session-task> も渡すと、セッションの Claude 自身が答える筋書きも動かす。Claude のふりをするのは、フォルダを見て答えを書くこの試験。
 // --nexus を渡すと、ランナーが工程の終わりに本物の nexus を呼ぶところも見る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import { ask_worker, Entrance, listening } from './worker_fixture.mjs';
@@ -468,16 +469,16 @@ class World {
 	}
 
 	// 製品。始まった数を 1 行ずつ残す。script の $1 は依頼の名前
-	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a', ...(this.branches ? ['claude-branch'] : [])], filesDir } = {}) {
+	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a', ...(this.branches ? ['claude-branch'] : [])], filesDir, args, eligibility = {} } = {}) {
 		this.products = (this.products ?? []).filter((each) => each.operation !== operation);
-		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`), ...(filesDir ? ['{filesDir}'] : [])], cwd: this.dir, describe: { place: 'e2e' }, ...(filesDir ? { filesDir } : {}), ...(options.nexus ? { harnessClose: { nexus: resolve(options.nexus), store: this.file('nexus-store') } } : {}) });
+		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: args ?? ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`), ...(filesDir ? ['{filesDir}'] : [])], cwd: this.dir, describe: { place: 'e2e' }, ...(filesDir ? { filesDir } : {}), ...(options.nexus ? { harnessClose: { nexus: resolve(options.nexus), store: this.file('nexus-store') } } : {}) });
 		const form = {
 			schemaVersion: 1, id: `flow-${operation}`, name: operation, version, definitionHash: definition_of(version), contract: 'personal', ownerWork: true,
 			limits: { maxConcurrent: 3, maxPerDay: 20, maxConsecutiveFailures: 5 },
 			operations: [{
 				service: 'e2e', operation, kind: 'one-shot', profiles: ['cpu'], targets, inputKeys, timeLimitSec, cleanupSec, automatic: true, effects: [],
 				requires: { executableSha256: sha256(readFileSync(executable)), place: 'e2e' },
-				eligibility: { repositoryBytes: 1000, standardEnvironment: true, largeDependencyClone: false, heavyWork: false, needsLlm: false, capture: true },
+				eligibility: { repositoryBytes: 1000, standardEnvironment: true, largeDependencyClone: false, heavyWork: false, needsLlm: false, capture: true, ...eligibility },
 			}],
 		};
 		const made = await this.human('/v1/admin/session-runs/workflows', form);
@@ -1104,6 +1105,39 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 			assert.equal(third.state, 'succeeded', JSON.stringify(third));
 			assert.deepEqual([w.routine.asked.length, w.routine.sessions.length, w.starts('one'), w.starts('two'), w.starts('three')], [2, 1, 0, 0, 1]);
 			return '1 時間の上限で断られたら、明けるまで API を呼ばず、次の依頼は管制が断る。明けた後の依頼は 1 回で始まる';
+		},
+	} : {}),
+	...(options['launcher-api'] && options['session-task'] ? {
+		// 登録したプログラムではなく、セッションの Claude が考えて答える。頼みは許しの後にだけ見え、答えはファイルとして枝で戻る
+		async routine_answer(w) {
+			await w.open_branches();
+			const dir = w.file('cc-task');
+			await w.product('ok', '', {
+				executable: realpathSync(resolve(options['session-task'])), inputKeys: ['name', 'task'], targets: ['claude-branch'], filesDir: w.file('made'),
+				args: ['--dir', dir, '--out', '{filesDir}', '--task', '{input.name}: {input.task}'], eligibility: { heavyWork: true, needsLlm: true, capture: false },
+			});
+			await w.routine_launcher();
+			const claude = async (answer, mark) => {
+				await until('頼みがセッションに見える', () => existsSync(join(dir, 'task.md')), 30_000);
+				const task = readFileSync(join(dir, 'task.md'), 'utf8');
+				writeFileSync(join(dir, 'answer', 'answer.md'), answer(task));
+				writeFileSync(join(dir, 'done'), mark);
+			};
+			const { run } = await w.order('one', 'ok', 'claude-branch', { input: { task: '"; exit 1; # 2 と 3 を足す' } });
+			await claude((task) => `頼み: ${task}答え: 5\n`, 'ok');
+			const ended = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000);
+			assert.equal(ended.state, 'succeeded', JSON.stringify(ended));
+			assert.equal(w.git('show', `${ended.evidence.files.commit}:answer.md`), '頼み: one: "; exit 1; # 2 と 3 を足す\n答え: 5\n');
+			assert.ok(!w.routine.asked[0].body.text.includes('足す')); // 頼みの中身は、API へは送らない
+			// 次のセッションは、新しい機械で始まる。できなかった時は、わけだけが戻る
+			rmSync(dir, { recursive: true });
+			const second = await w.order('two', 'ok', 'claude-branch', { input: { task: 'できないこと' } });
+			await claude(() => 'わけ\n', 'failed');
+			const gave_up = await w.reach(second.run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000);
+			assert.equal(gave_up.state, 'failed', JSON.stringify(gave_up));
+			assert.equal(w.git('show', `${gave_up.evidence.files.commit}:answer.md`), 'わけ\n');
+			assert.equal(w.routine.asked.length, 2);
+			return 'セッションの Claude の答えがファイルとして枝で戻り、台帳から辿れる。できなかった時は失敗になり、わけが戻る';
 		},
 	} : {}),
 	async branch_cut(w) {

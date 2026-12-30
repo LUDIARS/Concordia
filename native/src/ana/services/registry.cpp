@@ -109,6 +109,12 @@ bool ServiceRegistry::approved_writes(const std::string& service) const {
 	return found != known_.end() && found->second.entry.approved_writes;
 }
 
+bool ServiceRegistry::registered_writes(const std::string& service) const {
+	const std::scoped_lock lock(mutex_);
+	const auto found = known_.find(service);
+	return found != known_.end() && found->second.entry.registered_writes;
+}
+
 std::vector<ServiceRegistry::ServiceView> ServiceRegistry::services() const {
 	const std::scoped_lock lock(mutex_);
 	std::vector<ServiceView> out;

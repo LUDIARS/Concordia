@@ -25,6 +25,8 @@ struct ProviderEntry {
 	std::set<std::string> projects;
 	//人の承認が要る書込を頼んでよいか。提供者が承認を独立に確かめる方法が決まるまで、実サービスでは false (U16)
 	bool approved_writes = false;
+	//人の承認を挟まずに書込を頼んでよいか。範囲と回数を人の登録で縛る提供者 (session-runs) のためだけの口で、開くかは利用者が決める
+	bool registered_writes = false;
 };
 
 class ServiceRegistry {
@@ -46,6 +48,7 @@ public:
 	//今も許しているか (登録と許可を送る直前に見直す)
 	bool allows(const std::string& project, const Pin& pin) const;
 	bool approved_writes(const std::string& service) const;
+	bool registered_writes(const std::string& service) const;
 
 	struct ServiceView {
 		std::string service;

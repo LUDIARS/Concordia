@@ -31,6 +31,7 @@ struct Workflow {
 	std::string id;
 	std::string title;
 	bool loops = true;	//false は 1 件ごとに終わる物
+	bool ordered = true;	//false は、段を並びの順に通るとは限らない物。画面は、前の段を通ったように塗らない
 	std::vector<Step> steps;
 	std::string lap_unit;	//「回め」「周め」
 	std::string lap_about;	//何の数か
@@ -38,6 +39,7 @@ struct Workflow {
 	std::string source;	//元のデータ
 	std::string link;	//今ある画面の道。無ければ空
 	std::string link_label;
+	std::string item_link;	//1 件ずつの画面があるときの道の頭。後ろに Item::key が付く
 	std::string warning;	//C++ 版で欠けている所
 	std::optional<Detour> detour;
 	//元の台帳が周を数えていない物は、ここの状態から次の状態へ移ったら 1 周とする

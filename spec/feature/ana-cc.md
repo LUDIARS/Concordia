@@ -121,6 +121,45 @@ surface (HTTP・カード・画面・計測)   connect (Actio・Genius・Nexus) 
 - 画面は、証跡が揃うまで終わりの工程の文を出さない。取消・失敗・期限切れ・不明は、別の言葉と印で出す。
 - 計測 (`GET /v1/ana/metrics?sinceHours=`、既定 168、最長 2160) は台帳の履歴だけから作る。成功・失敗・取消・期限切れは別の数で、完了率は出さない。人の待ち時間は判断の版が開いてから許可か拒否まで、処理の時間は送ってから結果の確定まで。測れないものは `unmeasured` に名前だけを出す (`tokens`・`cost`)。
 
+### 5.5 草案 • 運営からワークフローを組み、止まった場所を読む（UX-CC-W2/W4/W5）
+
+[分類・個別起動・照会の境界](ana-workflow-studio.md)
+
+`/ana/workflows` は ana-engine の surface 内の隔離試作。運営と同じ公開境界・カード・状態記号を使う。
+所有者はこのブラウザー。版付き下書きから全体列と選択カードを描き、本人が確認した版を端末に別名保存する。
+読み込みや文からの案は新しい作業コピーにする。合成実行ごとにその時点の定義と履歴を保持し、ページ終了で破棄。
+運営の登録・台帳・承認・外部作用を変更しない（CC-INV-02/03/04/06/07、U12/U16）。公開・起動の入口は設けない。
+
+- 入力例は合成 1,280 円のみ。#25 の c3c803a6fbceb6fd2dfdf0662e03ba587c3f9120 の
+  native/tests/ana/fixtures/skills から qs/cc/conexus と receipt-total-flow を固定して参照。
+  manifest の版・効果・宣言ハッシュを参照し、編集後の digest や権限を発行しない。
+  先行する成功出力の名前と型を検査し、条件の除外は終端へ。並列化しない。承認は送信 state の decision と不可分。
+- 現行の登録済みフロー閲覧・判断回答の口には文から作成する契約がない。文は端末内の例選択にのみ使う。
+  AI 判断はカタログに実モデルの宣言がないため未設定。合成の観測点としてのみ挿入でき、ANA の ask へ変換しない。
+- 運営の run / steps / history のイベント表示に合わせ、同一実行内だけで順序を付ける。
+  現在の HTTP 詳細には afterSeq による差分取得がない。端末の時系列は実台帳と混ぜない。
+  待機からの再開は模擬の同じ実行に追記し、失敗した外部作用を再試行しない。
+  端末の保存拒否時も編集を維持する。戻すときは運営に戻り、保存済みの版を複製する。
+
+#### 結合前の互換検査（端末内）
+
+- 参照元は上記 #25 の合成データ。接点は `example.json` の catalogs / flow / pins。
+  ブラウザーのプレビューは `{draft, flow, pins, active:false}`。draft は schema 1、rev は端末内の版。
+  pins の subject ごとに version / declRev / effect を固定。非表示の認証情報や実ルートは持たない。
+  提案を採用しても #25 の承認済み manifest と置き換えない。
+- `concordia_ana_studio_test_host --check` は標準入力の一行で合成データを読み、
+  宣言のハッシュと版、parse_flow / check_flow を検査する。実行も登録もしない。
+  引数なしの試験ホストは一時 DB・ループバックの GET のみ。標準入力を閉じると停止。
+- `CONCORDIA_NATIVE_TESTS=ON` で `concordia_ana_studio_test_host` を明示ビルドする。
+  Chromium と Python Playwright がある環境で、リポジトリ直下から
+  `python native/tests/ana/studio_ui.py <試験ホストのパス>` を実行する。
+  運営の入口から型違い・承認待ち・却下・復旧・再送なしを確認する。
+  この結果は別プロセスのサービス間連結、実モデル、実端末での配送を証明しない。
+
+### 5.6 画面で作ったワークフローを動かす
+
+[ワークフローの画面から本物の運営エンジンで動かす](ana-workflow-live.md)。既定は切で、設定の `workflows` に書いたプロジェクトだけ。
+
 ## 6. 本番で使い始める手順 (人の指示を待つ)
 
 どれも利用者の指示があるまで行わない。Node 版の Cc には運営エンジンを足さないので、C++ 版の Cc への入れ替え (計画の P10) が先になる。
@@ -139,3 +178,94 @@ surface (HTTP・カード・画面・計測)   connect (Actio・Genius・Nexus) 
 | 公開受領証・push した SHA・統合時の base を返す口 | Revisor | 実装ワークの自動の完了判定 (今は必ず「未確認」で止まる) |
 | 承認を提供者が独立に確かめる方法 (U16) | Cernere と各サービス | 承認つきの書込 |
 | 名前付きの束を持つ保存の口 | Horreum | SQLite の台帳からの移行 (D18) |
+
+## 逐次イベント連結 v1（合成受入用、draft）
+
+対象は UX-CC-W2/W4/W5、CC-INV-02/03/04/06/07、CC-NODE-03/07、U7/U13/U16。
+正本は ana-engine の既存 FlowDefinition、Catalog、ServiceRegistry、Engine と SQLite 台帳。
+C++23 の connect にイベント受付の版固定、SFPC の現在状態への投影、金額の変換と制限付きの提供者ポートを置く。
+実サービスの書込を許す設定、エージェントの起動、新たな HTTP 入口は追加しない。
+
+### 定義の読み方
+
+[native/tests/ana/fixtures/skills](../../native/tests/ana/fixtures/skills/) の
+`*-manifest.json` が承認対象の固定表。構造は `manifest.schema.json` を参照。
+ホストが審査済みの定義を選び、イベントから定義・権限・実行先を指定させない。
+SkillDescriptor はこの表の skills と既存の各 Catalog.answers の組で読む。
+service、subject、version、宣言ダイジェスト、effect、evidence に、needs、outcomes、errors、
+exec（待ち・期限・保持・試行数・取消）、auth（scope・対象・承認）、lifecycle が対応する。
+cost は runtimeAI=false、maxWrites は 0 または 1。AI が候補を提案した後の検査も
+`compile_skills` で行う。実行は固定された宣言だけを参照する。
+
+- `receipt-total` は確定イベント → 要約参照 → 条件 → 円表示 → 承認 → 送信依頼 → 照会。
+  入力は不透明な event だけ。Qs が所有する同じ版を承認後にも照合し、私用の確定済みレシート、
+  done/manual、JPY、整数 1〜9007199254740991 のときだけ使う。合計は円、補助単位は使わない。
+  参照の中身はポートで一時的に扱い、preview も送信前に失われたら書き込まない。
+- `build-count` は別の通知 → 件数読取 → 正整数の検査。外部書込なし。両方で同じ実行器を使う。
+- 版や提供元の相違、未知フィールド、任意コマンド、循環、動的 route、型不一致、予算超過を拒否。
+  固定表の差替えは人がコードと同じく審査し、動作中の run を変更しない。固定表自体は権限を発行しない。
+
+### 入口と復旧
+
+| 操作 | 契約 | 副作用 |
+|---|---|---|
+| compile_skills | ホストが別途許可したデータ種別・宛先、固定表、定義、登録簿を照合する dry-run | なし |
+| execute | 認証済み tenant・project・service・actor、trigger、chain（event）、call は 1 固定 | run と受付を同一取引で記録 |
+| read_chain | 同じ主体と chain、afterSeq（既定 0） | なし |
+
+[AIFormat SFPC](https://github.com/LUDIARS/AIFormat/blob/b126866b191180ff9a7b4c0b3157fc464d0530f1/protocol/stateful-process-chain.md) の
+単一の根のローカル投影。durable=true。既存の ANA 台帳の保持期間に従い、期限で再送を解禁しない。
+呼出元と chain・call で受付を一意にし、主体または版の相違は conflict。別主体の照会は CHAIN_NOT_FOUND。
+根は workflow。記録済み工程の結果を発生順に子とし、単位番号、after、seq を履歴から再現する。
+pending のまま切断したら read_chain で差分照会する。成功は完了条件を満たした時だけ。
+実サービス間の SFPC フレーム送受信、push の引継ぎ、複数 call、任意の deadline は対象外。
+
+Conexus の POST /v1/messages は Idempotency-Key と route・operation・text だけ。
+キーは tenant、project、flow と版、event、許可した route と binding 版から決める。
+202 と同一キーの重複 200 は受付まで。GET /v1/messages/:id が同じ ID で sent かつ
+provider_accepted のときだけ LINE 受付済みとする。端末への到着は未確認。
+pending は 1 秒間隔で最大 6 回読み、超過は人に渡す。401/403/429 は Cc で再投稿しない。
+provider 側の一時エラーは Conexus の同じ job で扱う。応答喪失、結果不明、照合不能は再投稿せず確認する。
+取消は未送信分を止める。受諾済みの外部副作用を取り消さない。
+
+データは device_local、user、personal-data、cache 禁止。ANA の event-chain は run の参照と
+主体のハッシュだけ。run は不透明な参照、宣言版、判断と結果を保持する。金額や本文、実宛先、認証値は
+汎用履歴・操作ログに残さない。テスト台帳は試験限りで、復旧には元の台帳をそのまま使う。
+この枝で提供者を有効にするのは合成試験だけ。確認済みの本人認証と独立した承認検証を実サービスへ
+適用できるまで、U16 の運用上の制限を保つ。
+
+### 別プロセスでの合成受入（Linux、明示ビルドのみ）
+
+- 通常のアプリと既存の wire の設定は変更しない。U16 のため、テストの提供者だけを登録する。
+  `concordia_ana_isolated` が既存の ANA、権限判断、金額ポート、SQLite 台帳を実行し、
+  Lapilli の HTTP クライアントでループバック上の Conexus に送る。合成入力は 1,280 円に限定する。
+- 同一端末の両端は別プロセスの `concordia_isolated_link`。Celeritas の共有メモリ経路と TLS 1.3 の
+  相互認証、起動ごとの相手の公開鍵、要求ごとのサービス・本人の試験資格を使う。外部 URL は設定しない。
+  Celeritas と既存の Lapilli は Lorica の要求版が異なるため、専用の管で結び、別々にビルドする。
+- SFPC の呼出しは call 1。ReadChain 0x0401・契約版 1 を使用し、Portus が要求と応答の封筒を検査する。
+  受付後に結果が pending なら、一回の呼出しを終え、別の接続で状態を読む。照会時に残りの確認があれば
+  合成時計を進め、GET だけを許す。push 配送の引継ぎは試験していない。
+- AIFormat の Execute は Cc から提供者への操作で、Qs から Cc へイベントを渡す操作番号は未割当。
+  合成受入の両端に限り、試験スロット 0x7f01（合成イベント）と 0x7f02（送信直前の再確認）を使う。
+  正式プロトコルへの採番・登録は行わない。廃止済みの ReportEvent を使わない。
+  本人確認の発行と承認の独立検証は実運用へ持ち込まない。証明できるのは合成主体による処理まで。
+- 取消と同意失効を HTTP での受付後に遡及させない。接続断を模す試験では台帳へ結果を保存した後、
+  応答を送る直前に試験用の通信部を終了する。起動し直して同じイベントを照会し、POST の増加がないことを数える。
+
+#### 再現
+
+Cc、Quaestor、Conexus、Celeritas、Lorica を隣り合わせに置く。
+Celeritas は e59ac62f2c1635d1f325eebc95b90a10e45600d0、
+その CI と同じ Lorica は bf6e494bb709b9c567e1f73c40968e35553dffe1、
+Celeritas が取得する Portus は 2753196cbdb1b20716553c546e0a4fad67d35eb8。
+Cc 側は従来の Lapilli と Lorica を使用する。Cc から次を実行する。
+
+```sh
+cmake -S native -B ../build -DCONCORDIA_NATIVE_TESTS=ON
+cmake --build ../build --target concordia_ana_isolated concordia_ana_fixture
+cmake -S native/tests/ana/isolated -B ../build-isolated -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DCELERITAS_DIR="$PWD/../Celeritas" -DCELERITAS_LORICA_DIR="$PWD/../Lorica"
+cmake --build ../build-isolated --target concordia_isolated_link
+```
+
+続きは Quaestor の spec/feature/receipt-auto-intake.md「プロセス間の合成受入」を参照。

@@ -8,10 +8,34 @@ list(APPEND CONCORDIA_ANA_SOURCES
 	surface/views.cpp
 	surface/page.cpp
 	surface/routes.cpp
+	surface/workflow_routes.cpp
 )
 list(APPEND CONCORDIA_ANA_TESTS
 	surface_config
 	surface_routes
 	surface_cards
 	surface_metrics
+	surface_workflows
 )
+
+# 単一ページとして配る。別資源の読み込みやビルド用 JS 実行環境は不要。
+function(ana_embed_studio name)
+	set(body "")
+	foreach(file IN LISTS ARGN)
+		set(path "${CMAKE_CURRENT_SOURCE_DIR}/surface/studio/${file}")
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+		file(READ "${path}" source)
+		if(file MATCHES "[.]json$")
+			get_filename_component(symbol "${file}" NAME_WE)
+			string(REPLACE "-" "_" symbol "${symbol}")
+			string(REGEX REPLACE "\n[ ]*" "" source "${source}")
+			set(source "const ${symbol} = ${source};")
+		endif()
+		string(APPEND body "out += R\"STUDIO(${source}\n)STUDIO\";\n")
+	endforeach()
+	file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/studio_${name}.inc" CONTENT "${body}")
+endfunction()
+ana_embed_studio(style studio.css)
+ana_embed_studio(script example.json receipt-total-line.json foundation.json autoplay.json definition.js simulation.js components.js editor.js launch.js lists.js)
+# この Cc を読み書きする部分。開いていなければ、画面に入れない
+ana_embed_studio(live live_base.js live_editor.js live_lists.js)

@@ -1,0 +1,9 @@
+{
+  "event": "synthetic-001",
+  "committed": true,
+  "ocr": "done",
+  "kind": "receipt",
+  "currency": "JPY",
+  "purpose": "personal",
+  "total": 1280
+}

@@ -3065,6 +3065,9 @@ int main() {
 			ana_deps.cards = card_repo.get();
 			ana_deps.basis = [&actio_runtime](const ana::TaskRef& ref) { return ana::ActioBasisReader(actio_runtime->request(), actio_runtime->binding_reader()).read(ref); };
 			ana_deps.web_base = sso_config && (*ana_config)->public_host ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
+			ana_deps.loops_page = loops_runtime != nullptr;
+			ana_deps.jobs = session_run_runtime ? &session_run_runtime->ledger() : nullptr;
+			ana_deps.owner = mode.owner_cernere_user_id.value_or("");
 			ana_deps.log = log;
 			try {
 				ana_runtime = std::make_unique<ana::surface::Runtime>(std::move(**ana_config), std::move(ana_deps));

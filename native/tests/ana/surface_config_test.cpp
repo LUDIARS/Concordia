@@ -180,6 +180,26 @@ LAPILLI_TEST("the tls key comes only from the named variable") {
 	LAPILLI_CHECK(s.refusal(inbuilt).contains("peers[0].service"));
 }
 
+LAPILLI_TEST("what the workflow screen may do is written in the file") {
+	Setup s;
+	s.use({{"workflows", {{"projects", {"demo"}}}}, {"providers", {{"sessionRuns", {{"projects", {"demo"}}}}}}});
+	const auto config = s.read().value().value();
+	LAPILLI_CHECK(config.workflow_projects == std::set<std::string>{"demo"});
+	LAPILLI_CHECK(config.job_projects == std::set<std::string>{"demo"});
+	s.use(Json::object());
+	LAPILLI_CHECK(s.read().value()->workflow_projects.empty());
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", Json::array()}}}}).contains("workflows.projects"));
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"*"}}}}}).contains("workflows.projects"));	//全部のプロジェクトには開けない
+	//実行の台帳を動かしていなければ、黙って外さずに起動を断る
+	std::string why;
+	try {
+		SurfaceBench bench([](surface::Config& c, surface::RuntimeDeps&) { c.job_projects = {"p1"}; });
+	} catch (const std::exception& error) {
+		why = error.what();
+	}
+	LAPILLI_CHECK(why.contains("CONCORDIA_SESSION_RUNS"));
+}
+
 LAPILLI_TEST("a wire peer is listed but nothing is sent to it") {
 	const auto identity = make_identity("cc");
 	SurfaceBench b([&identity](surface::Config& config, surface::RuntimeDeps& deps) {
@@ -193,7 +213,7 @@ LAPILLI_TEST("a wire peer is listed but nothing is sent to it") {
 	const auto services = b.runtime->services();
 	LAPILLI_CHECK_EQ(services.size(), std::size_t{1});
 	LAPILLI_CHECK(services[0].note.contains("資格を発行する口が無い"));
-	LAPILLI_CHECK(!services[0].view.catalog && !services[0].approved_writes);
+	LAPILLI_CHECK(!services[0].view.catalog && !services[0].writes_open);
 }
 
 LAPILLI_TEST("a second process does not take the ledger before it starts") {

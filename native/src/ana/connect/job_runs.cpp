@@ -1,0 +1,406 @@
+// Domain: ana-engine
+#include "ana/connect/job_runs.hpp"
+
+#include <algorithm>
+#include <concepts>
+#include <map>
+#include <stdexcept>
+
+namespace concordia::ana {
+
+namespace {
+
+constexpr const char* kSchema = R"SQL(
+CREATE TABLE IF NOT EXISTS ana_job_runs (
+  execution   TEXT PRIMARY KEY,
+  tenant      TEXT NOT NULL,
+  project     TEXT NOT NULL,
+  idem        TEXT NOT NULL,
+  attempt     INTEGER NOT NULL,
+  kick        TEXT NOT NULL,
+  input_hash  TEXT NOT NULL,
+  pin         TEXT NOT NULL,
+  submission  TEXT NOT NULL,
+  request_id  TEXT,
+  mark        TEXT NOT NULL,
+  note        TEXT NOT NULL,
+  cancel_id   TEXT,
+  status      TEXT NOT NULL,
+  seq         INTEGER NOT NULL,
+  effect      TEXT NOT NULL,
+  accepted_at INTEGER NOT NULL,
+  started_at  INTEGER,
+  observed_at INTEGER NOT NULL,
+  result      TEXT,
+  UNIQUE (tenant, project, kick),
+  UNIQUE (tenant, project, idem, attempt)
+);
+)SQL";
+
+constexpr const char* kCatalog = R"JSON({
+  "schema": "1.0.0",
+  "service": "session-runs",
+  "revision": 1,
+  "summary": "人が登録した仕事を、実行の台帳を通して 1 回だけ動かす",
+  "answers": [{
+    "subject": "session-run.start",
+    "version": "1.0.0",
+    "summary": "登録した仕事を 1 回動かし、終わるまで待つ",
+    "needs": {
+      "definition": {"type": "id", "required": true},
+      "item": {"type": "id", "required": false},
+      "operation": {"type": "id", "required": true},
+      "profile": {"type": "id", "required": true},
+      "service": {"type": "id", "required": true},
+      "target": {"type": "id", "required": true},
+      "version": {"type": "id", "required": true},
+      "workflow": {"type": "id", "required": true}
+    },
+    "outcomes": [{"name": "finished", "gives": {"request": {"type": "id", "required": true}}, "touches": []}],
+    "errors": [
+      {"name": "job-failed", "retryable": false, "effect": "committed", "recovery": "correct"},
+      {"name": "not-allowed", "retryable": false, "effect": "none", "recovery": "correct"},
+      {"name": "not-started", "retryable": true, "effect": "none", "recovery": "retry"},
+      {"name": "stopped-elsewhere", "retryable": false, "effect": "committed", "recovery": "correct"}
+    ],
+    "events": [],
+    "exec": {
+      "mode": "job", "effect": "write", "dedupe": "durable", "cancel": "cooperative", "waitMs": 1000, "timeoutMs": 86400000,
+      "heartbeatMs": 300000, "retainMs": 7776000000, "maxAttempts": 3, "via": "relay", "report": "self"
+    },
+    "auth": {"actor": "service", "scopes": ["session-run.start"], "resource": ["project", "workflow", "service", "operation"], "approval": "none"},
+    "lifecycle": {"state": "active"}
+  }],
+  "asks": [], "tells": [], "hears": [], "machines": []
+})JSON";
+
+CallFailure refused(ErrorCode code, std::string message, bool retryable = false) { return {CallFailure::Kind::refused, code, retryable, std::move(message), {}}; }
+CallFailure unknown(std::string message) { return {CallFailure::Kind::unreachable, ErrorCode::unavailable, false, std::move(message), {}}; }
+
+template <class T>
+Replied<T> replied(T data) {
+	Replied<T> out;
+	out.data = std::move(data);
+	return out;
+}
+//台帳か控えの失敗で、受けたか分からないときは、断ったとは言わない
+template <std::invocable F>
+auto guarded(F&& work) -> decltype(work()) {
+	try {
+		return work();
+	} catch (const std::exception&) {
+		return std::unexpected(unknown("実行の台帳を読み書きできない"));
+	}
+}
+
+std::string text(const Json& body, const char* key) {
+	const auto found = body.find(key);
+	return found != body.end() && found->is_string() ? found->get<std::string>() : std::string();
+}
+
+std::string reason_text(const std::string& reason) {
+	static const std::map<std::string_view, std::string_view> known{{"not_owner_request", "持ち主が始めた実行ではない"}, {"workflow_not_registered", "この仕事は登録されていない"},
+		{"workflow_disabled", "この仕事は止めてある"}, {"workflow_version_mismatch", "登録の版が変わっている"}, {"workflow_definition_mismatch", "登録の中身が変わっている"},
+		{"stopped_after_failures", "続けて失敗したので止まっている"}, {"operation_out_of_scope", "登録に無い操作"}, {"needs_human_decision", "自動で進めてよい操作ではない"},
+		{"profile_out_of_scope", "登録に無いプロファイル"}, {"target_out_of_scope", "登録に無い起動先"}, {"input_out_of_scope", "登録に無い入力"}, {"target_not_registered", "起動先が登録されていない"},
+		{"target_not_verified", "起動先がまだ確かめられていない"}, {"not_cloud_eligible", "クラウドへ出してよい証拠が登録に無い"}, {"usage_limit", "起動先の使用量の上限に達している"}, {"same_request_active", "同じ仕事がもう動いている"},
+		{"same_request_unknown", "同じ仕事に、結果の分からない物が残っている"}, {"concurrency_limit", "同時に動かせる数の上限"}, {"daily_limit", "1 日の回数の上限"}, {"ledger_halted", "実行の台帳が止まっている"},
+		{"launch_timeout", "15 分以内に起動されなかった"}, {"claim_timeout", "起動した後、15 分以内に始まらなかった"}, {"leftover_processes", "終わったが、動かした物が片付いていない"}, {"cleanup_unknown", "終わったが、片付いたか分からない"}};
+	const auto found = known.find(reason);
+	return found == known.end() ? reason : std::string(found->second);
+}
+
+} // namespace
+
+Json job_runs_catalog() { return lapilli::json::parse(kCatalog); }
+
+Json job_presets(session_runs::Ledger& ledger) {
+	Json out = Json::array();
+	const auto view = ledger.admin_view();
+	for (const auto& workflow : view.at("workflows")) {
+		if (!workflow.at("enabled").get<bool>()) continue;
+		const auto& definition = workflow.at("definition");
+		for (const auto& operation : definition.at("operations")) {
+			if (!operation.at("automatic").get<bool>()) continue;
+			for (const auto& profile : operation.at("profiles")) {
+				for (const auto& target : operation.at("targets")) {
+					const Json with = {{"workflow", workflow.at("id")}, {"version", workflow.at("version")}, {"definition", definition.at("definitionHash")}, {"service", operation.at("service")},
+						{"operation", operation.at("operation")}, {"profile", profile}, {"target", target}};
+					//定数として書けない値 (Id の形でない物) は、段に入れられない
+					if (!std::ranges::all_of(with, [](const Json& value) { return value.is_string() && is_id(value.get_ref<const std::string&>()); })) continue;
+					out.push_back({{"name", definition.at("name")}, {"with", with}});
+				}
+			}
+		}
+	}
+	return out;
+}
+
+JobRuns::JobRuns(lapilli::sqlite::Database db, JobRunsDeps deps) : db_(std::move(db)), deps_(std::move(deps)) {
+	if (deps_.ledger == nullptr || !deps_.owner_started || !deps_.now || !deps_.new_id) throw std::invalid_argument("job runs: a dependency is missing");
+	auto catalog = parse_catalog(job_runs_catalog());
+	if (!catalog) throw std::logic_error("job runs: " + catalog.error().text());
+	catalog_ = std::move(*catalog);
+	db_.exec(kSchema);
+}
+
+JobRuns::Row JobRuns::read_row(const lapilli::sqlite::Statement& s) {
+	Row row;
+	row.execution = s.column_text(0);
+	row.project = s.column_text(1);
+	row.kick = s.column_text(2);
+	row.attempt = s.column_int64(3);
+	row.pin = s.column_text(4);
+	row.submission = s.column_text(5);
+	row.request_id = s.column_optional<std::string>(6);
+	row.mark = s.column_text(7);
+	row.note = s.column_text(8);
+	row.cancel_id = s.column_optional<std::string>(9);
+	const auto status = parse_exec_status(s.column_text(10));
+	const auto effect = parse_effect(s.column_text(12));
+	if (!status || !effect) throw std::runtime_error("job runs: broken row");
+	row.status = *status;
+	row.seq = s.column_int64(11);
+	row.effect = *effect;
+	row.accepted_at = s.column_int64(13);
+	row.started_at = s.column_optional<std::int64_t>(14);
+	row.observed_at = s.column_int64(15);
+	if (const auto body = s.column_optional<std::string>(16)) {
+		auto result = parse_result(lapilli::json::parse(*body), "result");
+		if (!result) throw std::runtime_error("job runs: broken result");
+		row.result = std::move(*result);
+	}
+	return row;
+}
+
+std::optional<JobRuns::Row> JobRuns::find(std::string_view where, const std::vector<std::string>& args) {
+	auto stmt = db_.prepare("SELECT execution, project, kick, attempt, pin, submission, request_id, mark, note, cancel_id, status, seq, effect, accepted_at, started_at, observed_at, result "
+							"FROM ana_job_runs WHERE " + std::string(where));
+	int index = 0;
+	for (const auto& arg : args) stmt.bind(++index, arg);
+	return stmt.first(read_row);
+}
+
+Snapshot JobRuns::snapshot_of(const Row& row) {
+	Snapshot out;
+	out.execution = row.execution;
+	out.status = row.status;
+	out.seq = row.seq;
+	out.observed_at = row.observed_at;
+	out.effect = row.effect;
+	out.cancel_pending = row.cancel_id && !row.result;
+	if (row.result) out.result_id = row.result->id;
+	return out;
+}
+
+CallResult<ExecuteReply> JobRuns::reply_of(const Found& found) {
+	if (found.unknown) return std::unexpected(unknown(*found.unknown));
+	return replied(ExecuteReply{snapshot_of(found.row), found.row.result});
+}
+
+void JobRuns::save(const Row& row) {
+	auto stmt = db_.prepare("UPDATE ana_job_runs SET request_id = ?, mark = ?, note = ?, cancel_id = ?, status = ?, seq = ?, effect = ?, started_at = ?, observed_at = ?, result = ? "
+							"WHERE execution = ? AND result IS NULL");
+	const auto result = row.result ? std::optional(lapilli::json::stringify(to_json(*row.result))) : std::nullopt;
+	stmt.bind_all(row.request_id, row.mark, row.note, row.cancel_id, name_of(row.status), row.seq, name_of(row.effect), row.started_at, row.observed_at, result, row.execution);
+	stmt.run();
+}
+
+void JobRuns::conclude(Row& row, ExecStatus status, Effect effect, const std::string& name) const {
+	row.status = status;
+	row.effect = effect;
+	Result result;
+	result.id = deps_.new_id("res");
+	result.kick = row.kick;
+	result.attempt = row.attempt;
+	result.status = status;
+	result.started_at = row.started_at.value_or(row.accepted_at);
+	result.finished_at = row.observed_at;
+	result.effect = effect;
+	if (status == ExecStatus::succeeded) {
+		result.outcome = name;
+		result.refs = Json{{"request", *row.request_id}};
+	} else if (status == ExecStatus::cancelled) {
+		result.cancel_id = row.cancel_id;
+	} else {
+		result.error = Problem{name, catalog_.action(kJobStart)->failure(name)->retryable, std::nullopt};
+	}
+	row.result = std::move(result);
+}
+
+JobRuns::Found JobRuns::refresh(Row row) {
+	if (row.result) return {std::move(row), std::nullopt};
+	const auto step = [&](const std::string& mark, std::string note) {
+		row.mark = mark;
+		row.note = std::move(note);
+		row.seq += 1;
+		row.observed_at = deps_.now();
+	};
+	std::optional<Json> run;
+	if (row.request_id) {
+		run = deps_.ledger->find(*row.request_id);
+	} else if (row.cancel_id) {
+		//台帳に渡す前に取り消された
+		step("cancelled", "始める前に取り消した");
+		conclude(row, ExecStatus::cancelled, Effect::none, {});
+		save(row);
+		return {std::move(row), std::nullopt};
+	} else {
+		const auto submission = session_runs::parse_submission(row.submission);
+		if (!submission.value) throw std::runtime_error("job runs: broken submission");
+		auto answer = deps_.ledger->submit(*submission.value);
+		using Kind = session_runs::SubmitAnswer::Kind;
+		if (answer.kind == Kind::Halted) {
+			//同じ鍵の要求が無いと確かめた上で断られているので、何も始まっていない
+			step("halted", reason_text("ledger_halted"));
+			conclude(row, ExecStatus::failed, Effect::none, "not-started");
+			save(row);
+			return {std::move(row), std::nullopt};
+		}
+		if (answer.kind == Kind::Recorded || answer.kind == Kind::Duplicate) run = std::move(answer.run);
+	}
+	if (!run) return {std::move(row), "実行の台帳が戻されたので、始まったか確かめられない"};
+	const auto state = text(*run, "state");
+	const auto reason = text(*run, "reason");
+	const bool resolved = run->at("resolution").is_object();
+	const auto conclusion = resolved ? text(run->at("resolution"), "conclusion") : std::string();
+	const auto mark = state + "/" + reason + "/" + conclusion;
+	const std::optional<std::string> lost = state == "unknown" && !resolved ? std::optional<std::string>("仕事の様子が見えなくなった。実行の台帳で人が結論を書くまで待つ") : std::nullopt;
+	if (mark == row.mark && row.request_id) return {std::move(row), lost};
+	row.request_id = text(*run, "requestId");
+	const bool claimed = run->at("claimedAt").is_string();
+	step(mark, lost ? *lost : !reason.empty() ? reason_text(reason) : state == "reserved" ? "起動役を待っている" : state == "launching" ? "起動している" : state == "running" || state == "claimed" ? "動いている" : "終わった");
+	if (claimed) {
+		if (row.status == ExecStatus::accepted) row.status = ExecStatus::running;
+		if (!row.started_at) row.started_at = row.observed_at;
+	}
+	//この段の効果は「仕事を 1 回動かしたこと」。片付いたと分かっていれば、失敗でも取消でも効果は定まっている
+	const auto touched = claimed ? Effect::committed : Effect::none;
+	const bool loose = reason == "leftover_processes" || reason == "cleanup_unknown";
+	if (state == "succeeded" || conclusion == "succeeded") conclude(row, ExecStatus::succeeded, Effect::committed, "finished");
+	else if (state == "failed" || conclusion == "failed") conclude(row, ExecStatus::failed, loose ? Effect::unknown : Effect::committed, "job-failed");
+	else if (state == "denied") conclude(row, ExecStatus::failed, Effect::none, "not-allowed");
+	else if (state == "expired" || !conclusion.empty()) conclude(row, ExecStatus::failed, Effect::none, "not-started");
+	else if (state == "cancelled" && row.cancel_id) conclude(row, ExecStatus::cancelled, touched, {});
+	else if (state == "cancelled") conclude(row, ExecStatus::failed, touched, "stopped-elsewhere");
+	save(row);
+	return {std::move(row), lost};
+}
+
+std::expected<JobRuns::Found, CallFailure> JobRuns::locate(const Context& ctx, const Target& target, const std::optional<std::string>& execution) {
+	auto row = find("tenant = ? AND project = ? AND kick = ?", {ctx.tenant, ctx.project, target.kick});
+	if (!row || row->attempt != target.attempt) return std::unexpected(refused(ErrorCode::not_found, "受け付けた記録がない"));
+	if (row->pin != lapilli::json::stringify(to_json(target.pin))) return std::unexpected(refused(ErrorCode::pin_mismatch, "受け付けたときの宣言と違う"));
+	if (execution && *execution != row->execution) return std::unexpected(refused(ErrorCode::precondition_failed, "execution が違う"));
+	return refresh(std::move(*row));
+}
+
+CallResult<DescribeReply> JobRuns::describe(const DescribeRequest& request, const CallAuth&) {
+	if (request.service != catalog_.service) return std::unexpected(refused(ErrorCode::not_found, "このサービスの宣言は無い"));
+	if (request.wanted_rev && *request.wanted_rev != catalog_.decl_rev) return std::unexpected(refused(ErrorCode::version_unsupported, "その版の宣言は扱っていない"));
+	return replied(DescribeReply{catalog_.raw, catalog_.decl_rev});
+}
+
+std::optional<CallFailure> JobRuns::refuse_new(const ExecuteRequest& request) {
+	const auto& action = *catalog_.action(kJobStart);
+	if (request.target.pin.contract_version != 1) return refused(ErrorCode::version_unsupported, "対応していない契約の版");
+	if (const auto error = check_values(action.needs, request.args, "args")) return refused(ErrorCode::invalid_argument, error->text());
+	if (request.target.pin != Pin{catalog_.service, action.subject, action.version, catalog_.revision, catalog_.decl_rev, 1}) return refused(ErrorCode::pin_mismatch, "今の宣言と違う");
+	if (!is_hash(request.args.at("definition").get_ref<const std::string&>())) return refused(ErrorCode::invalid_argument, "definition は、登録した中身の SHA-256");
+	if (deps_.now() > request.accept_by) return refused(ErrorCode::expired, "受付の期限を過ぎている");
+	if (request.target.attempt > action.exec.max_attempts) return refused(ErrorCode::precondition_failed, "試行の上限を超えている");
+	if (request.target.attempt == 1) return std::nullopt;
+	const auto previous = find("tenant = ? AND project = ? AND idem = ? AND attempt = CAST(? AS INTEGER)",
+		{request.ctx.tenant, request.ctx.project, request.idem, std::to_string(request.target.attempt - 1)});
+	if (previous && previous->kick == request.previous_kick && previous->result && previous->result->error && previous->result->error->retryable) return std::nullopt;
+	return refused(ErrorCode::precondition_failed, "直前の試行が、始まらなかったと確かめられない");
+}
+
+CallResult<ExecuteReply> JobRuns::accept(const ExecuteRequest& request) {
+	const auto execution = deps_.new_id("exec");
+	const auto at = deps_.now();
+	const auto& args = request.args;
+	Json input = Json::object();
+	if (args.contains("item")) input["item"] = args.at("item");
+	const Json submission = {{"schemaVersion", 1}, {"idempotencyKey", execution}, {"ledgerEpoch", deps_.ledger->status().epoch},
+		{"requester", deps_.owner_started(request.origin.run) ? "owner" : "other"},
+		{"workflow", {{"id", args.at("workflow")}, {"version", args.at("version")}, {"definitionHash", args.at("definition")}}}, {"service", args.at("service")}, {"operation", args.at("operation")},
+		{"profile", args.at("profile")}, {"target", args.at("target")}, {"input", std::move(input)}};
+	if (const auto parsed = session_runs::parse_submission(lapilli::json::stringify(submission)); !parsed.value) return std::unexpected(refused(ErrorCode::invalid_argument, parsed.error));
+	auto insert = db_.prepare("INSERT INTO ana_job_runs (execution, tenant, project, idem, attempt, kick, input_hash, pin, submission, mark, note, status, seq, effect, accepted_at, observed_at) "
+							  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'accepted', 1, 'none', ?, ?)");
+	insert.bind_all(execution, request.ctx.tenant, request.ctx.project, request.idem, request.target.attempt, request.target.kick, request.input_hash,
+		lapilli::json::stringify(to_json(request.target.pin)), lapilli::json::stringify(submission), at, at);
+	insert.run();
+	return reply_of(refresh(find("execution = ?", {execution}).value()));
+}
+
+CallResult<ExecuteReply> JobRuns::execute(const ExecuteRequest& request, const CallAuth&) {
+	return guarded([&]() -> CallResult<ExecuteReply> {
+		const std::lock_guard lock(mutex_);
+		const auto conflict = [](const char* message) { return std::unexpected(refused(ErrorCode::idem_conflict, message)); };
+		const std::vector<std::string> same{request.ctx.tenant, request.ctx.project, request.idem};
+		if (find("tenant = ? AND project = ? AND idem = ? AND input_hash <> ?", {same[0], same[1], same[2], request.input_hash})) return conflict("同じ idem で違う内容");
+		if (auto known = find("tenant = ? AND project = ? AND idem = ? AND attempt = CAST(? AS INTEGER)", {same[0], same[1], same[2], std::to_string(request.target.attempt)})) {
+			if (known->kick != request.target.kick && known->kick != request.previous_kick) return conflict("同じ試行を別の kick で受け付けている");
+			return reply_of(refresh(std::move(*known)));
+		}
+		if (find("tenant = ? AND project = ? AND kick = ?", {same[0], same[1], request.target.kick})) return conflict("kick が別の依頼に使われている");
+		if (auto failure = refuse_new(request)) return std::unexpected(std::move(*failure));
+		return accept(request);
+	});
+}
+
+CallResult<Snapshot> JobRuns::get_status(const GetStatusRequest& request, const CallAuth&) {
+	return guarded([&]() -> CallResult<Snapshot> {
+		const std::lock_guard lock(mutex_);
+		const auto found = locate(request.ctx, request.target, request.execution);
+		if (!found) return std::unexpected(found.error());
+		if (found->unknown) return std::unexpected(unknown(*found->unknown));
+		if (request.min_seq && found->row.seq < *request.min_seq) return std::unexpected(refused(ErrorCode::not_ready, "まだその版まで進んでいない", true));
+		return replied(snapshot_of(found->row));
+	});
+}
+
+CallResult<ExecuteReply> JobRuns::get_result(const GetResultRequest& request, const CallAuth&) {
+	return guarded([&]() -> CallResult<ExecuteReply> {
+		const std::lock_guard lock(mutex_);
+		const auto found = locate(request.ctx, request.target, request.execution);
+		if (!found) return std::unexpected(found.error());
+		if (found->unknown) return std::unexpected(unknown(*found->unknown));
+		if (!found->row.result) return std::unexpected(refused(ErrorCode::not_ready, "まだ終わっていない", true));
+		if (request.result_id && request.result_id != found->row.result->id) return std::unexpected(refused(ErrorCode::precondition_failed, "resultId が違う"));
+		return reply_of(*found);
+	});
+}
+
+CallResult<CancelReply> JobRuns::cancel(const CancelRequest& request, const CallAuth&) {
+	return guarded([&]() -> CallResult<CancelReply> {
+		const std::lock_guard lock(mutex_);
+		auto found = locate(request.ctx, request.target, request.execution);
+		if (!found) return std::unexpected(found.error());
+		if (found->row.result) return replied(CancelReply{CancelDisposition::already_terminal, snapshot_of(found->row)});
+		if (deps_.now() > request.valid_until) return std::unexpected(refused(ErrorCode::stale_cancel, "取消の期限を過ぎている"));
+		const bool again = found->row.cancel_id.has_value();
+		if (!again) {
+			//先に残す。台帳へ伝えた後に落ちても、誰の取消かが分かる
+			found->row.cancel_id = request.cancel_id;
+			found->row.seq += 1;
+			save(found->row);
+		}
+		if (found->row.request_id) (void)deps_.ledger->cancel(*found->row.request_id, "ana");
+		const auto after = refresh(std::move(found->row));
+		if (after.unknown) return std::unexpected(unknown(*after.unknown));
+		return replied(CancelReply{again ? CancelDisposition::already_requested : CancelDisposition::requested, snapshot_of(after.row)});
+	});
+}
+
+std::optional<JobRunView> JobRuns::view(const std::string& execution) {
+	const std::lock_guard lock(mutex_);
+	const auto row = find("execution = ?", {execution});
+	if (!row) return std::nullopt;
+	const auto found = refresh(*row);
+	return JobRunView{found.row.request_id, found.row.note, found.unknown.has_value()};
+}
+
+} // namespace concordia::ana

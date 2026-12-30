@@ -154,7 +154,9 @@ Workflow ana_flow() {
 	out.back = "フローの定義で決まります。同じ段に入れる回数にも上限があります。";
 	out.source = "運営エンジンの台帳";
 	out.link = "/ana";
-	out.link_label = "運営の画面を開く";
+	out.link_label = "この実行を開く";
+	out.item_link = "/ana#run=";
+	out.ordered = false;
 	return out;
 }
 
@@ -181,7 +183,7 @@ std::vector<Workflow> build() {
 			{{"受付", {"accepted"}, "", ""}, {"起動", {"launching", "launch_unknown"}, "", ""}, {"作業", {"running"}, "", ""}, {"終わり", {"finished"}, "", ""}}),
 		path(id::kProposal, "起動の提案", {{"返事待ち", {"pending", "site_pending"}, "", ""}, {"承認", {"approved"}, "", ""}, {"起動", {"launched"}, "", ""}}, 0),
 		path(id::kKnowledge, "ナレッジフロー",
-			{{"取得", {"fetch"}, "", ""}, {"裏付け", {"evidence"}, "", ""}, {"評価", {"evaluate"}, "", ""}, {"判断", {"review"}, "", ""}, {"済み (全部)", {"done"}, "", ""}}, 3),
+			{{"取得", {"fetch"}, "", ""}, {"裏付け", {"evidence"}, "", ""}, {"評価", {"evaluate"}, "", ""}, {"判断", {"review"}, "", ""}, {"済み累計", {"done"}, "", ""}}, 3),
 		path(id::kConfirm, "動作確認", {{"起動待ち", {"pending"}, "", ""}, {"確認中", {"confirming"}, "", ""}, {"確認済み", {"confirmed"}, "", ""}}, 1),
 		path(id::kDirector, "Director の案件",
 			{{"待ち", {"pending"}, "", ""}, {"進行中", {"active"}, "", ""}, {"止まり", {"blocked"}, "", ""}, {"完了", {"completed"}, "", ""}}, 2)};

@@ -124,6 +124,9 @@ add_library(concordia_core STATIC
 	src/session_runs/contract.cpp
 	src/session_runs/epoch.cpp
 	src/session_runs/ledger.cpp
+	src/state_mirror/envelope.cpp
+	src/state_mirror/mirror.cpp
+	src/state_mirror/revisor_reporter.cpp
 	src/loops/definitions.cpp
 	src/loops/transition.cpp
 	src/loops/step_store.cpp
@@ -482,6 +485,7 @@ add_library(concordia_core STATIC
 	src/http/privacy_routes.cpp
 	src/http/inbox_routes.cpp
 	src/http/not_ported_routes.cpp
+	src/web/screen_bar.cpp
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
 	src/nexus/hook_log.cpp
@@ -692,6 +696,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		session_runs_rules
 		session_runs_flow
 		session_runs_restore
+		state_mirror
+		state_mirror_reporter
 		loops
 		loops_view
 		local_names
@@ -706,6 +712,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		concordia_configure_test(concordia_test_${name})
 		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
 	endforeach()
+	#本物の Revisor とつなぐ試験 (tests/e2e/state_mirror_revisor.mjs) の片側。CTest には入れない
+	add_executable(concordia_state_mirror_trial tests/e2e/state_mirror_trial.cpp)
+	target_link_libraries(concordia_state_mirror_trial PRIVATE concordia_core)
+	concordia_configure_target(concordia_state_mirror_trial)
 	#gh の起動のテストは身代わりの実行ファイルを gh として置く
 	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)
 	concordia_configure_target(concordia_fake_gh)

@@ -1,8 +1,10 @@
 // Domain: ana-engine
 #include "ana/surface/routes.hpp"
 
+#include "ana/surface/answers.hpp"
 #include "ana/surface/page.hpp"
 #include "ana/surface/views.hpp"
+#include "ana/surface/workflow_routes.hpp"
 #include "shared/text.hpp"
 
 #include <lapilli/text.hpp>
@@ -25,23 +27,6 @@ constexpr std::int64_t kMaxHours = 24 * 90;
 constexpr std::int64_t kDefaultHours = 24 * 7;
 constexpr const char* kOperator = "operator";
 
-struct Refusal {
-	int status = 500;
-	std::string error;
-	std::string message;
-};
-template <class T>
-using Allowed = std::expected<T, Refusal>;
-//操作の答え: 応答の本文か、断る理由
-using Outcome = Allowed<Json>;
-
-//エンジンと契約の名前は - で区切る。Cc の応答の error は _ に揃える
-std::unexpected<Refusal> refuse(int status, std::string error, std::string message) {
-	std::ranges::replace(error, '-', '_');
-	return std::unexpected(Refusal{status, std::move(error), std::move(message)});
-}
-std::unexpected<Refusal> invalid(const ContractError& error) { return refuse(422, "invalid_input", error.text()); }
-
 ServerResponse json(int status, const Json& body) {
 	auto response = ServerResponse::json(status, lapilli::json::stringify(body));
 	lapilli::http::set_header(response.headers, "cache-control", "no-store");
@@ -50,7 +35,14 @@ ServerResponse json(int status, const Json& body) {
 ServerResponse error(int status, const std::string& name, const std::string& message) { return json(status, {{"error", name}, {"message", message}}); }
 ServerResponse not_found() { return error(404, "not_found", "ここには何も無い"); }
 ServerResponse respond(const Outcome& outcome) {
-	return outcome ? json(200, *outcome) : error(outcome.error().status, outcome.error().error, outcome.error().message);
+	if (outcome) return json(200, *outcome);
+	const auto& refusal = outcome.error();
+	Json body = {{"error", refusal.error}, {"message", refusal.message}};
+	if (!refusal.problems.empty()) {
+		body["problems"] = Json::array();
+		for (const auto& problem : refusal.problems) body["problems"].push_back({{"path", problem.path}, {"message", problem.message}});
+	}
+	return json(refusal.status, body);
 }
 
 std::vector<std::string_view> segments(std::string_view path) {
@@ -81,7 +73,7 @@ Allowed<std::int64_t> number(const ServerRequest& request, const char* name, std
 //別のサイトの画面からの書込を止める。Cookie だけで動く SSO の人には、同じオリジンの証拠を必ず求める
 std::optional<Refusal> forged(const ServerRequest& request, const http::RequestContext& context) {
 	const auto site = request.header("sec-fetch-site");
-	const Refusal refused{403, "cross_origin", "同じオリジンの画面から送信してください"};
+	const Refusal refused{403, "cross_origin", "同じオリジンの画面から送信してください", {}};
 	if (site && *site != "same-origin") return refused;
 	if (context.web_identity && (!site || request.header("origin") != "https://" + request.header("host").value_or("localhost"))) return refused;
 	return std::nullopt;
@@ -138,11 +130,12 @@ int status_of_start(const std::string& code) {
 }
 
 Outcome Operator::start(const Json& body) const {
-	ObjectReader r(body, "body", {"project", "flow", "startKey", "inputs", "entity", "title", "taskId", "publicationTargetId", "criteria", "preconditionsConfirmed"});
+	ObjectReader r(body, "body", {"project", "flow", "flowDigest", "startKey", "inputs", "entity", "title", "taskId", "publicationTargetId", "criteria", "preconditionsConfirmed"});
 	StartRequest request;
 	request.person = person;
 	request.project = r.id("project");
 	request.flow = r.name("flow");
+	if (r.has("flowDigest")) request.flow_digest = r.hash("flowDigest");
 	request.start_key = r.id("startKey");
 	if (const Json* inputs = r.optional_member("inputs")) {
 		if (inputs->is_object()) request.inputs = *inputs;
@@ -165,6 +158,7 @@ Outcome Operator::start(const Json& body) const {
 	if (!r.ok()) return invalid(*r.error());
 	//権限の無い人のために Actio を読みに行かない
 	if (!operates(request.project)) return refuse(403, "forbidden", "このプロジェクトのフローを始める役割が無い");
+	if (auto refused = workflow_start_problem(runtime, request)) return std::unexpected(std::move(*refused));
 	if (target_id) {
 		const auto* target = runtime.config().target(request.project, *target_id);
 		if (target == nullptr) return refuse(422, "unknown_target", "登録の無い公開の対象: " + *target_id);
@@ -270,6 +264,7 @@ Outcome Operator::rebase(const std::string& id, const Json& body) const {
 
 //path は /v1/ana の下の節
 std::optional<ServerResponse> read_route(Runtime& runtime, const Person& person, const ServerRequest& request, const std::vector<std::string_view>& path) {
+	if (const auto found = read_workflows(runtime, person, path, query(request, "project"))) return respond(*found);
 	if (path.size() == 2 && path[0] == "runs") {
 		const auto view = run_view(runtime, std::string(path[1]));
 		return view ? json(200, *view) : error(404, "run_not_found", "run が無い");
@@ -298,7 +293,8 @@ std::optional<ServerResponse> read_route(Runtime& runtime, const Person& person,
 }
 
 //道に当たる操作。無ければ空
-std::function<Outcome(const Operator&, const Json&)> operation_of(const std::vector<std::string_view>& path) {
+std::function<Outcome(const Operator&, const Json&)> operation_of(const Runtime& runtime, const std::vector<std::string_view>& path) {
+	if (auto found = workflow_operation(runtime, path)) return [found = std::move(found)](const Operator& by, const Json& body) { return found(by.runtime, by.person, body); };
 	if (path.size() == 1 && path[0] == "runs") return [](const Operator& by, const Json& body) { return by.start(body); };
 	if (path.size() == 2 && path[0] == "decisions") return [id = std::string(path[1])](const Operator& by, const Json& body) { return by.answer(id, body); };
 	if (path.size() != 3) return {};
@@ -318,9 +314,9 @@ ServerResponse api(Runtime& runtime, const config::ModeDecision& mode, const Ser
 	const auto person = person_of(mode, context);
 	if (request.method == "GET" || request.method == "HEAD") {
 		if (auto response = read_route(runtime, person, request, path)) return std::move(*response);
-		return operation_of(path) ? error(405, "method_not_allowed", "POST で送る") : not_found();
+		return operation_of(runtime, path) ? error(405, "method_not_allowed", "POST で送る") : not_found();
 	}
-	const auto operation = operation_of(path);
+	const auto operation = operation_of(runtime, path);
 	if (request.method != "POST") return error(405, "method_not_allowed", "GET か POST だけ");
 	if (!operation) return not_found();
 	if (const auto refused = forged(request, context)) return respond(std::unexpected(*refused));
@@ -335,13 +331,15 @@ ServerResponse api(Runtime& runtime, const config::ModeDecision& mode, const Ser
 	return response;
 }
 
-ServerResponse page(const ServerRequest& request) {
+ServerResponse page(const Runtime& runtime, const ServerRequest& request) {
 	if (request.method != "GET" && request.method != "HEAD") return error(405, "method_not_allowed", "GET だけ");
 	const auto nonce = shared::random_uuid();
-	auto response = ServerResponse::text(200, page_html(nonce), "text/html; charset=utf-8");
+	const bool studio = request.path == "/ana/workflows";
+	const web::Screens screens{runtime.loops_page(), true};
+	auto response = ServerResponse::text(200, studio ? workflow_html(nonce, screens, runtime.workflows() != nullptr) : page_html(nonce, screens), "text/html; charset=utf-8");
 	const std::pair<const char*, std::string> headers[] = {{"cache-control", "no-store"},
 		{"content-security-policy", "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce +
-			"'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
+			"'; connect-src '" + (studio && runtime.workflows() == nullptr ? "none" : "self") + "'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"},
 		{"referrer-policy", "no-referrer"}, {"x-content-type-options", "nosniff"}};
 	for (const auto& [name, value] : headers) lapilli::http::set_header(response.headers, name, value);
 	return response;
@@ -364,7 +362,7 @@ ServerResponse handle(Runtime& runtime, const config::ModeDecision& mode, const 
 	//公開側には、組み込んでいないときと同じ答えを返す
 	if (context.public_side && !(runtime.config().public_host && context.web_identity)) return ServerResponse::json(404, R"({"error":"not_found"})");
 	try {
-		if (request.path == "/ana") return page(request);
+		if (request.path == "/ana" || request.path == "/ana/workflows") return page(runtime, request);
 		if (under(request.path, "/v1/ana")) return api(runtime, mode, request, context);
 		return not_found();
 	} catch (const std::exception& failure) {

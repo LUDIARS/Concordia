@@ -1,0 +1,37 @@
+{
+  "schema": "1.0.0",
+  "flow": "build-count",
+  "version": 1,
+  "flowDigest": "74636e15b09be958411e921e93cc7bfbd0b0d0dfc1ff02a10a783b80b831051b",
+  "provider": "build",
+  "trigger": "build.finished",
+  "triggerDigest": "0012dd1da431295a0b024373a1e6ffa3c96f9c8428051eea1da3f7901933f0e1",
+  "skills": {
+    "build.count.read": {
+      "service": "build",
+      "version": "1.0.0",
+      "declRev": "0012dd1da431295a0b024373a1e6ffa3c96f9c8428051eea1da3f7901933f0e1",
+      "effect": "read",
+      "evidence": [
+        "ready"
+      ]
+    },
+    "metrics.count.check": {
+      "service": "metrics",
+      "version": "1.0.0",
+      "declRev": "be8fd5d60f1a936721d874db54b7b5fc421c2519286c17602eeae928b3391962",
+      "effect": "read",
+      "evidence": [
+        "valid"
+      ]
+    }
+  },
+  "binding": {
+    "revision": 1,
+    "data": [
+      "count"
+    ]
+  },
+  "runtimeAI": false,
+  "maxWrites": 0
+}

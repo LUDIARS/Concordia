@@ -89,13 +89,8 @@ constexpr const char* kBody = R"HTML(
 </div>
 )HTML";
 
-//部品と、サーバーとのやり取り
-constexpr const char* kScriptBase = R"JS(
+constexpr const char* kElements = R"JS(
 "use strict";
-const TOKEN_KEY = "concordia-admin-token";	//Web の画面と同じ置き場 (このタブの間だけ)
-const $ = (id) => document.getElementById(id);
-const state = { runs: [], decisions: [], verified: false, detail: null, seen: "", pending: null, busy: false, asking: false };
-
 //値は必ず文字として入れる
 function el(tag, props, ...children) {
 	const node = document.createElement(tag);
@@ -104,12 +99,20 @@ function el(tag, props, ...children) {
 		if (name === "on") node.addEventListener("click", value);
 		else node.setAttribute(name, value === true ? "" : String(value));
 	}
-	for (const child of children.flat()) {
+	for (const child of children.flat(Infinity)) {
 		if (child === undefined || child === null || child === false || child === "") continue;
 		node.append(child instanceof Node ? child : document.createTextNode(String(child)));
 	}
 	return node;
 }
+
+)JS";
+
+//部品と、サーバーとのやり取り
+constexpr const char* kScriptBase = R"JS(
+const TOKEN_KEY = "concordia-admin-token";	//Web の画面と同じ置き場 (このタブの間だけ)
+const $ = (id) => document.getElementById(id);
+const state = { runs: [], decisions: [], verified: false, detail: null, seen: "", pending: null, busy: false, asking: false };
 
 function readToken() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
 function keepToken(value) {
@@ -397,11 +400,24 @@ arrive();
 
 } // namespace
 
-std::string page_html(const std::string& nonce) {
+std::string workflow_html(const std::string& nonce, const web::Screens& screens, bool live) {
+	std::string out = "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\">"
+					  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>ワークフロー — Concordia</title>";
+	out += "<style nonce=\"" + nonce + "\">" + kStyle + std::string(web::screen_bar_style());
+#include "studio_style.inc"
+	out += "</style></head><body>" + web::screen_bar(web::Screen::workflows, screens) + "<main id=\"studio\"></main><dialog></dialog><script nonce=\"" + nonce + "\">" + kElements + "const cc = " + (live ? "true" : "false") + ";\n";
+#include "studio_script.inc"
+	if (live) {
+#include "studio_live.inc"
+	} else out += "let mode = 'sample';\ndraw();\n";
+	return out + "</script></body></html>";
+}
+
+std::string page_html(const std::string& nonce, const web::Screens& screens) {
 	std::string out = "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n"
 					  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>運営 — Concordia</title>\n";
-	out += "<style nonce=\"" + nonce + "\">" + kStyle + "</style>\n</head>\n<body>" + kBody;
-	out += "<script nonce=\"" + nonce + "\">" + kScriptBase + kScriptHome + kScriptDetail + "</script>\n</body>\n</html>\n";
+	out += "<style nonce=\"" + nonce + "\">" + kStyle + ":root{--screens-width:56rem}" + std::string(web::screen_bar_style()) + "</style>\n</head>\n<body>" + web::screen_bar(web::Screen::operations, screens) + kBody;
+	out += "<script nonce=\"" + nonce + "\">" + kElements + kScriptBase + kScriptHome + kScriptDetail + "</script>\n</body>\n</html>\n";
 	return out;
 }
 

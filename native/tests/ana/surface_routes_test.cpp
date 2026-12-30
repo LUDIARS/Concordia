@@ -2,6 +2,7 @@
 // 運営の HTTP: 本人の決め方と権限の表、書込の守り、読む口の中身。要求の構造体を直接渡す。
 #include "ana/surface/routes.hpp"
 #include "ana/surface_bench.hpp"
+#include "web/screen_bar.hpp"
 
 using namespace concordia;
 using namespace concordia::ana;
@@ -27,7 +28,7 @@ http::RequestContext context_of(Who who) {
 }
 
 config::ModeDecision solo() { return {config::Mode::solo, "owner-1"}; }
-config::ModeDecision org() { return {config::Mode::org, std::nullopt}; }
+config::ModeDecision org_mode() { return {config::Mode::org, std::nullopt}; }
 
 ServerRequest get(const std::string& target) {
 	ServerRequest out;
@@ -73,7 +74,7 @@ struct Http {
 	std::string decision_path() { return "/v1/ana/decisions/" + bench.decision().id; }
 };
 
-const std::vector<std::string> kReads{"/v1/ana/runs", "/v1/ana/decisions", "/v1/ana/services", "/v1/ana/flows", "/v1/ana/metrics", "/ana"};
+const std::vector<std::string> kReads{"/v1/ana/runs", "/v1/ana/decisions", "/v1/ana/services", "/v1/ana/flows", "/v1/ana/metrics", "/ana", "/ana/workflows"};
 
 } // namespace
 
@@ -88,10 +89,10 @@ LAPILLI_TEST("who the person is") {
 		return person.id == id && person.verified == verified;
 	};
 	LAPILLI_CHECK(check(solo(), Who::token, "owner-1", true));
-	LAPILLI_CHECK(check(org(), Who::token, "", false));	//組織では、管理トークンは誰の証明にもならない
+	LAPILLI_CHECK(check(org_mode(), Who::token, "", false));	//組織では、管理トークンは誰の証明にもならない
 	LAPILLI_CHECK(check(solo(), Who::local, "", false));
-	LAPILLI_CHECK(check(org(), Who::local, "", false));
-	LAPILLI_CHECK(check(org(), Who::sso_reviewer, "reviewer-1", true));
+	LAPILLI_CHECK(check(org_mode(), Who::local, "", false));
+	LAPILLI_CHECK(check(org_mode(), Who::sso_reviewer, "reviewer-1", true));
 	auto both = context_of(Who::sso_reviewer);
 	both.admin_actor = web_sso::AdminActor::Allowed;
 	LAPILLI_CHECK_EQ(surface::person_of(solo(), both).id, std::string("reviewer-1"));	//SSO の人を、トークンで持ち主に読み替えない
@@ -125,7 +126,7 @@ LAPILLI_TEST("starting a run by role") {
 	const auto again = lapilli::json::parse(h.send(start).body);	//ソロの持ち主は、SSO でもトークンでも同じ人
 	LAPILLI_CHECK(again["existing"] == true);
 	LAPILLI_CHECK_EQ(h.refusal(post("/v1/ana/runs", Http::start_body("s2")), 409), std::string("busy"));
-	h.mode = org();
+	h.mode = org_mode();
 	LAPILLI_CHECK_EQ(h.refusal(start, 403, Who::token), std::string("identity_required"));
 }
 
@@ -133,6 +134,10 @@ LAPILLI_TEST("answering a decision by role") {
 	Http h;
 	h.bench.start("release-check");
 	LAPILLI_CHECK(h.read("/v1/ana/decisions")["decisions"][0]["request"] == Json::array({{{"name", "build"}, {"value", "b7"}}}));
+	const auto run_url = "/v1/ana/runs/" + h.read("/v1/ana/runs")["runs"][0]["id"].get<std::string>();
+	const auto pending = h.read(run_url);
+	LAPILLI_CHECK(pending["run"]["status"] == "waiting_person");
+	LAPILLI_CHECK(h.read(run_url)["history"] == pending["history"]);
 	const auto path = h.decision_path();
 	const auto allow = post(path, h.answer_body("allow"));
 	LAPILLI_CHECK_EQ(h.refusal(allow, 403, Who::local), std::string("identity_required"));
@@ -144,6 +149,10 @@ LAPILLI_TEST("answering a decision by role") {
 	LAPILLI_CHECK_EQ(h.refusal(allow, 200, Who::sso_reviewer), std::string());	//同じ回答の送り直し
 	LAPILLI_CHECK_EQ(h.refusal(allow, 409, Who::sso_owner), std::string("conflict"));
 	LAPILLI_CHECK(h.read("/v1/ana/runs")["runs"][0]["status"] == "completed");
+	const auto completed = h.read(run_url);
+	LAPILLI_CHECK(completed["run"]["status"] == "completed");
+	LAPILLI_CHECK(completed["run"]["flowRev"] == pending["run"]["flowRev"]);
+	LAPILLI_CHECK(completed["history"].size() > pending["history"].size());
 }
 
 LAPILLI_TEST("a late answer is refused") {
@@ -352,4 +361,20 @@ LAPILLI_TEST("the page carries a fresh nonce and no outside resources") {
 	LAPILLI_CHECK(!response.body.contains("innerHTML") && !response.body.contains("http://") && !response.body.contains("https://"));
 	LAPILLI_CHECK(!h.send(get("/ana")).body.contains(nonce));
 	LAPILLI_CHECK_EQ(h.refusal(post("/ana"), 405), std::string("method_not_allowed"));
+}
+
+LAPILLI_TEST("workflow drafts stay separate from registered flows and live runs") {
+	Http h;
+	LAPILLI_CHECK(h.send(get("/ana")).body.contains("href=\"/ana/workflows\""));
+	const auto response = h.send(get("/ana/workflows"));
+	LAPILLI_CHECK_EQ(response.status, 200);
+	//上の帯: いまの画面に印を付け、開けない /loops は隠す
+	LAPILLI_CHECK(response.body.contains("href=\"/ana/workflows\" aria-current=\"page\""));
+	LAPILLI_CHECK(response.body.contains("href=\"/loops\" hidden"));
+	LAPILLI_CHECK(concordia::web::screen_bar(concordia::web::Screen::operations, {true, true}).contains("href=\"/loops\">"));
+	const auto policy = lapilli::http::header_value(response.headers, "content-security-policy").value();
+	LAPILLI_CHECK(policy.contains("connect-src 'none'"));
+	LAPILLI_CHECK(!response.body.contains("concordia-admin-token"));
+	LAPILLI_CHECK(!response.body.contains("fetch("));
+	LAPILLI_CHECK_EQ(h.refusal(post("/ana/workflows"), 405), std::string("method_not_allowed"));
 }

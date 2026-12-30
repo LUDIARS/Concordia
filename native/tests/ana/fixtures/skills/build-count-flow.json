@@ -1,0 +1,80 @@
+{
+  "flow": "build-count",
+  "rev": 1,
+  "summary": "Synthetic build-count",
+  "start": {
+    "by": [],
+    "on": [
+      "build.finished"
+    ],
+    "once": "entity"
+  },
+  "inputs": {
+    "event": {
+      "type": "id",
+      "required": true
+    }
+  },
+  "initial": "read",
+  "states": [
+    {
+      "id": "read",
+      "summary": "Read synthetic build count",
+      "ask": "build.count.read",
+      "with": {
+        "event": {
+          "input": "event"
+        }
+      },
+      "result": {
+        "ready": "verify",
+        "failed": "error",
+        "cancelled": "stop",
+        "timed_out": "timeout"
+      }
+    },
+    {
+      "id": "verify",
+      "summary": "Validate count",
+      "ask": "metrics.count.check",
+      "with": {
+        "count": {
+          "ref": "count"
+        }
+      },
+      "result": {
+        "valid": "done",
+        "failed": "error",
+        "cancelled": "stop",
+        "timed_out": "timeout"
+      }
+    },
+    {
+      "id": "done",
+      "summary": "done",
+      "end": "completed"
+    },
+    {
+      "id": "error",
+      "summary": "error",
+      "end": "failed"
+    },
+    {
+      "id": "stop",
+      "summary": "stop",
+      "end": "cancelled"
+    },
+    {
+      "id": "timeout",
+      "summary": "timeout",
+      "end": "timed_out"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "verified",
+      "state": "verify",
+      "outcome": "valid"
+    }
+  ]
+}

@@ -33,6 +33,11 @@ void Engine::add_flow(FlowDefinition flow) {
 	flows_.insert_or_assign(std::move(name), std::move(flow));
 }
 
+void Engine::remove_flow(const std::string& name) {
+	const std::scoped_lock lock(flows_mutex_);
+	flows_.erase(name);
+}
+
 std::vector<FlowDefinition> Engine::flows() const {
 	const std::scoped_lock lock(flows_mutex_);
 	std::vector<FlowDefinition> out;
@@ -92,7 +97,9 @@ Engine::Fixed Engine::fix(const std::string& project, const FlowDefinition& flow
 		if (!state.ask) continue;
 		const auto action = out.actions.find(*state.ask);
 		if (action == out.actions.end() || !action->second || !action->second->exec.write) continue;
-		//書込は、宣言が求めていなくても人の判断を付ける。実サービスの書込は、承認の独立検証が決まるまで開かない
+		//人の登録で範囲を縛った仕事は、登録が許可にあたる (開いている提供者だけ)
+		if (!action->second->auth.human_approval && deps_.services.registered_writes(out.pins.at(*state.ask).service)) continue;
+		//ほかの書込は、宣言が求めていなくても人の判断を付ける。実サービスの書込は、承認の独立検証が決まるまで開かない
 		if (!state.decision) out.errors.push_back({"flow." + state.id + ".decision", "書込には人の判断が要る"});
 		if (!deps_.services.approved_writes(out.pins.at(*state.ask).service)) out.errors.push_back({"flow." + state.id, "このサービスへの書込はまだ有効にしていない"});
 	}
@@ -129,6 +136,7 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 		if (const auto found = flows_.find(request.flow); found != flows_.end()) flow = found->second;
 	}
 	if (!flow) return fail("unknown-flow", "登録の無いフロー: " + request.flow);
+	if (request.flow_digest && *request.flow_digest != flow->digest) return fail("conflict", "確かめた後に、動かす版が変わった");
 	if (!is_id(request.project) || !is_id(request.start_key)) return fail("invalid", "project か startKey の形が違う");
 	const bool by_person = request.by == "person";
 	if (by_person && (!request.person.verified || !deps_.roles(request.person.id, kOperatorRole, request.project))) {
@@ -141,10 +149,16 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 	std::optional<Started> started;
 	std::optional<StartFailure> refused;
 	const auto known_start = [&](LedgerTx& tx) {
-		const auto known = ledger::run_of_start(tx, deps_.policy.tenant, request.project, flow->flow, request.start_key);
+		std::optional<std::string> known;
+		if (request.event_pin) {
+			if (const auto record = tx.load("event-chain", request.start_key)) known = record->at("run").get<std::string>();
+		} else {
+			known = ledger::run_of_start(tx, deps_.policy.tenant, request.project, flow->flow, request.start_key);
+		}
 		if (!known) return false;
 		auto run = ledger::run(tx, *known);
-		if (run->inputs != request.inputs || run->entity != request.entity) refused = StartFailure{"conflict", "同じ開始の鍵で、別の入力の run がある", {}};
+		if (!run || run->tenant != deps_.policy.tenant || run->project != request.project || run->flow != request.flow ||
+			run->inputs != request.inputs || run->entity != request.entity || (request.flow_digest && run->flow_digest != *request.flow_digest) || (by_person && run->requester != request.person.id)) refused = StartFailure{"conflict", "同じ開始の鍵で、別の入力の run がある", {}};
 		else started = Started{std::move(*run), true};
 		return true;
 	};
@@ -158,6 +172,9 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 
 	auto fixed = fix(request.project, *flow);
 	if (!fixed.errors.empty()) return fail("unready", "フローが今の宣言と許可に合わない", std::move(fixed.errors));
+	if (request.event_pin && (request.event_pin->tenant != deps_.policy.tenant || request.event_pin->digest != flow->digest || request.event_pin->actions != fixed.pins)) {
+		return fail("conflict", "承認した定義か提供元が変わった");
+	}
 	if (!by_person && std::ranges::any_of(fixed.actions, [](const auto& item) { return item.second->auth.person; })) {
 		return fail("invalid", "本人の操作が要る主題を含むので、人が始める必要がある");
 	}
@@ -193,6 +210,7 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 		}
 		Run run;
 		run.id = deps_.new_id("run");
+		if (request.event_pin) tx.save("event-chain", request.start_key, {{"run", run.id}, {"actor", request.event_pin->actor_hash}}, {});
 		if (!work) work = Work{deps_.new_id("work"), tenant, request.project, request.title, {}, request.publication, true, {}, now()};
 		run.parent = work->last_run;
 		if (request.basis) work->basis = request.basis;

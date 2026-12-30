@@ -110,7 +110,7 @@ std::optional<ContractError> read_peer(const Json& value, const std::string& pat
 	ObjectReader r(value, path, {"service", "host", "port", "keys", "subjects", "projects", "durableLedger"});
 	WirePeer peer;
 	peer.service = r.id("service");
-	if (peer.service == "revisor" || peer.service == "nexus") r.fail("service", "内蔵の提供者と同じ名前");
+	if (peer.service == "revisor" || peer.service == "nexus" || peer.service == "session-runs") r.fail("service", "内蔵の提供者と同じ名前");
 	if (std::ranges::contains(out.peers, peer.service, &WirePeer::service)) r.fail("service", "同じサービスが 2 つある");
 	peer.host = r.text("host");
 	peer.port = static_cast<std::uint16_t>(r.integer("port", 1, 65535));
@@ -152,7 +152,7 @@ std::optional<ContractError> read_wire(const Json& value, const fs::path& base, 
 }
 
 std::optional<ContractError> read_providers(const Json& value, Config& out) {
-	ObjectReader r(value, "config.providers", {"revisor", "nexus"});
+	ObjectReader r(value, "config.providers", {"revisor", "nexus", "sessionRuns"});
 	const auto one = [&r](std::string_view key, std::set<std::string>& projects) {
 		const Json* provider = r.optional_member(key);
 		if (provider == nullptr) return;
@@ -162,6 +162,7 @@ std::optional<ContractError> read_providers(const Json& value, Config& out) {
 	};
 	one("revisor", out.revisor_projects);
 	one("nexus", out.nexus_projects);
+	one("sessionRuns", out.job_projects);
 	return r.error();
 }
 
@@ -169,7 +170,7 @@ std::optional<ContractError> read_document(const fs::path& path, const SecretRea
 	const auto document = read_json(path, "CONCORDIA_ANA_CONFIG");
 	if (!document) return document.error();
 	const auto base = path.parent_path();
-	ObjectReader r(*document, "config", {"publicHost", "roles", "providers", "targets", "flows", "wire"});
+	ObjectReader r(*document, "config", {"publicHost", "roles", "providers", "targets", "flows", "workflows", "wire"});
 	if (r.has("publicHost")) out.public_host = r.boolean("publicHost");
 	each(r, "roles", [&out](const Json& item, const std::string& at) { return read_role(item, at, out); });
 	each(r, "targets", [&out](const Json& item, const std::string& at) { return read_target(item, at, out); });
@@ -185,6 +186,11 @@ std::optional<ContractError> read_document(const fs::path& path, const SecretRea
 	});
 	if (const Json* providers = r.optional_member("providers")) {
 		if (const auto error = read_providers(*providers, out)) r.adopt(*error);
+	}
+	if (const Json* workflows = r.optional_member("workflows")) {
+		ObjectReader w(*workflows, r.at("workflows"), {"projects"});
+		out.workflow_projects = read_set(w, "projects", is_id, "プロジェクト");
+		if (!w.ok()) r.adopt(*w.error());
 	}
 	if (const Json* wire = r.optional_member("wire"); wire != nullptr && r.ok()) {
 		if (const auto error = read_wire(*wire, base, take_secret, out.wire.emplace())) r.adopt(*error);

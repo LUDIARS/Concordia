@@ -80,6 +80,7 @@ constexpr const char* kBody = R"HTML(
 <div class="wrap">
 	<header>
 		<h1>運営</h1>
+		<a href="/ana/workflows">ワークフロー</a>
 		<p class="soft" id="who"></p>
 	</header>
 	<div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -88,13 +89,8 @@ constexpr const char* kBody = R"HTML(
 </div>
 )HTML";
 
-//部品と、サーバーとのやり取り
-constexpr const char* kScriptBase = R"JS(
+constexpr const char* kElements = R"JS(
 "use strict";
-const TOKEN_KEY = "concordia-admin-token";	//Web の画面と同じ置き場 (このタブの間だけ)
-const $ = (id) => document.getElementById(id);
-const state = { runs: [], decisions: [], verified: false, detail: null, seen: "", pending: null, busy: false, asking: false };
-
 //値は必ず文字として入れる
 function el(tag, props, ...children) {
 	const node = document.createElement(tag);
@@ -109,6 +105,14 @@ function el(tag, props, ...children) {
 	}
 	return node;
 }
+
+)JS";
+
+//部品と、サーバーとのやり取り
+constexpr const char* kScriptBase = R"JS(
+const TOKEN_KEY = "concordia-admin-token";	//Web の画面と同じ置き場 (このタブの間だけ)
+const $ = (id) => document.getElementById(id);
+const state = { runs: [], decisions: [], verified: false, detail: null, seen: "", pending: null, busy: false, asking: false };
 
 function readToken() { try { return sessionStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } }
 function keepToken(value) {
@@ -396,11 +400,21 @@ arrive();
 
 } // namespace
 
+std::string workflow_html(const std::string& nonce) {
+	std::string out = "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\">"
+					  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>ワークフロー — Concordia</title>";
+	out += "<style nonce=\"" + nonce + "\">" + kStyle;
+#include "studio_style.inc"
+	out += "</style></head><body><main id=\"studio\"></main><dialog></dialog><script nonce=\"" + nonce + "\">" + kElements;
+#include "studio_script.inc"
+	return out + "</script></body></html>";
+}
+
 std::string page_html(const std::string& nonce) {
 	std::string out = "<!doctype html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n"
 					  "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>運営 — Concordia</title>\n";
 	out += "<style nonce=\"" + nonce + "\">" + kStyle + "</style>\n</head>\n<body>" + kBody;
-	out += "<script nonce=\"" + nonce + "\">" + kScriptBase + kScriptHome + kScriptDetail + "</script>\n</body>\n</html>\n";
+	out += "<script nonce=\"" + nonce + "\">" + kElements + kScriptBase + kScriptHome + kScriptDetail + "</script>\n</body>\n</html>\n";
 	return out;
 }
 

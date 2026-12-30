@@ -1,5 +1,6 @@
 # Concordia の C++ 版 (native/) をビルドして CTest を回す。
 # Node 版の CI (ci.yml) とは独立。native/ か lib/lapilli の固定が動いたときだけ走る。
+# Windows は、ここでは回さない (2026-12-30 の決定)。本番の置き場の PC の審査で、ビルドと CTest をする。
 name: native
 
 on:
@@ -55,29 +56,6 @@ jobs:
 
       - name: CTest
         run: ctest --test-dir build/native --output-on-failure --timeout 300 --parallel 4
-
-  windows:
-    # 本番の置き場は Windows。Linux と同じテストを MSVC でも回す
-    name: C++23 build and CTest (Windows, MSVC)
-    runs-on: windows-2025
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-
-      - name: Lapilli (固定した版)
-        run: git submodule update --init --depth 1 lib/lapilli
-
-      - name: Install SQLite and OpenSSL (vcpkg)
-        run: vcpkg install sqlite3:x64-windows openssl:x64-windows
-
-      - name: Configure
-        run: cmake -S native -B build/native -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
-
-      - name: Build
-        run: cmake --build build/native --config Release --parallel -- /p:CL_MPCount=4
-
-      - name: CTest
-        run: ctest --test-dir build/native -C Release --output-on-failure --timeout 300 --parallel 4
 
   linux-clang:
     # 規約 (RULE_CODE_CPP §C4.11) が想定するもう 1 つのコンパイラ。std::expected が要るので clang は 19 以上

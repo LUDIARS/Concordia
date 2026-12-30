@@ -4,6 +4,7 @@
 // Cc は LLM のセッションを起こさない
 #pragma once
 #include "actio/runtime.hpp"
+#include "agent_instructions/repository.hpp"
 #include "config/env.hpp"
 #include "control_cards/repository.hpp"
 #include "desk/discord.hpp"
@@ -27,6 +28,8 @@
 namespace concordia::app {
 
 struct DeskRuntimeDeps {
+	agent_instructions::InstructionRepository* muse = nullptr;
+	std::vector<desk::DeskProject> muse_projects;
 	std::function<lapilli::sqlite::Database()> open_db;
 	bool enabled = false;	//CONCORDIA_DESK=1
 	const config::Env* env = nullptr;	//持ち主の確認に使う

@@ -7,6 +7,7 @@
 #include "ana/surface/routes.hpp"
 #include "ana/surface/views.hpp"
 #include "app/desk_runtime.hpp"
+#include "agent_instructions/repository.hpp"
 #include "app/health.hpp"
 #include "app/retention_runtime.hpp"
 #include "app/bounty_runtime.hpp"
@@ -90,6 +91,7 @@
 #include "pr/revisor_work.hpp"
 #include "pr/revisor_write.hpp"
 #include "pr/submission.hpp"
+#include "sessions/repository.hpp"
 #include "shared/repo_origin.hpp"
 #include "pr/sync.hpp"
 #include "shared/secret_box.hpp"
@@ -109,6 +111,7 @@
 #include "taskflow/runtime.hpp"
 #include "teams/commands.hpp"
 #include "teams/runtime.hpp"
+#include "http/local_operator.hpp"
 #include "http/access.hpp"
 #include "http/deploy_routes.hpp"
 #include "http/local_names.hpp"
@@ -117,6 +120,7 @@
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
 #include "http/testing_routes.hpp"
+#include "http/ws_server.hpp"
 #include "line_webhook/runtime.hpp"
 #include "hub/hub_board.hpp"
 #include "hub/hub_card_sink.hpp"
@@ -1207,6 +1211,86 @@ int main() {
 	}
 	if (discord_notify) discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
 	deps.org.headquarters_rest = discord_rest.get();
+	//外部エージェント宛て指令キューと Lictor の会話状況リレーの受け口。Cc を Muse の VM 内でローカル起動し、
+	//  ワークフロー受付 → 指令キュー → Muse 側 hook が pending 行を検知してセッション起動、を成立させるための口。
+	//  専用 DB の表と口を用意するのは CONCORDIA_INSTRUCTIONS=1 / CONCORDIA_SESSIONS=1 のときだけ立てる。
+	//  既定は切 (TS 版と同じ表に書くので、入れ替えまでは本番で点けない)
+	const auto read_flag = [&env](const char* name, bool& enabled) {
+		const auto flag = env.get(name);
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: " << name << " must be 1 or 0\n";
+			return false;
+		}
+		enabled = flag == std::optional<std::string>("1");
+		return true;
+	};
+	bool instructions_enabled = false;
+	bool sessions_enabled = false;
+	if (!read_flag("CONCORDIA_INSTRUCTIONS", instructions_enabled)) return 2;
+	if (!read_flag("CONCORDIA_SESSIONS", sessions_enabled)) return 2;
+	bool cron_agents = false;
+	if (!read_flag("CONCORDIA_CRON_AGENTS", cron_agents)) return 2;
+	if (instructions_enabled && (cron_agents || env.get("CONCORDIA_INSTRUCTIONS_PUBLIC_HOST"))) {
+		std::cerr << "concordia: local Muse queue requires an isolated database and no public or cron intake\n";
+		return 2;
+	}
+	if (instructions_enabled && !kept_db_path) {
+		std::cerr << "concordia: CONCORDIA_INSTRUCTIONS=1 needs CONCORDIA_DB_PATH\n";
+		return 2;
+	}
+	if (sessions_enabled && !kept_db_path) {
+		std::cerr << "concordia: CONCORDIA_SESSIONS=1 needs CONCORDIA_DB_PATH\n";
+		return 2;
+	}
+	//依頼窓口の配信先。muse のときは Actio + 連合台帳の代わりに指令キューへ積む (前提は下で確かめる)
+	bool desk_delivery_muse = false;
+	if (const auto delivery = env.get("CONCORDIA_DESK_DELIVERY")) {
+		if (*delivery == "muse") desk_delivery_muse = true;
+		else if (*delivery != "ledger") {
+			std::cerr << "concordia: CONCORDIA_DESK_DELIVERY must be muse or ledger\n";
+			return 2;
+		}
+	}
+	//Muse の隔離運用で project_codes が空の時だけ初期候補を使う
+	std::vector<desk::DeskProject> desk_project_seed;
+	if (const auto seed = env.get("CONCORDIA_DESK_PROJECTS"); desk_delivery_muse && seed) {
+		try {
+			desk_project_seed = desk::parse_desk_projects_env(*seed);
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 2;
+		}
+	}
+	std::unique_ptr<agent_instructions::InstructionRepository> instruction_repo;
+	std::unique_ptr<sessions::SessionRepository> session_repo;
+	if (instructions_enabled || sessions_enabled) {
+		try {
+			if (instructions_enabled) {
+				auto instruction_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+				agent_instructions::ensure_instruction_schema(instruction_db);
+				instruction_repo = std::make_unique<agent_instructions::InstructionRepository>(std::move(instruction_db));
+			}
+			if (sessions_enabled) {
+				auto session_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+				sessions::ensure_session_schema(session_db);
+				session_repo = std::make_unique<sessions::SessionRepository>(std::move(session_db));
+			}
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: instructions/sessions: " << error.what() << "\n";
+			return 2;
+		}
+	}
+	if (instruction_repo) {
+		deps.instructions.repo = instruction_repo.get();
+		deps.instructions.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		std::cerr << "concordia: agent instructions on (/v1/instructions; register is loopback only)\n";
+	}
+	if (session_repo) {
+		deps.sessions.repo = session_repo.get();
+		deps.sessions.now_ms = shared::now_ms;
+		deps.sessions.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		std::cerr << "concordia: sessions on (/v1/sessions, /v1/stat, /v1/monitor/conflicts, ws /ws; no chat/delegation)\n";
+	}
 	//依頼窓口 (計画の決定 44、P7h)。DB があれば desk_requests を TS 版の移行と同じ形で作るか確かめ、読む口を立てる。
 	//  受付 (新しい依頼)・人の操作・振り分け (Actio への登録と連合のタスク台帳への積み)・Discord の窓口は CONCORDIA_DESK=1 のときだけ。
 	//  TS 版と同じ desk_requests・discord_config に書くので、入れ替え (P10) までは既定で止める。Cc は LLM のセッションを起こさない
@@ -1223,11 +1307,19 @@ int main() {
 			return 2;
 		}
 	}
+	if (desk_delivery_muse && (!desk_enabled || !instructions_enabled)) {
+		std::cerr << "concordia: CONCORDIA_DESK_DELIVERY=muse needs CONCORDIA_DESK=1 and CONCORDIA_INSTRUCTIONS=1\n";
+		return 2;
+	}
 	std::unique_ptr<app::DeskRuntime> desk_runtime;
 	if (kept_db_path) {
 		app::DeskRuntimeDeps desk_deps;
 		desk_deps.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 		desk_deps.enabled = desk_enabled;
+		if (desk_delivery_muse) {
+			desk_deps.muse = instruction_repo.get();
+			desk_deps.muse_projects = std::move(desk_project_seed);
+		}
 		desk_deps.env = &env;
 		desk_deps.web_base = sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
 		desk_deps.projects = project_codes.get();
@@ -2401,7 +2493,7 @@ int main() {
 	try {
 		const bool enabled = config::read_switch(env, "CONCORDIA_CRON_AGENTS");
 		if (enabled && !(kept_db_path && config_tables && config_tables->can_encrypt())) throw std::runtime_error("CONCORDIA_CRON_AGENTS=1 needs CONCORDIA_DB_PATH and the settings key");
-		if (kept_db_path && config_tables) {
+		if (!instructions_enabled && kept_db_path && config_tables) {
 			app::CronRuntimeDeps cron_deps;
 			cron_deps.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 			cron_deps.enabled = enabled;
@@ -3015,6 +3107,7 @@ int main() {
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
+				http::instructions_routes_need_lane(request) || http::session_routes_need_lane(request) ||
 				http::bot_admin_needs_lane(request) || http::project_codes_need_lane(request) ||
 				http::service_status_needs_lane(request) || http::org_routes_need_lane(request) || http::owner_entry_needs_lane(request) ||
 				http::discussion_routes_need_lane(request) || http::github_routes_need_lane(request) || http::bounty_routes_need_lane(request);
@@ -3098,12 +3191,23 @@ int main() {
 	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
 	if (cron_runtime) handler = cron_runtime->wrap(std::move(handler));	//外部エージェントは専用の鍵で来るので、SSO より前
+	if (session_repo) {
+		http::WsServerDeps ws;
+		ws.sessions = session_repo.get();
+		ws.authorize_upgrade = [&access](const lapilli::http::ServerRequest& request) {
+			if (!http::direct_local(request, {})) return false;
+			const auto auth = access.resolve(request);
+			return !auth.denied && http::local_operator(request, auth.context);
+		};
+		handler = http::with_session_ws(std::move(handler), std::move(ws));
+	}
 	name_options.log = log;
 	handler = http::name_gate(std::move(name_options), std::move(handler));	//知らない名前の要求は、どの口にも着く前に断る
 	lapilli::http::Server server(options, std::move(handler));
 	try {
 		const auto bound = server.listen();
-		std::cerr << "concordia: listening on " << host << ":" << bound << " (mode " << config::mode_name(mode.mode) << ")\n";
+		std::cerr << "concordia: listening on " << host << ":" << bound << " (mode " << config::mode_name(mode.mode)
+				  << (session_repo ? ", ws /ws on the same port" : "") << ")\n";
 	} catch (const lapilli::http::ServerError& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 1;

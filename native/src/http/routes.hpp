@@ -105,6 +105,8 @@
 #include "http/discussion_routes.hpp"
 #include "http/knowledge_routes.hpp"
 #include "http/desk_routes.hpp"
+#include "http/instructions_routes.hpp"
+#include "http/session_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/management_routes.hpp"
 #include "http/sharing_routes.hpp"
@@ -224,6 +226,11 @@ struct RouteDeps {
 	IntegrationAdminDeps integration_admin;
 	//Web の画面 (P8)。null なら配らない (どの道も今まで通り 404)
 	const web::StaticSite* web = nullptr;
+
+	//外部エージェント宛て指令キュー。repo が無ければ /v1/instructions は生やさない (CONCORDIA_INSTRUCTIONS=1)
+	MuseInstructionRouteDeps instructions;
+	//Lictor の会話状況リレーの受け口。repo が無ければ /v1/sessions 等は生やさない (CONCORDIA_SESSIONS=1)
+	SessionRouteDeps sessions;
 };
 
 class Routes {

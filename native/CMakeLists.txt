@@ -296,6 +296,12 @@ add_library(concordia_core STATIC
 	src/http/integration_admin_routes.cpp
 	src/http/testing_routes.cpp
 	src/http/desk_routes.cpp
+	src/agent_instructions/policy.cpp
+	src/agent_instructions/repository.cpp
+	src/http/instructions_routes.cpp
+	src/sessions/repository.cpp
+	src/http/session_routes.cpp
+	src/http/ws_server.cpp
 	src/desk/policy.cpp
 	src/desk/repository.cpp
 	src/desk/service.cpp
@@ -735,6 +741,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		org_notices
 		unicode
 		service_work
+		agent_instructions
+		desk_muse
+		sessions
+		ws_server
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -770,6 +780,8 @@ if(CONCORDIA_NATIVE_TESTS)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
 	target_link_libraries(concordia_test_slack_socket PRIVATE lapilli_boost)
 	target_link_libraries(concordia_test_slack_reconnect PRIVATE lapilli_boost)
+	#/ws のテストは Beast の WebSocket を Lictor の側として使う
+	target_link_libraries(concordia_test_ws_server PRIVATE lapilli_boost)
 endif()
 
 # ANA-Cc (運営エンジン)

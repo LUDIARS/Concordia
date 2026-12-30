@@ -146,6 +146,11 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (request.path == "/v1/federation/tasks" || request.path.rfind("/v1/federation/tasks/", 0) == 0) {
 		return federation_tasks(request, context);
 	}
+	if (auto instructions = handle_instructions(deps_.instructions, request, context)) return std::move(*instructions);
+	// Keep the original Nexus conflict view when a Nexus observation source exists.
+	if (request.path != "/v1/monitor/conflicts" || !deps_.monitor.observations) {
+		if (auto sessions = handle_sessions(deps_.sessions, request, context)) return std::move(*sessions);
+	}
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
 	if (auto shared = handle_nexus_dictionary(deps_.sharing, request, context)) return std::move(*shared);
 	if (auto hooks = handle_hook_log(deps_.hook_log, request, context)) return std::move(*hooks);	//handle_nexus は知らない道を 404 にするので先に

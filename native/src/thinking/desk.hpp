@@ -43,6 +43,16 @@ struct Work {
 	int web_fetch_max_tokens = 20'000;
 };
 
+//環境の PC にしか無い物 (作業コピーの git の記録など) を読む仕事。AI は使わない。答えは Reply::json
+struct ReadWork {
+	std::string feature;
+	std::string key;	//Work と同じく、同じ名前なら 1 つの仕事
+	std::string kind;	//何を読むか (git-log など)。環境は、読んでよいと決めた種類だけを受ける
+	Json params = Json::object();	//命令ではなく、何が欲しいかだけを書く。読み方は環境が決める
+	int timeout_ms = 60'000;
+	std::optional<std::int64_t> wait_ms;
+};
+
 enum class Outcome {
 	Answered,
 	NoKey,	//使えない: 組織の API キーが無い、または CONCORDIA_AI が切
@@ -60,6 +70,8 @@ struct Reply {
 	std::string model;
 	std::string reason;	//符号 (stopped・http_429・empty_answer・tool_limit・cancelled など)
 	[[nodiscard]] bool ok() const { return outcome == Outcome::Answered; }
+	//委託する仕事を受ける環境が、まだ無い。つながれば動く
+	[[nodiscard]] bool closed() const { return outcome == Outcome::Unavailable && reason == "closed"; }
 	//人が設定か上限を直すまで、頼み直しても動かない
 	[[nodiscard]] bool blocked() const { return outcome == Outcome::NoKey || outcome == Outcome::Unavailable || outcome == Outcome::BudgetRefused; }
 	//人に見せる文。金額と上限の値は入れない
@@ -76,6 +88,8 @@ public:
 	virtual std::optional<Reply> ask(const Work& work) = 0;
 	//環境に委託する口か。委託なら、答えまで何時間も待つことがあり、管制が上げ直しても仕事は続く。機能は、待っていることを人に見せる
 	[[nodiscard]] virtual bool delegated() const { return false; }
+	//読む仕事を頼む。ask と同じ形で、委託でない口は受けない (closed)
+	virtual std::optional<Reply> read(const ReadWork& work);
 	//答えが要らなくなった仕事をやめる。もう始まっていても、答えは受け取らない。無い仕事なら何もしない
 	virtual void cancel(const std::string& /*feature*/, const std::string& /*key*/) {}
 	//待っている理由を人に見せる文。待っていない・分からないなら空

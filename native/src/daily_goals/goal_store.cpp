@@ -157,6 +157,18 @@ std::optional<Checkpoint> GoalStore::last_checkpoint(const std::string& goal_id,
 	return row ? std::optional(checkpoint_from(*row)) : std::nullopt;
 }
 
+void GoalStore::keep_judging(const Judging& judging) {
+	exec("INSERT OR REPLACE INTO daily_goal_judgings (goal_id,at,evidence) VALUES (?,?,?)", {judging.goal_id, judging.at, judging.evidence ? Json(text(to_json(*judging.evidence))) : Json(nullptr)});
+}
+void GoalStore::forget_judging(const std::string& goal_id) { exec("DELETE FROM daily_goal_judgings WHERE goal_id=?", {goal_id}); }
+std::vector<GoalStore::Judging> GoalStore::judgings() {
+	std::vector<Judging> out;
+	for (const auto& row : store_.read([](Tx& tx) { return tx.query("SELECT * FROM daily_goal_judgings"); })) {
+		out.push_back({row.at("goal_id").get<std::string>(), row.at("at").get<std::int64_t>(), row.at("evidence").is_null() ? std::nullopt : std::optional(evidence_from(json_of(row, "evidence")))});
+	}
+	return out;
+}
+
 void GoalStore::add_timeline(const std::string& goal_id, std::int64_t at, const std::string& line) {
 	exec("INSERT INTO daily_goal_timeline (goal_id,at,text) VALUES (?,?,?)", {goal_id, at, lapilli::text::js_slice(line, 0, 300)});
 }

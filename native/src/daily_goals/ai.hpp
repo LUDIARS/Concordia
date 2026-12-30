@@ -1,6 +1,7 @@
 // Domain: daily-goal-run
 // デイリーゴールの AI の 2 か所: 投稿の読み取りと、進み具合の判定 (TS 版 src/daily-goal-run/{goal-extraction,progress-judge}.ts。計画の決定 71)。
 //   - 「考える仕事」として 1 回だけ頼む。答えがまだなら nullopt、使えないときは理由を付けた失敗を返す
+//   - 委託していて、受ける環境がまだ無いだけなら、失敗にせず待つ (nullopt)
 //   - 判定の材料は目標・証跡・時間だけ。証跡など人の書いた文は「資料」として区切り、指示として読ませない (CC-DG-INV-06)
 //   - 答えの中身の検査は reading (引用) と judgment (証跡のキー) が行う
 // Thread-safety: 頼む口 (thinking::Desk) と同じ。待たない
@@ -9,6 +10,10 @@
 #include "thinking/desk.hpp"
 
 namespace concordia::daily_goals {
+
+//考える仕事の名前 (thinking::Work::feature)
+inline constexpr const char* kReadingFeature = "daily_goal_reading";
+inline constexpr const char* kJudgeFeature = "daily_goal_judge";
 
 struct ExtractionResult {
 	std::optional<Extracted> extracted;

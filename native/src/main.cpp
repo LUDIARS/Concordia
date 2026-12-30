@@ -2125,7 +2125,7 @@ int main() {
 	try {
 		if (delegated_thinking) {
 			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, ai_runtime->work_budget(), log);
-			std::cerr << "concordia: thinking work is delegated to Nexus through the workers (knowledge flow, knowledge search)\n";
+			std::cerr << "concordia: thinking work is delegated to Nexus through the workers (knowledge flow, knowledge search, daily goals)\n";
 		}
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
@@ -2190,7 +2190,7 @@ int main() {
 			goals.revisor = revisor_reader.reader();
 			goals.actio = actio_runtime.get();
 			goals.staff = staff_repo.get();
-			goals.desk = &ai_runtime->desk();
+			goals.desk = &thinking_desk;
 			goals.memoria_url = env.get("CONCORDIA_MEMORIA_URL").value_or("http://127.0.0.1:5180");
 			goals.fetch = memoria_fetch(goals.memoria_url);
 			goals.log = log;

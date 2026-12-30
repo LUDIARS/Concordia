@@ -77,7 +77,9 @@ std::string pack(const Work& work) {
 		{"maxTokens", work.max_tokens}, {"timeoutMs", work.timeout_ms}, {"webSearchUses", work.web_search_uses}, {"webFetchUses", work.web_fetch_uses}, {"webFetchMaxTokens", work.web_fetch_max_tokens}});
 }
 
-std::variant<Verdict, std::string> read_verdict(const Json& body, bool structured) {
+std::string pack(const ReadWork& work) { return lapilli::json::stringify(Json{{"contract", kContract}, {"read", work.kind}, {"params", work.params}, {"timeoutMs", work.timeout_ms}}); }
+
+std::variant<Verdict, std::string> read_verdict(const Json& body, bool structured, bool reading) {
 	if (!body.is_object()) return std::string("invalid_body");
 	const auto named = std::find_if(kOutcomes.begin(), kOutcomes.end(), [name = text(body, "outcome")](const Named& item) { return name == item.name; });
 	if (named == kOutcomes.end()) return std::string("invalid_outcome");
@@ -90,7 +92,7 @@ std::variant<Verdict, std::string> read_verdict(const Json& body, bool structure
 	reply.outcome = named->outcome;
 	reply.model = text(body, "model");
 	//始められなかった仕事には、モデルが無いことがある
-	if (reply.outcome == Outcome::Answered || !reply.model.empty()) {
+	if ((reply.outcome == Outcome::Answered && !reading) || !reply.model.empty()) {
 		if (!exact_model(reply.model)) return std::string("invalid_model");
 	}
 	if (reply.outcome != Outcome::Answered) {

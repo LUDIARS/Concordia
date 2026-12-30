@@ -6,6 +6,7 @@
 #include "daily_goals/texts.hpp"
 #include "http/daily_goal_routes.hpp"
 #include "settings_support.hpp"
+#include "thinking_support.hpp"
 
 #include <lapilli/test/check.hpp>
 #include <lapilli/text.hpp>
@@ -356,7 +357,8 @@ struct FakeDiscord {
 
 struct Scenario {
 	const Json& data = fixture();
-	TempDb files;
+	std::shared_ptr<TempDb> files;
+	FakeNexus* nexus;	//あれば、考える仕事を本物の台帳に頼む
 	std::int64_t now = 0;
 	int ids = 0;
 	Json ports{{"evidence", Json{{"items", Json::array()}, {"taskStatuses", Json::object()}, {"unavailable", Json::array()}}},
@@ -364,8 +366,8 @@ struct Scenario {
 		{"sections", Json::array()}, {"enabled", true}};
 	Json calls = Json::array();
 	FakeDiscord discord;
-	org::Store store{prepared(files.open()), integer_columns()};
-	org::Store reader{files.open(), integer_columns()};
+	org::Store store{prepared(files->open()), integer_columns()};
+	org::Store reader{files->open(), integer_columns()};
 	Service service{store, {[this] { return now; }, [this] { return "id-" + std::to_string(++ids); }}, make_ports()};
 	bool soon = false;
 	std::unique_ptr<DiscordSurface> surface;
@@ -382,6 +384,21 @@ struct Scenario {
 		return out;
 	}
 	Ports make_ports() {
+		Ports out = other_ports();
+		if (!nexus) return out;
+		out.delegate = nexus->ledger.get();
+		out.extract = [this](const std::string& key, const std::string& text) { return extract_goal(*nexus->ledger, key, text); };
+		out.judge = [this](const std::string& key, const JudgeInput& in) { return judge_progress(*nexus->ledger, key, in); };
+		out.evidence = [](const Goal&, std::int64_t, const GitLog* git) {
+			LAPILLI_CHECK(git != nullptr);
+			Evidence found;
+			if (git->ok) found.items = parse_commit_log(git->out);
+			else found.unavailable = {"git"};
+			return found;
+		};
+		return out;
+	}
+	Ports other_ports() {
 		Ports out;
 		out.extract = [this](const std::string&, const std::string& text) {
 			calls.push_back(Json{{"extract", text}});
@@ -416,7 +433,7 @@ struct Scenario {
 			result.url = "http://m/note";
 			return result;
 		};
-		out.evidence = [this](const Goal&, std::int64_t) {
+		out.evidence = [this](const Goal&, std::int64_t, const GitLog*) {
 			if (ports.at("evidence").is_null()) throw std::runtime_error("down");
 			return evidence_from(ports.at("evidence"));
 		};
@@ -425,7 +442,7 @@ struct Scenario {
 		return out;
 	}
 
-	Scenario() {
+	explicit Scenario(FakeNexus* fake = nullptr, std::shared_ptr<TempDb> kept = std::make_shared<TempDb>()) : files(std::move(kept)), nexus(fake) {
 		discord.state = Json{{"saved", nullptr}, {"channels", Json::array({Json{{"id", "100000000000000070"}, {"type", 0}, {"name", "雑談"}, {"topic", nullptr}, {"parent_id", nullptr}},
 			Json{{"id", "100000000000000071"}, {"type", 0}, {"name", "デイリーゴール"}, {"topic", "古い説明"}, {"parent_id", "100000000000000090"}}})}, {"messages", Json::array()}, {"threads", Json::array()}};
 		DiscordDeps deps;
@@ -602,6 +619,159 @@ LAPILLI_TEST("投稿・確認・知らせ・締切・まとめ・口の手順は
 		for (const auto& [list, rows] : step.at("changed").items()) merge(want[list], rows);
 		for (const auto& [list, rows] : want.items()) LAPILLI_CHECK(same(s.discord.state.contains(list) ? s.discord.state.at(list) : s.rows(list), rows, label + " " + list));
 	}
+}
+
+namespace {
+
+constexpr const char* kChannel = "100000000000000071";
+constexpr const char* kUser = "100000000000000001";
+
+//考える仕事を委託しているとき。環境の役は FakeNexus
+struct Delegated {
+	FakeNexus nexus;
+	std::unique_ptr<Scenario> s;
+	std::string date;
+	std::int64_t deadline = 0;
+
+	Delegated() {
+		date = business_date_of(nexus.now, Config{}.boundary);
+		deadline = deadline_of(date, Config{}.boundary);
+		start(std::make_shared<TempDb>());
+		at(deadline - 20 * 60 * 60'000);
+		s->surface->deliver();	//チャンネルを用意する
+	}
+	void start(std::shared_ptr<TempDb> files) {
+		s = std::make_unique<Scenario>(&nexus, std::move(files));
+		s->discord.state["saved"] = "100000000000000071";
+	}
+	void at(std::int64_t now) { s->now = nexus.now = now; }
+	void later(std::int64_t ms) { at(s->now + ms); }
+	void restart() {
+		auto before = std::move(s);
+		nexus.restart();
+		start(before->files);
+		s->discord.state = before->discord.state;
+		s->discord.next_id = before->discord.next_id;
+		s->now = before->now;
+		s->service.restore_checkpoints();
+		s->surface->restore();
+	}
+	void say(const std::string& id, const std::string& channel, const std::string& text, const std::optional<std::string>& parent = std::nullopt) { s->surface->on_message({id, channel, parent, text, kUser, false}); }
+	std::string last_said() { return str(s->discord.state.at("messages").back(), "content"); }
+	std::string timeline(const std::string& goal_id) { return s->service.goals.timeline(goal_id).back().text; }
+};
+
+const std::string kFormatted = "プロジェクト: Cc\nゴール: 委託を通す\n受入条件:\n- 試験が通る";
+
+} // namespace
+
+LAPILLI_TEST("委託した読み取りは、待つ間も次の投稿を扱い、書式の返信ならすぐ登録する") {
+	Delegated d;
+	d.say("300000000000000001", kChannel, "今日は Cc の委託を通します");
+	LAPILLI_CHECK(d.s->surface->waiting() && d.s->discord.state.at("messages").empty());
+	d.say("300000000000000002", kChannel, kFormatted);	//前の読み取りを待たない
+	LAPILLI_CHECK(d.last_said().starts_with("デイリーゴールとして登録しました") && d.s->service.goals.on_date(d.date).size() == 1);
+	d.later(30'000);
+	LAPILLI_CHECK(d.s->surface->advance());
+	LAPILLI_CHECK(d.last_said().starts_with("読み取りを待っています。考える環境の空きを待っています。\nこのスレッドに書式で書けば"));
+	const auto said = d.s->discord.state.at("messages").size();
+	d.s->surface->advance();	//知らせは 1 回だけ
+	LAPILLI_CHECK_EQ(d.s->discord.state.at("messages").size(), said);
+	//同じ下書きのスレッドに書式で書くと、頼んだ読み取りはやめる
+	d.say("300000000000000003", "300000000000000001", kFormatted, kChannel);
+	LAPILLI_CHECK(d.last_said().starts_with("デイリーゴールとして登録しました") && !d.s->surface->waiting());
+	LAPILLI_CHECK(!d.nexus.take() && d.s->service.drafts.waiting().empty() && d.s->service.goals.on_date(d.date).size() == 2);
+}
+
+LAPILLI_TEST("委託した読み取りは、受ける環境が無くても待ち、上げ直しても続け、締切で終える") {
+	Delegated d;
+	d.nexus.open = false;
+	d.say("300000000000000001", kChannel, "プロジェクトは Cc、今日のゴールは委託を通すこと、受入条件は試験が通ること");
+	d.later(30'000);
+	d.s->surface->advance();
+	LAPILLI_CHECK(d.last_said().starts_with("読み取りを待っています。考える仕事を受ける環境がつながるのを待っています。"));
+	d.say("300000000000000002", "300000000000000001", "よろしく", kChannel);	//補足が届いたら、続けた本文で読み直す
+	d.restart();
+	d.nexus.open = true;
+	LAPILLI_CHECK(d.s->surface->waiting() && d.s->surface->advance());
+	const auto asked = d.nexus.take().value();
+	LAPILLI_CHECK(str(asked, "feature") == "daily_goal_reading" && str(asked, "prompt").find("試験が通ること\n\nよろしく") != std::string::npos);
+	const auto quote = [](const char* field, const char* text) { return Json{{"field", field}, {"quote", text}}; };
+	LAPILLI_CHECK_EQ(d.nexus.answer_text(lapilli::json::stringify(Json{{"project", "Cc"}, {"goalText", "委託を通すこと"}, {"acceptance", Json::array({"試験が通ること"})}, {"permissions", Json{{"merge", false}, {"test", false}, {"service", false}, {"deploy", false}}},
+		{"actioTaskIds", Json::array()}, {"quotes", Json::array({quote("project", "Cc"), quote("goalText", "委託を通すこと"), quote("acceptance.0", "試験が通ること")})}})), 200);
+	LAPILLI_CHECK(!d.s->surface->advance() && d.last_said().starts_with("デイリーゴールとして登録しました"));
+	LAPILLI_CHECK(!d.nexus.take());
+
+	d.say("300000000000000004", kChannel, "明日はのんびり Cc を見ます");
+	d.at(d.deadline + 60'000);
+	LAPILLI_CHECK(!d.s->surface->advance() && d.last_said().find("締切を過ぎたため") != std::string::npos && !d.nexus.take());
+}
+
+LAPILLI_TEST("委託した判定は、git を環境に読ませてから頼む。次の確認までに来なければ捨てて頼み直す") {
+	Delegated d;
+	d.say("300000000000000001", kChannel, kFormatted);
+	const auto goal = d.s->service.goals.on_date(d.date).at(0);
+	auto& service = d.s->service;
+	d.later(61 * 60'000);
+	LAPILLI_CHECK_EQ(service.run_checkpoint(goal.id, d.s->now), std::string("waiting"));
+	LAPILLI_CHECK(!d.nexus.take());	//証跡がそろうまで判定は頼まない
+	const auto read = d.nexus.take_read("git-log").value();
+	LAPILLI_CHECK(read.at("params") == (Json{{"repo", goal.repo_path}, {"since", goal.confirmed_at}}) && !read.contains("prompt"));
+	const std::string sha(40, 'a');
+	LAPILLI_CHECK_EQ(d.nexus.answer(Json{{"model", ""}, {"usage", nullptr}, {"text", lapilli::json::stringify(Json{{"log", sha + "\t1798600000\t試験を直す\n"}})}}), 200);
+
+	//ここで管制を上げ直しても、集めた証跡のまま同じ判定を待つ
+	service.advance_checkpoints();
+	d.restart();
+	auto& again = d.s->service;
+	again.advance_checkpoints();
+	LAPILLI_CHECK(!d.nexus.take_read("git-log"));
+	const auto asked = d.nexus.take().value();
+	LAPILLI_CHECK(str(asked, "feature") == "daily_goal_judge" && str(asked, "prompt").find("試験を直す") != std::string::npos);
+	d.later(6 * 60'000);
+	again.advance_checkpoints();
+	LAPILLI_CHECK(d.timeline(goal.id).starts_with("確認: まだ確認できていません。") && again.goals.checkpoints(goal.id).empty());
+	LAPILLI_CHECK_EQ(d.nexus.answer_text(R"({"verdict":"on_track","reason":"進んでいる","acceptance":[]})"), 200);
+	again.advance_checkpoints();
+	LAPILLI_CHECK(again.goals.checkpoints(goal.id).back().kind == "judgment" && again.goals.judgings().empty());
+
+	//受ける環境が無い: git は未取得、判定は待つ。次の確認の時刻に、古い分を捨てて新しい 1 つを頼む
+	d.nexus.open = false;
+	d.later(61 * 60'000);
+	again.tick(d.s->now);
+	again.advance_checkpoints();
+	LAPILLI_CHECK_EQ(again.goals.checkpoints(goal.id).size(), std::size_t{1});
+	d.later(61 * 60'000);
+	again.tick(d.s->now);
+	const auto failed = again.goals.checkpoints(goal.id).back();
+	LAPILLI_CHECK(failed.kind == "judge_failed" && failed.evidence.unavailable == std::vector<std::string>{"git"} && again.alerts.by_goal(goal.id).empty());
+	LAPILLI_CHECK_EQ(again.goals.judgings().size(), std::size_t{1});
+
+	//人が止めたら、頼んだ判定もやめる
+	d.nexus.open = true;
+	again.advance_checkpoints();
+	Actor owner;
+	owner.user_id = kUser;
+	(void)again.stop_by_human(goal.id, owner, d.s->now);
+	again.advance_checkpoints();
+	LAPILLI_CHECK(!d.nexus.take() && again.goals.judgings().empty());
+}
+
+LAPILLI_TEST("委託しているときの締切は、環境が git を読み終えるか、読めないと分かってから止める") {
+	Delegated d;
+	d.say("300000000000000001", kChannel, kFormatted);
+	auto& service = d.s->service;
+	const auto goal = service.goals.on_date(d.date).at(0);
+	d.at(d.deadline + 60'000);
+	service.tick(d.s->now);
+	LAPILLI_CHECK(service.goals.find(goal.id)->active() && !d.nexus.take());	//締切の後に、新しい判定は始めない
+	LAPILLI_CHECK(d.nexus.take_read("git-log").has_value());
+	LAPILLI_CHECK_EQ(d.nexus.answer(Json{{"outcome", "failed"}, {"model", ""}, {"usage", nullptr}, {"reason", "not_allowed"}}), 200);
+	d.later(60'000);
+	service.tick(d.s->now);
+	LAPILLI_CHECK_EQ(service.goals.find(goal.id)->status, std::string("deadline"));
+	LAPILLI_CHECK(service.goals.checkpoints(goal.id).back().evidence.unavailable == std::vector<std::string>{"git"});
+	LAPILLI_CHECK(service.days.find(d.date)->summary_markdown.has_value());
 }
 
 LAPILLI_TEST("表・後から足した列・索引は TS 版と同じ形") {

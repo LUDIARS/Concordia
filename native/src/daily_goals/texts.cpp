@@ -239,6 +239,12 @@ std::string channel_topic() {
 	return "その日の目標を投稿するとデイリーゴールとして登録します (1 投稿 1 ゴール: プロジェクト / ゴール / 受入条件 / 任意で許可・Actio task)。目標が無い日は「目標なし」と投稿。締切は翌朝 4:00。";
 }
 
+std::string reading_wait_reply(const std::string& notice) {
+	Lines out{"読み取りを待っています。" + notice, "このスレッドに書式で書けば、待たずに登録できます。", ""};
+	append(out, posting_guide());
+	return js_join(out, "\n");
+}
+
 std::string draft_reply(const DraftReplyInput& input) {
 	if (input.failure && !input.failure->empty()) {
 		Lines out{"投稿の読み取りに失敗しました (" + *input.failure + ")。推測では登録しません。", "このスレッドで書式どおりに書き直すか、元の投稿を編集してください。", ""};

@@ -73,7 +73,7 @@ std::vector<std::string> commit_log_args(std::int64_t since) {
 	return {"log", "--branches", "--since=@" + std::to_string(since / 1000), "--format=%H%x09%ct%x09%s", "-n", "200", "--"};
 }
 
-Evidence collect_evidence(const EvidencePorts& ports, const Goal& goal, std::int64_t since) {
+Evidence collect_evidence(const EvidencePorts& ports, const Goal& goal, std::int64_t since, const GitLog* git) {
 	std::vector<EvidenceItem> items;
 	Evidence out;
 	const auto add = [&items](std::vector<EvidenceItem> more) { items.insert(items.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end())); };
@@ -92,7 +92,8 @@ Evidence collect_evidence(const EvidencePorts& ports, const Goal& goal, std::int
 		miss("revisor");
 		from("pr_records", [&] { add(pr_evidence(ports.prs_by_session(*goal.session_id), since)); });
 	} else {
-		from("git", [&] { add(parse_commit_log(ports.git(goal.repo_path, commit_log_args(since)))); });
+		if (git && !git->ok) miss("git");
+		else from("git", [&] { add(parse_commit_log(git ? git->out : ports.git(goal.repo_path, commit_log_args(since)))); });
 		std::optional<std::string> origin;
 		from("pr_records", [&] { origin = ports.repo_origin(goal.repo_path); });
 		if (!origin) {

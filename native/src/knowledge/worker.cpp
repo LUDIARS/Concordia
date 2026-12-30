@@ -149,7 +149,7 @@ thinking::Reply Worker::ask(const Job& job, const std::string& stage, thinking::
 	if (reply->ok()) return std::move(*reply);
 	if (reply->reason == "stopping") throw Stopping{};
 	//受ける環境がまだ無いだけなら、つながるまで待つ
-	if (ports_.delegate && reply->outcome == thinking::Outcome::Unavailable && reply->reason == "closed") throw Waiting{};
+	if (ports_.delegate && reply->closed()) throw Waiting{};
 	throw StageFailed{reply->notice(), reply->blocked()};
 }
 

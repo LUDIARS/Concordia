@@ -161,8 +161,8 @@ std::optional<Extracted> parse_extraction(const Json& answer) {
 }
 
 std::optional<ExtractionResult> extract_goal(thinking::Desk& desk, const std::string& key, const std::string& text) {
-	const auto asked = desk.ask(work_of("daily_goal_reading", key, extraction_prompt(text), extraction_schema(), kExtractionTimeoutMs));
-	if (!asked) return std::nullopt;
+	const auto asked = desk.ask(work_of(kReadingFeature, key, extraction_prompt(text), extraction_schema(), kExtractionTimeoutMs));
+	if (!asked || (desk.delegated() && asked->closed())) return std::nullopt;
 	const auto& reply = *asked;
 	if (!reply.ok()) return ExtractionResult{std::nullopt, reason_of(reply)};
 	auto extracted = parse_extraction(quotes_by_field(reply.json.value_or(Json(nullptr))));
@@ -201,10 +201,10 @@ std::string judge_prompt(const JudgeInput& input) {
 }
 
 std::optional<JudgeResult> judge_progress(thinking::Desk& desk, const std::string& key, const JudgeInput& input) {
-	auto work = work_of("daily_goal_judge", key, judge_prompt(input), judge_schema(), kJudgeTimeoutMs);
+	auto work = work_of(kJudgeFeature, key, judge_prompt(input), judge_schema(), kJudgeTimeoutMs);
 	work.wait_ms = kJudgeWaitMs;
 	auto reply = desk.ask(work);
-	if (!reply) return std::nullopt;
+	if (!reply || (desk.delegated() && reply->closed())) return std::nullopt;
 	if (!reply->ok()) return JudgeResult{std::nullopt, reason_of(*reply)};
 	if (!reply->json || !reply->json->is_object()) return JudgeResult{std::nullopt, "判定の結果を解釈できませんでした"};
 	return JudgeResult{std::move(reply->json), ""};

@@ -28,10 +28,24 @@ struct FakeNexus {
 		ledger.reset();
 		ledger = std::make_unique<thinking::Ledger>(files.open(), std::move(options));
 	}
-	//次の仕事を受ける。返るのは渡された入力 (prompt・schema など) に feature を足した物。無ければ nullopt
-	std::optional<Json> take() {
+	//次の考える仕事を受ける。返るのは渡された入力 (prompt・schema など) に feature を足した物。無ければ nullopt
+	std::optional<Json> take() { return next(Json{{"web", true}, {"images", true}}); }
+	//環境で読む仕事を受ける
+	std::optional<Json> take_read(const std::string& kind) { return next(Json{{"reads", Json::array({kind})}}); }
+	//受けた仕事に答える。受けられた番号
+	int answer(const Json& result) {
+		Json body{{"outcome", "answered"}, {"model", "claude-sonnet-5-5"}, {"text", ""}, {"usage", Json{{"input_tokens", 10}, {"output_tokens", 2}}}};
+		body.update(result);
+		return ledger->answer("worker_a", Json{{"op", "finish"}, {"claim", claim_}, {"id", work_.at("id")}, {"inputSha256", work_.at("inputSha256")}, {"result", std::move(body)}}).status;
+	}
+	int answer_text(const std::string& text) { return answer(Json{{"text", text}}); }
+
+private:
+	std::optional<Json> next(Json params) {
 		claim_ = "claim-" + std::string(32, 'a') + std::to_string(++claims_);
-		const auto offered = ledger->answer("worker_a", Json{{"op", "next"}, {"claim", claim_}, {"web", true}, {"images", true}}).body.at("work");
+		params["op"] = "next";
+		params["claim"] = claim_;
+		const auto offered = ledger->answer("worker_a", params).body.at("work");
 		if (offered.is_null()) return std::nullopt;
 		work_ = offered;
 		std::string input;
@@ -42,15 +56,6 @@ struct FakeNexus {
 		out["feature"] = offered.at("feature");
 		return out;
 	}
-	//受けた仕事に答える。受けられた番号
-	int answer(const Json& result) {
-		Json body{{"outcome", "answered"}, {"model", "claude-sonnet-5-5"}, {"text", ""}, {"usage", Json{{"input_tokens", 10}, {"output_tokens", 2}}}};
-		body.update(result);
-		return ledger->answer("worker_a", Json{{"op", "finish"}, {"claim", claim_}, {"id", work_.at("id")}, {"inputSha256", work_.at("inputSha256")}, {"result", std::move(body)}}).status;
-	}
-	int answer_text(const std::string& text) { return answer(Json{{"text", text}}); }
-
-private:
 	static std::string number(int n) { return "00000000-0000-4000-8000-" + std::string(12 - std::to_string(n).size(), '0') + std::to_string(n); }
 	int ids_ = 0;
 	int claims_ = 0;

@@ -381,12 +381,12 @@ struct Scenario {
 	}
 	Ports make_ports() {
 		Ports out;
-		out.extract = [this](const std::string& text) {
+		out.extract = [this](const std::string&, const std::string& text) {
 			calls.push_back(Json{{"extract", text}});
 			const auto error = org::text_of(ports.at("extract"), "error");
 			return error ? ExtractionResult{std::nullopt, *error} : ExtractionResult{extracted_from(ports.at("extract")), ""};
 		};
-		out.judge = [this](const JudgeInput& in) {
+		out.judge = [this](const std::string&, const JudgeInput& in) {
 			calls.push_back(Json{{"judge", Json{{"goalText", in.goal_text}, {"acceptance", in.acceptance}, {"evidence", in.evidence.items.size()}, {"elapsedMinutes", in.elapsed_minutes}, {"remainingMinutes", in.remaining_minutes}}}});
 			const auto error = org::text_of(ports.at("judge"), "error");
 			return error ? JudgeResult{std::nullopt, *error} : JudgeResult{ports.at("judge").at("raw"), ""};

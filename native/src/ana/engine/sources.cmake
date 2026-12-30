@@ -9,7 +9,11 @@ list(APPEND CONCORDIA_ANA_TESTS
 	engine_recovery
 	# 独立の受入 (QA)。入力は tests/ana/acceptance/
 	acceptance_decision
+	acceptance_approval
 	acceptance_recovery
+	acceptance_cancel
+	acceptance_sweep
+	acceptance_contradiction
 	acceptance_work
 	acceptance_storm
 )

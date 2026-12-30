@@ -91,7 +91,10 @@ void answer_function(const SlackDeps& deps, const Json& event) {
 
 Service::Reopened reopen(const SlackDeps& deps, const Json& where) {
 	const auto step = org::text_of(where, "step");
-	return {thread_reply(*deps.api, org::text_of(where, "channel").value_or(""), org::text_of(where, "thread")), step ? step_output(deps, *step) : SearchDone{}};
+	Service::Reopened out;
+	out.reply = thread_reply(*deps.api, org::text_of(where, "channel").value_or(""), org::text_of(where, "thread"));
+	if (step) out.done = step_output(deps, *step);
+	return out;
 }
 
 bool is_trial_action(const Json& payload) {

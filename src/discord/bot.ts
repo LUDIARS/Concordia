@@ -267,7 +267,7 @@ const discordLog = createChildLogger("discord");
 // Discord autocomplete must acknowledge within three seconds. Leave time for
 // formatting and the gateway response even when the local Memoria service stalls.
 const AUTOCOMPLETE_MEMORIA_TIMEOUT_MS = 2_000;
-// warn/error のうち「失敗」 を表すものは reportError 経由で errors チャンネルへも転記.
+// warn/error のうち「失敗」を表すものは reportError 経由で error.reported に集約する。
 // (cost channel unavailable 等の非失敗 warn はノイズになるので looksLikeFailure で除外)
 const log = {
   info: (m: string) => discordLog.info(m),

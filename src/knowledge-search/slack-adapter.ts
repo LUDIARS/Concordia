@@ -10,7 +10,7 @@
  */
 
 import { parseMentionCommand, parseWorkflowQuery } from "./command.js";
-import type { KnowledgeSearchRuntime } from "./runtime.js";
+import type { KnowledgeSearchRuntime } from "./runtime-port.js";
 import type { SearchReplyPort } from "./search-use-case.js";
 import { KNOWLEDGE_TRIAL_ACTION_ID, KNOWLEDGE_TRIAL_BUTTON_LABEL, parseTrialValue, type TrialSpawnPort } from "./trial.js";
 

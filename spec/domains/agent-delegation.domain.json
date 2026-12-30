@@ -5,6 +5,15 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "(^|/)src/api/tendentia-grok-invoke\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/shared/tendentia-caller-token(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)tests/tendentia-grok-delegation\\.test\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)tools/delegation-status-preflight\\.mjs$"
     },
     {
@@ -55,6 +64,7 @@
   ],
   "cardTemplate": "Summarise the agent-delegation domain: delegation prompt context, seeded operating templates, and subsidiary harness policies.",
   "specRefs": [
+    "spec/feature/tendentia-grok-delegation.md",
     "spec/feature/periodic-progress-report.md",
     "spec/feature/daily-vulnerability-intelligence.md",
     "spec/feature/daily-guidance-hygiene.md",

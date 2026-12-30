@@ -460,6 +460,27 @@ LAPILLI_TEST("同じキーで中身が違えば断り、30 日の後も同じキ
 	LAPILLI_CHECK_EQ(w.submit(merged(order, Json{{"profile", "small"}})).error(), std::string("conflict"));
 }
 
+LAPILLI_TEST("ワークフローの試行の番号は、Cc の中からだけ付き、同じ仕事を重ねない") {
+	RunWorld w;
+	w.ready();
+	const Json place{{"workflowRunId", "run-1"}, {"nodeId", "shoot"}, {"attempt", 1}};
+	LAPILLI_CHECK_EQ(w.submit(w.order("shot-0", Json{{"workflowAttempt", place}})).detail(), std::string("body.workflowAttempt: unknown key"));	//外からは名乗れない
+	const auto inside = [&](const std::string& key, const std::string& run, std::int64_t attempt) {
+		auto submission = session_runs::parse_submission(lapilli::json::stringify(w.order(key, Json{{"input", Json{{"date", "shot-1"}}}}))).value.value();
+		submission.workflow_attempt = session_runs::WorkflowAttempt{run, "shoot", attempt};
+		return w.ledger->submit(submission);
+	};
+	using Answer = session_runs::SubmitAnswer::Kind;
+	const auto first = inside("shot-1", "run-1", 1);
+	LAPILLI_CHECK(first.kind == Answer::Recorded);
+	LAPILLI_CHECK_EQ(first.run.at("workflowAttempt"), place);
+	LAPILLI_CHECK(inside("shot-1", "run-1", 1).kind == Answer::Duplicate);
+	LAPILLI_CHECK(inside("shot-1", "run-1", 2).kind == Answer::Conflict);	//同じキーを、別の試行に使い回さない
+	LAPILLI_CHECK(w.submit(w.order("shot-1")).error() == "conflict");
+	const auto other = inside("shot-2", "run-2", 1);	//別の実行からでも、同じ仕事は 1 つずつ
+	LAPILLI_CHECK_EQ(other.run.at("reason").get<std::string>(), std::string("same_request_active"));
+}
+
 LAPILLI_TEST("鍵・資格・ランナーの乱数は、DB・一覧・起動役への答え・ログに出ない") {
 	RunWorld w;
 	w.ready();

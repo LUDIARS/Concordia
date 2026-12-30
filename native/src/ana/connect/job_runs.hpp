@@ -33,6 +33,8 @@ struct JobRunsDeps {
 	session_runs::Ledger* ledger = nullptr;
 	//その run を始めたのが持ち主か。台帳は持ち主の依頼だけを受ける
 	std::function<bool(const std::string& run)> owner_started;
+	//その働きかけが、どの実行のどの工程の何番目か。台帳に無ければ空
+	std::function<std::optional<session_runs::WorkflowAttempt>(const std::string& kick)> place_of;
 	std::function<std::int64_t()> now;
 	std::function<std::string(std::string_view prefix)> new_id;
 };
@@ -64,6 +66,7 @@ private:
 		std::int64_t attempt = 1;
 		std::string pin;
 		std::string submission;	//台帳へ渡す本文。鍵と世代を含む
+		session_runs::WorkflowAttempt place;	//本文とは別に渡す。受けたときの番号のまま変えない
 		std::optional<std::string> request_id;
 		std::string mark;	//最後に見た台帳の状態
 		std::string note;	//人に見せる様子

@@ -68,6 +68,13 @@ struct JobBench {
 		bench.runtime->tick();
 	}
 	std::size_t requests() { return world.admin_view().at("runs").size(); }
+	//要求に付いた、実行・工程・試行の番号。古い順
+	Json attempts() {
+		Json out = Json::array();
+		const auto view = world.admin_view();
+		for (const auto& run : view.at("runs")) out.insert(out.begin(), run.at("workflowAttempt"));
+		return out;
+	}
 	std::string last_state() { return world.admin_view().at("runs").at(0).at("state"); }
 	//予約された物を起動し、ランナーが受けて動かす
 	concordia::test::FakeRunner runner() {
@@ -109,6 +116,7 @@ LAPILLI_TEST("a registered job runs once, and a person sends it back") {
 	}
 	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::completed);
 	LAPILLI_CHECK_EQ(b.requests(), std::size_t{2});	//戻した分だけ、もう 1 回
+	LAPILLI_CHECK_EQ(b.attempts(), Json::array({{{"workflowRunId", id}, {"nodeId", "shoot"}, {"attempt", 1}}, {{"workflowRunId", id}, {"nodeId", "shoot"}, {"attempt", 2}}}));
 	LAPILLI_CHECK_EQ(b.world.starts.load(), 2);
 }
 

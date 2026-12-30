@@ -28,6 +28,12 @@ enum class Kind { OneShot, Service };
 std::string_view name_of(Kind value);
 std::optional<Kind> parse_kind(std::string_view text);
 
+//この要求を出した、運営のワークフローの試行。人が直接出した要求には無い
+struct WorkflowAttempt {
+	std::string run;	//運営エンジンの実行
+	std::string node;	//定義の工程の名前
+	std::int64_t attempt = 1;	//その実行のその工程へ出した働きかけを、1 から数えた番号
+};
 //依頼元が出す要求
 struct Submission {
 	std::string idempotency_key;
@@ -41,8 +47,9 @@ struct Submission {
 	std::string profile;
 	std::string target;
 	std::map<std::string, Json> input;	//文字列・整数・真偽だけ
+	std::optional<WorkflowAttempt> workflow_attempt;	//本文からは読まない (外から名乗らせない)。Cc の中の運営エンジンだけが入れる
 };
-//中身の印。キーと世代は入れない (同じキーで中身が違うことを見分けるため)
+//中身の印。キーと世代は入れない (同じキーで中身が違うことを見分けるため)。試行の番号も入れない (別の実行から同じ仕事を重ねて動かさないため)
 std::string request_hash(const Submission& submission);
 Json input_json(const std::map<std::string, Json>& input);
 

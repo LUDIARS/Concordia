@@ -132,6 +132,22 @@ void Runtime::add_builtin() {
 			read([&](LedgerTx& tx) { run = ledger::run(tx, id); });
 			return run && !deps_.owner.empty() && run->requester == deps_.owner;
 		};
+		options.place_of = [this](const std::string& id) {
+			std::optional<session_runs::WorkflowAttempt> place;
+			read([&](LedgerTx& tx) {
+				const auto kick = ledger::kick(tx, id);
+				if (!kick) return;
+				//同じ工程の中のやり直しも、戻ってきた分も、出した順に 1 つずつ数える
+				std::int64_t number = 0;
+				for (const auto& each : ledger::kicks_of_run(tx, kick->run)) {
+					if (each.state != kick->state) continue;
+					++number;
+					if (each.id == id) break;
+				}
+				place = {kick->run, kick->state, number};
+			});
+			return place;
+		};
 		options.now = deps_.now;
 		options.new_id = new_id;
 		jobs_ = std::make_shared<JobRuns>(open_db(config_), std::move(options));

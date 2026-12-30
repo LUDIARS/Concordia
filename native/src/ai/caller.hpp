@@ -22,25 +22,8 @@
 
 namespace concordia::ai {
 
-enum class Outcome {
-	Answered,
-	NoKey,	//使えない: 組織の API キーが無い、または CONCORDIA_AI が切
-	BudgetRefused,	//予算で止めた。reason は予約の理由
-	ModelRefused,	//安全上の拒否
-	Failed,	//通信・応答の誤り
-};
-
-struct Reply {
-	Outcome outcome = Outcome::Failed;
-	std::string text;
-	std::optional<Json> json;	//schema を渡したとき
-	std::vector<FetchedPage> pages;
-	std::string model;
-	std::string reason;	//符号 (stopped・http_429・empty_answer・tool_limit・cancelled など)
-	[[nodiscard]] bool ok() const { return outcome == Outcome::Answered; }
-	//人に見せる文。金額と上限の値は入れない
-	[[nodiscard]] std::string notice() const;
-};
+using thinking::Outcome;
+using thinking::Reply;
 
 //役割からモデルの ID。環境の CONCORDIA_AI_MODEL_<役割> が既定より優先
 std::map<std::string, std::string> default_models();

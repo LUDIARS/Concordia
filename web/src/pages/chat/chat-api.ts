@@ -1,18 +1,11 @@
 /**
  * Web の会話が呼ぶ口 (C++ 版だけ)。
- * 相手は 2 種類: Cc の AI (spec/feature/cc-assistant-chat.md) と、動いているセッション (spec/feature/nexus-cc-intake.md 第 9 章)。
+ * 相手は、動いている自分のセッション (spec/feature/nexus-cc-intake.md 第 9 章)。
+ * Cc の AI も、自分の Nexus に開いてもらうセッションの 1 つ (spec/feature/cc-assistant-chat.md)。
  */
 import { ccRequest } from "../../lib/cc-request.js";
 
-export interface AssistantThread { id: string; title: string; created_at?: number | string; updated_at: number | string; busy: boolean }
-export interface AssistantOverview { available: boolean; reason: string | null; threads: AssistantThread[] }
-export interface AssistantMessage {
-  id: string;
-  role: "user" | "assistant" | "notice";
-  text: string;
-  created_at: number | string;
-  operations?: Array<{ name: string; ok: boolean }>;
-}
+export interface AssistantOverview { available: boolean; reason: string | null; sites: Array<{ site_id: string; connected: boolean }> }
 
 export interface ChatSession {
   site_id: string;
@@ -23,6 +16,8 @@ export interface ChatSession {
   state: string;
   connected: boolean;
   observed_at: number | string | null;
+  /** Cc の AI との会話として開いたセッションか。 */
+  assistant?: boolean;
 }
 
 export interface SessionPrompt { id: string; options: string[]; multiple: boolean; answered: boolean }
@@ -47,24 +42,25 @@ export interface SessionPage {
 }
 
 export type RequestResult = "pending" | "accepted" | "rejected" | "unknown";
-export interface SentRequest { request_id: string; result: RequestResult; reason?: string | null }
+export interface SentRequest {
+  request_id: string;
+  result: RequestResult;
+  reason?: string | null;
+  /** 開いてもらった会話 (kind が open のとき)。 */
+  site_id?: string;
+  run_id?: string | null;
+}
 export interface PromptAnswer { choices?: number[]; text?: string }
 
 const ASSISTANT = "/v1/chat/assistant";
 const SESSIONS = "/v1/chat/sessions";
 const part = encodeURIComponent;
-const threadPath = (id: string) => `${ASSISTANT}/threads/${part(id)}`;
 const sessionPath = (site: string, run: string) => `${SESSIONS}/${part(site)}/${part(run)}`;
 const post = <T>(path: string, body: unknown) => ccRequest<T>(path, { method: "POST", body });
 
 export const chatApi = {
   assistant: (signal?: AbortSignal) => ccRequest<AssistantOverview>(ASSISTANT, { signal }),
-  createThread: () => post<{ thread: AssistantThread }>(`${ASSISTANT}/threads`, {}),
-  thread: (id: string, signal?: AbortSignal) =>
-    ccRequest<{ thread: AssistantThread; messages: AssistantMessage[] }>(threadPath(id), { signal }),
-  sendToAssistant: (id: string, requestId: string, text: string) =>
-    post<{ request_id: string; accepted: boolean }>(`${threadPath(id)}/messages`, { request_id: requestId, text }),
-  removeThread: (id: string) => ccRequest<{ ok: boolean }>(threadPath(id), { method: "DELETE" }),
+  openAssistant: (requestId: string) => post<SentRequest>(`${ASSISTANT}/sessions`, { request_id: requestId }),
 
   sessions: (signal?: AbortSignal) => ccRequest<{ items: ChatSession[] }>(SESSIONS, { signal }),
   session: (site: string, run: string, after: string | null, signal?: AbortSignal) =>

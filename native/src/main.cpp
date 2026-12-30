@@ -13,7 +13,6 @@
 #include "app/private_rooms_runtime.hpp"
 #include "app/ai_runtime.hpp"
 #include "app/thinking_runtime.hpp"
-#include "app/assistant_chat_runtime.hpp"
 #include "app/auto_loop_runtime.hpp"
 #include "app/session_run_runtime.hpp"
 #include "app/loops_runtime.hpp"
@@ -2132,20 +2131,6 @@ int main() {
 		return 2;
 	}
 	thinking::Desk& thinking_desk = thinking_runtime ? static_cast<thinking::Desk&>(thinking_runtime->ledger()) : ai_runtime->desk();
-	//Web で Cc の AI と話す (計画の決定 83)。道具の口は routes ができてから結ぶ
-	std::unique_ptr<app::AssistantChatRuntime> assistant_chat;
-	try {
-		if (app::assistant_chat_enabled(env)) {
-			assistant_chat = std::make_unique<app::AssistantChatRuntime>(
-				app::AssistantChatRuntimeDeps{lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), &ai_runtime->caller(), log});
-			deps.assistant_chat = assistant_chat->routes();
-			deps.assistant_chat.names = name_options.names;
-			std::cerr << "concordia: assistant chat on (/v1/chat/assistant)\n";
-		}
-	} catch (const std::exception& error) {
-		std::cerr << "concordia: " << error.what() << "\n";
-		return 2;
-	}
 	//CLI と MCP が使うクライアントの鍵 (計画の決定 81)
 	std::unique_ptr<interfaces::ClientStore> interface_clients;
 	std::unique_ptr<shared::Periodic> interface_sweeper;
@@ -2939,7 +2924,6 @@ int main() {
 		return 2;
 	}
 	const http::Routes routes(std::move(deps));
-	if (assistant_chat) assistant_chat->connect(routes);
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
 	//審査のサービスへ書く口 (マージは最長 180 秒) と、入口で Cernere に問い合わせうる公開側の要求は、互いにも上の列にも待たせない
@@ -3081,7 +3065,6 @@ int main() {
 	if (sprint_tick) sprint_tick->start();
 	if (bounty_runtime) bounty_runtime->start();
 	if (ai_runtime) ai_runtime->start();
-	if (assistant_chat) assistant_chat->start();
 	if (daily_goals) daily_goals->start();
 	if (discussion_runtime) discussion_runtime->start();
 	if (knowledge_runtime) knowledge_runtime->start();
@@ -3124,7 +3107,6 @@ int main() {
 	if (sprint_tick) sprint_tick->stop();
 	if (bounty_runtime) bounty_runtime->stop();
 	if (ai_runtime) ai_runtime->stop();
-	if (assistant_chat) assistant_chat->stop();	//道具が使う物を止める前に、動いている往復を終わらせる
 	if (session_run_runtime) session_run_runtime->stop();
 	if (loops_runtime) loops_runtime->stop();
 	if (auto_loop_runtime) auto_loop_runtime->stop();

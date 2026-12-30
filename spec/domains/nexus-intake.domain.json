@@ -8,7 +8,7 @@
       "pathPattern": "(^|/)native/src/nexus/"
     },
     {
-      "pathPattern": "^native/tests/(?:monitor|nexus_gate_facts|nexus_hook_log|nexus_intake|nexus_proposals|nexus_usage|nexus_work|session_chat|session_chat_link)_test\\.cpp$"
+      "pathPattern": "^native/tests/(?:assistant_chat|monitor|nexus_gate_facts|nexus_hook_log|nexus_intake|nexus_proposals|nexus_usage|nexus_work|session_chat|session_chat_link)_test\\.cpp$"
     },
     {
       "pathPattern": "^native/tests/(?:nexus_inbound|session_chat)_support\\.hpp$"

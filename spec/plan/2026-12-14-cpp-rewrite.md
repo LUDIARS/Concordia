@@ -316,6 +316,11 @@
     - 読むだけ。止める・進める口は作らない (決定 88 の「Cc は停止を考えない」と同じ)。段の表は `native/src/loops/definitions.cpp` の 1 つだけが持つ。
     - 組織全体には段ごとの件数だけを見せる。1 件ずつは管理者と、公開側でない手元だけ。
     - 旗は `CONCORDIA_LOOPS` (既定は切)。形は `spec/feature/workflow-loops.md`。
+91. Web の「Cc の AI」との会話は、本人の Nexus が開くセッションを相手にする (決定 71・83・85 をこの点で変える)。利用者の指示 (2026-12-30、原文):「#32 に合わせて外す」(管制の Cc には AI も AI の鍵も置かない)。
+    - Cc は AI を呼ばない。決まりの文と、この会話だけの短い資格を `chat-open` で渡し、会話は決定 83 のセッションの中継で運ぶ。形は `spec/feature/cc-assistant-chat.md` と `spec/feature/nexus-cc-intake.md` の 9.8。
+    - AI が使える操作と見える範囲は、決定 85 のまま。資格の付いた要求だけが通り、人の権限が要る操作は 403。
+    - 表 `assistant_chat_threads`・`assistant_chat_messages` は作らない。会話の正本は Nexus にあり、Cc には残らない。旗 `CONCORDIA_ASSISTANT_CHAT` は `CONCORDIA_SESSION_CHAT=1` が要り、`CONCORDIA_AI` は要らない。
+    - Nexus の側の受け手と、Cc を社内の外に置いたときの道は、まだ無い。
 
 ## 5. Web の画面が呼ぶ口と C++ 版の扱い (P8)
 

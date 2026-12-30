@@ -120,7 +120,6 @@ export function App() {
           <Route path="/work-items" element={<WorkItems />} />
           <Route path="/dictionary" element={<Dictionary />} />
           <Route path="/chat" element={<Chat />} />
-          <Route path="/chat/assistant/:threadId" element={<Chat />} />
           <Route path="/chat/session/:site/:run" element={<Chat />} />
           <Route path="/chores" element={<Chores />} />
           <Route path="/desk" element={<Desk />} />

@@ -33,12 +33,26 @@ std::optional<ChatRequest> ChatRequestBook::find(const std::string& user_id, con
 
 void ChatRequestBook::settle(const std::string& site_id, const std::string& request_id, const std::string& result, const std::optional<std::string>& reason) {
 	for (auto& [key, request] : requests_) {
-		if (request.site_id != site_id || request.request_id != request_id || request.unsent) continue;
+		if (request.site_id != site_id || request.request_id != request_id || request.unsent || request.kind == "open") continue;
 		//決まった結果は変えない。分からなくなった物は、遅れて届いた答えで直す
 		if (request.result != "pending" && request.result != "unknown") continue;
 		request.result = result;
 		request.reason = reason;
 	}
+}
+
+bool ChatRequestBook::settle_open(const std::string& site_id, const std::string& request_id, const std::string& result, const std::optional<std::string>& reason,
+	const std::optional<std::string>& run_id) {
+	bool settled = false;
+	for (auto& [key, request] : requests_) {
+		if (request.site_id != site_id || request.request_id != request_id || request.unsent || request.kind != "open") continue;
+		if (request.result != "pending" && request.result != "unknown") continue;
+		request.result = result;
+		request.reason = reason;
+		request.run_id = run_id;
+		settled = true;
+	}
+	return settled;
 }
 
 void ChatRequestBook::mark_unsent(const std::string& user_id, const std::string& request_id) {

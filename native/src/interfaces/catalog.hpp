@@ -61,6 +61,9 @@ Call call_of(const Operation& operation, const Json& input);
 //要求がどの操作か。道と方法が合い、問い合わせと本文に知らない欄が無いときだけ返す
 const Operation* match_operation(const lapilli::http::ServerRequest& request);
 
+//Web で話している Cc の AI に渡してよい操作か (read と write のうち、AI でも動き、人の承認を飛ばさない物)
+bool offered_to_assistant(const Operation& operation);
+
 //仕様書の第 7 章の表
 std::string catalog_markdown();
 

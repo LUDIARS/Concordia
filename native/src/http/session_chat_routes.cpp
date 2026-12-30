@@ -2,6 +2,8 @@
 #include "http/session_chat_routes.hpp"
 
 #include "http/admin_guard.hpp"
+#include "http/interface_routes.hpp"
+#include "nexus/assistant_guide.hpp"
 #include "nexus/session_view.hpp"
 #include "nexus/visibility.hpp"
 #include "shared/iso_time.hpp"
@@ -25,6 +27,7 @@ namespace {
 
 constexpr std::string_view kSessions = "/v1/chat/sessions";
 constexpr std::string_view kRequests = "/v1/chat/requests";
+constexpr std::string_view kAssistant = "/v1/chat/assistant";
 constexpr std::size_t kBodyLimit = 64 * 1024;
 constexpr std::size_t kMaxRequestId = 100;
 
@@ -65,7 +68,7 @@ struct Caller {
 	[[nodiscard]] bool owns(const std::string& site) const { return std::find(sites.begin(), sites.end(), site) != sites.end(); }
 };
 std::optional<Caller> caller_of(const SessionChatRouteDeps& deps, const RequestContext& context) {
-	if (context.client || !context.viewer.user_id || context.viewer.user_id->empty()) return std::nullopt;
+	if (context.client || context.assistant || !context.viewer.user_id || context.viewer.user_id->empty()) return std::nullopt;
 	Caller caller{*context.viewer.user_id, nexus::own_sites(deps.owners, context.viewer)};
 	if (caller.sites.empty()) return std::nullopt;
 	return caller;
@@ -82,14 +85,28 @@ std::vector<nexus::SessionView> own_sessions(const SessionChatRouteDeps& deps, c
 ServerResponse list(const SessionChatRouteDeps& deps, const Caller& caller) {
 	const auto titles = deps.titles ? deps.titles() : std::map<std::pair<std::string, std::string>, std::string>{};
 	Json items = Json::array();
+	auto opened = deps.passes ? deps.passes->opened_by(caller.user_id) : std::vector<std::pair<std::string, std::string>>{};
 	for (const auto& session : own_sessions(deps, caller)) {
 		const auto& o = session.observation;
-		if (finished(o.state)) continue;
+		const auto mine = std::find(opened.begin(), opened.end(), std::pair{session.site_id, o.native_session_id});
+		const bool assistant = mine != opened.end();
+		if (assistant) opened.erase(mine);
+		if (finished(o.state)) {
+			if (assistant) deps.passes->close(session.site_id, o.native_session_id);
+			continue;
+		}
 		const auto title = titles.find({session.site_id, o.native_session_id});
 		const auto observed = shared::parse_iso_ms(o.observed_at);
 		items.push_back(Json{{"site_id", session.site_id}, {"run_id", o.native_session_id}, {"title", title == titles.end() ? Json(nullptr) : Json(title->second)},
 			{"project", nullable(o.project_key)}, {"provider", o.provider}, {"state", session.stale ? "unknown" : o.state},
-			{"connected", deps.relay->connected(session.site_id)}, {"observed_at", observed ? Json(shared::format_iso_ms(*observed)) : Json(nullptr)}});
+			{"connected", deps.relay->connected(session.site_id)}, {"observed_at", observed ? Json(shared::format_iso_ms(*observed)) : Json(nullptr)},
+			{"assistant", assistant}});
+	}
+	//開いたばかりで、まだ観測に出ていない会話
+	for (const auto& [site, run] : opened) {
+		if (!caller.owns(site)) continue;
+		items.push_back(Json{{"site_id", site}, {"run_id", run}, {"title", nullptr}, {"project", nullptr}, {"provider", nullptr}, {"state", "unknown"},
+			{"connected", deps.relay->connected(site)}, {"observed_at", nullptr}, {"assistant", true}});
 	}
 	return reply(200, Json{{"items", std::move(items)}});
 }
@@ -105,7 +122,7 @@ std::optional<Run> find_run(const SessionChatRouteDeps& deps, const Caller& call
 	for (const auto& session : own_sessions(deps, caller)) {
 		if (session.site_id == site && session.observation.native_session_id == run) return Run{site, run, session.observation.state};
 	}
-	if (deps.relay->watching(site, run)) return Run{site, run, std::nullopt};
+	if (deps.relay->watching(site, run) || (deps.passes && deps.passes->opener(site, run) == caller.user_id)) return Run{site, run, std::nullopt};
 	return std::nullopt;
 }
 
@@ -180,6 +197,13 @@ struct Draft {
 	const char* error = nullptr;
 };
 
+//書く口は、同じオリジンの画面からの JSON だけ
+std::optional<ServerResponse> write_rejection(const ServerRequest& request) {
+	if (!same_origin(request)) return reply(403, Json{{"error", "owner_only"}, {"detail", "同じオリジンの Web 画面から送信してください。"}});
+	if (!is_json_request(request)) return refuse(415, "unsupported_media_type");
+	return std::nullopt;
+}
+
 Draft draft_message(const ServerRequest& request, const Caller& caller, const Run& run, std::int64_t now) {
 	auto body = parse_body(request, {"request_id", "text"});
 	if (body.error) return {std::nullopt, body.error};
@@ -219,7 +243,12 @@ Draft draft_control(const ServerRequest& request, const Caller& caller, const Ru
 }
 
 Json request_json(const nexus::ChatRequest& request) {
-	return Json{{"request_id", request.request_id}, {"kind", request.kind}, {"result", request.result}, {"reason", nullable(request.reason)}};
+	Json out{{"request_id", request.request_id}, {"kind", request.kind}, {"result", request.result}, {"reason", nullable(request.reason)}};
+	if (request.kind == "open") {
+		out["site_id"] = request.site_id;
+		out["run_id"] = nullable(request.run_id);
+	}
+	return out;
 }
 
 ServerResponse write(const SessionChatRouteDeps& deps, const Draft& draft, const Run& run) {
@@ -241,15 +270,63 @@ ServerResponse request_result(const SessionChatRouteDeps& deps, const Caller& ca
 	return found ? reply(200, request_json(*found)) : refuse(404, "not_found");
 }
 
+//開いてもらえる自分の拠点。つながっている物が先
+ServerResponse assistant_overview(const SessionChatRouteDeps& deps, const Caller& caller) {
+	Json sites = Json::array();
+	bool any = false;
+	for (const auto& site : caller.sites) {
+		const bool connected = deps.relay->connected(site);
+		any = any || connected;
+		sites.push_back(Json{{"site_id", site}, {"connected", connected}});
+	}
+	return reply(200, Json{{"available", any}, {"reason", any ? Json(nullptr) : Json("site_offline")}, {"sites", std::move(sites)}});
+}
+
+ServerResponse open_assistant(const SessionChatRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const Caller& caller) {
+	auto body = parse_body(request, {"request_id", "site_id"});
+	if (body.error) return invalid(body.error);
+	const auto known = deps.relay->request(caller.user_id, body.request_id);
+	std::string site;
+	if (const auto* wanted = present(body.value, "site_id")) {
+		if (!wanted->is_string()) return invalid("site_id: string expected");
+		site = wanted->get<std::string>();
+		if (!caller.owns(site)) return refuse(404, "not_found");
+	} else {
+		const auto online = std::find_if(caller.sites.begin(), caller.sites.end(), [&](const std::string& id) { return deps.relay->connected(id); });
+		//もう頼んだ物の聞き直しなら、切れていても前の拠点の結果を返す
+		if (known) site = known->site_id;
+		else if (online != caller.sites.end()) site = *online;
+		else return refuse(503, "site_offline");
+	}
+	//もう頼んだ物の聞き直しには、資格を作らない
+	if (known && !known->unsent) return known->kind == "open" && known->site_id == site ? reply(200, request_json(*known)) : refuse(409, "request_id_reused");
+	const auto token = deps.passes->issue(site, body.request_id, assistant_scope(request, context));
+	if (!token) return refuse(429, "too_many_sessions");
+	const auto response = write(deps, {federation::ChatOpenFrame{body.request_id, caller.user_id, nexus::assistant_guide(), *token, deps.now_ms()}, nullptr}, {site, {}, std::nullopt});
+	if (response.status != 202) deps.passes->revoke(*token);	//新しくは頼んでいない
+	return response;
+}
+
+ServerResponse assistant(const SessionChatRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const Caller& caller, const std::vector<std::string>& parts) {
+	if (!deps.passes) return refuse(503, "assistant_chat_disabled");
+	if (parts.empty()) return request.method == "GET" ? assistant_overview(deps, caller) : refuse(405, "method_not_allowed");
+	if (parts.size() != 1 || parts[0] != "sessions") return refuse(404, "not_found");
+	if (request.method != "POST") return refuse(405, "method_not_allowed");
+	if (auto rejected = write_rejection(request)) return std::move(*rejected);
+	return open_assistant(deps, request, context, caller);
+}
+
 } // namespace
 
 std::optional<ServerResponse> handle_session_chat(const SessionChatRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const auto below = path_below(request.path, kSessions);
 	const auto request_below = path_below(request.path, kRequests);
-	if (!below && !request_below) return std::nullopt;
+	const auto assistant_below = path_below(request.path, kAssistant);
+	if (!below && !request_below && !assistant_below) return std::nullopt;
 	if (!deps.relay || !deps.observations) return refuse(503, "session_chat_disabled");
 	const auto caller = caller_of(deps, context);
 	if (!caller) return refuse(403, "owner_only");
+	if (assistant_below) return assistant(deps, request, context, *caller, path_segments(*assistant_below));
 	const auto parts = path_segments(below ? *below : *request_below);
 	const bool get = request.method == "GET";
 	if (request_below) {
@@ -261,11 +338,11 @@ std::optional<ServerResponse> handle_session_chat(const SessionChatRouteDeps& de
 	if (parts.size() != 2 && !writes) return refuse(404, "not_found");
 	if (writes ? request.method != "POST" : !get) return refuse(405, "method_not_allowed");
 	if (writes) {
-		if (!same_origin(request)) return reply(403, Json{{"error", "owner_only"}, {"detail", "同じオリジンの Web 画面から送信してください。"}});
-		if (!is_json_request(request)) return refuse(415, "unsupported_media_type");
+		if (auto rejected = write_rejection(request)) return std::move(*rejected);
 	}
 	const auto run = find_run(deps, *caller, parts[0], parts[1]);
 	if (!run) return refuse(404, "not_found");
+	if (deps.passes) deps.passes->renew(run->site, run->run, assistant_scope(request, context));
 	if (!writes) return read(deps, request, *caller, *run);
 	const auto now = deps.now_ms();
 	if (parts[2] == "messages") return write(deps, draft_message(request, *caller, *run, now), *run);

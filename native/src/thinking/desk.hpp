@@ -55,8 +55,7 @@ struct ReadWork {
 
 enum class Outcome {
 	Answered,
-	NoKey,	//使えない: 組織の API キーが無い、または CONCORDIA_AI が切
-	Unavailable,	//委託先が使えない。reason は closed (受けるワーカーが無い) か、委託先が付けた符号
+	Unavailable,	//使えない。reason は disabled (委託が切)・closed (受けるワーカーが無い)・委託先が付けた符号
 	BudgetRefused,	//予算で止めた。reason は予約の理由
 	ModelRefused,	//安全上の拒否
 	Failed,	//通信・応答の誤り
@@ -73,7 +72,7 @@ struct Reply {
 	//委託する仕事を受ける環境が、まだ無い。つながれば動く
 	[[nodiscard]] bool closed() const { return outcome == Outcome::Unavailable && reason == "closed"; }
 	//人が設定か上限を直すまで、頼み直しても動かない
-	[[nodiscard]] bool blocked() const { return outcome == Outcome::NoKey || outcome == Outcome::Unavailable || outcome == Outcome::BudgetRefused; }
+	[[nodiscard]] bool blocked() const { return outcome == Outcome::Unavailable || outcome == Outcome::BudgetRefused; }
 	//人に見せる文。金額と上限の値は入れない
 	[[nodiscard]] std::string notice() const;
 };
@@ -82,7 +81,7 @@ struct Reply {
 class Desk {
 public:
 	virtual ~Desk() = default;
-	//頼めるか。頼めなければ理由 (disabled・no_key・budget_unavailable・closed)
+	//頼めるか。頼めなければ理由 (disabled・budget_unavailable・closed)
 	[[nodiscard]] virtual std::optional<std::string> unavailable() const = 0;
 	//まだなら nullopt。頼めないと分かっているときは、その理由の Reply をすぐ返す
 	virtual std::optional<Reply> ask(const Work& work) = 0;
@@ -94,6 +93,14 @@ public:
 	virtual void cancel(const std::string& /*feature*/, const std::string& /*key*/) {}
 	//待っている理由を人に見せる文。待っていない・分からないなら空
 	[[nodiscard]] virtual std::string waiting_notice(const std::string& /*feature*/, const std::string& /*key*/) { return {}; }
+};
+
+//委託が切 (CONCORDIA_DELEGATED_THINKING) のときの口。何も頼まず、使えない理由を返す
+class OffDesk : public Desk {
+public:
+	[[nodiscard]] std::optional<std::string> unavailable() const override { return "disabled"; }
+	std::optional<Reply> ask(const Work& work) override;
+	std::optional<Reply> read(const ReadWork& work) override;
 };
 
 //頼めないときに人へ見せる文。頼めるなら空

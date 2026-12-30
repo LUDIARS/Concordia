@@ -313,9 +313,6 @@ add_library(concordia_core STATIC
 	src/proposals/service.cpp
 	src/proposals/store.cpp
 	src/ai/budget.cpp
-	src/ai/caller.cpp
-	src/ai/desk.cpp
-	src/ai/messages.cpp
 	src/ai/price.cpp
 	src/ai/work_budget.cpp
 	src/thinking/desk.cpp
@@ -523,7 +520,7 @@ add_library(concordia_core STATIC
 	src/app/desk_runtime.cpp
 	src/app/retention_runtime.cpp
 	src/app/bounty_runtime.cpp
-	src/app/ai_runtime.cpp
+	src/app/work_budget_runtime.cpp
 	src/app/thinking_runtime.cpp
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
@@ -721,6 +718,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		concordia_configure_test(concordia_test_${name})
 		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
 	endforeach()
+	#管制の実行ファイルに、AI の宛先と鍵の名前が無いこと (計画の決定 92)
+	add_test(NAME concordia.no_ai_parts COMMAND ${CMAKE_COMMAND}
+		"-DBINARIES=$<TARGET_FILE:concordia>|$<TARGET_FILE:concordia-management-mcp>|$<TARGET_FILE:concordia-cli>|$<TARGET_FILE:concordia-mcp>"
+		-P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckNoAiParts.cmake)
 	#gh の起動のテストは身代わりの実行ファイルを gh として置く
 	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)
 	concordia_configure_target(concordia_fake_gh)

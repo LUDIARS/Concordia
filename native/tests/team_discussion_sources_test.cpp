@@ -1,7 +1,8 @@
 // Domain: team-discussion-conversation
 // チームの議論: Notion・添付・画像の資料と、通しの動き (team_discussion の続き)
-#include "ai/desk.hpp"
+#include "discussion/notion_reads.hpp"
 #include "team_discussion_kit.hpp"
+#include "thinking_support.hpp"
 
 using namespace concordia::test::discussion_kit;
 using namespace concordia;
@@ -338,11 +339,7 @@ struct Whole {
 	FakeNotion notion;
 	std::mutex mutex;
 	std::vector<std::string> logs;
-	std::vector<Json> asked;	//AI への要求
-	std::unique_ptr<org::Store> budget_store;
-	std::unique_ptr<ai::BudgetStore> budget;
-	std::unique_ptr<ai::Caller> caller;
-	std::unique_ptr<ai::CallerDesk> desk;
+	test::StubDesk desk;	//答えを決めておく口。委託の試験では使わない
 	std::unique_ptr<app::DiscussionRuntime> runtime;
 
 	static Json ai_answer(const std::string& prompt) {
@@ -352,28 +349,8 @@ struct Whole {
 		}
 		return R"({"has_diff":true,"summary":"差分","current_summary":"全体"})";
 	}
-	explicit Whole(bool facilitate, bool reply, bool with_key = true, bool with_token = true, thinking::Desk* delegate = nullptr) {
-		auto db = world.files.open();
-		ai::ensure_budget_schema(db);
-		budget_store = std::make_unique<org::Store>(std::move(db), ai::budget_integer_columns());
-		budget = std::make_unique<ai::BudgetStore>(*budget_store, org::Clock{shared::now_ms, shared::random_uuid});
-		for (const char* tier : {"org:anthropic", "self"}) {
-			world.exec(std::string("INSERT INTO org_budget_limits(tier_key,day_set,month_set,month_micro_usd,reserve_micro_usd,updated_at) VALUES ('") + tier + "',1,1,1000000000,0,1)");
-		}
-		ai::Caller::Deps ai_deps;
-		if (with_key) ai_deps.api_key = "key";
-		ai_deps.now_ms = shared::now_ms;
-		ai_deps.fetch = [this](const lapilli::http::ClientRequest& request) {
-			const auto body = lapilli::json::parse(request.body);
-			const auto prompt = body.at("messages").at(0).at("content").back().at("text").get<std::string>();
-			{
-				const std::lock_guard lock(mutex);
-				asked.push_back(body);
-			}
-			return FakeDiscord::answer(200, Json{{"model", "claude-sonnet-5-5"}, {"stop_reason", "end_turn"}, {"content", Json::array({Json{{"type", "text"}, {"text", ai_answer(prompt)}}})}, {"usage", Json{{"input_tokens", 1}, {"output_tokens", 1}}}});
-		};
-		caller = std::make_unique<ai::Caller>(budget.get(), std::move(ai_deps));
-		desk = std::make_unique<ai::CallerDesk>(*caller, shared::now_ms);
+	explicit Whole(bool facilitate, bool reply, bool with_token = true, thinking::Desk* delegate = nullptr) {
+		desk.think = [](const thinking::Work& work) { return test::StubDesk::answered(ai_answer(work.prompt), work.schema.has_value()); };
 		fill(notion);
 		app::DiscussionRuntimeDeps deps;
 		deps.open_db = [this] { return world.files.open(); };
@@ -381,7 +358,7 @@ struct Whole {
 		deps.facilitate = facilitate;
 		deps.reply = reply;
 		if (with_token) deps.notion_token = "secret-token";
-		deps.desk = delegate ? delegate : desk.get();
+		deps.desk = delegate ? delegate : &desk;
 		deps.config = [](const std::string&) { return std::optional<std::string>(R"({"team_a":")" + hex_id(1) + R"("})"); };
 		deps.fetch = [this](const lapilli::http::ClientRequest& request) { return notion.handle(request); };
 		deps.log = [this](const std::string& line) {
@@ -427,16 +404,16 @@ LAPILLI_TEST("届いた質問を記録し、Notion の資料から返事を 1 �
 	const auto& writes = whole.world.discord.writes;
 	LAPILLI_CHECK_EQ(writes.size(), std::size_t{2});
 	LAPILLI_CHECK(writes[0].at("op") == "react" && writes[1].at("op") == "reply" && writes[1].at("body").at("content").get<std::string>().starts_with("コインが増えます。\n\nNotion の該当箇所\nチーム\nクリックでコインが増える。"));
-	LAPILLI_CHECK_EQ(whole.asked.size(), std::size_t{2});
-	LAPILLI_CHECK(!whole.asked[0].at("output_config").contains("format") && whole.asked[1].at("output_config").contains("format") && whole.asked[0].at("model") == "claude-sonnet-5-5");
+	LAPILLI_CHECK_EQ(whole.desk.asked.size(), std::size_t{2});
+	LAPILLI_CHECK(!whole.desk.asked[0].schema && whole.desk.asked[1].schema && whole.desk.asked[0].role == "sonnet");
 	LAPILLI_CHECK_EQ(whole.count("SELECT count(*) FROM team_discussion_messages"), std::int64_t{1});
 	//ほかのサーバー・書き換え・Bot の投稿・ナレッジフローへの指示では返事をしない (止めた後なので何も増えない)
 	whole.runtime->observe("MESSAGE_CREATE", message);
 	LAPILLI_CHECK_EQ(whole.world.discord.writes.size(), std::size_t{2});
 }
 
-LAPILLI_TEST("Notion のトークンか API キーが無ければ、理由を記録して Discord へ何も書かない") {
-	Whole without_token(false, true, true, false);
+LAPILLI_TEST("Notion のトークンが無いか、委託が切なら、理由を記録して Discord へ何も書かない") {
+	Whole without_token(false, true, false);
 	LAPILLI_CHECK(without_token.runtime->describe().find("without Notion: CC_NOTION_TOKEN_TEAM_DISCUSSION is not set") != std::string::npos);
 	without_token.runtime->start();
 	without_token.runtime->observe("MESSAGE_CREATE", Whole::post(shared::now_ms(), 1, "質問です？"));
@@ -444,19 +421,20 @@ LAPILLI_TEST("Notion のトークンか API キーが無ければ、理由を記
 	without_token.runtime->stop();
 	LAPILLI_CHECK(without_token.logged("Notion を使えません") && without_token.world.discord.writes.empty() && without_token.notion.calls.empty());
 
-	Whole without_key(false, true, false);
-	LAPILLI_CHECK(without_key.runtime->describe().find("AI is unavailable (no_key)") != std::string::npos);
-	without_key.runtime->start();
-	without_key.runtime->observe("MESSAGE_CREATE", Whole::post(shared::now_ms(), 1, "質問です？"));
-	LAPILLI_CHECK(without_key.wait([&] { return without_key.logged("classification failed"); }));
-	without_key.runtime->stop();
-	LAPILLI_CHECK(without_key.logged("API キーが設定されていない") && without_key.world.discord.writes.empty() && without_key.asked.empty());
+	thinking::OffDesk off;
+	Whole switched_off(false, true, true, &off);
+	LAPILLI_CHECK(switched_off.runtime->describe().find("AI is unavailable (disabled)") != std::string::npos);
+	switched_off.runtime->start();
+	switched_off.runtime->observe("MESSAGE_CREATE", Whole::post(shared::now_ms(), 1, "質問です？"));
+	LAPILLI_CHECK(switched_off.wait([&] { return switched_off.logged("classification failed"); }));
+	switched_off.runtime->stop();
+	LAPILLI_CHECK(switched_off.logged("委託が切られている") && switched_off.world.discord.writes.empty() && switched_off.desk.asked.empty());
 }
 
 LAPILLI_TEST("委託なら、AI も Notion も管制から呼ばず、環境に考えさせ、読ませて返事をする") {
 	test::FakeNexus nexus;
 	nexus.open = false;
-	Whole whole(false, true, true, true, nexus.ledger.get());
+	Whole whole(false, true, true, nexus.ledger.get());
 	LAPILLI_CHECK_EQ(whole.runtime->describe(), "team discussion: summary off, reply on; reading, summaries and replies are delegated to Nexus and the workers");
 	const auto message = Whole::post(shared::now_ms(), 1, "クリックの効果を確認してもらえますか");
 	whole.world.discord.current[message.at("id").get<std::string>()] = message;
@@ -478,12 +456,12 @@ LAPILLI_TEST("委託なら、AI も Notion も管制から呼ばず、環境に�
 	whole.runtime->stop();
 	LAPILLI_CHECK_EQ(whole.world.discord.writes.size(), std::size_t{2});
 	LAPILLI_CHECK(whole.world.discord.writes[1].at("body").at("content").get<std::string>().starts_with("コインが増えます。\n\nNotion の該当箇所\nまとめ\nクリックでコインが増える。"));
-	LAPILLI_CHECK(whole.asked.empty() && whole.notion.calls.empty());
+	LAPILLI_CHECK(whole.desk.asked.empty() && whole.notion.calls.empty());
 }
 
 LAPILLI_TEST("環境が Notion を読めなければ、手元の資料が無い限り返事をせず、理由を記録する") {
 	test::FakeNexus nexus;
-	Whole whole(false, true, true, true, nexus.ledger.get());
+	Whole whole(false, true, true, nexus.ledger.get());
 	whole.runtime->start();
 	whole.runtime->observe("MESSAGE_CREATE", Whole::post(shared::now_ms(), 1, "質問です？"));
 	LAPILLI_CHECK(whole.wait([&] { return nexus.take().has_value(); }));
@@ -502,7 +480,7 @@ LAPILLI_TEST("旗が両方とも切なら、投稿を集めず何も動かさな
 	whole.runtime->connected();
 	whole.runtime->observe("MESSAGE_CREATE", Whole::post(shared::now_ms(), 1, "質問です？"));
 	whole.runtime->stop();
-	LAPILLI_CHECK(whole.world.discord.writes.empty() && whole.asked.empty() && whole.count("SELECT count(*) FROM team_discussion_messages") == 0);
+	LAPILLI_CHECK(whole.world.discord.writes.empty() && whole.desk.asked.empty() && whole.count("SELECT count(*) FROM team_discussion_messages") == 0);
 	//添付の口は読める
 	LAPILLI_CHECK(whole.runtime->routes().store != nullptr && whole.runtime->routes().attachments != nullptr);
 }

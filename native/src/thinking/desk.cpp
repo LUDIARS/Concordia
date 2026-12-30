@@ -6,10 +6,8 @@ namespace concordia::thinking {
 std::string Reply::notice() const {
 	switch (outcome) {
 		case Outcome::Answered: return {};
-		case Outcome::NoKey:
-			if (reason == "disabled") return "AI の呼び出しが切られているため、AI の処理は使えません (CONCORDIA_AI)。";
-			return "組織の API キーが設定されていないため、AI の処理は使えません。";
 		case Outcome::Unavailable:
+			if (reason == "disabled") return "考える仕事の委託が切られているため、AI の処理は使えません (CONCORDIA_DELEGATED_THINKING)。";
 			if (reason == "closed") return "考える仕事を受ける環境が登録されていないため、AI の処理は使えません。";
 			return "委託先の Nexus が使えないため、AI の処理は使えません。";
 		case Outcome::BudgetRefused:
@@ -33,11 +31,19 @@ std::optional<Reply> Desk::read(const ReadWork& /*work*/) {
 	return out;
 }
 
+std::optional<Reply> OffDesk::ask(const Work& /*work*/) {
+	Reply out;
+	out.outcome = Outcome::Unavailable;
+	out.reason = "disabled";
+	return out;
+}
+std::optional<Reply> OffDesk::read(const ReadWork& /*work*/) { return ask({}); }
+
 std::string unavailable_notice(const Desk* desk) {
 	const auto reason = desk ? desk->unavailable() : std::optional<std::string>("disabled");
 	if (!reason) return {};
 	Reply reply;
-	reply.outcome = *reason == "budget_unavailable" ? Outcome::BudgetRefused : *reason == "closed" ? Outcome::Unavailable : Outcome::NoKey;
+	reply.outcome = *reason == "budget_unavailable" ? Outcome::BudgetRefused : Outcome::Unavailable;
 	reply.reason = *reason;
 	return reply.notice();
 }

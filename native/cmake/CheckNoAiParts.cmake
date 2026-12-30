@@ -1,0 +1,18 @@
+# 管制の実行ファイルに、AI の宛先と AI の API キーの名前が入っていないことを確かめる (計画の決定 92。CTest の concordia.no_ai_parts)。
+# 使い方: cmake "-DBINARIES=<ファイル>|<ファイル>" -P CheckNoAiParts.cmake
+cmake_minimum_required(VERSION 3.25)
+string(REPLACE "|" ";" files "${BINARIES}")
+if(NOT files)
+	message(FATAL_ERROR "BINARIES is empty")
+endif()
+set(FORBIDDEN "api\\.anthropic\\.com|api\\.openai\\.com|api\\.x\\.ai|generativelanguage\\.googleapis\\.com|(ANTHROPIC|OPENAI|XAI|GEMINI|ANALYZER)_API_KEY|x-api-key|anthropic-version")
+foreach(file IN LISTS files)
+	file(STRINGS "${file}" known REGEX "concordia" LIMIT_COUNT 1)
+	if(NOT known)
+		message(FATAL_ERROR "${file}: could not read the text in it")
+	endif()
+	file(STRINGS "${file}" found REGEX "${FORBIDDEN}")
+	if(found)
+		message(FATAL_ERROR "${file} has AI parts: ${found}")
+	endif()
+endforeach()

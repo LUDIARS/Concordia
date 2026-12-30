@@ -10,7 +10,6 @@
 #include "shared/number_text.hpp"
 #include "shared/text.hpp"
 #include "shared/unicode.hpp"
-#include "thinking_support.hpp"
 
 #include <filesystem>
 #include <lapilli/test/check.hpp>

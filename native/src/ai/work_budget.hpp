@@ -12,6 +12,9 @@
 
 namespace concordia::ai {
 
+//役割からモデルの ID。見積もりに使う。環境の CONCORDIA_AI_MODEL_<役割> が既定より優先
+std::map<std::string, std::string> default_models();
+
 class WorkBudget : public thinking::Budget {
 public:
 	//models は役割からモデルの ID

@@ -7,7 +7,6 @@
 // Thread-safety: on_dispatch は Gateway の糸、口は HTTP の糸から呼んでよい。start・stop は 1 本の糸から
 #pragma once
 #include "actio/runtime.hpp"
-#include "ai/caller.hpp"
 #include "federation/task_ledger.hpp"
 #include "http/knowledge_routes.hpp"
 #include "http/slow_lane.hpp"
@@ -22,6 +21,7 @@
 #include "shared/periodic.hpp"
 #include "slack/runtime.hpp"
 #include "staff/authorization.hpp"
+#include "thinking/desk.hpp"
 
 #include <atomic>
 #include <functional>
@@ -43,7 +43,7 @@ struct KnowledgeRuntimeDeps {
 	slack::Runtime* slack = nullptr;	//無ければ Slack では受け付けない
 	std::set<std::string> slack_scopes;	//CC_KNOWLEDGE_SLACK_SCOPES
 	std::function<bool(staff::Platform, const std::string& user_id, staff::StaffCapability)> allowed;
-	ai::Caller* caller = nullptr;
+	thinking::Desk* desk = nullptr;	//考える仕事を頼む口
 	actio::Runtime* actio = nullptr;
 	const projects::ProjectCodesRepository* projects = nullptr;
 	federation::TaskLedger* ledger = nullptr;	//「セッションを起動して試す」の積み先
@@ -70,7 +70,7 @@ public:
 	bool on_dispatch(const notify::GatewayDispatch& dispatch);
 
 	void start();
-	//AI の口を先に止めておくと、呼び出し中の段もすぐ終わる
+	//頼む口を先に止めておくと、答えを待っている検索にも、できなかったと返してから終わる
 	void stop();
 
 private:
@@ -94,7 +94,7 @@ private:
 	std::mutex bot_mutex_;
 	std::optional<std::string> slack_bot_;
 	std::unique_ptr<http::SlowLane> intake_;	//受け取った順に記録する
-	std::unique_ptr<http::SlowLane> answers_;	//検索と回答
+	std::unique_ptr<http::SlowLane> answers_;	//検索 (まとめは search_ の advance が受け取る)
 	std::vector<std::unique_ptr<shared::Periodic>> periodics_;
 };
 

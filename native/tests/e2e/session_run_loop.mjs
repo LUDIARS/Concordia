@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, copyFileSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -38,9 +38,11 @@ const kGate = kRoute !== 'tailnet';
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const kShell = realpathSync('/bin/sh');
-const kDefinition = 'a'.repeat(64);
+const definition_of = (version) => sha256(`definition ${version}`);
 const kWorker = 'concordia_worker_e2e';
 const kSite = 'head-office';
+const kHeavy = 'concordia_worker_heavy'; // 2 台目を使う筋書きだけが上げる
+const kHeavySite = 'heavy-door';
 const kCloudSite = 'cloud-door';
 
 async function until(what, check, ms = 40_000) {
@@ -310,7 +312,7 @@ class World {
 		this.secrets = { box: randomBytes(32).toString('base64'), run: randomBytes(32).toString('hex'), gate: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) };
 		await this.open_control();
 		this.tokens = {};
-		for (const site of [kSite, kCloudSite]) {
+		for (const site of [kSite, kCloudSite, kHeavySite]) {
 			const made = await this.human('/v1/federation/sites', { site_id: site });
 			assert.equal(made.status, 201, JSON.stringify(made.body));
 			this.tokens[site] = made.body.token;
@@ -333,7 +335,7 @@ class World {
 			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), ...this.identity('control'), ...this.more.control,
 			...(kGate
 				? { CONCORDIA_WORKER_GATE_URL: this.wire.url, CONCORDIA_WORKER_GATE_PORT: String(this.ports.workers), CONCORDIA_WORKER_GATE_KEY: this.secrets.gate }
-				: { CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`, CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }]) }),
+				: { CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`, CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }, { service: kHeavy, sites: [kHeavySite] }]) }),
 		});
 		await this.up(this.ports.control, this.control, '管制');
 		assert.ok(listening(this.control.pid).length >= 3); // 数え方が効いていること: 管制は画面・連合・ワーカーの口を待つ
@@ -348,9 +350,9 @@ class World {
 		// 子は Web の待受を持たない: TCP の待受が 1 つも無い
 		assert.deepEqual(listening(this.worker.pid), []);
 	}
-	gate_env() { return { CONCORDIA_WORKER_IDENTITY_PATH: this.file('identity.json'), SSL_CERT_FILE: this.wire.ca }; }
-	async run_worker(args, input = '') {
-		const child = this.start('setup', resolve(options.worker), args, this.gate_env(), 'pipe');
+	gate_env(identity = 'identity.json') { return { CONCORDIA_WORKER_IDENTITY_PATH: this.file(identity), SSL_CERT_FILE: this.wire.ca }; }
+	async run_worker(args, input = '', identity) {
+		const child = this.start('setup', resolve(options.worker), args, this.gate_env(identity), 'pipe');
 		let said = '';
 		child.stdout.on('data', (data) => { said += data; });
 		child.stdin.end(input);
@@ -362,6 +364,31 @@ class World {
 		const done = new Promise((ready) => this.cernere.stdout.once('data', ready));
 		this.cernere.stdin.write(`${line}\n`);
 		assert.equal(String(await done).trim(), 'done');
+	}
+	// 2 台目の環境。起動先 heavy と、その口 (heavy.sock)
+	async open_heavy() {
+		if (!this.credentials.heavy) {
+			await this.add_target('heavy', 'worker', kHeavy, kHeavySite);
+			if (kGate) {
+				const made = await this.human(`/v1/admin/worker-nodes/${kHeavy}/assign`, { sites: [kHeavySite] });
+				assert.equal(made.status, 200, JSON.stringify(made.body));
+				await this.in_cernere(`worker ${kHeavy}`);
+				const { code, said } = await this.run_worker(['setup'], `${made.body.workers.find((row) => row.service === kHeavy).invitation}\n`, 'heavy.json');
+				assert.equal(code, 0, this.read('setup.log'));
+				await this.in_cernere(`enroll ${kHeavy} ${/指紋: ([0-9a-f]{64})/.exec(said)[1]}`);
+			} else await this.in_cernere(`worker ${kHeavy}`);
+		}
+		const socket = this.file('heavy.sock');
+		if (!this.heavy_near) this.doors.push(this.heavy_near = await new LocalDoor(this.file('heavy-near.sock'), socket).open());
+		this.heavy = this.start('heavy', resolve(options.worker), [], {
+			CONCORDIA_WORKER_ENDPOINT: socket, CONCORDIA_WORKER_STATE_PATH: this.file('heavy.db'), CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials.heavy,
+			...(kGate ? this.gate_env('heavy.json') : { CONCORDIA_WORKER_NAME: kHeavy, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, ...this.identity(kHeavy) }),
+		});
+		await this.ready(this.heavy, '2 台目のワーカー', async () => (await ask_worker(socket, { call: 'reserved', site: kHeavySite, token: this.tokens[kHeavySite] }).catch(() => null))?.status === 200);
+	}
+	heavy_launcher() {
+		return this.launcher('launcher-heavy', { site: kHeavySite, cc: { worker_endpoint: this.heavy_near.path },
+			targets: { heavy: { type: 'ex-runner', runner: resolve(options.runner), config: this.file('runner-heavy.json'), log_file: this.file('runner-heavy.log') } } });
 	}
 	// 人が管制で拠点を任せ、案内をその機械の標準入力に貼り、出た指紋を Cernere に登録する
 	async register_worker(...more) {
@@ -392,21 +419,21 @@ class World {
 	}
 
 	// 製品。始まった数を 1 行ずつ残す。script の $1 は依頼の名前
-	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10 } = {}) {
-		this.products ??= [];
-		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable: kShell, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', '{input.name}'], cwd: this.dir, describe: { place: 'e2e' } });
+	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a'] } = {}) {
+		this.products = (this.products ?? []).filter((each) => each.operation !== operation);
+		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`)], cwd: this.dir, describe: { place: 'e2e' } });
 		const form = {
-			schemaVersion: 1, id: `flow-${operation}`, name: operation, version: '1', definitionHash: kDefinition, contract: 'personal', ownerWork: true,
+			schemaVersion: 1, id: `flow-${operation}`, name: operation, version, definitionHash: definition_of(version), contract: 'personal', ownerWork: true,
 			limits: { maxConcurrent: 3, maxPerDay: 20, maxConsecutiveFailures: 5 },
 			operations: [{
-				service: 'e2e', operation, kind: 'one-shot', profiles: ['cpu'], targets: ['head-office', 'claude-cloud-a'], inputKeys: ['name'], timeLimitSec, cleanupSec, automatic: true, effects: [],
-				requires: { executableSha256: sha256(readFileSync(kShell)), place: 'e2e' },
+				service: 'e2e', operation, kind: 'one-shot', profiles: ['cpu'], targets, inputKeys, timeLimitSec, cleanupSec, automatic: true, effects: [],
+				requires: { executableSha256: sha256(readFileSync(executable)), place: 'e2e' },
 				eligibility: { repositoryBytes: 1000, standardEnvironment: true, largeDependencyClone: false, heavyWork: false, needsLlm: false, capture: true },
 			}],
 		};
 		const made = await this.human('/v1/admin/session-runs/workflows', form);
 		assert.equal(made.status, 200, JSON.stringify(made.body));
-		for (const [file, where] of [['runner.json', { workerEndpoint: this.near.path }], ['runner-cloud.json', this.egress && { ccUrl: `http://127.0.0.1:${this.egress.port}` }]]) {
+		for (const [file, where] of [['runner.json', { workerEndpoint: this.near.path }], ['runner-heavy.json', { workerEndpoint: this.file('heavy-near.sock') }], ['runner-cloud.json', this.egress && { ccUrl: `http://127.0.0.1:${this.egress.port}` }]]) {
 			if (where) writeFileSync(this.file(file), JSON.stringify({ ...where, logDir: this.file('product-logs'), products: this.products }));
 		}
 	}
@@ -417,10 +444,10 @@ class World {
 		}));
 		return this.start(label, resolve(options.launcher), ['--config', this.file(`${label}.json`)], { E2E_SITE_TOKEN: this.tokens[site] });
 	}
-	async order(name, operation, target = 'head-office') {
+	async order(name, operation, target = 'head-office', { version = '1', input = {} } = {}) {
 		this.epoch ??= (await call(this.ports.control, 'GET', '/v1/session-runs/ledger')).body.ledgerEpoch;
 		const made = await call(this.ports.control, 'POST', '/v1/session-runs', {
-			body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id: `flow-${operation}`, version: '1', definitionHash: kDefinition }, service: 'e2e', operation, profile: 'cpu', target, input: { name } },
+			body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id: `flow-${operation}`, version, definitionHash: definition_of(version) }, service: 'e2e', operation, profile: 'cpu', target, input: { name, ...input } },
 		});
 		assert.equal(made.status, 200, JSON.stringify(made.body));
 		return made.body;
@@ -533,6 +560,80 @@ const scenarios = {
 		const written = readFileSync(w.file('db/mirror.db'), 'latin1') + w.read('worker.log');
 		for (const secret of [w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin]) assert.ok(!written.includes(secret));
 		return '既定は切。入れると、様子と能力が管制の写しに出て、管制・写し・ワーカーのどれが落ちても追いつき、期限の切れた能力は消える';
+	},
+	async versions(w) {
+		const tool = w.file('tool');
+		copyFileSync(kShell, tool);
+		chmodSync(tool, 0o755);
+		await w.product('job', 'sleep 4; exit 0', { executable: tool });
+		w.launcher();
+		const ended = ['succeeded', 'failed', 'unknown'];
+		const one = await w.order('one', 'job');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		// 動いている間に、定義の版とワーカーの版を替える。動いている物は前の版のまま終わる
+		await w.product('job', 'exit 0', { executable: tool, version: '2' });
+		w.more.worker = { EXCUBITOR_SERVICE_VERSION: 'next' };
+		await w.stop(w.worker);
+		await w.open_worker();
+		assert.equal((await w.worker_status()).version, 'next');
+		const first = await w.reach(one.run.requestId, ended, 60_000);
+		assert.deepEqual([first.state, first.workflow.version], ['succeeded', '1']);
+		// 前の版の依頼は、近い版に読み替えずに断る。新しい版は通る
+		const old = await w.order('old', 'job');
+		assert.deepEqual([old.run.state, old.run.reason], ['denied', 'workflow_version_mismatch']);
+		const two = await w.order('two', 'job', 'head-office', { version: '2' });
+		assert.equal((await w.reach(two.run.requestId, ended, 60_000)).state, 'succeeded');
+		// 実行ファイルだけが替わると、登録と違うので始まらない。登録し直すと動く
+		appendFileSync(tool, '\n');
+		const three = await w.order('three', 'job', 'head-office', { version: '2' });
+		await until('許しが出ずに終わる', () => w.near.seen.some((each) => each.call === 'claim' && JSON.parse(each.body).granted === false));
+		await sleep(2000);
+		assert.equal(w.starts('three'), 0);
+		assert.notEqual((await w.run(three.run.requestId)).state, 'succeeded');
+		await w.product('job', 'exit 0', { executable: tool, version: '3' });
+		const four = await w.order('four', 'job', 'head-office', { version: '3' });
+		assert.equal((await w.reach(four.run.requestId, ended, 60_000)).state, 'succeeded');
+		for (const name of ['one', 'two', 'four']) assert.equal(w.starts(name), 1);
+		return '動いている間に定義とワーカーの版を替えても、その仕事は前の版で終わる。前の版の依頼と、登録と違う実行ファイルは始まらない';
+	},
+	async heavy_tests(w) {
+		// 軽い段は本社、重いテストは別の環境。名前ごとの特別扱いは無く、登録した起動先だけで決まる
+		await w.product('light', 'sleep 1; exit 0');
+		await w.product('tests', 'sleep 5; test "$3" != bad', { inputKeys: ['name', 'base', 'head', 'manifest'], targets: ['heavy'] });
+		await w.open_heavy();
+		w.launcher();
+		const heavy = w.heavy_launcher();
+		const ended = ['succeeded', 'failed', 'unknown'];
+		const tests = (name, head) => w.order(name, 'tests', 'heavy', { input: { base: 'b1', head, manifest: 'm1' } });
+		const good = await tests('good', 'h1');
+		await until('重いテストが始まる', () => w.starts('good') === 1);
+		// 重いテストの間も、本社の仕事は進む
+		const light = await w.order('light', 'light');
+		assert.equal((await w.reach(light.run.requestId, ended)).state, 'succeeded');
+		assert.equal(w.running('good').length, 1);
+		// 本社の起動先では、この仕事を頼めない。同じ依頼の送り直しは動かない
+		assert.equal((await w.order('stray', 'tests', 'head-office', { input: { base: 'b1', head: 'h1', manifest: 'm1' } })).run.reason, 'target_out_of_scope');
+		assert.ok((await tests('good', 'h1')).duplicate);
+		// 本社のワーカーは、別の環境に任せた割当を実行できない
+		const attempt = JSON.parse(w.heavy_near.seen.findLast((each) => each.call === 'reserved' && each.body.includes('attemptId')).body).reserved.at(-1).attemptId;
+		const thief = w.start('runner-thief', resolve(options.runner), ['--config', w.file('runner.json')], {}, 'pipe');
+		thief.stdin.end(`${JSON.stringify({ schemaVersion: 1, attemptId: attempt, ledgerEpoch: w.epoch, service: 'e2e', operation: 'tests', profile: 'cpu', target: 'heavy' })}\n`);
+		assert.equal(await thief.gone, 4);
+		assert.equal((await w.reach(good.run.requestId, ended, 60_000)).state, 'succeeded');
+		// 落ちたテストは failed のまま。自動ではやり直さない
+		const bad = await tests('bad', 'bad');
+		assert.equal((await w.reach(bad.run.requestId, ended, 60_000)).state, 'failed');
+		// 任せた環境が居ない間は待つだけで、ほかの環境へは回さない。戻れば 1 回だけ動く
+		await w.stop(heavy);
+		await w.stop(w.heavy, 'SIGKILL');
+		const later = await tests('later', 'h2');
+		await sleep(5000);
+		assert.equal((await w.run(later.run.requestId)).state, 'reserved');
+		await w.open_heavy();
+		w.heavy_launcher();
+		assert.equal((await w.reach(later.run.requestId, ended, 60_000)).state, 'succeeded');
+		for (const name of ['good', 'bad', 'later', 'light']) assert.equal(w.starts(name), 1);
+		return '重いテストだけが別の環境で動き、結果と失敗が管制に返る。その環境が居ない間は待ち、勝手に回さず、やり直さない';
 	},
 	async lost_answers(w) {
 		await w.product('ok', 'sleep 1; exit 0');

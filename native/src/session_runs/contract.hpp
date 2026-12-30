@@ -28,15 +28,13 @@ enum class Kind { OneShot, Service };
 std::string_view name_of(Kind value);
 std::optional<Kind> parse_kind(std::string_view text);
 
-//依頼元が出す要求
-//この依頼が、ワークフローのどの実行の、どの工程の、何回目の働きかけか。運営エンジンが付ける
-struct Step {
-	std::string workflow_run_id;
-	std::string node_id;
+//この要求を出した、運営のワークフローの試行。人が直接出した要求には無い
+struct WorkflowAttempt {
+	std::string run;	//運営エンジンの実行
+	std::string node;	//定義の工程の名前
 	std::int64_t attempt = 1;	//その実行のその工程へ出した働きかけを、1 から数えた番号
 };
-Json step_json(const std::optional<Step>& step);
-
+//依頼元が出す要求
 struct Submission {
 	std::string idempotency_key;
 	std::string ledger_epoch;	//キーを作ったときの世代
@@ -49,9 +47,9 @@ struct Submission {
 	std::string profile;
 	std::string target;
 	std::map<std::string, Json> input;	//文字列・整数・真偽だけ
-	std::optional<Step> step;	//ワークフローの外の依頼には無い
+	std::optional<WorkflowAttempt> workflow_attempt;	//本文からは読まない (外から名乗らせない)。Cc の中の運営エンジンだけが入れる
 };
-//中身の印。キーと世代は入れない (同じキーで中身が違うことを見分けるため)。どの工程からの依頼かも入れない (同じ仕事が 2 つ同時に動かないように)
+//中身の印。キーと世代は入れない (同じキーで中身が違うことを見分けるため)。試行の番号も入れない (別の実行から同じ仕事を重ねて動かさないため)
 std::string request_hash(const Submission& submission);
 Json input_json(const std::map<std::string, Json>& input);
 

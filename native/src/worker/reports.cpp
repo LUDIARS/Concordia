@@ -2,9 +2,6 @@
 // @implements SPEC-CC-WORKER-STATE
 #include "worker/reports.hpp"
 
-#include "chain/json_bridge.hpp"
-#include "chain/revisor_contract.hpp"
-#include "chain/single_call.hpp"
 #include "shared/iso_time.hpp"
 #include "state_mirror/envelope.hpp"
 
@@ -22,24 +19,13 @@ using state_mirror::ReportStep;
 namespace {
 
 constexpr std::int64_t kGeneration = 1;	//身元は接続の鍵で決まる。登録の世代は子に渡らない
-constexpr std::chrono::milliseconds kRevisorWithin{15'000};	//state.wait が 10 秒待つ分より長く
 constexpr std::chrono::milliseconds kSelfPause{5'000};
 constexpr std::chrono::milliseconds kRevisorPause{1'000};	//変わるまで待つのは Revisor の側
 constexpr std::chrono::milliseconds kLongestPause{60'000};
 
-constexpr chain::SinglePeer kRevisorPeer{.service = chain::kRevisorService, .contract_version = chain::kRevisorVersion, .unauthenticated = chain::kRevisorUnauthenticated};
-
 std::string new_epoch() { return lapilli::crypto::base64url_encode(lapilli::crypto::random_bytes(16)); }
 
 } // namespace
-
-AskRevisor revisor_reader(const std::shared_ptr<chain::ServiceLink>& link, const chain::PeerPlace& place) {
-	return [caller = chain::SingleCaller(link, kRevisorPeer, place)](std::uint16_t operation, const Json& params) -> std::expected<Json, std::string> {
-		const auto answer = caller.call(operation, params, kRevisorWithin);
-		if (answer.body) return chain::from_portus(*answer.body);
-		return std::unexpected(answer.refused ? "revisor refused (" + std::to_string(answer.refused->code) + ")" : std::string("revisor is not reachable"));
-	};
-}
 
 state_mirror::PutState state_port(Control& control) {
 	return [&control](const std::string& envelope) -> std::expected<Json, std::string> {

@@ -3,6 +3,8 @@
 #include "state_mirror_support.hpp"
 #include "worker/reports.hpp"
 
+#include <lapilli/http/server.hpp>
+
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -124,16 +126,28 @@ LAPILLI_TEST("申告は全部を入れ替え、形の違う物・長すぎる期
 	}
 	LAPILLI_CHECK_EQ(world.capabilities.items().size(), std::size_t{1});
 	const auto first = world.capabilities.items().at(0).at("subject");
-	//前の申告より古い時刻は、時計が戻った物として断る
-	auto older = world.declaration(Json::array());
-	older["observedAt"] = shared::format_iso_ms(world.mirror.now - 1000);
-	LAPILLI_CHECK_EQ(world.capabilities.declare(older.dump()), std::string("body.observedAt: is before the last declaration"));
-	LAPILLI_CHECK_EQ(world.capabilities.items().size(), std::size_t{1});
 	world.mirror.now += 1000;
 	LAPILLI_CHECK_EQ(world.capabilities.declare(world.declaration(Json::array({world.model("m1")})).dump()), std::string());
 	LAPILLI_CHECK_EQ(world.capabilities.items().at(0).at("subject"), first);	//同じ組は、同じ番号
 	LAPILLI_CHECK_EQ(world.capabilities.declare(world.declaration(Json::array()).dump()), std::string());
 	LAPILLI_CHECK(world.capabilities.items().empty());
+}
+
+LAPILLI_TEST("前より古い時刻の申告は、前の物が期限の内なら断り、切れた後なら受ける") {
+	World world;
+	const auto old = world.declaration(Json::array({world.model("m1")}), 3'000'000);
+	world.mirror.now += 1000;
+	const auto fresh = world.declaration(Json::array({world.model("m2")}));
+	LAPILLI_CHECK_EQ(world.capabilities.declare(fresh.dump()), std::string());
+	const auto kept = world.capabilities.items();
+	const auto until = world.capabilities.until();
+	LAPILLI_CHECK_EQ(world.capabilities.declare(old.dump()), std::string("body.observedAt: is older than the declaration in force"));
+	LAPILLI_CHECK(world.capabilities.items() == kept && world.capabilities.until() == until);
+	LAPILLI_CHECK_EQ(world.capabilities.declare(fresh.dump()), std::string());	//同じ申告の送り直し
+	world.mirror.now = *until;
+	LAPILLI_CHECK(world.capabilities.items().empty());
+	LAPILLI_CHECK_EQ(world.capabilities.declare(old.dump()), std::string());
+	LAPILLI_CHECK_EQ(world.capabilities.items().at(0).at("body").at("model").get<std::string>(), std::string("m1"));
 }
 
 LAPILLI_TEST("管制に渡せない間は同じ封筒を持ち、答えが失われても二重に数えず、どちらが落ちても追いつく") {
@@ -160,6 +174,63 @@ LAPILLI_TEST("管制に渡せない間は同じ封筒を持ち、答えが失わ
 	LAPILLI_CHECK(world.step() == Resync);
 	LAPILLI_CHECK(world.step() == Sent);
 	LAPILLI_CHECK_EQ(world.shown().size(), std::size_t{2});
+}
+
+LAPILLI_TEST("同じ PC の Revisor を鍵無しの口で読み、読めない時は理由の語だけを残し、止めるとすぐ終わる") {
+	std::mutex mutex;
+	std::vector<std::string> asked;
+	std::atomic<int> status = 200;
+	std::atomic<bool> held = false;
+	lapilli::http::Server server({}, lapilli::http::synchronous([&](const lapilli::http::ServerRequest& request) {
+		{
+			const std::lock_guard lock(mutex);
+			asked.push_back(request.method + " " + request.target);
+			if (request.header("authorization")) asked.push_back("a key");
+		}
+		if (held) std::this_thread::sleep_for(std::chrono::seconds(3));
+		if (status != 200) return lapilli::http::ServerResponse::json(status, R"({"error":"C:/secret"})");
+		if (request.path == "/v1/state/wait") return lapilli::http::ServerResponse::json(200, R"({"epoch":"r1","position":1,"resync":true})");
+		return lapilli::http::ServerResponse::json(200, Json{{"items", Json::array({test::pr_record("a", "queued", test::kMirrorStart)})}}.dump());
+	}));
+	const auto port = server.listen();
+	server.start();
+	const auto stopping = std::make_shared<std::atomic<bool>>(false);
+	const auto base = parse_revisor_url("http://127.0.0.1:" + std::to_string(port) + "/");
+	LAPILLI_CHECK(base.has_value());
+	const auto ask = revisor_reader(*base, stopping);
+	World world;
+	state_mirror::RevisorReporter reporter({kName, kName, 1}, {.revisor = ask, .control = state_port(world.control), .now_ms = [&] { return world.mirror.now; }, .new_epoch = [] { return std::string("e1"); }});
+	LAPILLI_CHECK(reporter.step() == Sent);
+	LAPILLI_CHECK_EQ(world.mirror.stream().at("items").at(0).at("subject").get<std::string>(), std::string("local-pr/a"));
+	LAPILLI_CHECK_EQ(asked.at(0), std::string("GET /v1/state/wait"));
+	LAPILLI_CHECK_EQ(asked.at(1), std::string("GET /v1/state/local-prs?state=open&limit=100"));
+	LAPILLI_CHECK_EQ(asked.size(), std::size_t{3});
+	LAPILLI_CHECK(ask(state_mirror::kRevisorStateWait, Json{{"epoch", "a b"}, {"position", 7}}).has_value());
+	LAPILLI_CHECK_EQ(asked.back(), std::string("GET /v1/state/wait?epoch=a+b&position=7"));
+	LAPILLI_CHECK(!ask(0x0805, Json::object()));	//読む口のほかは、頼む先も無い
+
+	status = 404;	//この口の無い、前の版
+	LAPILLI_CHECK_EQ(ask(state_mirror::kRevisorStateWait, Json::object()).error(), std::string("revisor refused (404)"));
+	status = 200;
+	held = true;
+	const auto started = std::chrono::steady_clock::now();
+	std::jthread stopper([&] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		stopping->store(true);
+	});
+	LAPILLI_CHECK_EQ(ask(state_mirror::kRevisorStateWait, Json::object()).error(), std::string("revisor is not reachable"));
+	LAPILLI_CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+	server.stop();
+	server.wait();
+}
+
+LAPILLI_TEST("Revisor の居場所は、同じ PC の http だけを受ける") {
+	LAPILLI_CHECK_EQ(parse_revisor_url("http://localhost:4240").value_or(""), std::string("http://localhost:4240"));
+	LAPILLI_CHECK_EQ(parse_revisor_url("http://[::1]:4240/").value_or(""), std::string("http://[::1]:4240"));
+	for (const char* bad : {"", "4240", "https://127.0.0.1:4240", "http://revisor.example.com", "http://100.64.0.7:4240", "http://127.0.0.1.example.com:4240", "http://user:x@127.0.0.1:4240",
+			 "http://127.0.0.1:4240/v1", "http://127.0.0.1:4240/?a=1"}) {
+		LAPILLI_CHECK(!parse_revisor_url(bad));
+	}
 }
 
 LAPILLI_TEST("糸は設定した間隔で送り続け、止めるとすぐ終わる") {

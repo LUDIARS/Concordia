@@ -357,6 +357,14 @@ LAPILLI_TEST("子の設定は、URL の形で道が決まり、トークンの�
 	LAPILLI_CHECK(read().error().starts_with("CONCORDIA_WORKER_TOKEN") && read().error().find(token) == std::string::npos);
 	secrets["CONCORDIA_WORKER_TOKEN"] = std::string(kTokenPrefix) + std::string(43, 'b');
 	LAPILLI_CHECK_EQ(read()->settings_hash(), config->settings_hash());	//入れ替えても、控えは続けて使える
+	//Revisor を読むのに、Cernere の設定も鍵も要らない
+	env["CONCORDIA_WORKER_REVISOR_URL"] = "http://127.0.0.1:4240";
+	LAPILLI_CHECK(read().error().starts_with("CONCORDIA_WORKER_REVISOR_URL"));
+	env["CONCORDIA_WORKER_STATE"] = "1";
+	LAPILLI_CHECK_EQ(read()->revisor_url, std::string("http://127.0.0.1:4240"));
+	env["CONCORDIA_WORKER_REVISOR_URL"] = "http://revisor.example.com";
+	LAPILLI_CHECK(read().error().starts_with("CONCORDIA_WORKER_REVISOR_URL"));
+	env.erase("CONCORDIA_WORKER_REVISOR_URL");
 	env["CONCORDIA_WORKER_CONTROL_URL"] = "http://cc.example.com";
 	LAPILLI_CHECK(read().error().starts_with("CONCORDIA_WORKER_CONTROL_URL"));
 	env["CONCORDIA_WORKER_NAME"] = "somebody";

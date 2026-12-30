@@ -18,7 +18,7 @@ class Capabilities {
 public:
 	explicit Capabilities(std::function<std::int64_t()> now_ms) : now_ms_(std::move(now_ms)) {}
 
-	//申告 1 つで全部を入れ替える。形が違えば理由 (英語の 1 行) で、前の物のまま
+	//申告 1 つで全部を入れ替える。形が違うか、期限の内の物より古い時刻の物なら、理由 (英語の 1 行) で、前の物のまま
 	std::string declare(const std::string& body);
 	//期限の内の物。状態の 1 件の形 (state_mirror/envelope.hpp)
 	std::vector<lapilli::Json> items();
@@ -29,7 +29,7 @@ private:
 	std::function<std::int64_t()> now_ms_;
 	std::mutex mutex_;
 	std::vector<lapilli::Json> items_;
-	std::int64_t observed_at_ = 0;	//最後に受けた申告の時刻。期限が切れても忘れない
+	std::int64_t observed_at_ = 0;
 	std::int64_t expires_at_ = 0;
 };
 

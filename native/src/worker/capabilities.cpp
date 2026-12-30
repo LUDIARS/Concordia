@@ -56,8 +56,8 @@ std::string Capabilities::declare(const std::string& text) {
 		return invalid.message;
 	}
 	const std::lock_guard lock(mutex_);
-	//時計が戻った申告で入れ替えると、番号の戻った分は管制の写しに当たらず、ここと写しが食い違う
-	if (observed_at < observed_at_) return "body.observedAt: is before the last declaration";
+	//遅れて届いた前の申告で、新しい物を戻さない。期限が切れた後は比べないので、Nexus の時計が戻っても 1 時間で受けられる
+	if (now < expires_at_ && observed_at < observed_at_) return "body.observedAt: is older than the declaration in force";
 	items_ = std::move(items);
 	observed_at_ = observed_at;
 	expires_at_ = expires_at;

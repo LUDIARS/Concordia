@@ -169,11 +169,13 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 
 - `GET /v1/session-runs/requests/:id`・`POST /v1/session-runs/requests/:id/cancel`
 
-ワークフローの工程からの依頼は、任意の `step` (`{"workflowRunId": "…", "nodeId": "…", "attempt": 1}`) を付ける。`attempt` は、その実行のその工程へ出した働きかけを 1 から数えた番号。
-台帳はそのまま残し、依頼の答えと `claim` の `work.step` に入れて、ランナーが製品へ渡す。開発ツールの判定の記録に付ける番号になる。要求のハッシュには入れないが、同じキーで `step` が違えば 409 `conflict`。
-「その子に、その工程のその回を渡したか」には `Ledger::assigned` が答える。実行権を渡し終えた物だけで、終わった後も「渡した」。
-
 `input` は文字列・整数・真偽だけ。登録した欄の名前以外は断る。
+
+運営のワークフローの段から出した要求には、`run.workflowAttempt` = `{workflowRunId, nodeId, attempt}` が付く (列は `session_run_requests.workflow_attempt`)。実行の番号、定義の工程の名前、その実行のその工程へ出した働きかけを 1 から数えた番号で、判定の記録を試行ごとに照らすのに使う。
+
+- 番号は Cc の中の運営エンジンだけが付ける。上の本文に書いても断る (外から、別の実行を名乗らせない)。
+- 中身の印 (`requestHash`) には入れない。別の実行からでも、同じ仕事は重ねて動かさない。同じキーで番号だけが違えば `conflict`。
+- `claim` の答えの `work.workflowAttempt` に同じ物が入る (無ければ `null`)。ランナーはそのまま製品へ渡し、開発ツールの判定の記録に付ける番号になる。ある試行の実行権をあるワーカーへ渡したかには、`Ledger::assigned` が答える。
 
 ## 8. 起動役とランナーの口
 

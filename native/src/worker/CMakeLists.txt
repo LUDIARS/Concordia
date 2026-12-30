@@ -11,6 +11,7 @@ add_library(concordia_worker STATIC
 	gate_socket.cpp
 	relay_control.cpp
 	reports.cpp
+	revisor_reader.cpp
 	store.cpp
 )
 target_include_directories(concordia_worker PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

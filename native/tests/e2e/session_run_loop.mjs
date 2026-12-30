@@ -48,8 +48,8 @@ const kSite = 'head-office';
 const kHeavy = 'concordia_worker_heavy'; // 2 台目を使う筋書きだけが上げる
 const kHeavySite = 'heavy-door';
 const kCloudSite = 'cloud-door';
-const kStep = { workflowRunId: 'run-e2e', nodeId: 'build', attempt: 2 };
-const kStepEnv = ['CONCORDIA_WORKFLOW_RUN_ID=run-e2e', 'CONCORDIA_WORKFLOW_NODE_ID=build', 'CONCORDIA_WORKFLOW_ATTEMPT=2'];
+const kAttempt = { workflowRunId: 'run-e2e', nodeId: 'build', attempt: 2 };
+const kAttemptEnv = ['CONCORDIA_WORKFLOW_RUN_ID=run-e2e', 'CONCORDIA_WORKFLOW_NODE_ID=build', 'CONCORDIA_WORKFLOW_ATTEMPT=2'];
 
 async function until(what, check, ms = 40_000) {
 	for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
@@ -490,10 +490,15 @@ class World {
 		});
 	}
 	git(...args) { return execFileSync('git', ['-C', this.branches, ...args], { encoding: 'utf8' }); }
-	async order(name, operation, target = 'head-office', { version = '1', input = {}, step } = {}) {
+	async order(name, operation, target = 'head-office', { version = '1', input = {}, attempt } = {}) {
+		if (attempt) { // 試行の番号は、外からの本文では付けられない。運営エンジンの代わりに、入る行へ付ける
+			const db = new DatabaseSync(this.file('db/cc.db'));
+			db.exec(`CREATE TRIGGER attempt_${name} AFTER INSERT ON session_run_requests WHEN NEW.idempotency_key='${name}' BEGIN UPDATE session_run_requests SET workflow_attempt='${JSON.stringify(attempt)}' WHERE request_id=NEW.request_id; END`);
+			db.close();
+		}
 		this.epoch ??= (await call(this.ports.control, 'GET', '/v1/session-runs/ledger')).body.ledgerEpoch;
 		const made = await call(this.ports.control, 'POST', '/v1/session-runs', {
-			body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id: `flow-${operation}`, version, definitionHash: definition_of(version) }, service: 'e2e', operation, profile: 'cpu', target, input: { name, ...input }, ...(step ? { step } : {}) },
+			body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id: `flow-${operation}`, version, definitionHash: definition_of(version) }, service: 'e2e', operation, profile: 'cpu', target, input: { name, ...input } },
 		});
 		assert.equal(made.status, 200, JSON.stringify(made.body));
 		return made.body;
@@ -533,9 +538,9 @@ const scenarios = {
 		const again = await w.order('one', 'ok'); // 同じ依頼の送り直し
 		assert.ok(again.duplicate);
 		assert.equal(again.run.requestId, run.requestId);
-		const bad = await w.order('two', 'bad', 'head-office', { step: kStep });
+		const bad = await w.order('two', 'bad', 'head-office', { attempt: kAttempt });
 		assert.equal((await w.reach(bad.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'failed');
-		for (const line of kStepEnv) assert.ok(w.read('env-two').split('\n').includes(line)); // 判定の記録に付ける番号が、製品まで届く
+		for (const line of kAttemptEnv) assert.ok(w.read('env-two').split('\n').includes(line)); // 判定の記録に付ける番号が、製品まで届く
 		assert.ok(!w.read('env-one').includes('CONCORDIA_'));
 		await sleep(2500);
 		assert.equal(w.starts('one'), 1);
@@ -828,10 +833,10 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 		await w.open_branches('twice'); // クラウドの AI が、うっかり 2 度始める
 		await w.product('ok', 'mkdir "$2/shots"; echo picture > "$2/shots/1.png"; sleep 1; exit 0', { filesDir: w.file('made') });
 		w.branch_launcher();
-		const { run } = await w.order('one', 'ok', 'claude-branch', { step: kStep });
+		const { run } = await w.order('one', 'ok', 'claude-branch', { attempt: kAttempt });
 		const ended = await w.reach(run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 90_000);
 		assert.equal(ended.state, 'succeeded', JSON.stringify(ended));
-		for (const line of kStepEnv) assert.ok(w.read('env-one').split('\n').includes(line));
+		for (const line of kAttemptEnv) assert.ok(w.read('env-one').split('\n').includes(line));
 		const { evidence } = ended;
 		assert.equal(evidence.repository, 'ludiars/runs');
 		assert.equal(evidence.files.count, 1);

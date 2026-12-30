@@ -1,8 +1,5 @@
 // Domain: service-chain
 // ワーカー用 Cc の取り次ぎ。管制とワーカーは本物の接続 (127.0.0.1 の wss) でつなぎ、台帳も本物。Cernere・起動役・ランナーは偽物。
-#include "fake_service.hpp"
-#include "state_mirror_support.hpp"
-#include "worker/reports.hpp"
 #include "chain/runtime.hpp"
 #include "chain/worker_listen.hpp"
 #include "fake_cernere.hpp"
@@ -286,40 +283,4 @@ LAPILLI_TEST("Tailscale の道でも、状態と判定の記録は、それぞ�
 	LAPILLI_CHECK_EQ(taken.status, 200);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(taken.body).at("from").get<std::string>(), world.service);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(world.client->put(RelayCall::Harness, "{}").body).at("error").get<std::string>(), std::string("harness_not_kept"));
-}
-
-LAPILLI_TEST("子は、管制と同じ接続の持ち方で、同じ PC の Revisor の状態を読み、管制へ送れる") {
-	World world;
-	test::FakeService revisor(world.cernere, kRevisorService,
-		{.version_unsupported = kRevisorVersionUnsupported, .unauthenticated = kRevisorUnauthenticated, .busy = kRevisorBusy, .unavailable = kRevisorInternal});
-	revisor.answer = [](const test::FakeService::Asked& asked) -> test::FakeService::Answered {
-		if (asked.operation == state_mirror::kRevisorStateWait) return Json{{"epoch", "r1"}, {"position", 1}, {"resync", true}};
-		return Json{{"items", Json::array({test::pr_record("a", "queued", test::kMirrorStart)})}};
-	};
-	world.cernere.allow(world.service, kRevisorService);
-	world.cernere.grant(world.service, {kRunRelayScope, kStatePutScope});
-	revisor.open({state_mirror::kRevisorLocalPrList, state_mirror::kRevisorStateWait});
-	world.settle();
-	std::vector<std::string> sent;
-	state_mirror::RevisorReporter reporter({world.service, world.service, 1},
-		{.revisor = worker::revisor_reader(world.link, {.url = {}, .local_name = revisor.local_name, .remote_only = false}),
-			.control =
-				[&](const std::string& envelope) -> std::expected<Json, std::string> {
-				sent.push_back(envelope);
-				auto carried = worker::state_port(*world.client)(envelope);
-				if (!carried) return carried;
-				LAPILLI_CHECK_EQ(carried->at("body").get<std::string>(), envelope);
-				return Json{{"accepted", true}};
-			},
-			.now_ms = shared::now_ms, .new_epoch = [] { return std::string("epoch-1"); }});
-	auto step = state_mirror::ReportStep::SourceAway;
-	for (int i = 0; i < 400 && step != state_mirror::ReportStep::Sent; ++i) {
-		step = reporter.step();
-		if (step != state_mirror::ReportStep::Sent) std::this_thread::sleep_for(std::chrono::milliseconds(20));
-	}
-	LAPILLI_CHECK(step == state_mirror::ReportStep::Sent);
-	LAPILLI_CHECK_EQ(lapilli::json::parse(sent.back()).at("items").at(0).at("subject").get<std::string>(), std::string("local-pr/a"));
-	revisor.close();
-	LAPILLI_CHECK(reporter.step() == state_mirror::ReportStep::SourceAway);
-	LAPILLI_CHECK_EQ(reporter.reason(), std::string("revisor is not reachable"));
 }

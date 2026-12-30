@@ -119,9 +119,9 @@ int main(int argc, char* argv[]) try {
 		config.workflow_projects = {"p1"};
 		config.workflow_schedules = true;
 		config.job_projects = {"p1"};
+		config.unattended_jobs = true;
 		deps.jobs = jobs.world.ledger.get();
 		deps.owner = "owner-1";
-		deps.registered_jobs = true;
 		config.roles.push_back({"owner-1", {"operator"}, {"*"}});
 		deps.control = [&observed](const std::function<bool(const std::string&)>& ended) { return observed.board(ended); };
 		deps.now = {};

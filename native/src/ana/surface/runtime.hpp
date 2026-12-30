@@ -42,8 +42,6 @@ struct RuntimeDeps {
 	nexus::ObservationStore* observations = nullptr;
 	session_runs::Ledger* jobs = nullptr;	//クラウドと各環境で 1 回だけ動かす台帳。動かしていなければ空
 	std::string owner;	//Cc の持ち主の利用者 ID。組織なら空
-	bool registered_jobs = false;	//登録した仕事を、段ごとの承認なしで頼んでよいか
-	bool approved_jobs = false;	//人の承認の後に頼んでよいか
 	control_cards::ControlCardRepository* cards = nullptr;	//空ならカードを作らない
 	std::function<std::expected<ActioBasis, BasisFailure>(const TaskRef&)> basis;
 	std::string web_base;	//カードのリンクの頭

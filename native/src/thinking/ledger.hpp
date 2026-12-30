@@ -1,0 +1,61 @@
+// Domain: delegated-thinking
+// 考える仕事の台帳 (spec/feature/delegated-thinking.md)。管制の機能が頼み、環境のワーカーが取り次ぐ Nexus が考えて返す。管制は AI を呼ばない。
+//   - 同じ feature と key の仕事は 1 つ。答えを頼んだ側が受け取るまで残り、管制が上げ直しても続く
+//   - 1 つの仕事を渡す相手は 1 つだけ。返事が無くても別の環境へ渡し直さない (二重に払わないため)。時間を過ぎれば unknown の失敗にする
+//   - 環境から受けるのは決めた形だけ。入力のハッシュ・モデルの版・使用量を確かめる
+//   - 頼んだ側が受け取った、または待つのをやめた仕事からは、入力と答えの本文を消す
+// Thread-safety: thread-safe。どの口も待たない
+#pragma once
+#include "org/store.hpp"
+#include "thinking/desk.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+
+namespace concordia::thinking {
+
+void ensure_ledger_schema(lapilli::sqlite::Database& db);
+
+//環境へ返す番号と本文
+struct Answer {
+	int status = 200;
+	Json body = Json::object();
+};
+
+class Ledger : public Desk {
+public:
+	struct Options {
+		org::Clock clock;
+		std::function<bool()> open;	//仕事を受ける環境が登録されているか
+		std::function<void(const std::string&)> log;	//番号と符号だけを書く
+	};
+	Ledger(lapilli::sqlite::Database db, Options options);
+
+	//---- 頼む側
+	[[nodiscard]] std::optional<std::string> unavailable() const override { return options_.open() ? std::nullopt : std::optional<std::string>("closed"); }
+	std::optional<Reply> ask(const Work& work) override;
+
+	//---- 環境の側。worker は、運んだ道が確かめた環境の名前。params は {op, claim, …}
+	//claim は環境が作る乱数で、その仕事の鍵になる。同じ claim で聞き直すと、同じ仕事が返る
+	Answer answer(const std::string& worker, const Json& params);
+
+	//{waiting, running, overdue, oldestWaitingAt}
+	Json view();
+
+private:
+	Answer next(const std::string& worker, const std::string& claim, const Json& params);
+	Answer part(const Json& row, const Json& params) const;
+	Answer beat(const Json& row);
+	Answer finish(const Json& row, const Json& params);
+	void drop_unasked(org::Tx& tx, std::int64_t now) const;
+	[[nodiscard]] std::int64_t now() const { return options_.clock.now_ms(); }
+	void log(const std::string& text) const;
+
+	org::Store store_;
+	Options options_;
+	std::int64_t started_at_;
+};
+
+} // namespace concordia::thinking

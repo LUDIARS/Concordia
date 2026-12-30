@@ -5,7 +5,6 @@
 #pragma once
 #include "actio/runtime.hpp"
 #include "admin/admin_settings.hpp"
-#include "ai/caller.hpp"
 #include "chat_relay/surface.hpp"
 #include "daily_goals/discord.hpp"
 #include "daily_goals/evidence.hpp"
@@ -17,6 +16,7 @@
 #include "projects/registry.hpp"
 #include "shared/periodic.hpp"
 #include "staff/repository.hpp"
+#include "thinking/desk.hpp"
 
 namespace concordia::app {
 
@@ -30,7 +30,7 @@ struct DailyGoalRuntimeDeps {
 	pr::RevisorLocalPrReader revisor;	//審査中と済んだ local PR
 	actio::Runtime* actio = nullptr;
 	staff::StaffRepository* staff = nullptr;
-	ai::Caller* ai = nullptr;
+	thinking::Desk* desk = nullptr;	//考える仕事を頼む口
 	std::string memoria_url;
 	daily_goals::JournalFetch fetch;	//Memoria への要求。空なら本物
 	std::function<void(const std::string&)> log;
@@ -73,6 +73,7 @@ private:
 	std::unique_ptr<chat_relay::ChannelPlaces> places_;	//スレッドの親
 	std::unique_ptr<http::SlowLane> lane_;	//投稿を順に読む
 	std::unique_ptr<shared::Periodic> tick_;
+	std::unique_ptr<shared::Periodic> answers_;	//頼んだ読み取りと判定を見に行く
 	std::unique_ptr<shared::Periodic> delivery_;
 };
 

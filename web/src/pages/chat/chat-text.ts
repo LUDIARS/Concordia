@@ -9,6 +9,7 @@ const ERROR_TEXT: Record<string, string> = {
   owner_only: "自分のセッションだけと話せます。",
   session_ended: "このセッションは終わっています。",
   busy: "まだ答えている途中です。終わってから送ってください。",
+  too_many_sessions: "Cc の AI との会話を開きすぎています。使わない会話を終えてください。",
   secret_shape: "鍵やトークンのような文字が入っているので、送りませんでした。消してから送ってください。",
   not_found: "この会話は見つかりません。",
 };
@@ -31,6 +32,18 @@ const REJECTED_TEXT: Record<string, string> = {
 
 export function rejectedText(reason: string | null | undefined): string {
   return (reason && Object.hasOwn(REJECTED_TEXT, reason) && REJECTED_TEXT[reason]) || "断られました。";
+}
+
+const OPEN_REJECTED_TEXT: Record<string, string> = {
+  not_supported: "この Nexus は、Cc の AI との会話を開けません。",
+  not_owner: "自分の Nexus ではないので、断られました。",
+  busy: "Nexus が忙しく、開けませんでした。あとでもう一度押してください。",
+  no_answer: "Nexus から返事がありません。Cc の AI との会話にまだ対応していないかもしれません。",
+};
+
+/** Cc の AI との会話を開けなかった理由。 */
+export function openFailedText(reason: string | null | undefined): string {
+  return (reason && Object.hasOwn(OPEN_REJECTED_TEXT, reason) && OPEN_REJECTED_TEXT[reason]) || "会話を開けませんでした。";
 }
 
 const CLOSED_TEXT: Record<string, string> = {

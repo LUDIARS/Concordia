@@ -45,6 +45,9 @@ struct SessionChatDeps {
 	std::function<std::int64_t()> now_ms;	//進み続ける時計
 	std::function<std::string()> new_id;
 	std::function<void(const std::string& message)> log;	//拠点の ID と種類だけを書く
+	//開いてもらった会話の答え (run_id が無ければ開けなかった) と、会話の終わり。Cc の AI との会話の資格が使う
+	std::function<void(const std::string& site_id, const std::string& request_id, const std::optional<std::string>& run_id)> opened{};
+	std::function<void(const std::string& site_id, const std::string& run_id)> closed{};
 };
 
 struct SessionChatReading {
@@ -71,7 +74,7 @@ public:
 	//つながった。前の接続が残っていれば、切れた物として扱ってから見直す
 	void site_connected(const std::string& site_id);
 	void site_disconnected(const std::string& site_id);
-	//Nexus → Cc の 4 種。ほかのフレームは無視する
+	//Nexus → Cc の 5 種。ほかのフレームは無視する
 	void receive(const std::string& site_id, const federation::Frame& frame);
 	//拠点が失効した。持っている会話も捨てる
 	void forget_site(const std::string& site_id);
@@ -81,7 +84,7 @@ public:
 	[[nodiscard]] bool watching(const std::string& site_id, const std::string& run_id) const;
 	//文を読む。見ていなければ見始める。閉じた走行と切れている拠点からは、見始めない
 	SessionChatReading read(const std::string& site_id, const std::string& run_id, const std::string& user_id, const std::optional<std::string>& after);
-	//ChatSendFrame / ChatReplyFrame / ChatControlFrame を 1 度だけ出す。ended は、呼ぶ側が走行の終わりを知っているとき
+	//ChatSendFrame / ChatReplyFrame / ChatControlFrame / ChatOpenFrame を 1 度だけ出す。ended は、呼ぶ側が走行の終わりを知っているとき
 	SessionChatSubmission submit(const std::string& site_id, const federation::Frame& frame, bool ended);
 	[[nodiscard]] std::optional<ChatRequest> request(const std::string& user_id, const std::string& request_id);
 

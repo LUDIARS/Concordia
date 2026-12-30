@@ -121,6 +121,7 @@ import { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { createPowerShellAudit } from "../db/powershell-audit.js";
+import { buildRelayHealthSnapshot } from "../discord/relay-health/stall-snapshot.js";
 import { relayDropRecorder } from "../discord/relay-health/drop-recorder.js";
 import { makeRelayStallRepo } from "../discord/relay-health/stall-repo.js";
 import { createPowerShellRuntime } from "../powershell/runtime.js";
@@ -3239,7 +3240,11 @@ export async function startBackend(): Promise<BackendHandle> {
     staff: staffRepo,
     inputAuthority: ownerInputAuthority,
     powerShellAudit: createPowerShellAudit(dbPort),
-    relayHealth: { repo: makeRelayStallRepo(dbPort), drops: relayDropRecorder },
+    relayHealth: {
+      snapshot: (nowSec) => buildRelayHealthSnapshot({
+        repo: makeRelayStallRepo(dbPort), drops: relayDropRecorder, nowSec,
+      }),
+    },
     personalData: {
       // 組織キー予算の表と止めた依頼者の印は HMAC で持つので、 本人の ID から持っている全部の鍵の版で HMAC を作って引く (§10.4)。
       repo: new PersonalDataRepo(dbPort, {

@@ -16,12 +16,22 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 
 ## 届ける 1 組
 
-CI (`.github/workflows/native.yml`) は、テストに通ったビルドを画面 (`web/dist`) と合わせて 1 組にし、別のフォルダに広げて起動まで確かめてから成果物に残す。名前は `concordia-native-linux-x64` と `concordia-native-windows-x64`。main の物は 90 日、枝の物は 7 日で消える。
+CI (`.github/workflows/native.yml`) は、テストに通ったビルドを画面 (`web/dist`) と合わせて 1 組にし、別のフォルダに広げて起動まで確かめてから成果物に残す。名前は `concordia-native-linux-x64`。main の物は 90 日、枝の物は 7 日で消える。
+
+Windows は CI で回さない (2026-12-30 の決定)。Windows の PC で、同じ道具を使ってまとめる。`--revision` には、ビルドした作業場所の `git rev-parse HEAD` を書く。
+
+```sh
+cmake --build build/native --config Release
+ctest --test-dir build/native -C Release --output-on-failure --timeout 300
+npm --prefix web ci
+cd web && npx --no-install vite build && cd ..
+node native/tools/package.mjs make --build build/native --revision <コミットの 40 桁> --web web/dist --out out/package
+```
 
 受け取った PC では、使うコミットを自分で書いて確かめる。コミット・OS・CPU・SHA-256 のどれかが違うと広げない。
 
 ```sh
-node native/tools/package.mjs check --from <成果物のフォルダ> --revision <コミットの 40 桁> --to <無いか空のフォルダ>
+node native/tools/package.mjs check --from <1 組のフォルダ> --revision <コミットの 40 桁> --to <無いか空のフォルダ>
 node native/tools/package.mjs smoke --dir <広げたフォルダ>
 ```
 

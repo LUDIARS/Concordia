@@ -1,5 +1,6 @@
 # Concordia の C++ 版 (native/) をビルドして CTest を回す。
 # Node 版の CI (ci.yml) とは独立。native/ か lib/lapilli の固定が動いたときだけ走る。
+# Windows は、ここでは回さない (2026-12-30 の決定)。本番の置き場の PC の審査で、ビルド・CTest・届ける 1 組の確かめまでをする (native/README.md)。
 name: native
 
 on:
@@ -79,59 +80,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: concordia-native-linux-x64
-          path: out/package/
-          if-no-files-found: error
-          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
-          compression-level: 0
-
-  windows:
-    # 本番の置き場は Windows。Linux と同じテストを MSVC でも回す
-    name: C++23 build and CTest (Windows, MSVC)
-    runs-on: windows-2025
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-
-      - name: Lapilli (固定した版)
-        run: git submodule update --init --depth 1 lib/lapilli
-
-      - name: Install SQLite and OpenSSL (vcpkg)
-        run: vcpkg install sqlite3:x64-windows openssl:x64-windows
-
-      - name: Configure
-        run: cmake -S native -B build/native -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
-
-      - name: Build
-        run: cmake --build build/native --config Release --parallel -- /p:CL_MPCount=4
-
-      - name: CTest
-        run: ctest --test-dir build/native -C Release --output-on-failure --timeout 300 --parallel 4
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      # 画面も同じコミットの物を 1 組に入れる。型の検査は ci.yml がする
-      - name: 画面を作る (web/dist)
-        shell: bash
-        run: |
-          npm --prefix web ci
-          cd web && npx --no-install vite build
-
-      - name: 届ける 1 組を作り、別のフォルダに広げて起動を確かめる
-        shell: bash
-        run: |
-          node --test native/tools/package.selftest.mjs
-          node native/tools/package.mjs make --build build/native --revision ${{ github.sha }} --web web/dist --out out/package
-          node native/tools/package.mjs check --from out/package --revision ${{ github.sha }} --to out/unpacked
-          node native/tools/package.mjs smoke --dir out/unpacked
-
-      # main の物は切り替えに使うので長く、枝の物は試すだけなので短く残す
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: concordia-native-windows-x64
           path: out/package/
           if-no-files-found: error
           retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}

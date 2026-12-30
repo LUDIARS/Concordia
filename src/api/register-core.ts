@@ -285,6 +285,7 @@ import type { TaskflowStateStore } from "../taskflow/state-store.js";
 import { taskflowRouter } from "./taskflow.js";
 import { knowledgeFlowTasksRouter } from "./knowledge-flow-tasks.js";
 import { KNOWLEDGE_STAGE_ABANDONED_ERROR, knowledgeFlowRunsRouter } from "./knowledge-flow-runs.js";
+import { readStartedMarker } from "../delegation/tendentia-grok/started-marker.js";
 import { stopCompletedSessionProcesses } from "../control/session-end-process.js";
 import { tasksRouter } from "./tasks.js";
 import { readSpawnEmoji } from "./spawn-emoji.js";
@@ -542,6 +543,11 @@ export interface CoreRuntimeDeps {
    * セッションの起動 (`/v1/admin/spawn-session`) とリモート MCP 入口 (`/v1/remote-owner-entry/*`) で見る。未設定なら受けない。
    */
   remoteCallerToken?: string | null;
+  /**
+   * Tendentia の collector が付けるトークン (src/shared/tendentia-caller-token.ts)。
+   * Tendentia の Grok 委託の起動と、その run の開始時刻・終了の口でだけ見る。未設定なら受けない。
+   */
+  tendentiaCallerToken?: string | null;
   /**
    * 本人の iPhone ウィジェットブリッジが付けるトークン (src/shared/widget-caller-token.ts)。
    * `/v1/owner-entry/*` と `source="owner-widget"` の inject でだけ見る。未設定なら受けない。
@@ -1196,6 +1202,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       return session ? session.started_at * 1000 : null;
     },
     stopProcesses: (metadata) => stopCompletedSessionProcesses(metadata),
+    tendentiaCallerToken: deps.tendentiaCallerToken ?? null,
+    headlessStartedAt: (run) => readStartedMarker(run.prompt_file_path),
   }));
   app.route("/v1/tasks", tasksRouter(deps.fallbackTasks));
   if (deps.director) {
@@ -1292,6 +1300,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     enforceSessionSecret: () => deps.adminState.getEnforceSessionSecret(),
   }));
   app.route("/v1/delegation", delegationRouter({
+    tendentiaCallerToken: deps.tendentiaCallerToken ?? null,
     adminActorToken: deps.adminActorToken ?? null,
     internalActorToken: deps.internalActorToken ?? null,
     inputAuthority: deps.inputAuthority,

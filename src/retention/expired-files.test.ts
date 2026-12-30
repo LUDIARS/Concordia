@@ -8,6 +8,8 @@ describe("archiveFileTimestamp", () => {
   it("reads the local write time from a log-archive zip name", () => {
     expect(archiveFileTimestamp("log-archive", "transcript_logs-20260820-101500-123.zip"))
       .toBe(new Date(2026, 7, 20, 10, 15, 0).getTime());
+    expect(archiveFileTimestamp("log-archive", "transcript_logs-20260820-101500-123-2.zip"))
+      .toBe(new Date(2026, 7, 20, 10, 15, 0).getTime());
     expect(archiveFileTimestamp("log-archive", "session_stats-20261011-010203.zip"))
       .toBe(new Date(2026, 9, 11, 1, 2, 3).getTime());
   });

@@ -9,13 +9,9 @@
  */
 
 import { Hono } from "hono";
-import type { RelayDropRecorder } from "../discord/relay-health/drop-recorder.js";
-import { buildRelayHealthSnapshot } from "../discord/relay-health/stall-snapshot.js";
-import type { RelayStallRepo } from "../discord/relay-health/stall-repo.js";
 
 export interface RelayHealthApiDeps {
-  repo: RelayStallRepo;
-  drops: Pick<RelayDropRecorder, "forSession" | "totals">;
+  snapshot: (nowSec: number) => Promise<object>;
   now?: () => number;
 }
 
@@ -24,7 +20,7 @@ export function relayHealthRouter(deps: RelayHealthApiDeps): Hono {
   app.get("/relay-health", async (c) => {
     const nowSec = Math.floor((deps.now ?? Date.now)() / 1000);
     c.header("Cache-Control", "no-store");
-    return c.json(await buildRelayHealthSnapshot({ repo: deps.repo, drops: deps.drops, nowSec }));
+    return c.json(await deps.snapshot(nowSec));
   });
   return app;
 }

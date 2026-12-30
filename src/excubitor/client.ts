@@ -10,10 +10,13 @@
 
 import { excubitorBaseUrl } from "../config/service-urls.js";
 import { createChildLogger } from "../shared/logger.js";
+import { longRequest } from "./long-request.js";
 
 const log = createChildLogger("excubitor/client");
 
 const DEFAULT_TIMEOUT_MS = 120_000;
+/** 起動の前のビルドを待つ長さ。 Excubitor のビルドの上限 (30 分) より長くする。 */
+export const BUILD_CONTROL_TIMEOUT_MS = 40 * 60_000;
 export const MAX_PROCESS_SNAPSHOT_AGE_MS = 150_000;
 
 export type ServiceAction = "start" | "stop" | "restart";
@@ -67,6 +70,7 @@ export class ExcubitorClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  private readonly controlFetch: typeof fetch;
 
   constructor(options: ExcubitorClientOptions = {}) {
     this.baseUrl = options.baseUrl
@@ -74,6 +78,7 @@ export class ExcubitorClient {
       : excubitorBaseUrl();
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.controlFetch = options.fetchImpl ?? longRequest;
   }
 
   async listServices(): Promise<ExcubitorService[]> {
@@ -108,14 +113,21 @@ export class ExcubitorClient {
     }
   }
 
-  /** サービスを起動/停止/再起動する。 Excubitor が非 ok を返しても throw せず結果を返す。 */
-  async control(code: string, action: ServiceAction): Promise<ControlResult> {
+  /**
+   * サービスを起動/停止/再起動する。 Excubitor が「できなかった」と答えたら throw せず ok:false を返す
+   * (502、 起動役につながらないときは 503 に、 結果を載せて返してくる)。
+   * 答えが読めない (届かない・時間切れ・ほかの status) ときは throw する。 操作は進んでいるかもしれない。
+   */
+  async control(code: string, action: ServiceAction, timeoutMs = this.timeoutMs): Promise<ControlResult> {
     log.info({ service: code, action }, "excubitor control");
-    return this.request<ControlResult>(
-      "POST",
-      `/api/v1/services/${encodeURIComponent(code)}/control`,
-      { action },
-    );
+    const path = `/api/v1/services/${encodeURIComponent(code)}/control`;
+    return this.send("POST", path, { action }, timeoutMs, this.controlFetch, async (res) => {
+      if (!res.ok && res.status !== 502 && res.status !== 503) return null;
+      const body = await res.clone().json().catch(() => null) as (Partial<ControlResult> & { error?: string; message?: string }) | null;
+      if (!body || typeof body.ok !== "boolean" || (!res.ok && body.ok)) return null;
+      const stderr = body.stderr || (body.ok ? body.stderr : body.message ?? body.error);
+      return { ...body, ok: body.ok, action, exit_code: body.exit_code ?? null, ...(stderr === undefined ? {} : { stderr }) };
+    });
   }
 
   /**
@@ -133,16 +145,23 @@ export class ExcubitorClient {
     return last.ok === 1;
   }
 
-  private async request<T>(
+  private request<T>(method: "GET" | "POST", path: string, body?: unknown, timeoutMs = this.timeoutMs): Promise<T> {
+    return this.send<T>(method, path, body, timeoutMs, this.fetchImpl, async () => null);
+  }
+
+  /** read が値を返せばそれを結果にし、 null なら 2xx の本文を読む (ほかは throw)。 */
+  private async send<T>(
     method: "GET" | "POST",
     path: string,
-    body?: unknown,
-    timeoutMs = this.timeoutMs,
+    body: unknown,
+    timeoutMs: number,
+    fetchImpl: typeof fetch,
+    read: (res: Response) => Promise<T | null>,
   ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      const res = await fetchImpl(`${this.baseUrl}${path}`, {
         method,
         headers: {
           "content-type": "application/json",
@@ -153,6 +172,8 @@ export class ExcubitorClient {
         signal: controller.signal,
       });
       if (res.status === 404) throw new ExcubitorNotFound(path);
+      const known = await read(res);
+      if (known !== null) return known;
       if (!res.ok) {
         const text = await res.text().catch(() => "");
         throw new Error(`excubitor ${method} ${path} failed: ${res.status} ${text.slice(0, 300)}`);

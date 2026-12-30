@@ -39,7 +39,8 @@ export function awsExcubitorTransport(env: NodeJS.ProcessEnv, fetcher: typeof fe
       const response = await fetcher(new URL("/api/v1/aws-compute" + path, endpoint), {
         redirect: "error", signal: AbortSignal.any([operationTimeout, AbortSignal.timeout(10_000)]),
         method: input ? "POST" : "GET",
-        ...(input && input !== "cancel" ? { headers: { "content-type": "application/json" }, body: JSON.stringify(input) } : {}),
+        // Excubitor answers 415 (json_required) to any POST without JSON, so a stop carries an empty object too.
+        ...(input ? { headers: { "content-type": "application/json" }, body: JSON.stringify(input === "cancel" ? {} : input) } : {}),
       });
       return { status: response.status, body: await readJson(response) };
     }));

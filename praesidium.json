@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "native": [
+    {
+      "file": "native/tests/release_confirm_test.cpp",
+      "standard": "c++20",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00"
+      ],
+      "packages": [
+        "lp-33c28e78dea6",
+        "lp-sqlite-33c28e78dea6",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3"
+      ]
+    }
+  ]
+}

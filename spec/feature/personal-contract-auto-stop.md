@@ -61,6 +61,7 @@
 |---|---|---|
 | 管理トークン (`x-concordia-admin-token`) | WebUI | 定数時間比較 (`src/admin/admin-actor.ts`) |
 | リモート呼び出し元トークン (`x-concordia-remote-caller`) | 本人のリモート MCP (窓口は dots。今ある Duet の直接の起動も残す) | `src/shared/remote-caller-token.ts`。効くのはセッションの起動 (`/v1/admin/spawn-session`) と `/v1/remote-owner-entry/*` だけ |
+| Tendentia 呼び出し元トークン (`x-concordia-tendentia-caller`) | Tendentia の collector | `src/shared/tendentia-caller-token.ts`。効くのは Tendentia の 8 つの Grok 委託の起動と、その run の開始時刻・終了の口だけ。`self` にはならない |
 | Discord・Slack の受け口が検証した行為者 | Discord・Slack | HTTP の本文の行為者 ID は、Bot の adapter だけが持つ内部トークン (`src/shared/internal-actor-token.ts`) を付けた要求からだけ受ける |
 | 鎖 (`launch_origin = self` の親) | 委託・クラウド投入・タスクの作成 | `src/personal-contract/delegation-origin.ts`。段 6 で、親として出す要求にセッションごとの秘密 (`x-concordia-session-secret`) を添えさせ、持ち主が端末で開いたセッションには本人の印 (`x-concordia-owner-stamp`) を求める。強制は設定で ON にする (既定 OFF。下の「鎖の根元 (段 6)」) |
 | 本人の券 | 実装カードの実行 (Web の指示・承認)、ウィジェットの指示、本人のリモート MCP の指示 | `src/personal-contract/owner-ticket.ts`・`owner-ticket-service.ts`。上の証拠で本人と確かめた指示・承認の処理の中でだけ作る |
@@ -129,10 +130,10 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 
 | 関所 | 何を止めるか | 場所 |
 |---|---|---|
-| 委託の起動 | `DelegationService` の `runDefinition` で `refuseLaunch` (本番は `personalContractDelegationGate`) が `origin !== "self"` を断る。run 行を作らず、spawn もしない。prompt を作るだけ (`spawn: false`) は対象外 | `src/delegation/service.ts`、配線は `src/bootstrap/core.ts`・`src/chat-worker.ts`・`src/workflow-worker.ts` |
+| 委託の起動 | `DelegationService` の `runDefinition` で `refuseLaunch` (本番は `personalContractDelegationGate`) が `origin !== "self"` を断る (例外は個人プロダクト `tendentia-grok` の 8 つの委託名だけ。下の「個人プロダクト」)。run 行を作らず、spawn もしない。prompt を作るだけ (`spawn: false`) は対象外 | `src/delegation/service.ts`、配線は `src/bootstrap/core.ts`・`src/chat-worker.ts`・`src/workflow-worker.ts` |
 | セッションの起動 | `SpawnRequest.origin` は必須。`spawnSession` は cwd の検証より前に `self` 以外を断る。型を外れて `origin` が無い要求も断る (fail-closed)。委託の launcher は run の起点を必ず渡す (キューから後で起動する run も同じ判定を通る) | `src/control/spawner.ts`、`src/delegation/launcher.ts` |
 | 走っているセッションへの inject | inject の関所 (`eventBus.registerInjectGate`) で、許可リストの出所だけを個人契約のセッションへ渡す。Lictor に接続したセッションには掛けない ([Lictor に接続したセッション](#lictor-に接続したセッション))。関所は HTTP の listen より前に登録する (起動直後の inject も通さない) | `src/bootstrap/core.ts` (`personalContractInjectAllowed`・`sessionExemptFromInjectGate`) |
-| HTTP の委託 API | `/v1/delegation/invoke` は body の起点の自己申告を使わない。管理トークン・内部トークン付きの持ち主の操作、または親が持ち主本人のセッション (個人の依頼) なら `self`、それ以外は `self-automation` (下の「委託の扱い」)。段 6 の強制が ON のときは、親のセッションごとの秘密が一致しない要求を `self-automation` にする | `src/api/delegation.ts`、`src/personal-contract/delegation-origin.ts` (`resolveDelegationOrigin`) |
+| HTTP の委託 API | `/v1/delegation/invoke` は body の起点の自己申告を使わない。管理トークン・内部トークン付きの持ち主の操作、または親が持ち主本人のセッション (個人の依頼) なら `self`、それ以外は `self-automation` (下の「委託の扱い」)。段 6 の強制が ON のときは、親のセッションごとの秘密が一致しない要求を `self-automation` にする。Tendentia 呼び出し元トークンが一致した要求は、専用の狭い形で受ける ([tendentia-grok-delegation](tendentia-grok-delegation.md)) | `src/api/delegation.ts`、`src/personal-contract/delegation-origin.ts` (`resolveDelegationOrigin`) |
 | 起動の提案 (無人の依頼) | カイゼンと指令ブリッジから来た出し手の依頼は、起動の経路を呼ばずに `launch_proposals` に `pending` で積む。起動するのは、持ち主が実装カードで実行し、券を使用済みにしたあとだけ | `src/scheduler/agent-jobs/kaizen-applier.ts`、`src/api/desk-agent-intake.ts`、`src/launch-proposals/service.ts` |
 
 ### 入口ごとの起点
@@ -264,7 +265,7 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 - **セッションごとの秘密**: `POST /v1/sessions` の新規登録で Concordia が 32 バイトの乱数を発行し、応答 (`session_secret`) で 1 回だけ返す。保存は SHA-256 のハッシュ (`metadata.session_secret_hash`) だけで、セッションの応答には出さない (`stripSecretSessionMetadata`)。Lictor は、そのセッションとして出す要求 (委託・クラウド投入・タスクの作成) にヘッダー `x-concordia-session-secret` で添える。照合は定数時間比較 (`verifySessionSecret`)。
 - **本人の印**: 持ち主が端末で開いたセッションを Lictor が登録するとき、env `CONCORDIA_OWNER_STAMP` (32 文字以上、起動時に取り出して env から消す) の値をヘッダー `x-concordia-owner-stamp` で添える。Cc の起動の記録 (`launchOrigin`) を持たない登録で印が一致したときだけ、`launch_origin = self` と `owner_stamp_verified = true` を残す (`resolveDirectSessionOwnerStamp`)。
 - **強制の切り替え**: 設定 `session.enforce_session_secret` (env `CONCORDIA_ENFORCE_SESSION_SECRET`、既定 OFF)。OFF の間も秘密の発行と印の記録は行い、照合では断らない (今までどおり動く)。すべてのセッションが秘密と印を送るようになってから ON にする。ON のとき、起点の記録が無いセッションを本人扱いせず (`isOwnerPersonalSession` の `requireExplicitSelf`)、委託は秘密が合わなければ `self-automation`、クラウド投入とタスクの作成 (`src/api/taskflow-actio.ts`) は `session_secret_invalid` (403) で断る。
-- Cc が起動する子プロセスの env から、本人の印・セッションの秘密・リモート呼び出し元トークン・ウィジェット呼び出し元トークンの env を外す (`src/control/spawner.ts`)。
+- Cc が起動する子プロセスの env から、本人の印・セッションの秘密・リモート呼び出し元トークン・ウィジェット呼び出し元トークン・Tendentia 呼び出し元トークンの env を外す (`src/control/spawner.ts`)。
 - 実装は作業ブランチ `feat/session-secret-owner-stamp` (Revisor の local PR、審査中)。Lictor の側は main に入ったが、稼働中のチェックアウトへの反映は人間が行う。
 
 ### 残量による振り分け
@@ -290,12 +291,13 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 
 持ち主が「自分の用途の処理」と決めた起動だけを、名前で `PERSONAL_PRODUCT_LAUNCHES` (`src/personal-contract/launch-origin.ts`) に載せる。
 `decidePersonalContractRoute` は `personalProduct` がこの一覧にあり、起点が `self-automation` のときに `personal` を返す (別アカウントより先に選ぶ)。
-`other` (他人・組織・連合・Cc 自身の推論) は一覧にあっても断る。委託・inject の関所は変えない。セッションの起動 (`spawnSession`) は Cc 内部の起動に限って名乗り (`SpawnRequest.personalProduct`、HTTP からは渡せない) を `personalContractLaunchRefusal` へ渡し、一覧にある名前だけ通す。
+`other` (他人・組織・連合・Cc 自身の推論) は一覧にあっても断る。inject の関所は変えない。委託の関所 (`personalContractDelegationGate`) が通すのは `tendentia-grok` の 8 つの委託名だけで、Gen5 の名前は委託では通らない。セッションの起動 (`spawnSession`) は Cc 内部の起動に限って名乗り (`SpawnRequest.personalProduct`、HTTP からは渡せない) を `personalContractLaunchRefusal` へ渡し、一覧にある名前だけ通す。
 
 | 名前 | 起動 | 決定 |
 |---|---|---|
 | `gen5-calliope` | Gen5 ループの Calliope のスキル (振り分け・潮流の開閉・仕様の同期) を個人ログインの `claude -p` で 1 回走らせる (ツール無し、[gen5-flow-driver](gen5-flow-driver.md)) | neco 2026-12-13「カリオペの実行は個人プロダクトとして OK」 |
 | `gen5-implement` | Gen5 ループで Cc が Actio のタスクを実装させる対話セッション (ソロモード、作業ツリーを作って起こす。[gen5-flow-driver](gen5-flow-driver.md) CC-GEN5-DRIVE-09) | neco 2026-12-14「よい」 |
+| `tendentia-grok` | Tendentia (トレンド解析) が Grok に頼む 8 つの委託。呼び出し元トークンで本物の Tendentia からの要求だと確かめ、画面を開かずに公式の Grok CLI を 1 回動かす ([tendentia-grok-delegation](tendentia-grok-delegation.md)) | K.M. 2026-12-25「1」(Tendentia だけを名指しで足し、なりすましの確認も付ける) |
 
 足すときは持ち主の決定をこの表に書き、純関数のテスト (`launch-origin.test.ts`) の一覧の固定も一緒に直す。
 

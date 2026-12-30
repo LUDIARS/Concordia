@@ -3,7 +3,7 @@
  *
  * Praeforma の現行 API に従う:
  * - 断片: `POST /api/projects/:pid/spec-fragments` `{content, sourceEventId}` (同じ sourceEventId は replay)
- * - 再構築: `POST /api/projects/:pid/spec-versions/reconstructions` → `{proposal:{id, plan:{changes}}}`
+ * - 再構築: `POST /api/projects/:pid/spec-versions/reconstructions` (本文なし) → `{proposal:{id, plan:{changes}}}`
  * - 処理結果: `GET /api/projects/:pid/spec-fragments` の `items[].disposition.state`
  * - 未確定の案: `GET /api/projects/:pid/spec-versions/reconstructions`
  * - 採否: `POST /api/projects/:pid/spec-versions/reconstructions/:rid/decide` `{rejectedChanges}`
@@ -44,8 +44,9 @@ export class PraeformaSpecClient implements PraeformaSpecPort {
 
   async requestReconstruction(pid: string): Promise<{ reconstructionId: string; changeCount: number } | { reconstructionId: null; reason: string }> {
     try {
+      // 本文なしが「全部の断片から組み立てる」。 本文を送るときは範囲 (sprintId) が要る。
       const response = record(await this.http.request("praeforma", "POST",
-        `/api/projects/${encodeURIComponent(pid)}/spec-versions/reconstructions`, {}, 300_000));
+        `/api/projects/${encodeURIComponent(pid)}/spec-versions/reconstructions`, undefined, 300_000));
       const proposal = record(response?.proposal);
       if (typeof proposal?.id !== "string") return { reconstructionId: null, reason: "no proposal in response" };
       return { reconstructionId: proposal.id, changeCount: changeCountOf(proposal) };

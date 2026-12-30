@@ -35,6 +35,8 @@ export function excubitorBuildDispatch(env: NodeJS.ProcessEnv, fetcher: typeof f
     try {
       const response = await fetcher(new URL(`/api/v1/revisor-builds/${encodeURIComponent(requestId)}/${action}`, endpoint), {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(35_000),
+        // Excubitor answers 415 (json_required) to any POST without JSON.
+        headers: { "content-type": "application/json" }, body: "{}",
       });
       const reply = BuildReply.parse(await readJson(response, 32_768));
       if (response.status === (reply.status === "accepted" ? 202 : 200)) return reply;

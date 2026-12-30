@@ -60,6 +60,7 @@ KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 	: deps_(std::move(deps)), store_(prepared(deps_.open_db()), all_integers()), clock_{shared::now_ms, shared::random_uuid} {
 	if (!active()) return;
 	const auto ask = [desk = deps_.desk](const thinking::Work& work) { return desk->ask(work); };
+	auto* const delegate = deps_.desk && deps_.desk->delegated() ? deps_.desk : nullptr;
 	const auto bot_user = [this] { return slack_bot_user(); };
 	intake_ = std::make_unique<http::SlowLane>(1, 256);
 	if (deps_.flow) {
@@ -72,7 +73,7 @@ KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 		fetch.notion = notion_.get();
 		fetch.now_iso = [] { return shared::format_iso_ms(shared::now_ms()); };
 		auto tasks = task_ports();
-		worker_ = std::make_unique<knowledge::Worker>(store_, knowledge::WorkerPorts{std::move(tasks), [fetch](const std::string& url) { return knowledge::fetch_article(url, fetch); }, ask, clock_});
+		worker_ = std::make_unique<knowledge::Worker>(store_, knowledge::WorkerPorts{std::move(tasks), [fetch](const std::string& url) { return knowledge::fetch_article(url, fetch); }, ask, clock_, delegate});
 		if (deps_.discord) {
 			discord_ = std::make_unique<knowledge::DiscordIntake>(store_, knowledge::DiscordIntakeDeps{std::make_shared<const teams::Guild>(deps_.discord, deps_.guild_id),
 				[allowed = deps_.allowed](const std::string& user) { return allowed(staff::Platform::discord, user, staff::StaffCapability::knowledge_intake); }, deps_.log});
@@ -89,7 +90,7 @@ KnowledgeRuntime::KnowledgeRuntime(KnowledgeRuntimeDeps deps)
 	if (deps_.search) {
 		answers_ = std::make_unique<http::SlowLane>(2, 32);
 		search_ = std::make_unique<knowledge_search::Service>(store_, knowledge_search::ServicePorts{ask, [](const std::string& text) { return slack::neutralize(text); },
-			[this](const std::string& prompt) { return submit_trial(prompt); }, shared::now_ms, deps_.log});
+			[this](const std::string& prompt) { return submit_trial(prompt); }, shared::now_ms, deps_.log, delegate != nullptr});
 		periodics_.push_back(std::make_unique<shared::Periodic>("knowledge search tagging", 5min, [this] { search_->start_tagging(); }, deps_.log));
 		periodics_.push_back(std::make_unique<shared::Periodic>("knowledge search answers", 1s, [this] { search_->advance(); }, deps_.log));
 	}
@@ -111,11 +112,13 @@ std::string KnowledgeRuntime::describe() const {
 		out += std::string(" (articles from") + (discord_ ? " Discord" : "") + (deps_.slack ? " Slack" : "") + (!discord_ && !deps_.slack ? " nowhere: needs the Discord gateway or Slack" : "") + "; review at /v1/knowledge-flow/review" +
 			(notion_ ? "" : std::string("; Notion articles are held: ") + knowledge::kNotionTokenEnv + " is not set") + "; X posts are held: no key to read them)";
 	}
-	if (const auto notice = thinking::unavailable_notice(deps_.desk); !notice.empty()) out += "; AI is unavailable, so articles are held and questions only get the list of documents";
+	if (deps_.desk && deps_.desk->delegated()) out += "; the thinking is delegated to Nexus through the workers";
+	else if (const auto notice = thinking::unavailable_notice(deps_.desk); !notice.empty()) out += "; AI is unavailable, so articles are held and questions only get the list of documents";
 	return out;
 }
 
 void KnowledgeRuntime::start() {
+	if (search_ && deps_.slack && deps_.desk->delegated()) search_->restore([deps = search_deps()](const Json& where) { return knowledge_search::reopen(deps, where); });
 	for (const auto& periodic : periodics_) periodic->start();
 }
 

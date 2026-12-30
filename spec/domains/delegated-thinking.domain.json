@@ -8,7 +8,7 @@
       "pathPattern": "(^|/)native/src/thinking/"
     },
     {
-      "pathPattern": "^native/tests/thinking_[a-z]+_test\\.cpp$"
+      "pathPattern": "^native/tests/thinking_[a-z]+(_test\\.cpp|\\.hpp)$"
     }
   ],
   "cardTemplate": "Summarise the \"delegated-thinking\" domain: which feature asked, whether one environment holds the work, and whether the answer arrived, expired or stayed unknown.",

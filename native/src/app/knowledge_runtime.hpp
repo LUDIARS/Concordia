@@ -70,7 +70,7 @@ public:
 	bool on_dispatch(const notify::GatewayDispatch& dispatch);
 
 	void start();
-	//頼む口を先に止めておくと、答えを待っている検索にも、できなかったと返してから終わる
+	//頼む口を先に止めておくと、答えを待っている検索にも、できなかったと返してから終わる。委託しているときは返さず、次の起動で続ける
 	void stop();
 
 private:

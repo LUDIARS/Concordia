@@ -61,19 +61,7 @@ std::optional<std::string> Caller::unavailable() const {
 
 std::optional<Reply> Caller::blocked() const {
 	if (const auto reason = unavailable()) return failed(*reason == "budget_unavailable" ? Outcome::BudgetRefused : Outcome::NoKey, *reason);
-	if (budget_->stop_switch().at("stopped") == true) return failed(Outcome::BudgetRefused, "stopped");
-	const auto org = budget_->org("anthropic");
-	if (!org || !org->month.micro_usd) return failed(Outcome::BudgetRefused, "required_limit_missing");
-	const auto full = [&](const std::string& tier, const Limit& day, const Limit& month) {
-		const auto used = budget_->usage(tier);
-		const auto over = [](const PeriodUsage& period, const Limit& limit) {
-			return !fits_within({period.settled.micro_usd + period.reserved.micro_usd, period.settled.turns + period.reserved.turns}, {1, 1}, limit);
-		};
-		return over(used.day, day) || over(used.month, month);
-	};
-	if (full("org:anthropic", org->day, org->month)) return failed(Outcome::BudgetRefused, "org_tier");
-	const auto self = budget_->self().value_or(SelfLimits{});
-	if (full("self", self.day, self.month)) return failed(Outcome::BudgetRefused, "self_tier");
+	if (auto reason = budget_->refusal("anthropic")) return failed(Outcome::BudgetRefused, std::move(*reason));
 	return std::nullopt;
 }
 

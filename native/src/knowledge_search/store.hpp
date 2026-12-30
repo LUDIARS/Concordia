@@ -28,6 +28,19 @@ void save_trial_context(org::Store& store, std::int64_t id, const std::string& c
 //回答済みの要求の資料
 std::optional<std::string> trial_context_of(org::Store& store, std::int64_t id);
 
+//委託したまとめの答えを待っている検索。管制が上げ直しても、続きを返せるように残す
+struct WaitingSearch {
+	std::int64_t id = 0;
+	std::string query;
+	std::vector<CorpusDoc> ranked;	//頼んだときの資料。答えの出典の番号は、この並びを指す
+	Json where;	//返信先 (slack.hpp が読む)
+	std::int64_t received_at = 0;
+};
+void keep_waiting(org::Store& store, const WaitingSearch& search);
+void forget_waiting(org::Store& store, std::int64_t id);
+//まだ終わっていない物。受け付けた順
+std::vector<WaitingSearch> waiting_searches(org::Store& store);
+
 struct TagRecord {
 	std::string body_hash;
 	std::optional<OkfTags> okf;

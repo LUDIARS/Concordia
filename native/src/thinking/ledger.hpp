@@ -4,9 +4,11 @@
 //   - 1 つの仕事を渡す相手は 1 つだけ。返事が無くても別の環境へ渡し直さない (二重に払わないため)。時間を過ぎれば unknown の失敗にする
 //   - 環境から受けるのは決めた形だけ。入力のハッシュ・モデルの版・使用量を確かめる
 //   - 頼んだ側が受け取った、または待つのをやめた仕事からは、入力と答えの本文を消す
+//   - 費用の上限は、環境に渡す直前に予約し、返ってきた使用量で精算する (thinking/budget.hpp)
 // Thread-safety: thread-safe。どの口も待たない
 #pragma once
 #include "org/store.hpp"
+#include "thinking/budget.hpp"
 #include "thinking/desk.hpp"
 
 #include <cstdint>
@@ -30,12 +32,16 @@ public:
 		org::Clock clock;
 		std::function<bool()> open;	//仕事を受ける環境が登録されているか
 		std::function<void(const std::string&)> log;	//番号と符号だけを書く
+		Budget* budget = nullptr;	//無ければ費用を確かめない
 	};
 	Ledger(lapilli::sqlite::Database db, Options options);
 
 	//---- 頼む側
 	[[nodiscard]] std::optional<std::string> unavailable() const override { return options_.open() ? std::nullopt : std::optional<std::string>("closed"); }
 	std::optional<Reply> ask(const Work& work) override;
+	[[nodiscard]] bool delegated() const override { return true; }
+	void cancel(const std::string& feature, const std::string& key) override;
+	[[nodiscard]] std::string waiting_notice(const std::string& feature, const std::string& key) override;
 
 	//---- 環境の側。worker は、運んだ道が確かめた環境の名前。params は {op, claim, …}
 	//claim は環境が作る乱数で、その仕事の鍵になる。同じ claim で聞き直すと、同じ仕事が返る
@@ -46,6 +52,7 @@ public:
 
 private:
 	Answer next(const std::string& worker, const std::string& claim, const Json& params);
+	void refuse(const Json& row, const std::string& reason);
 	Answer part(const Json& row, const Json& params) const;
 	Answer beat(const Json& row);
 	Answer finish(const Json& row, const Json& params);

@@ -70,9 +70,13 @@ public:
 
 	//estimate が無ければ uncountable。通らなければ止めた記録を書く (同じ理由は 1 時間に 1 行)
 	Reservation reserve(const std::string& vendor, const std::string& model, const std::string& feature, const std::optional<Amount>& estimate, std::int64_t ttl_ms);
-	//1 回だけ効く。model は応答のモデル
+	//1 回だけ効く。model は応答のモデル。空なら予約したモデル
 	void settle(const std::string& reservation_id, const std::string& model, const std::optional<Usage>& usage);
+	//始めなかった呼び出しの予約を消す。使った分には数えない
+	void release(const std::string& reservation_id);
 	std::size_t expire();
+	//今は 1 回も通らないと分かっているときの理由 (reserve と同じ符号)。何も記録しない
+	std::optional<std::string> refusal(const std::string& vendor);
 
 	std::optional<OrgLimits> org(const std::string& vendor);
 	std::optional<SelfLimits> self();

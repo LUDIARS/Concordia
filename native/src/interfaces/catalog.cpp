@@ -4,6 +4,8 @@
 #include <lapilli/url.hpp>
 
 #include <algorithm>
+#include <array>
+#include <string_view>
 
 namespace concordia::interfaces {
 
@@ -141,6 +143,13 @@ std::string catalog_markdown() {
 			cell(operation.level != Level::Human) + " | ○ |\n";
 	}
 	return out;
+}
+
+bool offered_to_assistant(const Operation& operation) {
+	//  goals は同じ機械のサービスだけ、cases の書く側と提案の一覧は管理トークンだけの口で、必ず断られる
+	//  desk.submit は人の承認を待たずに台帳へ、prs.submit は審査へ進む。AI が頼まれた作業は、必ず提案 (work.propose) にする
+	static constexpr std::array<std::string_view, 7> kWithheld = {"goals.list", "goals.get", "cases.create", "cases.update-step", "proposals.list", "desk.submit", "prs.submit"};
+	return operation.level != Level::Human && operation.web_only.empty() && std::find(kWithheld.begin(), kWithheld.end(), operation.name()) == kWithheld.end();
 }
 
 } // namespace concordia::interfaces

@@ -51,7 +51,7 @@
 //   /v1/nexus/proposals …・/v1/dictionary-proposals …・/v1/shared-memories …  辞書の更新の提案 (http/change_proposal_routes.hpp。P9)
 //   /v1/chat/sessions …・GET /v1/chat/requests/:id  動いているセッションとの会話。拠点の持ち主本人だけ (http/session_chat_routes.hpp。P9)
 //   /v1/admin/interface-clients …・GET /v1/interfaces/self  CLI と MCP が使うクライアントの鍵 (http/interface_routes.hpp。P9)
-//   /v1/chat/assistant …  Web で Cc の AI と話す (http/assistant_chat_routes.hpp。P9)
+//   /v1/chat/assistant …  Web で Cc の AI と話す会話を、自分の Nexus に開いてもらう (http/session_chat_routes.hpp。P9)
 //   計画の §5 の表の写さない口  404 not_ported と理由 (http/not_ported_routes.hpp。P8)
 //   GET・HEAD のそれ以外の道  Web の画面 (web/static_site.hpp。CONCORDIA_WEB_DIST があるとき。P8)
 //   GET /loops・/v1/loops[/:workflow/:key]  ワークフローのループを見る画面と口。読むだけ (http/loops_routes.hpp。P9)
@@ -68,7 +68,6 @@
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
 #include "http/actio_chat_routes.hpp"
-#include "http/assistant_chat_routes.hpp"
 #include "http/auto_loop_routes.hpp"
 #include "http/nexus_settings_routes.hpp"
 #include "http/hook_log_routes.hpp"
@@ -106,6 +105,8 @@
 #include "http/discussion_routes.hpp"
 #include "http/knowledge_routes.hpp"
 #include "http/desk_routes.hpp"
+#include "http/instructions_routes.hpp"
+#include "http/session_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/management_routes.hpp"
 #include "http/sharing_routes.hpp"
@@ -176,7 +177,6 @@ struct RouteDeps {
 	BountyRouteDeps bounty;	//バグバウンティ (P9)
 	AiBudgetRouteDeps ai_budget;	//Cc 自身の AI の予算 (P9)
 	InterfaceRouteDeps interfaces;	//クライアントの鍵 (P9)
-	AssistantChatRouteDeps assistant_chat;	//Cc の AI との会話。CONCORDIA_ASSISTANT_CHAT=1 のとき
 	DailyGoalRouteDeps daily_goals;	//デイリーゴール (P9)
 	DiscussionRouteDeps discussion;	//チームの議論の添付 (P9)
 	KnowledgeRouteDeps knowledge;	//ナレッジフロー (計画の決定 71)
@@ -226,6 +226,11 @@ struct RouteDeps {
 	IntegrationAdminDeps integration_admin;
 	//Web の画面 (P8)。null なら配らない (どの道も今まで通り 404)
 	const web::StaticSite* web = nullptr;
+
+	//外部エージェント宛て指令キュー。repo が無ければ /v1/instructions は生やさない (CONCORDIA_INSTRUCTIONS=1)
+	MuseInstructionRouteDeps instructions;
+	//Lictor の会話状況リレーの受け口。repo が無ければ /v1/sessions 等は生やさない (CONCORDIA_SESSIONS=1)
+	SessionRouteDeps sessions;
 };
 
 class Routes {
@@ -233,8 +238,6 @@ public:
 	explicit Routes(RouteDeps deps);
 	lapilli::http::ServerResponse handle(const lapilli::http::ServerRequest& request) const;
 	lapilli::http::ServerResponse handle(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
-	//Web で話している Cc の AI が動かす操作。HTTP の外へ出ずに同じ口をたどる
-	lapilli::http::ServerResponse handle_assistant(const interfaces::Call& call, const AssistantPerson& person) const;
 
 private:
 	lapilli::http::ServerResponse dispatch(const lapilli::http::ServerRequest& request, const RequestContext& context) const;

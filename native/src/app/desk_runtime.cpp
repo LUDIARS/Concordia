@@ -28,11 +28,11 @@ DeskRuntime::DeskRuntime(DeskRuntimeDeps deps) {
 	const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 	const std::function<std::string(const std::string&)> web_url = [web_base = deps.web_base](const std::string& path) { return web_base + path; };
 	auto* codes_repo = deps.projects;
-	const std::function<std::vector<desk::DeskProject>()> desk_projects = [codes_repo] {
+	const std::function<std::vector<desk::DeskProject>()> desk_projects = [codes_repo, seed = std::move(deps.muse_projects)] {
 		std::vector<desk::DeskProject> out;
-		if (!codes_repo) return out;
+		if (!codes_repo) return seed;
 		for (const auto& row : codes_repo->list()) out.push_back(desk::DeskProject{row.code, row.project, row.repo_path});
-		return out;
+		return out.empty() ? seed : out;
 	};
 	federation::TaskLedger* ledger = deps.ledger;
 	const bool desk_enabled = deps.enabled;
@@ -182,6 +182,41 @@ DeskRuntime::DeskRuntime(DeskRuntimeDeps deps) {
 				return snapshot;
 			};
 		}
+		if (deps.muse) {
+			//配信先を指令キューへ差し替える。Actio の口 (create_task 等) はこのモードでは呼ばない
+			router_ports.delivery = desk::DeskDelivery::muse;
+			auto* instructions = deps.muse;
+			router_ports.muse_submit = [instructions](const desk::DeskRequest& request, const desk::DeskProject& project) {
+				agent_instructions::RegisterInput input;
+				input.agent = "muse";
+				input.type = "run_task";
+				input.title = desk::desk_task_title(request.body);
+				input.body = desk::desk_muse_brief(request, project);
+				input.params = lapilli::Json{{"dedupe_key", "desk:" + request.id},
+					{"desk_request_id", request.id}, {"project", project.code}};
+				//retry-launch の後の再投入。failed の指令は終端なので、旧指令 ID を付けた
+				//dedupe_key で新しい指令を積む。何度失敗しても辿れるよう failed の間は伸ばす
+				for (int attempt = 0; attempt < 100; ++attempt) {
+					const auto once = instructions->register_once(input);
+					if (!once.duplicate || once.existing_status != "failed") return once.id;
+					input.params["dedupe_key"] =
+						input.params["dedupe_key"].get<std::string>() + ":" + once.id;
+				}
+				throw std::runtime_error("desk muse submit: too many failed instructions for " + request.id);
+			};
+			router_ports.muse_get = [instructions](const std::string& instruction_id) -> std::optional<desk::MuseSnapshot> {
+				const auto row = instructions->find(instruction_id);
+				if (!row) return std::nullopt;
+				desk::MuseSnapshot snapshot;
+				using S = desk::MuseSnapshot::State;
+				if (row->status == "acked") snapshot.state = S::acked;
+				else if (row->status == "done") snapshot.state = S::done;
+				else if (row->status == "failed") snapshot.state = S::failed;
+				else snapshot.state = S::pending;
+				snapshot.summary = row->result_summary.value_or("");
+				return snapshot;
+			};
+		}
 		router_ports.on_change = changed_;
 		router_ports.log = warn;
 		router_ = std::make_unique<desk::DeskRouter>(*repo_, std::move(router_ports));
@@ -194,7 +229,8 @@ DeskRuntime::DeskRuntime(DeskRuntimeDeps deps) {
 				if (discord_ptr) discord_ptr->on_card(change.kind, change.card);
 			}
 		}
-		std::cerr << "concordia: desk on (/v1/desk/requests; Actio then the federation task ledger" << (ledger ? "" : " (no ledger: stops at Actio)")
+		if (deps.muse) std::cerr << "concordia: desk on (local Muse queue)\n";
+		else std::cerr << "concordia: desk on (/v1/desk/requests; Actio then the federation task ledger" << (ledger ? "" : " (no ledger: stops at Actio)")
 				  << (discord_ ? "; discord desk channel" : "") << ")\n";
 	}
 }

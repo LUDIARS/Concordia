@@ -111,23 +111,12 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 }
 
 ServerResponse Routes::handle(const ServerRequest& request, const RequestContext& context) const {
-	//クライアントの鍵の付いた要求は、操作の一覧に照らしてから通す
+	//Cc の AI の資格とクライアントの鍵の付いた要求は、操作の一覧に照らしてから通す。両方が付いていれば、狭い方 (AI の資格) で見る
+	if (auto passed = pass_assistant(deps_.interfaces, request, context, [&](const ServerRequest& inner, const RequestContext& inside) { return dispatch(inner, inside); })) {
+		return std::move(*passed);
+	}
 	if (auto passed = pass_client(deps_.interfaces, request, context, [&](const RequestContext& inside) { return dispatch(request, inside); })) return std::move(*passed);
 	return dispatch(request, context);
-}
-
-ServerResponse Routes::handle_assistant(const interfaces::Call& call, const AssistantPerson& person) const {
-	ServerRequest request;
-	request.method = call.method;
-	request.target = call.path;
-	request.path = call.path.substr(0, call.path.find('?'));
-	if (request.path.size() < call.path.size()) request.query = call.path.substr(request.path.size() + 1);
-	if (call.body) {
-		request.headers.emplace_back("content-type", "application/json");
-		request.body = lapilli::json::stringify(*call.body);
-	}
-	request.remote_address = kAssistantName;	//番地ではないので、loopback と tailnet の信用は効かない
-	return pass_assistant(request, person, [&](const RequestContext& inside) { return dispatch(request, inside); });
 }
 
 ServerResponse Routes::dispatch(const ServerRequest& request, const RequestContext& context) const {
@@ -150,13 +139,17 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 		return notify(request);
 	}
 	if (auto interfaces = handle_interfaces(deps_.interfaces, request, context)) return std::move(*interfaces);
-	if (auto chat = handle_assistant_chat(deps_.assistant_chat, request, context)) return std::move(*chat);
 	if (request.path == "/v1/control/cards") {
 		if (!read) return error(405, "method_not_allowed");
 		return list_cards(request, context);
 	}
 	if (request.path == "/v1/federation/tasks" || request.path.rfind("/v1/federation/tasks/", 0) == 0) {
 		return federation_tasks(request, context);
+	}
+	if (auto instructions = handle_instructions(deps_.instructions, request, context)) return std::move(*instructions);
+	// Keep the original Nexus conflict view when a Nexus observation source exists.
+	if (request.path != "/v1/monitor/conflicts" || !deps_.monitor.observations) {
+		if (auto sessions = handle_sessions(deps_.sessions, request, context)) return std::move(*sessions);
 	}
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
 	if (auto shared = handle_nexus_dictionary(deps_.sharing, request, context)) return std::move(*shared);

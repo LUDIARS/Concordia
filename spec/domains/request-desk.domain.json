@@ -4,6 +4,7 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
+    { "pathPattern": "^native/tests/desk_muse_test\\.cpp$" },
     { "pathPattern": "(^|/)spec/feature/request-desk\\.md$" },
     { "pathPattern": "(^|/)skills/cc-project-control/SKILL\\.md$" },
     { "pathPattern": "(^|/)src/desk/[^/]+\\.ts$" },

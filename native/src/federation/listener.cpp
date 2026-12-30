@@ -45,7 +45,7 @@ bool is_task_site_frame(const Frame& frame) {
 
 bool is_chat_site_frame(const Frame& frame) {
 	return std::holds_alternative<ChatSnapshotFrame>(frame) || std::holds_alternative<ChatMessagesFrame>(frame) || std::holds_alternative<ChatAckFrame>(frame) ||
-		std::holds_alternative<ChatClosedFrame>(frame);
+		std::holds_alternative<ChatClosedFrame>(frame) || std::holds_alternative<ChatOpenedFrame>(frame);
 }
 
 struct AuthFailure {

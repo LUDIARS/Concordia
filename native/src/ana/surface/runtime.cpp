@@ -6,6 +6,7 @@
 #include "ana/surface/cards.hpp"
 #include "ana/wire/tls_client.hpp"
 #include "ana/wire/wire_provider.hpp"
+#include "control_view/board.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
 
@@ -158,6 +159,18 @@ void Runtime::add_wire() {
 }
 
 void Runtime::take_over() { engine_->begin(new_id("cc")); }
+
+Json Runtime::control() {
+	if (!deps_.control) return control_view::board(nullptr, nullptr, deps_.now());
+	return deps_.control([this](const std::string& id) {
+		bool ended = false;
+		read([&](LedgerTx& tx) {
+			const auto run = ledger::run(tx, id);
+			ended = run && is_terminal(run->status);
+		});
+		return ended;
+	});
+}
 
 void Runtime::start() {
 	take_over();

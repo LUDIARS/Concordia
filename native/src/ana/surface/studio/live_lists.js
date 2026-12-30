@@ -178,12 +178,12 @@ if (cc) {
 	refresh().then(draw);
 	setInterval(async ()=>{
 		if (document.hidden || mode!=='cc' || page==='エディター' || typing()) return;
-		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot]);
+		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,...boardSeen()]);
 		await refresh();
 		if (page==='管制ビュー' && canView()) {
-			try {await boardUpdate();} catch(e) {live.error=e.message;control.snapshot=null;control.services=[];}
+			try {await boardUpdate();} catch(e) {live.error=e.message;forgetBoard();}
 		}
-		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot])!==before) draw();
+		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,...boardSeen()])!==before) draw();
 	},5000);
 	window.addEventListener('beforeunload',e=>{if (work?.dirty) e.preventDefault();});
 }

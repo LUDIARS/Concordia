@@ -23,6 +23,7 @@
 #include "app/sharing_runtime.hpp"
 #include "app/gate_facts_runtime.hpp"
 #include "app/state_mirror_runtime.hpp"
+#include "control_view/board.hpp"
 #include "app/cron_runtime.hpp"
 #include "app/director_runtime.hpp"
 #include "app/reaction_runtime.hpp"
@@ -3069,6 +3070,8 @@ int main() {
 			ana_deps.jobs = session_run_runtime ? &session_run_runtime->ledger() : nullptr;
 			ana_deps.owner = mode.owner_cernere_user_id.value_or("");
 			ana_deps.log = log;
+			//判定の記録は、試行の番号がランナーに渡るまで受けない (spec/feature/harness-ledger.md 第 5 章)
+			ana_deps.control = [mirror = state_mirror_runtime.get()](const auto&) { return control_view::board(mirror != nullptr ? mirror->mirror().view() : lapilli::Json(), nullptr, shared::now_ms()); };
 			try {
 				ana_runtime = std::make_unique<ana::surface::Runtime>(std::move(**ana_config), std::move(ana_deps));
 				if (loops_runtime) loops_runtime->use_ana([runtime = ana_runtime.get()] { return ana::surface::runs_view(*runtime, 50); });

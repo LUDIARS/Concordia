@@ -19,6 +19,7 @@ struct Http {
 			  config.roles.push_back({"owner-2", {"reviewer"}, {"p1"}});
 			  config.roles.push_back({"editor-1", {"workflow-editor"}, {"p1"}});
 			  config.roles.push_back({"publisher-1", {"workflow-publisher"}, {"p1"}});
+			  config.roles.push_back({"everywhere-1", {"operator"}, {"*"}});
 		  }) {}
 
 	ServerResponse send(const std::string& method, const std::string& target, const std::optional<Json>& body = std::nullopt, const std::string& owner = "owner-1") {
@@ -191,4 +192,11 @@ LAPILLI_TEST("the version of each part is part of the definition") {
 	auto wrong = draft();
 	wrong["definition"]["outputs"]["record"]["type"] = "commit";
 	LAPILLI_CHECK_EQ(h.post("/v1/ana/workflows/check", wrong).at("problems").at(0).at("path").get<std::string>(), std::string("flow.outputs.record"));
+}
+
+LAPILLI_TEST("管制ビューの中身は、全部のプロジェクトを運営する人だけに返し、受けていなければ無いと言う") {
+	Http http;
+	for (const auto* person : {"", "owner-1", "owner-2", "publisher-1"}) LAPILLI_CHECK_EQ(http.send("GET", "/v1/ana/control", std::nullopt, person).status, 403);
+	const auto view = Http::ok(http.send("GET", "/v1/ana/control", std::nullopt, "everywhere-1"));
+	LAPILLI_CHECK(view.at("mirror").is_null() && view.at("harness").is_null() && view.at("reviews").empty());
 }

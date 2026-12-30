@@ -27,7 +27,8 @@ async function importSheet() {
 			const parts=await partsOf(project);
 			for (const s of definition.states.filter(s=>s.ask)) {
 				const a=parts.actions.find(p=>p.subject===s.ask && p.usable);
-				if (!a || !s.ask.startsWith('nodes.v1.') || !a.needs['digest-a'] || !a.needs['digest-b']) throw Error('登録済みプログラムがありません。');
+				if (!a) throw Error('登録済みプログラムがありません。');
+				if (!pinned(a)) continue;
 				const pin=s.with?.pin?.const;
 				if (!/^[a-f0-9]{64}$/.test(pin) || ['a','b'].some((k,i)=>{
 					const id='digest-'+k, value='h'+pin.slice(i*32,(i+1)*32);

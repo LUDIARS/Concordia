@@ -155,11 +155,28 @@ Outcome change(Runtime& runtime, const Person& person, const std::string& uid, b
 	return Json{{"workflow", entry_json(runtime, person, *changed)}};
 }
 
+//候補ごとの今の回。始めたり答えたりはしない
+Json gates(Runtime& runtime, const Person& person) {
+	Json out = Json::array();
+	for (const auto& a : runtime.gates()->latest()) {
+		if (!may(runtime, person, kOperatorRole, a.project)) continue;
+		Json row = a.fixed;
+		row.update({{"id", a.id}, {"number", a.number}, {"project", a.project}, {"candidate", a.candidate}, {"pin", a.pin}, {"sequence", a.sequence}, {"lastEvent", a.event},
+			{"changed", a.changed}, {"replaced", a.replaced}, {"testStatus", a.status}, {"verdicts", a.verdicts}, {"checks", a.policy.at("checks")},
+			{"receiptStep", a.policy.at("destination").at("receiptStep")}, {"acceptedAt", format_time(a.at)}, {"formalAcceptance", false}, {"merge", false}});
+		if (!a.run.empty()) row["run"] = a.run;
+		if (a.judged_at != 0) row.update({{"report", a.report}, {"judgedAt", format_time(a.judged_at)}});
+		out.push_back(std::move(row));
+	}
+	return {{"gates", std::move(out)}, {"viewer", {{"verified", person.verified}}}};
+}
+
 } // namespace
 
 std::optional<Outcome> read_workflows(Runtime& runtime, const Person& person, const std::vector<std::string_view>& path, const std::optional<std::string>& project) {
 	if (runtime.workflows() == nullptr || path.empty() || path[0] != kRoot || path.size() > 2) return std::nullopt;
 	if (path.size() == 1) return list(runtime, person);
+	if (path[1] == "gates") return gates(runtime, person);
 	return path[1] == "parts" ? parts(runtime, project) : one(runtime, person, std::string(path[1]));
 }
 

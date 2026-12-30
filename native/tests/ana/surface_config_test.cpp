@@ -191,6 +191,18 @@ LAPILLI_TEST("what the workflow screen may do is written in the file") {
 	LAPILLI_CHECK(s.read().value()->workflow_projects.empty());
 	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", Json::array()}}}}).contains("workflows.projects"));
 	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"*"}}}}}).contains("workflows.projects"));	//全部のプロジェクトには開けない
+	//必ず通す検査は、決まりと、検査に使うワークフローの中身を起動のときに読む
+	s.write("rule.json", fixture("gates/implementation").dump());
+	s.write("sheet.json", fixture("sheets/revisor-delegation").dump());
+	const Json gate = {{"project", "demo"}, {"policy", "rule.json"}, {"sheet", "sheet.json"}};
+	s.use({{"workflows", {{"projects", {"demo"}}, {"gates", {gate}}}}});
+	LAPILLI_CHECK_EQ(s.read().value()->gates.size(), std::size_t{1});
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"other"}}, {"gates", {gate}}}}}).contains("gates[0].project"));
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"demo"}}, {"gates", {gate, gate}}}}}).contains("gates[1].policy"));
+	auto loose = fixture("gates/implementation");
+	loose["merge"] = true;
+	s.write("rule.json", loose.dump());
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"demo"}}, {"gates", {gate}}}}}).contains("merge"));
 	//実行の台帳を動かしていなければ、黙って外さずに起動を断る
 	std::string why;
 	try {

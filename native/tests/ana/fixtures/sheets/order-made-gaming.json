@@ -36,6 +36,22 @@
         ]
       }
     },
+    "outputs": {
+      "result": {
+        "type": "id",
+        "required": true,
+        "from": {
+          "ref": "result"
+        }
+      },
+      "revision": {
+        "type": "positive",
+        "required": true,
+        "from": {
+          "ref": "revision"
+        }
+      }
+    },
     "initial": "context",
     "states": [
       {

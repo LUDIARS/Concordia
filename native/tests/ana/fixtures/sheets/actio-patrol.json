@@ -16,6 +16,15 @@
         "required": true
       }
     },
+    "outputs": {
+      "session": {
+        "type": "id",
+        "required": false,
+        "from": {
+          "ref": "session"
+        }
+      }
+    },
     "initial": "schedule",
     "states": [
       {

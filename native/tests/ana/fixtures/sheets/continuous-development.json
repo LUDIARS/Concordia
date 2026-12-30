@@ -24,6 +24,22 @@
         "required": true
       }
     },
+    "outputs": {
+      "evidence": {
+        "type": "id",
+        "required": true,
+        "from": {
+          "ref": "evidence"
+        }
+      },
+      "rounds": {
+        "type": "uint",
+        "required": true,
+        "from": {
+          "ref": "counter"
+        }
+      }
+    },
     "initial": "open",
     "states": [
       {

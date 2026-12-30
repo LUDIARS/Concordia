@@ -48,6 +48,9 @@ async function partsOf(project) {
 }
 const mayEdit = project => live.projects.some(p=>p.project===project && p.edit);
 const operates = project => live.projects.some(p=>p.project===project && p.operate);
+// A part that wants its own digest as input. The author never types it, so the screen shows it as one fixed version.
+const pinned = part => Boolean(part?.needs.pin && part.needs['digest-a'] && part.needs['digest-b']);
+const delegated = part => Boolean(part?.summary.includes(' delegation / '));	// until a declaration can say so itself
 const partOf = step => step.ask ? live.parts[work.project]?.actions.find(a=>a.subject===step.ask) : null;
 
 // A draft keeps the states as they are saved, so that nothing the screen does not show is lost.

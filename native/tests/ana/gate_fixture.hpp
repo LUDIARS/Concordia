@@ -1,9 +1,11 @@
-// Domain: ana-engine. Loopback only. No production review, PR or dispatch transport.
+// Domain: ana-engine
+// Loopback only. No production review, PR or dispatch transport.
+// Thread-safety: thread-safe。持つのは変わらない見本だけ
 #pragma once
 #include "ana/workflows/required_gate.hpp"
 #include "ana/fixture.hpp"
 #include <lapilli/crypto.hpp>
-#include <mutex>
+#include "ana/surface/runtime.hpp"
 
 namespace concordia::ana::test {
 struct GateFixture {
@@ -11,8 +13,6 @@ struct GateFixture {
 	using Response=lapilli::http::ServerResponse;
 	using Request=lapilli::http::ServerRequest;
 	const Row policy=fixture("gates/implementation"), samples=fixture("gates/service-records");
-	std::mutex mutex;
-	std::map<std::string,Row> latest;
 	static std::string hash(const std::string& text) {return lapilli::crypto::sha256_hex(text);}
 	// Independent service fixture. The notification cannot assert results, modify the test plan or select a provider.
 	Row read_service(const workflows::required::Ticket& ticket) const {
@@ -35,77 +35,41 @@ struct GateFixture {
 		Row result={{"review","review-"+ticket.pin.substr(0,16)},{"head",head},{"score",80},{"scale","0-100"},{"method","fixture-v1"},{"tests",tests}};
 		return {{"pin",ticket.pin},{"result",result},{"proofs",proofs}};
 	}
-	Row views() {
-		std::lock_guard guard(mutex);
-		auto rows=Row::array();
-		for (const auto& [_,row]:latest) rows.push_back(row);
+	//画面の受け口が読む形。判定の済んだ物だけ
+	static Row view(const workflows::GateAttempt& a) {
+		Row row=a.fixed;
+		row.update(Row{{"run",a.run},{"pin",a.pin},{"sequence",a.sequence},{"lastEvent",a.event},{"candidate",a.candidate},{"project",a.project},
+			{"changed",a.changed},{"replaced",a.replaced},{"testStatus",a.status},{"checks",a.policy.at("checks")},{"report",a.report},
+			{"receiptStep",a.policy.at("destination").at("receiptStep")},{"formalAcceptance",false},{"merge",false},{"synthetic",true}});
+		return row;
+	}
+	static Row views(surface::Runtime& runtime) {
+		Row rows=Row::array();
+		for (const auto& a:runtime.gates()->latest()) {
+			if (!a.run.empty() && a.judged_at!=0) rows.push_back(view(a));
+		}
 		return rows;
 	}
-	template<class Send>
-	Response enqueue(const Request& req,surface::Runtime& runtime,Send send) {
-		using namespace workflows::required;
+	static Response refused(const workflows::Failure& why) {
+		return Response::json(why.code=="forbidden"?403:why.code=="invalid"?422:409,Row{{"error",why.code}}.dump());
+	}
+	//通知の受け取りと記録は本物の台帳、検査の結果だけが合成
+	Response enqueue(const Request& req,surface::Runtime& runtime,const Person& person) const {
 		if (req.method!="POST" || req.header("x-concordia-admin-token")!="test-token" || req.header("sec-fetch-site")!="same-origin")
 			return Response::json(403,"{}");
 		if (req.body.size()>65536 || req.header("content-type")!="application/json") return Response::json(400,"{}");
 		try {
-			std::lock_guard guard(mutex);
+			auto& gates=*runtime.gates();
 			const Row e=lapilli::json::parse_strict(req.body);
-			const auto& dest=policy.at("destination");
-			const auto expected=fixture(dest.at("sheet").get<std::string>());
-			const auto project=samples.at("project").get<std::string>();
-			require(e.at("repo")==samples.at("repo"));
-			std::optional<workflows::Entry> active;
-			for (const auto& item:runtime.workflows()->entries()) {
-				if (item.project==project && dest.at("group")==item.group && dest.at("title")==item.title && item.active) {
-					workflows::Draft draft{project,item.uid,0,item.group,item.title,expected.at("definition")};
-					auto pinned=workflows::Book::compile(draft,item.uid,item.active);
-					if (pinned && item.active_digest==pinned->digest) active=item;
-				}
-			}
-			if (!active) return Response::json(409,R"({"error":"inactive-or-modified"})");
-			Row assignment={{"project",project},{"flow",active->uid},{"flowDigest",active->active_digest}};
-			auto ticket=inspect(policy,e,assignment,hash);
-			auto old=latest.find(ticket.scope);
-			Row changed=Row::array(),replaced=Row::array();
-			if (old!=latest.end()) {
-				auto& prior=old->second;
-				if (ticket.sequence<prior.at("sequence").get<std::int64_t>() ||
-					(ticket.sequence==prior.at("sequence").get<std::int64_t>() && prior.at("pin")!=ticket.pin))
-					return Response::json(409,R"({"error":"stale-or-conflicting"})");
-				if (prior.at("pin")==ticket.pin) {
-					prior["sequence"]=ticket.sequence;
-					prior["lastEvent"]=e.at("event");
-					return Response::json(200,prior.dump());
-				}
-				replaced=prior.at("replaced");
-				replaced.push_back(prior.at("run"));
-				for (const auto key:{"head","base","manifest"}) if (prior.at(key)!=ticket.fixed.at(key)) changed.push_back(key);
-				if (changed.empty()) changed.push_back("policy");
-				// Returning to an older revision still requires a new run.
-				ticket.start="gate-"+hash(ticket.pin+prior.at("run").get<std::string>());
-			}
-			const auto report=read_service(ticket);
-			const auto status=evaluate(policy,report,ticket);
-			Row resolved=ticket.fixed;
-			resolved["size"]="heavy";
-			resolved["observation"]=status=="passed"?"observed":"missing";
-			Row inputs=Row::object();
-			for (const auto& [field,name]:dest.at("inputs").items()) inputs[field]=resolved.at(name.get<std::string>());
-			Row packet=assignment;
-			packet.update(Row{{"startKey",ticket.start},{"title",dest.at("title")},{"inputs",inputs}});
-			auto request=req;
-			request.path=request.target="/v1/ana/runs";
-			request.query.clear();
-			request.body=packet.dump();
-			auto response=send(request);
-			if (response.status!=200) return response;
-			const Row result=lapilli::json::parse_strict(response.body);
-			auto row=ticket.fixed;
-			row.update(Row{{"run",result.at("run").at("id")},{"pin",ticket.pin},{"sequence",ticket.sequence},{"lastEvent",e.at("event")},
-				{"candidate",e.at("candidate")},{"project",project},{"changed",changed},{"replaced",replaced},{"testStatus",status},{"checks",policy.at("checks")},
-				{"report",report},{"receiptStep",dest.at("receiptStep")},{"formalAcceptance",false},{"merge",false},{"synthetic",true}});
-			latest[ticket.scope]=row;
-			return Response::json(200,row.dump());
+			if (e.at("repo")!=samples.at("repo")) return Response::json(422,"{}");
+			const auto accepted=gates.accept(samples.at("project"),e,person);
+			if (!accepted) return refused(accepted.error());
+			const auto report=read_service({accepted->scope,accepted->pin,{},accepted->sequence,accepted->fixed});
+			const auto judged=gates.judge(accepted->id,report);
+			if (!judged) return refused(judged.error());
+			const auto started=gates.start(accepted->id,{{"size","heavy"},{"observation",judged->status=="passed"?"observed":"missing"}},person);
+			if (!started) return refused(started.error());
+			return Response::json(200,view(*started).dump());
 		} catch (const std::exception&) {return Response::json(422,R"({"error":"invalid-event"})");}
 	}
 };

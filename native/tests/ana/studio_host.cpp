@@ -72,13 +72,14 @@ int main(int argc, char* argv[]) try {
 	const bool live = argc == 2 && std::string_view(argv[1]) == "--live";
 	if (argc != 1 && !live) return 2;
 	Jobs jobs;
-	#ifdef CONCORDIA_TEST_PROGRAMS
+#ifdef CONCORDIA_TEST_PROGRAMS
 	ana::test::Directory directory;
 #endif
 	ana::test::SurfaceBench bench([&](surface::Config& config, surface::RuntimeDeps& deps) {
 		if (!live) return;
 #ifdef CONCORDIA_TEST_PROGRAMS
-		ana::test::add_program_fixture(deps,directory);
+		ana::test::add_program_fixture(deps, directory);
+		config.gates = {{"p1", ana::test::fixture("gates/implementation"), ana::test::fixture("sheets/revisor-delegation").at("definition")}};
 #endif
 		config.workflow_projects = {"p1"};
 		config.workflow_schedules = true;
@@ -96,18 +97,15 @@ int main(int argc, char* argv[]) try {
 		if ((request.method != "GET" && !live) || (request.path != "/ana" && request.path != "/ana/workflows" && !request.path.starts_with("/v1/ana/")))
 			return lapilli::http::ServerResponse::text(404, "missing");
 #ifdef CONCORDIA_TEST_PROGRAMS
-		if (live && (request.path=="/v1/ana/test-program-workers" || (request.method=="GET" && request.path=="/v1/ana/test-program-workers/next"))) return directory.serve(request);
+		if (live && (request.path=="/v1/ana/test-program-workers" || (request.method=="GET" && request.path=="/v1/ana/test-program-workers/next"))) return directory.serve(request, *bench.runtime);
 #endif
 		http::RequestContext context;
 		if (!live || request.header("x-concordia-admin-token") == "test-token") context.admin_actor = web_sso::AdminActor::Allowed;
-		auto dispatch=[&](const lapilli::http::ServerRequest& input) {
-			return surface::handle(*bench.runtime, {config::Mode::solo, "owner-1"}, input, context);
-		};
 #ifdef CONCORDIA_TEST_PROGRAMS
 		if (live && request.path=="/v1/ana/test-implementation-events")
-			return directory.gates.enqueue(request,*bench.runtime,dispatch);
+			return directory.gates.enqueue(request, *bench.runtime, {"owner-1", true});
 #endif
-		return dispatch(request);
+		return surface::handle(*bench.runtime, {config::Mode::solo, "owner-1"}, request, context);
 	}));
 	const auto port = server.listen();
 	server.start();

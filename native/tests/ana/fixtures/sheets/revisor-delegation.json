@@ -40,6 +40,22 @@
         ]
       }
     },
+    "outputs": {
+      "receipt": {
+        "type": "hash",
+        "required": true,
+        "from": {
+          "ref": "receipt"
+        }
+      },
+      "score": {
+        "type": "uint",
+        "required": true,
+        "from": {
+          "ref": "score"
+        }
+      }
+    },
     "initial": "architect",
     "states": [
       {

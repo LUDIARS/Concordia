@@ -63,7 +63,23 @@ def exercise(base):
         visited={step['id'] for step in data['steps'] if step['visits']>0}
         assert r['status']==end and not pending,(serial,r['state'],r['status'],pending)
         assert set(required)<=visited and not set(absent)&visited,(visited,required,absent)
-        print(serial,stem,end,' '.join(sorted(visited)))
+        if end=='completed':
+            # The same version and the same input again: a new run, the same steps and the same typed values.
+            key=dict(startKey='again-'+str(serial))
+            next_id=api('runs/'+rid+'/again',key)['run']['id']
+            assert next_id!=rid and api('runs/'+rid+'/again',key)['run']['id']==next_id
+            pending=list(cards)
+            while time.monotonic()<deadline:
+                other=api('runs/'+next_id)
+                if other['run']['status']=='waiting_person':
+                    d=next(q for q in api('decisions')['decisions'] if q['run']==next_id)
+                    api('decisions/'+d['id'],dict(rev=d['rev'],choice=pending.pop(0)[1]))
+                elif other['run']['status']!='running': break
+                time.sleep(.07)
+            assert other['run']['replayOf']==rid and other['run']['status']==end
+            assert other['outputs']==data['outputs'],(other['outputs'],data['outputs'])
+            assert [s['visits'] for s in other['steps']]==[s['visits'] for s in data['steps']]
+        print(serial,stem,end,' '.join(sorted(visited)),data['outputs'])
 
     p='actio-patrol'
     run(p,{},[('owner','deny')],'cancelled',absent=['assign'])

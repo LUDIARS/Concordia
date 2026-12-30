@@ -12,6 +12,15 @@
         "required": true
       }
     },
+    "outputs": {
+      "result": {
+        "type": "id",
+        "required": true,
+        "from": {
+          "ref": "result"
+        }
+      }
+    },
     "initial": "measure",
     "states": [
       {

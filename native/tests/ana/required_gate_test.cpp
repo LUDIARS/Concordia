@@ -1,12 +1,14 @@
-// Unit checks on authenticated, decoded projections. No external endpoint.
+// Domain: ana-engine
+// 必須検査の判定: 決まりと証跡の組が 1 つでも合わなければ、合格と言わない。
 #include "ana/workflows/required_gate.hpp"
-#include <iostream>
-#include <fstream>
+#include "ana/fixture.hpp"
+
+#include <lapilli/test/check.hpp>
+
 using namespace concordia::ana::workflows::required;
-int main(int argc,char** argv) {
-	if (argc!=2) return 2;
-	std::ifstream input(argv[1]);
-	const Row policy=Row::parse(input);
+
+LAPILLI_TEST("a pass needs every required check with its own evidence") {
+	const Row policy=concordia::ana::test::fixture("gates/implementation");
 	const std::string hash(64,'a'),head(40,'b'),other(40,'c');
 	const Ticket ticket{"scope",hash,"key",1,{{"head",head}}};
 	Row tests=Row::array(),proofs=Row::object();
@@ -20,7 +22,7 @@ int main(int argc,char** argv) {
 	auto test=[&](const Row& p,const Row& r,const std::string& expected) {
 		std::string result;
 		try { result=evaluate(p,r,ticket); } catch(const std::exception&) {result="invalid";}
-		if (result!=expected) throw std::runtime_error(std::to_string(checks)+": "+result);
+		if (result!=expected) throw lapilli::test::Failure(std::to_string(checks)+": "+result);
 		++checks;
 	};
 	test(policy,report,"passed");
@@ -56,5 +58,5 @@ int main(int argc,char** argv) {
 	auto changed=policy;
 	changed["checks"][1]=changed["checks"][0];
 	test(changed,report,"invalid");
-	std::cout<<checks<<" mandatory policy and evidence checks OK\n";
+	LAPILLI_CHECK_EQ(checks,29);
 }

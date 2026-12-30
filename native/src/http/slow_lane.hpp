@@ -12,6 +12,20 @@
 
 namespace concordia::http {
 
+//応答の口。lapilli の Responder は lapilli の server の中だけで作れるため、
+//WS /ws を同じポートで受ける http/ws_server と共有できるよう関数で受ける。
+//最初の 1 回だけが届き、2 回目以降は false (lapilli の Responder と同じ)
+using Responder = std::function<bool(lapilli::http::ServerResponse)>;
+using Handler = std::function<void(lapilli::http::ServerRequest&&, Responder)>;
+
+//lapilli の server へ渡す形へ写す (WS を使わない通常起動はこちら)
+inline lapilli::http::Handler lapilli_handler(Handler handler) {
+	return [handler = std::move(handler)](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
+		handler(std::move(request),
+			[responder](lapilli::http::ServerResponse response) { return responder.send(std::move(response)); });
+	};
+}
+
 class SlowLane {
 public:
 	using Job = std::function<void()>;
@@ -36,7 +50,7 @@ private:
 };
 
 //slow(request) に当たる要求は lane で、それ以外は I/O の糸でそのまま答える
-lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
 	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane);
 
 } // namespace concordia::http

@@ -166,6 +166,12 @@ add_library(concordia_core STATIC
 	src/http/zod_check.cpp
 	src/http/testing_routes.cpp
 	src/http/desk_routes.cpp
+	src/agent_instructions/policy.cpp
+	src/agent_instructions/repository.cpp
+	src/http/instructions_routes.cpp
+	src/sessions/repository.cpp
+	src/http/session_routes.cpp
+	src/http/ws_server.cpp
 	src/desk/policy.cpp
 	src/desk/repository.cpp
 	src/desk/service.cpp
@@ -291,6 +297,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		checkout_deploy
 		desk
 		desk_routes
+		agent_instructions
+		desk_muse
+		sessions
+		ws_server
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -306,4 +316,6 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
 	target_link_libraries(concordia_test_slack PRIVATE lapilli_boost)
+	#/ws のテストは Beast の WebSocket を Lictor の側として使う
+	target_link_libraries(concordia_test_ws_server PRIVATE lapilli_boost)
 endif()

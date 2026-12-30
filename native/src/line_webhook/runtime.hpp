@@ -61,7 +61,7 @@ public:
 	void write_targets_setting(const std::vector<std::string>& entries);
 
 	///hooks/line/... を作業の列で答え、それ以外は next へ渡す (SSO を通さない)
-	lapilli::http::Handler wrap(lapilli::http::Handler next);
+	http::Handler wrap(http::Handler next);
 	//作業の列を止める (待っている要求は答えてから)
 	void stop();
 

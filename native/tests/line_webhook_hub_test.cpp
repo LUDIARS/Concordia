@@ -949,9 +949,8 @@ LAPILLI_TEST("runtime: /hooks/line/... は作業の列で受け口が答え、�
 	LAPILLI_CHECK_EQ(runtime.targets().size(), std::size_t{1});
 	lapilli::http::ServerOptions options;
 	options.threads = 1;
-	lapilli::http::Server server(options, runtime.wrap([](ServerRequest&&, lapilli::http::Responder responder) {
-		responder.send(ServerResponse::text(418, "next"));
-	}));
+	lapilli::http::Server server(options, concordia::http::lapilli_handler(runtime.wrap(
+		[](ServerRequest&&, concordia::http::Responder responder) { responder(ServerResponse::text(418, "next")); })));
 	const auto port = server.listen();
 	server.start();
 	const auto call = [port](const std::string& path) {

@@ -54,21 +54,21 @@ void SlowLane::run() {
 	}
 }
 
-lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
+Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
 	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane) {
-	return [handle = std::move(handle), slow = std::move(slow), &lane](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
+	return [handle = std::move(handle), slow = std::move(slow), &lane](lapilli::http::ServerRequest&& request, Responder responder) {
 		if (!slow(request)) {
-			responder.send(handle(request));
+			responder(handle(request));
 			return;
 		}
 		auto shared = std::make_shared<lapilli::http::ServerRequest>(std::move(request));
-		const bool queued = lane.post([handle, shared, responder] { responder.send(handle(*shared)); });
+		const bool queued = lane.post([handle, shared, responder] { responder(handle(*shared)); });
 		if (!queued) {
 			lapilli::Json body = lapilli::Json::object();
 			body["error"] = "busy";
 			auto response = lapilli::http::ServerResponse::json(503, lapilli::json::stringify(body));
 			lapilli::http::set_header(response.headers, "retry-after", "1");
-			responder.send(std::move(response));
+			responder(std::move(response));
 		}
 	};
 }

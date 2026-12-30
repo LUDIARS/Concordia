@@ -125,6 +125,8 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (request.path == "/v1/federation/tasks" || request.path.rfind("/v1/federation/tasks/", 0) == 0) {
 		return federation_tasks(request, context);
 	}
+	if (auto instructions = handle_instructions(deps_.instructions, request, context)) return std::move(*instructions);
+	if (auto sessions = handle_sessions(deps_.sessions, request, context)) return std::move(*sessions);
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
 	if (auto nexus = handle_nexus(deps_.nexus, request, context)) return std::move(*nexus);
 	//棚卸しのカード (actio-triage:) の答えは Nexus の口より先に取る。それ以外のカードは Nexus の口へ

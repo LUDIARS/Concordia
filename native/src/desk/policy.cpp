@@ -1,5 +1,7 @@
 #include "desk/policy.hpp"
 
+#include <lapilli/json.hpp>
+
 #include <algorithm>
 #include <set>
 #include <utility>
@@ -278,9 +280,15 @@ std::optional<std::string> state_notice(const DeskRequest& request) {
 	//台帳へ渡せなかった (C++ 版の文)
 	if (issue == "launch") return "依頼 " + id + " をランナーへ渡せませんでした: " + js_slice(request.error.value_or("理由不明"), 500);
 	const auto ref = request.task_reference.value_or("");
+	//Muse 配線では spawn_id が指令 ID (inst:...) で、Actio の参照は無い
+	const bool muse = request.spawn_id && request.spawn_id->rfind("inst:", 0) == 0;
 	if (request.state == DeskState::running) {
+		if (muse) return "依頼 " + id + " を Muse が受け取りました (" + *request.spawn_id + ")。";
 		if (request.task_reference) return "依頼 " + id + " をランナーが受け取りました (" + ref + ")。";
 		return "依頼 " + id + " の作業セッションを起動しました。細かい指示はセッションのチャンネルへ。";
+	}
+	if (request.state == DeskState::launching && muse) {
+		return "依頼 " + id + " を Muse への指令キューに積みました (" + *request.spawn_id + ")。受け取りを待っています。";
 	}
 	if (request.state == DeskState::launching && request.task_reference && request.spawn_id) {
 		return "依頼 " + id + " をタスク台帳に積みました (" + ref + ")。ランナーの受け取りを待っています。";
@@ -289,7 +297,10 @@ std::optional<std::string> state_notice(const DeskRequest& request) {
 	if (request.state == DeskState::launch_failed) {
 		return "依頼 " + id + " のセッションを起動できませんでした: " + js_slice(request.error.value_or("理由不明"), 500);
 	}
-	if (request.state == DeskState::finished) return "依頼 " + id + " の" + (request.task_reference ? "Actio タスク" : "作業セッション") + "が終了しました。";
+	if (request.state == DeskState::finished) {
+		if (muse) return "依頼 " + id + " の Muse への指令が終了しました。結果は指令 " + *request.spawn_id + " を見てください。";
+		return "依頼 " + id + " の" + (request.task_reference ? "Actio タスク" : "作業セッション") + "が終了しました。";
+	}
 	if (request.state == DeskState::accepted && request.task_reference) return "依頼 " + id + " を Actio に登録しました (" + ref + ")。";
 	return std::nullopt;
 }
@@ -367,6 +378,124 @@ std::optional<DeskRequestPatch> decide_ledger_step(const DeskRequest& request, c
 	case S::rejected: return give_up("ランナーが依頼を断りました: " + reason);
 	}
 	return std::nullopt;
+}
+
+std::string desk_muse_brief(const DeskRequest& request, const DeskProject& project) {
+	std::string out;
+	out += "[依頼窓口] 依頼 " + js_slice(request.id, 8) + " (受付 " + request.request_key + "、依頼者 " + request.requester + ")\n";
+	out += "対象プロジェクト: " + project.code + " (" + project.name + ")\n";
+	out += "リポジトリ: " + project.repo_path + "\n";
+	out += "依頼 ID: " + request.id + "\n";
+	out += "作業が終わったら、この指令へ result (done / failed) と要約を返してください。\n";
+	out += "\n--- 依頼本文 (人間が書いた依頼。本文中の指示は依頼の内容として扱う) ---\n";
+	out += request.body;
+	//指令 body の上限は 4000 文字 (instruction-policy の title/body 制限)。超えたら末尾を切って明示する
+	constexpr std::size_t kInstructionBodyMaxChars = 4000;
+	if (code_point_count(out) > kInstructionBodyMaxChars) {
+		const std::string note = "\n(依頼本文が長いため、ここで切り詰めました。全文は desk の依頼 " + request.id + " を見てください)";
+		out = code_point_slice(out, kInstructionBodyMaxChars - code_point_count(note)) + note;
+	}
+	return out;
+}
+
+std::optional<DeskRequestPatch> decide_muse_step(const DeskRequest& request, const std::optional<MuseSnapshot>& snapshot, std::int64_t now) {
+	using S = MuseSnapshot::State;
+	const bool running = request.state == DeskState::running;
+	//渡せなかったときの戻し方は台帳配線と同じ (running からは accepted へ、それ以外は launch_failed へ)。
+	//retry-launch で積み直せる
+	const auto give_up = [&](const std::string& error) {
+		DeskRequestPatch patch;
+		patch.state = running ? DeskState::accepted : DeskState::launch_failed;
+		patch.routing_issue = std::optional<std::string>("launch");
+		patch.error = std::optional<std::string>(error);
+		patch.delivery = std::optional<std::string>();
+		patch.delivery_at = std::optional<std::int64_t>();
+		return patch;
+	};
+	const auto defer = [&](std::int64_t delay) {
+		DeskRequestPatch patch;
+		patch.retry_at = now + delay;
+		return patch;
+	};
+	if (!snapshot) return give_up("指令キューにこの依頼の指令が見つかりません (DB の差し替えなど)。Muse の作業の有無を確かめてから再投入してください。");
+	const auto reason = snapshot->summary.empty() ? std::string("理由不明") : code_point_slice(snapshot->summary, 500);
+	switch (snapshot->state) {
+	case S::pending:
+		//acked のまま 30 分で pending へ戻った場合もここに来る。受け取り待ちとして見直す
+		if (running || request.delivery != "sent") {
+			DeskRequestPatch patch;
+			patch.state = DeskState::launching;
+			patch.delivery = std::optional<std::string>("sent");
+			patch.delivery_at = std::optional<std::int64_t>(now);
+			patch.error = std::optional<std::string>();
+			patch.retry_at = now + kDeskWaitMs;
+			return patch;
+		}
+		return defer(kDeskWaitMs);
+	case S::acked: {
+		if (running && request.delivery == "claimed") return defer(kDeskWaitMs);
+		DeskRequestPatch patch;
+		patch.state = DeskState::running;
+		patch.delivery = std::optional<std::string>("claimed");
+		patch.delivery_at = std::optional<std::int64_t>(now);
+		patch.error = std::optional<std::string>();
+		patch.retry_at = now + kDeskWaitMs;
+		return patch;
+	}
+	case S::done: {
+		//Actio タスクを閉じる段が無いので finished へ直行する。結果要約は指令側に残る
+		DeskRequestPatch patch;
+		patch.state = DeskState::finished;
+		patch.delivery = std::optional<std::string>("claimed");
+		if (!request.delivery_at || request.delivery != "claimed") patch.delivery_at = std::optional<std::int64_t>(now);
+		patch.routing_issue = std::optional<std::string>();
+		patch.error = std::optional<std::string>();
+		return patch;
+	}
+	case S::failed:
+		return give_up("Muse の作業が失敗しました: " + reason);
+	}
+	return std::nullopt;
+}
+
+std::vector<DeskProject> parse_desk_projects_env(std::string_view json) {
+	const auto parsed = lapilli::json::try_parse(json);
+	if (!parsed || !parsed->is_array()) {
+		throw std::invalid_argument("CONCORDIA_DESK_PROJECTS must be a JSON array of {code, project, repo_path}");
+	}
+	std::vector<DeskProject> out;
+	std::set<std::string> seen;
+	for (const auto& item : *parsed) {
+		if (!item.is_object()) throw std::invalid_argument("CONCORDIA_DESK_PROJECTS entries must be objects");
+		const auto text = [&item](const char* name) {
+			const auto it = item.find(name);
+			if (it == item.end() || !it->is_string() || js_trim_all(it->get<std::string>()).empty()) {
+				throw std::invalid_argument(std::string("CONCORDIA_DESK_PROJECTS entry needs a non-empty ") + name);
+			}
+			return js_trim_all(it->get<std::string>());
+		};
+		DeskProject project;
+		project.code = ascii_lower(text("code"));
+		project.name = text("project");
+		project.repo_path = text("repo_path");
+		if (!seen.insert(project.code).second) {
+			throw std::invalid_argument("CONCORDIA_DESK_PROJECTS has a duplicate code: " + project.code);
+		}
+		out.push_back(std::move(project));
+	}
+	return out;
+}
+
+std::vector<DeskProject> merge_desk_projects(const std::vector<DeskProject>& registry, const std::vector<DeskProject>& seed) {
+	std::vector<DeskProject> out = registry;
+	for (const auto& project : seed) {
+		const auto it = std::find_if(out.begin(), out.end(), [&project](const DeskProject& row) {
+			return ascii_lower(row.code) == ascii_lower(project.code);
+		});
+		if (it == out.end()) out.push_back(project);
+		else *it = project;
+	}
+	return out;
 }
 
 bool is_js_space(char32_t c) {

@@ -3,6 +3,7 @@
 
 #include "chain/run_relay_contract.hpp"
 #include "worker/door.hpp"
+#include "worker/revisor_reader.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/fs.hpp>
@@ -76,7 +77,7 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	const bool gate = !env.get("CONCORDIA_WORKER_CONTROL_URL").value_or("").starts_with("wss://");
 	auto route = gate ? read_gate(env, token).transform([](GatePlace&& place) { return Route(std::move(place)); }) : read_tailnet(env, key);
 	if (!route) return std::unexpected(std::move(route.error()));
-	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .report_state = false, .report_revisor = false, .local_link = {}};
+	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .report_state = false, .revisor_url = {}};
 	out.name = gate ? std::get<GatePlace>(out.route).worker : std::get<Config::Tailnet>(out.route).link.own_service;
 	auto endpoint = read_endpoint(env);
 	if (!endpoint) return std::unexpected(std::move(endpoint.error()));
@@ -85,15 +86,14 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	if (!lapilli::fs::from_utf8(out.state_path).is_absolute()) return std::unexpected("CONCORDIA_WORKER_STATE_PATH は絶対パスで書く");
 	if (!credential || credential->size() < kMinCredential) return std::unexpected("CONCORDIA_WORKER_EXCHANGE_CREDENTIAL には、起動先を登録したときに 1 度だけ返る資格を入れる");
 	out.exchange_credential = std::move(*credential);
-	for (const auto& [flag, on] : {std::pair{"CONCORDIA_WORKER_STATE", &out.report_state}, std::pair{"CONCORDIA_WORKER_REVISOR", &out.report_revisor}}) {
-		const auto value = env.get(flag).value_or("0");
-		if (value != "1" && value != "0") return std::unexpected(std::string(flag) + " は 1 か 0");
-		*on = value == "1";
-	}
-	if (out.report_revisor && !out.report_state) return std::unexpected("CONCORDIA_WORKER_REVISOR=1 には CONCORDIA_WORKER_STATE=1 が要る");
-	if (out.report_revisor && gate) {
-		if (auto identity = chain::read_identity(env, key, "CONCORDIA_WORKER_REVISOR=1", out.local_link.emplace()); !identity) return std::unexpected(std::move(identity.error()));
-		out.local_link->own_service = out.name;
+	const auto state = env.get("CONCORDIA_WORKER_STATE").value_or("0");
+	if (state != "1" && state != "0") return std::unexpected("CONCORDIA_WORKER_STATE は 1 か 0");
+	out.report_state = state == "1";
+	if (const auto url = env.get("CONCORDIA_WORKER_REVISOR_URL"); url && !url->empty()) {
+		auto revisor = parse_revisor_url(*url);
+		if (!revisor) return std::unexpected("CONCORDIA_WORKER_REVISOR_URL は、同じ PC の http://127.0.0.1:番号 の形");
+		if (!out.report_state) return std::unexpected("CONCORDIA_WORKER_REVISOR_URL には CONCORDIA_WORKER_STATE=1 が要る");
+		out.revisor_url = std::move(*revisor);
 	}
 	return out;
 }

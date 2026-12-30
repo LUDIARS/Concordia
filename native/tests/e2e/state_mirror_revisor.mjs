@@ -1,50 +1,38 @@
 #!/usr/bin/env node
-// 本物の Revisor (枝 native/state-feed) の状態を、送る側と受ける側を通して、管制の写しまで届ける通しの試験。
-// 本物: Revisor のサーバーと審査のワーカー・その DB・サービス間の接続・送る側・受ける側とその DB。
-// 偽物: Cernere (Revisor の試験の物)、審査の中の解析 (同じく)、子と管制の接続 (同じプロセスの中で渡す)。
+// 本物の Revisor (枝 native/state-local-read) の状態を、送る側と受ける側を通して、管制の写しまで届ける通しの試験。
+// 本物: Revisor のサーバーと審査のワーカー・その DB・同じ PC だけの読み取りの口・子の読む側・送る側・受ける側とその DB。
+// 偽物: 審査の中の解析 (Revisor の試験の物)、子と管制の接続 (同じプロセスの中で渡す)。
 //
 //   node native/tests/e2e/state_mirror_revisor.mjs --trial <build>/concordia_state_mirror_trial \
 //     --revisor <Revisor の checkout> --bin <Revisor の build>/revisor-native
-import { spawn, execFileSync } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 
 const option = (name) => { const at = process.argv.indexOf(`--${name}`); if (at === -1) throw new Error(`--${name} が要る`); return resolve(process.argv[at + 1]); };
 const [trialPath, revisorRoot, bin] = [option("trial"), option("revisor"), option("bin")];
 const revisor = (path) => import(pathToFileURL(join(revisorRoot, "native/tests/serve", path)).href);
-delete process.env.XDG_RUNTIME_DIR;
 const { cleanUp, expect, finish, load, root, serve, waitFor } = await revisor("harness.mjs");
 const { free, move } = await revisor("review-fixture.mjs");
 const { readSettings, writeSettings } = await load("src/config.mjs");
 
-const program = (name) => join(dirname(bin), process.platform === "win32" ? `${name}.exe` : name);
 const lines = (child) => { const all = createInterface({ input: child.stdout })[Symbol.asyncIterator](); return async () => JSON.parse((await all.next()).value); };
-const peer = spawn(program("revisor_native_link_peer"), ["concordia_worker_trial"], { stdio: ["pipe", "pipe", "inherit"] });
-const heard = lines(peer);
 const trial = spawn(trialPath, [join(root, "control.db")], { stdio: ["pipe", "pipe", "inherit"] });
 const said = lines(trial);
-const ask = async (what) => {
-  trial.stdin.write(`${JSON.stringify({ do: what })}\n`);
-  for (;;) {
-    const line = await said();
-    if (!line.call) return line;
-    peer.stdin.write(`${JSON.stringify({ service: "concordia_worker_trial", ...line.call })}\n`);
-    trial.stdin.write(`${JSON.stringify(await heard())}\n`);
-  }
-};
+const ask = async (what, more) => { trial.stdin.write(`${JSON.stringify({ do: what, ...more })}\n`); return said(); };
 
-const setup = await heard();
-process.env.REVISOR_SERVICE_LINK_NAME = setup.name;
-process.env.REVISOR_SERVICE_LINK_CERNERE_NAME = setup.cernereName;
 let environmentOf;
-const open = () => serve("mirror", { "Example/Free": free }, null, (environment) => {
-  environmentOf = environment;
-  writeSettings({ ...readSettings(environment), anatomiaFolder: join(root, "Anatomia"), securityScanEnabled: false, costValidationSkipReview: true,
-    costValidationSkipGenius: true, costValidationSkipAnatomiaDomain: true, concordiaContextEnabled: false },
-  Object.assign(environment, { REVISOR_NODE_ROOT: join(root, "node-root") }));
-  execFileSync(program("revisor"), ["config", "service-link", "set", "--stdin"], { input: JSON.stringify(setup.config), env: { ...process.env, ...environment }, stdio: ["pipe", "ignore", "inherit"] });
-});
+const open = async () => {
+  const server = await serve("mirror", { "Example/Free": free }, null, (environment) => {
+    environmentOf = environment;
+    writeSettings({ ...readSettings(environment), anatomiaFolder: join(root, "Anatomia"), securityScanEnabled: false, costValidationSkipReview: true,
+      costValidationSkipGenius: true, costValidationSkipAnatomiaDomain: true, concordiaContextEnabled: false },
+    Object.assign(environment, { REVISOR_NODE_ROOT: join(root, "node-root") }));
+  });
+  await ask("revisor", { url: `http://127.0.0.1:${server.port}` });
+  return server;
+};
 
 let server = await open();
 try {
@@ -117,7 +105,6 @@ try {
   const text = JSON.stringify(last);
   expect("作業フォルダ・本文は写しに無い", !text.includes(root) && !text.includes("受け入れ条件"));
 } finally {
-  peer.stdin.end();
   trial.stdin.end();
   await server.stop();
   cleanUp();

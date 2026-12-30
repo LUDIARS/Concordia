@@ -5,11 +5,10 @@
 // 管制への接続は増やさない。起動や結果の道とは別の糸なので、ここが止まっても仕事は進む。
 // Thread-safety: thread-compatible
 #pragma once
-#include "chain/service_link.hpp"
 #include "state_mirror/list_reporter.hpp"
-#include "state_mirror/revisor_reporter.hpp"
 #include "worker/capabilities.hpp"
 #include "worker/control.hpp"
+#include "worker/revisor_reader.hpp"
 #include "worker/store.hpp"
 
 #include <chrono>
@@ -23,9 +22,6 @@
 
 namespace concordia::worker {
 
-using AskRevisor = decltype(state_mirror::RevisorReporter::Ports::revisor);
-//同じ PC の Revisor を、サービス間の接続で読む口
-AskRevisor revisor_reader(const std::shared_ptr<chain::ServiceLink>& link, const chain::PeerPlace& place = {});
 //管制へ封筒を 1 つ渡す口
 state_mirror::PutState state_port(Control& control);
 

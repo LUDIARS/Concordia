@@ -18,6 +18,7 @@
 #include <lapilli/json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
@@ -109,14 +110,9 @@ int run(const config::Env& env) {
 	const auto settings_hash = config->settings_hash();
 	if (!store->adopt(config->name, settings_hash)) return refuse("CONCORDIA_WORKER_STATE_PATH の控えは、別のワーカーの物");
 	const auto listener = worker::listen(config->endpoint);
-	std::shared_ptr<chain::ServiceLink> link;	//Tailscale の道と、同じ PC のサービスを読む時に使う
+	std::shared_ptr<chain::ServiceLink> link;	//Tailscale の道だけ
 	std::unique_ptr<worker::Control> control;
 	if (auto* place = std::get_if<worker::GatePlace>(&config->route)) {
-		if (config->local_link) {
-			auto started = chain::ServiceLink::start(*config->local_link, log);
-			if (!started) return refuse(started.error());
-			link = std::move(*started);
-		}
 		control = std::make_unique<worker::GateControl>(std::move(*place), worker::GateControl::Options{.now_ms = shared::now_ms, .log = log});
 	} else {
 		const auto& tailnet = std::get<worker::Config::Tailnet>(config->route);
@@ -127,11 +123,12 @@ int run(const config::Env& env) {
 	}
 	worker::Capabilities capabilities(shared::now_ms);
 	worker::Desk desk({.control = control.get(), .store = store.get(), .capabilities = &capabilities, .exchange_credential = std::move(config->exchange_credential), .worker = config->name, .version = version_of(env), .log = log});
-	std::unique_ptr<worker::Reports> reports;	//接続を先に閉じると、待っている読み取りがすぐ終わる
+	const auto stopping = std::make_shared<std::atomic<bool>>(false);
+	std::unique_ptr<worker::Reports> reports;	//先に stopping を立てると、待っている読み取りがすぐ終わる
 	if (config->report_state) {
 		reports = std::make_unique<worker::Reports>(worker::Reports::Options{
 			.self = {.control = control.get(), .store = store.get(), .capabilities = &capabilities, .worker = config->name, .version = version_of(env), .settings_hash = settings_hash, .now_ms = shared::now_ms},
-			.revisor = config->report_revisor ? worker::revisor_reader(link) : worker::AskRevisor{},
+			.revisor = config->revisor_url.empty() ? worker::AskRevisor{} : worker::revisor_reader(config->revisor_url, stopping),
 			.log = log});
 	}
 	log(config->name + " is ready");
@@ -147,6 +144,7 @@ int run(const config::Env& env) {
 			return lapilli::json::stringify(lapilli::Json{{"status", answer.status}, {"body", std::move(answer.body)}});
 		});
 	}
+	stopping->store(true);
 	if (link) link->stop();
 	if (g_stop != 0) return 0;
 	log("the endpoint cannot be kept open");

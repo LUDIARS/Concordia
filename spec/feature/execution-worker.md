@@ -103,7 +103,7 @@ concordia-worker check              # 公開の道で、トークンが通るか
 | `CONCORDIA_WORKER_EXCHANGE_CREDENTIAL` | 起動先を登録したときに 1 度だけ返る資格。秘匿値 |
 | `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
 | `CONCORDIA_WORKER_STATE` | 任意。`1` なら、自分の様子と Nexus が申告した能力を管制へ送る。既定は切 |
-| `CONCORDIA_WORKER_REVISOR` | 任意。`1` なら、同じ PC の Revisor の PR の状態も送る。上の `1` と、`CONCORDIA_SERVICE_LINK_*` が要る (公開の道でも)。既定は切 |
+| `CONCORDIA_WORKER_REVISOR_URL` | 任意。同じ PC の Revisor の居場所 (`http://127.0.0.1:番号`)。書くと、その PR の状態も送る。上の `1` が要る。Cernere の登録も鍵も要らない。既定は切 |
 
 「任意」と書いた物のほかは全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
 
@@ -120,7 +120,8 @@ concordia-worker check              # 公開の道で、トークンが通るか
 封筒・番号・取り直し・新しさは [状態の写し](state-mirror.md) のまま。出どころは 2 つ。
 
 - `worker`: 自分の様子 (版、使っている道、設定の印、開いている割当の数、預かっている結果の数、申告の期限) と、能力。5 秒ごとに見て、変わった分だけ送る。
-- `revisor`: 同じ PC の Revisor の PR。Revisor とのサービス間の接続で読む。
+- `revisor`: 同じ PC の Revisor の PR。Revisor の、同じ PC だけの読み取りの口 (`GET /v1/state/wait` と `GET /v1/state/local-prs`) で読む。ワーカーは Cernere に登録しないので、サービス間の接続は使わない。
+  この口が無い版の Revisor なら `revisor refused (404)` と残して、間を空けて聞き直す。写しは「古い」になり、合格にはならない。
 
 渡せなければ同じ封筒を持って、間を倍々に 60 秒まで空ける。封筒の相手の欄はどちらもワーカーの名前、世代はいつも 1。身元は接続 (証明書かトークン) で決まり、世代に当たる物はワーカーに渡らないため。
 
@@ -134,6 +135,7 @@ concordia-worker check              # 公開の道で、トークンが通るか
 ```
 
 - 1 回の申告で全部を入れ替える。200 件、128 KiB まで。`provider`・`model`・`version` の同じ組は 1 件。
+- `observedAt` が、期限の内の物より古い申告は断る。遅れて届いた前の申告で、新しい物を戻さないため。同じ時刻は送り直しとして受け、期限が切れた後は比べない。
 - 期限は 1 時間まで。過ぎたら一覧から外し、管制の写しからも消える。ワーカーは控えに書かないので、上がり直すと次の申告まで空になる。
 - 残量・契約プラン・鍵の欄は無い。知らない欄があれば全部を断り、前の申告のまま。
 
@@ -156,9 +158,9 @@ concordia-worker check              # 公開の道で、トークンが通るか
 ## 7. 確かめた範囲
 
 - `native/tests/worker/desk_test.cpp`: 判断と控え (管制は偽物)
-- `native/tests/worker/reports_test.cpp`: 様子と能力の報告。写しは本物、管制への道は偽物
+- `native/tests/worker/reports_test.cpp`: 様子と能力の報告、Revisor を読む口。写しと HTTP は本物、管制への道と Revisor の答えは偽物
 - `native/tests/worker/door_test.cpp`: 本物の Unix ソケットと名前付きパイプ
-- `native/tests/chain/run_relay_test.cpp`: 本物の接続と台帳で、`recover`、状態、Revisor (偽物) を読む所を含む
+- `native/tests/chain/run_relay_test.cpp`: 本物の接続と台帳で、`recover`、状態を含む
 - `native/tests/worker/separate.cmake`: 2 つの実行ファイルと届ける 1 組の中身
 - `native/tests/e2e/session_run_loop.mjs`: 本物の実行ファイルの通し ([取り次ぎ](session-run-relay.md) 第 5 章)。ワーカーの TCP の待受が 0 であることも見る
 

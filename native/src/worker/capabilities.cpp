@@ -26,13 +26,13 @@ constexpr std::int64_t kClockSlack = 60'000;
 std::string Capabilities::declare(const std::string& text) {
 	const auto now = now_ms_();
 	std::vector<Json> items;
+	std::int64_t observed_at = 0;
 	std::int64_t expires_at = 0;
 	try {
 		const auto root = body::parse(text, kMaxBody);
 		const std::string top = "body";
 		body::strict(root, top, {"schemaVersion", "observedAt", "expiresAt", "settingsVersion", "capabilities"});
 		body::schema_version(root, top);
-		std::int64_t observed_at = 0;
 		const auto observed = body::iso_time(root, top, "observedAt", &observed_at);
 		const auto expires = body::iso_time(root, top, "expiresAt", &expires_at);
 		if (observed_at > now + kClockSlack) body::fail("body.observedAt: is in the future");
@@ -56,7 +56,10 @@ std::string Capabilities::declare(const std::string& text) {
 		return invalid.message;
 	}
 	const std::lock_guard lock(mutex_);
+	//遅れて届いた前の申告で、新しい物を戻さない。期限が切れた後は比べないので、Nexus の時計が戻っても 1 時間で受けられる
+	if (now < expires_at_ && observed_at < observed_at_) return "body.observedAt: is older than the declaration in force";
 	items_ = std::move(items);
+	observed_at_ = observed_at;
 	expires_at_ = expires_at;
 	return {};
 }

@@ -719,7 +719,7 @@ if(CONCORDIA_NATIVE_TESTS)
 	endforeach()
 	#本物の Revisor とつなぐ試験 (tests/e2e/state_mirror_revisor.mjs) の片側。CTest には入れない
 	add_executable(concordia_state_mirror_trial tests/e2e/state_mirror_trial.cpp)
-	target_link_libraries(concordia_state_mirror_trial PRIVATE concordia_core)
+	target_link_libraries(concordia_state_mirror_trial PRIVATE concordia_worker)
 	concordia_configure_target(concordia_state_mirror_trial)
 	#gh の起動のテストは身代わりの実行ファイルを gh として置く
 	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)

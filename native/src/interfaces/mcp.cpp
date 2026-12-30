@@ -53,10 +53,10 @@ McpService make_mcp_service(const RemoteConfig& config, Fetch fetch, const McpOp
 }
 
 std::optional<std::set<std::string>> allowed_operations(const RemoteConfig& config, const Fetch& fetch) {
-	if (config.client_token.empty()) return std::nullopt;
+	if (config.client_token.empty() && config.assistant_token.empty()) return std::nullopt;
 	const auto answer = send(config, fetch, {"GET", "/v1/interfaces/self", std::nullopt});
 	if (!answer.ok || !answer.body.is_object() || !answer.body.contains("operations")) {
-		throw std::runtime_error("cannot read the grants of CONCORDIA_CLIENT_TOKEN (" + std::to_string(answer.status) + "): " + lapilli::json::stringify(answer.body));
+		throw std::runtime_error("cannot read the grants of the token (" + std::to_string(answer.status) + "): " + lapilli::json::stringify(answer.body));
 	}
 	std::set<std::string> out;
 	for (const auto& name : answer.body.at("operations")) out.insert(name.get<std::string>());

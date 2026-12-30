@@ -54,6 +54,12 @@ std::optional<std::string> state_of(const Reader& r) {
 	return one_of(kStates, *text) ? *text : "unknown";
 }
 
+std::string read_result(const Reader& r) {
+	auto result = r.string("result", 1, 40);
+	if (result != "accepted" && result != "rejected" && result != "unknown") fail("result: invalid enum value");
+	return result;
+}
+
 ChatTool read_tool(const Json& value, const std::string& path) {
 	const Reader r(value, path);
 	ChatTool tool;
@@ -153,8 +159,7 @@ ChatAckFrame read_chat_ack(const Json& input) {
 	const Reader r(input, "");
 	ChatAckFrame f;
 	f.request_id = r.string("request_id", 1, kMaxRequestId);
-	f.result = r.string("result", 1, 40);
-	if (f.result != "accepted" && f.result != "rejected" && f.result != "unknown") fail("result: invalid enum value");
+	f.result = read_result(r);
 	if (const auto reason = nullable_text(r, "reason")) f.reason = code_word(*reason);
 	return f;
 }
@@ -162,6 +167,16 @@ ChatAckFrame read_chat_ack(const Json& input) {
 ChatClosedFrame read_chat_closed(const Json& input) {
 	const Reader r(input, "");
 	return {r.string("run_id", 1, kMaxRunId), code_word(nullable_text(r, "reason").value_or(""))};
+}
+
+ChatOpenedFrame read_chat_opened(const Json& input) {
+	const Reader r(input, "");
+	ChatOpenedFrame f;
+	f.request_id = r.string("request_id", 1, kMaxRequestId);
+	f.result = read_result(r);
+	if (const auto reason = nullable_text(r, "reason")) f.reason = code_word(*reason);
+	if (f.result == "accepted") f.run_id = r.string("run_id", 1, kMaxRunId);
+	return f;
 }
 
 Json chat_message_json(const ChatMessage& m) {
@@ -201,5 +216,12 @@ Json to_json(const ChatMessagesFrame& f) {
 }
 Json to_json(const ChatAckFrame& f) { return {{"type", "chat-ack"}, {"request_id", f.request_id}, {"result", f.result}, {"reason", nullable(f.reason)}}; }
 Json to_json(const ChatClosedFrame& f) { return {{"type", "chat-closed"}, {"run_id", f.run_id}, {"reason", f.reason}}; }
+Json to_json(const ChatOpenFrame& f) {
+	return {{"type", "chat-open"}, {"request_id", f.request_id}, {"user_id", f.user_id}, {"purpose", "cc-assistant"}, {"instructions", f.instructions},
+		{"access", Json{{"token", f.access_token}}}, {"sent_at", f.sent_at}};
+}
+Json to_json(const ChatOpenedFrame& f) {
+	return {{"type", "chat-opened"}, {"request_id", f.request_id}, {"result", f.result}, {"reason", nullable(f.reason)}, {"run_id", nullable(f.run_id)}};
+}
 
 } // namespace concordia::federation

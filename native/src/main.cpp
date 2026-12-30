@@ -2630,6 +2630,7 @@ int main() {
 					.loop = [loop = http::LoopCallDeps{deps.auto_loop, deps.nexus_settings, deps.nexus}](const std::string& site, const std::string& body) { return http::answer_loop_call(loop, site, body); },
 					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
 			deps.worker_tokens = worker_gate::token_routes(*gate_runtime);
+			deps.worker_tokens.local_enrollment = config::read_switch(env, "CONCORDIA_LOCAL_WORKER_ENROLLMENT");
 			if (thinking_runtime) thinking_runtime->serve([gate = gate_runtime.get()] { return gate->tokens().view(); });
 			deps.session_runs.workers = [gate = gate_runtime.get(), others = deps.session_runs.workers] {
 				auto out = others ? others() : lapilli::Json::array();

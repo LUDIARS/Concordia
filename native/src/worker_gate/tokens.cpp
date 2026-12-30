@@ -101,7 +101,7 @@ std::expected<Tokens::Issued, std::string> Tokens::rotate(const std::string& wor
 	auto out = store_.write([&](org::Tx& tx) -> std::expected<Issued, std::string> {
 		const auto now = options_.now_ms();
 		const auto live = tx.query(std::string("SELECT * FROM worker_tokens WHERE worker=? AND ") + kLive + " ORDER BY issued_at DESC, rowid DESC", {worker, now});
-		if (live.empty()) return std::unexpected("worker_not_found");
+		if (live.empty() || (by == "local-control:admin" && live.front().at("issued_by") != by)) return std::unexpected("worker_not_found");
 		//残すのは、今の 1 つだけ
 		tx.exec("UPDATE worker_tokens SET ended_at=?, ended_by=? WHERE worker=? AND ended_at IS NULL AND id<>?", {now, by, worker, live.front().at("id")});
 		tx.exec("UPDATE worker_tokens SET expires_at=min(expires_at, ?) WHERE id=?", {now + kTokenOverlapMs, live.front().at("id")});
@@ -113,7 +113,8 @@ std::expected<Tokens::Issued, std::string> Tokens::rotate(const std::string& wor
 
 bool Tokens::revoke(const std::string& worker, const std::string& by) {
 	const auto now = options_.now_ms();
-	const auto changed = store_.write([&](org::Tx& tx) { return tx.exec(std::string("UPDATE worker_tokens SET ended_at=?, ended_by=? WHERE worker=? AND ") + kLive, {now, by, worker, now}); });
+	const auto changed = store_.write([&](org::Tx& tx) { return tx.exec(std::string("UPDATE worker_tokens SET ended_at=?, ended_by=? WHERE worker=? AND ") + kLive +
+		" AND (? <> 'local-control:admin' OR issued_by=?)", {now, by, worker, now, by, by}); });
 	reload();
 	return changed > 0;
 }
@@ -135,7 +136,11 @@ std::optional<Tokens::Holder> Tokens::open(std::string_view token) {
 	bool note = false;
 	{
 		const std::lock_guard lock(mutex_);
-		const auto found = rows_.find(lapilli::crypto::sha256_hex(token));
+		const auto digest = lapilli::crypto::sha256_hex(token);
+		auto found = rows_.end();
+		for (auto it = rows_.begin(); it != rows_.end(); ++it) {
+			if (lapilli::crypto::constant_time_equal(it->first, digest)) found = it;
+		}
 		if (found == rows_.end() || found->second.expires_at <= now) return std::nullopt;
 		out = Holder{found->second.worker, found->second.id};
 		note = now - found->second.last_used_at >= kUsedEveryMs;

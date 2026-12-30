@@ -96,7 +96,7 @@ private:
 		}));
 		stream_.read_message_max(worker_gate::kMaxFrame);
 		stream_.text(true);
-		stream_.async_handshake(place_.host_header, worker_gate::kSocketPath, [self = this->shared_from_this()](beast::error_code error) {
+		stream_.async_handshake(place_.host_header, worker_gate::worker_path(place_.worker, true), [self = this->shared_from_this()](beast::error_code error) {
 			if (error) return self->started(false);
 			self->open_ = true;
 			self->started(true);

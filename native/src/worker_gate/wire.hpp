@@ -11,6 +11,10 @@
 
 namespace concordia::worker_gate {
 
+inline std::string worker_path(const std::string& worker, bool socket) {
+	return "/worker/" + worker + (socket ? "/ws" : "/call");
+}
+
 inline constexpr int kGateVersion = 2;
 inline constexpr const char* kCallPath = "/worker/call";
 inline constexpr const char* kSocketPath = "/worker/ws";

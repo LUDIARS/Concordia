@@ -41,6 +41,7 @@ struct OpenedRequest {
 };
 
 struct WorkerTokenRouteDeps {
+	bool local_enrollment = false;
 	std::function<lapilli::Json()> list;	//無ければ 503
 	//できなければ理由の語
 	std::function<std::expected<IssuedToken, std::string>(const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, const worker_gate::Trust& trust)> issue;

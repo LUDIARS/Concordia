@@ -182,6 +182,11 @@ LAPILLI_TEST("トークンの無い・違う要求、ブラウザ、別の Host�
 	World world;
 	const auto token = world.issued().token;
 	LAPILLI_CHECK_EQ(world.send(token, World::hello()).body.at("status").get<int>(), 200);
+	const auto path = worker_path(kName, false);
+	LAPILLI_CHECK_EQ(world.send(token, World::hello(), {}, path).status, 200);
+	LAPILLI_CHECK_EQ(world.send(token, World::hello(), {}, path + "?x=1").status, 404);
+	LAPILLI_CHECK_EQ(world.send(token, World::hello(), {}, worker_path("concordia_worker_other", false)).status, 404);
+	LAPILLI_CHECK_EQ(world.send(token, World::hello(), {{kWorkerHeader, "concordia_worker_other"}}, worker_path("concordia_worker_other", false)).status, 403);
 	const auto other = std::string(kTokenPrefix) + std::string(43, 'a');
 	for (const auto& headers : {std::map<std::string, std::string>{{"authorization", ""}}, {{"authorization", token}}, {{"authorization", bearer(other)}}, {{"authorization", bearer(token + "x")}}}) {
 		LAPILLI_CHECK_EQ(world.send(token, World::hello(), headers).status, 401);
@@ -475,6 +480,39 @@ LAPILLI_TEST("ある人が出したトークンを、まとめて取り消せる
 	(void)list.rotate(kName, 90, "user-2");
 	LAPILLI_CHECK(list.revoke_issued_by("user-1", "user-3") == std::vector<std::string>{kName});	//残っていた前の物だけ
 	LAPILLI_CHECK_EQ(list.view().size(), std::size_t{1});
+}
+
+LAPILLI_TEST("管制自身の発行は既定で停止、ローカルの管理者だけ。別の発行者の鍵を回転・失効しない") {
+	World world;
+	auto deps = token_routes(*world.gate);
+	http::RequestContext admin;
+	admin.admin_actor = web_sso::AdminActor::Allowed;
+	lapilli::http::ServerRequest req;
+	req.method = "POST";
+	req.path = "/v1/admin/worker-tokens/control/issue";
+	req.body = Json{{"site", "site-a"}}.dump();
+	req.remote_address = "127.0.0.1";
+	req.headers.emplace_back("host", "127.0.0.1");
+	req.headers.emplace_back("x-concordia-admin-token", "fixture");
+	const auto send = [&] { return http::handle_worker_tokens(deps, req, admin).value().status; };
+	LAPILLI_CHECK_EQ(send(), 403);
+	deps.local_enrollment = true;
+	req.remote_address = "192.0.2.1";
+	LAPILLI_CHECK_EQ(send(), 403);
+	req.remote_address = "::1";
+	req.headers.emplace_back("X-Concordia-Admin-Token", "duplicate");
+	LAPILLI_CHECK_EQ(send(), 403);
+	req.headers.pop_back();
+	LAPILLI_CHECK(world.gate->tokens().view().empty());
+	const std::string other = "concordia_worker_ctl_foreign";
+	auto issued = world.gate->tokens().issue(other, {"site-a"}, 1, "user-1");
+	LAPILLI_CHECK(issued.has_value());
+	req.body = Json{{"worker", other}}.dump();
+	for (const auto* action : {"rotate", "revoke"}) {
+		req.path = std::string("/v1/admin/worker-tokens/control/") + action;
+		LAPILLI_CHECK_EQ(send(), 404);
+	}
+	LAPILLI_CHECK(world.gate->tokens().open(issued->token).has_value());
 }
 
 LAPILLI_TEST("トークンを出せるのは Cernere でログインした人だけ。端末からの頼みは、その人が許すまで何も変えず、値は頼んだ端末だけに 1 度渡す") {

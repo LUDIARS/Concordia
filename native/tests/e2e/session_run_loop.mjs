@@ -580,10 +580,17 @@ esac
 		await this.open_worker();
 		await until('ワーカーが管制に届く', async () => (await ask_worker(this.file('worker.sock'), { call: 'reserved', site: kSite, token: this.tokens[kSite] })).status === 200);
 	}
+	// 組織の月の上限を決める。決めるまでは、考える仕事を受け渡さない
+	async allow_spending() {
+		const limit = await call(this.ports.control, 'PUT', '/v1/admin/budgets/org/anthropic', { headers: { 'x-concordia-admin-token': this.admin }, body: { day: { usd: null, turns: null }, month: { usd: 50, turns: null }, reserve_usd: 0, reason: 'e2e' } });
+		assert.equal(limit.status, 200, JSON.stringify(limit.body));
+	}
 	// 考える仕事の一式。偽の Claude Code は、頼みの「N 秒」だけ待ってから答える
 	async open_thinking({ flag = true, thinking = true } = {}) {
-		this.more.control = flag ? { CONCORDIA_DELEGATED_THINKING: '1' } : {};
+		this.more.control = { CONCORDIA_DELEGATED_THINKING: '1' };
 		await this.restart_control();
+		await this.allow_spending();
+		if (!flag) { this.more.control = {}; await this.restart_control(); }
 		await this.trust({ thinking });
 		mkdirSync(this.file('think-store'));
 		const answer = (more) => `{"type":"assistant","message":{"model":"claude-e2e-1","content":[]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":2},${more}}\n`;
@@ -667,8 +674,7 @@ esac
 		this.sql([`INSERT INTO project_codes(code,project,repo_path,repo_origin,added_by,created_at,updated_at) VALUES ('Cc','Concordia','${this.file('repo')}',NULL,'e2e',1,1)`, ...seed]);
 		await this.open_control();
 		await this.sign_in();
-		const limit = await call(this.ports.control, 'PUT', '/v1/admin/budgets/org/anthropic', { headers: { 'x-concordia-admin-token': this.admin }, body: { day: { usd: null, turns: null }, month: { usd: 50, turns: null }, reserve_usd: 0, reason: 'e2e' } });
-		assert.equal(limit.status, 200, JSON.stringify(limit.body));
+		await this.allow_spending();
 		await this.trust({ thinking: true });
 	}
 	sql(lines) {

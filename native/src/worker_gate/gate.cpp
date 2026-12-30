@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <exception>
 
 namespace concordia::worker_gate {
 
@@ -21,21 +20,17 @@ namespace {
 
 constexpr double kBurst = 60;
 constexpr double kPerSecond = 20;
-constexpr std::int64_t kUntilListed = 5'000;	//一覧を受け取るまで、子に待ってもらう間
+constexpr std::int64_t kWaitMs = 1000;
 constexpr std::size_t kMaxId = 64;
 constexpr std::chrono::milliseconds kIdle{60'000};	//子は 25 秒ごとに確かめる
 constexpr int kReplaced = 4001;
 constexpr int kRefused = 4003;
 
-std::optional<std::string> text(const Json& object, const char* name, std::size_t max) {
+std::string text(const Json& object, const char* name, std::size_t max) {
 	const auto it = object.find(name);
-	if (it == object.end() || !it->is_string()) return std::nullopt;
+	if (it == object.end() || !it->is_string()) return {};
 	auto out = it->get<std::string>();
-	return out.empty() || out.size() > max ? std::nullopt : std::optional(std::move(out));
-}
-std::optional<std::int64_t> whole(const Json& object, const char* name) {
-	const auto it = object.find(name);
-	return it != object.end() && it->is_number_integer() ? std::optional(it->get<std::int64_t>()) : std::nullopt;
+	return out.size() > max ? std::string() : out;
 }
 
 ServerResponse plain(int status, const char* error) {
@@ -46,8 +41,6 @@ ServerResponse plain(int status, const char* error) {
 }
 
 } // namespace
-
-Gate::Gate(Options options, Assignments& assignments, chain::RunRelayService& relay) : options_(std::move(options)), assignments_(assignments), relay_(relay), epoch_(lapilli::crypto::random_hex(16)) {}
 
 Gate::~Gate() { stop(); }
 
@@ -80,187 +73,138 @@ void Gate::handle(ServerRequest&& request, const Responder& responder) {
 		(void)responder.send(plain(403, "not_allowed"));
 		return;
 	}
-	const bool known = request.query.empty() && (request.path == kCallPath || request.path == kSocketPath);
-	if (!known) {
+	const bool socket = request.path == kSocketPath;
+	if (!request.query.empty() || (request.path != kCallPath && !socket)) {
 		(void)responder.send(plain(404, "not_found"));
 		return;
 	}
-	if (request.path == kSocketPath) {
-		open_socket(request, responder);
-		return;
-	}
-	if (request.method != "POST") {
+	if (socket ? !request.upgrade : request.method != "POST") {
 		(void)responder.send(plain(405, "method_not_allowed"));
 		return;
 	}
-	auto reply = answer(request.body, false);
-	auto response = ServerResponse::text(reply.status, std::move(reply.body), "text/plain; charset=utf-8");
+	const auto token = read_bearer(request.header("authorization"));
+	const auto holder = token ? tokens_.open(*token) : std::nullopt;
+	if (!holder) {
+		(void)responder.send(plain(401, "unauthorized"));
+		return;
+	}
+	//別の機械のトークンを置いた取り違え。持ち主の側なので、理由を返してよい
+	if (request.header(kWorkerHeader) != std::optional(holder->worker)) {
+		(void)responder.send(plain(403, "wrong_worker"));
+		return;
+	}
+	if (socket) {
+		open_socket(*holder, responder);
+		return;
+	}
+	auto response = ServerResponse::json(200, answer(holder->worker, request.body));
 	lapilli::http::set_header(response.headers, "cache-control", "no-store");
-	if (reply.retry_after_ms > 0) lapilli::http::set_header(response.headers, "retry-after", std::to_string((reply.retry_after_ms + 999) / 1000));
-	response.close = reply.node.empty();
 	(void)responder.send(std::move(response));
 }
 
-void Gate::open_socket(const ServerRequest& request, const Responder& responder) {
-	const auto ask = lapilli::crypto::base64url_decode(request.header(kConnectHeader).value_or(""));
-	auto reply = ask && request.upgrade ? answer(*ask, true) : unsigned_reply(401, "unauthorized");
-	if (!reply.accepted) {
-		auto response = ServerResponse::text(reply.status, std::move(reply.body));
-		response.close = true;
-		(void)responder.send(std::move(response));
-		return;
-	}
-	const auto node = reply.node;
+void Gate::open_socket(const Tokens::Holder& holder, const Responder& responder) {
+	const auto& worker = holder.worker;
 	const std::lock_guard lock(mutex_);
 	const auto number = next_line_++;
-	const auto same = [this, node, number] {
-		const auto found = lines_.find(node);
+	const auto same = [this, worker, number] {
+		const auto found = lines_.find(worker);
 		return found != lines_.end() && found->second.number == number;
 	};
 	lapilli::http::WebSocketEvents events;
-	events.on_message = [this, node, number](std::string&& message) {
-		auto got = answer(message, false);
+	events.on_message = [this, worker, id = holder.id, same](std::string&& message) {
+		//取り消しは recheck が切る。期限は、来た要求ごとに見る
+		const bool good = tokens_.live(id);
+		auto said = good ? answer(worker, message) : std::string();
 		lapilli::http::WebSocket socket;
 		{
 			const std::lock_guard held(mutex_);
-			const auto found = lines_.find(node);
-			if (found == lines_.end() || found->second.number != number) return;	//もう別の接続に替わった
-			socket = found->second.socket;
+			if (!same()) return;	//もう別の接続に替わった
+			socket = lines_.find(worker)->second.socket;
 		}
-		//1 本の接続は、開いた機械の物だけ
-		if (got.node != node) {
-			socket.close(kRefused, "refused");
-			return;
-		}
-		(void)socket.send(std::move(got.body));
+		if (good) (void)socket.send(std::move(said));
+		else socket.close(kRefused, "refused");
 	};
-	events.on_close = [this, node, same] {
+	events.on_close = [this, worker, same] {
 		const std::lock_guard held(mutex_);
-		if (same()) lines_.erase(node);
+		if (same()) lines_.erase(worker);
 	};
 	lapilli::http::WebSocketOptions options;
 	options.limits.max_message_bytes = kMaxFrame;
 	options.limits.idle_timeout = kIdle;
 	auto socket = responder.upgrade(options, std::move(events));
 	if (!socket) return;
-	auto& line = lines_[node];
+	auto& line = lines_[worker];
 	if (line.socket) line.socket.close(kReplaced, "replaced");	//切れたと気付かない前の接続のせいで、つなげない時間を作らない
-	line = {.number = number, .key = reply.key, .socket = std::move(socket)};
+	line = {.number = number, .token_id = holder.id, .socket = std::move(socket)};
+	say(worker + " is connected");
 }
 
 void Gate::recheck() {
 	const std::lock_guard lock(mutex_);
 	std::erase_if(lines_, [this](auto& entry) {
-		if (options_.authority.admits(entry.first, entry.second.key)) return false;
+		if (tokens_.live(entry.second.token_id)) return false;
 		entry.second.socket.close(kRefused, "refused");
 		return true;
 	});
 }
 
-Gate::Reply Gate::unsigned_reply(int status, const char* error, std::int64_t retry_after_ms) {
-	return {.status = status, .body = lapilli::json::stringify(Json{{"error", error}}), .retry_after_ms = retry_after_ms, .node = {}, .key = {}, .accepted = false};
-}
-
-Gate::Reply Gate::sealed(int status, const std::string& node, Json body) const {
-	body["v"] = 1;
-	body["node"] = node;
-	body["epoch"] = epoch_;
-	body["now"] = options_.now_ms();
-	return {.status = status, .body = seal(options_.key, Direction::Answer, kControlName, lapilli::json::stringify(body)), .retry_after_ms = 0, .node = node, .key = {}, .accepted = false};
-}
-
-std::string Gate::admit(const std::string& node, const std::string& key, const std::string& id, std::int64_t at, std::int64_t& retry_after_ms) {
+std::int64_t Gate::throttled(const std::string& worker) {
 	const auto now = options_.now_ms();
 	const std::lock_guard lock(mutex_);
-	auto& traffic = traffic_[node];
-	traffic.key = key;
-	if (traffic.filled_at == 0) {
-		traffic.tokens = kBurst;
-		traffic.filled_at = now;
-	}
-	const auto passed = std::max<std::int64_t>(0, now - traffic.filled_at);
-	traffic.tokens = std::min(kBurst, traffic.tokens + (static_cast<double>(passed) * kPerSecond / 1000));
+	auto& traffic = traffic_[worker];
+	if (traffic.filled_at == 0) traffic.left = kBurst;
+	else traffic.left = std::min(kBurst, traffic.left + (static_cast<double>(std::max<std::int64_t>(0, now - traffic.filled_at)) * kPerSecond / 1000));
 	traffic.filled_at = now;
-	if (traffic.tokens < 1) {
-		retry_after_ms = 1000;
-		return "busy";
-	}
-	traffic.tokens -= 1;
-	//時刻の幅を出た番号は、時刻の確かめで断られるので忘れてよい
-	while (!traffic.recent.empty() && traffic.recent.front().first < now - (2 * kMaxSkewMs) - 1000) {
-		traffic.ids.erase(traffic.recent.front().second);
-		traffic.recent.pop_front();
-	}
-	if (!traffic.ids.insert(id).second) return "replayed";
-	traffic.recent.emplace_back(std::max(now, at), id);
 	traffic.seen_at = now;
-	return {};
+	if (traffic.left < 1) return kWaitMs;
+	traffic.left -= 1;
+	return 0;
 }
 
-Gate::Reply Gate::answer(std::string_view text_in, bool connecting) {
-	const auto frame = parse_frame(text_in);
-	if (!frame) return unsigned_reply(401, "unauthorized");
-	if (!options_.authority.listed()) return unsigned_reply(503, "waiting_for_authority", kUntilListed);
-	const auto& node = frame->sender;
-	const auto key = key_fingerprint(frame->public_key);
-	if (!chain::is_worker_name(node) || !options_.authority.admits(node, key) || !opens(*frame, Direction::Ask)) return unsigned_reply(401, "unauthorized");
-	const auto parsed = lapilli::json::try_parse(frame->payload);
+std::string Gate::answer(const std::string& worker, std::string_view text_in) {
+	const auto parsed = lapilli::json::try_parse(text_in);
 	const auto ask = parsed && parsed->is_object() ? *parsed : Json::object();
-	const auto id = text(ask, "id", kMaxId);
-	const auto refuse = [&](int status, const std::string& why) {
-		auto out = sealed(status, node, Json{{"id", id.value_or("")}, {"refused", why}});
-		return out;
-	};
-	const auto at = whole(ask, "at");
-	const auto call = text(ask, "call", 16);
-	if (whole(ask, "v") != 1 || !id || !at || !call || (*call == "connect") != connecting) return refuse(400, "bad_request");
-	//起動の印が違えば、使い回しの控えが無い時の要求かもしれない。何もしていないので、子は新しい印で送り直してよい
-	if (text(ask, "epoch", kMaxId) != epoch_) return refuse(409, "stale_epoch");
-	const auto now = options_.now_ms();
-	if (*at < now - kMaxSkewMs || *at > now + kMaxSkewMs) return refuse(409, "clock");
-	std::int64_t retry_after = 0;
-	if (const auto why = admit(node, key, *id, *at, retry_after); !why.empty()) {
-		auto out = why == "busy" ? sealed(429, node, Json{{"id", *id}, {"refused", why}, {"retryAfterMs", retry_after}}) : refuse(409, why);
-		out.retry_after_ms = retry_after;
-		return out;
+	Json out{{"v", kGateVersion}, {"id", text(ask, "id", kMaxId)}, {"worker", worker}};
+	const auto version = ask.find("v");
+	if (const auto wait = throttled(worker); wait > 0) {
+		out["refused"] = "busy";
+		out["retryAfterMs"] = wait;
+	} else if (version == ask.end() || *version != Json(kGateVersion) || out.at("id") == Json("")) {
+		out["refused"] = "bad_request";
+	} else {
+		out.update(serve(worker, ask));
 	}
-	auto out = serve(node, ask);
-	out.key = key;
-	out.accepted = true;
-	return out;
+	return lapilli::json::stringify(out);
 }
 
-Gate::Reply Gate::serve(const std::string& node, const Json& ask) {
-	const auto id = ask.at("id").get<std::string>();
-	const auto call = ask.at("call").get<std::string>();
-	const auto said = [&](int status, const std::string& body) { return sealed(200, node, Json{{"id", id}, {"status", status}, {"body", body}}); };
-	if (call == "hello" || call == "connect") return said(200, "{}");
+Json Gate::serve(const std::string& worker, const Json& ask) {
+	const auto said = [](int status, std::string body) { return Json{{"status", status}, {"body", std::move(body)}}; };
+	const auto call = text(ask, "call", 16);
+	if (call == "hello") return said(200, "{}");
 	const auto kind = call == "launcher" ? std::optional(chain::RelayCall::Launcher)
-		: call == "attempt"			 ? std::optional(chain::RelayCall::Attempt)
-		: call == "state"			 ? std::optional(chain::RelayCall::State)
-		: call == "harness"			 ? std::optional(chain::RelayCall::Harness)
-									 : std::nullopt;
+		: call == "attempt"				 ? std::optional(chain::RelayCall::Attempt)
+		: call == "state"				 ? std::optional(chain::RelayCall::State)
+		: call == "harness"				 ? std::optional(chain::RelayCall::Harness)
+										 : std::nullopt;
 	if (!kind) return said(400, R"({"error":"invalid_body"})");
-	if (!options_.authority.allows(node, chain::scope_of(*kind))) return said(403, R"({"error":"scope_missing"})");
 	const auto params = ask.find("params");
-	const auto answer = relay_.answer(*kind, node, params == ask.end() ? Json() : *params);
+	const auto answer = relay_.answer(*kind, worker, params == ask.end() ? Json() : *params);
 	auto body = lapilli::json::stringify(answer.body);
 	//予約の問い合わせで、前と同じ中身なら、中身を送らない
 	const auto known = text(ask, "known", 64);
-	if (known && answer.status == 200 && *known == lapilli::crypto::sha256_hex(body)) return said(304, "");
-	return said(answer.status, body);
+	if (!known.empty() && answer.status == 200 && known == lapilli::crypto::sha256_hex(body)) return said(304, "");
+	return said(answer.status, std::move(body));
 }
 
 Json Gate::workers() {
-	auto out = assignments_.view();
+	auto out = tokens_.view();
 	const std::lock_guard lock(mutex_);
 	for (auto& row : out) {
 		const auto name = row.at("service").get<std::string>();
 		const auto seen = traffic_.find(name);
-		row["invitation"] = encode_invitation({.url = options_.url.base, .worker = name, .control_key = options_.key.public_key()});
-		row["keySha256"] = seen == traffic_.end() || seen->second.key.empty() ? Json(nullptr) : Json(seen->second.key);
+		row["controlUrl"] = options_.url.base;
 		row["connected"] = lines_.contains(name);
-		row["lastSeenAt"] = seen == traffic_.end() || seen->second.seen_at == 0 ? Json(nullptr) : Json(shared::format_iso_ms(seen->second.seen_at));
+		row["lastSeenAt"] = seen == traffic_.end() ? Json(nullptr) : Json(shared::format_iso_ms(seen->second.seen_at));
 	}
 	return out;
 }

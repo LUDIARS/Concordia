@@ -1,6 +1,6 @@
 {
   "name": "worker-gate",
-  "description": "ワーカー用 Cc が、公開の 443 から管制につなぐ道 (C++ 版だけ)。要求と答えの 1 つずつに付ける署名、管制の専用の口 (WSS と短い要求)、ワーカーに任せる拠点を持つ。機械の身元と失効の正本は Cernere で、ここには持たない。",
+  "description": "ワーカー用 Cc が、公開の 443 から管制につなぐ道 (C++ 版だけ)。ワーカーに渡すトークンの発行・入れ替え・取り消しと任せる拠点、管制の専用の口 (WSS と短い要求) を持つ。人のログインは web-access (Cernere) が確かめた物を使う。",
   "membership": [
     { "pathPattern": "(^|/)native/src/worker_gate/" },
     { "pathPattern": "(^|/)native/tests/worker_gate/" },

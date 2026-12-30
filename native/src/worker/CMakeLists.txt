@@ -9,11 +9,8 @@ add_library(concordia_worker STATIC
 	door_windows.cpp
 	gate_control.cpp
 	gate_socket.cpp
-	identity.cpp
 	relay_control.cpp
 	reports.cpp
-	secret_file_posix.cpp
-	secret_file_windows.cpp
 	store.cpp
 )
 target_include_directories(concordia_worker PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

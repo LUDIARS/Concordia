@@ -53,7 +53,7 @@ bool has_work(const std::string& reserved) {
 
 } // namespace
 
-GateControl::GateControl(Identity identity, Options options) : identity_(std::move(identity)), options_(std::move(options)) {
+GateControl::GateControl(GatePlace place, Options options) : place_(std::move(place)), options_(std::move(options)) {
 	if (options_.use_socket) keeper_ = std::jthread([this](const std::stop_token& stop) { keep_open(stop); });
 }
 
@@ -73,28 +73,12 @@ void GateControl::say(const std::string& line) {
 	if (options_.log) options_.log(line);
 }
 
-std::string GateControl::framed(const std::string& call, const Json& params, const std::string& known, const std::string& id) const {
-	Json ask{{"v", 1}, {"id", id}, {"call", call}, {"params", params}};
-	if (!known.empty()) ask["known"] = known;
-	{
-		const std::lock_guard lock(mutex_);
-		ask["epoch"] = epoch_;
-		ask["at"] = options_.now_ms() + offset_ms_;
-	}
-	return seal(identity_.key, Direction::Ask, identity_.node, lapilli::json::stringify(ask));
-}
-
 std::optional<GateControl::Said> GateControl::read_answer(std::string_view raw, std::string_view id) {
-	const auto frame = parse_frame(raw);
-	if (!frame || frame->sender != kControlName || frame->public_key != identity_.control_key || !opens(*frame, Direction::Answer)) return std::nullopt;
-	const auto body = lapilli::json::try_parse(frame->payload);
-	if (!body || !body->is_object() || text(*body, "node") != identity_.node || text(*body, "id") != id) return std::nullopt;
-	const auto now = options_.now_ms();
+	const auto body = lapilli::json::try_parse(raw);
+	if (!body || !body->is_object() || whole(*body, "v") != kGateVersion || text(*body, "worker") != place_.worker || text(*body, "id") != id) return std::nullopt;
 	{
 		const std::lock_guard lock(mutex_);
-		epoch_ = text(*body, "epoch");
-		offset_ms_ = whole(*body, "now") - now;
-		answered_at_ = now;
+		answered_at_ = options_.now_ms();
 	}
 	if (const auto wait = whole(*body, "retryAfterMs"); wait > 0) hold(wait);
 	auto refused = text(*body, "refused");
@@ -110,8 +94,10 @@ void GateControl::hold(std::int64_t for_ms) {
 GateControl::Said GateControl::post(const std::string& id, const std::string& frame) {
 	lapilli::http::ClientRequest request;
 	request.method = "POST";
-	request.url = identity_.control.base + kCallPath;
-	request.headers.emplace_back("content-type", "text/plain; charset=utf-8");
+	request.url = place_.control.base + kCallPath;
+	request.headers.emplace_back("content-type", "application/json");
+	request.headers.emplace_back("authorization", bearer(place_.token));
+	request.headers.emplace_back(kWorkerHeader, place_.worker);
 	request.body = frame;
 	request.timeout = chain::kRunRelayWait;
 	request.max_body = kMaxFrame;
@@ -131,7 +117,8 @@ GateControl::Said GateControl::post(const std::string& id, const std::string& fr
 		const bool number = !after->empty() && after->size() <= 6 && after->find_first_not_of("0123456789") == std::string::npos;
 		hold(number ? std::stoll(*after) * 1000 : kFirstRetry);
 	}
-	say("the answer is not signed by the control (HTTP " + std::to_string(response->status) + ")");
+	if (response->status == 401) say("the control does not take the token of this worker: it is wrong, expired or revoked");
+	else say("the answer is not from the ledger of the control (HTTP " + std::to_string(response->status) + ")");
 	return {.kind = Said::Kind::NoAnswer, .status = response->status, .body = {}, .refused = {}};
 }
 
@@ -160,13 +147,15 @@ std::optional<GateControl::Said> GateControl::over_socket(const std::string& id,
 	return read_answer(answer.get(), id).value_or(lost);	//切れたときは空の文字列が入る
 }
 
-GateControl::Said GateControl::ask_once(const std::string& call, const Json& params, const std::string& known, bool may_use_socket) {
+GateControl::Said GateControl::ask(const std::string& call, const Json& params, const std::string& known, bool may_use_socket) {
 	{
 		const std::lock_guard lock(mutex_);
 		if (options_.now_ms() < held_until_) return {.kind = Said::Kind::Refused, .status = 0, .body = {}, .refused = "busy"};
 	}
 	const auto id = lapilli::crypto::random_hex(16);
-	const auto frame = framed(call, params, known, id);
+	Json message{{"v", kGateVersion}, {"id", id}, {"call", call}, {"params", params}};
+	if (!known.empty()) message["known"] = known;
+	const auto frame = lapilli::json::stringify(message);
 	if (frame.size() > kMaxFrame) return {.kind = Said::Kind::Refused, .status = 0, .body = {}, .refused = "bad_request"};
 	if (may_use_socket) {
 		if (auto said = over_socket(id, frame)) return std::move(*said);
@@ -174,11 +163,7 @@ GateControl::Said GateControl::ask_once(const std::string& call, const Json& par
 	return post(id, frame);
 }
 
-GateControl::Said GateControl::meet() {
-	auto met = ask_once("hello", Json::object(), {}, false);
-	if (met.kind == Said::Kind::Refused && (met.refused == "stale_epoch" || met.refused == "clock")) met = ask_once("hello", Json::object(), {}, false);
-	return met;
-}
+GateControl::Said GateControl::meet() { return ask("hello", Json::object(), {}, false); }
 
 std::string GateControl::probe() {
 	const auto met = meet();
@@ -188,15 +173,9 @@ std::string GateControl::probe() {
 	case Said::Kind::NotSent: return "管制の入り口に届かない (名前の引き方・TLS・通信)";
 	case Said::Kind::NoAnswer: break;
 	}
-	if (met.status == 401) return "この鍵はまだ認められていない。Cernere に、この名前・公開鍵・管制への組・権限が登録されているかを見る";
-	if (met.status == 503) return "管制がまだ Cernere の一覧を受け取っていないか、入り口が混んでいる";
-	return "管制の署名の無い答え (HTTP " + std::to_string(met.status) + ")。間の入り口の設定か、つなぎ先の案内が古い";
-}
-
-GateControl::Said GateControl::ask(const std::string& call, const Json& params, const std::string& known) {
-	auto said = ask_once(call, params, known, true);
-	if (said.kind == Said::Kind::Refused && (said.refused == "stale_epoch" || said.refused == "clock")) said = ask_once(call, params, known, true);
-	return said;
+	if (met.status == 401) return "トークンが違うか、期限が切れたか、取り消された。管制の画面で出し直して、CONCORDIA_WORKER_TOKEN を替える";
+	if (met.status == 403) return "このトークンは、別の名前のワーカーの物。CONCORDIA_WORKER_NAME と、置いたトークンを見比べる";
+	return "管制の答えでない (HTTP " + std::to_string(met.status) + ")。間の入り口の設定か、CONCORDIA_WORKER_CONTROL_URL を見る";
 }
 
 ControlAnswer GateControl::told(const Said& said) {
@@ -207,8 +186,7 @@ ControlAnswer GateControl::told(const Said& said) {
 	case Said::Kind::Refused: break;
 	}
 	if (said.refused == "bad_request") return failed(400, "invalid_body");
-	if (said.refused == "replayed") return failed(504, "control_no_answer");	//前の 1 通が届いている
-	if (said.refused == "busy" || said.refused == "stale_epoch") return failed(503, "control_unavailable");
+	if (said.refused == "busy") return failed(503, "control_unavailable");
 	say("the control refuses this worker: " + said.refused);
 	return failed(503, "control_refused");
 }
@@ -291,15 +269,14 @@ void GateControl::keep_open(const std::stop_token& stop) {
 		changed_.wait_for(lock, stop, std::chrono::milliseconds(for_ms), [] { return false; });
 	};
 	while (!stop.stop_requested()) {
-		//起動の印と時計を合わせてから開く。開く要求は断られても中身が読めないため
+		//先に短い要求で名乗る。開く要求は、断られても理由が読めないため
 		const auto met = meet();
 		std::shared_ptr<GateSocket> socket;
 		if (met.kind == Said::Kind::Answered && !stop.stop_requested()) {
 			GateSocket::Events events;
 			events.on_message = [this](std::string&& message) {
-				//番号だけを先に見て、待っている側に渡す。署名は受け取った側が確かめる
-				const auto frame = parse_frame(message);
-				const auto body = frame ? lapilli::json::try_parse(frame->payload) : std::nullopt;
+				//番号を見て、待っている側に渡す
+				const auto body = lapilli::json::try_parse(message);
 				if (!body || !body->is_object()) return;
 				const auto id = text(*body, "id");
 				std::promise<std::string> answer;
@@ -316,8 +293,7 @@ void GateControl::keep_open(const std::stop_token& stop) {
 				lose_all();
 				changed_.notify_all();
 			};
-			const auto connect = framed("connect", Json::object(), {}, lapilli::crypto::random_hex(16));
-			socket = GateSocket::open(identity_.control, lapilli::crypto::base64url_encode(connect), kOpenWithin, std::move(events));
+			socket = GateSocket::open(place_.control, place_.worker, place_.token, kOpenWithin, std::move(events));
 		} else if (met.kind == Said::Kind::Refused) {
 			(void)told(met);
 		}

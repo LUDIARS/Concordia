@@ -1,10 +1,7 @@
 // Domain: execution-worker
 // concordia-worker: 各環境に置く子の Cc (spec/feature/execution-worker.md)。管制の Cc (concordia) とは別のプログラムで、管制に含めない。
 //   concordia-worker            動かし続ける。設定は環境変数 (worker/config.hpp)
-//  公開の道の初めの設定と復旧 (CONCORDIA_WORKER_IDENTITY_PATH)
-//   concordia-worker setup [--new-key]   つなぎ先の案内を標準入力から 1 行読み、この機械の身元を作るか直す。公開鍵と指紋を書く
-//   concordia-worker show       名前・管制・公開鍵・指紋を書く
-//   concordia-worker check      管制に認められるか、WebSocket が通るかを確かめる。だめなら理由と終了コード 1
+//   concordia-worker check      公開の道で、トークンが通るか、WebSocket が通るかを確かめる。だめなら理由と終了コード 1
 //   concordia-worker status     動いているワーカーの様子を 1 行の JSON で書く。居なければ終了コード 1
 //   concordia-worker --version
 // 開くのは、管制への外向きの接続と、同じ PC の中だけの口。Web の待受・画面・編集・承認・Bot・AI は持たない。
@@ -15,7 +12,6 @@
 #include "worker/desk.hpp"
 #include "worker/door.hpp"
 #include "worker/gate_control.hpp"
-#include "worker/identity.hpp"
 #include "worker/relay_control.hpp"
 #include "worker/reports.hpp"
 
@@ -75,36 +71,16 @@ int print_status(const config::Env& env) {
 	return 0;
 }
 
-void print_identity(const worker::Identity& identity) {
-	const auto key = identity.key.public_key();
-	std::cout << "ワーカー: " << identity.node << "\n管制: " << identity.control.base << "\n公開鍵の指紋: " << worker_gate::key_fingerprint(key) << "\n" << worker_gate::public_key_pem(key) << std::flush;
-}
-
-int set_up_here(const config::Env& env, bool new_key) {
-	const auto path = worker::read_identity_path(env);
-	if (!path) return refuse(path.error());
-	std::cerr << "管制の画面に出る、つなぎ先の案内 (1 行) を貼って Enter:\n";
-	std::string line;
-	std::getline(std::cin, line);
-	while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-	const auto identity = worker::set_up(*path, line, new_key);
-	if (!identity) return refuse(identity.error());
-	print_identity(*identity);
-	std::cerr << "この公開鍵を Cernere に登録し、指紋を見比べてから、concordia-worker check で確かめてください。\n";
-	return 0;
-}
-
 int check_here(const config::Env& env) {
-	const auto path = worker::read_identity_path(env);
-	const auto identity = path ? worker::read_identity_file(*path) : std::unexpected(path.error());
-	if (!identity) return refuse(identity.error());
-	worker::GateControl control(*identity, {.now_ms = shared::now_ms, .log = {}});
+	const auto place = worker::read_gate_place(env, config::take_secret_env);
+	if (!place) return refuse(place.error());
+	worker::GateControl control(*place, {.now_ms = shared::now_ms, .log = {}});
 	if (const auto why = control.probe(); !why.empty()) {
 		std::cout << "つながらない: " << why << std::endl;
 		return 1;
 	}
 	for (const auto until = std::chrono::steady_clock::now() + kSocketWithin; control.route() != "wss" && std::chrono::steady_clock::now() < until;) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-	std::cout << identity->node << " は管制に認められた。" << (control.route() == "wss" ? "WebSocket も通る" : "WebSocket は通らないので、短い問い合わせで動く") << std::endl;
+	std::cout << place->worker << " は管制に認められた。" << (control.route() == "wss" ? "WebSocket も通る" : "WebSocket は通らないので、短い問い合わせで動く") << std::endl;
 	return 0;
 }
 
@@ -135,13 +111,13 @@ int run(const config::Env& env) {
 	const auto listener = worker::listen(config->endpoint);
 	std::shared_ptr<chain::ServiceLink> link;	//Tailscale の道と、同じ PC のサービスを読む時に使う
 	std::unique_ptr<worker::Control> control;
-	if (auto* identity = std::get_if<worker::Identity>(&config->route)) {
+	if (auto* place = std::get_if<worker::GatePlace>(&config->route)) {
 		if (config->local_link) {
 			auto started = chain::ServiceLink::start(*config->local_link, log);
 			if (!started) return refuse(started.error());
 			link = std::move(*started);
 		}
-		control = std::make_unique<worker::GateControl>(std::move(*identity), worker::GateControl::Options{.now_ms = shared::now_ms, .log = log});
+		control = std::make_unique<worker::GateControl>(std::move(*place), worker::GateControl::Options{.now_ms = shared::now_ms, .log = log});
 	} else {
 		const auto& tailnet = std::get<worker::Config::Tailnet>(config->route);
 		auto started = chain::ServiceLink::start(tailnet.link, log);
@@ -183,23 +159,14 @@ int main(int argc, char** argv) {
 	const std::string_view command = argc > 1 ? argv[1] : "";
 	const config::ProcessEnv env;
 	try {
-		const bool new_key = argc == 3 && command == "setup" && std::string_view(argv[2]) == "--new-key";
-		const bool known = argc == 1 || (argc == 2 && (command == "setup" || command == "show" || command == "check" || command == "status" || command == "--version")) || new_key;
-		if (!known) return refuse("usage: concordia-worker [setup [--new-key] | show | check | status | --version]");
+		const bool known = argc == 1 || (argc == 2 && (command == "check" || command == "status" || command == "--version"));
+		if (!known) return refuse("usage: concordia-worker [check | status | --version]");
 		if (command == "--version") {
 			std::cout << "concordia-worker " << version_of(env) << "\n";
 			return 0;
 		}
 		if (command == "status") return print_status(env);
-		if (command == "setup") return set_up_here(env, new_key);
 		if (command == "check") return check_here(env);
-		if (command == "show") {
-			const auto path = worker::read_identity_path(env);
-			const auto identity = path ? worker::read_identity_file(*path) : std::unexpected(path.error());
-			if (!identity) return refuse(identity.error());
-			print_identity(*identity);
-			return 0;
-		}
 		std::signal(SIGINT, on_signal);
 		std::signal(SIGTERM, on_signal);
 #ifdef SIGPIPE

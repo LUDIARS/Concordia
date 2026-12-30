@@ -18,8 +18,8 @@ public:
 		std::function<void(std::string&&)> on_message;
 		std::function<void()> on_closed;	//開いた後に切れたとき、1 度だけ
 	};
-	//開くまで待つ。開けなければ空。header は開く要求に付ける (値は記録しない)
-	static std::unique_ptr<GateSocket> open(const worker_gate::GateUrl& control, const std::string& header_value, std::chrono::milliseconds within, Events events);
+	//開くまで待つ。開けなければ空。token は開く要求の見出しで送る
+	static std::unique_ptr<GateSocket> open(const worker_gate::GateUrl& control, const std::string& worker, const std::string& token, std::chrono::milliseconds within, Events events);
 	~GateSocket();
 	GateSocket(const GateSocket&) = delete;
 	GateSocket& operator=(const GateSocket&) = delete;

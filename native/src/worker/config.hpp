@@ -1,13 +1,12 @@
 // Domain: execution-worker
 // ワーカーの設定。初めの登録と復旧は、この PC の人が行う (spec/feature/execution-worker.md 第 4 章)。
-//   CONCORDIA_WORKER_NAME                   (2) で必須。Cernere の登録の名前 (concordia_worker_…)。(1) では書かないか、身元と同じ名前
+//   CONCORDIA_WORKER_NAME                   必須。ワーカーの名前 (concordia_worker_…)
 //   CONCORDIA_WORKER_ENDPOINT               必須。同じ PC の中の口。Unix ソケットの絶対パスか \\.\pipe\名前
 //   CONCORDIA_WORKER_STATE_PATH             必須。控えのファイルの絶対パス
-//  管制への道は、次の 2 つのどちらか 1 つだけ
-//   (1) 公開の 443 (spec/feature/worker-gate.md)
-//   CONCORDIA_WORKER_IDENTITY_PATH          `concordia-worker setup` が作る、この機械の身元のファイルの絶対パス。名前と管制の居場所もここに入る
-//   (2) Tailscale の中の相互の証明書 (spec/feature/session-run-relay.md)
-//   CONCORDIA_WORKER_CONTROL_URL            管制の居場所 (wss://…)。CONCORDIA_WORKER_NAME と下の Cernere の設定も要る
+//   CONCORDIA_WORKER_CONTROL_URL            必須。管制の居場所。道は URL の形で決まる
+//     https://…  公開の 443 (spec/feature/worker-gate.md)。CONCORDIA_WORKER_TOKEN も要る
+//     wss://…    Tailscale の中の相互の証明書 (spec/feature/session-run-relay.md)。下の Cernere の設定も要る
+//   CONCORDIA_WORKER_TOKEN                  管制が出したトークン。秘匿値。読んだら環境から消す。入れ替えは、値を替えて起動し直す
 //   CONCORDIA_WORKER_EXCHANGE_CREDENTIAL    必須。この環境の起動先の、交換用の資格。秘匿値。読んだら環境から消す
 //  状態の報告 (どちらの道でも)
 //   CONCORDIA_WORKER_STATE                  任意。1 なら、自分の様子と Nexus が申告した能力を管制へ送る。0・未設定は送らない
@@ -15,7 +14,7 @@
 //   CONCORDIA_SERVICE_LINK_KEY、CONCORDIA_CERNERE_CLIENT_ID・_SECRET、CONCORDIA_SERVICE_LINK_CERNERE_KEYS・_CERNERE_URL   chain/link_config.hpp と同じ
 #pragma once
 #include "chain/link_config.hpp"
-#include "worker/identity.hpp"
+#include "worker/gate_control.hpp"
 
 #include <expected>
 #include <optional>
@@ -31,7 +30,7 @@ struct Config {
 		chain::PeerPlace control;
 	};
 	std::string name;	//ワーカーの名前
-	std::variant<Identity, Tailnet> route;
+	std::variant<GatePlace, Tailnet> route;
 	std::string endpoint;
 	std::string state_path;
 	std::string exchange_credential;	//秘匿値
@@ -43,8 +42,8 @@ struct Config {
 };
 //足りない・形が違うなら、名前で始まる理由。値は載せない
 std::expected<Config, std::string> read_config(const config::Env& env, const chain::SecretReader& take_secret);
-//身元のファイルの場所。絶対パスでなければ理由
-std::expected<std::string, std::string> read_identity_path(const config::Env& env);
+//公開の道のつなぎ先だけ (つながるかを確かめる側)。トークンは環境から消す
+std::expected<GatePlace, std::string> read_gate_place(const config::Env& env, const chain::SecretReader& take_secret);
 //口の場所だけ (様子を聞く側)
 std::expected<std::string, std::string> read_endpoint(const config::Env& env);
 

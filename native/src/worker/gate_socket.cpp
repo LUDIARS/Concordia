@@ -36,7 +36,8 @@ struct Place {
 	std::string host;	//つなぐ先 (IPv6 は括弧なし)
 	std::string port;
 	std::string host_header;
-	std::string header_value;
+	std::string worker;
+	std::string token;
 };
 
 //接続 1 本。操作はすべて I/O の糸の上で行う
@@ -89,7 +90,10 @@ private:
 		//WebSocket の時間の見張りに任せるので、下の層の期限は外す
 		beast::get_lowest_layer(stream_).expires_never();
 		stream_.set_option(websocket::stream_base::timeout{.handshake_timeout = std::chrono::seconds(15), .idle_timeout = kIdle, .keep_alive_pings = true});
-		stream_.set_option(websocket::stream_base::decorator([value = place_.header_value](websocket::request_type& request) { request.set(worker_gate::kConnectHeader, value); }));
+		stream_.set_option(websocket::stream_base::decorator([worker = place_.worker, authorization = worker_gate::bearer(place_.token)](websocket::request_type& request) {
+			request.set("authorization", authorization);
+			request.set(worker_gate::kWorkerHeader, worker);
+		}));
 		stream_.read_message_max(worker_gate::kMaxFrame);
 		stream_.text(true);
 		stream_.async_handshake(place_.host_header, worker_gate::kSocketPath, [self = this->shared_from_this()](beast::error_code error) {
@@ -153,10 +157,10 @@ struct GateSocket::Impl {
 GateSocket::GateSocket(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 GateSocket::~GateSocket() = default;
 
-std::unique_ptr<GateSocket> GateSocket::open(const worker_gate::GateUrl& control, const std::string& header_value, std::chrono::milliseconds within, Events events) {
+std::unique_ptr<GateSocket> GateSocket::open(const worker_gate::GateUrl& control, const std::string& worker, const std::string& token, std::chrono::milliseconds within, Events events) {
 	const auto url = lapilli::url::parse(control.base);
 	if (!url) return nullptr;
-	Place place{.tls = url->protocol == "https:", .host = url->bare_hostname(), .port = std::to_string(url->effective_port()), .host_header = control.host, .header_value = header_value};
+	Place place{.tls = url->protocol == "https:", .host = url->bare_hostname(), .port = std::to_string(url->effective_port()), .host_header = control.host, .worker = worker, .token = token};
 	auto impl = std::make_unique<Impl>();
 	if (place.tls) {
 		lapilli::http::configure_client_tls(impl->tls.native_handle());

@@ -90,25 +90,22 @@ SQLite のファイル 1 つ (`CONCORDIA_WORKER_STATE_PATH`)。1 つの控えを
 ```
 concordia-worker                    # 動かし続ける。設定は環境変数
 concordia-worker status             # 動いているワーカーの様子を 1 行の JSON で書く。居なければ終了コード 1
-concordia-worker setup [--new-key]  # 公開の道の初めの設定と復旧。つなぎ先の案内を標準入力から読み、公開鍵と指紋を書く
-concordia-worker show               # この機械の名前・管制・公開鍵・指紋
-concordia-worker check              # 管制に認められるか、WebSocket が通るか。だめなら理由と終了コード 1
+concordia-worker check              # 公開の道で、トークンが通るか、WebSocket が通るか。だめなら理由と終了コード 1
 ```
 
 | env | 意味 |
 |---|---|
-| `CONCORDIA_WORKER_NAME` | Cernere の登録の名前。`concordia_worker_` で始める |
+| `CONCORDIA_WORKER_NAME` | ワーカーの名前。`concordia_worker_` で始める |
 | `CONCORDIA_WORKER_ENDPOINT` | 同じ PC の中の口。Unix ソケットの絶対パス (100 文字まで) か `\\.\pipe\名前` |
 | `CONCORDIA_WORKER_STATE_PATH` | 控えのファイルの絶対パス |
-| `CONCORDIA_WORKER_IDENTITY_PATH` | 公開の道 ([worker-gate](worker-gate.md)) で使う、この機械の身元のファイル |
-| `CONCORDIA_WORKER_CONTROL_URL` | Tailscale の道で使う、管制の居場所 (`wss://…`)。上とどちらか片方だけ |
+| `CONCORDIA_WORKER_CONTROL_URL` | 管制の居場所。`https://…` なら公開の道 ([worker-gate](worker-gate.md))、`wss://…` なら Tailscale の道 |
+| `CONCORDIA_WORKER_TOKEN` | 公開の道だけ。管制の画面で出したトークン。秘匿値 |
 | `CONCORDIA_WORKER_EXCHANGE_CREDENTIAL` | 起動先を登録したときに 1 度だけ返る資格。秘匿値 |
 | `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
-
 | `CONCORDIA_WORKER_STATE` | 任意。`1` なら、自分の様子と Nexus が申告した能力を管制へ送る。既定は切 |
 | `CONCORDIA_WORKER_REVISOR` | 任意。`1` なら、同じ PC の Revisor の PR の状態も送る。上の `1` と、`CONCORDIA_SERVICE_LINK_*` が要る (公開の道でも)。既定は切 |
 
-公開の道では、名前は身元のファイルにあるので `CONCORDIA_WORKER_NAME` は要らない (書くなら同じ名前)。「任意」と書いた物のほかは全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
+「任意」と書いた物のほかは全部必須。足りない・形が違うなら、名前だけを書いて終了コード 2 で終わる。秘匿値は読んだら環境から消す。
 
 ## 5. 差し替えられる所
 
@@ -125,7 +122,7 @@ concordia-worker check              # 管制に認められるか、WebSocket �
 - `worker`: 自分の様子 (版、使っている道、設定の印、開いている割当の数、預かっている結果の数、申告の期限) と、能力。5 秒ごとに見て、変わった分だけ送る。
 - `revisor`: 同じ PC の Revisor の PR。Revisor とのサービス間の接続で読む。
 
-渡せなければ同じ封筒を持って、間を倍々に 60 秒まで空ける。封筒の相手の欄はどちらもワーカーの名前、世代はいつも 1。身元は接続の鍵で決まり、Cernere の世代はワーカーに渡らないため。
+渡せなければ同じ封筒を持って、間を倍々に 60 秒まで空ける。封筒の相手の欄はどちらもワーカーの名前、世代はいつも 1。身元は接続 (証明書かトークン) で決まり、世代に当たる物はワーカーに渡らないため。
 
 ### 能力 (`declare`)
 
@@ -170,4 +167,4 @@ concordia-worker check              # 管制に認められるか、WebSocket �
 - 親の画面からの設定の配布と署名、工程 (stepId) ごとの割当、能力での選択
 - 判定の記録を受ける管制の台帳、Excubitor のサービスの状態
 - 本社のほかのサービス (Revisor・Actio など) に、管制から頼むための取り次ぎ
-- 本社PC・別の PC の間・本物の Cernere での確かめ
+- 本社PC・別の PC の間での確かめ

@@ -624,12 +624,12 @@ int main() {
 	std::optional<worker_gate::GateConfig> gate_config;
 	chain::WorkerSites tailnet_workers;
 	{
-		auto gate = worker_gate::read_gate_config(env, config::take_secret_env);
+		auto gate = worker_gate::read_gate_config(env);
 		if (!gate) {
 			std::cerr << "concordia: " << gate.error() << "\n";
 			return 2;
 		}
-		gate_config = std::move(*gate);
+		gate_config = *gate;
 		auto link_config = chain::read_link_config(env, config::take_secret_env);
 		if (!link_config) {
 			std::cerr << "concordia: " << link_config.error() << "\n";
@@ -2585,22 +2585,16 @@ int main() {
 			std::cerr << "concordia: takes session run relays from workers on port " << chain_runtime->worker_port() << "\n";
 		}
 		if (gate_config) {
-			if (!session_run_runtime || deps.nexus.sites == nullptr || !chain_runtime) throw std::runtime_error("CONCORDIA_WORKER_GATE_URL needs CONCORDIA_SERVICE_LINK=1, CONCORDIA_SESSION_RUNS=1 and CONCORDIA_FEDERATION_LISTEN=1");
-			const auto url = gate_config->url.base;
-			const auto port = gate_config->port;
-			auto* link = &chain_runtime->link();	//身元の正本は Cernere
-			gate_runtime = std::make_unique<worker_gate::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(*gate_config),
-				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state,
-					.authority = {.listed = [link] { return link->authority_listed(); }, .admits = [link](const std::string& worker, const std::string& key) { return link->registered(worker, key); },
-						.allows = [link](const std::string& worker, const std::string& scope) { return link->has_scope(worker, scope); }, .open = [link] { return link->authority_open(); }, .on_change = [link](std::function<void()> changed) { link->on_authority_change(std::move(changed)); }},
-					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
-			deps.worker_nodes = worker_gate::node_routes(*gate_runtime);
+			if (!session_run_runtime || deps.nexus.sites == nullptr) throw std::runtime_error("CONCORDIA_WORKER_GATE_URL needs CONCORDIA_SESSION_RUNS=1 and CONCORDIA_FEDERATION_LISTEN=1");
+			gate_runtime = std::make_unique<worker_gate::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *gate_config,
+				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state, .others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
+			deps.worker_tokens = worker_gate::token_routes(*gate_runtime);
 			deps.session_runs.workers = [gate = gate_runtime.get(), others = deps.session_runs.workers] {
 				auto out = others ? others() : lapilli::Json::array();
-				for (auto& worker : gate->workers()) out.push_back(std::move(worker));
+				for (auto& worker : gate->gate().workers()) out.push_back(std::move(worker));
 				return out;
 			};
-			std::cerr << "concordia: takes workers from " << url << " on 127.0.0.1:" << port << " (put the TLS entrance in front of it)\n";
+			std::cerr << "concordia: takes workers from " << gate_config->url.base << " on 127.0.0.1:" << gate_config->port << " (put the TLS entrance in front of it)\n";
 		}
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: " << error.what() << "\n";

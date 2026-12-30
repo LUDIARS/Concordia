@@ -32,7 +32,7 @@ public:
 	struct Options {
 		std::function<bool(std::string_view service, std::string_view scope)> has_scope;
 		WorkerSites workers;
-		//その場で変わる登録 (worker_gate/assignments.hpp) を見るとき。渡せば workers は使わない
+		//その場で変わる登録 (worker_gate/tokens.hpp) を見るとき。渡せば workers は使わない
 		std::function<bool(const std::string& worker, const std::string& site)> serves{};
 		//いま Cernere とつながっているか。新しい起動の許し (launch と claim) は、これが true の間だけ出す。無ければ出さない
 		std::function<bool()> authority_open;

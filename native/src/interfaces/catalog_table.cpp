@@ -107,8 +107,11 @@ void add_auto_loop(std::vector<Operation>& out) {
 //登録と起動先の本文は大きいので、CLI には出さない (口へ直に送る)。ここには、見る物と、人がその場で決める物だけ
 void add_session_runs(std::vector<Operation>& out) {
 	out.push_back(read("session-runs", "status", "/v1/admin/session-runs", "クラウドのセッションで 1 回だけ動かす台帳 (世代・起動先・登録したワークフロー・最近の要求と理由)"));
-	out.push_back(read("session-runs", "workers", "/v1/admin/worker-nodes", "公開の道でつなぐワーカーの一覧 (名前・任せた拠点・つなぎ先の案内・見た鍵の指紋・つながっているか)"));
-	out.push_back(human("session-runs", "unassign-worker", "POST", "/v1/admin/worker-nodes/:name/unassign", "公開の道でつなぐワーカーに任せた拠点を外す。鍵の失効は Cernere で行う", {in_path("name", 64)}));
+	out.push_back(read("session-runs", "workers", "/v1/admin/worker-tokens", "公開の道でつなぐワーカーの一覧 (名前・任せた拠点・トークンを出した人と期限・最後に使った時刻・つながっているか)"));
+	constexpr const char* kSignedIn = "Cernere でログインした管理者の画面からだけ。端末からは concordia-cli worker-token で頼み、画面で許す";
+	out.push_back(web_only(human("session-runs", "issue-worker-token", "POST", "/v1/admin/worker-tokens", "ワーカーのトークンを出す"), kSignedIn));
+	out.push_back(web_only(human("session-runs", "rotate-worker-token", "POST", "/v1/admin/worker-tokens/:worker/rotate", "ワーカーのトークンを入れ替える。前の物は 1 時間だけ残る", {in_path("worker", 64)}), kSignedIn));
+	out.push_back(web_only(human("session-runs", "revoke-worker-token", "POST", "/v1/admin/worker-tokens/:worker/revoke", "ワーカーのトークンを取り消す。つながっていれば、すぐ切る", {in_path("worker", 64)}), kSignedIn));
 	out.push_back(human("session-runs", "set-workflow", "POST", "/v1/admin/session-runs/workflows/:id/state", "登録したワークフローを動かす・止める", {in_path("id", 64), body(flag("enabled"))}));
 	out.push_back(human("session-runs", "set-target", "POST", "/v1/admin/session-runs/targets/:id/state", "起動先を、鍵の値を LLM に見せずに渡せると確かめた・取り消す", {in_path("id", 64), body(flag("verified"))}));
 	out.push_back(human("session-runs", "resolve", "POST", "/v1/admin/session-runs/requests/:id/resolve", "結果の分からない要求の結論を書く",

@@ -96,12 +96,10 @@ jobs:
 
   windows:
     # 本番の置き場は Windows。Linux と同じテストを MSVC でも回す
-    # cpp/workflow- の枝では回さない (2026-12-30 の指示)。Windows は審査のときに本社PCで確かめる
-    if: ${{ !startsWith(github.head_ref || github.ref_name, 'cpp/workflow-') }}
     name: C++23 build and CTest (Windows, MSVC)
     runs-on: windows-2025
-    # ワーカーの分離の枝では動かさない (12/30 11:45 K.M. の指示)。Windows の確かめは、本社PCの審査で行う
-    if: ${{ !startsWith(github.ref, 'refs/heads/cpp/worker-') }}
+    # cpp/workflow- と cpp/worker- の枝では動かさない (2026-12-30 の指示)。Windows の確かめは、本社PCの審査で行う
+    if: ${{ !startsWith(github.head_ref || github.ref_name, 'cpp/workflow-') && !startsWith(github.head_ref || github.ref_name, 'cpp/worker-') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4

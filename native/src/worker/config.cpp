@@ -17,25 +17,31 @@ namespace {
 
 constexpr std::size_t kMinCredential = 32;
 
-using Route = std::variant<Identity, Config::Tailnet>;
+using Route = std::variant<GatePlace, Config::Tailnet>;
 
-std::expected<Route, std::string> read_gate(const config::Env& env) {
-	const auto path = read_identity_path(env);
-	if (!path) return std::unexpected(path.error());
-	auto identity = read_identity_file(*path);
-	if (!identity) return std::unexpected("CONCORDIA_WORKER_IDENTITY_PATH: " + identity.error());
-	return Route(std::move(*identity));
+std::expected<std::string, std::string> read_name(const config::Env& env) {
+	auto name = env.get("CONCORDIA_WORKER_NAME").value_or("");
+	if (!chain::is_worker_name(name)) return std::unexpected("CONCORDIA_WORKER_NAME は concordia_worker_ で始まる、小文字の英数字と下線の名前 (50 文字まで)");
+	return name;
+}
+
+std::expected<GatePlace, std::string> read_gate(const config::Env& env, const std::optional<std::string>& token) {
+	auto name = read_name(env);
+	if (!name) return std::unexpected(std::move(name.error()));
+	const auto control = worker_gate::parse_gate_url(env.get("CONCORDIA_WORKER_CONTROL_URL").value_or(""));
+	if (!control) return std::unexpected("CONCORDIA_WORKER_CONTROL_URL は、公開の道なら道の付かない https:// の URL、Tailscale の道なら wss:// の URL");
+	if (!token || !worker_gate::is_token(*token)) return std::unexpected("CONCORDIA_WORKER_TOKEN には、管制の画面で出したトークンを入れる");
+	return GatePlace{.control = *control, .worker = std::move(*name), .token = *token};
 }
 
 std::expected<Route, std::string> read_tailnet(const config::Env& env, const std::optional<std::string>& key) {
 	Config::Tailnet out;
 	if (auto identity = chain::read_identity(env, key, "concordia-worker", out.link); !identity) return std::unexpected(std::move(identity.error()));
-	out.link.own_service = env.get("CONCORDIA_WORKER_NAME").value_or("");
-	if (!chain::is_worker_name(out.link.own_service)) return std::unexpected("CONCORDIA_WORKER_NAME は concordia_worker_ で始まる、小文字の英数字と下線の名前 (50 文字まで)");
+	auto name = read_name(env);
+	if (!name) return std::unexpected(std::move(name.error()));
+	out.link.own_service = std::move(*name);
 	out.control.url = env.get("CONCORDIA_WORKER_CONTROL_URL").value_or("");
 	out.control.remote_only = true;
-	const auto url = lapilli::url::parse(out.control.url);
-	if (!url || url->protocol != "wss:") return std::unexpected("CONCORDIA_WORKER_CONTROL_URL は wss:// の URL");
 	return Route(std::move(out));
 }
 
@@ -43,9 +49,8 @@ std::expected<Route, std::string> read_tailnet(const config::Env& env, const std
 
 std::string Config::settings_hash() const {
 	lapilli::Json out{{"worker", name}, {"endpoint", endpoint}};
-	if (const auto* identity = std::get_if<Identity>(&route)) {
-		out["control"] = identity->control.base;
-		out["key"] = worker_gate::key_fingerprint(identity->key.public_key());
+	if (const auto* place = std::get_if<GatePlace>(&route)) {
+		out["control"] = place->control.base;	//トークンの入れ替えは、設定の変更と数えない
 	} else {
 		const auto& tailnet = std::get<Tailnet>(route);
 		out["control"] = tailnet.control.url;
@@ -55,11 +60,7 @@ std::string Config::settings_hash() const {
 	return lapilli::crypto::sha256_hex(lapilli::json::stringify(out));
 }
 
-std::expected<std::string, std::string> read_identity_path(const config::Env& env) {
-	auto path = env.get("CONCORDIA_WORKER_IDENTITY_PATH").value_or("");
-	if (!lapilli::fs::from_utf8(path).is_absolute()) return std::unexpected("CONCORDIA_WORKER_IDENTITY_PATH は絶対パスで書く");
-	return path;
-}
+std::expected<GatePlace, std::string> read_gate_place(const config::Env& env, const chain::SecretReader& take_secret) { return read_gate(env, take_secret("CONCORDIA_WORKER_TOKEN")); }
 
 std::expected<std::string, std::string> read_endpoint(const config::Env& env) {
 	auto endpoint = env.get("CONCORDIA_WORKER_ENDPOINT").value_or("");
@@ -71,15 +72,12 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	//断るときも、置いてある秘密は環境に残さない
 	const auto key = take_secret("CONCORDIA_SERVICE_LINK_KEY");
 	auto credential = take_secret("CONCORDIA_WORKER_EXCHANGE_CREDENTIAL");
-	const bool gate = env.get("CONCORDIA_WORKER_IDENTITY_PATH").has_value();
-	const bool tailnet = env.get("CONCORDIA_WORKER_CONTROL_URL").has_value();
-	if (gate == tailnet) return std::unexpected("CONCORDIA_WORKER_CONTROL_URL (Tailscale の道) と CONCORDIA_WORKER_IDENTITY_PATH (公開の道) は、どちらか片方だけを書く");
-	const auto name = env.get("CONCORDIA_WORKER_NAME");
-	auto route = gate ? read_gate(env) : read_tailnet(env, key);
+	const auto token = take_secret("CONCORDIA_WORKER_TOKEN");
+	const bool gate = !env.get("CONCORDIA_WORKER_CONTROL_URL").value_or("").starts_with("wss://");
+	auto route = gate ? read_gate(env, token).transform([](GatePlace&& place) { return Route(std::move(place)); }) : read_tailnet(env, key);
 	if (!route) return std::unexpected(std::move(route.error()));
 	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .report_state = false, .report_revisor = false, .local_link = {}};
-	out.name = gate ? std::get<Identity>(out.route).node : std::get<Config::Tailnet>(out.route).link.own_service;
-	if (name && *name != out.name) return std::unexpected("CONCORDIA_WORKER_NAME が、身元の名前と違う");
+	out.name = gate ? std::get<GatePlace>(out.route).worker : std::get<Config::Tailnet>(out.route).link.own_service;
 	auto endpoint = read_endpoint(env);
 	if (!endpoint) return std::unexpected(std::move(endpoint.error()));
 	out.endpoint = std::move(*endpoint);

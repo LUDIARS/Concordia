@@ -361,7 +361,7 @@ add_library(concordia_core STATIC
 	src/http/work_routes.cpp
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
-	src/http/worker_node_routes.cpp
+	src/http/worker_token_routes.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
@@ -375,6 +375,7 @@ add_library(concordia_core STATIC
 	src/interfaces/catalog.cpp
 	src/interfaces/catalog_table.cpp
 	src/interfaces/cli.cpp
+	src/interfaces/worker_token_command.cpp
 	src/interfaces/clients.cpp
 	src/interfaces/fields.cpp
 	src/interfaces/mcp.cpp

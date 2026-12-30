@@ -3,18 +3,21 @@
 //
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
-//        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep]
+//        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep] \
+//        [--cli <concordia-cli>] [--real-cernere native|node --cernere-build <フォルダ> --cernere-migrations <migrations>]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
-// 偽物: Cernere、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
+// 偽物: Cernere (下の --real-cernere を渡した時を除く)、製品 (/bin/sh の短い仕事)、Claude Code の CLI と端末、提供元の通信の出口。同じ PC の 127.0.0.1 だけを使う。
 // --route は、ワーカーから管制への道。tailnet (既定) は相互の証明書の wss。gate は公開の 443 の道で、TLS を終わらせる偽の入り口を間に置く。
 // gate-short は、その入り口が WebSocket だけを通さない時 (要求 1 つずつの道だけで動く)。openssl の命令が要る。
 // --nginx を渡すと、偽の入り口と管制の間に、本物の nginx と本番の設定のひな形 (native/deploy/worker-entrance.conf.in) を置く。
 // 偽の入り口は、CloudFront のように、合言葉の見出しを付けて TLS でつなぎ直す。
+// 公開の道のワーカーは、管制が出したトークンで名乗る。トークンは、Cernere でログインした管理者の Cookie で、画面と同じ口から出す。
+// --real-cernere を渡すと、その Cernere が本物になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -23,13 +26,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import tls from 'node:tls';
+import { FakeCernere, RealCernere, free_port, kPublicHost } from './cernere.mjs';
 
 const options = {};
 for (let i = 2; i < process.argv.length; ++i) {
 	const name = process.argv[i].replace(/^--/, '');
 	options[name] = ['slow', 'keep'].includes(name) ? true : process.argv[++i];
 }
-for (const name of ['concordia', 'worker', 'cernere', 'launcher', 'runner']) assert.ok(options[name], `--${name} が要る`);
+for (const name of ['concordia', 'worker', 'launcher', 'runner', ...((options.route ?? 'tailnet') === 'tailnet' ? ['cernere'] : [])]) assert.ok(options[name], `--${name} が要る`);
 
 const kRoute = options.route ?? 'tailnet';
 assert.ok(['tailnet', 'gate', 'gate-short'].includes(kRoute));
@@ -53,14 +57,6 @@ async function until(what, check, ms = 40_000) {
 	throw new Error(`時間切れ: ${what}`);
 }
 
-async function free_port() {
-	const server = net.createServer().listen(0, '127.0.0.1');
-	await new Promise((done) => server.once('listening', done));
-	const { port } = server.address();
-	await new Promise((done) => server.close(done));
-	return port;
-}
-
 async function call(port, method, path, { body, headers = {} } = {}) {
 	const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
 		method, body: body === undefined ? undefined : JSON.stringify(body),
@@ -68,6 +64,19 @@ async function call(port, method, path, { body, headers = {} } = {}) {
 	});
 	const text = await answer.text();
 	return { status: answer.status, body: text ? JSON.parse(text) : null };
+}
+
+// ブラウザのふり。Host と、画面から送った時だけ付く見出しを付ける
+function browse(port, method, path, { body, headers = {} } = {}) {
+	return new Promise((done, fail) => {
+		const origin = method === 'GET' ? {} : { origin: `https://${kPublicHost}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
+		http.request({ host: '127.0.0.1', port, method, path, headers: { host: kPublicHost, ...origin, ...headers } }, async (answer) => {
+			const text = Buffer.concat(await answer.toArray()).toString();
+			let read = text;
+			try { read = JSON.parse(text); } catch { /* JSON でない断り */ }
+			done({ status: answer.statusCode, body: read, cookie: answer.headers['set-cookie']?.[0]?.split(';')[0] });
+		}).on('error', fail).end(body === undefined ? undefined : JSON.stringify(body));
+	});
 }
 
 // HTTP の中継。drop に書いた口は、相手に届けてから、返事だけを捨てる。add は見出しを足す (提供元の通信の出口のふり)
@@ -302,14 +311,22 @@ class World {
 			await front.open();
 			this.wire.target = front.port;
 		}
-		const cernere = this.cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
-		const key = await new Promise((done, fail) => { cernere.stdout.once('data', (data) => done(String(data).trim())); cernere.gone.then(() => fail(new Error('偽の Cernere が始まらない'))); });
-		this.identity = (role) => ({
-			CONCORDIA_SERVICE_LINK_KEY: this.read(`${role}.pem`), CONCORDIA_CERNERE_CLIENT_ID: 'id', CONCORDIA_CERNERE_CLIENT_SECRET: 'secret',
-			CONCORDIA_SERVICE_LINK_CERNERE_KEYS: key, CONCORDIA_SERVICE_LINK_CERNERE_URL: `wss://127.0.0.1:${this.ports.cernere}`,
-		});
+		if (kGate) {
+			const real = options['real-cernere'];
+			this.web_cernere = real ? new RealCernere(this.dir, { [real]: options['cernere-build'], migrations: options['cernere-migrations'] }) : new FakeCernere();
+			await this.web_cernere.open();
+			this.identity = () => ({});
+		} else {
+			const cernere = this.cernere = this.start('cernere', resolve(options.cernere), [String(this.ports.cernere), this.dir, kWorker], {}, 'pipe');
+			const key = await new Promise((done, fail) => { cernere.stdout.once('data', (data) => done(String(data).trim())); cernere.gone.then(() => fail(new Error('偽の Cernere が始まらない'))); });
+			this.identity = (role) => ({
+				CONCORDIA_SERVICE_LINK_KEY: this.read(`${role}.pem`), CONCORDIA_CERNERE_CLIENT_ID: 'id', CONCORDIA_CERNERE_CLIENT_SECRET: 'secret',
+				CONCORDIA_SERVICE_LINK_CERNERE_KEYS: key, CONCORDIA_SERVICE_LINK_CERNERE_URL: `wss://127.0.0.1:${this.ports.cernere}`,
+			});
+		}
 		this.admin = randomBytes(24).toString('hex');
-		this.secrets = { box: randomBytes(32).toString('base64'), run: randomBytes(32).toString('hex'), gate: generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) };
+		this.secrets = { box: randomBytes(32).toString('base64'), run: randomBytes(32).toString('hex') };
+		this.worker_tokens = {};
 		await this.open_control();
 		this.tokens = {};
 		for (const site of [kSite, kCloudSite, kHeavySite]) {
@@ -320,7 +337,10 @@ class World {
 		this.credentials = {};
 		await this.add_target('head-office', 'worker', kWorker, kSite);
 		await this.add_target('claude-cloud-a', 'claude-cloud', 'env-e2e', kCloudSite);
-		if (kGate) await this.register_worker();
+		if (kGate) {
+			await this.sign_in();
+			await this.issue(kWorker, [kSite]);
+		}
 		await this.open_worker();
 		this.near = await new LocalDoor(this.file('near.sock'), this.file('worker.sock')).open(); // 起動役とランナーから、ワーカー用 Cc まで
 		this.doors.push(this.near);
@@ -331,10 +351,10 @@ class World {
 		this.control = this.start('control', resolve(options.concordia), [], {
 			CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(this.ports.control), CONCORDIA_DB_PATH: this.file('db/cc.db'), CONCORDIA_DB_CREATE: '1',
 			CONCORDIA_SECRET_KEY: this.secrets.box, CONCORDIA_ADMIN_TOKEN: this.admin, CONCORDIA_FEDERATION_LISTEN: '1', CONCORDIA_FEDERATION_LISTEN_PORT: String(this.ports.federation),
-			CONCORDIA_SERVICE_LINK: '1', CONCORDIA_SERVICE_LINK_TENANT: 'e2e', CONCORDIA_SESSION_RUNS: '1', CONCORDIA_SESSION_RUN_SECRET: this.secrets.run,
+			...(kGate ? this.web_cernere.control_env() : { CONCORDIA_SERVICE_LINK: '1', CONCORDIA_SERVICE_LINK_TENANT: 'e2e' }), CONCORDIA_SESSION_RUNS: '1', CONCORDIA_SESSION_RUN_SECRET: this.secrets.run,
 			CONCORDIA_SESSION_RUN_EPOCH_PATH: this.file('epoch/epoch.json'), ...this.identity('control'), ...this.more.control,
 			...(kGate
-				? { CONCORDIA_WORKER_GATE_URL: this.wire.url, CONCORDIA_WORKER_GATE_PORT: String(this.ports.workers), CONCORDIA_WORKER_GATE_KEY: this.secrets.gate }
+				? { CONCORDIA_WORKER_GATE_URL: this.wire.url, CONCORDIA_WORKER_GATE_PORT: String(this.ports.workers) }
 				: { CONCORDIA_WORKER_LISTEN: `127.0.0.1:${this.ports.workers}`, CONCORDIA_WORKERS: JSON.stringify([{ service: kWorker, sites: [kSite] }, { service: kHeavy, sites: [kHeavySite] }]) }),
 		});
 		await this.up(this.ports.control, this.control, '管制');
@@ -350,15 +370,33 @@ class World {
 		// 子は Web の待受を持たない: TCP の待受が 1 つも無い
 		assert.deepEqual(listening(this.worker.pid), []);
 	}
-	gate_env(identity = 'identity.json') { return { CONCORDIA_WORKER_IDENTITY_PATH: this.file(identity), SSL_CERT_FILE: this.wire.ca }; }
-	async run_worker(args, input = '', identity) {
-		const child = this.start('setup', resolve(options.worker), args, this.gate_env(identity), 'pipe');
+	gate_env(name = kWorker) {
+		return { CONCORDIA_WORKER_NAME: name, CONCORDIA_WORKER_CONTROL_URL: this.wire.url, CONCORDIA_WORKER_TOKEN: this.worker_tokens[name], SSL_CERT_FILE: this.wire.ca };
+	}
+	// ワーカーのプログラムで、つながるかだけを確かめる
+	async check_worker(more = {}) {
+		const child = this.start('check', resolve(options.worker), ['check'], { ...this.gate_env(), ...more }, 'pipe');
 		let said = '';
 		child.stdout.on('data', (data) => { said += data; });
-		child.stdin.end(input);
 		await new Promise((done) => child.once('close', done)); // 書いた物を読み終えてから
 		return { code: await child.gone, said };
 	}
+	// 管理者が Cernere でログインして、管制の画面に入る
+	async sign_in() {
+		const entered = await browse(this.ports.control, 'GET', '/v1/admin/worker-tokens', { headers: { 'cf-access-jwt-assertion': await this.web_cernere.assertion() } });
+		assert.equal(entered.status, 200, JSON.stringify(entered.body));
+		assert.ok(entered.cookie);
+		this.cookie = entered.cookie;
+	}
+	// 画面から送る。管理トークンは付けない
+	screen(path, body, headers = {}) { return browse(this.ports.control, body === undefined ? 'GET' : 'POST', path, { body, headers: { cookie: this.cookie, ...headers } }); }
+	async issue(worker, sites, days = 30) {
+		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days });
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		return this.worker_tokens[worker] = made.body.token;
+	}
+	async listed(worker = kWorker) { return (await this.human_reads('/v1/admin/worker-tokens')).body.workers.find((row) => row.service === worker); }
+	human_reads(path) { return call(this.ports.control, 'GET', path, { headers: { 'x-concordia-admin-token': this.admin } }); }
 	// Cernere の管理者がすること
 	async in_cernere(line) {
 		const done = new Promise((ready) => this.cernere.stdout.once('data', ready));
@@ -369,36 +407,20 @@ class World {
 	async open_heavy() {
 		if (!this.credentials.heavy) {
 			await this.add_target('heavy', 'worker', kHeavy, kHeavySite);
-			if (kGate) {
-				const made = await this.human(`/v1/admin/worker-nodes/${kHeavy}/assign`, { sites: [kHeavySite] });
-				assert.equal(made.status, 200, JSON.stringify(made.body));
-				await this.in_cernere(`worker ${kHeavy}`);
-				const { code, said } = await this.run_worker(['setup'], `${made.body.workers.find((row) => row.service === kHeavy).invitation}\n`, 'heavy.json');
-				assert.equal(code, 0, this.read('setup.log'));
-				await this.in_cernere(`enroll ${kHeavy} ${/指紋: ([0-9a-f]{64})/.exec(said)[1]}`);
-			} else await this.in_cernere(`worker ${kHeavy}`);
+			if (kGate) await this.issue(kHeavy, [kHeavySite]);
+			else await this.in_cernere(`worker ${kHeavy}`);
 		}
 		const socket = this.file('heavy.sock');
 		if (!this.heavy_near) this.doors.push(this.heavy_near = await new LocalDoor(this.file('heavy-near.sock'), socket).open());
 		this.heavy = this.start('heavy', resolve(options.worker), [], {
 			CONCORDIA_WORKER_ENDPOINT: socket, CONCORDIA_WORKER_STATE_PATH: this.file('heavy.db'), CONCORDIA_WORKER_EXCHANGE_CREDENTIAL: this.credentials.heavy,
-			...(kGate ? this.gate_env('heavy.json') : { CONCORDIA_WORKER_NAME: kHeavy, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, ...this.identity(kHeavy) }),
+			...(kGate ? this.gate_env(kHeavy) : { CONCORDIA_WORKER_NAME: kHeavy, CONCORDIA_WORKER_CONTROL_URL: `wss://127.0.0.1:${this.wire.port}`, ...this.identity(kHeavy) }),
 		});
 		await this.ready(this.heavy, '2 台目のワーカー', async () => (await ask_worker(socket, { call: 'reserved', site: kHeavySite, token: this.tokens[kHeavySite] }).catch(() => null))?.status === 200);
 	}
 	heavy_launcher() {
 		return this.launcher('launcher-heavy', { site: kHeavySite, cc: { worker_endpoint: this.heavy_near.path },
 			targets: { heavy: { type: 'ex-runner', runner: resolve(options.runner), config: this.file('runner-heavy.json'), log_file: this.file('runner-heavy.log') } } });
-	}
-	// 人が管制で拠点を任せ、案内をその機械の標準入力に貼り、出た指紋を Cernere に登録する
-	async register_worker(...more) {
-		const made = await this.human(`/v1/admin/worker-nodes/${kWorker}/assign`, { sites: [kSite] });
-		assert.equal(made.status, 200, JSON.stringify(made.body));
-		const { code, said } = await this.run_worker(['setup', ...more], `${made.body.workers.find((row) => row.service === kWorker).invitation}\n`);
-		assert.equal(code, 0, this.read('setup.log'));
-		assert.equal((await this.run_worker(['check'])).code, 1); // 登録するまでは認められない
-		await this.in_cernere(`enroll ${kWorker} ${/指紋: ([0-9a-f]{64})/.exec(said)[1]}`);
-		await until('管制が登録を知る', async () => (await this.run_worker(['check'])).code === 0);
 	}
 	async worker_status() { return (await ask_worker(this.file('worker.sock'), { call: 'status' })).body; }
 	up(port, child, what) { return this.ready(child, what, async () => (await call(port, 'GET', '/health').catch(() => null))?.status === 200); }
@@ -463,6 +485,7 @@ class World {
 	async close(failed) {
 		for (const child of [...this.children].reverse()) await this.stop(child);
 		for (const door of this.doors) door.close();
+		await this.web_cernere?.close();
 		if (!failed && !options.keep) rmSync(this.dir, { recursive: true, force: true });
 	}
 }
@@ -496,7 +519,7 @@ const scenarios = {
 		assert.ok(key);
 		const written = ['env-one', 'launcher.log', 'runner.log', 'control.log', 'worker.log'].map((name) => w.read(name)).join('\n') + readFileSync(w.file('worker.db'), 'latin1');
 		const secrets = [key, w.tokens[kSite], w.credentials['head-office'], w.secrets.run, w.admin];
-		if (kGate) secrets.push(JSON.parse(w.read('identity.json')).key, w.code);
+		if (kGate) secrets.push(w.worker_tokens[kWorker]);
 		for (const secret of secrets) assert.ok(!written.includes(secret));
 		if (kGate) assert.equal((await w.worker_status()).control.route, kRoute === 'gate' ? 'wss' : 'https');
 		return '依頼 → 台帳 → ワーカー → 起動役 → ランナー → 製品 → 結果。失敗した仕事は failed。同じ依頼の送り直しでは動かない';
@@ -526,8 +549,10 @@ const scenarios = {
 		await w.open_worker();
 		await declare(['m1', 'm2']);
 		await sleep(6000);
-		assert.deepEqual(mirror(), {}); // Cernere で権限が付くまで、写しには何も入らない
-		await w.in_cernere(`grant ${kWorker} session-run:relay state:put harness:put`);
+		if (!kGate) {
+			assert.deepEqual(mirror(), {}); // Cernere で権限が付くまで、写しには何も入らない
+			await w.in_cernere(`grant ${kWorker} session-run:relay state:put harness:put`);
+		}
 		await until('様子と能力が写しに出る', () => models() === 'm1,m2', 90_000);
 		assert.equal(mirror()[`worker/${kWorker}`].route, { tailnet: 'tailnet', gate: 'wss', 'gate-short': 'https' }[kRoute]);
 		// 仕事の道は、状態の報告と一緒に動く
@@ -599,7 +624,7 @@ const scenarios = {
 	async heavy_tests(w) {
 		// 軽い段は本社、重いテストは別の環境。名前ごとの特別扱いは無く、登録した起動先だけで決まる
 		await w.product('light', 'sleep 1; exit 0');
-		await w.product('tests', 'sleep 5; test "$3" != bad', { inputKeys: ['name', 'base', 'head', 'manifest'], targets: ['heavy'] });
+		await w.product('tests', `sleep ${kRoute === 'gate-short' ? 40 : 5}; test "$3" != bad`, { inputKeys: ['name', 'base', 'head', 'manifest'], targets: ['heavy'] });
 		await w.open_heavy();
 		w.launcher();
 		const heavy = w.heavy_launcher();
@@ -790,6 +815,27 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 	},
 };
 
+// Tailscale の道だけの筋書き。この道の身元は、Cernere の一覧で決まる
+if (!kGate) Object.assign(scenarios, {
+	async authority_lost(w) {
+		await w.product('ok', 'sleep 30; exit 0');
+		w.launcher();
+		const one = await w.order('one', 'ok');
+		await until('製品が始まる', () => w.starts('one') === 1);
+		w.cernere.kill('SIGSTOP'); // Cernere が答えなくなる
+		await sleep(25_000);
+		const two = await w.order('two', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		await sleep(3000);
+		assert.equal(w.starts('two'), 0);
+		assert.equal((await w.run(two.run.requestId)).state, 'reserved');
+		w.cernere.kill('SIGCONT');
+		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'], 120_000)).state, 'succeeded');
+		assert.equal(w.starts('two'), 1);
+		return 'Cernere が答えない間は新しい起動が 0 回で、動いていた仕事の結果は入る。戻ると 1 回だけ始まる';
+	},
+});
+
 // 公開の道だけの筋書き
 if (kGate) Object.assign(scenarios, {
 	async socket_lost(w) {
@@ -810,42 +856,140 @@ if (kGate) Object.assign(scenarios, {
 		assert.equal(w.starts('one') + w.starts('two'), 2);
 		return 'WSS だけが切れても、要求 1 つずつの道で依頼が最後まで進み、戻れば WSS に戻る。製品は 1 回ずつ';
 	},
-	async authority_lost(w) {
-		await w.product('ok', 'sleep 30; exit 0');
+	async cernere_lost(w) {
+		await w.product('ok', 'sleep 2; exit 0');
 		w.launcher();
-		const one = await w.order('one', 'ok');
-		await until('製品が始まる', () => w.starts('one') === 1);
-		w.cernere.kill('SIGSTOP'); // Cernere が答えなくなる
-		await sleep(25_000);
-		const two = await w.order('two', 'ok');
-		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
-		await sleep(3000);
-		assert.equal(w.starts('two'), 0);
-		assert.equal((await w.run(two.run.requestId)).state, 'reserved');
-		w.cernere.kill('SIGCONT');
-		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'], 120_000)).state, 'succeeded');
-		assert.equal(w.starts('two'), 1);
-		return 'Cernere が答えない間は新しい起動が 0 回で、動いていた仕事の結果は入る。戻ると 1 回だけ始まる';
+		const running = await w.order('running', 'ok');
+		await until('製品が始まる', () => w.starts('running') === 1);
+		await w.web_cernere.stop();
+		assert.equal((await w.reach(running.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// ワーカーは管制が確かめるので、新しい仕事も進む
+		const fresh = await w.order('fresh', 'ok');
+		assert.equal((await w.reach(fresh.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// 管制が起動し直しても、ワーカーはつながる
+		await w.stop(w.control, 'SIGKILL');
+		await w.open_control();
+		await until('ワーカーが戻る', async () => (await w.listed())?.lastSeenAt, 90_000);
+		const again = await w.order('again', 'ok');
+		assert.equal((await w.reach(again.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		// 人の操作だけが止まる
+		const refused = await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {});
+		assert.equal(refused.status, 503, JSON.stringify(refused.body));
+		await w.web_cernere.start();
+		await until('人の操作が戻る', async () => (await w.screen('/v1/admin/worker-tokens')).status === 200, 60_000);
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		return 'Cernere が止まっても、つながっているワーカーは切れず、新しい仕事も管制の再起動の後も進む。止まるのは、人のログインとトークンの発行・取り消しだけ';
+	},
+	async only_signed_in(w) {
+		const path = '/v1/admin/worker-tokens';
+		const ask = { worker: kHeavy, sites: [kHeavySite], days: 30 };
+		const refused = {
+			loopback: await call(w.ports.control, 'POST', path, { body: ask }),
+			admin_token: await w.human(path, ask),
+			no_cookie: await browse(w.ports.control, 'POST', path, { body: ask }),
+			forged_cookie: await w.screen(path, ask, { cookie: `${w.cookie.split('=')[0]}=ces_${'a'.repeat(43)}` }),
+			forged_login: await browse(w.ports.control, 'POST', path, { body: ask, headers: { 'cf-access-jwt-assertion': 'e30.e30.e30' } }),
+			other_origin: await w.screen(path, ask, { origin: 'https://evil.example' }),
+			other_site: await w.screen(path, ask, { 'sec-fetch-site': 'cross-site' }),
+		};
+		assert.deepEqual(Object.fromEntries(Object.entries(refused).map(([name, { status }]) => [name, status])), { loopback: 403, admin_token: 403, no_cookie: 401, forged_cookie: 401, forged_login: 403, other_origin: 403, other_site: 403 });
+		// 同じログインで出せて、見えるのは 1 度だけ。だれが出したかが残る
+		const token = await w.issue(kHeavy, [kHeavySite]);
+		const listed = await w.human_reads(path);
+		assert.ok(!JSON.stringify(listed.body).includes(token.slice(4)));
+		assert.match(listed.body.workers.find((row) => row.service === kHeavy).issuedBy, /^[0-9a-f-]{36}$/);
+		assert.equal((await w.screen(path, ask)).status, 409);
+		for (const name of ['cc.db', 'cc.db-wal']) if (existsSync(w.file(`db/${name}`))) assert.ok(!readFileSync(w.file(`db/${name}`), 'latin1').includes(token));
+		// 取り違えと、作り物のトークン
+		assert.equal((await w.check_worker()).code, 0);
+		const wrong = await w.check_worker({ CONCORDIA_WORKER_TOKEN: token });
+		assert.deepEqual([wrong.code, /別の名前/.test(wrong.said)], [1, true]);
+		assert.equal((await w.check_worker({ CONCORDIA_WORKER_TOKEN: `ccw_${'a'.repeat(43)}` })).code, 1);
+		// 組織から外した管理者は、もう出せない
+		await w.web_cernere.remove_admin();
+		const removed = await w.screen(`${path}/${kHeavy}/rotate`, { days: 30 });
+		assert.ok([401, 403].includes(removed.status), JSON.stringify(removed));
+		// 記録に、トークンは出ない
+		for (const log of ['control.log', 'worker.log', 'check.log']) for (const secret of [token, w.worker_tokens[kWorker]]) assert.ok(!w.read(log).includes(secret), log);
+		return 'トークンを出せるのは、Cernere でログインした管理者の画面だけ。管理トークン・同じ機械・作り物の Cookie・別の画面からの送信は全部断る。組織から外すと出せなくなる';
+	},
+	// 端末から頼み、画面で許す。--cli が要る
+	async by_terminal(w) {
+		const start = (...args) => {
+			const child = w.start('cli', resolve(options.cli), ['worker-token', ...args], { CONCORDIA_BASE_URL: `http://127.0.0.1:${w.ports.control}`, CONCORDIA_ADMIN_TOKEN: w.admin }, 'pipe');
+			child.said = '';
+			child.stdout.on('data', (data) => { child.said += data; });
+			return child;
+		};
+		const codes = () => [...w.read('cli.log').matchAll(/^ {2}([A-Z2-9]{4}-[A-Z2-9]{4})$/gm)].map(([, code]) => code);
+		const path = (code, rest = '') => `/v1/admin/worker-tokens/requests/${code}${rest}`;
+		const issue = start('issue', '--worker', kHeavy, '--sites', kHeavySite, '--days', '7');
+		const code = await until('合言葉が出る', () => codes()[0]);
+		// 頼んだだけでは何も変わらない。管理トークンでは許せず、中身も見られない
+		assert.equal((await w.human(path(code, '/approve'), {})).status, 403);
+		assert.equal((await w.human_reads(path(code))).status, 403);
+		assert.equal(await w.listed(kHeavy), undefined);
+		const asked = await w.screen(path(code));
+		assert.deepEqual(asked.body, { action: 'issue', worker: kHeavy, sites: [kHeavySite], days: 7 });
+		const approved = await w.screen(path(code, '/approve'), {});
+		assert.equal(approved.body.state, 'approved');
+		assert.ok(!JSON.stringify(approved.body).includes('ccw_')); // 許した画面には値が出ない
+		assert.equal((await w.screen(path(code, '/approve'), {})).status, 404); // 2 度は許せない
+		assert.equal(await issue.gone, 0);
+		assert.match(issue.said, /^ccw_[A-Za-z0-9_-]{43}\n$/); // 標準出力は値だけ
+		w.worker_tokens[kHeavy] = issue.said.trim();
+		assert.equal((await w.check_worker(w.gate_env(kHeavy))).code, 0);
+		assert.ok(!w.read('cli.log').includes(issue.said.trim()));
+		// 断る
+		const revoke = start('revoke', '--worker', kHeavy);
+		const second = await until('2 つ目の合言葉', () => codes()[1]);
+		assert.equal((await w.screen(path(second, '/decline'), {})).body.state, 'declined');
+		assert.equal(await revoke.gone, 1);
+		assert.equal((await w.check_worker(w.gate_env(kHeavy))).code, 0);
+		return '端末から頼むと合言葉が出て、ログインした管理者が画面で許した時だけ、その端末にトークンが 1 度出る。断れば何も変わらない';
 	},
 	async revoked(w) {
 		await w.product('ok', 'sleep 1; exit 0');
 		w.launcher();
-		await w.in_cernere(`revoke ${kWorker}`);
-		await until('接続が切れる', async () => !(await call(w.ports.control, 'GET', '/v1/admin/worker-nodes', { headers: { 'x-concordia-admin-token': w.admin } })).body.workers[0].connected);
+		if (kRoute === 'gate') await until('WSS が開く', async () => (await w.listed()).connected, 70_000);
+		const began = Date.now();
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		if (kRoute === 'gate') await until('接続が切れる', async () => (await w.worker_status()).control.route !== 'wss');
+		const cut = Date.now() - began;
+		assert.equal((await w.check_worker()).code, 1);
 		const { run } = await w.order('one', 'ok');
 		await sleep(5000);
 		assert.equal(w.starts('one'), 0);
 		assert.equal((await w.run(run.requestId)).state, 'reserved');
 		await w.stop(w.worker);
-		await w.register_worker('--new-key');
+		await w.issue(kWorker, [kSite]);
 		await w.open_worker();
 		assert.equal((await w.reach(run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
 		assert.equal(w.starts('one'), 1);
-		return 'Cernere で失効させた機械は何も始められず、新しい鍵を登録すると、待っていた依頼が 1 回だけ動く';
+		return `取り消した機械は${kRoute === 'gate' ? ` ${cut} ミリ秒で切れて` : ''}何も始められず、新しいトークンを置くと、待っていた依頼が 1 回だけ動く`;
+	},
+	async rotated(w) {
+		await w.product('ok', 'sleep 1; exit 0');
+		w.launcher();
+		const old = w.worker_tokens[kWorker];
+		const made = await w.screen(`/v1/admin/worker-tokens/${kWorker}/rotate`, { days: 30 });
+		assert.equal(made.status, 200, JSON.stringify(made.body));
+		// 置き換えるまで、前のトークンで動き続ける
+		const one = await w.order('one', 'ok');
+		assert.equal((await w.reach(one.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		await w.stop(w.worker);
+		w.worker_tokens[kWorker] = made.body.token;
+		await w.open_worker();
+		const two = await w.order('two', 'ok');
+		assert.equal((await w.reach(two.run.requestId, ['succeeded', 'failed', 'unknown'], 60_000)).state, 'succeeded');
+		assert.ok((await w.listed()).previousUntil);
+		assert.equal((await w.check_worker({ CONCORDIA_WORKER_TOKEN: old })).code, 0);
+		assert.equal(w.starts('one') + w.starts('two'), 2);
+		return 'トークンを入れ替えても仕事が止まらず、控えもそのまま使える。前の物は 1 時間だけ残る';
 	},
 });
 
-const names = options.only ? options.only.split(',') : Object.keys(scenarios).filter((name) => options.slow || name !== 'runner_killed');
+const names = options.only ? options.only.split(',') : Object.keys(scenarios).filter((name) => (options.slow || name !== 'runner_killed') && (options.cli || name !== 'by_terminal'));
 const results = await Promise.all(names.map(async (name) => {
 	const world = new World(name);
 	const began = Date.now();
@@ -857,7 +1001,7 @@ const results = await Promise.all(names.map(async (name) => {
 	} catch (error) {
 		failed = error;
 	}
-	await world.close(failed);
+	await world.close(failed).catch((error) => { failed ??= error; });
 	const time = `${Math.round((Date.now() - began) / 1000)} 秒`;
 	console.log(failed ? `not ok - ${name} (${time})\n  ${failed.stack}\n  記録: ${world.dir}` : `ok - ${name} (${time}): ${said}`);
 	return !failed;

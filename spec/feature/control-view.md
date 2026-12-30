@@ -73,5 +73,6 @@ status: draft
 | `control_view` (CTest) | 写しと SQLite、中身を作る関数 | Revisor、子 |
 | `ana.surface_workflows` (CTest) | 口と権限 | |
 | `node native/tests/ana/control_view.mjs <試験のホスト>` (手で動かす) | 口、写し、判定の台帳、運営エンジン、画面のスクリプトとボタン | 子、Revisor、時計、文書の部品 (`tiny_dom.mjs`) |
+| `node native/tests/ana/control_view_demo.mjs <試験のホスト>` (人が見る) | 口、写し、判定の台帳、画面 | 出ている中身の全部。見た目を見るためだけの物で、合否は無い |
 
-**見た目は確かめていない。** 最後の試験はブラウザーを使わないので、幅 320・390・1360 での折り返し、指での操作、色は分からない。Chromium のある所で確かめる。
+**見た目は確かめていない。** `control_view.mjs` はブラウザーを使わないので、幅 320・390・1360 での折り返し、指での操作、色は分からない。Chromium のある所で、`control_view_demo.mjs` が出す画面を見て確かめる。

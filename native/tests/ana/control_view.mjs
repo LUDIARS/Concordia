@@ -1,70 +1,38 @@
 // 管制ビューの画面: 本物の口・写し・判定の台帳と、画面の本物のスクリプトを通す。子・Revisor・時計は試験の物。ブラウザーは使わないので、見た目 (幅・折り返し) は確かめない。
 // 使い方: node native/tests/ana/control_view.mjs <concordia_ana_studio_test_host>
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {readFileSync} from 'node:fs';
-import {createInterface} from 'node:readline';
 import {test} from 'node:test';
+import {builder,iso,judged,minute,office,pull,startHost} from './control_view_host.mjs';
 import {openPage} from './tiny_dom.mjs';
 
-const office = 'concordia_worker_office', builder = 'concordia_worker_builder';
-const minute = 60_000;
-const iso = ms => new Date(ms).toISOString();
-const versions = {reviewPolicyVersion:'p1',testDefinitionVersion:'t1'};
-const pull = (number,change={}) => ({repository:'Example/Free',number,title:'題 '+number,status:'open',checkStatus:'test_ok',headSha:'a'.repeat(40),baseRef:'main',reviewedHeadSha:'a'.repeat(40),attemptId:'job-'+number,
-	stages:['tests'],tests:[{name:'unit',status:'passed',durationMs:1200}],decision:{state:'needs_human',riskScore:'12',riskThreshold:'15'},reasonCount:0,advisoryCount:0,
-	reviewBasis:{attemptId:'job-'+number,headSha:'a'.repeat(40),...versions,reusedStages:[]},basisInForce:{...versions,decisionPolicyVersion:'d1'},...change});
-
-async function start() {
-	const host = spawn(process.argv[2],['--live'],{stdio:['pipe','pipe','inherit']});
-	const port = await new Promise((done,fail)=>{createInterface({input:host.stdout}).once('line',done); host.once('exit',()=>fail(new Error('the host did not start')));});
-	const base = 'http://127.0.0.1:'+port;
-	const headers = {'content-type':'application/json','sec-fetch-site':'same-origin','x-concordia-admin-token':'test-token'};
-	const post = async (path,body)=>{
-		const reply = await fetch(base+'/v1/ana/'+path,{method:'POST',headers,body:JSON.stringify(body)});
-		const data = await reply.json();
-		assert.equal(reply.status,200,JSON.stringify(data));
-		return data;
+async function openView(base) {
+	const html = await (await fetch(base+'/ana/workflows')).text();
+	const page = openPage(base);
+	const script = html.slice(html.indexOf('>',html.lastIndexOf('<script'))+1,html.lastIndexOf('</script>'));
+	new Function(...Object.keys(page.globals),script)(...Object.values(page.globals));
+	const button = (name,within=page.document) => within.querySelectorAll('button').find(b=>b.textContent===name);
+	const until = async (look,what)=>{
+		for (let i=0;i<200;++i) {const found = look(); if (found) return found; await new Promise(r=>setTimeout(r,25));}
+		throw new Error('画面に出ない: '+what+'\n'+page.document.textContent.slice(0,2000));
 	};
-	let sequence = {};
-	// 子が送る封筒。epoch ごとに番号を続ける
-	const send = async (epoch,kind,items,{worker=office,source='revisor',at=Date.now(),skip=0}={})=>{
-		sequence[epoch] = (sequence[epoch]||0)+1+skip;
-		const answer = await post('test-control',{envelope:{schemaVersion:1,environmentId:worker,workerId:worker,generation:1,source,epoch,sequence:sequence[epoch],kind,observedAt:iso(at),...(items && {items}),...(kind==='snapshot' && {part:1,last:true})}});
-		assert.equal(answer.accepted,skip===0,JSON.stringify(answer));
-		return answer;
-	};
-	const pulls = rows => rows.map(body=>({subject:'local-pr/'+body.number,subjectVersion:body.headSha,revision:iso(Date.now()-body.number*1000),body}));
-	const open = async ()=>{
-		const html = await (await fetch(base+'/ana/workflows')).text();
-		const page = openPage(base);
-		const script = html.slice(html.indexOf('>',html.lastIndexOf('<script'))+1,html.lastIndexOf('</script>'));
-		new Function(...Object.keys(page.globals),script)(...Object.values(page.globals));
-		const button = (name,within=page.document) => within.querySelectorAll('button').find(b=>b.textContent===name);
-		const until = async (look,what)=>{
-			for (let i=0;i<200;++i) {const found = look(); if (found) return found; await new Promise(r=>setTimeout(r,25));}
-			throw new Error('画面に出ない: '+what+'\n'+page.document.textContent.slice(0,2000));
-		};
-		const press = async (name,within) => (await until(()=>button(name,within),name)).click();
-		return {...page,button,until,press,text:()=>page.document.getElementById('studio').textContent,card:number=>page.document.querySelector('[data-review="local-pr/'+number+'"]'),
-			async enter() {
-				await press('本人の確認');
-				page.document.querySelector('[aria-label="管理トークン"]').value = 'test-token';
-				await press('確認する');
-				await press('管制ビュー');
-				await until(()=>page.document.querySelector('h1')?.textContent==='管制ビュー','管制ビュー');
-			},
-			async pick(label,value) {const node = page.document.querySelector('[aria-label="'+label+'"]'); node.value=value; node.onchange();},
-			async read(what,look) {await press('再読込'); await until(look,what);}};
-	};
-	return {base,host,post,send,pulls,open,stop:()=>{host.stdin.write('\n'); return new Promise(done=>host.once('exit',done));}};
+	const press = async (name,within) => (await until(()=>button(name,within),name)).click();
+	return {...page,button,until,press,text:()=>page.document.getElementById('studio').textContent,card:number=>page.document.querySelector('[data-review="local-pr/'+number+'"]'),
+		async enter() {
+			await press('本人の確認');
+			page.document.querySelector('[aria-label="管理トークン"]').value = 'test-token';
+			await press('確認する');
+			await press('管制ビュー');
+			await until(()=>page.document.querySelector('h1')?.textContent==='管制ビュー','管制ビュー');
+		},
+		async pick(label,value) {const node = page.document.querySelector('[aria-label="'+label+'"]'); node.value=value; node.onchange();},
+		async read(what,look) {await press('再読込'); await until(look,what);}};
 }
 const mark = (node,label) => node.querySelectorAll('.mark').find(m=>m.textContent===label);
 
 test('管制ビュー',{timeout:120_000},async t=>{
-	const world = await start();
+	const world = await startHost(process.argv[2]);
 	try {
-		const page = await world.open();
+		const page = await openView(world.base);
 		await page.enter();
 
 		await t.test('受ける設定でない時と、一度も届いていない時は、0 件とも無事とも言わない',async ()=>{
@@ -140,15 +108,10 @@ test('管制ビュー',{timeout:120_000},async t=>{
 		});
 
 		await t.test('判断カードへ進んで答えられ、判定の警告・阻止と収集不明が、実行の結果と別に出る',async ()=>{
-			const sheet = JSON.parse(readFileSync(new URL('./fixtures/control/person.json',import.meta.url),'utf8'));
-			const saved = await world.post('workflows',sheet);
-			const digest = saved.version.digest, flow = saved.workflow.uid;
-			await world.post('workflows/'+flow+'/activate',{rev:1,digest});
-			const {run} = await world.post('runs',{project:'p1',flow,flowDigest:digest,startKey:'one',title:'公開の前の確かめ',inputs:{target:'demo'}});
+			const run = await world.startRun('公開の前の確かめ');
 			await page.read('判断待ち',()=>page.text().includes('人間の判断待ち ・ 1'));
 			assert.match(page.text(),/届いていません。警告が無いとは言えません/);
 			const key = {schemaVersion:1,orgId:'ars',environmentId:office,workerId:office,workflowRunId:run.id,nodeId:'check',attempt:1};
-			const judged = (sequence,evaluationId,decision,severity) => ({eventId:'e'+sequence,evaluationId,ruleId:'rule-'+sequence,sequence,observedAt:iso(Date.now()),severity,decision,summary:'決まった文',evidenceRef:null});
 			await world.post('test-control',{harness:{...key,kind:'events',events:[judged(1,'v1','allow','info'),judged(2,'v2','deny','warning'),judged(3,'v2','deny','error')]}});
 			await page.read('判定',()=>mark(page.document,'阻止 1'));
 			assert.ok(mark(page.document,'警告 1') && page.text().includes('届いている途中'));

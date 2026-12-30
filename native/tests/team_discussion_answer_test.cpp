@@ -11,8 +11,12 @@ using concordia::test::load_fixture;
 using concordia::test::same;
 using concordia::test::TempDb;
 
-LAPILLI_TEST("投稿の記録・まとめの判定・AI通知 への配達は TS 版と同じ順で同じ物を書く") {
+namespace {
+
+//TS 版の手順をなぞる。late なら、頼んだまとめの答えが 1 回遅れて来る
+void walk_facilitation(bool late) {
 	World world;
+	std::string waited;
 	Json runs = Json::array();
 	Json links = Json::array();
 	Json images = Json::array();
@@ -26,7 +30,13 @@ LAPILLI_TEST("投稿の記録・まとめの判定・AI通知 への配達は TS
 		FacilitatorPorts ports;
 		ports.owns_team = owns;
 		ports.history_ready = [&](const std::string&) { return ready; };
-		ports.run = [&](const std::string& prompt, const std::vector<ai::Image>& given) {
+		ports.run = [&](const std::string& key, const std::string& prompt, const std::vector<thinking::Image>& given) -> std::optional<RunResult> {
+			if (late && waited != key) {
+				waited = key;
+				return std::nullopt;
+			}
+			LAPILLI_CHECK(!late || waited == key);
+			waited.clear();
 			runs.push_back(Json{{"prompt", prompt}, {"images", given.size()}});
 			if (script.empty()) return RunResult{};
 			const auto next = script.front();
@@ -43,7 +53,7 @@ LAPILLI_TEST("投稿の記録・まとめの判定・AI通知 への配達は TS
 			std::map<std::string, ImageRead> out;
 			for (const auto& id : ids) {
 				if (id == "broken") out.emplace(id, std::string("読めない"));
-				else if (id != "missing") out.emplace(id, ai::Image{"image/png", id});
+				else if (id != "missing") out.emplace(id, thinking::Image{"image/png", id});
 			}
 			return out;
 		};
@@ -74,6 +84,7 @@ LAPILLI_TEST("投稿の記録・まとめの判定・AI通知 への配達は TS
 			script = step.at("answers").get<std::vector<Json>>();
 			ready = step.at("ready");
 			worker->tick();
+			if (!waited.empty()) worker->tick();	//新しい判定は始めず、同じ仕事の答えを受け取る
 			LAPILLI_CHECK(same(world.take(runs), step.at("runs"), what + " runs"));
 			LAPILLI_CHECK(same(world.take(world.discord.writes), step.at("writes"), what + " writes"));
 			LAPILLI_CHECK(same(world.take(world.warnings), step.at("warnings"), what + " warnings"));
@@ -86,6 +97,11 @@ LAPILLI_TEST("投稿の記録・まとめの判定・AI通知 への配達は TS
 	LAPILLI_CHECK(same(world.rows("team_discussion_messages"), fixture().at("facilitation").at("messages"), "messages"));
 	LAPILLI_CHECK(same(world.rows("team_discussion_link_cache"), fixture().at("facilitation").at("links"), "links"));
 }
+
+} // namespace
+
+LAPILLI_TEST("投稿の記録・まとめの判定・AI通知 への配達は TS 版と同じ順で同じ物を書く") { walk_facilitation(false); }
+LAPILLI_TEST("まとめの答えが遅れて来ても、書く物と順は変わらない") { walk_facilitation(true); }
 
 LAPILLI_TEST("表の形は TS 版の移行を全部当てた後と同じ") {
 	World world;
@@ -142,7 +158,7 @@ LAPILLI_TEST("質問への返事は、判定・資料・下書き・間隔・読
 		return {{sources.summary_page_id, "AIまとめ（企画案・提案・仕様）", *page, "https://www.notion.so/" + sources.summary_page_id}};
 	};
 	ports.read_local = [&](const Sources& sources, const std::string& question) { return read_local_material(world.store->raw(), question, sources); };
-	ports.run = [&](const std::string& prompt, const std::optional<Json>&) {
+	ports.run = [&](const std::string&, const std::string& prompt, const std::optional<Json>&) {
 		runs.push_back(Json{{"prompt", prompt}, {"timeoutMs", 45'000}});
 		if (script.empty()) return RunResult{};
 		const auto next = script.front();
@@ -193,6 +209,35 @@ LAPILLI_TEST("質問への返事は、判定・資料・下書き・間隔・読
 	}
 }
 
+LAPILLI_TEST("質問の答えを待つ間は送る糸を止めず、同じ仕事を見に行く") {
+	World world;
+	world.discord.now = 1'800'000'000'000;
+	std::vector<std::string> keys;
+	std::vector<std::string> sent;
+	std::optional<std::string> reply;
+	int reads = 0;
+	int wakes = 0;
+	AnswererPorts ports;
+	ports.sources_for_team = [](const std::string&) { return std::optional(Sources{"p", {}, {}, false}); };
+	ports.read_notion = [&](const auto&, const auto&, const auto&) { return ++reads, std::vector<Material>{{"p", "題", "根拠", std::nullopt}}; };
+	ports.run = [&](const std::string& key, const std::string&, const std::optional<Json>&) { return keys.push_back(key), reply ? std::optional(RunResult{true, *reply}) : std::nullopt; };
+	ports.owns_team = [](const std::string&) { return true; };
+	ports.warn = [&](const std::string& message) { world.warnings.push_back(message); };
+	ports.now = [&] { return world.discord.now; };
+	ports.post = [](const std::function<void()>& job) { return job(), true; };
+	ports.wake = [&] { ++wakes; };
+	Answerer answerer(*world.store, std::move(ports));
+	answerer.receive({"1", "c", "team_a", "質問", false}, {[](const std::string&) {}, [] { return true; }, [&](const std::string&) { return sent.push_back("1"), "r1"; }});
+	LAPILLI_CHECK_EQ(wakes, 1);
+	LAPILLI_CHECK_EQ(answerer.pump().value().count(), 1000);
+	LAPILLI_CHECK(answerer.pump() && keys == std::vector<std::string>(3, "question:1") && reads == 0);
+	LAPILLI_CHECK_EQ(wakes, 1);	//まだの間は起こさない
+	reply = "human";
+	answerer.pump();	//分類は済み、下書きの答えは形が違うので返事をしない
+	LAPILLI_CHECK(keys.back() == "answer:1" && reads == 1 && world.warnings.size() == 1);
+	LAPILLI_CHECK(!answerer.pump() && sent.empty());
+}
+
 LAPILLI_TEST("先に受けた質問の下書きを待ち、別のチャンネルは待たずに送る") {
 	World world;
 	world.discord.now = 1'800'000'000'000;
@@ -201,7 +246,7 @@ LAPILLI_TEST("先に受けた質問の下書きを待ち、別のチャンネル
 	AnswererPorts ports;
 	ports.sources_for_team = [](const std::string&) { return std::optional(Sources{"p", {}, {}, false}); };
 	ports.read_notion = [](const auto&, const auto&, const auto&) { return std::vector<Material>{{"p", "題", "根拠", std::nullopt}}; };
-	ports.run = [](const std::string& prompt, const std::optional<Json>& schema) {
+	ports.run = [](const std::string&, const std::string& prompt, const std::optional<Json>& schema) {
 		return RunResult{true, !schema ? prompt.find("雑談") != std::string::npos ? "none" : "human" : R"({"answer":"答え","excerpts":[{"pageId":"p","text":"根拠"}],"opinion":null,"references":[]})"};
 	};
 	ports.owns_team = [](const std::string&) { return true; };

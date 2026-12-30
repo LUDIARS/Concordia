@@ -4,11 +4,14 @@
 //   - カードは 1 つにつき 1 通で、同じ投稿を書き換える。新しい投稿は「これから送る」を先に置いてから送る。
 //     結果が分からなければ、末尾の印を持つ Bot 自身の投稿を探し、見つからない間は送り直さない
 //   - 不調の知らせはゴールのスレッドへ (無ければカードへの返信)、投稿者 1 人だけをメンションして出す。結果が分からなければ送り直さない
-// Thread-safety: deliver は 1 本の糸から。ほかは別の糸でもよい
+// Thread-safety: deliver は 1 本の糸から。on_message と advance も同じ 1 本の糸 (deliver と別でよい) から。ほかは別の糸でもよい
 #pragma once
 #include "daily_goals/service.hpp"
 #include "notify/test_forum_interaction.hpp"
 #include "teams/guild.hpp"
+
+#include <atomic>
+#include <deque>
 
 namespace concordia::daily_goals {
 
@@ -41,7 +44,11 @@ public:
 
 	//MESSAGE_CREATE・MESSAGE_UPDATE の d。このチャンネル (とスレッド) の物なら true。人の投稿なら out に入れる
 	bool takes(const Json& data, bool edited, const std::optional<std::string>& parent_id, std::optional<Message>& out) const;
-	void on_message(const Message& message);
+	//投稿を受けた順に扱う。前の投稿の読み取りを待つ間は、次の投稿を始めない
+	void on_message(Message message);
+	//待っている読み取りの続きを進める。まだ待っていれば true
+	bool advance();
+	[[nodiscard]] bool waiting() const { return waiting_; }
 	//「dg:」のボタンなら答えて true
 	bool press(const notify::ComponentInteraction& interaction, const notify::ComponentResponder& responder);
 	//溜まっている分を届ける。失敗は表とログに残し、例外は外へ出さない
@@ -51,6 +58,7 @@ private:
 	[[nodiscard]] Actor actor_of(const std::string& user_id, const std::string& channel_id, const std::optional<std::string>& message_id) const;
 	[[nodiscard]] std::string channel_id() const;
 	bool ensure_channel();
+	IntakeResult take(const Message& message);
 	void answer(const Message& message, const IntakeResult& result);
 	std::string start_thread(const Message& message) const;
 	void run();
@@ -63,6 +71,9 @@ private:
 	teams::Guild guild_;
 	mutable std::mutex mutex_;
 	std::string channel_id_;	//受けるチャンネル。まだ無ければ空
+	std::deque<Message> inbox_;	//まだ扱っていない投稿。先頭は読み取りを待っていることがある
+	std::optional<Reading> reading_;	//inbox_ の先頭の読み取り
+	std::atomic<bool> waiting_{false};
 	bool channel_ready_ = false;	//起動の後に確かめたか
 	std::int64_t next_channel_try_ = 0;
 	std::string bot_id_;

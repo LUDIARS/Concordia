@@ -1,0 +1,90 @@
+name: Linux ARM64 candidate (concordia)
+on:
+  push:
+    branches: ['ci/arm64-95a087c3']
+    paths: ['.github/workflows/linux-arm64-candidate.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'LUDIARS/Concordia' && github.event.repository.private == false && github.ref == 'refs/heads/ci/arm64-95a087c3'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      SOURCE_SHA: '95a087c3967be818cf59893408f4618757ab8fb9'
+      LC_ALL: C.UTF-8
+      CONCORDIA_DISABLE_CLAUDE: '1'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - name: Verify source, architecture and dependency pin
+        run: |
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = aarch64
+          test "$(dpkg --print-architecture)" = arm64
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD:lib/lapilli)" = '1e0376759104bdffce5defeb1cf0125c59a135cc'
+          git submodule update --init --depth 1 lib/lapilli
+          test "$(git -C lib/lapilli rev-parse HEAD)" = '1e0376759104bdffce5defeb1cf0125c59a135cc'
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libssl-dev libsqlite3-dev binutils jq
+      - name: Release and native regression tests
+        run: |
+          cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build/native --parallel 3
+          ctest --test-dir build/native --no-tests=error --output-on-failure --timeout 300 --parallel 2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Test the parent package with its matching web assets
+        run: |
+          test "$(node -p 'process.arch')" = arm64
+          npm --prefix web ci --no-audit --no-fund
+          (cd web && npx --no-install vite build)
+          node --test native/tools/package.selftest.mjs
+          node native/tools/package.mjs make --service concordia --build build/native --revision "$SOURCE_SHA" --web web/dist --out publish
+          node native/tools/package.mjs check --from publish --revision "$SOURCE_SHA" --to unpacked
+          jq -e --arg rev "$SOURCE_SHA" '.service=="concordia" and .web and .revision==$rev and .platform=="linux" and .arch=="arm64"' publish/MANIFEST.json
+          test ! -e unpacked/concordia-worker
+          node native/tools/package.mjs smoke --dir unpacked
+      - name: Verify the extracted ELF and dependencies
+        run: |
+          {
+            echo "repo=$GITHUB_REPOSITORY source=$SOURCE_SHA workflow=$GITHUB_SHA run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"
+            git submodule status lib/lapilli
+            gcc --version
+            cmake --version
+            getconf GNU_LIBC_VERSION
+          } > publish/BUILD.txt
+          out="$PWD/publish"
+          cd unpacked
+          shopt -s nullglob
+          for file in concordia concordia-cli concordia-mcp concordia-management-mcp lib*.so*; do
+            test -f "$file"
+            readelf -h "$file" > "$RUNNER_TEMP/elf-header"
+            grep -Eq 'Class: +ELF64' "$RUNNER_TEMP/elf-header"
+            grep -Eq 'Machine: +AArch64' "$RUNNER_TEMP/elf-header"
+            ldd "./$file" > "$RUNNER_TEMP/elf-libs"
+            if grep -Eq 'not found|/build/native/' "$RUNNER_TEMP/elf-libs"; then exit 1; fi
+            { echo "$file"; cat "$RUNNER_TEMP/elf-header" "$RUNNER_TEMP/elf-libs"; readelf -d "$file"; } >> "$out/ELF.txt"
+            sha256sum "$file" >> "$out/ELF.sha256"
+          done
+          cat "$out/ELF.sha256"
+          cd "$out"
+          sha256sum concordia.tar.gz MANIFEST.json BUILD.txt ELF.txt ELF.sha256 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: concordia-linux-arm64-95a087c3-${{ github.run_attempt }}
+          path: publish/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

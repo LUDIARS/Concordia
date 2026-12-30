@@ -33,7 +33,7 @@ constexpr std::array<const char*, 6> kSteps{"sent", "quiet", "source-away", "con
 int main(int argc, char** argv) {
 	if (argc != 2) return 2;
 	try {
-		const mirror::Sender sender{"env-trial", "concordia-worker-trial", 1};
+		const mirror::Sender sender{"env-trial", "concordia_worker_trial", 1};
 		std::unique_ptr<mirror::Mirror> control;
 		std::unique_ptr<mirror::RevisorReporter> worker;
 		bool lose = false;	//次の封筒の答えを落とす

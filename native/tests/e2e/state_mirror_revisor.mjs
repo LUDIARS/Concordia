@@ -20,7 +20,7 @@ const { readSettings, writeSettings } = await load("src/config.mjs");
 
 const program = (name) => join(dirname(bin), process.platform === "win32" ? `${name}.exe` : name);
 const lines = (child) => { const all = createInterface({ input: child.stdout })[Symbol.asyncIterator](); return async () => JSON.parse((await all.next()).value); };
-const peer = spawn(program("revisor_native_link_peer"), ["concordia-worker-trial"], { stdio: ["pipe", "pipe", "inherit"] });
+const peer = spawn(program("revisor_native_link_peer"), ["concordia_worker_trial"], { stdio: ["pipe", "pipe", "inherit"] });
 const heard = lines(peer);
 const trial = spawn(trialPath, [join(root, "control.db")], { stdio: ["pipe", "pipe", "inherit"] });
 const said = lines(trial);
@@ -29,7 +29,7 @@ const ask = async (what) => {
   for (;;) {
     const line = await said();
     if (!line.call) return line;
-    peer.stdin.write(`${JSON.stringify({ service: "concordia-worker-trial", ...line.call })}\n`);
+    peer.stdin.write(`${JSON.stringify({ service: "concordia_worker_trial", ...line.call })}\n`);
     trial.stdin.write(`${JSON.stringify(await heard())}\n`);
   }
 };

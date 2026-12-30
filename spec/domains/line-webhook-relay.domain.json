@@ -7,6 +7,7 @@
     { "pathPattern": "(^|/)src/line-webhook/[^/]+\\.ts$" },
     { "pathPattern": "^tests/helpers/line-webhook-upstream(\\.contract)?\\.ts$" },
     { "pathPattern": "(^|/)native/src/line_webhook/" },
+    { "pathPattern": "^native/tests/line_webhook_(?:hub_kit|hub_reply_test|admin_test|runtime_test)\\.[ch]pp$" },
     { "pathPattern": "^native/tests/(?:line_webhook|line_webhook_hub)_test\\.cpp$" }
   ],
   "specRefs": ["spec/feature/line-webhook-relay.md", "spec/feature/trust-boundaries.md", "spec/ux/product.md"]

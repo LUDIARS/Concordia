@@ -182,14 +182,27 @@ LAPILLI_TEST("the tls key comes only from the named variable") {
 
 LAPILLI_TEST("what the workflow screen may do is written in the file") {
 	Setup s;
-	s.use({{"workflows", {{"projects", {"demo"}}}}, {"providers", {{"sessionRuns", {{"projects", {"demo"}}}}}}});
+	s.use({{"workflows", {{"projects", {"demo"}}, {"schedules", true}}}, {"providers", {{"sessionRuns", {{"projects", {"demo"}}}}}}});
 	const auto config = s.read().value().value();
 	LAPILLI_CHECK(config.workflow_projects == std::set<std::string>{"demo"});
+	LAPILLI_CHECK(config.workflow_schedules && !surface::Config{}.workflow_schedules);
 	LAPILLI_CHECK(config.job_projects == std::set<std::string>{"demo"});
 	s.use(Json::object());
 	LAPILLI_CHECK(s.read().value()->workflow_projects.empty());
 	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", Json::array()}}}}).contains("workflows.projects"));
 	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"*"}}}}}).contains("workflows.projects"));	//全部のプロジェクトには開けない
+	//必ず通す検査は、決まりと、検査に使うワークフローの中身を起動のときに読む
+	s.write("rule.json", fixture("gates/implementation").dump());
+	s.write("sheet.json", fixture("sheets/revisor-delegation").dump());
+	const Json gate = {{"project", "demo"}, {"policy", "rule.json"}, {"sheet", "sheet.json"}};
+	s.use({{"workflows", {{"projects", {"demo"}}, {"gates", {gate}}}}});
+	LAPILLI_CHECK_EQ(s.read().value()->gates.size(), std::size_t{1});
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"other"}}, {"gates", {gate}}}}}).contains("gates[0].project"));
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"demo"}}, {"gates", {gate, gate}}}}}).contains("gates[1].policy"));
+	auto loose = fixture("gates/implementation");
+	loose["merge"] = true;
+	s.write("rule.json", loose.dump());
+	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", {"demo"}}, {"gates", {gate}}}}}).contains("merge"));
 	//実行の台帳を動かしていなければ、黙って外さずに起動を断る
 	std::string why;
 	try {

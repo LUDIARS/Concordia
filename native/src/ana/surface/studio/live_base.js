@@ -1,7 +1,7 @@
 // Workflows of this Cc. The server owns versions, permission and runs; nothing here is kept in the browser.
 let mode = cc ? 'cc' : 'sample';
 const tokenKey = 'concordia-admin-token';
-const live = {entries:[],projects:[],verified:false,parts:{},runs:[],decisions:[],detail:null,problems:[],error:'',ready:false};
+const live = {entries:[],projects:[],schedules:false,verified:false,parts:{},runs:[],decisions:[],detail:null,problems:[],error:'',ready:false};
 let work = null, picked = 'start', shownRun = null, checking = 0;
 const enc = encodeURIComponent;
 function token(value) {
@@ -38,7 +38,7 @@ function askToken() {
 async function refresh() {
 	try {
 		const [list,runs,decisions] = await Promise.all([call('workflows'),call('runs?limit=100'),call('decisions')]);
-		Object.assign(live,{entries:list.workflows,projects:list.projects,verified:list.viewer.verified,runs:runs.runs.filter(r=>r.flow.startsWith('wf-')),decisions:decisions.decisions,error:'',ready:true});
+		Object.assign(live,{entries:list.workflows,projects:list.projects,schedules:list.schedules,verified:list.viewer.verified,runs:runs.runs.filter(r=>r.flow.startsWith('wf-')),decisions:decisions.decisions,error:'',ready:true});
 		live.detail = shownRun ? await call('runs/'+enc(shownRun)) : null;
 	} catch (error) { live.error = error.message; }
 }
@@ -46,7 +46,11 @@ async function partsOf(project) {
 	live.parts[project] ??= await call('workflows/parts?project='+enc(project));
 	return live.parts[project];
 }
+const mayEdit = project => live.projects.some(p=>p.project===project && p.edit);
 const operates = project => live.projects.some(p=>p.project===project && p.operate);
+// A part that wants its own digest as input. The author never types it, so the screen shows it as one fixed version.
+const pinned = part => Boolean(part?.needs.pin && part.needs['digest-a'] && part.needs['digest-b']);
+const delegated = part => Boolean(part?.summary.includes(' delegation / '));	// until a declaration can say so itself
 const partOf = step => step.ask ? live.parts[work.project]?.actions.find(a=>a.subject===step.ask) : null;
 
 // A draft keeps the states as they are saved, so that nothing the screen does not show is lost.
@@ -60,7 +64,7 @@ function serviceStep(part,role,preset) {
 	const good = part.outcomes.find(o=>goodNames.test(o.name)) || part.outcomes[0];
 	const result = {failed:'failed',cancelled:'stopped',timed_out:'failed'};
 	for (const o of part.outcomes) result[o.name] = o===good ? '@next' : 'failed';
-	const step = {id:freshId(),summary:part.summary.slice(0,80),ask:part.subject,with:{},result};
+	const step = {id:freshId(),summary:part.summary.slice(0,80),ask:part.subject,version:part.version,with:{},result};
 	if (preset) {step.summary = preset.name.slice(0,80); step.with = Object.fromEntries(Object.entries(preset.with).map(([k,v])=>[k,{const:v}]));}
 	if (part.confirm) needDecision(step,part.role || role);
 	return step;
@@ -69,7 +73,7 @@ function needDecision(step,role) {
 	step.decision = {role,command:step.summary,reason:'頼む前に人が確かめる',expiresMs:86400000};
 	Object.assign(step.result,{denied:'stopped',expired:'late'});
 }
-const emptyWork = (project,role)=>({project,uid:'',baseRev:0,group:'作成中',title:'新しいワークフロー',inputs:[{name:'target',type:'id'}],steps:[personStep(role)],ends:ends.map(([id,summary,end])=>({id,summary,end})),criteria:[]});
+const emptyWork = (project,role)=>({project,uid:'',baseRev:0,group:'作成中',title:'新しいワークフロー',inputs:[{name:'target',type:'id'}],outputs:[],steps:[personStep(role)],ends:ends.map(([id,summary,end])=>({id,summary,end})),criteria:[]});
 function definitionOf(d) {
 	const used = new Set();
 	const steps = d.steps.map((step,i)=>{
@@ -81,6 +85,8 @@ function definitionOf(d) {
 	const out = {inputs:Object.fromEntries(d.inputs.map(({name,...f})=>[name,{required:true,...f}])),initial:d.steps[0]?.id || 'done',
 		states:steps.concat(d.ends.filter(e=>used.has(e.id))),criteria:d.criteria.filter(c=>d.steps.some(s=>s.id===c.state))};
 	if (d.once) out.once = d.once;
+	if (d.every) out.every = d.every;
+	if (d.outputs.length) out.outputs = Object.fromEntries(d.outputs.map(({name,...o})=>[name,typedOutput(o)]));
 	return out;
 }
 function workOf(entry,version) {
@@ -94,7 +100,8 @@ function workOf(entry,version) {
 		for (const [k,to] of Object.entries(s.result)) if (to===(steps[i+1]?.id || done)) s.result[k] = '@next';
 	});
 	const spare = ends.filter(([id,,end])=>!saved.some(e=>e.end===end || e.id===id)).map(([id,summary,end])=>({id,summary,end}));
-	return {project:entry.project,uid:entry.uid,baseRev:entry.latest,group:version.group,title:version.title,once:flow.start.once,
+	return {project:entry.project,uid:entry.uid,baseRev:entry.latest,group:version.group,title:version.title,once:flow.start.once,every:flow.start.every,
+		outputs:Object.entries(flow.outputs||{}).map(([name,o])=>({name,...o})),
 		inputs:Object.entries(flow.inputs).map(([name,f])=>({name,...f})),steps,ends:saved.concat(spare),criteria:flow.criteria};
 }
 const bodyOf = d => ({project:d.project,group:d.group.normalize('NFKC').trim(),title:d.title.normalize('NFKC').trim(),definition:definitionOf(d),...(d.uid && {uid:d.uid,baseRev:d.baseRev})});
@@ -119,7 +126,7 @@ function where(problem) {
 }
 async function recheck() {
 	const mine = ++checking;
-	if (!work || !operates(work.project)) return;
+	if (!work || !mayEdit(work.project)) return;
 	const names = work.inputs.map(f=>f.name);
 	try {
 		if (new Set(names).size<names.length) throw new Error('はじめに入れる値の名前が重なっています');

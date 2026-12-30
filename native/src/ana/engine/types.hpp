@@ -93,6 +93,7 @@ struct StartRequest {
 	//タスクの前提が満たされていることを、始める人が確かめた (Cc に確かめる口は無い)
 	bool preconditions_confirmed = false;
 	std::optional<EventPin> event_pin;
+	std::optional<std::string> replay_of;	//同じ版と同じ入力でもう一度動かす、もとの run
 };
 struct StartFailure {
 	std::string code;	//unknown-flow / forbidden / invalid / unready / busy / conflict / needs-mapping / needs-confirmation

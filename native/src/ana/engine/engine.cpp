@@ -226,6 +226,7 @@ std::expected<Started, StartFailure> Engine::start(const StartRequest& request) 
 		run.entity = request.entity;
 		run.started_by = request.by;
 		run.requester = by_person ? request.person.id : "";
+		run.replay_of = request.replay_of;
 		run.root = deps_.new_id("root");
 		run.inputs = request.inputs;
 		run.pins = fixed.pins;
@@ -299,6 +300,15 @@ std::optional<Json> Engine::value_of(const Run& run, const Binding& binding) {
 	const Json& from = binding.source == Binding::Source::input ? run.inputs : run.refs;
 	const auto found = from.find(binding.name);
 	return found == from.end() ? std::nullopt : std::optional(*found);
+}
+
+Json Engine::outputs_of(const Run& run, const FlowDefinition& flow) {
+	Json out = Json::object();
+	if (run.status != RunStatus::completed) return out;
+	for (const auto& [name, output] : flow.outputs) {
+		if (auto value = value_of(run, output.from)) out[name] = std::move(*value);
+	}
+	return out;
 }
 
 void Engine::mark_met(Run& run, const FlowDefinition& flow, const std::string& state, const std::string& outcome, const std::string& revision) {

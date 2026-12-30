@@ -11,6 +11,7 @@
 //       "targets": [{"project", "targetId", "repoId", "repo", "remoteId", "remoteRef", "url"}],
 //       "flows": ["フロー定義のファイル"],
 //       "workflows": {"projects": [...]},   (書いたプロジェクトだけ、画面 /ana/workflows で作った物を登録して動かせる。無ければ画面は模擬だけ)
+//                     "gates": [{"project", "policy": "決まりのファイル", "sheet": "検査に使うワークフローのファイル"}] は、実装の候補に必ず通す検査。通知を受ける口は、まだ無い
 //       "wire": {"maxFrameBytes": 1024〜16777216, "identity": {"certificateFile", "privateKeyEnv"},
 //                "listen": {"address", "port"},
 //                "peers": [{"service", "host", "port", "keys": [Hash], "subjects": [Subject], "projects": [...], "durableLedger"}]} }
@@ -21,6 +22,7 @@
 #include "ana/evidence/git_remote.hpp"
 #include "ana/wire/registry.hpp"
 #include "ana/wire/tls_setup.hpp"
+#include "ana/workflows/gates.hpp"
 #include "config/env.hpp"
 
 #include <functional>
@@ -72,7 +74,9 @@ struct Config {
 	std::set<std::string> job_projects;	//登録した仕事を頼んでよいプロジェクト
 	std::vector<PublishTarget> targets;
 	std::vector<FlowDefinition> flows;
+	bool workflow_schedules = false;	//画面で作ったワークフローを、周期で始めてよいか
 	std::set<std::string> workflow_projects;	//空なら画面からの登録を開かない
+	std::vector<workflows::GateRule> gates;	//実装の候補に必ず通す検査
 	std::optional<WireConfig> wire;
 
 	[[nodiscard]] bool has_role(const std::string& person, const std::string& role, const std::string& project) const;

@@ -78,8 +78,10 @@ Runtime::Runtime(Config config, RuntimeDeps deps)
 	add_wire();
 	for (const auto& flow : config_.flows) engine_->add_flow(flow);
 	if (!config_.workflow_projects.empty()) {
-		book_ = std::make_unique<workflows::Book>(workflows::BookDeps{*store_, *engine_, config_.tenant, deps_.now, new_id});
+		book_ = std::make_unique<workflows::Book>(workflows::BookDeps{*store_, *engine_, config_.tenant, deps_.now, new_id, config_.workflow_schedules});
 		for (const auto& problem : book_->restore()) deps_.log("ana workflow: 動かす版を戻せない: " + problem);
+		gates_ = std::make_unique<workflows::Gates>(workflows::GatesDeps{*store_, *engine_, *book_, deps_.now,
+			[this](const std::string& person, const std::string& role, const std::string& project) { return config_.has_role(person, role, project); }, config_.gates});
 	}
 }
 
@@ -129,6 +131,22 @@ void Runtime::add_builtin() {
 			std::optional<Run> run;
 			read([&](LedgerTx& tx) { run = ledger::run(tx, id); });
 			return run && !deps_.owner.empty() && run->requester == deps_.owner;
+		};
+		options.place_of = [this](const std::string& id) {
+			std::optional<session_runs::WorkflowAttempt> place;
+			read([&](LedgerTx& tx) {
+				const auto kick = ledger::kick(tx, id);
+				if (!kick) return;
+				//同じ工程の中のやり直しも、戻ってきた分も、出した順に 1 つずつ数える
+				std::int64_t number = 0;
+				for (const auto& each : ledger::kicks_of_run(tx, kick->run)) {
+					if (each.state != kick->state) continue;
+					++number;
+					if (each.id == id) break;
+				}
+				place = {kick->run, kick->state, number};
+			});
+			return place;
 		};
 		options.now = deps_.now;
 		options.new_id = new_id;
@@ -245,6 +263,7 @@ std::expected<ActioBasis, BasisFailure> Runtime::basis(const TaskRef& ref) const
 
 void Runtime::tick() {
 	if (agents_) agents_->sync();
+	if (book_) book_->tick();
 	for (int i = 0; i < kMaxRounds && !stopping_ && engine_->drive(); ++i) {}
 }
 

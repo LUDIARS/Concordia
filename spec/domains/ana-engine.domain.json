@@ -12,6 +12,8 @@
   "specRefs": [
     "spec/feature/ana-cc.md",
     "spec/feature/ana-workflow-live.md",
+    "spec/feature/ana-parent-sheets.md",
+    "spec/feature/ana-required-gate.md",
     "spec/feature/ana-workflow-studio.md",
     "spec/ux/product.md",
     "spec/architecture/ddd.md",

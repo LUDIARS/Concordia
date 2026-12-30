@@ -38,7 +38,7 @@ inline surface::Config surface_config(const std::string& db_path) {
 	out.tenant = "t1";
 	out.db_path = db_path;
 	out.db_create = true;
-	out.roles = {{"owner-1", {"operator", "reviewer"}, {"p1"}}, {"reviewer-1", {"reviewer"}, {"p1"}}, {"operator-2", {"operator"}, {"p2"}}};
+	out.roles = {{"owner-1", {"operator", "reviewer", "workflow-editor", "workflow-publisher"}, {"p1"}}, {"reviewer-1", {"reviewer"}, {"p1"}}, {"operator-2", {"operator"}, {"p2"}}};
 	out.targets = {{"p1", {{"demo-main", "repo-demo", "example/demo", "origin", "refs/heads/main"}, "https://github.example/example/demo.git"}}};
 	for (const char* name : {"surface-flow-approve", "surface-flow-ship", "flow-record-build"}) out.flows.push_back(flow_of(name));
 	return out;

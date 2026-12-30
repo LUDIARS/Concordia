@@ -90,6 +90,8 @@ public:
 	//画面で作ったワークフロー。設定で開いていなければ空
 	workflows::Book* workflows() { return book_.get(); }
 	const workflows::Book* workflows() const { return book_.get(); }
+	//実装の候補に必ず通す検査。画面からの登録を開いていなければ空
+	workflows::Gates* gates() { return gates_.get(); }
 	std::optional<AgentRunView> agent_run(const std::string& execution);
 	std::optional<JobRunView> job_run(const std::string& execution) { return jobs_ ? jobs_->view(execution) : std::nullopt; }
 	//段に入れられる、登録した仕事
@@ -131,6 +133,7 @@ private:
 	std::int64_t shown_at_ = 0;
 	std::unique_ptr<Engine> engine_;
 	std::unique_ptr<workflows::Book> book_;
+	std::unique_ptr<workflows::Gates> gates_;
 	std::unique_ptr<wire::TlsServer> server_;
 	shared::Periodic cards_;
 	shared::Periodic driver_;

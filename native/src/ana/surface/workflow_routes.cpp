@@ -9,8 +9,11 @@ namespace {
 
 constexpr const char* kRoot = "workflows";
 
-bool operates(const Runtime& runtime, const Person& person, const std::string& project) {
-	return person.verified && runtime.config().has_role(person.id, kOperatorRole, project);
+constexpr const char* kEditor = "workflow-editor";
+constexpr const char* kPublisher = "workflow-publisher";
+
+bool may(const Runtime& runtime, const Person& person, std::string_view role, const std::string& project) {
+	return person.verified && runtime.config().has_role(person.id, std::string(role), project);
 }
 
 int status_of(const std::string& code) {
@@ -36,7 +39,11 @@ Json version_json(const workflows::VersionRecord& version, bool with_flow) {
 
 Json entry_json(Runtime& runtime, const Person& person, const workflows::Entry& entry) {
 	Json out = {{"uid", entry.uid}, {"project", entry.project}, {"group", entry.group}, {"title", entry.title}, {"latest", entry.latest}, {"active", entry.active},
-		{"updatedAt", format_time(entry.updated_at)}, {"canOperate", operates(runtime, person, entry.project)}};
+		{"updatedAt", format_time(entry.updated_at)}, {"canEdit", may(runtime, person, kEditor, entry.project)},
+		{"canPublish", may(runtime, person, kPublisher, entry.project)}, {"canStart", may(runtime, person, kOperatorRole, entry.project)}};
+	if (entry.next_at != 0) out["nextAt"] = format_time(entry.next_at);
+	if (!entry.scheduled_run.empty()) out["scheduledRun"] = entry.scheduled_run;
+	if (!entry.schedule_note.empty()) out["scheduleNote"] = entry.schedule_note;
 	if (entry.active == 0) return out;
 	out["activeDigest"] = entry.active_digest;
 	//動かしてよいことにした後で、相手の宣言や許可が変わっていないか
@@ -53,6 +60,9 @@ std::set<std::string> roles_in(const Config& config, const std::string& project)
 	for (const auto& grant : config.roles) {
 		if (grant.projects.contains(project) || grant.projects.contains("*")) out.insert(grant.roles.begin(), grant.roles.end());
 	}
+	//作る側の役割は、判断に答える役割の候補ではない
+	out.erase(kEditor);
+	out.erase(kPublisher);
 	return out;
 }
 
@@ -60,8 +70,8 @@ Json list(Runtime& runtime, const Person& person) {
 	Json entries = Json::array();
 	for (const auto& entry : runtime.workflows()->entries()) entries.push_back(entry_json(runtime, person, entry));
 	Json projects = Json::array();
-	for (const auto& project : runtime.config().workflow_projects) projects.push_back({{"project", project}, {"operate", operates(runtime, person, project)}});
-	return {{"workflows", std::move(entries)}, {"projects", std::move(projects)}, {"viewer", {{"verified", person.verified}}}};
+	for (const auto& project : runtime.config().workflow_projects) projects.push_back({{"project", project}, {"edit", may(runtime, person, kEditor, project)}, {"publish", may(runtime, person, kPublisher, project)}, {"operate", may(runtime, person, kOperatorRole, project)}});
+	return {{"workflows", std::move(entries)}, {"projects", std::move(projects)}, {"schedules", runtime.config().workflow_schedules}, {"viewer", {{"verified", person.verified}}}};
 }
 
 //段に使える機能。使えない物も、理由を付けて見せる
@@ -77,7 +87,7 @@ Outcome parts(const Runtime& runtime, const std::optional<std::string>& project)
 			else if (action.exec.write && !status.writes_open) why = "このサービスへの書込はまだ有効にしていない";
 			else if (action.auth.person) why = "本人の操作が要る機能は、委譲の口ができるまで動かない";
 			else if (action.lifecycle.state != LifeState::active) why = "廃止予定か廃止";
-			Json part = {{"subject", action.subject}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")},
+			Json part = {{"subject", action.subject}, {"version", action.version.text()}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")},
 				{"writes", action.exec.write}, {"confirm", action.exec.write && !status.registered}, {"usable", why.empty()}};
 			if (!why.empty()) part["why"] = std::move(why);
 			if (action.auth.role) part["role"] = *action.auth.role;
@@ -107,7 +117,7 @@ Allowed<workflows::Draft> read_draft(const Runtime& runtime, const Person& perso
 	if (r.ok() && draft.uid.empty() != (draft.base_rev == 0)) r.fail("baseRev", "uid と baseRev は一緒に書く");
 	if (!r.ok()) return invalid(*r.error());
 	if (!runtime.config().workflow_projects.contains(draft.project)) return refuse(403, "forbidden", "このプロジェクトには、画面からの登録を開いていない");
-	if (!operates(runtime, person, draft.project)) return refuse(403, "forbidden", "このプロジェクトのワークフローを変える役割が無い");
+	if (!may(runtime, person, kEditor, draft.project)) return refuse(403, "forbidden", "このプロジェクトのワークフローを編集する役割 (workflow-editor) が無い");
 	return draft;
 }
 
@@ -137,7 +147,7 @@ Outcome change(Runtime& runtime, const Person& person, const std::string& uid, b
 	auto& book = *runtime.workflows();
 	const auto entry = book.find(uid);
 	if (!entry) return refuse(404, "workflow_not_found", "ワークフローが無い");
-	if (!operates(runtime, person, entry->project)) return refuse(403, "forbidden", "このプロジェクトのワークフローを変える役割が無い");
+	if (!may(runtime, person, kPublisher, entry->project)) return refuse(403, "forbidden", "動かす版を決める役割 (workflow-publisher) が無い");
 	//登録を閉じたプロジェクトでも、止めることはできる
 	if (activates && !runtime.config().workflow_projects.contains(entry->project)) return refuse(403, "forbidden", "このプロジェクトには、画面からの登録を開いていない");
 	const auto changed = activates ? book.activate(uid, rev, digest, person.id) : book.stop(uid, person.id);
@@ -145,11 +155,28 @@ Outcome change(Runtime& runtime, const Person& person, const std::string& uid, b
 	return Json{{"workflow", entry_json(runtime, person, *changed)}};
 }
 
+//候補ごとの今の回。始めたり答えたりはしない
+Json gates(Runtime& runtime, const Person& person) {
+	Json out = Json::array();
+	for (const auto& a : runtime.gates()->latest()) {
+		if (!may(runtime, person, kOperatorRole, a.project)) continue;
+		Json row = a.fixed;
+		row.update({{"id", a.id}, {"number", a.number}, {"project", a.project}, {"candidate", a.candidate}, {"pin", a.pin}, {"sequence", a.sequence}, {"lastEvent", a.event},
+			{"changed", a.changed}, {"replaced", a.replaced}, {"testStatus", a.status}, {"verdicts", a.verdicts}, {"checks", a.policy.at("checks")},
+			{"receiptStep", a.policy.at("destination").at("receiptStep")}, {"acceptedAt", format_time(a.at)}, {"formalAcceptance", false}, {"merge", false}});
+		if (!a.run.empty()) row["run"] = a.run;
+		if (a.judged_at != 0) row.update({{"report", a.report}, {"judgedAt", format_time(a.judged_at)}});
+		out.push_back(std::move(row));
+	}
+	return {{"gates", std::move(out)}, {"viewer", {{"verified", person.verified}}}};
+}
+
 } // namespace
 
 std::optional<Outcome> read_workflows(Runtime& runtime, const Person& person, const std::vector<std::string_view>& path, const std::optional<std::string>& project) {
 	if (runtime.workflows() == nullptr || path.empty() || path[0] != kRoot || path.size() > 2) return std::nullopt;
 	if (path.size() == 1) return list(runtime, person);
+	if (path[1] == "gates") return gates(runtime, person);
 	return path[1] == "parts" ? parts(runtime, project) : one(runtime, person, std::string(path[1]));
 }
 

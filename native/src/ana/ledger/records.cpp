@@ -129,7 +129,7 @@ void each_field(R& r, V& v) {
 	} else if constexpr (std::same_as<T, Run>) {
 		v("id", r.id), v("work", r.work), v("tenant", r.tenant), v("project", r.project), v("flow", r.flow), v("flowRev", r.flow_rev);
 		v("flowDigest", r.flow_digest), v("startKey", r.start_key), v("entity", r.entity), v("startedBy", r.started_by), v("requester", r.requester);
-		v("root", r.root), v("parent", r.parent), v("status", r.status), v("reason", r.reason), v("message", r.message), v("state", r.state);
+		v("root", r.root), v("parent", r.parent), v("replayOf", r.replay_of), v("status", r.status), v("reason", r.reason), v("message", r.message), v("state", r.state);
 		v("stateRevision", r.state_revision), v("step", r.step), v("activeKick", r.active_kick), v("visits", r.visits), v("inputs", r.inputs);
 		v("refs", r.refs), v("pins", r.pins), v("criteria", r.criteria), v("met", r.met), v("cancel", r.cancel), v("conflict", r.conflict), v("pausedFrom", r.paused_from);
 		v("createdAt", r.created_at), v("updatedAt", r.updated_at), v("finishedAt", r.finished_at);

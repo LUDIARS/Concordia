@@ -16,8 +16,8 @@ async function openWork(next) {
 	return go();
 }
 function createWork() {
-	const mine = live.projects.filter(p=>p.operate);
-	if (!mine.length) return live.verified ? show('作れません','このワークフローを変える役割（operator）がありません。') : askToken();
+	const mine = live.projects.filter(p=>p.edit);
+	if (!mine.length) return live.verified ? show('作れません','このワークフローを編集する役割（workflow-editor）がありません。') : askToken();
 	let project = mine[0].project;
 	show('新規作成',mine.length>1 && el('label',{},'プロジェクト',select('プロジェクト',mine.map(p=>[p.project,p.project]),project,v=>{project=v;})),mine.length===1 && pair('プロジェクト',project),
 		div('soft','人が確かめる 1 ステップから始めます。'),div('actions',btn('キャンセル',close),btn('作る',async ()=>{
@@ -40,9 +40,10 @@ function renameWork() {
 }
 const stepLines = flow => el('ol',{},flow.states.filter(s=>!s.end).map(s=>el('li',{},s.summary,'　',tag('soft',s.ask || s.decision.role+' が答える'))));
 function saveWork() {
-	if (!operates(work.project)) return askToken();
+	if (!mayEdit(work.project)) return askToken();
 	const body = bodyOf(work);
 	const clean = !live.problems.length;
+	const publishes = live.projects.some(p=>p.project===work.project && p.publish);
 	const send = async activates=>{
 		try {
 			const saved = await call('workflows',body);
@@ -54,15 +55,15 @@ function saveWork() {
 		} catch (error) { await refresh(); draw(); failed(error); }
 	};
 	show('新しい版を保存',div('bar',el('strong',{},pathOf(work)),tag('pill','v'+(work.baseRev+1)+' ・ '+work.project)),stepLines(body.definition),
-		live.problems.map(p=>div('issue',where(p),p.message)),div('soft',clean?'「動かせるようにする」を選ぶと、次に始める 1 件からこの版を使います。進行中の実行は前の版のまま続きます。':'直す所があるので、保存だけできます。'),
-		div('actions',btn('キャンセル',close),btn('保存だけ',()=>send(false),'','save'),btn('保存して動かせるようにする',()=>send(true),'main','check',{disabled:!clean})));
+		live.problems.map(p=>div('issue',where(p),p.message)),div('soft',clean?'「動かせるようにする」を選ぶと、次に始める 1 件からこの版を使います。進行中の実行は前の版のまま続きます。':'直す所があるので、保存だけできます。',!publishes && ' 動かす版を決めるのは、workflow-publisher の役割の人です。'),
+		div('actions',btn('キャンセル',close),btn('保存だけ',()=>send(false),'','save'),btn('保存して動かせるようにする',()=>send(true),'main','check',{disabled:!clean || !publishes})));
 }
 async function versionsOf(entry) {
 	try {
 		const {versions} = await call('workflows/'+enc(entry.uid));
 		show(pathOf(entry)+' の版',versions.map(v=>div('sheet',div('bar',el('strong',{},'v'+v.rev+' ・ '+v.group+'/'+v.title),v.rev===entry.active && tag('valid',icon('check'),'動かせる版')),
 			div('soft',stamp(Date.parse(v.at))),stepLines(v.flow),div('actions',btn('この版を元に編集',()=>openWork(workOf(entry,v)),'','eye'),
-				entry.canOperate && v.rev!==entry.active && btn('この版を動かせるようにする',()=>change(entry,'activate',{rev:v.rev,digest:v.digest}),'main','check')))));
+				entry.canPublish && v.rev!==entry.active && btn('この版を動かせるようにする',()=>change(entry,'activate',{rev:v.rev,digest:v.digest}),'main','check')))));
 	} catch (error) { failed(error); }
 }
 async function change(entry,what,body) {
@@ -77,7 +78,7 @@ async function editLatest(entry) {
 	try { const {versions} = await call('workflows/'+enc(entry.uid)); openWork(workOf(entry,versions[0])); } catch (error) { failed(error); }
 }
 async function startWork(entry) {
-	if (!entry.canOperate) return live.verified ? show('始められません','このプロジェクトの operator の役割が要ります。') : askToken();
+	if (!entry.canStart) return live.verified ? show('始められません','このプロジェクトの operator の役割が要ります。') : askToken();
 	try {
 		const {versions} = await call('workflows/'+enc(entry.uid));
 		const version = versions.find(v=>v.rev===entry.active);
@@ -85,8 +86,9 @@ async function startWork(entry) {
 		const startKey = crypto.randomUUID();	// one dialog is one start, however often it is sent
 		const fields = Object.entries(version.flow.inputs).map(([name,f])=>{
 			const label = name+' ／ '+(typeNames[f.type]||f.type);
-			if (f.type==='boolean') values[name]=false;
-			const box = f.type==='boolean' ? select(label,[['false','いいえ'],['true','はい']],'false',v=>{values[name]=v==='true';}) :
+			if (name.startsWith('private-') && f.type==='id') return privateField(name+' ／ 自由記述',v=>{values[name]=v;});
+			if (f.type==='bool') values[name]=false;
+			const box = f.type==='bool' ? select(label,[['false','いいえ'],['true','はい']],'false',v=>{values[name]=v==='true';}) :
 				f.type==='enum' ? select(label,[['','選ぶ'],...f.values.map(v=>[v,v])],'',v=>{values[name]=v;}) :
 				input(label,'',128,v=>{values[name]=['positive','uint'].includes(f.type)?Number(v):v.trim();});
 			return el('label',{},label,box);
@@ -113,11 +115,12 @@ function entryCard(entry) {
 	const state = !entry.active ? tag('soft','動かせる版なし') : entry.startable ? tag('valid',icon('check'),'動かせる ・ v'+entry.active) : tag('issue','いまは動かせない ・ v'+entry.active);
 	return div('sheet',div('bar',div('',el('strong',{},pathOf(entry)),div('soft',entry.project+' ・ 最新 v'+entry.latest+' ・ '+stamp(Date.parse(entry.updatedAt)))),state),
 		entry.problems?.map(p=>div('issue',p.message)),
-		div('actions',entry.active>0 && entry.canOperate && btn('止める',()=>show('新しい実行を止める',pathOf(entry)+' の新しい実行を受けなくします。進行中の実行は続きます。',div('actions',btn('キャンセル',close),btn('止める',()=>change(entry,'stop',{}),'danger'))),'ghost'),
+		entry.nextAt && div('soft','次は '+stamp(Date.parse(entry.nextAt))+' に始まる'),entry.scheduleNote && div('issue',entry.scheduleNote),
+		div('actions',entry.active>0 && entry.canPublish && btn('止める',()=>show('新しい実行を止める',pathOf(entry)+' の新しい実行を受けなくします。進行中の実行は続きます。',div('actions',btn('キャンセル',close),btn('止める',()=>change(entry,'stop',{}),'danger'))),'ghost'),
 			btn('版',()=>versionsOf(entry),'','list'),btn('編集',()=>editLatest(entry),'','eye'),btn('始める',()=>startWork(entry),'main','play',{disabled:!entry.startable})));
 }
 function liveDefinitions() {
-	return div('wrap narrow',div('bar',el('h1',{},'定義一覧'),btn('新規作成',createWork,'main','add')),div('soft intro','この Cc に保存した版です。「動かせる」版だけが、始めたときに使われます。'),
+	return div('wrap narrow',div('bar',el('h1',{},'定義一覧'),div('inline',btn('シートを取込',importSheet,'','list'),btn('新規作成',createWork,'main','add'))),div('soft intro','この Cc に保存した版です。「動かせる」版だけが、始めたときに使われます。'),
 		filters(live.entries),live.entries.filter(matches).map(entryCard),!live.entries.length && div('sheet',live.ready?'まだありません。新規作成から始めてください。':'読み込んでいます。'));
 }
 const tones = {running:['act','▶'],waiting_person:['hold','◇'],blocked:['bad','!'],paused:['quiet','‖'],cancelling:['hold','…'],completed:['good','✓'],failed:['bad','✕'],cancelled:['quiet','−'],timed_out:['hold','◷']};
@@ -128,16 +131,24 @@ async function act(path,body) {
 	await refresh();
 	draw();
 }
+function replay(r) {
+	const startKey = crypto.randomUUID();	// one dialog is one start
+	show('同じ入力でもう一度',r.title+' を、同じ版と同じ入力で新しく 1 件始めます。前の実行はそのまま残ります。',div('actions',btn('キャンセル',close),btn('もう一度始める',async ()=>{
+		try { const {run} = await call('runs/'+enc(r.id)+'/again',{startKey}); close(); openRun(run.id); } catch (error) { failed(error); }
+	},'main','play')));
+}
 function runDetail(r) {
 	const d = live.detail;
 	if (d?.run.id!==r.id) return div('history',tag('soft','読み込んでいます。'));
 	const open = live.decisions.filter(x=>x.run===r.id);
-	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.map(q=>pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
+	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
 			x.canAnswer?div('actions',btn('拒否',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'deny'})),btn('許可',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'allow'}),'main','check')):
 				live.verified?div('soft',x.role+' の役割の人が答えます。'):div('actions',btn('本人の確認をして答える',askToken,'main','person')))),
+		d.run.replayOf && div('soft','前の実行を、同じ版と同じ入力でもう一度動かしたもの'),
+		d.outputs.length>0 && [el('h3',{},'返した値'),d.outputs.map(o=>pair(o.name,o.value))],
 		el('h3',{},'工程'),el('ol',{class:'list'},d.steps.map(s=>el('li',{},div('bar',s.text,tag('soft',(s.current?(s.end?'ここで終わった':'いまここ'):s.visits?'通った':'まだ')+(s.visits>1?' ・ '+s.visits+' 周':'')))))),
 		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+k.outcome:'')+(k.error?' ・ '+k.error:''))))))],
-		div('actions',el('a',{href:'/ana#run='+enc(r.id)},'運営で詳しく見る'),!r.finishedAt && r.status!=='cancelling' && btn('取り消す',()=>act('runs/'+enc(r.id)+'/cancel',{}),'ghost danger')));
+		div('actions',el('a',{href:'/ana#run='+enc(r.id)},'運営で詳しく見る'),d.canReplay && btn('同じ入力でもう一度',()=>replay(r),'','play'),!r.finishedAt && r.status!=='cancelling' && btn('取り消す',()=>act('runs/'+enc(r.id)+'/cancel',{}),'ghost danger')));
 }
 function runRow(r) {
 	const open = r.id===shownRun;
@@ -156,8 +167,8 @@ function drawLive() {
 	const label = at?.getAttribute('aria-label'), run = at?.closest('[data-run]')?.dataset.run;
 	const caret = at?.tagName==='INPUT' && at.type==='text' ? [at.selectionStart,at.selectionEnd] : null;
 	root.replaceChildren(topBar(tag('soft',live.verified?'本人と確かめられています':''),!live.verified && live.ready && btn('本人の確認',askToken,'','person'),
-			page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
-		live.error && div('wrap narrow',div('issue',live.error)),page==='エディター'?liveEditor():page==='定義一覧'?liveDefinitions():liveRuns());
+			canView() && page!=='エディター' && page!=='管制ビュー' && btn('管制ビュー',showBoard),page==='エディター' && work && live.verified && work.steps.some(s=>delegated(partOf(s))) && btn('子の設定',workerDirectory),page==='エディター' && work && btn('シートを書出',exportSheet),page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
+		live.error && div('wrap narrow',div('issue',live.error)),page==='管制ビュー'?controlBoard():page==='エディター'?liveEditor():page==='定義一覧'?liveDefinitions():liveRuns());
 	const back = label ? root.querySelector('[aria-label="'+CSS.escape(label)+'"]') : run && root.querySelector('[data-run="'+run+'"] button');
 	back?.focus({preventScroll:true});
 	if (back && caret) back.setSelectionRange(...caret);
@@ -167,9 +178,12 @@ if (cc) {
 	refresh().then(draw);
 	setInterval(async ()=>{
 		if (document.hidden || mode!=='cc' || page==='エディター' || typing()) return;
-		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail]);
+		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot]);
 		await refresh();
-		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail])!==before) draw();
+		if (page==='管制ビュー' && canView()) {
+			try {await boardUpdate();} catch(e) {live.error=e.message;control.snapshot=null;control.services=[];}
+		}
+		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot])!==before) draw();
 	},5000);
 	window.addEventListener('beforeunload',e=>{if (work?.dirty) e.preventDefault();});
 }

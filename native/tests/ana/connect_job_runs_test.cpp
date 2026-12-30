@@ -15,7 +15,7 @@ Json definition_of(const Json& with) {
 	for (const auto& [name, value] : with.items()) bound[name] = {{"const", value}};
 	const Json decision = {{"role", "reviewer"}, {"command", "この出来でよい"}, {"reason", "人が見て確かめる"}, {"expiresMs", 86400000}};
 	return {{"inputs", Json::object()}, {"initial", "shoot"},
-		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"with", bound}, {"maxVisits", 2},
+		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"version", "1.0.0"}, {"with", bound}, {"maxVisits", 2},
 									{"result", {{"finished", "look"}, {"failed", "again"}, {"cancelled", "stopped"}, {"timed_out", "failed"}}}},
 			{{"id", "look"}, {"summary", "出来を見る"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "done"}, {"denied", "shoot"}, {"expired", "stopped"}}}},
 			{{"id", "again"}, {"summary", "やり直すかを決める"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "shoot"}, {"denied", "stopped"}, {"expired", "stopped"}}}},
@@ -68,6 +68,13 @@ struct JobBench {
 		bench.runtime->tick();
 	}
 	std::size_t requests() { return world.admin_view().at("runs").size(); }
+	//要求に付いた、実行・工程・試行の番号。古い順
+	Json attempts() {
+		Json out = Json::array();
+		const auto view = world.admin_view();
+		for (const auto& run : view.at("runs")) out.insert(out.begin(), run.at("workflowAttempt"));
+		return out;
+	}
 	std::string last_state() { return world.admin_view().at("runs").at(0).at("state"); }
 	//予約された物を起動し、ランナーが受けて動かす
 	concordia::test::FakeRunner runner() {
@@ -98,6 +105,7 @@ LAPILLI_TEST("a registered job runs once, and a person sends it back") {
 	for (const auto choice : {DecisionChoice::deny, DecisionChoice::allow}) {
 		auto runner = b.runner();
 		LAPILLI_CHECK_EQ(runner.claim(), std::string());
+		LAPILLI_CHECK_EQ(runner.work.at("workflowAttempt").at("attempt").get<int>(), choice == DecisionChoice::deny ? 1 : 2);	//ランナーが受け取る番号
 		LAPILLI_CHECK_EQ(runner.report().status, 200);
 		b.later();
 		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("shoot"));	//終わるまでは進まない
@@ -109,6 +117,7 @@ LAPILLI_TEST("a registered job runs once, and a person sends it back") {
 	}
 	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::completed);
 	LAPILLI_CHECK_EQ(b.requests(), std::size_t{2});	//戻した分だけ、もう 1 回
+	LAPILLI_CHECK_EQ(b.attempts(), Json::array({{{"workflowRunId", id}, {"nodeId", "shoot"}, {"attempt", 1}}, {{"workflowRunId", id}, {"nodeId", "shoot"}, {"attempt", 2}}}));
 	LAPILLI_CHECK_EQ(b.world.starts.load(), 2);
 }
 

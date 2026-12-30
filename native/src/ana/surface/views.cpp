@@ -223,6 +223,12 @@ Json runs_view(Runtime& runtime, std::int64_t limit) {
 	return {{"runs", std::move(runs)}};
 }
 
+std::string replay_problem(LedgerTx& tx, const Run& run) {
+	const auto work = ledger::work(tx, run.work);
+	if (!work || work->basis || work->publication) return "タスクか公開に結び付いた実行は、そのタスクから始め直す";
+	return run.started_by == "event" ? "知らせで始まった実行は、同じ知らせからしか始まらない" : "";
+}
+
 std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 	std::optional<Json> out;
 	std::vector<std::pair<std::size_t, std::string>> agents;	//kicks の何番目か → 走行の実行
@@ -237,9 +243,13 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 		auto& head = (*out)["run"];
 		put(head, "parent", run->parent);
 		put(head, "requester", run->requester);
+		if (run->replay_of) head["replayOf"] = *run->replay_of;
 		head["startedBy"] = run->started_by;
 		head["flowRev"] = run->flow_rev;
 		head["met"] = run->met;
+		(*out)["outputs"] = request_rows(Engine::outputs_of(*run, flow));
+		//同じ版と同じ入力でもう一度動かせるか。仕事や公開に結び付いた物は、結び付け直しが要るので出さない
+		(*out)["canReplay"] = is_terminal(run->status) && replay_problem(tx, *run).empty();
 		if (run->cancel) (*out)["cancel"] = cancel_json(*run->cancel);
 		if (const auto work = ledger::work(tx, run->work); work && work->publication) (*out)["publication"] = evidence_json(ledger::evidence(tx, *work));
 

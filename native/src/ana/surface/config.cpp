@@ -166,6 +166,31 @@ std::optional<ContractError> read_providers(const Json& value, Config& out) {
 	return r.error();
 }
 
+std::optional<ContractError> read_gate(const Json& value, const std::string& path, const fs::path& base, Config& out) {
+	ObjectReader r(value, path, {"project", "policy", "sheet"});
+	workflows::GateRule rule;
+	rule.project = r.id("project");
+	const auto policy = r.text("policy");
+	const auto sheet = r.text("sheet");
+	if (r.ok() && !out.workflow_projects.contains(rule.project)) r.fail("project", "workflows.projects に無いプロジェクト");
+	if (!r.ok()) return r.error();
+	auto read = read_json(base / policy, r.at("policy"));
+	if (!read) return read.error();
+	rule.policy = std::move(*read);
+	const auto kept = read_json(base / sheet, r.at("sheet"));
+	if (!kept) return kept.error();
+	ObjectReader s(*kept, r.at("sheet"), {"group", "title", "definition"});
+	if (const Json* definition = s.member("definition")) rule.definition = *definition;
+	if (!s.ok()) return s.error();
+	if (const auto problem = workflows::gate_problem(rule, r.at("policy"))) return problem;
+	const auto same = [&rule](const workflows::GateRule& known) {
+		return known.project == rule.project && known.policy.at("issuer") == rule.policy.at("issuer") && known.policy.at("artifact") == rule.policy.at("artifact");
+	};
+	if (std::ranges::any_of(out.gates, same)) return ContractError{r.at("policy"), "同じプロジェクトの同じ成果物に、決まりが 2 つある"};
+	out.gates.push_back(std::move(rule));
+	return std::nullopt;
+}
+
 std::optional<ContractError> read_document(const fs::path& path, const SecretReader& take_secret, Config& out) {
 	const auto document = read_json(path, "CONCORDIA_ANA_CONFIG");
 	if (!document) return document.error();
@@ -188,8 +213,10 @@ std::optional<ContractError> read_document(const fs::path& path, const SecretRea
 		if (const auto error = read_providers(*providers, out)) r.adopt(*error);
 	}
 	if (const Json* workflows = r.optional_member("workflows")) {
-		ObjectReader w(*workflows, r.at("workflows"), {"projects"});
+		ObjectReader w(*workflows, r.at("workflows"), {"projects", "schedules", "gates"});
 		out.workflow_projects = read_set(w, "projects", is_id, "プロジェクト");
+		if (w.has("schedules")) out.workflow_schedules = w.boolean("schedules");
+		each(w, "gates", [&out, &base](const Json& item, const std::string& at) { return read_gate(item, at, base, out); });
 		if (!w.ok()) r.adopt(*w.error());
 	}
 	if (const Json* wire = r.optional_member("wire"); wire != nullptr && r.ok()) {

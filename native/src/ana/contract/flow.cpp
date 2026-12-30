@@ -11,6 +11,8 @@ namespace concordia::ana {
 namespace {
 
 constexpr std::size_t kMaxStates = 64;
+constexpr std::int64_t kMinEveryMs = 60000;
+constexpr std::int64_t kMaxEveryMs = 31 * kMaxDurationMs;
 
 bool result_key(std::string_view key) {
 	return key == "timed_out" || is_name(key);
@@ -51,21 +53,43 @@ Checked<DecisionSpec> read_decision(const Json& value, const std::string& path) 
 	return out;
 }
 
+//{名前: {type, required, values?, of?, from}}
+void read_outputs(ObjectReader& r, const Json& value, std::map<std::string, OutputSpec>& out) {
+	if (!value.is_object()) return r.fail("outputs", "map が要る");
+	Json fields = value;
+	std::map<std::string, Binding> from;
+	for (const auto& item : value.items()) {
+		const auto at = r.at("outputs") + "." + item.key();
+		if (!item.value().is_object() || !item.value().contains("from")) return r.fail("outputs", "from が要る: " + item.key());
+		auto binding = read_binding(item.value().at("from"), at + ".from");
+		if (!binding) return r.adopt(binding.error());
+		from.emplace(item.key(), std::move(*binding));
+		fields[item.key()].erase("from");
+	}
+	auto typed = parse_fields(fields, r.at("outputs"));
+	if (!typed) return r.adopt(typed.error());
+	for (auto& [name, field] : *typed) out.emplace(name, OutputSpec{std::move(field), std::move(from.at(name))});
+}
+
 Checked<FlowState> read_state(const Json& value, const std::string& path) {
-	ObjectReader r(value, path, {"id", "summary", "ask", "with", "decision", "result", "expect", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs", "end"});
+	ObjectReader r(value, path, {"id", "summary", "ask", "version", "with", "decision", "result", "expect", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs", "end"});
 	FlowState out;
 	out.id = r.name("id");
 	out.summary = r.text("summary");
 	if (r.has("end")) {
 		const auto end = parse_run_status(r.one_of("end", {"completed", "failed", "cancelled", "timed_out"}));
 		out.end = end;
-		for (const char* key : {"ask", "with", "decision", "result", "expect", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs"}) {
+		for (const char* key : {"ask", "version", "with", "decision", "result", "expect", "retry", "repoll", "fallback", "maxVisits", "stalledAfterMs"}) {
 			if (r.has(key)) r.fail(key, "終端の状態には書けない");
 		}
 		if (!r.ok()) return std::unexpected(*r.error());
 		return out;
 	}
 	if (r.has("ask")) out.ask = r.subject("ask");
+	if (r.has("version")) {
+		out.version = r.text("version");
+		if (r.ok() && !parse_version(*out.version)) r.fail("version", "主題の版 (1.0.0 の形) が要る");
+	}
 	read_bindings(r, "with", out.with);
 	read_bindings(r, "expect", out.expect);
 	if (const Json* decision = r.optional_member("decision")) {
@@ -119,7 +143,7 @@ Checked<FlowState> read_state(const Json& value, const std::string& path) {
 	out.stalled_after_ms = r.optional_integer("stalledAfterMs", 1, kMaxDurationMs).value_or(out.stalled_after_ms);
 	if (r.ok()) {
 		if (!out.ask && !out.decision) r.fail_here("ask・decision・end のどれかが要る");
-		if (!out.ask && (!out.with.empty() || !out.expect.empty() || out.retry || out.repoll || r.has("fallback"))) r.fail_here("人の判断だけの状態に with・expect・retry・repoll・fallback は書けない");
+		if (!out.ask && (!out.with.empty() || !out.expect.empty() || out.retry || out.repoll || out.version || r.has("fallback"))) r.fail_here("人の判断だけの状態に version・with・expect・retry・repoll・fallback は書けない");
 	}
 	if (!r.ok()) return std::unexpected(*r.error());
 	return out;
@@ -168,13 +192,13 @@ const FlowState* FlowDefinition::state(std::string_view id) const {
 }
 
 Checked<FlowDefinition> parse_flow(const Json& value) {
-	ObjectReader r(value, "flow", {"flow", "rev", "summary", "start", "inputs", "initial", "states", "criteria", "publication"});
+	ObjectReader r(value, "flow", {"flow", "rev", "summary", "start", "inputs", "outputs", "initial", "states", "criteria", "publication"});
 	FlowDefinition out;
 	out.flow = r.name("flow");
 	out.rev = r.integer("rev", 1, kMaxSafeInteger);
 	out.summary = r.text("summary");
 	if (const Json* start = r.member("start")) {
-		ObjectReader s(*start, r.at("start"), {"by", "on", "once"});
+		ObjectReader s(*start, r.at("start"), {"by", "on", "once", "every"});
 		if (const Json* by = s.array("by", 0, 2)) {
 			for (const auto& item : *by) {
 				if (item == "person") out.by_person = true;
@@ -191,6 +215,14 @@ Checked<FlowDefinition> parse_flow(const Json& value) {
 				}
 			}
 		}
+		if (const Json* every = s.optional_member("every")) {
+			ObjectReader e(*every, s.at("every"), {"ms", "inputs"});
+			EverySpec spec{e.integer("ms", kMinEveryMs, kMaxEveryMs), Json::object()};
+			if (const Json* given = e.member("inputs")) spec.inputs = *given;
+			if (!e.ok()) s.adopt(*e.error());
+			else if (!out.by_schedule) s.fail("every", "by に schedule が要る");
+			out.every = std::move(spec);
+		}
 		if (s.has("once")) out.once_per_entity = s.one_of("once", {"entity"}) == "entity";
 		if (s.ok() && !out.by_person && !out.by_schedule && out.on.empty()) s.fail_here("始めるきっかけが無い");
 		if (!s.ok()) r.adopt(*s.error());
@@ -200,6 +232,7 @@ Checked<FlowDefinition> parse_flow(const Json& value) {
 		if (fields) out.inputs = std::move(*fields);
 		else r.adopt(fields.error());
 	}
+	if (const Json* outputs = r.optional_member("outputs")) read_outputs(r, *outputs, out.outputs);
 	out.initial = r.name("initial");
 	if (const Json* states = r.array("states", 2, kMaxStates)) {
 		std::size_t index = 0;
@@ -267,6 +300,7 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 			continue;
 		}
 		if (action->lifecycle.state != LifeState::active) fail(at + ".ask", "新しい run では使えない (廃止予定か廃止): " + *state.ask);
+		if (state.version && *state.version != action->version.text()) fail(at + ".version", "部品の版が違う。定義は " + *state.version + "、つながっているのは " + action->version.text());
 		actions[state.id] = action;
 		for (const auto& [name, need] : action->needs) {
 			if (need.required && !state.with.contains(name)) fail(at + ".with", "必須の入力が無い: " + name);
@@ -329,6 +363,10 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 			const bool version = field.type == FieldType::commit || field.type == FieldType::hash || field.type == FieldType::artifact;
 			if (version && !state->expect.contains(name)) fail("flow." + criterion.state + ".expect", "完了条件に使う読取は、読んだ版を照合する: " + name);
 		}
+	}
+	if (flow.every) {
+		if (auto error = check_values(flow.inputs, flow.every->inputs, "flow.start.every.inputs")) errors.push_back(std::move(*error));
+		if (flow.once_per_entity) fail("flow.start.every", "対象 (entity) を決められないので、周期では始められない");
 	}
 	if (!errors.empty()) return errors;
 
@@ -418,7 +456,21 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 		else if (!same_type(*give, need)) fail(at, "型が合わない");
 		else if (need.required && !give->required) fail(at, "省略できる値を必須の入力に繋いでいる");
 	};
+	const auto given_somewhere = [&](const std::string& name, const Field& need) {
+		return std::ranges::any_of(actions, [&](const auto& item) {
+			return std::ranges::any_of(item.second->outcomes, [&](const Outcome& outcome) {
+				const auto found = outcome.gives.find(name);
+				return found != outcome.gives.end() && same_type(found->second, need);
+			});
+		});
+	};
 	for (const auto& state : flow.states) {
+		if (state.end == RunStatus::completed) {
+			for (const auto& [name, output] : flow.outputs) {
+				if (!output.field.required && output.from.source == Binding::Source::ref && given_somewhere(output.from.name, output.field)) continue;
+				check_binding("flow.outputs." + name, name, output.from, output.field, state.id);
+			}
+		}
 		if (flow.publication && state.end == RunStatus::completed) {
 			const Field id{FieldType::id, true, {}, {}};
 			const Field commit{FieldType::commit, true, {}, {}};

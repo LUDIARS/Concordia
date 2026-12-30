@@ -106,6 +106,8 @@ struct Operator {
 	}
 
 	Outcome start(const Json& body) const;
+	Outcome again(const std::string& run, const Json& body) const;
+	Outcome started(const StartRequest& request) const;
 	Outcome act(const std::string& run, std::string_view action, const Json& body) const;
 	Outcome answer(const std::string& decision, const Json& body) const;
 	Outcome receive_transfer(const std::string& work, const Json& body) const;
@@ -171,6 +173,10 @@ Outcome Operator::start(const Json& body) const {
 		request.basis = std::move(*basis);
 	}
 	if (request.title.empty()) return refuse(422, "invalid_input", "taskId が無いときは title が要る");
+	return started(request);
+}
+
+Outcome Operator::started(const StartRequest& request) const {
 	const auto started = runtime.engine().start(request);
 	if (!started) {
 		std::string message = started.error().message;
@@ -178,6 +184,39 @@ Outcome Operator::start(const Json& body) const {
 		return refuse(status_of_start(started.error().code), started.error().code, std::move(message));
 	}
 	return Json{{"run", run_summary(runtime, started->run)}, {"existing", started->existing}};
+}
+
+Outcome Operator::again(const std::string& id, const Json& body) const {
+	ObjectReader r(body, "body", {"startKey"});
+	StartRequest request;
+	request.person = person;
+	request.start_key = r.id("startKey");
+	if (!r.ok()) return invalid(*r.error());
+	std::optional<Run> before;
+	std::string problem;
+	runtime.read([&](LedgerTx& tx) {
+		before = ledger::run(tx, id);
+		if (!before) return;
+		problem = replay_problem(tx, *before);
+		const auto work = ledger::work(tx, before->work);
+		request.title = work ? work->title : before->flow;
+	});
+	if (!before) return refuse(404, "run_not_found", "run が無い");
+	if (!operates(before->project)) return refuse(403, "forbidden", "このプロジェクトのフローを始める役割が無い");
+	if (!is_terminal(before->status)) problem = "まだ終わっていない";
+	if (!problem.empty()) return refuse(409, "not_possible_now", problem);
+	const auto flows = runtime.engine().flows();
+	const auto now = std::ranges::find(flows, before->flow, &FlowDefinition::flow);
+	if (now == flows.end() || now->digest != before->flow_digest) {
+		return refuse(409, "version_changed", "この実行は v" + std::to_string(before->flow_rev) + " で動いた。もう一度動かすには、その版を動かせる版にする" + (now == flows.end() ? "" : " (いまは v" + std::to_string(now->rev) + ")"));
+	}
+	request.project = before->project;
+	request.flow = before->flow;
+	request.flow_digest = before->flow_digest;
+	request.entity = before->entity;
+	request.inputs = before->inputs;
+	request.replay_of = before->id;
+	return started(request);
 }
 
 Outcome Operator::act(const std::string& run, std::string_view action, const Json& body) const {
@@ -303,6 +342,7 @@ std::function<Outcome(const Operator&, const Json&)> operation_of(const Runtime&
 	if (path[0] == "runs" && (action == "cancel" || action == "pause" || action == "resume" || action == "recheck" || action == "reauthenticate")) {
 		return [id, action](const Operator& by, const Json& body) { return by.act(id, action, body); };
 	}
+	if (path[0] == "runs" && action == "again") return [id](const Operator& by, const Json& body) { return by.again(id, body); };
 	if (path[0] == "works" && action == "transfer-receipt") return [id](const Operator& by, const Json& body) { return by.receive_transfer(id, body); };
 	if (path[0] == "works" && action == "rebase") return [id](const Operator& by, const Json& body) { return by.rebase(id, body); };
 	return {};

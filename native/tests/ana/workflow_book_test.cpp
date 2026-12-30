@@ -18,7 +18,12 @@ Json body(const std::string& summary = "人が確かめる") {
 		{"criteria", Json::array()}};
 }
 workflows::Draft draft(const std::string& title = "公開の確認") { return {"p1", {}, 0, "release", title, body()}; }
-void open_p1(surface::Config& config, surface::RuntimeDeps&) { config.workflow_projects = {"p1"}; }
+std::int64_t clock_now = 1798600000000;
+void open_p1(surface::Config& config, surface::RuntimeDeps& deps) {
+	config.workflow_projects = {"p1"};
+	config.workflow_schedules = true;
+	deps.now = [] { return clock_now; };
+}
 
 struct BookBench {
 	SurfaceBench bench{open_p1};
@@ -126,11 +131,68 @@ LAPILLI_TEST("a version that does not fit is kept but not run") {
 	BookBench b;
 	auto unknown = draft();
 	unknown.body["states"][0]["ask"] = "nobody.answers.this";
+	LAPILLI_CHECK_EQ(code(b.book.save(unknown, "owner-1")), std::string("invalid"));	//部品の版を書かない定義は受けない
+	unknown.body["states"][0]["version"] = "1.0.0";
 	const auto saved = b.book.save(unknown, "owner-1").value();
 	const auto refused = b.book.activate(saved.uid, 1, saved.digest, "owner-1");
 	LAPILLI_CHECK_EQ(code(refused), std::string("unready"));
 	LAPILLI_CHECK(!refused.error().errors.empty());
 	LAPILLI_CHECK_EQ(b.book.find(saved.uid)->active, std::int64_t{0});
+}
+
+LAPILLI_TEST("a workflow starts by itself, one at a time") {
+	constexpr std::int64_t kHour = 3600000;
+	BookBench b;
+	auto timed = draft();
+	timed.body["every"] = {{"ms", kHour}, {"inputs", Json::object()}};
+	const auto missing = b.book.save(timed, "owner-1").value();
+	LAPILLI_CHECK_EQ(code(b.book.activate(missing.uid, 1, missing.digest, "owner-1")), std::string("unready"));	//周期のときの入力も、型と必須を見る
+	timed = draft("周期の確認");
+	timed.body["every"] = {{"ms", 1000}, {"inputs", {{"build", "b7"}}}};
+	LAPILLI_CHECK_EQ(code(b.book.save(timed, "owner-1")), std::string("invalid"));	//1 分より短くはできない
+	timed.body["every"]["ms"] = kHour;
+	const auto saved = b.book.save(timed, "owner-1").value();
+	LAPILLI_CHECK_EQ(b.book.activate(saved.uid, 1, saved.digest, "owner-1")->next_at, clock_now + kHour);
+	const auto runs = [&b] {
+		std::vector<Run> out;
+		b.bench.runtime->read([&out](LedgerTx& tx) { out = ledger::recent_runs(tx, 50); });
+		return out;
+	};
+	b.bench.runtime->tick();
+	LAPILLI_CHECK(runs().empty());
+	clock_now += kHour;
+	b.bench.runtime->tick();
+	b.bench.runtime->tick();
+	LAPILLI_CHECK_EQ(runs().size(), std::size_t{1});
+	const auto first = runs().front();
+	LAPILLI_CHECK_EQ(first.started_by, std::string("schedule"));
+	LAPILLI_CHECK(first.requester.empty());
+
+	clock_now += kHour;	//人の答えを待っている間は、次を始めない
+	b.bench.runtime->tick();
+	LAPILLI_CHECK_EQ(runs().size(), std::size_t{1});
+	LAPILLI_CHECK(!b.book.find(saved.uid)->schedule_note.empty());
+	LAPILLI_CHECK(b.bench.runtime->engine().cancel(first.id, {"owner-1", true}, "requested").has_value());
+
+	clock_now += 10 * kHour + 5;	//止まっていた間の回は、まとめて出し直さない
+	b.bench.runtime->tick();
+	b.bench.runtime->tick();
+	LAPILLI_CHECK_EQ(runs().size(), std::size_t{2});
+	LAPILLI_CHECK(b.book.find(saved.uid)->schedule_note.empty());
+	LAPILLI_CHECK(b.book.find(saved.uid)->next_at > clock_now && b.book.find(saved.uid)->next_at <= clock_now + kHour);
+
+	LAPILLI_CHECK_EQ(b.book.stop(saved.uid, "owner-1")->next_at, std::int64_t{0});
+	clock_now += 3 * kHour;
+	b.bench.runtime->tick();
+	LAPILLI_CHECK_EQ(runs().size(), std::size_t{2});
+}
+
+LAPILLI_TEST("the schedule is closed unless the config opens it") {
+	SurfaceBench bench([](surface::Config& config, surface::RuntimeDeps&) { config.workflow_projects = {"p1"}; });
+	auto timed = draft();
+	timed.body["every"] = {{"ms", 3600000}, {"inputs", {{"build", "b7"}}}};
+	const auto saved = bench.runtime->workflows()->save(timed, "owner-1").value();
+	LAPILLI_CHECK_EQ(code(bench.runtime->workflows()->activate(saved.uid, 1, saved.digest, "owner-1")), std::string("unready"));
 }
 
 LAPILLI_TEST("the chosen version is back after a restart") {

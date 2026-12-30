@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS ana_job_runs (
   input_hash  TEXT NOT NULL,
   pin         TEXT NOT NULL,
   submission  TEXT NOT NULL,
+  wf_run      TEXT NOT NULL,
+  wf_node     TEXT NOT NULL,
+  wf_attempt  INTEGER NOT NULL,
   request_id  TEXT,
   mark        TEXT NOT NULL,
   note        TEXT NOT NULL,
@@ -137,7 +140,7 @@ Json job_presets(session_runs::Ledger& ledger) {
 }
 
 JobRuns::JobRuns(lapilli::sqlite::Database db, JobRunsDeps deps) : db_(std::move(db)), deps_(std::move(deps)) {
-	if (deps_.ledger == nullptr || !deps_.owner_started || !deps_.now || !deps_.new_id) throw std::invalid_argument("job runs: a dependency is missing");
+	if (deps_.ledger == nullptr || !deps_.owner_started || !deps_.place_of || !deps_.now || !deps_.new_id) throw std::invalid_argument("job runs: a dependency is missing");
 	auto catalog = parse_catalog(job_runs_catalog());
 	if (!catalog) throw std::logic_error("job runs: " + catalog.error().text());
 	catalog_ = std::move(*catalog);
@@ -170,11 +173,12 @@ JobRuns::Row JobRuns::read_row(const lapilli::sqlite::Statement& s) {
 		if (!result) throw std::runtime_error("job runs: broken result");
 		row.result = std::move(*result);
 	}
+	row.place = {s.column_text(17), s.column_text(18), s.column_int64(19)};
 	return row;
 }
 
 std::optional<JobRuns::Row> JobRuns::find(std::string_view where, const std::vector<std::string>& args) {
-	auto stmt = db_.prepare("SELECT execution, project, kick, attempt, pin, submission, request_id, mark, note, cancel_id, status, seq, effect, accepted_at, started_at, observed_at, result "
+	auto stmt = db_.prepare("SELECT execution, project, kick, attempt, pin, submission, request_id, mark, note, cancel_id, status, seq, effect, accepted_at, started_at, observed_at, result, wf_run, wf_node, wf_attempt "
 							"FROM ana_job_runs WHERE " + std::string(where));
 	int index = 0;
 	for (const auto& arg : args) stmt.bind(++index, arg);
@@ -246,8 +250,9 @@ JobRuns::Found JobRuns::refresh(Row row) {
 		save(row);
 		return {std::move(row), std::nullopt};
 	} else {
-		const auto submission = session_runs::parse_submission(row.submission);
+		auto submission = session_runs::parse_submission(row.submission);
 		if (!submission.value) throw std::runtime_error("job runs: broken submission");
+		submission.value->workflow_attempt = row.place;
 		auto answer = deps_.ledger->submit(*submission.value);
 		using Kind = session_runs::SubmitAnswer::Kind;
 		if (answer.kind == Kind::Halted) {
@@ -320,6 +325,8 @@ CallResult<ExecuteReply> JobRuns::accept(const ExecuteRequest& request) {
 	const auto execution = deps_.new_id("exec");
 	const auto at = deps_.now();
 	const auto& args = request.args;
+	const auto place = deps_.place_of(request.target.kick);
+	if (!place) return std::unexpected(refused(ErrorCode::precondition_failed, "この働きかけが、どの実行のどの工程の物か分からない"));
 	Json input = Json::object();
 	if (args.contains("item")) input["item"] = args.at("item");
 	const Json submission = {{"schemaVersion", 1}, {"idempotencyKey", execution}, {"ledgerEpoch", deps_.ledger->status().epoch},
@@ -327,10 +334,10 @@ CallResult<ExecuteReply> JobRuns::accept(const ExecuteRequest& request) {
 		{"workflow", {{"id", args.at("workflow")}, {"version", args.at("version")}, {"definitionHash", args.at("definition")}}}, {"service", args.at("service")}, {"operation", args.at("operation")},
 		{"profile", args.at("profile")}, {"target", args.at("target")}, {"input", std::move(input)}};
 	if (const auto parsed = session_runs::parse_submission(lapilli::json::stringify(submission)); !parsed.value) return std::unexpected(refused(ErrorCode::invalid_argument, parsed.error));
-	auto insert = db_.prepare("INSERT INTO ana_job_runs (execution, tenant, project, idem, attempt, kick, input_hash, pin, submission, mark, note, status, seq, effect, accepted_at, observed_at) "
-							  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'accepted', 1, 'none', ?, ?)");
+	auto insert = db_.prepare("INSERT INTO ana_job_runs (execution, tenant, project, idem, attempt, kick, input_hash, pin, submission, wf_run, wf_node, wf_attempt, mark, note, status, seq, effect, accepted_at, observed_at) "
+							  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'accepted', 1, 'none', ?, ?)");
 	insert.bind_all(execution, request.ctx.tenant, request.ctx.project, request.idem, request.target.attempt, request.target.kick, request.input_hash,
-		lapilli::json::stringify(to_json(request.target.pin)), lapilli::json::stringify(submission), at, at);
+		lapilli::json::stringify(to_json(request.target.pin)), lapilli::json::stringify(submission), place->run, place->node, place->attempt, at, at);
 	insert.run();
 	return reply_of(refresh(find("execution = ?", {execution}).value()));
 }

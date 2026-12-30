@@ -86,6 +86,7 @@ async function startWork(entry) {
 		const startKey = crypto.randomUUID();	// one dialog is one start, however often it is sent
 		const fields = Object.entries(version.flow.inputs).map(([name,f])=>{
 			const label = name+' ／ '+(typeNames[f.type]||f.type);
+			if (name.startsWith('private-') && f.type==='id') return privateField(name+' ／ 自由記述',v=>{values[name]=v;});
 			if (f.type==='bool') values[name]=false;
 			const box = f.type==='bool' ? select(label,[['false','いいえ'],['true','はい']],'false',v=>{values[name]=v==='true';}) :
 				f.type==='enum' ? select(label,[['','選ぶ'],...f.values.map(v=>[v,v])],'',v=>{values[name]=v;}) :
@@ -119,7 +120,7 @@ function entryCard(entry) {
 			btn('版',()=>versionsOf(entry),'','list'),btn('編集',()=>editLatest(entry),'','eye'),btn('始める',()=>startWork(entry),'main','play',{disabled:!entry.startable})));
 }
 function liveDefinitions() {
-	return div('wrap narrow',div('bar',el('h1',{},'定義一覧'),btn('新規作成',createWork,'main','add')),div('soft intro','この Cc に保存した版です。「動かせる」版だけが、始めたときに使われます。'),
+	return div('wrap narrow',div('bar',el('h1',{},'定義一覧'),div('inline',btn('シートを取込',importSheet,'','list'),btn('新規作成',createWork,'main','add'))),div('soft intro','この Cc に保存した版です。「動かせる」版だけが、始めたときに使われます。'),
 		filters(live.entries),live.entries.filter(matches).map(entryCard),!live.entries.length && div('sheet',live.ready?'まだありません。新規作成から始めてください。':'読み込んでいます。'));
 }
 const tones = {running:['act','▶'],waiting_person:['hold','◇'],blocked:['bad','!'],paused:['quiet','‖'],cancelling:['hold','…'],completed:['good','✓'],failed:['bad','✕'],cancelled:['quiet','−'],timed_out:['hold','◷']};
@@ -140,7 +141,7 @@ function runDetail(r) {
 	const d = live.detail;
 	if (d?.run.id!==r.id) return div('history',tag('soft','読み込んでいます。'));
 	const open = live.decisions.filter(x=>x.run===r.id);
-	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.map(q=>pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
+	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
 			x.canAnswer?div('actions',btn('拒否',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'deny'})),btn('許可',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'allow'}),'main','check')):
 				live.verified?div('soft',x.role+' の役割の人が答えます。'):div('actions',btn('本人の確認をして答える',askToken,'main','person')))),
 		d.run.replayOf && div('soft','前の実行を、同じ版と同じ入力でもう一度動かしたもの'),
@@ -166,8 +167,8 @@ function drawLive() {
 	const label = at?.getAttribute('aria-label'), run = at?.closest('[data-run]')?.dataset.run;
 	const caret = at?.tagName==='INPUT' && at.type==='text' ? [at.selectionStart,at.selectionEnd] : null;
 	root.replaceChildren(topBar(tag('soft',live.verified?'本人と確かめられています':''),!live.verified && live.ready && btn('本人の確認',askToken,'','person'),
-			page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
-		live.error && div('wrap narrow',div('issue',live.error)),page==='エディター'?liveEditor():page==='定義一覧'?liveDefinitions():liveRuns());
+			canView() && page!=='エディター' && page!=='管制ビュー' && btn('管制ビュー',showBoard),page==='エディター' && work && live.verified && work.steps.some(s=>partOf(s)?.summary?.includes('delegation /')) && btn('子の設定',workerDirectory),page==='エディター' && work && btn('シートを書出',exportSheet),page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
+		live.error && div('wrap narrow',div('issue',live.error)),page==='管制ビュー'?controlBoard():page==='エディター'?liveEditor():page==='定義一覧'?liveDefinitions():liveRuns());
 	const back = label ? root.querySelector('[aria-label="'+CSS.escape(label)+'"]') : run && root.querySelector('[data-run="'+run+'"] button');
 	back?.focus({preventScroll:true});
 	if (back && caret) back.setSelectionRange(...caret);
@@ -177,9 +178,12 @@ if (cc) {
 	refresh().then(draw);
 	setInterval(async ()=>{
 		if (document.hidden || mode!=='cc' || page==='エディター' || typing()) return;
-		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail]);
+		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot]);
 		await refresh();
-		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail])!==before) draw();
+		if (page==='管制ビュー' && canView()) {
+			try {await boardUpdate();} catch(e) {live.error=e.message;control.snapshot=null;control.services=[];}
+		}
+		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot])!==before) draw();
 	},5000);
 	window.addEventListener('beforeunload',e=>{if (work?.dirty) e.preventDefault();});
 }

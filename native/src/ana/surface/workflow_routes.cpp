@@ -70,7 +70,7 @@ Json list(Runtime& runtime, const Person& person) {
 	Json entries = Json::array();
 	for (const auto& entry : runtime.workflows()->entries()) entries.push_back(entry_json(runtime, person, entry));
 	Json projects = Json::array();
-	for (const auto& project : runtime.config().workflow_projects) projects.push_back({{"project", project}, {"edit", may(runtime, person, kEditor, project)}, {"publish", may(runtime, person, kPublisher, project)}, {"start", may(runtime, person, kOperatorRole, project)}});
+	for (const auto& project : runtime.config().workflow_projects) projects.push_back({{"project", project}, {"edit", may(runtime, person, kEditor, project)}, {"publish", may(runtime, person, kPublisher, project)}, {"operate", may(runtime, person, kOperatorRole, project)}});
 	return {{"workflows", std::move(entries)}, {"projects", std::move(projects)}, {"schedules", runtime.config().workflow_schedules}, {"viewer", {{"verified", person.verified}}}};
 }
 

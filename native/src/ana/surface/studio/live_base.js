@@ -47,6 +47,7 @@ async function partsOf(project) {
 	return live.parts[project];
 }
 const mayEdit = project => live.projects.some(p=>p.project===project && p.edit);
+const operates = project => live.projects.some(p=>p.project===project && p.operate);
 const partOf = step => step.ask ? live.parts[work.project]?.actions.find(a=>a.subject===step.ask) : null;
 
 // A draft keeps the states as they are saved, so that nothing the screen does not show is lost.

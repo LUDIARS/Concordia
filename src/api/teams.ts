@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
-import { TeamRoleNames } from "../discord/team-role-setup.js";
-import { RESERVED_TEAM_CHANNEL_NAMES } from "../discord/team-surface-names.js";
+import { TeamRoleNames } from "../team-role-assignments/request.js";
+import { RESERVED_TEAM_CHANNEL_NAMES } from "../team-channel-layout/surface-names.js";
 import { normalizeExtraChannelNames } from "../team-channel-layout/extra-channel-names.js";
 import type { TeamMetrics, TeamMetricsRepo } from "../db/team-metrics-repo.js";
 import type { TeamRow, TeamsRepo } from "../db/teams-repo.js";

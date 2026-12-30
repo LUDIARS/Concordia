@@ -9,7 +9,7 @@
  * する (C-2〜C-5 で呼ぶ側を口へ移すと、 この入口の呼び出しが減っていく)。
  *
  * SQLite に固有の決まり: 口のトランザクションの操作はすべて同期で終わるので、 正しく書いたトランザクションは
- * イベントループへ戻らない。 戻ったら (setImmediate が走ったら)、 DB 以外のものを await した印として
+ * イベントループへ戻らない。 マイクロタスクの列を抜けたら、 DB 以外のものを await した印として
  * TransactionLimitError (`yielded`) で止める。 Postgres では往復のたびにイベントループへ戻るので
  * この確かめ方は使えないが、 ここで直したコードはそのまま Postgres でも短いトランザクションになる。
  *
@@ -29,7 +29,8 @@ const STATEMENT_CACHE_LIMIT = 256;
 
 // テストの偽の時計 (vi.useFakeTimers) に差し替えられる前の本物を持つ。 偽の時計の中でも確かめ方を変えない。
 const realSetImmediate = globalThis.setImmediate;
-const realClearImmediate = globalThis.clearImmediate;
+const realQueueMicrotask = globalThis.queueMicrotask;
+const realNextTick = process.nextTick;
 
 interface SqliteConnectionState {
   readonly database: Database.Database;
@@ -77,9 +78,9 @@ function createSqliteDriver(database: Database.Database, raw: RawSqliteAccess, g
     raw.exec(mode === "write" ? "BEGIN IMMEDIATE" : "BEGIN");
     gate.enterTransaction();
     let yielded = false;
-    const marker = realSetImmediate(() => {
-      yielded = true;
-    });
+    // BEGIN の直後に nextTick を置くと、最初の await の続きより先に走る。
+    // マイクロタスク内で予約すれば、DB の Promise 列の後、満期のタイマーや I/O より前に走る。
+    realQueueMicrotask(() => realNextTick(() => { yielded = true; }));
     let released = false;
     const connection: DbDriverConnection = {
       query,
@@ -99,7 +100,6 @@ function createSqliteDriver(database: Database.Database, raw: RawSqliteAccess, g
       release() {
         if (released) return;
         released = true;
-        realClearImmediate(marker);
         gate.leaveTransaction();
       },
     };

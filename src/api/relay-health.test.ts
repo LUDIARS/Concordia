@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildRelayHealthSnapshot } from "../discord/relay-health/stall-snapshot.js";
 import { relayHealthRouter } from "./relay-health.js";
 import { createRelayDropRecorder } from "../discord/relay-health/drop-recorder.js";
 import type { RelayStallRepo } from "../discord/relay-health/stall-repo.js";
@@ -17,7 +18,7 @@ describe("GET /v1/discord/relay-health", () => {
   it("returns the stalled session with its undelivered count and no body text", async () => {
     const drops = createRelayDropRecorder();
     drops.record({ sessionId: "lictor-aaaaaaaa-1", reason: "no_webhook", path: "session.message" });
-    const app = relayHealthRouter({ repo: repoWith([{ id: 1, ts: NOW_MS / 1000 - 1000, deliveredTs: null }]), drops, now: () => NOW_MS });
+    const app = relayHealthRouter({ snapshot: (nowSec) => buildRelayHealthSnapshot({ nowSec, repo: repoWith([{ id: 1, ts: NOW_MS / 1000 - 1000, deliveredTs: null }]), drops }), now: () => NOW_MS });
     const res = await app.request("/relay-health");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -27,7 +28,7 @@ describe("GET /v1/discord/relay-health", () => {
   });
 
   it("is read-only: only GET exists", async () => {
-    const app = relayHealthRouter({ repo: repoWith([]), drops: createRelayDropRecorder(), now: () => NOW_MS });
+    const app = relayHealthRouter({ snapshot: (nowSec) => buildRelayHealthSnapshot({ nowSec, repo: repoWith([]), drops: createRelayDropRecorder() }), now: () => NOW_MS });
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
       const res = await app.request("/relay-health", { method });
       expect(res.status).toBe(404);

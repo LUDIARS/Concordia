@@ -9,20 +9,15 @@ import type { DbQueryable } from "../db/port/types.js";
 import type { OneShotRunner } from "../rules/render-patrol.js";
 import { loadCorpus } from "./corpus.js";
 import { knowledgeSearchRequestStore } from "./request-store.js";
-import { runKnowledgeSearch, type KnowledgeSearchInput, type SearchReplyPort } from "./search-use-case.js";
+import type { KnowledgeSearchRuntime } from "./runtime-port.js";
+import { runKnowledgeSearch } from "./search-use-case.js";
 import { knowledgeSearchTagStore } from "./tag-store.js";
 import { attachTags, tagNextDocuments } from "./tagger.js";
-import { startKnowledgeTrial, type TrialOutcome, type TrialSpawnPort } from "./trial.js";
+import { startKnowledgeTrial } from "./trial.js";
 
 export const KNOWLEDGE_SEARCH_TAG_TICK_MS = 5 * 60_000;
 
-export interface KnowledgeSearchRuntime {
-  search(input: KnowledgeSearchInput, reply: SearchReplyPort): ReturnType<typeof runKnowledgeSearch>;
-  /** タグ付与を 1 回進める。 */
-  tagTick(): Promise<number>;
-  /** 「セッションを起動して試す」 (KS-11)。 */
-  trial(input: { requestId: number; authorized: boolean }, spawner: TrialSpawnPort): Promise<TrialOutcome>;
-}
+export type { KnowledgeSearchRuntime };
 
 export function buildKnowledgeSearchRuntime(deps: { db: DbQueryable; runner: OneShotRunner; nowSec?: () => number; log?: { warn(message: string): void } }): KnowledgeSearchRuntime {
   const nowSec = deps.nowSec ?? (() => Math.floor(Date.now() / 1000));

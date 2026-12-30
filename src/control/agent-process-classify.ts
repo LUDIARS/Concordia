@@ -19,12 +19,20 @@
  * 起動子は wt / OpenConsole / 将来のランチャと増え続けるため、拒否リストに足すのではなく
  * 許可リストにする: 実行ファイル (コマンドラインの先頭トークン、および取れる場合は
  * image 名) が node 系の時だけ分類する。
+ *
+ * 2026-12-30: Lictor の C++ 版 (`lictor.exe` / `lictor-cpp.exe`、POSIX は `lictor` /
+ * `lictor-cpp`) は node を介さず実行ファイル自身が本体になる。許可リストにこの名前を足し、
+ * 実行ファイル (先頭トークンと、取れる場合は image 名) が C++ 版 Lictor のときも `lictor` に
+ * 分類する。shell ラッパや WT 起動子は先頭トークンが cmd / WindowsTerminal なので従来どおり外れる。
  */
 
 export type AgentKind = "lictor" | "agent-client";
 
 /** agent プロセス本体として認める実行ファイル名 (basename、小文字)。 */
 const NODE_EXECUTABLE_NAMES = new Set(["node", "node.exe", "nodejs"]);
+
+/** C++ 版 Lictor の実行ファイル名 (basename、小文字)。これ自体が Lictor 本体。 */
+const NATIVE_LICTOR_EXECUTABLE_NAMES = new Set(["lictor", "lictor.exe", "lictor-cpp", "lictor-cpp.exe"]);
 
 /**
  * コマンドラインの先頭トークン (実行ファイル) を返す。`"..."` で囲まれていれば中身を返す。
@@ -41,10 +49,19 @@ export function commandExecutable(cmd: string): string {
   return trimmed.match(/^\S+/)?.[0] ?? "";
 }
 
-/** パス (Windows / POSIX 区切り両対応) の basename が node 系かを判定する。 */
+/** パス (Windows / POSIX 区切り両対応) の basename を小文字で返す。 */
+function executableBase(path: string): string {
+  return (path.split(/[\\/]/).pop() ?? "").toLowerCase();
+}
+
+/** パスの basename が node 系かを判定する。 */
 function isNodeExecutable(path: string): boolean {
-  const base = path.split(/[\\/]/).pop() ?? "";
-  return NODE_EXECUTABLE_NAMES.has(base.toLowerCase());
+  return NODE_EXECUTABLE_NAMES.has(executableBase(path));
+}
+
+/** パスの basename が C++ 版 Lictor の実行ファイルかを判定する。 */
+function isNativeLictorExecutable(path: string): boolean {
+  return NATIVE_LICTOR_EXECUTABLE_NAMES.has(executableBase(path));
 }
 
 /**
@@ -72,15 +89,19 @@ export function isShellWrapperCommand(cmd: string): boolean {
  * 孤児が絶えたと確認できるまで消さないこと。
  *
  * @param cmd プロセスのコマンドライン。
- * 実行ファイルが node 系でないプロセス (shell ラッパ、Windows Terminal 等の起動子) は、
- * コマンドラインに `lictor.mjs` を含んでいても対象外 (null) にする。
+ * 実行ファイルが node 系でも C++ 版 Lictor でもないプロセス (shell ラッパ、Windows Terminal 等の
+ * 起動子) は、コマンドラインに `lictor.mjs` / `lictor.exe` を含んでいても対象外 (null) にする。
  *
  * @param imageName 取得できる場合の image 名 (Excubitor snapshot の `name`)。
- *   取れた場合はこれも node 系であることを必須にする。
+ *   取れた場合はこれも先頭トークンと同じ種類 (node 系 / C++ 版 Lictor) であることを必須にする。
  */
 export function classifyKind(cmd: string, imageName?: string | null): AgentKind | null {
+  const executable = commandExecutable(cmd);
+  if (isNativeLictorExecutable(executable)) {
+    return !imageName || isNativeLictorExecutable(imageName) ? "lictor" : null;
+  }
   if (imageName && !isNodeExecutable(imageName)) return null;
-  if (!isNodeExecutable(commandExecutable(cmd))) return null;
+  if (!isNodeExecutable(executable)) return null;
   if (/concordia-agent-client/i.test(cmd)) return "agent-client";
   if (/lictor\.mjs/i.test(cmd)) return "lictor";
   return null;

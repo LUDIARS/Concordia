@@ -16,9 +16,9 @@
 ### バイナリ検証の範囲
 [AIFormat固定仕様](https://github.com/LUDIARS/AIFormat/blob/868fcbcd18db6cece9389c053a720366e575c64a/protocol/service-transport.md) 29、51、118–121、128–161、222–232。Celeritas 551d539022b5783d11239744d60579f4b523e96d の src/remote/web_socket_route.cpp が参照する [Portus](https://github.com/LUDIARS/Portus/blob/32659970a4f9f148aab6de10033bbf2ea40adcc7/cpp/src/chain/service_frame.cpp) と Lorica bf6e494bb709b9c567e1f73c40968e35553dffe1 の固定ソースを未改変でC++23ビルド。WSS binaryメッセージに物理フレーム1件、無圧縮、var15長・kind・16bit BE番号・body・CRC8。request=1、response=2、push=6。pendingはEND_STREAMなし、終端pushで付与。接続内番号とCcのrequestId、永続runIdを分離した。
 
-外部試験用subprotocol cc-action-lab.4のみ。アプリ操作番号65001〜65003と版1はローカル試験専用。固定8バイト要求ヘッダの認証長は双方0で、資格はhandshakeで検査。実SFPCの操作番号・serviceAuth・subjectAuth、ALPN、標準エラー・分割やGOAWAYは未検収。Cloudflare/ALBでTLS終端する入口は正式サービス間SFPC経路にできない。正式化時は外部APIのアダプターと、別の認証済み内部経路を分ける。
+外部試験用subprotocol cc-action-lab.4のみ。アプリ操作番号65001〜65003と版1はローカル試験専用。固定8バイト要求ヘッダの認証長は双方0で、資格はhandshakeで検査。実SFPCの操作番号・serviceAuth・subjectAuth、ALPN、標準エラー・分割やGOAWAYは未検収。Cloudflare/CloudFrontでTLS終端する入口は正式サービス間SFPC経路にできない。正式化時は外部APIのアダプターと、別の認証済み内部経路を分ける。
 
 ## Cloudflareの検収を分ける
 [公式ヘッダー](https://developers.cloudflare.com/fundamentals/reference/http-headers/) と [Logpush](https://developers.cloudflare.com/logs/logpush/) を参照。Cf-Rayは手掛かりで、認証や一意な業務IDとして扱わない。[HTTP Requests](https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/zone/http_requests/) のRayIDとCcのRay本体を時刻・対象と合わせ、[Access Requests](https://developers.cloudflare.com/logs/logpush/logpush-job/datasets/account/access_requests/) のRayIDは該当記録がある時だけ照合。WebSocketの個々のメッセージはCc側の記録で追跡。Cloudflare側に全フレームログがあるとは扱わない。
 
-Logpushの利用可否はデータセット別。公式資料上、Access RequestsはZero Trust Pay-as-you-goまたはZero Trust Enterprise。他製品のEnterprise契約だけでは保証されない。対象zoneとアカウントの読取口、既存job、ログ保存先の受信記録を確認できず、契約・費用・実配送は未確認。旧cc-playtest用経路を流用しない。正式検収は既存認可済みの設定で対象ホストのAccess保護とALB直達防止を確認し、必要なRayID・時刻・状態・ホストだけを照合する。クエリ、ヘッダー全体、本文、秘密を出力しない。実ログが配送先で読めるまで完了にしない。
+Logpushの利用可否はデータセット別。公式資料上、Access RequestsはZero Trust Pay-as-you-goまたはZero Trust Enterprise。他製品のEnterprise契約だけでは保証されない。対象zoneとアカウントの読取口、既存job、ログ保存先の受信記録を確認できず、契約・費用・実配送は未確認。旧cc-playtest用経路を流用しない。正式検収は既存認可済みの設定で対象ホストのAccess保護とCloudFront直達防止を確認し、必要なRayID・時刻・状態・ホストだけを照合する。クエリ、ヘッダー全体、本文、秘密を出力しない。実ログが配送先で読めるまで完了にしない。

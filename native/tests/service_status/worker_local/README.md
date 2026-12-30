@@ -1,4 +1,6 @@
 # Muse 実装入口　親Ccと起動ワーカー
+[親Cc・ExのARM64配備前検収と復旧手順](ORIGIN.ja.md)
+
 draft / UX-CC-W1・W4・W5。ここは製品の接続先を有効にしない参照実装。子から接続して自分宛の処理を受け取り、承認・資格・能力の不足時は実行を止める。製品の実装はワーカー担当が所有する。
 
 ## 実装順と確認先
@@ -16,7 +18,7 @@ draft / UX-CC-W1・W4・W5。ここは製品の接続先を有効にしない参
 | #29 c2a04317 | session_run_targets.idと検証状態、workflow、実行台帳。現行claude-cloud限定を維持。未承認のMuse/Grokマッピングは試験専用 |
 | このディレクトリ | 非公開loopback試験。試験の状態・資格発行・決裁・providerは合成。親子検収でのみ固定の /usr/bin/true を使用。実外部送信なし |
 
-製品化には正式Cr、実カード、分散台帳の排他・世代・承認失効、端末再認証、実際のproviderと配信先、ALBとCloudflareの経路・ログ到達確認が必要。合成UIの管理者と試験用の一時鍵を製品に転用しない。テスト中のログ・SQLite・画像をリポジトリに加えない。
+製品化には正式Cr、実カード、分散台帳の排他・世代・承認失効、端末再認証、実際のproviderと配信先、CloudFrontとCloudflareの経路・ログ到達確認が必要。合成UIの管理者と試験用の一時鍵を製品に転用しない。テスト中のログ・SQLite・画像をリポジトリに加えない。
 
 ## Linuxでの互換試験
 Python 3.12、g++ 14、OpenSSL、/usr/bin/chromium、nlohmann/json.hppが必要。pair/requirements.txtを専用venvで使用。DEPSは以下の固定ファイルを準備した絶対パス。check_action.shで[SHA256](pair/action-deps.sha256)を検証する。テスト自体は依存をダウンロードしない。

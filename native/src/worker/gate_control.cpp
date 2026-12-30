@@ -94,7 +94,7 @@ void GateControl::hold(std::int64_t for_ms) {
 GateControl::Said GateControl::post(const std::string& id, const std::string& frame) {
 	lapilli::http::ClientRequest request;
 	request.method = "POST";
-	request.url = place_.control.base + kCallPath;
+	request.url = place_.control.base + worker_path(place_.worker, false);
 	request.headers.emplace_back("content-type", "application/json");
 	request.headers.emplace_back("authorization", bearer(place_.token));
 	request.headers.emplace_back(kWorkerHeader, place_.worker);

@@ -37,10 +37,10 @@ server {
 	proxy_set_header Host $http_host;
 	proxy_set_header X-Origin-Verify "";
 
-	location = /worker/call {
+	location ~ "^/worker/(?:concordia_worker_[a-z0-9_]{1,33}/)?call$" {
 		proxy_pass http://127.0.0.1:@GATE@;
 	}
-	location = /worker/ws {
+	location ~ "^/worker/(?:concordia_worker_[a-z0-9_]{1,33}/)?ws$" {
 		proxy_pass http://127.0.0.1:@GATE@;
 		proxy_http_version 1.1;
 		proxy_set_header Host $http_host;

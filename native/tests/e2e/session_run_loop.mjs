@@ -21,6 +21,7 @@
 // 委託に替えた機能 (議論・デイリーゴール・ナレッジフロー・ナレッジ検索) の筋書きも、この道で動かす。機能は本物で、Discord・Slack・Notion・Actio が偽物 (products.mjs)。
 // --nexus を渡すと、ランナーが工程の終わりに本物の nexus を呼ぶところも見る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
+import { ask_worker, Entrance, listening } from './worker_fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -161,16 +162,6 @@ class LocalDoor {
 	close() { this.server.close(); }
 }
 
-// ワーカーの口に直に頼む
-async function ask_worker(path, ask) {
-	const socket = net.connect(path);
-	socket.setEncoding('utf8');
-	let line = '';
-	socket.write(`${JSON.stringify({ contract: 'cc-worker-door/1', ...ask })}\n`);
-	for await (const part of socket) line += part;
-	const answer = JSON.parse(line);
-	return { status: answer.status, body: JSON.parse(answer.body) };
-}
 
 // ワーカーと管制の間の回線。cut で全部を切り、つながらなくする
 class Wire {
@@ -191,42 +182,6 @@ class Wire {
 	}
 	cut() { this.up = false; for (const socket of this.sockets) socket.destroy(); }
 	mend() { this.up = true; }
-	close() { this.cut(); this.server.close(); }
-}
-
-// 公開の入り口のふり (トンネルや CloudFront): TLS をここで終わらせて、中の口へ平文で渡す。sockets を false にすると、WebSocket だけを通さない
-class Entrance {
-	constructor(dir, target) { this.dir = dir; this.target = target; this.lines = new Set(); this.up = true; this.sockets = kRoute === 'gate'; this.upgrades = 0; }
-	async open() {
-		this.ca = join(this.dir, 'entrance.pem');
-		const key = join(this.dir, 'entrance.key');
-		execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', this.ca], { stdio: 'ignore' });
-		this.server = tls.createServer({ key: readFileSync(key), cert: readFileSync(this.ca) }, (near) => {
-			near.on('error', () => {});
-			if (!this.up) return near.destroy();
-			near.once('data', (head) => {
-				const upgrade = String(head).startsWith('GET /worker/ws');
-				if (upgrade && !this.sockets) return near.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n');
-				if (upgrade) this.upgrades += 1;
-				const far = net.connect(this.target, '127.0.0.1');
-				for (const [socket, other] of [[near, far], [far, near]]) {
-					const line = { socket, upgrade };
-					this.lines.add(line);
-					socket.on('error', () => {}).on('close', () => { this.lines.delete(line); other.destroy(); });
-				}
-				far.write(head);
-				near.pipe(far);
-				far.pipe(near);
-			});
-		}).on('tlsClientError', () => {}).listen(0, '127.0.0.1');
-		await new Promise((done) => this.server.once('listening', done));
-		this.port = this.server.address().port;
-		this.url = `https://localhost:${this.port}`;
-		return this;
-	}
-	cut() { this.up = false; for (const { socket } of this.lines) socket.destroy(); }
-	mend() { this.up = true; }
-	allow_sockets(yes) { this.sockets = yes; if (!yes) for (const { socket, upgrade } of this.lines) if (upgrade) socket.destroy(); }
 	close() { this.cut(); this.server.close(); }
 }
 
@@ -346,7 +301,7 @@ class World {
 	async open() {
 		this.ports = {};
 		for (const name of ['cernere', 'control', 'federation', 'workers']) this.ports[name] = await free_port();
-		this.wire = kGate ? await new Entrance(this.dir, this.ports.workers).open() : await new Wire(this.ports.workers).open();
+		this.wire = kGate ? await new Entrance(this.dir, this.ports.workers, kRoute === 'gate').open() : await new Wire(this.ports.workers).open();
 		this.doors.push(this.wire);
 		if (kGate && options.nginx) {
 			const front = new Front(this.dir, this.wire, this.ports.workers);
@@ -721,12 +676,6 @@ esac
 	}
 }
 
-// そのプロセスが開いている TCP の待受
-function listening(pid) {
-	const mine = new Set(readdirSync(`/proc/${pid}/fd`).map((fd) => { try { return /^socket:\[(\d+)\]$/.exec(readlinkSync(`/proc/${pid}/fd/${fd}`))?.[1]; } catch { return undefined; } }));
-	return ['tcp', 'tcp6'].filter((name) => existsSync(`/proc/net/${name}`)).flatMap((name) => readFileSync(`/proc/net/${name}`, 'utf8').split('\n').slice(1).map((line) => line.trim().split(/\s+/)))
-		.filter((row) => row[3] === '0A' && mine.has(row[9])).map((row) => row[1]);
-}
 const alive = (pid) => { try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
 const scenarios = {
 	async normal(w) {

@@ -36,7 +36,7 @@ def contrast(page):
     })""")
     print("contrast", [(k, round(v, 2)) for k, v in ratios])
     assert all(v >= 4.5 for _, v in ratios)
-    assert {"決定的処理", "人間承認", "AI判断", "外部アクション"} <= {k for k, _ in ratios}
+    assert {"決定的処理", "人間承認", "AIに委託", "外部アクション"} <= {k for k, _ in ratios}
 
 
 def exercise(host, page, url):
@@ -97,7 +97,7 @@ def exercise(host, page, url):
     click("エディター")
     page.get_by_label("条件外").select_option("stop")
     click("共有条件を確認の後に追加")
-    page.locator(".choice").filter(has_text="AI判断").click()
+    page.locator(".choice").filter(has_text="AIに委託").click()
     assert "未設定" in page.locator("aside").inner_text()
     fits()
     contrast(page)

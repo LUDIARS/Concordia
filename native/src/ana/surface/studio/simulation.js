@@ -1,15 +1,15 @@
 // Only synthetic events. A stop appends evidence without counting the step twice.
 const conditions = {
 	play:['Pending','hold','…','自動プレイの観測待ち','合成の証跡を確認'],
-	evaluate:['判断待ち','hold','…','AI判断待ち・未設定','合成の評価を確認'],
+	evaluate:['接続待ち','hold','…','委託先が未設定。つながるまで先へ進まない','合成の評価を確認'],
 	ok:['成功','good','✓','全工程が完了','操作なし'],
 	running:['実行中','act','▶','処理中','次の結果を確認'],
 	input:['入力待ち','hold','…','確定通知の入力待ち','合成入力を補う'],
 	time:['時刻待ち','hold','◷','次の照合時刻まで待機','模擬時計を進める'],
 	dependency:['依存待ち','hold','…','Qs の応答待ち','依存先の復帰を確認'],
 	owner:['承認待ち','hold','◇','本人の判断待ち','金額と登録先を確認'],
-	ai:['判断待ち','hold','…','AI判断の結果待ち','合成の判定結果を確認'],
-	model:['失敗','bad','!','AI判断の返却型が不一致','型の再検証が必要'],
+	ai:['接続待ち','hold','…','委託先が未設定。つながるまで先へ進まない','合成の判定結果を確認'],
+	model:['失敗','bad','!','委託の結果の型が不一致','型の再検証が必要'],
 	error:['失敗','bad','!','照合結果が不明','受付記録を照合・再送しない'],
 	denied:['中止','quiet','−','本人が却下','操作なし'],
 	excluded:['中止','quiet','−','共有条件に一致しない','操作なし'],
@@ -30,7 +30,7 @@ const reasons = {
 	time:'照合間隔 1 秒・最大 6 回。次回は最終更新の 1 秒後。',
 	owner:'owner ・ 1,280円 → shopping-line（模擬）',
 	dependency:'qs.receipt.summary.read → 未応答',input:'event : id が未入力',
-	ai:'提供元・モデル未設定。合成 boolean を待機中。',excluded:'私用の確認なし（合成）'
+	ai:'委託先が未設定。合成 boolean を待機中。',excluded:'私用の確認なし（合成）'
 };
 let serial = 0;
 function record(r, status, text, detail) {

@@ -57,11 +57,11 @@ function permissionDetails(d,stepId=null) {
 		div('soft','合成参照 ・ 資格未発行 ・ 有効期限なし'));
 }
 function modelInfo(game=false) {
-	if (game) return div('model',pair('提供元','未設定'),pair('モデル','未設定'),pair('目的',steps.evaluate[3]),
+	if (game) return div('model',pair('委託先','未設定'),pair('モデル','委託先が持つ'),pair('目的',steps.evaluate[3]),
 		pair('結果型','評価・良点・改善点・不確実性'),pair('再検証','4欄と観測の根拠が必要'),div('soft','合成結果のみ ・ 呼び出しなし'));
-	return div('model',pair('提供元','未設定'),pair('モデル','未設定'),pair('目的',steps.ai[3]),
+	return div('model',pair('委託先','未設定'),pair('モデル','委託先が持つ'),pair('目的',steps.ai[3]),
 		pair('結果型','boolean（合成）'),pair('再検証','型が一致した場合のみ再開'),
-		div('soft','登録モデルなし・呼び出しなし'));
+		div('soft','この Cc では AI を動かさない・呼び出しなし'));
 }
 const dialog = document.querySelector('dialog');
 const close = () => dialog.close();
@@ -88,7 +88,7 @@ function review(d,action,on) {
 		pair('識別子',d.uid),reserved(d) ? 'Revisor 契約待ち ・ 起動不可' : isGame(d)?'Ingenium 未接続 ・ 模擬のみ':'本人限定（模擬）・ 初期オフ',
 		el('ol',{},d.order.map(id => el('li',{},nameOf(id),'　',tag('soft',describe(d,id))))),
 		d.order.includes('check') && pair('条件外',d.excluded==='stop'?'中止':'失敗'),
-		d.order.includes('ai') && div('soft','AI判断は模擬の観測点のみ。flow には含めません。'),
+		d.order.includes('ai') && div('soft','AIへの委託は模擬の観測点のみ。flow には含めません。'),
 		data ? fold('構造化データ',false,pre(data)) : div('issue',Object.values(problems(d)).join(' / ')),
 		on && div('actions',btn('キャンセル',close),btn(action,()=>{close(); on();},'main','check',{disabled:!data})));
 }

@@ -100,7 +100,7 @@ function micro(bad) {
 		div('inline section',tile(id),div('',typeTag(id),el('h3',{},nameOf(id)))),
 		bad[id] && div('issue',bad[id]),
 		el('label',{},'要約',note),
-		fold(kind(id)==='ai'?'AI判断の設定':id==='owner'?'承認の設定':'入出力と接続',true,settings(id),
+		fold(kind(id)==='ai'?'AIへの委託の設定':id==='owner'?'承認の設定':'入出力と接続',true,settings(id),
 			pair(id==='check'?'条件に一致':'次のステップ',next?nameOf(next):'完了')),
 		fold('テスト結果',!!events.length,events.length?events.map(e=>div('pair',mark(e.kind),e.text)):tag('soft','このステップは未実行です')),
 		permissionDetails(draft,id),fold('技術詳細',false,pre(tech)),id!=='start' && !isGame(draft) && arrange(id));

@@ -82,7 +82,13 @@ void ensure_instruction_schema(lapilli::sqlite::Database& db) {
 }
 
 InstructionRepository::InstructionRepository(lapilli::sqlite::Database db, InstructionPorts ports)
-	: db_(std::move(db)), ports_(std::move(ports)) {}
+	: db_(std::move(db)), ports_(std::move(ports)) {
+	// The parent delivery ledger owns retry and expiry for these rows.
+	// Opening a second consumer would return its acknowledged work to pending.
+	if (!db_.table_columns("cron_agent_deliveries").empty()) {
+		throw InstructionSchemaError("instruction delivery already managed by the parent ledger");
+	}
+}
 
 std::int64_t InstructionRepository::now_ms() const {
 	return ports_.now_ms ? ports_.now_ms() : shared::now_ms();

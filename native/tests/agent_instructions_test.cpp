@@ -69,6 +69,19 @@ Json body_json(const lapilli::http::ServerResponse& response) {
 
 } // namespace
 
+LAPILLI_TEST("instruction queue does not attach a second consumer to the parent delivery ledger") {
+	auto db = memory_db();
+	agent_instructions::ensure_instruction_schema(db);
+	db.exec("CREATE TABLE cron_agent_deliveries (instruction_id TEXT PRIMARY KEY)");
+	bool refused = false;
+	try {
+		agent_instructions::InstructionRepository legacy(std::move(db));
+	} catch (const agent_instructions::InstructionSchemaError&) {
+		refused = true;
+	}
+	LAPILLI_CHECK(refused);
+}
+
 LAPILLI_TEST("agent_instructions: register issues id and dedupe_key, poll is oldest first") {
 	Fixture f;
 	const auto first = f.repo->register_instruction(f.input("一つ目"));

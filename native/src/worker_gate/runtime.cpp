@@ -27,7 +27,7 @@ Runtime::Runtime(lapilli::sqlite::Database db, const GateConfig& config, const P
 	  relay_({.has_scope = {}, .workers = {}, .serves = [this](const std::string& worker, const std::string& site) { return tokens_.serves(worker, site); }, .authority_open = [] { return true; }, .now_ms = parts.now_ms,
 		  .log = parts.log}),
 	  gate_({.url = config.url, .port = config.port, .now_ms = parts.now_ms, .log = parts.log}, tokens_, relay_) {
-	relay_.attach({.ledger = parts.ledger, .sites = parts.sites, .state = parts.state, .harness = parts.harness});
+	relay_.attach({.ledger = parts.ledger, .sites = parts.sites, .state = parts.state, .harness = parts.harness, .think = parts.think});
 }
 
 http::WorkerTokenRouteDeps token_routes(Runtime& runtime) {
@@ -38,12 +38,17 @@ http::WorkerTokenRouteDeps token_routes(Runtime& runtime) {
 		return http::IssuedToken{issued->token, shared::format_iso_ms(issued->expires_at)};
 	};
 	out.list = [&runtime] { return runtime.gate().workers(); };
-	out.issue = [&runtime, told](const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by) { return told(runtime.tokens().issue(worker, sites, days, by)); };
+	out.issue = [&runtime, told](const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, bool thinking) { return told(runtime.tokens().issue(worker, sites, days, by, thinking)); };
 	out.rotate = [&runtime, told](const std::string& worker, int days, const std::string& by) { return told(runtime.tokens().rotate(worker, days, by)); };
 	out.revoke = [&runtime](const std::string& worker, const std::string& by) {
 		const bool done = runtime.tokens().revoke(worker, by);
 		runtime.gate().recheck();
 		return done;
+	};
+	out.revoke_issued_by = [&runtime](const std::string& issuer, const std::string& by) {
+		auto ended = runtime.tokens().revoke_issued_by(issuer, by);
+		runtime.gate().recheck();
+		return ended;
 	};
 	out.open_request = [&runtime](const lapilli::Json& ask) -> std::optional<http::OpenedRequest> {
 		auto opened = runtime.requests().open(ask);

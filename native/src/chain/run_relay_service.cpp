@@ -107,7 +107,8 @@ CallAnswer RunRelayService::carried(RelayCall call, const std::string& worker, c
 		case RelayCall::Launcher: return launcher(worker, params);
 		case RelayCall::Attempt: return attempt(worker, params);
 		case RelayCall::State:
-		case RelayCall::Harness: break;
+		case RelayCall::Harness:
+		case RelayCall::Think: break;
 		}
 		return handed(call, worker, params);
 	} catch (const BadParams&) {
@@ -130,10 +131,11 @@ CallAnswer RunRelayService::answer(RelayCall call, const std::string& worker, co
 }
 
 CallAnswer RunRelayService::handed(RelayCall call, const std::string& worker, const Json& params) {
-	const auto body = text(params, "body", kRunRelayMaxBody);
+	const auto body = text(params, "body", call == RelayCall::Think ? kThinkMaxBody : kRunRelayMaxBody);
 	exactly(params, 1);
-	const auto& take = call == RelayCall::State ? desk_.state : desk_.harness;
-	return take ? take(worker, body) : session_runs::error_answer(503, call == RelayCall::State ? "state_not_kept" : "harness_not_kept");
+	const auto& take = call == RelayCall::State ? desk_.state : call == RelayCall::Think ? desk_.think : desk_.harness;
+	if (take) return take(worker, body);
+	return session_runs::error_answer(503, call == RelayCall::State ? "state_not_kept" : call == RelayCall::Think ? "thinking_not_open" : "harness_not_kept");
 }
 
 CallAnswer RunRelayService::launcher(const std::string& worker, const Json& params) {

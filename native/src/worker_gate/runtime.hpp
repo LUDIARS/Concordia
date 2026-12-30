@@ -24,6 +24,7 @@ public:
 		//子の状態と判定の記録を受ける所 (chain::RunRelayService::Desk)。無ければ 503
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> state{};
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> harness{};
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> think{};	//考える仕事の台帳
 		chain::WorkerSites others{};	//ほかの道のワーカー。名前と拠点を重ねない
 		std::function<std::int64_t()> now_ms;
 		std::function<void(const std::string&)> log;

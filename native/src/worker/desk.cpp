@@ -47,10 +47,11 @@ bool is_final(int status) { return status >= 400 && status < 500; }
 ControlAnswer Desk::answer(const Json& ask) {
 	if (!ask.is_object() || text(ask, "contract", 64) != kDoorContract) return error(400, "contract_unsupported");
 	const auto call = text(ask, "call", 16);
-	const auto body = text(ask, "body", std::size_t{256} * 1024);
+	const auto body = text(ask, "body", call == "think" ? chain::kThinkMaxBody : chain::kRunRelayMaxBody);
 	try {
 		if (call == "status") return said(200, status());
 		if (call == "harness") return harness(body);
+		if (call == "think") return body.empty() ? error(400, "invalid_body") : options_.control->put(chain::RelayCall::Think, body);	//中身には投稿や記事が入る。ログにも出さない
 		if (call == "declare") {
 			const auto refused = options_.capabilities->declare(body);
 			return refused.empty() ? said(200, Json{{"ok", true}}) : said(400, Json{{"error", "invalid_body"}, {"detail", refused}});

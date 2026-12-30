@@ -36,7 +36,7 @@ struct FakeControl final : Control {
 	ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) override { return take(std::string(name_of(call)), proof + "|" + body); }
 	[[nodiscard]] std::string route() const override { return "fake"; }
 	ControlAnswer recover(const std::string& body) override { return take("recover", body); }
-	ControlAnswer put(chain::RelayCall call, const std::string& body) override { return take(call == chain::RelayCall::Harness ? "harness" : "state", body); }
+	ControlAnswer put(chain::RelayCall call, const std::string& body) override { return take(call == chain::RelayCall::Harness ? "harness" : call == chain::RelayCall::Think ? "think" : "state", body); }
 	[[nodiscard]] bool connected() const override { return true; }
 	int count(const std::string& call) const {
 		int out = 0;
@@ -305,6 +305,21 @@ LAPILLI_TEST("開発ツールの判定の記録は、形を確かめてそのま
 	close["kind"] = "close";
 	close["lastSequence"] = 9;
 	LAPILLI_CHECK_EQ(world.ask("harness", close).status, 503);
+}
+
+LAPILLI_TEST("考える仕事は、読まず・控えず・送り直さずに取り次ぎ、中身を記録に出さない") {
+	World world;
+	world.control.say = [](const std::string&) { return ControlAnswer{404, R"({"error":"work_not_found"})"}; };
+	const Json ask{{"op", "part"}, {"claim", std::string(300 * 1024, 'c')}};	//口の本文の上限 (256 KiB) より長くてよい
+	const auto answer = world.ask("think", ask);
+	LAPILLI_CHECK_EQ(answer.status, 404);
+	LAPILLI_CHECK_EQ(world.control.asked.back(), "think|" + ask.dump());
+	world.control.say = [](const std::string&) { return ControlAnswer{504, R"({"error":"control_no_answer"})"}; };
+	LAPILLI_CHECK_EQ(world.ask("think", ask).status, 504);
+	LAPILLI_CHECK_EQ(world.control.count("think"), 2);
+	LAPILLI_CHECK(world.desk->deliver());
+	LAPILLI_CHECK_EQ(world.control.count("think"), 2);
+	LAPILLI_CHECK_EQ(world.desk->answer(Json{{"contract", kDoorContract}, {"call", "think"}}).status, 400);
 }
 
 LAPILLI_TEST("Nexus の申告は手元に置くだけで、管制には聞かない") {

@@ -6,6 +6,7 @@
 //   report・finish              proof (ランナーが持つ鍵) と body。finish は、実行権を聞いた時の乱数でもよい (鍵を失った取り次ぎ役のため)
 //   declare                     body。Nexus が、使えるモデルの一覧を期限付きで申告する (capabilities.hpp)
 //   harness                     body。開発ツールの判定の記録を管制へ取り次ぐ (harness_events/batch.hpp)。ここでは控えない
+//   think                       body。考える仕事を取り次ぐ (delegated-thinking)。読まない・控えない・送り直さない
 //   status                      このワーカーの様子
 // 起動と実行権は、管制に聞く前に意図を残す。残せなければ聞かない。動いたか分からない試行には、二度と許しを出さない。
 // Thread-safety: thread-safe

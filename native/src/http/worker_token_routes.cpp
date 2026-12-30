@@ -41,19 +41,23 @@ struct Ask {
 	std::string worker;
 	std::set<std::string> sites;
 	int days = 0;
+	bool thinking = false;	//考える仕事も任せる
 
 	[[nodiscard]] Json json() const {
 		Json out{{"action", action}, {"worker", worker}};
 		if (action == "issue") out["sites"] = std::vector<std::string>(sites.begin(), sites.end());
 		if (action != "revoke") out["days"] = days;
+		if (thinking) out["thinking"] = true;
 		return out;
 	}
 };
 
 std::optional<Ask> read_ask(const std::string& action, const Json& body) {
 	if (action != "issue" && action != "rotate" && action != "revoke") return std::nullopt;
-	if (body.size() != (action == "issue" ? 3 : action == "rotate" ? 2 : 1) || !body.contains("worker") || !body.at("worker").is_string()) return std::nullopt;
-	Ask out{.action = action, .worker = body.at("worker").get<std::string>(), .sites = {}, .days = 0};
+	const bool chosen = action == "issue" && body.contains("thinking");
+	if (chosen && !body.at("thinking").is_boolean()) return std::nullopt;
+	if (body.size() != (action == "issue" ? 3U + (chosen ? 1U : 0U) : action == "rotate" ? 2U : 1U) || !body.contains("worker") || !body.at("worker").is_string()) return std::nullopt;
+	Ask out{.action = action, .worker = body.at("worker").get<std::string>(), .sites = {}, .days = 0, .thinking = chosen && body.at("thinking").get<bool>()};
 	if (action == "issue") {
 		if (!body.contains("sites") || !body.at("sites").is_array()) return std::nullopt;
 		for (const auto& site : body.at("sites")) {
@@ -74,7 +78,7 @@ std::expected<Json, std::string> carry_out(const WorkerTokenRouteDeps& deps, con
 		if (!deps.revoke(ask.worker, by)) return std::unexpected("worker_not_found");
 		return Json{{"worker", ask.worker}};
 	}
-	const auto issued = ask.action == "issue" ? deps.issue(ask.worker, ask.sites, ask.days, by) : deps.rotate(ask.worker, ask.days, by);
+	const auto issued = ask.action == "issue" ? deps.issue(ask.worker, ask.sites, ask.days, by, ask.thinking) : deps.rotate(ask.worker, ask.days, by);
 	if (!issued) return std::unexpected(issued.error());
 	return Json{{"worker", ask.worker}, {"token", issued->token}, {"expiresAt", issued->expires_at}};
 }
@@ -151,6 +155,11 @@ std::optional<ServerResponse> handle_worker_tokens(const WorkerTokenRouteDeps& d
 	const auto by = signed_in(request, context);
 	if (!by) return by.error();
 	if (parts.empty()) return direct(deps, read_ask("issue", *body), *by);
+	if (parts.size() == 1 && parts[0] == "revoke-issued-by") {
+		const auto issuer = body->size() == 1 && body->contains("issuedBy") && body->at("issuedBy").is_string() ? body->at("issuedBy").get<std::string>() : std::string();
+		if (issuer.empty()) return error_response(400, "invalid_body");
+		return private_json(200, Json{{"ok", true}, {"workers", deps.revoke_issued_by(issuer, *by)}});
+	}
 	if (parts.size() != 2 || (parts[1] != "rotate" && parts[1] != "revoke") || body->contains("worker")) return error_response(404, "not_found");
 	auto named = *body;
 	named["worker"] = parts[0];

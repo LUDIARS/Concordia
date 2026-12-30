@@ -55,6 +55,17 @@ describe("WorkerTokens", () => {
     await vi.waitFor(() => expect(sent.map(([path]) => path)).toEqual(["", "/concordia_worker_office/revoke", ""]));
   });
 
+  it("ある人が出した物を、 確かめてからまとめて取り消す", async () => {
+    const { sent, call } = fake({ "/revoke-issued-by": { workers: ["concordia_worker_office"] } });
+    render(<WorkerTokens call={call} />);
+    const card = await screen.findByRole("article", { name: "concordia_worker_office" });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await vi.waitFor(() => expect((within(card).getByRole("button", { name: /全部取り消す/ }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(card).getByRole("button", { name: /全部取り消す/ }));
+    expect((await screen.findByRole("status")).textContent).toContain("1 台");
+    expect(sent).toContainEqual(["/revoke-issued-by", { issuedBy: "user-1" }]);
+  });
+
   it("端末からの頼みは、 合言葉で中身を見てから許す", async () => {
     const { sent, call } = fake({ "/requests/ABCD-2345": { action: "issue", worker: "concordia_worker_vm", sites: ["a"], days: 30 }, "/requests/ABCD-2345/approve": { state: "approved" } });
     render(<WorkerTokens call={call} />);

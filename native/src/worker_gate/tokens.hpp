@@ -41,11 +41,13 @@ public:
 		std::int64_t expires_at = 0;
 	};
 	//by は、Cernere でログインした人の利用者の番号。できなければ理由の語
-	std::expected<Issued, std::string> issue(const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by);
-	//新しい物を出し、前の物は短い間だけ残す。拠点は変えない
+	std::expected<Issued, std::string> issue(const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, bool thinking = false);
+	//新しい物を出し、前の物は短い間だけ残す。拠点と、考える仕事を任せるかは変えない
 	std::expected<Issued, std::string> rotate(const std::string& worker, int days, const std::string& by);
 	//全部をその場で終わらせる。使える物が無ければ false
 	bool revoke(const std::string& worker, const std::string& by);
+	//その人が出した、まだ使える物を全部終わらせる (辞めた人の分など)。終わらせたワーカーの名前
+	std::vector<std::string> revoke_issued_by(const std::string& issuer, const std::string& by);
 
 	struct Holder {
 		std::string worker;
@@ -56,6 +58,8 @@ public:
 	//その番号が、まだ使えるか
 	bool live(const std::string& id);
 	bool serves(const std::string& worker, const std::string& site);
+	//チームの投稿や記事が入る「考える仕事」を渡してよいか。拠点の仕事とは別に、出す時に選ぶ
+	bool thinks(const std::string& worker);
 	//ワーカーごとの一覧。平文もハッシュも出さない
 	lapilli::Json view();
 
@@ -68,9 +72,10 @@ private:
 		std::int64_t issued_at = 0;
 		std::int64_t expires_at = 0;
 		std::int64_t last_used_at = 0;
+		bool thinking = false;
 	};
 	void reload();
-	std::expected<Issued, std::string> add(org::Tx& tx, const std::string& worker, const lapilli::Json& sites, int days, const std::string& by) const;
+	std::expected<Issued, std::string> add(org::Tx& tx, const std::string& worker, const lapilli::Json& sites, int days, const std::string& by, bool thinking) const;
 
 	org::Store store_;
 	Options options_;

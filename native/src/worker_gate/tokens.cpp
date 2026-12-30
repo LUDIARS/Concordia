@@ -25,7 +25,13 @@ constexpr std::int64_t kUsedEveryMs = 60'000;
 constexpr const char* kLive = "ended_at IS NULL AND expires_at>?";
 
 constexpr const char* kSchema = "CREATE TABLE worker_tokens (id TEXT PRIMARY KEY, worker TEXT NOT NULL, sites TEXT NOT NULL, token_sha256 TEXT NOT NULL UNIQUE, issued_by TEXT NOT NULL, "
-								"issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_used_at INTEGER, ended_at INTEGER, ended_by TEXT)";
+								"issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_used_at INTEGER, ended_at INTEGER, ended_by TEXT, thinking INTEGER NOT NULL DEFAULT 0)";
+
+void ensure_schema(lapilli::sqlite::Database& db) {
+	org::ensure_table(db, "worker_tokens", kSchema);
+	//欄を足す前に作られた表。前に出した物には任せない
+	if (const auto columns = db.table_columns("worker_tokens"); std::ranges::find(columns, "thinking") == columns.end()) db.exec("ALTER TABLE worker_tokens ADD COLUMN thinking INTEGER NOT NULL DEFAULT 0");
+}
 
 std::set<std::string> read_sites(const Json& row) {
 	std::set<std::string> out;
@@ -38,7 +44,7 @@ Json time_or_null(std::int64_t at) { return at == 0 ? Json(nullptr) : Json(share
 } // namespace
 
 Tokens::Tokens(lapilli::sqlite::Database db, Options options)
-	: store_((org::ensure_table(db, "worker_tokens", kSchema), std::move(db)), {"issued_at", "expires_at", "last_used_at", "ended_at"}), options_(std::move(options)) {
+	: store_((ensure_schema(db), std::move(db)), {"issued_at", "expires_at", "last_used_at", "ended_at", "thinking"}), options_(std::move(options)) {
 	reload();
 }
 
@@ -48,21 +54,21 @@ void Tokens::reload() {
 	for (const auto& row : found) {
 		next.emplace(row.at("token_sha256").get<std::string>(),
 			Row{.id = row.at("id").get<std::string>(), .worker = row.at("worker").get<std::string>(), .sites = read_sites(row), .issued_by = row.at("issued_by").get<std::string>(),
-				.issued_at = number(row, "issued_at"), .expires_at = number(row, "expires_at"), .last_used_at = number(row, "last_used_at")});
+				.issued_at = number(row, "issued_at"), .expires_at = number(row, "expires_at"), .last_used_at = number(row, "last_used_at"), .thinking = number(row, "thinking") == 1});
 	}
 	const std::lock_guard lock(mutex_);
 	rows_ = std::move(next);
 }
 
-std::expected<Tokens::Issued, std::string> Tokens::add(org::Tx& tx, const std::string& worker, const Json& sites, int days, const std::string& by) const {
+std::expected<Tokens::Issued, std::string> Tokens::add(org::Tx& tx, const std::string& worker, const Json& sites, int days, const std::string& by, bool thinking) const {
 	const auto now = options_.now_ms();
 	Issued out{.token = std::string(kTokenPrefix) + lapilli::crypto::base64url_encode(lapilli::crypto::random_bytes(32)), .expires_at = now + (days * kDayMs)};
-	tx.exec("INSERT INTO worker_tokens(id, worker, sites, token_sha256, issued_by, issued_at, expires_at) VALUES(?,?,?,?,?,?,?)",
-		{lapilli::crypto::random_hex(8), worker, lapilli::json::stringify(sites), lapilli::crypto::sha256_hex(out.token), by, now, out.expires_at});
+	tx.exec("INSERT INTO worker_tokens(id, worker, sites, token_sha256, issued_by, issued_at, expires_at, thinking) VALUES(?,?,?,?,?,?,?,?)",
+		{lapilli::crypto::random_hex(8), worker, lapilli::json::stringify(sites), lapilli::crypto::sha256_hex(out.token), by, now, out.expires_at, thinking ? 1 : 0});
 	return out;
 }
 
-std::expected<Tokens::Issued, std::string> Tokens::issue(const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by) {
+std::expected<Tokens::Issued, std::string> Tokens::issue(const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, bool thinking) {
 	if (!chain::is_worker_name(worker)) return std::unexpected("invalid_name");
 	if (options_.taken_names.contains(worker)) return std::unexpected("name_taken");
 	if (days < 1 || days > kMostTokenDays) return std::unexpected("invalid_days");
@@ -79,7 +85,7 @@ std::expected<Tokens::Issued, std::string> Tokens::issue(const std::string& work
 			workers.insert(name);
 		}
 		if (workers.size() >= kMaxWorkers) return std::unexpected("too_many_workers");
-		return add(tx, worker, Json(std::vector<std::string>(sites.begin(), sites.end())), days, by);
+		return add(tx, worker, Json(std::vector<std::string>(sites.begin(), sites.end())), days, by, thinking);
 	});
 	reload();
 	return out;
@@ -94,7 +100,7 @@ std::expected<Tokens::Issued, std::string> Tokens::rotate(const std::string& wor
 		//残すのは、今の 1 つだけ
 		tx.exec("UPDATE worker_tokens SET ended_at=?, ended_by=? WHERE worker=? AND ended_at IS NULL AND id<>?", {now, by, worker, live.front().at("id")});
 		tx.exec("UPDATE worker_tokens SET expires_at=min(expires_at, ?) WHERE id=?", {now + kTokenOverlapMs, live.front().at("id")});
-		return add(tx, worker, lapilli::json::parse(live.front().at("sites").get<std::string>()), days, by);
+		return add(tx, worker, lapilli::json::parse(live.front().at("sites").get<std::string>()), days, by, number(live.front(), "thinking") == 1);
 	});
 	reload();
 	return out;
@@ -105,6 +111,17 @@ bool Tokens::revoke(const std::string& worker, const std::string& by) {
 	const auto changed = store_.write([&](org::Tx& tx) { return tx.exec(std::string("UPDATE worker_tokens SET ended_at=?, ended_by=? WHERE worker=? AND ") + kLive, {now, by, worker, now}); });
 	reload();
 	return changed > 0;
+}
+
+std::vector<std::string> Tokens::revoke_issued_by(const std::string& issuer, const std::string& by) {
+	const auto now = options_.now_ms();
+	std::set<std::string> ended;
+	store_.write([&](org::Tx& tx) {
+		for (const auto& row : tx.query(std::string("SELECT worker FROM worker_tokens WHERE issued_by=? AND ") + kLive, {issuer, now})) ended.insert(row.at("worker").get<std::string>());
+		return tx.exec(std::string("UPDATE worker_tokens SET ended_at=?, ended_by=? WHERE issued_by=? AND ") + kLive, {now, by, issuer, now});
+	});
+	reload();
+	return {ended.begin(), ended.end()};
 }
 
 std::optional<Tokens::Holder> Tokens::open(std::string_view token) {
@@ -135,6 +152,12 @@ bool Tokens::serves(const std::string& worker, const std::string& site) {
 	return std::ranges::any_of(rows_, [&](const auto& entry) { return entry.second.worker == worker && entry.second.expires_at > now && entry.second.sites.contains(site); });
 }
 
+bool Tokens::thinks(const std::string& worker) {
+	const auto now = options_.now_ms();
+	const std::lock_guard lock(mutex_);
+	return std::ranges::any_of(rows_, [&](const auto& entry) { return entry.second.worker == worker && entry.second.expires_at > now && entry.second.thinking; });
+}
+
 Json Tokens::view() {
 	const auto now = options_.now_ms();
 	std::map<std::string, std::vector<Row>> workers;
@@ -149,7 +172,7 @@ Json Tokens::view() {
 		std::ranges::sort(rows, {}, [](const Row& row) { return std::pair(-row.issued_at, -row.expires_at); });
 		const auto& newest = rows.front();
 		Json row{{"service", name}, {"route", "gate"}, {"sites", std::vector<std::string>(newest.sites.begin(), newest.sites.end())}, {"tokenId", newest.id}, {"issuedBy", newest.issued_by},
-			{"issuedAt", shared::format_iso_ms(newest.issued_at)}, {"expiresAt", shared::format_iso_ms(newest.expires_at)}, {"lastUsedAt", time_or_null(newest.last_used_at)},
+			{"issuedAt", shared::format_iso_ms(newest.issued_at)}, {"expiresAt", shared::format_iso_ms(newest.expires_at)}, {"lastUsedAt", time_or_null(newest.last_used_at)}, {"thinking", newest.thinking},
 			{"previousUntil", rows.size() > 1 ? Json(shared::format_iso_ms(rows[1].expires_at)) : Json(nullptr)}};
 		out.push_back(std::move(row));
 	}

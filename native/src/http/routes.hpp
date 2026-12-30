@@ -33,6 +33,8 @@
 #include "http/project_code_routes.hpp"
 #include "http/deploy_routes.hpp"
 #include "http/desk_routes.hpp"
+#include "http/instructions_routes.hpp"
+#include "http/session_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
@@ -94,6 +96,10 @@ struct RouteDeps {
 	DeployRouteDeps deploy;
 	//依頼窓口と管制カードの人の捌き (P7h)。service が無ければ /v1/desk は生やさない
 	DeskRouteDeps desk;
+	//外部エージェント宛て指令キュー。repo が無ければ /v1/instructions は生やさない (CONCORDIA_INSTRUCTIONS=1)
+	InstructionRouteDeps instructions;
+	//Lictor の会話状況リレーの受け口。repo が無ければ /v1/sessions 等は生やさない (CONCORDIA_SESSIONS=1)
+	SessionRouteDeps sessions;
 };
 
 class Routes {

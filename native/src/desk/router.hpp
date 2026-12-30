@@ -9,6 +9,9 @@
 //   - 失敗・人の判断・断り・台帳に無い: routing_issue launch (人が retry-launch で積み直す)
 //   - Actio タスクが done / cancelled: finished
 // 1 回の tick で 1 件だけ進める (TS 版と同じ)。台帳が無い構成 (solo・連合の待ち受けなし) では Actio への登録までで止まる。
+// CONCORDIA_DESK_DELIVERY=muse のときは配信先を agent_instructions へ差し替える (DeskDelivery::muse)。
+// Actio への登録はせず、spawn_id = 指令 ID、acked で claimed、done で finished へ直行、failed は launch 扱い。
+// trusted でない依頼は Muse へ流さず routing_issue=delivery で止める (受け手の絞り込みが無いため)。
 #pragma once
 #include "desk/repository.hpp"
 
@@ -31,6 +34,10 @@ struct LedgerSubmission {
 	std::string brief;
 };
 
+//配信先。ledger は既存 (Actio + 連合台帳)、muse は agent_instructions への指令登録
+//(CONCORDIA_DESK_DELIVERY=muse)。muse では Actio への登録をしない
+enum class DeskDelivery { ledger, muse };
+
 struct DeskRouterPorts {
 	std::function<std::int64_t()> now;
 	std::function<std::vector<DeskProject>()> projects;
@@ -41,6 +48,13 @@ struct DeskRouterPorts {
 	//台帳。空なら台帳なし
 	std::function<std::string(const LedgerSubmission&)> ledger_submit;
 	std::function<std::optional<LedgerSnapshot>(const std::string& task_id)> ledger_get;
+	//配信先 (既定は台帳)。muse のときは create_task / task_status / ledger_* を使わない
+	DeskDelivery delivery = DeskDelivery::ledger;
+	//Muse へ指令を登録し指令 ID を返す。同じ依頼の再登録は同じ指令を返す冪等な口にすること
+	//(dedupe_key = desk:<依頼 ID>。retry-launch の後の再投入だけは新しい指令でよい)。失敗は例外
+	std::function<std::string(const DeskRequest&, const DeskProject&)> muse_submit;
+	//指令の状態。行が無ければ nullopt。失敗は例外
+	std::function<std::optional<MuseSnapshot>(const std::string& instruction_id)> muse_get;
 	//状態・参照・確認・配達の変わった依頼 (知らせとカードの同期)
 	std::function<void(const DeskRequest&)> on_change;
 	std::function<void(const std::string&)> log;

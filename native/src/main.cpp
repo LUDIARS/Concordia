@@ -1,6 +1,7 @@
 // Concordia (C++ 版) の入口。
 // 動作モードを確かめ、Hub の設定を読み、HTTP の口と Hub の読み取りを始める。
 // 本番の Concordia と入れ替える作業 (P10) は人の指示を待つ。ここでは起動の形だけを用意する。
+#include "agent_instructions/repository.hpp"
 #include "app/health.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
@@ -43,6 +44,7 @@
 #include "pr/notices.hpp"
 #include "pr/revisor_write.hpp"
 #include "pr/submission.hpp"
+#include "sessions/repository.hpp"
 #include "shared/repo_origin.hpp"
 #include "pr/sync.hpp"
 #include "shared/secret_box.hpp"
@@ -64,6 +66,7 @@
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
 #include "http/testing_routes.hpp"
+#include "http/ws_server.hpp"
 #include "line_webhook/runtime.hpp"
 #include "hub/hub_board.hpp"
 #include "hub/hub_card_sink.hpp"
@@ -900,6 +903,78 @@ int main() {
 		return 2;
 	}
 	if (discord_notify) discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
+	//外部エージェント宛て指令キューと Lictor の会話状況リレーの受け口。Cc を Muse の VM 内でローカル起動し、
+	//  ワークフロー受付 → 指令キュー → Muse 側 hook が pending 行を検知してセッション起動、を成立させるための口。
+	//  DB があれば表を TS 版と同じ形で作るか確かめ、口は CONCORDIA_INSTRUCTIONS=1 / CONCORDIA_SESSIONS=1 のときだけ立てる。
+	//  既定は切 (TS 版と同じ表に書くので、入れ替えまでは本番で点けない)
+	const auto read_flag = [&env](const char* name, bool& enabled) {
+		const auto flag = env.get(name);
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: " << name << " must be 1 or 0\n";
+			return false;
+		}
+		enabled = flag == std::optional<std::string>("1");
+		return true;
+	};
+	bool instructions_enabled = false;
+	bool sessions_enabled = false;
+	if (!read_flag("CONCORDIA_INSTRUCTIONS", instructions_enabled)) return 2;
+	if (!read_flag("CONCORDIA_SESSIONS", sessions_enabled)) return 2;
+	if (instructions_enabled && !kept_db_path) {
+		std::cerr << "concordia: CONCORDIA_INSTRUCTIONS=1 needs CONCORDIA_DB_PATH\n";
+		return 2;
+	}
+	if (sessions_enabled && !kept_db_path) {
+		std::cerr << "concordia: CONCORDIA_SESSIONS=1 needs CONCORDIA_DB_PATH\n";
+		return 2;
+	}
+	//依頼窓口の配信先。muse のときは Actio + 連合台帳の代わりに指令キューへ積む (前提は下で確かめる)
+	bool desk_delivery_muse = false;
+	if (const auto delivery = env.get("CONCORDIA_DESK_DELIVERY")) {
+		if (*delivery == "muse") desk_delivery_muse = true;
+		else if (*delivery != "ledger") {
+			std::cerr << "concordia: CONCORDIA_DESK_DELIVERY must be muse or ledger\n";
+			return 2;
+		}
+	}
+	//project_codes 登録簿に書く口が無いため、ローカル起動では env でプロジェクトを seed できる (登録簿とマージ、env 優先)
+	std::vector<desk::DeskProject> desk_project_seed;
+	if (const auto seed = env.get("CONCORDIA_DESK_PROJECTS")) {
+		try {
+			desk_project_seed = desk::parse_desk_projects_env(*seed);
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 2;
+		}
+	}
+	std::unique_ptr<agent_instructions::InstructionRepository> instruction_repo;
+	std::unique_ptr<sessions::SessionRepository> session_repo;
+	if (kept_db_path) {
+		try {
+			auto instruction_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			agent_instructions::ensure_instruction_schema(instruction_db);
+			if (instructions_enabled) {
+				instruction_repo = std::make_unique<agent_instructions::InstructionRepository>(std::move(instruction_db));
+			}
+			auto session_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			sessions::ensure_session_schema(session_db);
+			if (sessions_enabled) session_repo = std::make_unique<sessions::SessionRepository>(std::move(session_db));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: instructions/sessions: " << error.what() << "\n";
+			return 2;
+		}
+	}
+	if (instruction_repo) {
+		deps.instructions.repo = instruction_repo.get();
+		deps.instructions.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		std::cerr << "concordia: agent instructions on (/v1/instructions; register is loopback only)\n";
+	}
+	if (session_repo) {
+		deps.sessions.repo = session_repo.get();
+		deps.sessions.now_ms = shared::now_ms;
+		deps.sessions.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		std::cerr << "concordia: sessions on (/v1/sessions, /v1/stat, /v1/monitor/conflicts, ws /ws; no chat/delegation)\n";
+	}
 	//依頼窓口 (計画の決定 44、P7h)。DB があれば desk_requests を TS 版の移行と同じ形で作るか確かめ、読む口を立てる。
 	//  受付 (新しい依頼)・人の操作・振り分け (Actio への登録と連合のタスク台帳への積み)・Discord の窓口は CONCORDIA_DESK=1 のときだけ。
 	//  TS 版と同じ desk_requests・discord_config に書くので、入れ替え (P10) までは既定で止める。Cc は LLM のセッションを起こさない
@@ -915,6 +990,10 @@ int main() {
 			std::cerr << "concordia: CONCORDIA_DESK=1 needs CONCORDIA_DB_PATH\n";
 			return 2;
 		}
+	}
+	if (desk_delivery_muse && (!desk_enabled || !instructions_enabled)) {
+		std::cerr << "concordia: CONCORDIA_DESK_DELIVERY=muse needs CONCORDIA_DESK=1 and CONCORDIA_INSTRUCTIONS=1\n";
+		return 2;
 	}
 	std::unique_ptr<desk::DeskRepository> desk_repo;
 	std::unique_ptr<desk::DeskService> desk_service;
@@ -938,11 +1017,13 @@ int main() {
 		const std::string web_base = sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
 		const std::function<std::string(const std::string&)> web_url = [web_base](const std::string& path) { return web_base + path; };
 		auto* codes_repo = project_codes.get();
-		const std::function<std::vector<desk::DeskProject>()> desk_projects = [codes_repo] {
+		const std::function<std::vector<desk::DeskProject>()> desk_projects = [codes_repo, desk_project_seed] {
 			std::vector<desk::DeskProject> out;
-			if (!codes_repo) return out;
-			for (const auto& row : codes_repo->list()) out.push_back(desk::DeskProject{row.code, row.project, row.repo_path});
-			return out;
+			if (codes_repo) {
+				for (const auto& row : codes_repo->list()) out.push_back(desk::DeskProject{row.code, row.project, row.repo_path});
+			}
+			//CONCORDIA_DESK_PROJECTS の seed を重ねる (env 優先。登録簿が空でもローカルで通せる)
+			return desk::merge_desk_projects(out, desk_project_seed);
 		};
 		federation::TaskLedger* ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
 		desk::DeskServicePorts service_ports;
@@ -1092,6 +1173,41 @@ int main() {
 					return snapshot;
 				};
 			}
+			if (desk_delivery_muse) {
+				//配信先を指令キューへ差し替える。Actio の口 (create_task 等) はこのモードでは呼ばない
+				router_ports.delivery = desk::DeskDelivery::muse;
+				auto* instructions = instruction_repo.get();
+				router_ports.muse_submit = [instructions](const desk::DeskRequest& request, const desk::DeskProject& project) {
+					agent_instructions::RegisterInput input;
+					input.agent = "muse";
+					input.type = "run_task";
+					input.title = desk::desk_task_title(request.body);
+					input.body = desk::desk_muse_brief(request, project);
+					input.params = lapilli::Json{{"dedupe_key", "desk:" + request.id},
+						{"desk_request_id", request.id}, {"project", project.code}};
+					//retry-launch の後の再投入。failed の指令は終端なので、旧指令 ID を付けた
+					//dedupe_key で新しい指令を積む。何度失敗しても辿れるよう failed の間は伸ばす
+					for (int attempt = 0; attempt < 100; ++attempt) {
+						const auto once = instructions->register_once(input);
+						if (!once.duplicate || once.existing_status != "failed") return once.id;
+						input.params["dedupe_key"] =
+							input.params["dedupe_key"].get<std::string>() + ":" + once.id;
+					}
+					throw std::runtime_error("desk muse submit: too many failed instructions for " + request.id);
+				};
+				router_ports.muse_get = [instructions](const std::string& instruction_id) -> std::optional<desk::MuseSnapshot> {
+					const auto row = instructions->find(instruction_id);
+					if (!row) return std::nullopt;
+					desk::MuseSnapshot snapshot;
+					using S = desk::MuseSnapshot::State;
+					if (row->status == "acked") snapshot.state = S::acked;
+					else if (row->status == "done") snapshot.state = S::done;
+					else if (row->status == "failed") snapshot.state = S::failed;
+					else snapshot.state = S::pending;
+					snapshot.summary = row->result_summary.value_or("");
+					return snapshot;
+				};
+			}
 			router_ports.on_change = desk_changed;
 			router_ports.log = warn;
 			desk_router = std::make_unique<desk::DeskRouter>(*desk_repo, std::move(router_ports));
@@ -1104,8 +1220,13 @@ int main() {
 					if (discord_ptr) discord_ptr->on_card(change.kind, change.card);
 				}
 			}
-			std::cerr << "concordia: desk on (/v1/desk/requests; Actio then the federation task ledger" << (ledger ? "" : " (no ledger: stops at Actio)")
-					  << (desk_discord ? "; discord desk channel" : "") << ")\n";
+			if (desk_delivery_muse) {
+				std::cerr << "concordia: desk on (/v1/desk/requests; delivery to the muse instruction queue, no Actio"
+						  << (desk_discord ? "; discord desk channel" : "") << ")\n";
+			} else {
+				std::cerr << "concordia: desk on (/v1/desk/requests; Actio then the federation task ledger" << (ledger ? "" : " (no ledger: stops at Actio)")
+						  << (desk_discord ? "; discord desk channel" : "") << ")\n";
+			}
 		}
 		deps.desk.service = desk_service.get();
 	}
@@ -1681,6 +1802,7 @@ int main() {
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
 				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
+				http::instructions_routes_need_lane(request) || http::session_routes_need_lane(request) ||
 				access.needs_lane(request);
 		},
 		lane);
@@ -1689,7 +1811,7 @@ int main() {
 	if (release_lane) {
 		auto confirm_handler = http::lane_handler(answer_request, [](const lapilli::http::ServerRequest&) { return true; }, *release_lane);
 		handler = [general = std::move(handler), confirm_handler = std::move(confirm_handler)](lapilli::http::ServerRequest&& request,
-					  lapilli::http::Responder responder) {
+					  http::Responder responder) {
 			if (http::is_confirm_action(request)) {
 				confirm_handler(std::move(request), std::move(responder));
 			} else {
@@ -1698,10 +1820,26 @@ int main() {
 		};
 	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
-	lapilli::http::Server server(options, std::move(handler));
+	//Lictor の生存通知 WS (/ws) は HTTP と同じポートで受ける必要があるため、sessions を
+	//点けたときだけ upgrade を引き取る server に替える (通常起動は lapilli のまま)
+	std::unique_ptr<lapilli::http::Server> server;
+	std::unique_ptr<http::WsHttpServer> ws_server;
+	if (session_repo) {
+		http::WsServerDeps ws_deps;
+		ws_deps.sessions = session_repo.get();
+		//公開ホストの upgrade は HTTP と同じ入口判定を通す (TS 版 webSsoAllowsUpgrade)
+		ws_deps.authorize_upgrade = [&access](const lapilli::http::ServerRequest& request) {
+			return !access.resolve(request).denied.has_value();
+		};
+		ws_deps.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		ws_server = std::make_unique<http::WsHttpServer>(options, std::move(handler), std::move(ws_deps));
+	} else {
+		server = std::make_unique<lapilli::http::Server>(options, http::lapilli_handler(std::move(handler)));
+	}
 	try {
-		const auto bound = server.listen();
-		std::cerr << "concordia: listening on " << host << ":" << bound << " (mode " << config::mode_name(mode.mode) << ")\n";
+		const auto bound = ws_server ? ws_server->listen() : server->listen();
+		std::cerr << "concordia: listening on " << host << ":" << bound << " (mode " << config::mode_name(mode.mode)
+				  << (ws_server ? ", ws /ws on the same port" : "") << ")\n";
 	} catch (const lapilli::http::ServerError& error) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 1;
@@ -1716,7 +1854,7 @@ int main() {
 		}
 	}
 	if (line_runtime) std::cerr << "concordia: line webhook relay on /hooks/line/:channel\n";
-	server.stop_on_signals();
+	if (ws_server) ws_server->stop_on_signals(); else server->stop_on_signals();
 	reader.start();
 	if (gen5_driver) gen5_driver->start();
 	if (reminders) reminders->start();
@@ -1735,7 +1873,7 @@ int main() {
 		slack_runtime->start();
 		if (slack_runtime->config().socket_mode) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
 	}
-	server.run();
+	if (ws_server) ws_server->run(); else server->run();
 	if (slack_runtime) slack_runtime->stop();
 	if (gateway) gateway->stop();
 	if (interaction_lane) interaction_lane->stop();

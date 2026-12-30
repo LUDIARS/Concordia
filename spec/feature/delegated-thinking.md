@@ -17,7 +17,7 @@ status: draft
 機能 ─ ask ─▶ 管制の台帳 ◀─ 運ぶ道 ─ ワーカー用 Cc ◀─ 同じ PC の中の口 ─ Nexus ─▶ モデル
 ```
 
-いまあるのは、機能の側の口 (`thinking/desk.hpp`) と台帳 (`thinking/ledger.hpp`) まで。運ぶ道 (ワーカーの取り次ぎ。別の枝) と Nexus にはまだつないでいない。つなぐまでは、機能の仕事は今までどおり管制の中の `ai/desk` が受ける。
+台帳 (`thinking/ledger.hpp`) から Nexus までの道はつながっている (第 4 章)。既定は切。機能の側の口 (`thinking/desk.hpp`) は、まだ台帳に向けていない。向けるまでは、機能の仕事は今までどおり管制の中の `ai/desk` が受ける。
 
 ## 1. 機能の側
 
@@ -89,13 +89,33 @@ status: draft
 | 409 `input_mismatch`・`result_conflict`・`claim_used` | 入力・前に送った答え・鍵が合わない |
 | 413 `result_too_large` | 答えが 900 KiB を超える |
 
-## 4. まだ無い物
+## 4. ワーカーの道とのつなぎ
 
-- 運ぶ道とワーカーの控え、Nexus の側。環境ごとの権限
+コードの側の名前は `SPEC-CC-DELEGATED-THINKING-RELAY` (`app/thinking_runtime.hpp`)。
+
+- `CONCORDIA_DELEGATED_THINKING=1` (既定は切) のときだけ、台帳を開いて、ワーカーの公開の道 ([worker-gate.md](worker-gate.md)) の `think` につなぐ。`CONCORDIA_WORKER_GATE_URL` も要る (無ければ起動しない)。切なら 503 `thinking_not_open`
+- 環境の名前は、ワーカーのトークンから決まる。本文で名乗っても変わらない
+- 運べるのは、トークンを出す時に「考える仕事も任せる」を選んだワーカーだけ。ほかは 403 `thinking_not_allowed`
+- 使えるトークンのどれにも任せていなければ、機能が頼んでも `closed` で断る。頼んだ後に取り消した時は、待っている仕事はそのまま待ち、持っている仕事は、任せ直せば答えが届く。届かなければ `unknown` で終わる
+- 止める順は、頼む機能 → ワーカーの道 → 台帳
+
+## 5. まだ無い物
+
+- 頼む機能のつなぎ替え
 - 頼む前に費用の上限を予約し、返ってきた使用量で精算する所。どの契約で動かすかが決まってから足す
 - 終わらせる前の取り消し
 - 台帳の様子 (`view`) を見せる画面
 
-## 5. 確かめた範囲
+## 6. 確かめた範囲
 
 `native/tests/thinking_ledger_test.cpp`: 1 件が頼んでから答えが返るまで、返事を失った聞き直しと送り直し、管制の上げ直し、期限、返事が無いとき、違う鍵と環境、形の違う答え。環境と Nexus の役は、口を直に呼んで代わりをした。AI は呼んでいない。
+
+`native/tests/thinking_runtime_test.cpp`: 道とのつなぎ。任せたトークンの有無、名前の取り違え、形の違う本文。
+
+`native/tests/e2e/session_run_loop.mjs --route gate --nexus-loop <nexus-loop> --asker <concordia_thinking_asker>`: 本物の管制・ワーカー・Nexus の通し。頼む機能の代わりに、本物の台帳のコードで同じ DB に頼む小さなプログラムを使う。Claude Code は偽物。
+
+| 場面 | 見たこと |
+|---|---|
+| `think` | 文の答え・決まった形の答え・分けて運ぶ長い入力。返事を失っても 1 回だけ動く。Web の要る仕事は待つ。ログと控えに本文が残らない |
+| `think_cut` | Nexus が途中で落ちた仕事は、二度と動かさず `unknown` で終わる。トークンを取り消すと届かず、任せ直すと考え直さずに届く。終わった仕事は、次の知らせで考えるのをやめる |
+| `think_off` | Nexus が切・管制の旗が切・任せていないワーカーの、どれでも何も考えない |

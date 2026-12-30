@@ -326,6 +326,7 @@ add_library(concordia_core STATIC
 	src/ai/desk.cpp
 	src/ai/messages.cpp
 	src/ai/price.cpp
+	src/app/thinking_runtime.cpp
 	src/thinking/desk.cpp
 	src/thinking/ledger.cpp
 	src/thinking/package.cpp
@@ -683,6 +684,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		project_codes_write
 		org_registry
 		thinking_ledger
+		thinking_runtime
 		ai_budget
 		interfaces
 		assistant_chat
@@ -734,6 +736,10 @@ if(CONCORDIA_NATIVE_TESTS)
 	add_executable(concordia_state_mirror_trial tests/e2e/state_mirror_trial.cpp)
 	target_link_libraries(concordia_state_mirror_trial PRIVATE concordia_worker)
 	concordia_configure_target(concordia_state_mirror_trial)
+	#考える仕事を頼む機能のふり (tests/e2e/session_run_loop.mjs)。CTest には入れない
+	add_executable(concordia_thinking_asker tests/e2e/thinking_asker.cpp)
+	target_link_libraries(concordia_thinking_asker PRIVATE concordia_core)
+	concordia_configure_target(concordia_thinking_asker)
 	#gh の起動のテストは身代わりの実行ファイルを gh として置く
 	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)
 	concordia_configure_target(concordia_fake_gh)

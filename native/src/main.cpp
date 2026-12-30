@@ -24,6 +24,7 @@
 #include "app/sharing_runtime.hpp"
 #include "app/gate_facts_runtime.hpp"
 #include "app/state_mirror_runtime.hpp"
+#include "app/thinking_runtime.hpp"
 #include "app/cron_runtime.hpp"
 #include "app/director_runtime.hpp"
 #include "app/reaction_runtime.hpp"
@@ -2585,6 +2586,7 @@ int main() {
 	//クラウドのセッションで 1 回だけ動かす台帳 (spec/feature/session-runs.md)。Cc からは起動しない。既定は切
 	std::unique_ptr<app::SessionRunRuntime> session_run_runtime;
 	std::unique_ptr<app::StateMirrorRuntime> state_mirror_runtime;	//子が見た状態の写し。既定は切
+	std::unique_ptr<app::ThinkingRuntime> thinking_runtime;	//考える仕事の台帳 (spec/feature/delegated-thinking.md)。既定は切
 	std::unique_ptr<worker_gate::Runtime> gate_runtime;	//公開の 443 から来るワーカーを受ける (spec/feature/worker-gate.md)。台帳より先に止める
 	try {
 		if (auto runs = app::read_session_run_config(env, config::take_secret_env, kept_db_path)) {
@@ -2602,13 +2604,24 @@ int main() {
 			deps.session_runs.workers = [relay] { return relay->workers(); };
 			std::cerr << "concordia: takes session run relays from workers on port " << chain_runtime->worker_port() << "\n";
 		}
+		if (config::read_switch(env, "CONCORDIA_DELEGATED_THINKING")) {
+			if (!gate_config) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_WORKER_GATE_URL (workers carry the thinking work to Nexus)");
+			if (!kept_db_path) throw std::runtime_error("CONCORDIA_DELEGATED_THINKING=1 needs CONCORDIA_DB_PATH");
+			thinking_runtime = std::make_unique<app::ThinkingRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), org::Clock{shared::now_ms, shared::random_uuid}, log);
+		}
+		std::function<session_runs::CallAnswer(const std::string&, const std::string&)> take_thinking;
+		if (thinking_runtime) take_thinking = [thinking = thinking_runtime.get()](const std::string& worker, const std::string& body) { return thinking->carry(worker, body); };
 		if (gate_config) {
 			if (!session_run_runtime || deps.nexus.sites == nullptr) throw std::runtime_error("CONCORDIA_WORKER_GATE_URL needs CONCORDIA_SESSION_RUNS=1 and CONCORDIA_FEDERATION_LISTEN=1");
 			gate_runtime = std::make_unique<worker_gate::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *gate_config,
-				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state,
+				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state, .think = take_thinking,
 					.loop = [loop = http::LoopCallDeps{deps.auto_loop, deps.nexus_settings, deps.nexus}](const std::string& site, const std::string& body) { return http::answer_loop_call(loop, site, body); },
 					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
 			deps.worker_tokens = worker_gate::token_routes(*gate_runtime);
+			if (thinking_runtime) {
+				thinking_runtime->serve([gate = gate_runtime.get()] { return gate->tokens().view(); });
+				std::cerr << "concordia: keeps a ledger of thinking work for the workers trusted with it; no feature asks it yet\n";
+			}
 			deps.session_runs.workers = [gate = gate_runtime.get(), others = deps.session_runs.workers] {
 				auto out = others ? others() : lapilli::Json::array();
 				for (auto& worker : gate->gate().workers()) out.push_back(std::move(worker));

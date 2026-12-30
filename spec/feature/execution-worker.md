@@ -166,7 +166,7 @@ concordia-worker check              # 公開の道で、トークンが通るか
 - 本文には、チームの投稿や記事が入る。だから、起動や結果の取り次ぎとは別の許しにした。**トークンを出す時に「考える仕事も任せる」と選んだワーカーだけ**が運べる。ほかは 403 `thinking_not_allowed`
 - 返事を失ったら、同じ `claim` で Nexus が聞き直す。ワーカーは送り直さず、控えにもログにも残さない
 - 公開の道だけ。Tailscale の道には操作を作っていないので、503 `thinking_not_open`
-- **管制の台帳は、まだつないでいない** (別の枝)。つなぐまでは、許しがあっても 503 `thinking_not_open`
+- 管制の旗 `CONCORDIA_DELEGATED_THINKING` が切 (既定) なら、許しがあっても 503 `thinking_not_open`。台帳は [管制の考える仕事を、環境の Nexus に委託する](delegated-thinking.md)
 
 ### オートループ (`loop`)
 

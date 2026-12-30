@@ -4,7 +4,7 @@
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
 //        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep] \
-//        [--nexus-loop <nexus-loop>] [--nexus <nexus>] \
+//        [--nexus-loop <nexus-loop>] [--nexus <nexus>] [--asker <concordia_thinking_asker>] \
 //        [--cli <concordia-cli>] [--cernere-build <cernere-server のフォルダ> --cernere-migrations <migrations>]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
@@ -16,6 +16,7 @@
 // 公開の道のワーカーは、管制が出したトークンで名乗る。トークンは、Cernere でログインした管理者の Cookie で、画面と同じ口から出す。
 // --cernere-build を渡すと、Cernere が本物 (C++ 版) になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
 // --nexus-loop を渡すと、オートループの筋書きも動かす (公開の道だけ。C のコンパイラー cc が要る)。Actio と Claude Code は偽物、git と作業ツリーは本物。
+// --asker も渡すと、考える仕事の筋書きも動かす。頼む機能はまだ無いので、本物の台帳のコードで同じ DB に頼む小さなプログラムが代わりをする。答えるのは偽の Claude Code。
 // --nexus を渡すと、ランナーが工程の終わりに本物の nexus を呼ぶところも見る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
@@ -141,10 +142,11 @@ class LocalDoor {
 			far.on('data', (part) => {
 				answered += part;
 				if (!answered.endsWith('\n')) return;
-				const { call } = JSON.parse(asked);
+				const { call, body } = JSON.parse(asked);
 				this.seen.push({ call, ...JSON.parse(answered) });
-				const left = this.drop.get(call) ?? 0;
-				if (left > 0) this.drop.set(call, left - 1);
+				const name = this.drop.has(call) || call !== 'think' ? call : `think ${JSON.parse(body).op}`;
+				const left = this.drop.get(name) ?? 0;
+				if (left > 0) this.drop.set(name, left - 1);
 				else near.write(answered);
 				near.end();
 			}).on('close', () => near.end());
@@ -421,8 +423,8 @@ class World {
 	}
 	// 画面から送る。管理トークンは付けない
 	screen(path, body, headers = {}) { return browse(this.ports.control, body === undefined ? 'GET' : 'POST', path, { body, headers: { cookie: this.cookie, ...headers } }); }
-	async issue(worker, sites, { days = 30, loopSite } = {}) {
-		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days, ...(loopSite ? { loopSite } : {}) });
+	async issue(worker, sites, { days = 30, loopSite, thinking } = {}) {
+		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days, ...(loopSite ? { loopSite } : {}), ...(thinking ? { thinking } : {}) });
 		assert.equal(made.status, 200, JSON.stringify(made.body));
 		return this.worker_tokens[worker] = made.body.token;
 	}
@@ -523,10 +525,7 @@ class World {
 	async open_loop({ loopSite = kSite, flags = true, mine = true } = {}) {
 		this.owner = this.web_cernere.alice ?? this.web_cernere.user.userId;
 		this.more.control = { CONCORDIA_NEXUS_OWNERS: `${kSite}=${this.owner}`, ...(flags ? { CONCORDIA_NEXUS_LOOP: '1', CONCORDIA_NEXUS_SETTINGS: '1' } : {}) };
-		await this.stop(this.worker);
-		await this.stop(this.control);
-		await this.open_control();
-		await this.sign_in();
+		await this.restart_control();
 		if (loopSite) {
 			assert.equal((await this.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
 			await this.issue(kWorker, [kSite], { loopSite });
@@ -539,14 +538,12 @@ class World {
 		git('init', '--quiet', '-b', 'main');
 		for (const [key, value] of [['user.name', 'e2e'], ['user.email', 'e2e@example.invalid'], ['commit.gpgsign', 'false']]) git('config', key, value);
 		git('commit', '--quiet', '--allow-empty', '-m', 'first');
-		writeFileSync(this.file('claude-loop.sh'), `
+		this.fake_claude('claude-loop', `
 case " $* " in
 *" --tools= "*) cat > /dev/null; echo judged >> '${this.file('judged')}'; echo '{"result":"{\\"needs_human\\":\\"no\\",\\"scope\\":\\"none\\",\\"reason\\":\\"手元の変更だけ\\"}","is_error":false}';;
 *) cat >> '${this.file('worked')}'; echo >> '${this.file('worked')}'; echo done >> made.txt; git add made.txt && git commit --quiet -m made && sleep 2 && echo '{"result":"直した","is_error":false}';;
 esac
 `);
-		// Nexus は、実行形式でない Claude Code を起動しない。上の書き付けを読む小さな実行形式にする
-		execFileSync('cc', ['-x', 'c', '-', '-o', this.file('claude-loop')], { input: `#include <unistd.h>\n#include <stdlib.h>\nint main(int n, char** v) { char** out = calloc(n + 2, sizeof *out); out[0] = "sh"; out[1] = ${JSON.stringify(this.file('claude-loop.sh'))}; for (int i = 1; i < n; ++i) out[i + 1] = v[i]; execv("/bin/sh", out); return 127; }\n` });
 		writeFileSync(this.file('owner.json'), JSON.stringify({ version: 1, owner_id: this.owner, auto_loop: { enabled: mine, projects: ['Cc'], limit: 1 } }), { mode: 0o600 });
 	}
 	nexus_loop(enabled = true) {
@@ -555,6 +552,63 @@ esac
 			loop: { enabled, card_owner: this.owner, actio: { url: this.actio.url, projects: [{ code: 'Cc', actio_project: 'p-1', folder: this.file('repo'), base: 'main' }] }, runs: { work_dir: this.file('loop-work'), claude: this.file('claude-loop'), timeout_min: 1 } },
 		}));
 		return this.start('nexus-loop', resolve(options['nexus-loop']), ['--config', this.file('loop.json')], {});
+	}
+	// 実行形式の偽の Claude Code。Nexus は、実行形式でない物を起動しないので、書き付けを読む小さな実行形式にする
+	fake_claude(name, script) {
+		writeFileSync(this.file(`${name}.sh`), script);
+		execFileSync('cc', ['-x', 'c', '-', '-o', this.file(name)], { input: `#include <unistd.h>\n#include <stdlib.h>\nint main(int n, char** v) { char** out = calloc(n + 2, sizeof *out); out[0] = "sh"; out[1] = ${JSON.stringify(this.file(`${name}.sh`))}; for (int i = 1; i < n; ++i) out[i + 1] = v[i]; execv("/bin/sh", out); return 127; }\n` });
+	}
+	async restart_control() {
+		await this.stop(this.worker);
+		await this.stop(this.control);
+		await this.open_control();
+		await this.sign_in();
+	}
+	async trust(how) {
+		if (await this.listed()) assert.equal((await this.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		await this.stop(this.worker);
+		await this.issue(kWorker, [kSite], how);
+		await this.open_worker();
+		await until('ワーカーが管制に届く', async () => (await ask_worker(this.file('worker.sock'), { call: 'reserved', site: kSite, token: this.tokens[kSite] })).status === 200);
+	}
+	// 考える仕事の一式。偽の Claude Code は、頼みの「N 秒」だけ待ってから答える
+	async open_thinking({ flag = true, thinking = true } = {}) {
+		this.more.control = flag ? { CONCORDIA_DELEGATED_THINKING: '1' } : {};
+		await this.restart_control();
+		await this.trust({ thinking });
+		mkdirSync(this.file('think-store'));
+		const answer = (more) => `{"type":"assistant","message":{"model":"claude-e2e-1","content":[]}}\n{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":2},${more}}\n`;
+		this.fake_claude('claude-think', `
+if [ "$*" = -p ]; then exit 0; fi
+cat > "${this.file('asked')}.$$"
+echo $$ >> '${this.file('thought')}'
+sleep "$(sed -n 's/.*答えるまで \\([0-9]*\\) 秒.*/\\1/p' "${this.file('asked')}.$$" | grep . || echo 0)"
+case " $* " in
+*" --json-schema "*) printf '${answer('"structured_output":{"ok":true}')}';;
+*) printf '${answer('"result":"偽の答え"')}';;
+esac
+`);
+		this.asker = this.start('asker', resolve(options.asker), [this.file('db/cc.db')], {}, 'pipe');
+		this.asker.stdout.setEncoding('utf8');
+	}
+	// 頼む機能のふり。まだなら null
+	async ask(key, prompt, more = {}) {
+		const said = new Promise((done) => {
+			let text = '';
+			const take = (part) => { text += part; if (text.endsWith('\n')) { this.asker.stdout.off('data', take); done(text); } };
+			this.asker.stdout.on('data', take);
+		});
+		this.asker.stdin.write(`${JSON.stringify({ key, prompt, ...more })}\n`);
+		return JSON.parse(await said);
+	}
+	answered(key, prompt, more, ms = 40_000) { return until(`${key} の答えが機能に届く`, () => this.ask(key, prompt, more), ms); }
+	works() {
+		const db = new DatabaseSync(this.file('db/cc.db'), { readOnly: true });
+		try { return Object.fromEntries(db.prepare('SELECT work_key, state, worker, model, usage, input, reply, reason FROM thinking_works ORDER BY created_at').all().map((row) => [row.work_key, { ...row }])); } finally { db.close(); }
+	}
+	nexus_think(enabled = true) {
+		writeFileSync(this.file('think.json'), JSON.stringify({ worker_endpoint: this.near.path, store_dir: this.file('think-store'), think: { enabled, contract: 'subscription', claude: this.file('claude-think'), parallel: 1 } }));
+		return this.start('nexus-think', resolve(options['nexus-loop']), ['--config', this.file('think.json')], {});
 	}
 	lines(name) { return this.read(name).split('\n').filter(Boolean).length; }
 	// 何も始まっていない: Actio を読まず、点検の AI も、走行も、作業ツリーも無い
@@ -1233,6 +1287,103 @@ if (kGate && options['nexus-loop']) Object.assign(scenarios, {
 		await sleep(22_000);
 		w.nothing_started();
 		return '持ち主の設定が OFF の間は、状況だけが届き、Actio も AI も使わない';
+	},
+});
+
+if (kGate && options['nexus-loop'] && options.asker) Object.assign(scenarios, {
+	// 頼む → 台帳 → ワーカー → Nexus → (偽の) Claude Code → 答えが台帳に入り、機能に 1 度だけ渡る
+	async think(w) {
+		await w.open_thinking();
+		w.nexus_think();
+		const one = await w.answered('one', '問い: ひみつの話');
+		assert.deepEqual([one.outcome, one.text, one.model], ['answered', '偽の答え', 'claude-e2e-1']);
+		assert.deepEqual([w.works().one.state, w.works().one.worker, w.works().one.input, w.works().one.reply], ['closed', kWorker, null, null]); // 渡した後は本文を残さない
+		assert.deepEqual(JSON.parse(w.works().one.usage), { input_tokens: 10, output_tokens: 2 });
+		const shaped = await w.answered('shaped', '形のある問い', { schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false } });
+		assert.deepEqual([shaped.structured, JSON.parse(shaped.text)], [true, { ok: true }]);
+		// 1 回の通信に収まらない入力は、分けて運ぶ
+		const long = 'あ'.repeat(500_000);
+		assert.equal((await w.answered('long', long)).outcome, 'answered');
+		const files = readdirSync(w.dir).filter((name) => name.startsWith('asked.'));
+		assert.equal(files.filter((name) => w.read(name).includes(long)).length, 1);
+		// 返事を失っても、二度目は動かさない
+		assert.equal(w.lines('thought'), 3);
+		for (const op of ['next', 'part', 'finish']) w.near.drop.set(`think ${op}`, 1);
+		assert.equal((await w.answered('lost', '問い')).outcome, 'answered');
+		assert.deepEqual([...w.near.drop.values()], [0, 0, 0]);
+		assert.equal(w.lines('thought'), 4);
+		await until('送り直しを、受け取り済みと答える', () => w.near.seen.some((each) => each.call === 'think' && each.body.includes('duplicate')));
+		// 個人の契約の Nexus は、Web の要る仕事を受けない。後ろの仕事は先に進む
+		assert.equal(await w.ask('web', '調べもの', { webFetchUses: 1 }), null);
+		assert.equal((await w.answered('after', '問い')).outcome, 'answered');
+		assert.equal(w.works().web.state, 'waiting');
+		const kept = ['worker.log', 'control.log', 'nexus-think.log'].map((name) => w.read(name)).join() + ['worker.db', 'think-store/nexus.db'].map((name) => readFileSync(w.file(name)).toString()).join();
+		for (const secret of ['ひみつの話', '偽の答え', w.worker_tokens[kWorker]]) assert.ok(!kept.includes(secret));
+		return '答えが機能に 1 度だけ渡り、使った数とモデルが残る。分けて運ぶ長い入力も、返事を失った時も、動くのは 1 回。Web の要る仕事は待つ。本文はどこにも残らない';
+	},
+	// 途中で落ちた・要らなくなった・トークンを取り消した
+	async think_cut(w) {
+		await w.open_thinking();
+		let nexus = w.nexus_think();
+		const began = (n) => until(`${n} 回目を考え始める`, () => w.lines('thought') === n);
+		const pid = () => Number(w.read('thought').trim().split('\n').at(-1));
+		const over = { aheadMs: 7 * 60_000 }; // 仕事の上限 1 分と、待つ 5 分を過ぎた時計
+		await w.ask('killed', '答えるまで 40 秒');
+		await began(1);
+		await w.stop(nexus, 'SIGKILL');
+		try { process.kill(pid(), 'SIGKILL'); } catch { /* もう居ない */ }
+		nexus = w.nexus_think();
+		assert.equal((await w.answered('next', '問い')).outcome, 'answered'); // 上がり直した後、次の仕事へ進む
+		assert.equal(w.lines('thought'), 2);
+		assert.equal(await w.ask('killed', '答えるまで 40 秒'), null); // 動かしたか分からない間は、待つ
+		const lost = await w.ask('killed', '答えるまで 40 秒', over);
+		assert.deepEqual([lost.outcome, lost.reason], ['failed', 'unknown']);
+		// トークンを取り消すと、答えは届かない。任せ直すと、もう 1 度考えずに届く
+		await w.ask('revoked', '答えるまで 6 秒');
+		await began(3);
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		await sleep(12_000);
+		assert.equal(await w.ask('revoked', '答えるまで 6 秒'), null);
+		assert.equal(w.works().revoked.state, 'running');
+		assert.equal(await w.ask('later', '問い'), null);
+		await sleep(3000);
+		assert.equal(w.works().later.state, 'waiting');
+		await w.trust({ thinking: true });
+		assert.equal((await w.answered('revoked', '答えるまで 6 秒', {}, 90_000)).outcome, 'answered');
+		assert.equal((await w.answered('later', '問い', {}, 90_000)).outcome, 'answered');
+		assert.equal(w.lines('thought'), 4);
+		// 終わった仕事は、次の知らせ (1 分ごと) で考えるのをやめる
+		await w.ask('ended', '答えるまで 300 秒', { timeoutMs: 600_000 });
+		await began(5);
+		assert.equal((await w.ask('ended', '答えるまで 300 秒', { aheadMs: 16 * 60_000 })).reason, 'unknown');
+		assert.ok(alive(pid()));
+		await until('考えるのをやめる', () => !alive(pid()), 80_000);
+		assert.equal((await w.answered('last', '問い')).outcome, 'answered');
+		assert.equal(w.lines('thought'), 6);
+		return '途中で落ちた仕事は二度と動かさず、管制が unknown で終える。取り消したトークンでは答えも次の仕事も通らず、任せ直すと考え直さずに届く。終わった仕事は 1 分ほどで考えるのをやめる';
+	},
+	// どれか 1 つでも切なら、考える仕事は渡らない
+	async think_off(w) {
+		await w.open_thinking({ flag: false });
+		const next = async () => { const { status, body } = await ask_worker(w.file('worker.sock'), { call: 'think', body: JSON.stringify({ op: 'next', claim: 'a'.repeat(40) }) }); return [status, body.error]; };
+		assert.equal(await w.nexus_think(false).gone, 0); // Nexus の側が切
+		assert.deepEqual(readdirSync(w.file('think-store')), []);
+		assert.equal(await w.ask('one', '問い'), null);
+		assert.deepEqual(await next(), [503, 'thinking_not_open']); // 管制の旗が切
+		let nexus = w.nexus_think();
+		await until('断られて間を空ける', () => w.near.count('think') > 0);
+		await sleep(4000);
+		await w.stop(nexus);
+		w.more.control = { CONCORDIA_DELEGATED_THINKING: '1' };
+		await w.restart_control();
+		await w.trust({});
+		assert.deepEqual(await next(), [403, 'thinking_not_allowed']); // 任せていないワーカー
+		const before = w.near.count('think');
+		nexus = w.nexus_think();
+		await until('断られて間を空ける', () => w.near.count('think') > before);
+		await sleep(4000);
+		assert.deepEqual([w.works().one.state, w.lines('thought')], ['waiting', 0]);
+		return 'Nexus が切・管制の旗が切・任せていないワーカーの、どれでも何も考えない';
 	},
 });
 

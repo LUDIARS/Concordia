@@ -155,7 +155,7 @@ CloudFront を前に置くときは、同じ機械の nginx で TLS を受ける
 | `status`・`claim`・`results` | その口の本文 | `POST /v1/nexus/loop`・`…/claims`・`…/results` |
 | `settings` | その口の本文 | `POST /v1/nexus/settings` |
 | `cards` | その口の本文 | `POST /v1/nexus/cards` |
-| `answers` | `{}` | `GET /v1/nexus/answers` |
+| `answers` | 読まない | `GET /v1/nexus/answers` |
 | `ack` | その口の本文 | `POST /v1/nexus/answers/ack` |
 
 - **だれの Nexus かは、接続の身元で決める。** トークンの「オートループを任せる拠点」が、その拠点になる。本文に拠点の欄は無く、書けば 400

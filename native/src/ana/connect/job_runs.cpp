@@ -103,7 +103,7 @@ std::string reason_text(const std::string& reason) {
 		{"workflow_disabled", "この仕事は止めてある"}, {"workflow_version_mismatch", "登録の版が変わっている"}, {"workflow_definition_mismatch", "登録の中身が変わっている"},
 		{"stopped_after_failures", "続けて失敗したので止まっている"}, {"operation_out_of_scope", "登録に無い操作"}, {"needs_human_decision", "自動で進めてよい操作ではない"},
 		{"profile_out_of_scope", "登録に無いプロファイル"}, {"target_out_of_scope", "登録に無い起動先"}, {"input_out_of_scope", "登録に無い入力"}, {"target_not_registered", "起動先が登録されていない"},
-		{"target_not_verified", "起動先がまだ確かめられていない"}, {"usage_limit", "起動先の使用量の上限に達している"}, {"same_request_active", "同じ仕事がもう動いている"},
+		{"target_not_verified", "起動先がまだ確かめられていない"}, {"not_cloud_eligible", "クラウドへ出してよい証拠が登録に無い"}, {"usage_limit", "起動先の使用量の上限に達している"}, {"same_request_active", "同じ仕事がもう動いている"},
 		{"same_request_unknown", "同じ仕事に、結果の分からない物が残っている"}, {"concurrency_limit", "同時に動かせる数の上限"}, {"daily_limit", "1 日の回数の上限"}, {"ledger_halted", "実行の台帳が止まっている"},
 		{"launch_timeout", "15 分以内に起動されなかった"}, {"claim_timeout", "起動した後、15 分以内に始まらなかった"}, {"leftover_processes", "終わったが、動かした物が片付いていない"}, {"cleanup_unknown", "終わったが、片付いたか分からない"}};
 	const auto found = known.find(reason);

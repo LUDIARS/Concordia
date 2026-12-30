@@ -112,6 +112,7 @@
 #include "http/access.hpp"
 #include "http/deploy_routes.hpp"
 #include "http/revisor_write_routes.hpp"
+#include "http/loop_call.hpp"
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
 #include "http/testing_routes.hpp"
@@ -2604,7 +2605,9 @@ int main() {
 		if (gate_config) {
 			if (!session_run_runtime || deps.nexus.sites == nullptr) throw std::runtime_error("CONCORDIA_WORKER_GATE_URL needs CONCORDIA_SESSION_RUNS=1 and CONCORDIA_FEDERATION_LISTEN=1");
 			gate_runtime = std::make_unique<worker_gate::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *gate_config,
-				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state, .others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
+				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state,
+					.loop = [loop = http::LoopCallDeps{deps.auto_loop, deps.nexus_settings, deps.nexus}](const std::string& site, const std::string& body) { return http::answer_loop_call(loop, site, body); },
+					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
 			deps.worker_tokens = worker_gate::token_routes(*gate_runtime);
 			deps.session_runs.workers = [gate = gate_runtime.get(), others = deps.session_runs.workers] {
 				auto out = others ? others() : lapilli::Json::array();

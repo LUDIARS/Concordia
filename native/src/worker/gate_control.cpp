@@ -241,7 +241,10 @@ ControlAnswer GateControl::attempt(AttemptCall call, const std::string& proof, c
 }
 
 ControlAnswer GateControl::recover(const std::string& body) { return told(ask("attempt", Json{{"call", chain::kRunRelayRecover}, {"proof", ""}, {"body", body}})); }
-ControlAnswer GateControl::put(chain::RelayCall call, const std::string& body) { return told(ask(call == chain::RelayCall::State ? "state" : call == chain::RelayCall::Think ? "think" : "harness", Json{{"body", body}})); }
+ControlAnswer GateControl::put(chain::RelayCall call, const std::string& body) {
+	const char* name = call == chain::RelayCall::State ? "state" : call == chain::RelayCall::Think ? "think" : call == chain::RelayCall::Loop ? "loop" : "harness";
+	return told(ask(name, Json{{"body", body}}));
+}
 
 bool GateControl::connected() const {
 	const std::lock_guard lock(mutex_);

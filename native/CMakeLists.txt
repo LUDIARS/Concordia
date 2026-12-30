@@ -363,6 +363,7 @@ add_library(concordia_core STATIC
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
 	src/http/worker_token_routes.cpp
+	src/http/loop_call.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
@@ -704,6 +705,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		relay_health
 		auto_loop
 		nexus_settings
+		loop_call
 		session_runs_rules
 		session_runs_flow
 		session_runs_restore

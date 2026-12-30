@@ -39,7 +39,7 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 |---|---|
 | `v` | 2 |
 | `id` | 要求の番号。答えと合わせるため |
-| `call` | `hello`・`launcher`・`attempt`・`state`・`harness` |
+| `call` | `hello`・`launcher`・`attempt`・`state`・`harness`・`think`・`loop` |
 | `params` | 取り次ぎの中身 |
 | `known` | 予約の問い合わせで、持っている答えの SHA-256。同じなら 304 で中身を返さない |
 
@@ -56,6 +56,7 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 | ワーカーの名前 | `concordia_worker_` で始まる小文字の英数字と下線、50 文字まで |
 | 任せる拠点 | 登録のある拠点だけ。1 つの拠点を 2 台に任せない |
 | 考える仕事も任せるか | 出す時に選ぶ。既定は任せない。入れ替えても変わらない |
+| オートループを任せる拠点 | 出す時に、任せる拠点の中から 1 つ選ぶ。既定は無し。入れ替えても変わらない (第 10 章) |
 | 出した人・終わらせた人 | Cernere の利用者の番号 |
 | 期限 | 1〜365 日。画面の初めの値は 90 日 |
 | 最後に使った時刻 | 1 分ごとの細かさ |
@@ -141,3 +142,31 @@ Tailscale の中の道 ([取り次ぎ](session-run-relay.md)) は残す。替わ
 - 15 秒までの答えを待つ。WebSocket は 25 秒ごとの確かめで保つ
 
 CloudFront を前に置くときは、同じ機械の nginx で TLS を受ける。設定のひな形は `native/deploy/worker-entrance.conf.in`。CloudFront が付ける合言葉の見出しが無い要求を、管制に渡す前に断る。
+
+## 10. オートループの頼み (`loop`)
+
+コードの側の名前は `SPEC-CC-WORKER-GATE-LOOP`。
+
+各自の Nexus が回すオートループ ([auto-loop-cc.md](auto-loop-cc.md)) の届け出を、ワーカーが運ぶ。契約は `cc-loop/1`、本文は `{"contract":"cc-loop/1","op":…,"params":…}` の 3 つだけ (256 KiB まで)。
+中身と答えは、拠点のトークンで名乗る口と同じ。別の判断は足さない。
+
+| `op` | `params` | 同じ中身の口 |
+|---|---|---|
+| `status`・`claim`・`results` | その口の本文 | `POST /v1/nexus/loop`・`…/claims`・`…/results` |
+| `settings` | その口の本文 | `POST /v1/nexus/settings` |
+| `cards` | その口の本文 | `POST /v1/nexus/cards` |
+| `answers` | `{}` | `GET /v1/nexus/answers` |
+| `ack` | その口の本文 | `POST /v1/nexus/answers/ack` |
+
+- **だれの Nexus かは、接続の身元で決める。** トークンの「オートループを任せる拠点」が、その拠点になる。本文に拠点の欄は無く、書けば 400
+- 拠点の持ち主は `CONCORDIA_NEXUS_OWNERS`。設定を認める・カードに答えるのは、その人だけ (道が替わっても同じ)
+
+| 答え | 意味 |
+|---|---|
+| 403 `loop_not_allowed` | トークンが、オートループを任せていない (既定) |
+| 403 `site_not_active` | 任せた拠点の登録が無い |
+| 503 `loop_not_open` | 管制がまだつないでいない。Tailscale の道はいつもこれ |
+| 503 `nexus_loop_disabled` | 旗 `CONCORDIA_NEXUS_LOOP` が切。`settings` と `cards` も含めて、どの `op` も同じ |
+| 404 `not_found` | 知らない `op` |
+
+ワーカーは中を読まず、控えず、送り直さない。送り直しは Nexus が同じ番号でする。

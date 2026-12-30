@@ -52,6 +52,7 @@ ControlAnswer Desk::answer(const Json& ask) {
 		if (call == "status") return said(200, status());
 		if (call == "harness") return harness(body);
 		if (call == "think") return body.empty() ? error(400, "invalid_body") : options_.control->put(chain::RelayCall::Think, body);	//中身には投稿や記事が入る。ログにも出さない
+		if (call == "loop") return body.empty() ? error(400, "invalid_body") : options_.control->put(chain::RelayCall::Loop, body);
 		if (call == "declare") {
 			const auto refused = options_.capabilities->declare(body);
 			return refused.empty() ? said(200, Json{{"ok", true}}) : said(400, Json{{"error", "invalid_body"}, {"detail", refused}});

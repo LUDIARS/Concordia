@@ -41,23 +41,35 @@ struct Ask {
 	std::string worker;
 	std::set<std::string> sites;
 	int days = 0;
-	bool thinking = false;	//考える仕事も任せる
+	worker_gate::Trust trust;	//出す時だけ
 
 	[[nodiscard]] Json json() const {
 		Json out{{"action", action}, {"worker", worker}};
 		if (action == "issue") out["sites"] = std::vector<std::string>(sites.begin(), sites.end());
 		if (action != "revoke") out["days"] = days;
-		if (thinking) out["thinking"] = true;
+		if (trust.thinking) out["thinking"] = true;
+		if (!trust.loop_site.empty()) out["loopSite"] = trust.loop_site;
 		return out;
 	}
 };
 
 std::optional<Ask> read_ask(const std::string& action, const Json& body) {
 	if (action != "issue" && action != "rotate" && action != "revoke") return std::nullopt;
-	const bool chosen = action == "issue" && body.contains("thinking");
-	if (chosen && !body.at("thinking").is_boolean()) return std::nullopt;
-	if (body.size() != (action == "issue" ? 3U + (chosen ? 1U : 0U) : action == "rotate" ? 2U : 1U) || !body.contains("worker") || !body.at("worker").is_string()) return std::nullopt;
-	Ask out{.action = action, .worker = body.at("worker").get<std::string>(), .sites = {}, .days = 0, .thinking = chosen && body.at("thinking").get<bool>()};
+	//任せる物は、出す時だけ書ける。書かなければ任せない
+	worker_gate::Trust trust;
+	std::size_t chosen = 0;
+	if (action == "issue" && body.contains("thinking")) {
+		if (!body.at("thinking").is_boolean()) return std::nullopt;
+		trust.thinking = body.at("thinking").get<bool>();
+		++chosen;
+	}
+	if (action == "issue" && body.contains("loopSite")) {
+		if (!body.at("loopSite").is_string() || body.at("loopSite").get<std::string>().empty()) return std::nullopt;
+		trust.loop_site = body.at("loopSite").get<std::string>();
+		++chosen;
+	}
+	if (body.size() != (action == "issue" ? 3U + chosen : action == "rotate" ? 2U : 1U) || !body.contains("worker") || !body.at("worker").is_string()) return std::nullopt;
+	Ask out{.action = action, .worker = body.at("worker").get<std::string>(), .sites = {}, .days = 0, .trust = std::move(trust)};
 	if (action == "issue") {
 		if (!body.contains("sites") || !body.at("sites").is_array()) return std::nullopt;
 		for (const auto& site : body.at("sites")) {
@@ -78,7 +90,7 @@ std::expected<Json, std::string> carry_out(const WorkerTokenRouteDeps& deps, con
 		if (!deps.revoke(ask.worker, by)) return std::unexpected("worker_not_found");
 		return Json{{"worker", ask.worker}};
 	}
-	const auto issued = ask.action == "issue" ? deps.issue(ask.worker, ask.sites, ask.days, by, ask.thinking) : deps.rotate(ask.worker, ask.days, by);
+	const auto issued = ask.action == "issue" ? deps.issue(ask.worker, ask.sites, ask.days, by, ask.trust) : deps.rotate(ask.worker, ask.days, by);
 	if (!issued) return std::unexpected(issued.error());
 	return Json{{"worker", ask.worker}, {"token", issued->token}, {"expiresAt", issued->expires_at}};
 }

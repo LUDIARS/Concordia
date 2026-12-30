@@ -55,11 +55,7 @@ Json site_json(const NexusSettingsRouteDeps& deps, const RequestContext& context
 ServerResponse receive(const NexusSettingsRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	auto caller = authenticate_nexus(deps.sites, request, context);
 	if (caller.rejection) return std::move(*caller.rejection);
-	if (!deps.enabled) return error_response(503, "nexus_settings_disabled");
-	if (!deps.approval) return error_response(503, "nexus_settings_unavailable");
-	const auto parsed = nexus::parse_settings_report(request.body);
-	if (!parsed.value) return invalid_report(parsed.error);
-	return json_response(200, deps.approval->receive(*caller.site_id, *parsed.value));
+	return take_settings(deps, *caller.site_id, request.body);
 }
 
 ServerResponse list(const NexusSettingsRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
@@ -96,6 +92,14 @@ ServerResponse decide(const NexusSettingsRouteDeps& deps, const ServerRequest& r
 }
 
 } // namespace
+
+ServerResponse take_settings(const NexusSettingsRouteDeps& deps, const std::string& site_id, const std::string& body) {
+	if (!deps.enabled) return error_response(503, "nexus_settings_disabled");
+	if (!deps.approval) return error_response(503, "nexus_settings_unavailable");
+	const auto parsed = nexus::parse_settings_report(body);
+	if (!parsed.value) return invalid_report(parsed.error);
+	return json_response(200, deps.approval->receive(site_id, *parsed.value));
+}
 
 std::optional<ServerResponse> handle_nexus_settings(const NexusSettingsRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const auto rest = path_below(request.path, kRoot);

@@ -433,6 +433,8 @@ Cc で人が承認した作業 (起動の提案・GitHub Issue) を台帳に載�
 
 ループは各自の Nexus が回し、Cc は状態の正本を持つ (計画の決定 87)。役割と、取れない理由の一覧は [auto-loop-cc.md](auto-loop-cc.md)。名乗り方と接続元の決まりは第 1 章と同じ。Cc の env `CONCORDIA_NEXUS_LOOP=1` のときだけ受ける (切なら 503 `nexus_loop_disabled`)。1 つの拠点からは 1 本ずつ順に送る。
 
+ワーカー用 Cc を置いた PC では、同じ中身をワーカーの `loop` で送れる ([worker-gate.md](worker-gate.md) 第 10 章)。その時の拠点は、ワーカーのトークンが決める。
+
 ### 11.1 状況 `POST /v1/nexus/loop`
 
 本文 (256KB まで。知らない鍵があれば報告ごと 400):

@@ -47,19 +47,7 @@ ServerResponse claim(const AutoLoopRouteDeps& deps, const std::string& site_id, 
 ServerResponse receive(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
 	auto caller = authenticate_nexus(deps.sites, request, context);
 	if (caller.rejection) return std::move(*caller.rejection);
-	if (!deps.view.enabled) return error_response(503, "nexus_loop_disabled");
-	if (!deps.view.store) return error_response(503, "nexus_loop_unavailable");
-	const auto& site_id = *caller.site_id;
-	if (rest == "claims") return claim(deps, site_id, request.body);
-	if (rest == "results") {
-		const auto parsed = auto_loop::parse_results(request.body);
-		if (!parsed.value) return invalid_report(parsed.error);
-		const auto done = deps.view.store->finish(site_id, *parsed.value);
-		return json_response(200, Json{{"ok", true}, {"recorded", done.recorded}, {"notHeld", done.not_held}});
-	}
-	const auto parsed = auto_loop::parse_loop_report(request.body);
-	if (!parsed.value) return invalid_report(parsed.error);
-	return json_response(200, Json{{"ok", true}, {"notHeld", deps.view.store->put_report(site_id, request.body, *parsed.value)}});
+	return take_loop(deps, *caller.site_id, rest == "claims" ? LoopReport::Claim : rest == "results" ? LoopReport::Results : LoopReport::Status, request.body);
 }
 
 ServerResponse release(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
@@ -93,6 +81,21 @@ ServerResponse admin(const AutoLoopRouteDeps& deps, const ServerRequest& request
 }
 
 } // namespace
+
+ServerResponse take_loop(const AutoLoopRouteDeps& deps, const std::string& site_id, LoopReport kind, const std::string& body) {
+	if (!deps.view.enabled) return error_response(503, "nexus_loop_disabled");
+	if (!deps.view.store) return error_response(503, "nexus_loop_unavailable");
+	if (kind == LoopReport::Claim) return claim(deps, site_id, body);
+	if (kind == LoopReport::Results) {
+		const auto parsed = auto_loop::parse_results(body);
+		if (!parsed.value) return invalid_report(parsed.error);
+		const auto done = deps.view.store->finish(site_id, *parsed.value);
+		return json_response(200, Json{{"ok", true}, {"recorded", done.recorded}, {"notHeld", done.not_held}});
+	}
+	const auto parsed = auto_loop::parse_loop_report(body);
+	if (!parsed.value) return invalid_report(parsed.error);
+	return json_response(200, Json{{"ok", true}, {"notHeld", deps.view.store->put_report(site_id, body, *parsed.value)}});
+}
 
 std::optional<ServerResponse> handle_auto_loop(const AutoLoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	if (const auto rest = path_below(request.path, kAdminRoot)) return admin(deps, request, context, *rest);

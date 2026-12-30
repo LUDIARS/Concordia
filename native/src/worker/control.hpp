@@ -25,7 +25,7 @@ public:
 	virtual ControlAnswer attempt(session_runs::AttemptCall call, const std::string& proof, const std::string& body) = 0;
 	//預かった結果を届ける。ランナーの鍵は持っていないので、このワーカーの名前で届ける
 	virtual ControlAnswer recover(const std::string& body) = 0;
-	//状態の写し (State)・判定の記録 (Harness)・考える仕事 (Think) を渡す。本文はそのまま
+	//状態の写し (State)・判定の記録 (Harness)・考える仕事 (Think)・オートループ (Loop) を渡す。本文はそのまま
 	virtual ControlAnswer put(chain::RelayCall call, const std::string& body) = 0;
 	//いま管制とつながっているか
 	[[nodiscard]] virtual bool connected() const = 0;

@@ -25,12 +25,15 @@ constexpr std::int64_t kUsedEveryMs = 60'000;
 constexpr const char* kLive = "ended_at IS NULL AND expires_at>?";
 
 constexpr const char* kSchema = "CREATE TABLE worker_tokens (id TEXT PRIMARY KEY, worker TEXT NOT NULL, sites TEXT NOT NULL, token_sha256 TEXT NOT NULL UNIQUE, issued_by TEXT NOT NULL, "
-								"issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_used_at INTEGER, ended_at INTEGER, ended_by TEXT, thinking INTEGER NOT NULL DEFAULT 0)";
+								"issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, last_used_at INTEGER, ended_at INTEGER, ended_by TEXT, thinking INTEGER NOT NULL DEFAULT 0, loop_site TEXT)";
 
 void ensure_schema(lapilli::sqlite::Database& db) {
+	//欄を足す前に作られた表。前に出した物には任せない。ensure_table は列の足りない表を断るので、先に足す
+	const auto columns = db.table_columns("worker_tokens");
+	for (const auto& [name, type] : {std::pair{"thinking", "INTEGER NOT NULL DEFAULT 0"}, std::pair{"loop_site", "TEXT"}}) {
+		if (!columns.empty() && std::ranges::find(columns, name) == columns.end()) db.exec(std::string("ALTER TABLE worker_tokens ADD COLUMN ") + name + " " + type);
+	}
 	org::ensure_table(db, "worker_tokens", kSchema);
-	//欄を足す前に作られた表。前に出した物には任せない
-	if (const auto columns = db.table_columns("worker_tokens"); std::ranges::find(columns, "thinking") == columns.end()) db.exec("ALTER TABLE worker_tokens ADD COLUMN thinking INTEGER NOT NULL DEFAULT 0");
 }
 
 std::set<std::string> read_sites(const Json& row) {
@@ -39,6 +42,7 @@ std::set<std::string> read_sites(const Json& row) {
 	return out;
 }
 std::int64_t number(const Json& row, const char* column) { return row.at(column).is_null() ? 0 : row.at(column).get<std::int64_t>(); }
+Trust read_trust(const Json& row) { return {.thinking = number(row, "thinking") == 1, .loop_site = row.at("loop_site").is_null() ? std::string() : row.at("loop_site").get<std::string>()}; }
 Json time_or_null(std::int64_t at) { return at == 0 ? Json(nullptr) : Json(shared::format_iso_ms(at)); }
 
 } // namespace
@@ -54,25 +58,26 @@ void Tokens::reload() {
 	for (const auto& row : found) {
 		next.emplace(row.at("token_sha256").get<std::string>(),
 			Row{.id = row.at("id").get<std::string>(), .worker = row.at("worker").get<std::string>(), .sites = read_sites(row), .issued_by = row.at("issued_by").get<std::string>(),
-				.issued_at = number(row, "issued_at"), .expires_at = number(row, "expires_at"), .last_used_at = number(row, "last_used_at"), .thinking = number(row, "thinking") == 1});
+				.issued_at = number(row, "issued_at"), .expires_at = number(row, "expires_at"), .last_used_at = number(row, "last_used_at"), .trust = read_trust(row)});
 	}
 	const std::lock_guard lock(mutex_);
 	rows_ = std::move(next);
 }
 
-std::expected<Tokens::Issued, std::string> Tokens::add(org::Tx& tx, const std::string& worker, const Json& sites, int days, const std::string& by, bool thinking) const {
+std::expected<Tokens::Issued, std::string> Tokens::add(org::Tx& tx, const std::string& worker, const Json& sites, int days, const std::string& by, const Trust& trust) const {
 	const auto now = options_.now_ms();
 	Issued out{.token = std::string(kTokenPrefix) + lapilli::crypto::base64url_encode(lapilli::crypto::random_bytes(32)), .expires_at = now + (days * kDayMs)};
-	tx.exec("INSERT INTO worker_tokens(id, worker, sites, token_sha256, issued_by, issued_at, expires_at, thinking) VALUES(?,?,?,?,?,?,?,?)",
-		{lapilli::crypto::random_hex(8), worker, lapilli::json::stringify(sites), lapilli::crypto::sha256_hex(out.token), by, now, out.expires_at, thinking ? 1 : 0});
+	tx.exec("INSERT INTO worker_tokens(id, worker, sites, token_sha256, issued_by, issued_at, expires_at, thinking, loop_site) VALUES(?,?,?,?,?,?,?,?,?)",
+		{lapilli::crypto::random_hex(8), worker, lapilli::json::stringify(sites), lapilli::crypto::sha256_hex(out.token), by, now, out.expires_at, trust.thinking ? 1 : 0, trust.loop_site.empty() ? Json(nullptr) : Json(trust.loop_site)});
 	return out;
 }
 
-std::expected<Tokens::Issued, std::string> Tokens::issue(const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, bool thinking) {
+std::expected<Tokens::Issued, std::string> Tokens::issue(const std::string& worker, const std::set<std::string>& sites, int days, const std::string& by, const Trust& trust) {
 	if (!chain::is_worker_name(worker)) return std::unexpected("invalid_name");
 	if (options_.taken_names.contains(worker)) return std::unexpected("name_taken");
 	if (days < 1 || days > kMostTokenDays) return std::unexpected("invalid_days");
 	if (sites.empty() || sites.size() > kMaxSites || !std::ranges::all_of(sites, [this](const std::string& site) { return federation::is_site_id(site) && options_.site_exists(site); })) return std::unexpected("invalid_sites");
+	if (!trust.loop_site.empty() && !sites.contains(trust.loop_site)) return std::unexpected("invalid_loop_site");
 	if (std::ranges::any_of(sites, [this](const std::string& site) { return options_.taken_sites.contains(site); })) return std::unexpected("site_taken");
 	auto out = store_.write([&](org::Tx& tx) -> std::expected<Issued, std::string> {
 		std::set<std::string> workers;
@@ -85,7 +90,7 @@ std::expected<Tokens::Issued, std::string> Tokens::issue(const std::string& work
 			workers.insert(name);
 		}
 		if (workers.size() >= kMaxWorkers) return std::unexpected("too_many_workers");
-		return add(tx, worker, Json(std::vector<std::string>(sites.begin(), sites.end())), days, by, thinking);
+		return add(tx, worker, Json(std::vector<std::string>(sites.begin(), sites.end())), days, by, trust);
 	});
 	reload();
 	return out;
@@ -100,7 +105,7 @@ std::expected<Tokens::Issued, std::string> Tokens::rotate(const std::string& wor
 		//残すのは、今の 1 つだけ
 		tx.exec("UPDATE worker_tokens SET ended_at=?, ended_by=? WHERE worker=? AND ended_at IS NULL AND id<>?", {now, by, worker, live.front().at("id")});
 		tx.exec("UPDATE worker_tokens SET expires_at=min(expires_at, ?) WHERE id=?", {now + kTokenOverlapMs, live.front().at("id")});
-		return add(tx, worker, lapilli::json::parse(live.front().at("sites").get<std::string>()), days, by, number(live.front(), "thinking") == 1);
+		return add(tx, worker, lapilli::json::parse(live.front().at("sites").get<std::string>()), days, by, read_trust(live.front()));
 	});
 	reload();
 	return out;
@@ -155,7 +160,16 @@ bool Tokens::serves(const std::string& worker, const std::string& site) {
 bool Tokens::thinks(const std::string& worker) {
 	const auto now = options_.now_ms();
 	const std::lock_guard lock(mutex_);
-	return std::ranges::any_of(rows_, [&](const auto& entry) { return entry.second.worker == worker && entry.second.expires_at > now && entry.second.thinking; });
+	return std::ranges::any_of(rows_, [&](const auto& entry) { return entry.second.worker == worker && entry.second.expires_at > now && entry.second.trust.thinking; });
+}
+
+std::optional<std::string> Tokens::loop_site(const std::string& worker) {
+	const auto now = options_.now_ms();
+	const std::lock_guard lock(mutex_);
+	for (const auto& [hash, row] : rows_) {
+		if (row.worker == worker && row.expires_at > now && !row.trust.loop_site.empty()) return row.trust.loop_site;
+	}
+	return std::nullopt;
 }
 
 Json Tokens::view() {
@@ -172,7 +186,8 @@ Json Tokens::view() {
 		std::ranges::sort(rows, {}, [](const Row& row) { return std::pair(-row.issued_at, -row.expires_at); });
 		const auto& newest = rows.front();
 		Json row{{"service", name}, {"route", "gate"}, {"sites", std::vector<std::string>(newest.sites.begin(), newest.sites.end())}, {"tokenId", newest.id}, {"issuedBy", newest.issued_by},
-			{"issuedAt", shared::format_iso_ms(newest.issued_at)}, {"expiresAt", shared::format_iso_ms(newest.expires_at)}, {"lastUsedAt", time_or_null(newest.last_used_at)}, {"thinking", newest.thinking},
+			{"issuedAt", shared::format_iso_ms(newest.issued_at)}, {"expiresAt", shared::format_iso_ms(newest.expires_at)}, {"lastUsedAt", time_or_null(newest.last_used_at)}, {"thinking", newest.trust.thinking},
+			{"loopSite", newest.trust.loop_site.empty() ? Json(nullptr) : Json(newest.trust.loop_site)},
 			{"previousUntil", rows.size() > 1 ? Json(shared::format_iso_ms(rows[1].expires_at)) : Json(nullptr)}};
 		out.push_back(std::move(row));
 	}

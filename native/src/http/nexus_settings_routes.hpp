@@ -27,6 +27,9 @@ struct NexusSettingsRouteDeps {
 	std::map<std::string, std::string> owners;	//拠点 ID → Cernere の利用者 ID
 };
 
+//名乗りを確かめた後の受け。ワーカーが運んだ物 (http/loop_call.hpp) もここを通る
+lapilli::http::ServerResponse take_settings(const NexusSettingsRouteDeps& deps, const std::string& site_id, const std::string& body);
+
 std::optional<lapilli::http::ServerResponse> handle_nexus_settings(const NexusSettingsRouteDeps& deps, const lapilli::http::ServerRequest& request, const RequestContext& context);
 
 } // namespace concordia::http

@@ -4,6 +4,7 @@
 //   node native/tests/e2e/session_run_loop.mjs --concordia <concordia> --worker <concordia-worker> --cernere <concordia_fake_cernere> \
 //        --launcher <nexus-launcher> --runner <excubitor-session-runner> \
 //        [--route tailnet|gate|gate-short] [--nginx <nginx>] [--only a,b] [--slow] [--keep] \
+//        [--nexus-loop <nexus-loop>] [--nexus <nexus>] \
 //        [--cli <concordia-cli>] [--cernere-build <cernere-server のフォルダ> --cernere-migrations <migrations>]
 //
 // 本物: 管制の Cc (concordia)、ワーカー用 Cc (concordia-worker)、起動役 (Nexus)、ランナー (Excubitor)。全部、別のプロセスで動かす。
@@ -14,10 +15,12 @@
 // 偽の入り口は、CloudFront のように、合言葉の見出しを付けて TLS でつなぎ直す。
 // 公開の道のワーカーは、管制が出したトークンで名乗る。トークンは、Cernere でログインした管理者の Cookie で、画面と同じ口から出す。
 // --cernere-build を渡すと、Cernere が本物 (C++ 版) になる (tests/e2e/cernere.mjs)。--route tailnet では使わない。root・Postgres・Redis が要る。
+// --nexus-loop を渡すと、オートループの筋書きも動かす (公開の道だけ。C のコンパイラー cc が要る)。Actio と Claude Code は偽物、git と作業ツリーは本物。
+// --nexus を渡すと、ランナーが工程の終わりに本物の nexus を呼ぶところも見る。
 // 筋書きごとに別の一式を立てて、同時に動かす。--slow は、5 分の期限切れを待つ筋書きも動かす。Linux だけ。
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, chmodSync, copyFileSync, existsSync, readlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -266,6 +269,33 @@ class Front {
 	close() { this.nginx?.kill('SIGKILL'); this.server?.closeAllConnections(); this.server?.close(); }
 }
 
+// Actio のふり。タスクは持ち主の物だけ。書き換えは、渡された欄をそのまま重ねる
+class FakeActio {
+	constructor(user) { this.user = user; this.tasks = new Map(); this.requests = 0; }
+	add(title, description, createdAt) {
+		const id = randomUUID();
+		this.tasks.set(id, { id, title, description, projectId: 'p-1', ownerId: this.user, teamId: null, status: 'open', source: 'concordia.taskflow.v3', sourceRef: null, pluginId: 'concordia.taskflow.v3', pluginPayload: { version: 3 }, createdAt, priority: 'high', category: null });
+		return this.tasks.get(id);
+	}
+	async open() {
+		this.server = http.createServer(async (ask, reply) => {
+			const body = Buffer.concat(await ask.toArray()).toString();
+			this.requests += 1;
+			const say = (status, value) => reply.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
+			if (ask.url === '/api/auth/me') return say(200, { id: this.user });
+			if (ask.method === 'GET' && ask.url.startsWith('/api/tasks?')) return say(200, { tasks: [...this.tasks.values()], nextCursor: null });
+			const task = this.tasks.get(ask.url.replace('/api/tasks/', ''));
+			if (!task) return say(404, {});
+			if (ask.method === 'PATCH') Object.assign(task, JSON.parse(body));
+			return say(200, { task });
+		}).listen(0, '127.0.0.1');
+		await new Promise((done) => this.server.once('listening', done));
+		this.url = `http://127.0.0.1:${this.server.address().port}`;
+		return this;
+	}
+	close() { this.server.closeAllConnections(); this.server.close(); }
+}
+
 class World {
 	constructor(name) {
 		this.name = name;
@@ -391,8 +421,8 @@ class World {
 	}
 	// 画面から送る。管理トークンは付けない
 	screen(path, body, headers = {}) { return browse(this.ports.control, body === undefined ? 'GET' : 'POST', path, { body, headers: { cookie: this.cookie, ...headers } }); }
-	async issue(worker, sites, days = 30) {
-		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days });
+	async issue(worker, sites, { days = 30, loopSite } = {}) {
+		const made = await this.screen('/v1/admin/worker-tokens', { worker, sites, days, ...(loopSite ? { loopSite } : {}) });
 		assert.equal(made.status, 200, JSON.stringify(made.body));
 		return this.worker_tokens[worker] = made.body.token;
 	}
@@ -444,7 +474,7 @@ class World {
 	// 製品。始まった数を 1 行ずつ残す。script の $1 は依頼の名前
 	async product(operation, script, { timeLimitSec = 60, cleanupSec = 10, executable = kShell, version = '1', inputKeys = ['name'], targets = ['head-office', 'claude-cloud-a', ...(this.branches ? ['claude-branch'] : [])], filesDir } = {}) {
 		this.products = (this.products ?? []).filter((each) => each.operation !== operation);
-		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`), ...(filesDir ? ['{filesDir}'] : [])], cwd: this.dir, describe: { place: 'e2e' }, ...(filesDir ? { filesDir } : {}) });
+		this.products.push({ service: 'e2e', operation, profile: 'cpu', executable, args: ['-c', `echo "$$" >> starts-$1; env > env-$1; ${script}`, 'product', ...inputKeys.map((key) => `{input.${key}}`), ...(filesDir ? ['{filesDir}'] : [])], cwd: this.dir, describe: { place: 'e2e' }, ...(filesDir ? { filesDir } : {}), ...(options.nexus ? { harnessClose: { nexus: resolve(options.nexus), store: this.file('nexus-store') } } : {}) });
 		const form = {
 			schemaVersion: 1, id: `flow-${operation}`, name: operation, version, definitionHash: definition_of(version), contract: 'personal', ownerWork: true,
 			limits: { maxConcurrent: 3, maxPerDay: 20, maxConsecutiveFailures: 5 },
@@ -489,6 +519,48 @@ class World {
 			targets: { 'claude-branch': { type: 'claude-cli', mode: 'window', command: kShell, args: [this.file('claude'), '--cloud', 'run {attemptId} {ledgerEpoch}'], cwd: this.dir, terminal: [this.file('terminal')] } },
 		});
 	}
+	// オートループの一式: 偽の Actio、偽の Claude Code、本物の git のリポジトリ、持ち主の設定。管制の旗とワーカーのトークンは、呼ぶ側が決める
+	async open_loop({ loopSite = kSite, flags = true, mine = true } = {}) {
+		this.owner = this.web_cernere.alice ?? this.web_cernere.user.userId;
+		this.more.control = { CONCORDIA_NEXUS_OWNERS: `${kSite}=${this.owner}`, ...(flags ? { CONCORDIA_NEXUS_LOOP: '1', CONCORDIA_NEXUS_SETTINGS: '1' } : {}) };
+		await this.stop(this.worker);
+		await this.stop(this.control);
+		await this.open_control();
+		await this.sign_in();
+		if (loopSite) {
+			assert.equal((await this.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+			await this.issue(kWorker, [kSite], { loopSite });
+		}
+		await this.open_worker();
+		this.actio = await new FakeActio(this.owner).open();
+		this.doors.push(this.actio);
+		for (const name of ['repo', 'loop-store', 'loop-work']) mkdirSync(this.file(name));
+		const git = (...args) => execFileSync('git', ['-C', this.file('repo'), ...args], { stdio: 'ignore' });
+		git('init', '--quiet', '-b', 'main');
+		for (const [key, value] of [['user.name', 'e2e'], ['user.email', 'e2e@example.invalid'], ['commit.gpgsign', 'false']]) git('config', key, value);
+		git('commit', '--quiet', '--allow-empty', '-m', 'first');
+		writeFileSync(this.file('claude-loop.sh'), `
+case " $* " in
+*" --tools= "*) cat > /dev/null; echo judged >> '${this.file('judged')}'; echo '{"result":"{\\"needs_human\\":\\"no\\",\\"scope\\":\\"none\\",\\"reason\\":\\"手元の変更だけ\\"}","is_error":false}';;
+*) cat >> '${this.file('worked')}'; echo >> '${this.file('worked')}'; echo done >> made.txt; git add made.txt && git commit --quiet -m made && sleep 2 && echo '{"result":"直した","is_error":false}';;
+esac
+`);
+		// Nexus は、実行形式でない Claude Code を起動しない。上の書き付けを読む小さな実行形式にする
+		execFileSync('cc', ['-x', 'c', '-', '-o', this.file('claude-loop')], { input: `#include <unistd.h>\n#include <stdlib.h>\nint main(int n, char** v) { char** out = calloc(n + 2, sizeof *out); out[0] = "sh"; out[1] = ${JSON.stringify(this.file('claude-loop.sh'))}; for (int i = 1; i < n; ++i) out[i + 1] = v[i]; execv("/bin/sh", out); return 127; }\n` });
+		writeFileSync(this.file('owner.json'), JSON.stringify({ version: 1, owner_id: this.owner, auto_loop: { enabled: mine, projects: ['Cc'], limit: 1 } }), { mode: 0o600 });
+	}
+	nexus_loop(enabled = true) {
+		writeFileSync(this.file('loop.json'), JSON.stringify({
+			worker_endpoint: this.file('worker.sock'), store_dir: this.file('loop-store'), owner_settings: this.file('owner.json'),
+			loop: { enabled, card_owner: this.owner, actio: { url: this.actio.url, projects: [{ code: 'Cc', actio_project: 'p-1', folder: this.file('repo'), base: 'main' }] }, runs: { work_dir: this.file('loop-work'), claude: this.file('claude-loop'), timeout_min: 1 } },
+		}));
+		return this.start('nexus-loop', resolve(options['nexus-loop']), ['--config', this.file('loop.json')], {});
+	}
+	lines(name) { return this.read(name).split('\n').filter(Boolean).length; }
+	// 何も始まっていない: Actio を読まず、点検の AI も、走行も、作業ツリーも無い
+	nothing_started() {
+		assert.deepEqual([this.actio.requests, this.lines('judged'), this.lines('worked'), readdirSync(this.file('loop-work'))], [0, 0, 0, []]);
+	}
 	git(...args) { return execFileSync('git', ['-C', this.branches, ...args], { encoding: 'utf8' }); }
 	async order(name, operation, target = 'head-office', { version = '1', input = {}, attempt } = {}) {
 		if (attempt) { // 試行の番号は、外からの本文では付けられない。運営エンジンの代わりに、入る行へ付ける
@@ -528,6 +600,7 @@ function listening(pid) {
 const alive = (pid) => { try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
 const scenarios = {
 	async normal(w) {
+		if (options.nexus) mkdirSync(w.file('nexus-store'));
 		await w.product('ok', 'sleep 1; exit 0');
 		await w.product('bad', 'exit 7');
 		w.launcher();
@@ -542,6 +615,12 @@ const scenarios = {
 		assert.equal((await w.reach(bad.run.requestId, ['succeeded', 'failed', 'unknown'])).state, 'failed');
 		for (const line of kAttemptEnv) assert.ok(w.read('env-two').split('\n').includes(line)); // 判定の記録に付ける番号が、製品まで届く
 		assert.ok(!w.read('env-one').includes('CONCORDIA_'));
+		if (options.nexus) { // 工程の仕事だけ、判定の記録がそろったと Nexus に残る
+			const db = new DatabaseSync(w.file('nexus-store/nexus.db'), { readOnly: true });
+			const kept = db.prepare('SELECT run_id, node_id, attempt, state FROM cc_harness_attempts').all().map((row) => ({ ...row }));
+			db.close();
+			assert.deepEqual(kept, [{ run_id: kAttempt.workflowRunId, node_id: kAttempt.nodeId, attempt: kAttempt.attempt, state: 'closing' }]);
+		}
 		await sleep(2500);
 		assert.equal(w.starts('one'), 1);
 		assert.equal(w.starts('two'), 1);
@@ -1081,6 +1160,79 @@ if (kGate) Object.assign(scenarios, {
 		assert.equal((await w.check_worker({ CONCORDIA_WORKER_TOKEN: old })).code, 0);
 		assert.equal(w.starts('one') + w.starts('two'), 2);
 		return 'トークンを入れ替えても仕事が止まらず、控えもそのまま使える。前の物は 1 時間だけ残る';
+	},
+});
+
+if (kGate && options['nexus-loop']) Object.assign(scenarios, {
+	// 申告 → 持ち主が認める → 点検 → 受け取り → 起動 → 結果 → 次の周 (人に聞く作業)
+	async loop(w) {
+		await w.open_loop();
+		const first = w.actio.add('画面の文字を直す', '設定画面の文字を直す', '2026-12-01T00:00:00.000Z');
+		const second = w.actio.add('古いデータを削除する', '使っていない行を消す', '2026-12-02T00:00:00.000Z');
+		w.nexus_loop();
+		const site = async () => (await w.screen('/v1/nexus/settings')).body.sites?.find((each) => (each.siteId ?? each.site_id ?? each.site) === kSite);
+		const asked = await until('設定が、認めるのを待つ', async () => (await site())?.request?.requestId, 60_000);
+		await sleep(22_000); // もう 1 周しても、認めるまでは始まらない
+		w.nothing_started();
+		assert.equal((await w.human(`/v1/nexus/settings/${kSite}/approve`, { requestId: asked })).status, 403); // 管理トークンでは認められない
+		const approved = await w.screen(`/v1/nexus/settings/${kSite}/approve`, { requestId: asked });
+		assert.equal(approved.status, 200, JSON.stringify(approved.body));
+		await until('1 つ目が終わり、印が付く', () => first.pluginPayload.runs?.[0]?.end_reason, 150_000);
+		assert.equal(first.pluginPayload.runs[0].end_reason, 'completed');
+		assert.equal(first.status, 'in_progress'); // 済みにするのは人
+		assert.equal(w.lines('judged'), 1);
+		// 次の周: 人の権限が要る作業は、カードで聞く
+		const cards = async () => (await w.screen('/v1/control/cards')).body.cards.filter((each) => JSON.stringify(each).includes('オートループ [Cc]'));
+		const card = await until('カードが出る', async () => (await cards())[0], 90_000);
+		assert.equal(second.status, 'open');
+		assert.equal((await w.human(`/v1/control/cards/${card.id}/answer`, { answer: '承認' })).status, 403); // 持ち主の画面からだけ
+		const answered = await w.screen(`/v1/control/cards/${card.id}/answer`, { answer: '承認: 試験のデータだけ' });
+		assert.equal(answered.status, 201, JSON.stringify(answered.body));
+		await until('2 つ目が終わる', () => second.pluginPayload.runs?.[0]?.end_reason, 180_000);
+		assert.equal(second.pluginPayload.runs[0].end_reason, 'completed');
+		assert.ok(w.read('worked').includes('試験のデータだけ'));
+		const seen = await until('管制に、結果が 2 つ残る', () => {
+			const db = new DatabaseSync(w.file('db/cc.db'), { readOnly: true });
+			try { const rows = db.prepare('SELECT * FROM nexus_loop_claims').all(); return rows.filter((row) => JSON.stringify(row).includes('completed')).length === 2 && rows; } finally { db.close(); }
+		}, 60_000);
+		assert.ok(!JSON.stringify(seen).includes('画面の文字')); // 題は管制に残らない
+		assert.equal(readdirSync(w.file('loop-work')).length, 2);
+		for (const secret of [w.worker_tokens[kWorker], w.tokens[kSite]]) assert.ok(!(w.read('nexus-loop.log') + w.read('worker.log') + w.read('control.log')).includes(secret));
+		return '認めるまで何も始まらない。認めると 1 件目が点検・受け取り・走行・結果まで進み、次の周は持ち主がカードで認めてから始まる。題は管制に残らない';
+	},
+	// どれか 1 つでも切なら、何も始まらない
+	async loop_off(w) {
+		await w.open_loop({ flags: false, loopSite: null });
+		w.actio.add('画面の文字を直す', '設定画面の文字を直す', '2026-12-01T00:00:00.000Z');
+		assert.equal(await w.nexus_loop(false).gone, 0); // Nexus の側が切: 用意もせずに終わる
+		assert.deepEqual(readdirSync(w.file('loop-store')), []);
+		const say = async (op, params = {}) => { const { status, body } = await ask_worker(w.file('worker.sock'), { call: 'loop', body: JSON.stringify({ contract: 'cc-loop/1', op, params }) }); return [status, body.error]; };
+		assert.deepEqual(await say('status'), [403, 'loop_not_allowed']); // 任せていないワーカー
+		let loop = w.nexus_loop();
+		await sleep(25_000);
+		await w.stop(loop);
+		w.nothing_started();
+		assert.equal((await w.screen(`/v1/admin/worker-tokens/${kWorker}/revoke`, {})).status, 200);
+		await w.stop(w.worker);
+		await w.issue(kWorker, [kSite], { loopSite: kSite });
+		await w.open_worker();
+		await until('ワーカーが管制に届く', async () => (await say('status'))[0] === 503);
+		for (const op of ['status', 'claim', 'results', 'settings', 'cards', 'answers', 'ack']) assert.deepEqual(await say(op), [503, 'nexus_loop_disabled']); // 管制の旗が切
+		loop = w.nexus_loop();
+		await sleep(25_000);
+		await w.stop(loop);
+		w.nothing_started();
+		return 'Nexus が切・任せていないワーカー・管制の旗が切の、どれでも何も始まらない';
+	},
+	// 旗も許しも入だが、持ち主の設定が OFF
+	async loop_owner_off(w) {
+		await w.open_loop({ mine: false });
+		w.actio.add('画面の文字を直す', '設定画面の文字を直す', '2026-12-01T00:00:00.000Z');
+		w.nexus_loop();
+		await until('状況だけが届く', async () => { const seen = await w.human_reads('/v1/admin/auto-loop'); return JSON.stringify(seen.body).includes(kSite); }, 60_000);
+		await sleep(22_000);
+		w.nothing_started();
+		return '持ち主の設定が OFF の間は、状況だけが届き、Actio も AI も使わない';
 	},
 });
 

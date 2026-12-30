@@ -25,6 +25,7 @@ public:
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> state{};
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> harness{};
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> think{};	//考える仕事の台帳
+		std::function<session_runs::CallAnswer(const std::string& site, const std::string& body)> loop{};	//オートループ (http/loop_call.hpp)。拠点は、トークンに任せた物
 		chain::WorkerSites others{};	//ほかの道のワーカー。名前と拠点を重ねない
 		std::function<std::int64_t()> now_ms;
 		std::function<void(const std::string&)> log;
@@ -40,6 +41,9 @@ public:
 	TokenRequests& requests() { return requests_; }
 
 private:
+	//任せたワーカーの頼みだけを、任せた拠点の物として渡す
+	session_runs::CallAnswer loop(const Parts& parts, const std::string& worker, const std::string& body);
+
 	Tokens tokens_;
 	TokenRequests requests_;
 	chain::RunRelayService relay_;

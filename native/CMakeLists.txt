@@ -314,8 +314,10 @@ add_library(concordia_core STATIC
 	src/proposals/store.cpp
 	src/ai/budget.cpp
 	src/ai/caller.cpp
+	src/ai/desk.cpp
 	src/ai/messages.cpp
 	src/ai/price.cpp
+	src/thinking/desk.cpp
 	src/dictionary/builtin.cpp
 	src/dictionary/inject_editor.cpp
 	src/dictionary/memories.cpp

@@ -44,7 +44,15 @@ DiscussionRuntime::DiscussionRuntime(DiscussionRuntimeDeps deps)
 		discussion::FacilitatorPorts ports;
 		ports.owns_team = owns;
 		ports.history_ready = [this](const std::string& team_id) { return history_ready(team_id); };
-		ports.run = [this](const std::string& prompt, const std::vector<ai::Image>& images) { return run(prompt, images, discussion::decision_schema(), kEvaluationTimeoutMs); };
+		ports.run = [this](const std::string& key, const std::string& prompt, const std::vector<thinking::Image>& images) {
+			thinking::Work work;
+			work.key = key;
+			work.prompt = prompt;
+			work.images = images;
+			work.schema = discussion::decision_schema();
+			work.timeout_ms = kEvaluationTimeoutMs;
+			return run(std::move(work));
+		};
 		ports.evidence.read_link = [links = discussion::network_link_ports(&stopping_)](const std::string& target) { return discussion::read_link(target, links); };
 		ports.evidence.read_images = [this](const discussion::Scope& scope, const std::string& post_id, const std::vector<std::string>& ids) {
 			return discussion::read_images(attachments_, scope, post_id, ids);
@@ -66,7 +74,14 @@ DiscussionRuntime::DiscussionRuntime(DiscussionRuntimeDeps deps)
 		ports.sources_for_team = [this](const std::string& team_id) { return discussion::sources_for_team(deps_.config(discussion::kNotionPagesKey), team_id); };
 		ports.read_notion = [this](const auto& sources, const auto& question, const auto& eligible) { return read_notion(sources, question, eligible); };
 		ports.read_local = [this](const auto& sources, const auto& question) { return discussion::read_local_material(store_.raw(), question, sources); };
-		ports.run = [this](const std::string& prompt, const std::optional<Json>& schema) { return run(prompt, {}, schema, kAnswerTimeoutMs); };
+		ports.run = [this](const std::string& key, const std::string& prompt, const std::optional<Json>& schema) {
+			thinking::Work work;
+			work.key = key;
+			work.prompt = prompt;
+			work.schema = schema;
+			work.timeout_ms = kAnswerTimeoutMs;
+			return run(std::move(work));
+		};
 		ports.owns_team = owns;
 		ports.warn = deps_.log;
 		ports.now = shared::now_ms;
@@ -87,7 +102,7 @@ http::DiscussionRouteDeps DiscussionRuntime::routes() { return {&store_, deps_.g
 std::string DiscussionRuntime::describe() const {
 	std::string out = std::string("team discussion: summary ") + (deps_.facilitate ? "on" : "off") + ", reply " + (deps_.reply ? "on" : "off");
 	if (deps_.reply && !notion_) out += std::string(" (without Notion: ") + discussion::kNotionTokenEnv + " is not set)";
-	if (const auto reason = deps_.caller ? deps_.caller->unavailable() : std::optional<std::string>("no caller")) out += "; AI is unavailable (" + *reason + "), so nothing is written to Discord";
+	if (const auto reason = deps_.desk ? deps_.desk->unavailable() : std::optional<std::string>("no desk")) out += "; AI is unavailable (" + *reason + "), so nothing is written to Discord";
 	return out;
 }
 
@@ -133,18 +148,14 @@ bool DiscussionRuntime::history_ready(const std::string& team_id) {
 	return recovering_ && !recovering_->contains(team_id);
 }
 
-discussion::RunResult DiscussionRuntime::run(const std::string& prompt, const std::vector<ai::Image>& images, const std::optional<Json>& schema, int timeout_ms) {
-	ai::Request request;
-	request.feature = "discussion";
-	request.role = "sonnet";
-	request.prompt = prompt;
-	request.images = images;
-	request.schema = schema;
-	request.timeout_ms = timeout_ms;
-	const auto reply = deps_.caller->call(request);
-	//鍵が無い・切られているときは ai/caller が記録を残さないので、ここで残す
-	if (reply.outcome == ai::Outcome::NoKey) deps_.log("team discussion: " + reply.notice());
-	return {reply.ok(), reply.text};
+std::optional<discussion::RunResult> DiscussionRuntime::run(thinking::Work work) {
+	work.feature = "discussion";
+	work.role = "sonnet";
+	const auto reply = deps_.desk->ask(work);
+	if (!reply) return std::nullopt;
+	//頼めないときは頼む口が記録を残さないので、ここで残す
+	if (reply->outcome == thinking::Outcome::NoKey) deps_.log("team discussion: " + reply->notice());
+	return discussion::RunResult{reply->ok(), reply->text};
 }
 
 std::vector<discussion::Material> DiscussionRuntime::read_notion(const discussion::Sources& sources, const std::string& question, const std::function<bool()>& still_eligible) {

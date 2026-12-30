@@ -23,6 +23,7 @@ AiRuntime::AiRuntime(AiRuntimeDeps deps) : enabled_(deps.enabled), deps_(std::mo
 	caller.now_ms = shared::now_ms;
 	caller.log = deps_.log;
 	caller_ = std::make_unique<ai::Caller>(budget_.get(), std::move(caller));
+	desk_ = std::make_unique<ai::CallerDesk>(*caller_, shared::now_ms);
 	if (budget_ && enabled_) periodic_ = std::make_unique<shared::Periodic>("ai budget", std::chrono::minutes(5), [this] { tick(); }, deps_.log, true);
 }
 
@@ -36,7 +37,7 @@ void AiRuntime::start() {
 	if (periodic_) periodic_->start();
 }
 void AiRuntime::stop() {
-	caller_->stop();
+	desk_->stop();
 	if (periodic_) periodic_->stop();
 }
 

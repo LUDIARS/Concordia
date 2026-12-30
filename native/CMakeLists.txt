@@ -324,6 +324,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		desk
 		desk_routes
 		test_forum
+		test_forum_post
+		test_forum_sync
+		test_forum_admin
 		review_report
 		retention
 		web_static

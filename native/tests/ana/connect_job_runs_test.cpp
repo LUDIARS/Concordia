@@ -32,9 +32,11 @@ struct JobBench {
 	std::string digest;
 	Json bend = Json::object();	//段に書く値のうち、登録と違える所
 	Json retry;	//段に書く出し直し。空なら書かない
+	std::function<void(Json&)> shape = [](Json&) {};	//定義への手直し
+	Json inputs = Json::object();	//始める時の値
 	Json split = Json::object();	//段に足す、失敗のわけごとの行き先
 
-	explicit JobBench(bool open = true, const std::string& owner = "owner-1")
+	explicit JobBench(bool open = true, const std::string& owner = "owner-1", const Json& workflow = concordia::test::workflow_form())
 		: bench([&](surface::Config& config, surface::RuntimeDeps& deps) {
 			  config.workflow_projects = {"p1"};
 			  config.job_projects = {"p1"};
@@ -43,7 +45,7 @@ struct JobBench {
 			  deps.owner = owner;
 			  deps.now = [this] { return world.net.now; };
 		  }) {
-		world.ready();
+		world.ready(workflow);
 	}
 	workflows::Booked<workflows::Entry> publish() {
 		auto& book = *bench.runtime->workflows();
@@ -53,6 +55,7 @@ struct JobBench {
 		auto definition = definition_of(with);
 		definition["states"][0]["result"].update(split);
 		if (!retry.is_null()) definition["states"][0]["retry"] = retry;
+		shape(definition);
 		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", std::move(definition)}, "owner-1").value();
 		uid = saved.uid;
 		digest = saved.digest;
@@ -66,6 +69,7 @@ struct JobBench {
 		request.start_key = key;
 		request.person = {"owner-1", true};
 		request.title = "撮影";
+		request.inputs = inputs;
 		const auto id = bench.runtime->engine().start(request).value().run.id;
 		bench.runtime->tick();
 		return id;
@@ -345,4 +349,110 @@ LAPILLI_TEST("a flow may take another way for one reason of a failure") {
 	JobBench b;
 	b.split = {{"no-such-reason", "look"}};
 	LAPILLI_CHECK_EQ(b.publish().error().code, std::string("unready"));
+}
+
+namespace {
+
+const std::string kAnswerCommit(40, 'c');
+//頼みの文・対象・前の答えを受ける登録
+Json answering() {
+	return concordia::test::workflow_form({{"operations", Json::array({concordia::test::capture_operation({{"operation", "answer"}, {"inputKeys", {"item", "previous", "task"}}})})}});
+}
+//書く → 見直す → 人が見る。見直す段は、書いた答えの場所を受ける
+void two_asks(Json& definition) {
+	definition["texts"] = {{"write", "2 と 3 を足す"}, {"review", "前の答えを見直す"}};
+	auto review = definition["states"][0];
+	definition["states"][0]["with"]["task"] = {{"text", "write"}};
+	definition["states"][0]["result"]["finished"] = "review";
+	review["id"] = "review";
+	review["with"]["task"] = {{"text", "review"}};
+	review["with"]["previous"] = {{"ref", "answer"}};
+	definition["states"].push_back(review);
+}
+Json answered(const std::string& commit) {
+	return {{"evidence", {{"repository", "K/results"}, {"ref", "claude/run-1"}, {"commit", std::string(40, 'd')}, {"files", {{"ref", "claude/run-1-files"}, {"commit", commit}, {"count", 1}}}}}};
+}
+
+} // namespace
+
+LAPILLI_TEST("a step asks in words, and the next step gets the place of the answer") {
+	JobBench b(true, "owner-1", answering());
+	b.shape = two_asks;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	auto first = b.runner();
+	LAPILLI_CHECK_EQ(first.claim(), std::string());
+	LAPILLI_CHECK_EQ(first.work.at("input"), Json({{"previous", ""}, {"task", "2 と 3 を足す"}}));
+	LAPILLI_CHECK_EQ(first.finish_status(answered(kAnswerCommit)), std::string("accepted"));
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("review"));
+	auto second = b.runner();
+	LAPILLI_CHECK_EQ(second.claim(), std::string());
+	const auto place = "K/results claude/run-1-files " + kAnswerCommit;
+	LAPILLI_CHECK_EQ(second.work.at("input"), Json({{"previous", place}, {"task", "前の答えを見直す"}}));
+	//運営エンジンの記録には、文は残らない。人には答えの場所を見せる
+	const auto view = surface::run_view(*b.bench.runtime, id).value();
+	LAPILLI_CHECK(!view.dump().contains("2 と 3 を足す"));
+	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("answerPlace").get<std::string>(), place);
+	LAPILLI_CHECK_EQ(second.finish_status(), std::string("accepted"));	//2 つ目は答えを置かなかった
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("look"));
+	LAPILLI_CHECK(!b.bench.run(id).refs.contains("answer"));	//前の段の答えを、今の答えに見せない
+}
+
+LAPILLI_TEST("words come only from the definition, and only as the ledger takes them") {
+	const auto refused = [](const std::function<void(Json&)>& change) {
+		JobBench b(true, "owner-1", answering());
+		b.shape = [&change](Json& definition) {
+			two_asks(definition);
+			definition["texts"].erase("write");
+			definition["states"][0]["with"].erase("task");
+			change(definition);
+		};
+		LAPILLI_CHECK_EQ(b.publish().error().code, std::string("unready"));
+	};
+	refused([](Json& f) { f["states"][0]["with"]["task"] = {{"const", std::string(64, 'a')}}; });
+	refused([](Json& f) { f["states"][0]["with"]["item"] = {{"text", "review"}}; });
+	refused([](Json& f) {
+		f["inputs"] = {{"words", {{"type", "hash"}, {"required", true}}}};
+		f["states"][0]["with"]["task"] = {{"input", "words"}};
+	});
+	//台帳が受けない長さの文は、頼まない。何も起動しない
+	JobBench b(true, "owner-1", answering());
+	b.shape = [](Json& definition) {
+		two_asks(definition);
+		definition["texts"]["write"] = std::string(12000, 'x');
+	};
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	b.later();
+	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::blocked);
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{0});
+	//文を受けない登録では、台帳が断る
+	JobBench c;
+	c.shape = [](Json& definition) {
+		definition["texts"] = {{"write", "足す"}};
+		definition["states"][0]["with"]["task"] = {{"text", "write"}};
+	};
+	LAPILLI_CHECK(c.publish().has_value());
+	const auto other = c.start();
+	c.later();
+	LAPILLI_CHECK_EQ(c.bench.run(other).state, std::string("again"));
+	LAPILLI_CHECK_EQ(surface::run_view(*c.bench.runtime, other).value().at("kicks").at(0).at("agentSummary").get<std::string>(), std::string("登録に無い入力"));
+}
+
+LAPILLI_TEST("an answer of another run is not handed on") {
+	JobBench b(true, "owner-1", answering());
+	b.shape = [](Json& definition) {
+		definition["inputs"] = {{"from", {{"type", "commit"}, {"required", true}}}};
+		definition["texts"] = {{"write", "読む"}};
+		definition["states"][0]["with"]["task"] = {{"text", "write"}};
+		definition["states"][0]["with"]["previous"] = {{"input", "from"}};
+	};
+	b.inputs = {{"from", kAnswerCommit}};
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	b.later();
+	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::blocked);
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{0});
 }

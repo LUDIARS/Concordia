@@ -12,11 +12,11 @@
 
 namespace concordia::ana {
 
-enum class FieldType : std::uint8_t { id, commit, hash, uint_, positive, boolean, time, enumeration, entity, artifact };
+enum class FieldType : std::uint8_t { id, commit, hash, uint_, positive, boolean, time, enumeration, entity, artifact, text };
 std::string_view name_of(FieldType value);
 
 struct Field {
-	FieldType type = FieldType::id;
+	FieldType type = FieldType::id;	//text は、フロー定義の texts に書いた文。値はその SHA-256 で、受け取る側 (needs) にだけ書ける
 	bool required = true;
 	std::vector<std::string> values;	//enum だけ
 	std::optional<std::string> of;	//entity だけ

@@ -157,6 +157,29 @@ LAPILLI_TEST("a job that is not registered is said so before it is started") {
 	for (const auto& entry : h.get("/v1/ana/workflows").at("workflows")) LAPILLI_CHECK_EQ(entry.at("notices").size(), std::size_t{1});
 }
 
+LAPILLI_TEST("the screen says when a job would not take what the step gives it") {
+	concordia::test::RunWorld world;
+	world.ready(concordia::test::workflow_form({{"operations", Json::array({concordia::test::capture_operation({{"inputKeys", {"previous", "task"}}})})}}));
+	Http h(true, world.ledger.get());
+	const auto preset = h.bench.runtime->job_presets().at(0);
+	LAPILLI_CHECK_EQ(preset.at("inputs"), Json::array({"previous", "task"}));
+	const auto notice = [&](const Json& texts, const Json& more) {
+		Json with = more;
+		for (const auto& [name, value] : preset.at("with").items()) with[name] = {{"const", value}};
+		const Json end = {{"finished", "done"}, {"failed", "stop"}, {"cancelled", "stop"}, {"timed_out", "stop"}};
+		const auto found = h.post("/v1/ana/workflows/check", {{"project", "p1"}, {"group", "jobs"}, {"title", "頼む"}, {"definition", {{"inputs", Json::object()}, {"initial", "work"}, {"criteria", Json::array()}, {"texts", texts},
+			{"states", Json::array({{{"id", "work"}, {"summary", "動かす"}, {"ask", "session-run.start"}, {"version", "1.1.0"}, {"with", with}, {"result", end}},
+				{{"id", "done"}, {"summary", "終わった"}, {"end", "completed"}}, {{"id", "stop"}, {"summary", "止めた"}, {"end", "cancelled"}}})}}}});
+		LAPILLI_CHECK(found.at("startable").get<bool>());
+		return found.at("notices").empty() ? std::string() : found.at("notices").at(0).at("message").get<std::string>();
+	};
+	const Json task = {{"task", {{"text", "ask"}}}};
+	LAPILLI_CHECK_EQ(notice({{"ask", "足す"}}, task), std::string());
+	LAPILLI_CHECK(notice(Json::object(), Json::object()).starts_with("頼みの文がまだ無い"));
+	LAPILLI_CHECK(notice({{"ask", std::string(12000, 'x')}}, task).starts_with("頼みの文を、いまの台帳は受けない"));
+	LAPILLI_CHECK(notice({{"ask", "足す"}}, {{"task", {{"text", "ask"}}}, {"item", {{"const", "one"}}}}).starts_with("この登録は、対象 (item)を受けない"));
+}
+
 LAPILLI_TEST("from the screen to a finished run") {
 	Http h;
 	const auto saved = h.post("/v1/ana/workflows", draft());

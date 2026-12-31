@@ -53,13 +53,15 @@ constexpr const char* kCatalog = R"JSON({
       "definition": {"type": "id", "required": true},
       "item": {"type": "id", "required": false},
       "operation": {"type": "id", "required": true},
+      "previous": {"type": "commit", "required": false},
       "profile": {"type": "id", "required": true},
       "service": {"type": "id", "required": true},
       "target": {"type": "id", "required": true},
+      "task": {"type": "text", "required": false},
       "version": {"type": "id", "required": true},
       "workflow": {"type": "id", "required": true}
     },
-    "outcomes": [{"name": "finished", "gives": {"request": {"type": "id", "required": true}}, "touches": []}],
+    "outcomes": [{"name": "finished", "gives": {"answer": {"type": "commit", "required": false}, "request": {"type": "id", "required": true}}, "touches": []}],
     "errors": [
       {"name": "job-failed", "retryable": false, "effect": "committed", "recovery": "correct"},
       {"name": "launch-refused", "retryable": false, "effect": "none", "recovery": "correct"},
@@ -117,7 +119,39 @@ std::string reason_text(const std::string& reason) {
 	return found == known.end() ? reason : std::string(found->second);
 }
 
+//答えのファイルを置いた所。人か次の仕事が見に行く先で、だれが書いたかの証明ではない
+struct Place {
+	std::string commit;
+	std::string text;
+};
+Place place_in(const Json& run) {
+	const auto evidence = run.find("evidence");
+	if (evidence == run.end() || !evidence->is_object() || !evidence->contains("files")) return {};
+	const auto& files = evidence->at("files");
+	const auto commit = text(files, "commit");
+	return {commit, text(*evidence, "repository") + " " + text(files, "ref") + " " + commit};
+}
+
+//その登録が、前の答えの場所を受けるか
+bool takes_previous(session_runs::Ledger& ledger, const Json& args) {
+	const auto view = ledger.admin_view();
+	for (const auto& workflow : view.at("workflows")) {
+		if (workflow.at("id") != args.at("workflow")) continue;
+		for (const auto& operation : workflow.at("definition").at("operations")) {
+			if (operation.at("service") == args.at("service") && operation.at("operation") == args.at("operation")) return std::ranges::contains(operation.at("inputKeys"), Json("previous"));
+		}
+	}
+	return false;
+}
+
 } // namespace
+
+std::string task_problem(const std::string& task) {
+	const std::string hash(64, '0');
+	const Json trial = {{"schemaVersion", 1}, {"idempotencyKey", "trial"}, {"ledgerEpoch", "trial"}, {"requester", "owner"}, {"workflow", {{"id", "trial"}, {"version", "1"}, {"definitionHash", hash}}},
+		{"service", "trial"}, {"operation", "trial"}, {"profile", "trial"}, {"target", "trial"}, {"input", {{"task", task}}}};
+	return session_runs::parse_submission(lapilli::json::stringify(trial)).error;
+}
 
 Json job_runs_catalog() { return lapilli::json::parse(kCatalog); }
 
@@ -135,7 +169,7 @@ Json job_presets(session_runs::Ledger& ledger) {
 						{"operation", operation.at("operation")}, {"profile", profile}, {"target", target}};
 					//定数として書けない値 (Id の形でない物) は、段に入れられない
 					if (!std::ranges::all_of(with, [](const Json& value) { return value.is_string() && is_id(value.get_ref<const std::string&>()); })) continue;
-					out.push_back({{"name", definition.at("name")}, {"with", with}});
+					out.push_back({{"name", definition.at("name")}, {"with", with}, {"inputs", operation.at("inputKeys")}});
 				}
 			}
 		}
@@ -144,7 +178,7 @@ Json job_presets(session_runs::Ledger& ledger) {
 }
 
 JobRuns::JobRuns(lapilli::sqlite::Database db, JobRunsDeps deps) : db_(std::move(db)), deps_(std::move(deps)) {
-	if (deps_.ledger == nullptr || !deps_.owner_started || !deps_.place_of || !deps_.now || !deps_.new_id) throw std::invalid_argument("job runs: a dependency is missing");
+	if (deps_.ledger == nullptr || !deps_.owner_started || !deps_.place_of || !deps_.text_of || !deps_.now || !deps_.new_id) throw std::invalid_argument("job runs: a dependency is missing");
 	auto catalog = parse_catalog(job_runs_catalog());
 	if (!catalog) throw std::logic_error("job runs: " + catalog.error().text());
 	catalog_ = std::move(*catalog);
@@ -214,7 +248,7 @@ void JobRuns::save(const Row& row) {
 	stmt.run();
 }
 
-void JobRuns::conclude(Row& row, ExecStatus status, Effect effect, const std::string& name) const {
+void JobRuns::conclude(Row& row, ExecStatus status, Effect effect, const std::string& name, const std::string& answer) const {
 	row.status = status;
 	row.effect = effect;
 	Result result;
@@ -228,6 +262,7 @@ void JobRuns::conclude(Row& row, ExecStatus status, Effect effect, const std::st
 	if (status == ExecStatus::succeeded) {
 		result.outcome = name;
 		result.refs = Json{{"request", *row.request_id}};
+		if (!answer.empty()) result.refs["answer"] = answer;
 	} else if (status == ExecStatus::cancelled) {
 		result.cancel_id = row.cancel_id;
 	} else {
@@ -288,7 +323,7 @@ JobRuns::Found JobRuns::refresh(Row row) {
 	const auto touched = claimed ? Effect::committed : Effect::none;
 	const bool loose = reason == "leftover_processes" || reason == "cleanup_unknown";
 	//起動を許した後は、始まったと見えなくても、相手の側にセッションができているかもしれない。自動で出し直してよいのは、許す前に終わった物だけ
-	if (state == "succeeded" || conclusion == "succeeded") conclude(row, ExecStatus::succeeded, Effect::committed, "finished");
+	if (state == "succeeded" || conclusion == "succeeded") conclude(row, ExecStatus::succeeded, Effect::committed, "finished", place_in(*run).commit);
 	else if (state == "failed" && !claimed) conclude(row, ExecStatus::failed, Effect::none, "launch-refused");
 	else if (state == "failed" || conclusion == "failed") conclude(row, ExecStatus::failed, loose ? Effect::unknown : Effect::committed, "job-failed");
 	else if (state == "denied") conclude(row, ExecStatus::failed, Effect::none, "not-allowed");
@@ -328,18 +363,49 @@ std::optional<CallFailure> JobRuns::refuse_new(const ExecuteRequest& request) {
 	return refused(ErrorCode::precondition_failed, "直前の試行が、始まらなかったと確かめられない");
 }
 
+std::optional<std::string> JobRuns::answer_place(const std::string& run, const Context& ctx, const std::string& commit) {
+	auto stmt = db_.prepare("SELECT request_id FROM ana_job_runs WHERE tenant = ? AND project = ? AND wf_run = ? AND json_extract(result, '$.refs.answer') = ? ORDER BY observed_at DESC");
+	stmt.bind_all(ctx.tenant, ctx.project, run, commit);
+	const auto request = stmt.first([](const lapilli::sqlite::Statement& s) { return s.column_text(0); });
+	const auto known = request ? deps_.ledger->find(*request) : std::nullopt;
+	if (!known) return std::nullopt;
+	const auto place = place_in(*known);
+	return place.commit == commit ? std::optional(place.text) : std::nullopt;
+}
+
+std::expected<Json, CallFailure> JobRuns::input_of(const ExecuteRequest& request, const session_runs::WorkflowAttempt& place) {
+	const auto& args = request.args;
+	Json input = Json::object();
+	if (args.contains("item")) input["item"] = args.at("item");
+	if (args.contains("task")) {
+		const auto task = deps_.text_of(request.target.kick, args.at("task"));
+		if (!task) return std::unexpected(refused(ErrorCode::precondition_failed, "頼みの文が、この実行の定義に無い"));
+		if (const auto problem = task_problem(*task); !problem.empty()) return std::unexpected(refused(ErrorCode::invalid_argument, "頼みの文を台帳が受けない: " + problem));
+		input["task"] = *task;
+	}
+	if (args.contains("previous")) {
+		const auto from = answer_place(place.run, request.ctx, args.at("previous"));
+		if (!from) return std::unexpected(refused(ErrorCode::precondition_failed, "前の答えが、この実行の仕事の物ではない"));
+		input["previous"] = *from;
+	} else if (takes_previous(*deps_.ledger, args)) {
+		//ランナーは、登録にある名前が全部揃っていないと始めない。最初の段には、前の答えが無い
+		input["previous"] = "";
+	}
+	return input;
+}
+
 CallResult<ExecuteReply> JobRuns::accept(const ExecuteRequest& request) {
 	const auto execution = deps_.new_id("exec");
 	const auto at = deps_.now();
 	const auto& args = request.args;
 	const auto place = deps_.place_of(request.target.kick);
 	if (!place) return std::unexpected(refused(ErrorCode::precondition_failed, "この働きかけが、どの実行のどの工程の物か分からない"));
-	Json input = Json::object();
-	if (args.contains("item")) input["item"] = args.at("item");
+	auto input = input_of(request, *place);
+	if (!input) return std::unexpected(std::move(input.error()));
 	const Json submission = {{"schemaVersion", 1}, {"idempotencyKey", execution}, {"ledgerEpoch", deps_.ledger->status().epoch},
 		{"requester", deps_.owner_started(request.origin.run) ? "owner" : "other"},
 		{"workflow", {{"id", args.at("workflow")}, {"version", args.at("version")}, {"definitionHash", args.at("definition")}}}, {"service", args.at("service")}, {"operation", args.at("operation")},
-		{"profile", args.at("profile")}, {"target", args.at("target")}, {"input", std::move(input)}};
+		{"profile", args.at("profile")}, {"target", args.at("target")}, {"input", std::move(*input)}};
 	if (const auto parsed = session_runs::parse_submission(lapilli::json::stringify(submission)); !parsed.value) return std::unexpected(refused(ErrorCode::invalid_argument, parsed.error));
 	auto insert = db_.prepare("INSERT INTO ana_job_runs (execution, tenant, project, idem, attempt, kick, input_hash, pin, submission, wf_run, wf_node, wf_attempt, mark, note, status, seq, effect, accepted_at, observed_at) "
 							  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'accepted', 1, 'none', ?, ?)");
@@ -414,7 +480,8 @@ std::optional<JobRunView> JobRuns::view(const std::string& execution) {
 	const auto row = find("execution = ?", {execution});
 	if (!row) return std::nullopt;
 	const auto found = refresh(*row);
-	return JobRunView{found.row.request_id, found.row.note, found.unknown.has_value()};
+	const auto run = found.row.request_id ? deps_.ledger->find(*found.row.request_id) : std::nullopt;
+	return JobRunView{found.row.request_id, found.row.note, run ? place_in(*run).text : std::string(), found.unknown.has_value()};
 }
 
 } // namespace concordia::ana

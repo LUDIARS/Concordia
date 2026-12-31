@@ -148,7 +148,7 @@ function runDetail(r) {
 		d.run.replayOf && div('soft','前の実行を、同じ版と同じ入力でもう一度動かしたもの'),
 		d.outputs.length>0 && [el('h3',{},'返した値'),d.outputs.map(o=>pair(o.name,o.value))],
 		el('h3',{},'工程'),el('ol',{class:'list'},d.steps.map(s=>el('li',{},div('bar',s.text,tag('soft',(s.current?(s.end?'ここで終わった':'いまここ'):s.visits?'通った':'まだ')+(s.visits>1?' ・ '+s.visits+' 周':'')))))),
-		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+k.outcome:'')+(k.error?' ・ '+k.error:''))))))],
+		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+(keyNames[k.outcome]||k.outcome):'')+(k.error?' ・ '+(keyNames[k.error]||k.error):''))),k.agentSummary && div('soft',k.agentSummary),k.agentUnknown && div('soft','不明: '+k.agentUnknown),k.answerPlace && div('soft place','答えの場所: '+k.answerPlace))))],
 		div('actions',el('a',{href:'/ana#run='+enc(r.id)},'運営で詳しく見る'),d.canReplay && btn('同じ入力でもう一度',()=>replay(r),'','play'),!r.finishedAt && r.status!=='cancelling' && btn('取り消す',()=>act('runs/'+enc(r.id)+'/cancel',{}),'ghost danger')));
 }
 function runRow(r) {

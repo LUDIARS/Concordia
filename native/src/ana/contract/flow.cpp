@@ -3,6 +3,8 @@
 
 #include "ana/contract/cbor.hpp"
 
+#include <lapilli/crypto.hpp>
+
 #include <algorithm>
 #include <set>
 
@@ -13,6 +15,8 @@ namespace {
 constexpr std::size_t kMaxStates = 64;
 constexpr std::int64_t kMinEveryMs = 60000;
 constexpr std::int64_t kMaxEveryMs = 31 * kMaxDurationMs;
+constexpr std::size_t kMaxWrittenBytes = std::size_t{16} * 1024;
+constexpr std::size_t kMaxWrittenTotal = std::size_t{32} * 1024;
 
 bool result_key(std::string_view key) {
 	return key == "timed_out" || is_name(key);
@@ -24,11 +28,12 @@ bool routable(const Action& action, const std::string& kind) {
 }
 
 Checked<Binding> read_binding(const Json& value, const std::string& path) {
-	ObjectReader r(value, path, {"input", "ref", "const"});
-	if (r.ok() && value.size() != 1) r.fail_here("input・ref・const のどれか 1 つ");
+	ObjectReader r(value, path, {"input", "ref", "const", "text"});
+	if (r.ok() && value.size() != 1) r.fail_here("input・ref・const・text のどれか 1 つ");
 	Binding out;
 	if (r.has("input")) out = {Binding::Source::input, r.name("input")};
 	else if (r.has("ref")) out = {Binding::Source::ref, r.name("ref")};
+	else if (r.has("text")) out = {Binding::Source::written, r.name("text")};
 	else out = {Binding::Source::constant, r.id("const")};
 	if (!r.ok()) return std::unexpected(*r.error());
 	return out;
@@ -196,8 +201,51 @@ const FlowState* FlowDefinition::state(std::string_view id) const {
 	return found == states.end() ? nullptr : &*found;
 }
 
+namespace {
+
+//文は渡す先の Claude などが読む物。ここでは、読める文字だけで、大きすぎないことだけを見る
+bool is_written(const Json& value) {
+	if (!value.is_string()) return false;
+	const auto& text = value.get_ref<const std::string&>();
+	return !text.empty() && text.size() <= kMaxWrittenBytes && is_utf8(text) &&
+		std::ranges::none_of(text, [](char c) { return (static_cast<unsigned char>(c) < 0x20 && c != '\n' && c != '\t') || c == 0x7f; });
+}
+
+//段の written を、文の名前から SHA-256 に替える。どの段も使わない文は、書き間違いとして断る
+void settle_texts(ObjectReader& r, const Json& texts, FlowDefinition& out) {
+	if (!texts.is_object()) return r.fail("texts", "名前 → 文 の map が要る");
+	std::map<std::string, std::string> hashes;
+	std::size_t total = 0;
+	for (const auto& [name, text] : texts.items()) {
+		if (!is_name(name) || !is_written(text)) return r.fail("texts", "1 つ 16 KiB までの文だけ: " + name);
+		total += text.get_ref<const std::string&>().size();
+		const auto hash = lapilli::crypto::sha256_hex(text.get_ref<const std::string&>());
+		out.texts.emplace(hash, text.get<std::string>());
+		hashes.emplace(name, hash);
+	}
+	if (total > kMaxWrittenTotal) return r.fail("texts", "文は合わせて 32 KiB まで");
+	std::set<std::string> used;
+	for (auto& state : out.states) {
+		for (auto& [name, binding] : state.with) {
+			if (binding.source != Binding::Source::written) continue;
+			const auto found = hashes.find(binding.name);
+			if (found == hashes.end()) return r.fail("texts", "段 " + state.id + " の文が無い: " + binding.name);
+			used.insert(binding.name);
+			binding.name = found->second;
+		}
+	}
+	for (const auto& [name, hash] : hashes) {
+		if (!used.contains(name)) return r.fail("texts", "どの段も使っていない文: " + name);
+	}
+}
+bool holds_text(const Fields& fields) {
+	return std::ranges::any_of(fields, [](const auto& item) { return item.second.type == FieldType::text; });
+}
+
+} // namespace
+
 Checked<FlowDefinition> parse_flow(const Json& value) {
-	ObjectReader r(value, "flow", {"flow", "rev", "summary", "start", "inputs", "outputs", "initial", "states", "criteria", "publication"});
+	ObjectReader r(value, "flow", {"flow", "rev", "summary", "start", "inputs", "outputs", "texts", "initial", "states", "criteria", "publication"});
 	FlowDefinition out;
 	out.flow = r.name("flow");
 	out.rev = r.integer("rev", 1, kMaxSafeInteger);
@@ -250,6 +298,12 @@ Checked<FlowDefinition> parse_flow(const Json& value) {
 			if (out.state(state->id) != nullptr) r.fail("states", "状態 id が重複: " + state->id);
 			out.states.push_back(std::move(*state));
 		}
+	}
+	const Json* texts = r.optional_member("texts");
+	settle_texts(r, texts != nullptr ? *texts : Json::object(), out);
+	if (holds_text(out.inputs)) r.fail("inputs", "文 (text) は、はじめの値にできない");
+	for (const auto& [name, output] : out.outputs) {
+		if (output.field.type == FieldType::text) r.fail("outputs", "文 (text) は返せない: " + name);
 	}
 	if (const Json* criteria = r.array("criteria", 0, 64)) {
 		std::size_t index = 0;
@@ -447,7 +501,21 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 			}
 		}
 	}
+	//省ける値を、前のどれかの工程が渡すかもしれないか。渡さなかった時は、欠けたまま頼む
+	const auto may_be_given = [&](const std::string& name, const Field& need, const std::string& state) {
+		return std::ranges::any_of(flow.states, [&](const FlowState& before) {
+			const auto action = actions.find(before.id);
+			return action != actions.end() && std::ranges::any_of(action->second->outcomes, [&](const Outcome& outcome) {
+				const auto field = outcome.gives.find(name);
+				if (field == outcome.gives.end() || !same_type(field->second, need)) return false;
+				const auto& to = before.result.at(outcome.name);
+				return to == state || closure(to).contains(state);
+			});
+		});
+	};
 	const auto check_binding = [&](const std::string& at, const std::string& name, const Binding& binding, const Field& need, const std::string& state) {
+		if ((binding.source == Binding::Source::written) != (need.type == FieldType::text)) return fail(at, need.type == FieldType::text ? "定義に書いた文だけを渡せる" : "文を受け取る値ではない");
+		if (binding.source == Binding::Source::written) return;
 		if (binding.source == Binding::Source::constant) {
 			const Json one = {{name, binding.name}};
 			if (need.type != FieldType::id && need.type != FieldType::enumeration) fail(at, "定数は id と enum だけ");
@@ -461,6 +529,7 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 		} else if (const auto& available = entry[state]) {
 			const auto found = available->find(binding.name);
 			if (found != available->end()) give = &found->second;
+			else if (!need.required && may_be_given(binding.name, need, state)) return;
 		}
 		if (give == nullptr) fail(at, "ここまでに必ず揃うとは限らない: " + binding.name);
 		else if (!same_type(*give, need)) fail(at, "型が合わない");

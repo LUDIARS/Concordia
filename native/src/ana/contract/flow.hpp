@@ -20,9 +20,10 @@
 
 namespace concordia::ana {
 
-//入力の対応。input はフローの入力、ref は前の工程の確定した出力、constant は検証済みの ID・列挙値
+//入力の対応。input はフローの入力、ref は前の工程の確定した出力、constant は検証済みの ID・列挙値。
+//written は定義の texts に書いた文で、name は読んだ時に文の SHA-256 に替える
 struct Binding {
-	enum class Source : std::uint8_t { input, ref, constant };
+	enum class Source : std::uint8_t { input, ref, constant, written };
 	Source source = Source::input;
 	std::string name;
 };
@@ -107,6 +108,7 @@ struct FlowDefinition {
 	std::optional<EverySpec> every;	//by_schedule のときだけ。無ければ、時刻は始める側が決める
 	Fields inputs;
 	std::map<std::string, OutputSpec> outputs;
+	std::map<std::string, std::string> texts;	//サービスに頼む文。SHA-256 → 文。エンジンは運ばず、受け取る提供者がここから引く
 	std::string initial;
 	std::vector<FlowState> states;
 	std::vector<CriterionBinding> criteria;

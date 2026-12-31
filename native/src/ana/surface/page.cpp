@@ -311,6 +311,7 @@ function kickItem(kick) {
 	return el("li", {}, el("div", { class: "top" }, el("b", {}, kick.actionText || kick.stateText), el("span", {}, kick.text), kick.attempt > 1 && el("span", { class: "soft" }, kick.attempt + " 回目の試行")),
 		el("div", { class: "soft" }, kick.service, "・", when(kick.sentAt || kick.createdAt), kick.finishedAt && [" 〜 ", when(kick.finishedAt)]),
 		kick.effectText && el("div", {}, "残った効果: " + kick.effectText), kick.agentSummary && el("div", {}, kick.agentSummary), kick.agentUnknown && el("div", {}, "不明: " + kick.agentUnknown),
+		kick.answerPlace && el("div", {}, "答えの場所: " + kick.answerPlace),
 		more("kick:" + kick.id, kick));
 }
 function traceItems(call) {

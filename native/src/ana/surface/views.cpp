@@ -101,7 +101,14 @@ Json decision_json(Runtime& runtime, LedgerTx& tx, Flows& flows, const Decision&
 	const auto then = consequences(flows.of(run), *state, action.get());
 	out["then"] = {{"allow", then.allow}, {"deny", then.deny}, {"expire", then.expire}, {"writes", then.writes}};
 	//サービスに頼まない工程では、始めたときの入力が判断の対象になる
-	out["request"] = request_rows(state->ask ? run.step.args : run.inputs);
+	Json asked = state->ask ? run.step.args : run.inputs;
+	if (state->ask) {
+		//頼む文は、ハッシュではなく文を見せる
+		for (const auto& [name, binding] : state->with) {
+			if (binding.source == Binding::Source::written) asked[name] = flows.of(run).texts.at(binding.name);
+		}
+	}
+	out["request"] = request_rows(asked);
 	return out;
 }
 
@@ -294,6 +301,7 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 			auto& kick = (*out)["kicks"][index];
 			kick[job->unknown ? "agentUnknown" : "agentSummary"] = job->text;
 			if (job->request_id) kick["request"] = *job->request_id;
+			if (!job->answer.empty()) kick["answerPlace"] = job->answer;
 			continue;
 		}
 		const auto view = runtime.agent_run(execution);

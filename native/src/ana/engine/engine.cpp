@@ -296,7 +296,7 @@ std::expected<Json, ContractError> Engine::arguments(const Run& run, const FlowS
 }
 
 std::optional<Json> Engine::value_of(const Run& run, const Binding& binding) {
-	if (binding.source == Binding::Source::constant) return Json(binding.name);
+	if (binding.source == Binding::Source::constant || binding.source == Binding::Source::written) return Json(binding.name);
 	const Json& from = binding.source == Binding::Source::input ? run.inputs : run.refs;
 	const auto found = from.find(binding.name);
 	return found == from.end() ? std::nullopt : std::optional(*found);

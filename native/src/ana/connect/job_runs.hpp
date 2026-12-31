@@ -5,6 +5,7 @@
 //   - 何を動かせるかは台帳の登録が決める。ここは登録の版とハッシュを名指しして渡し、断られたら理由を返す (近い物に読み替えない)
 //   - 要求の鍵と世代は、台帳へ渡す前に表 ana_job_runs に残す。落ちた後は同じ鍵で出し直すので、2 つ目の要求はできない
 //   - 台帳が unknown の間は「不明」(unreachable) で返す。人が台帳に結論を書くまで、失敗とも未着手とも言わない
+//   - 頼みの文 (task) はハッシュで受け、定義から引いて渡す。前の答え (previous) はコミットで受け、同じ実行の仕事の物だけを、置き場所に替えて渡す
 //   - 成功は「仕事が終わって片付いた」という意味で、成果物の検収ではない。見て決めるのは、後ろの人の段
 // Thread-safety: thread-safe
 #pragma once
@@ -26,8 +27,10 @@ inline constexpr std::string_view kJobService = "session-runs";
 inline constexpr std::string_view kJobStart = "session-run.start";
 
 Json job_runs_catalog();
-//登録を、段に渡す値の組にしたもの (画面が選ばせる)。自動で進めてよい操作だけ
+//登録を、段に渡す値の組にしたもの (画面が選ばせる)。自動で進めてよい操作だけ。inputs は、その登録が受ける input の名前
 Json job_presets(session_runs::Ledger& ledger);
+//台帳がその文を頼みとして受けない理由。受けるなら空。長さと字の決まりは台帳の検査だけが持つ
+std::string task_problem(const std::string& text);
 
 struct JobRunsDeps {
 	session_runs::Ledger* ledger = nullptr;
@@ -35,12 +38,15 @@ struct JobRunsDeps {
 	std::function<bool(const std::string& run)> owner_started;
 	//その働きかけが、どの実行のどの工程の何番目か。台帳に無ければ空
 	std::function<std::optional<session_runs::WorkflowAttempt>(const std::string& kick)> place_of;
+	//その働きかけを出した実行の定義にある、頼みの文。hash は文の SHA-256
+	std::function<std::optional<std::string>(const std::string& kick, const std::string& hash)> text_of;
 	std::function<std::int64_t()> now;
 	std::function<std::string(std::string_view prefix)> new_id;
 };
 struct JobRunView {
 	std::optional<std::string> request_id;
 	std::string text;	//台帳の様子
+	std::string answer;	//答えを置いた所 (<リポジトリ> <枝> <コミット>)。無ければ空
 	bool unknown = false;
 };
 
@@ -88,8 +94,12 @@ private:
 	static Snapshot snapshot_of(const Row& row);
 	static CallResult<ExecuteReply> reply_of(const Found& found);
 	std::optional<Row> find(std::string_view where, const std::vector<std::string>& args);
+	//同じ実行の、成功した仕事が返した答えの置き場所。違えば空
+	std::optional<std::string> answer_place(const std::string& run, const Context& ctx, const std::string& commit);
+	//台帳に渡す input。段に無くてよいのは previous だけ
+	std::expected<Json, CallFailure> input_of(const ExecuteRequest& request, const session_runs::WorkflowAttempt& place);
 	void save(const Row& row);
-	void conclude(Row& row, ExecStatus status, Effect effect, const std::string& name) const;
+	void conclude(Row& row, ExecStatus status, Effect effect, const std::string& name, const std::string& answer = {}) const;
 	Found refresh(Row row);
 	std::expected<Found, CallFailure> locate(const Context& ctx, const Target& target, const std::optional<std::string>& execution);
 	std::optional<CallFailure> refuse_new(const ExecuteRequest& request);

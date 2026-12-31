@@ -125,6 +125,8 @@ add_library(concordia_core STATIC
 	src/session_runs/epoch.cpp
 	src/session_runs/ledger.cpp
 	src/harness_events/batch.cpp
+	src/harness_ledger/ledger.cpp
+	src/control_view/board.cpp
 	src/state_mirror/envelope.cpp
 	src/state_mirror/list_reporter.cpp
 	src/state_mirror/mirror.cpp
@@ -334,6 +336,8 @@ add_library(concordia_core STATIC
 	src/thinking/desk.cpp
 	src/thinking/ledger.cpp
 	src/thinking/package.cpp
+	src/review_relay/ask.cpp
+	src/review_relay/ledger.cpp
 	src/dictionary/builtin.cpp
 	src/dictionary/inject_editor.cpp
 	src/dictionary/memories.cpp
@@ -372,6 +376,7 @@ add_library(concordia_core STATIC
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
 	src/http/worker_token_routes.cpp
+	src/http/review_order_routes.cpp
 	src/http/loop_call.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
@@ -570,7 +575,13 @@ target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
 concordia_configure_target(concordia_core)
 
-add_executable(concordia src/main.cpp)
+add_executable(concordia src/main.cpp src/config/local_secrets.cpp)
+if(WIN32)
+	target_sources(concordia PRIVATE src/config/private_directory_win.cpp)
+	target_link_libraries(concordia PRIVATE advapi32)
+else()
+	target_sources(concordia PRIVATE src/config/private_directory_posix.cpp)
+endif()
 target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
@@ -603,6 +614,11 @@ endif()
 
 if(CONCORDIA_NATIVE_TESTS)
 	enable_testing()
+	find_package(Python3 COMPONENTS Interpreter QUIET)
+	if(Python3_Interpreter_FOUND)
+		add_test(NAME parent_local_secrets COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/local_secrets.py" "$<TARGET_FILE:concordia>")
+		set_tests_properties(parent_local_secrets PROPERTIES TIMEOUT 90)
+	endif()
 	# 突き合わせの期待値 (Node 版が書き出した JSON) の置き場
 	set(CONCORDIA_PARITY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/parity/fixtures")
 
@@ -734,6 +750,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		session_runs_restore
 		state_mirror
 		state_mirror_reporter
+		harness_ledger
+		control_view
+		review_relay
 		loops
 		loops_view
 		local_names

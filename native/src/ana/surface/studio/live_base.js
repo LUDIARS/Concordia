@@ -1,7 +1,7 @@
 // Workflows of this Cc. The server owns versions, permission and runs; nothing here is kept in the browser.
 let mode = cc ? 'cc' : 'sample';
 const tokenKey = 'concordia-admin-token';
-const live = {entries:[],projects:[],schedules:false,verified:false,parts:{},runs:[],decisions:[],detail:null,problems:[],error:'',ready:false};
+const live = {entries:[],projects:[],schedules:false,verified:false,parts:{},runs:[],decisions:[],detail:null,problems:[],notices:[],error:'',ready:false};
 let work = null, picked = 'start', shownRun = null, checking = 0;
 const enc = encodeURIComponent;
 function token(value) {
@@ -133,9 +133,11 @@ async function recheck() {
 		const found = await call('workflows/check',bodyOf(work));
 		if (mine!==checking) return;
 		live.problems = found.problems;
+		live.notices = found.notices;
 	} catch (error) {
 		if (mine!==checking) return;
 		live.problems = error.problems?.length ? error.problems : [{path:'',message:error.message}];
+		live.notices = [];
 	}
 	if (!typing()) draw();
 }

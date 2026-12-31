@@ -145,7 +145,7 @@ function runList() {
 function topBar(...tools) {
 	const swap = (key,label)=>btn(label,()=>{mode=key; page=key==='cc'?'定義一覧':'エディター'; navigate(page);},'swap','',{'aria-pressed':String(mode===key)});
 	return div('mast',div('bar nav',
-		el('nav',{},['エディター','定義一覧','実行一覧'].map(k=>btn(k,()=>navigate(k),'ghost','',{'aria-current':k===page?'page':null}))),
+		el('nav',{},['エディター','定義一覧','実行一覧',cc && mode==='cc' && canView() && '管制ビュー'].filter(Boolean).map(k=>btn(k,k==='管制ビュー'?showBoard:()=>navigate(k),'ghost','',{'aria-current':k===page?'page':null}))),
 		div('inline',cc && div('swaps',swap('cc','この Cc'),swap('sample','見本')),tools)));
 }
 function draw() {

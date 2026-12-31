@@ -3,6 +3,7 @@
 // list・get (チームの後付け)・create・setStatus)。
 //   - 読んだタスクは紐付けの範囲 (projectId・ownerId・チーム・source / pluginId) を必ず確かめ、外れていれば止める
 //   - チームを決めない一覧には同じプロジェクトの他のチームのタスクも混ざるので、それだけは黙って除く
+//   - サービスとしての紐付け (binding.hpp の authMode "service") は、持ち主でなくチームの一致で範囲を確かめ、一覧も見えるもの全部をチームで絞って読む
 //   - 作成は (projectId, ownerId, teamId, 呼ぶ側の sourceRef) の sha256 を sourceRef にして、同じ作業を二重に作らない
 //   - 同じタスクへの書き込みは 1 本ずつ (TS 版 serializeMetadata)
 // P7c で棚卸し (listForTriage・cancelTriagedTask)・確認 (recordConfirmation)・一覧 (listForOverview) を足した。

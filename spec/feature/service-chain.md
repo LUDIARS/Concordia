@@ -163,7 +163,7 @@ Cernere の登録では、`concordia` に `compute:control` が要る。
 
 **Actio** は、`CONCORDIA_SERVICE_LINK=1` に加えて `CONCORDIA_SERVICE_LINK_ACTIO=1` の時だけ、この通信で呼ぶ。
 
-- 対象は、PC の持ち主としての要求。自分、チーム、プロジェクト、タスクの一覧、詳細、作成、更新と、種類の一覧。毎回、持ち主とチームの leader かを確かめるのも同じ。
+- 対象は、PC の持ち主としての要求と、サービスとしての読み取り ([下の節](#公開モードの-actio-をサービスとして読む))。PC の持ち主としての要求は、自分、チーム、プロジェクト、タスクの一覧、詳細、作成、更新と、種類の一覧。毎回、持ち主とチームの leader かを確かめるのも同じ。
 - 次の要求は、この通信では伝えられないので、今の HTTP の口のまま頼む。
   - トークンで名乗る要求
   - だれの指示かを付ける書き込み (`x-actio-acting-for`)
@@ -172,7 +172,25 @@ Cernere の登録では、`concordia` に `compute:control` が要る。
 - 一回の答えは 1 MiB まで。大きすぎると断られた一覧は、件数を 4 分の 1 にして同じ所から読み直す。続きは今までどおり `nextCursor` で読む。
 - 通信がつながらない時に、HTTP の口へ切り替えることはしない。
 - Excubitor には Actio の居場所を聞かない。Actio は同じ PC からだけ受ける。
-- Cernere の登録では、`concordia` に `actio-team:read`、`actio-task:read`、`actio-task:write` が要る。
+- Cernere の登録では、`concordia` に `actio-team:read`、`actio-task:read`、`actio-task:write` が要る。サービスとして読むだけなら `actio-task:read` で足りる。
+
+### 公開モードの Actio をサービスとして読む
+
+公開モード (`ACTIO_LOCAL_MODE=0`) の Actio は、この通信で来たサービスを PC の持ち主として扱わない。サービス自身 (`service:concordia`) として、
+Actio の管理者に足されたチームのタスクだけを見せ、書き込みと、自分・チーム・プロジェクトの一覧は断る (Actio の `spec/interface/service-link.md`)。
+この Actio は、`CONCORDIA_ACTIO_TASK_BINDINGS` に `authMode: "service"` の紐付けを書いて読む。
+
+```json
+[{ "repoPath": "E:/work/Example", "project": "Example", "projectId": "Example",
+   "authMode": "service", "ownerId": "service:concordia", "teamId": "<Actio のチームの ID>" }]
+```
+
+- `ownerId` は `service:concordia` だけ、`teamId` は必須。`tokenEnv` と `subsidiaryId` は書けない。`loopback` の紐付けとは混ぜられない。違えば起動しない。
+- Actio の登録からプロジェクトを見つけることはできない。読むプロジェクトは、全部ここに書く。
+- 一覧は `scope=all` と `team_id` で頼む。タスクの持ち主はチームの人なので、持ち主では絞らず、プロジェクトとチームの一致で確かめる。チームの無いタスクは範囲の外。
+- 相手は通信の鍵で確かめてあるので、持ち主とチームの leader は確かめない。通信が開いていなければ失敗にし、HTTP の口へは回さない。
+- 書き込みは、送る前に `actio_read_only` (403) の失敗にする。朝の棚卸しは分類だけを載せ、整理案と確認の行を作らない。Gen5 の採用は再試行しない。
+- 要る準備は、Cernere の `concordia` への `actio-task:read` と、Actio のチームへの `service:concordia` の追加 (`role` は `member`)。足されていないチームを読むと `actio_request_rejected` になる。チームから外せば、次の要求から読めない。
 
 **Genius** は、参考意見の検索 (`card.search`) だけ。`Runtime::card_search()` を `ana::GeniusAdvisor` に渡すと、発見と生存確認をせずにこの通信で探す。
 百万分率の点 (`scorePpm`) は 0〜1 に戻して、今と同じ読み方をする。

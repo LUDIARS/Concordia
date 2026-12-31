@@ -65,6 +65,7 @@ ActioError Transport::scope_failure(const char* stage, const std::string& messag
 }
 
 Json Transport::request(const Binding& access, const std::string& method, const std::string& path, const std::optional<Json>& body) {
+	if (access.service()) return read_as_service(access, method, path);
 	const bool local = access.local();
 	if (local && (access.owner_id != "actio-local" || access.subsidiary_id || access.token_env)) {
 		throw ActioError("Invalid Actio authentication binding");
@@ -80,12 +81,7 @@ Json Transport::request(const Binding& access, const std::string& method, const 
 	//人の代わりに話せるのはローカルの持ち主だけ (Actio はこのヘッダを loopback からしか信じない)
 	const auto extra = local && method != "GET" ? acting_for_headers() : lapilli::http::Headers{};
 	if (local && extra.empty()) {
-		std::shared_ptr<Link> link;
-		{
-			const std::lock_guard lock(mutex_);
-			link = link_;
-		}
-		if (link) {
+		if (auto link = current_link()) {
 			const Route route{std::move(link), {}, std::nullopt};
 			verify_owner(route, access);
 			if (auto answer = send("resource", route, method, path, body, extra)) return std::move(*answer);
@@ -94,6 +90,25 @@ Json Transport::request(const Binding& access, const std::string& method, const 
 	const Route route{nullptr, "http://127.0.0.1:" + std::to_string(resolve_port()), std::move(token)};
 	verify_owner(route, access);
 	return send("resource", route, method, path, body, extra).value();
+}
+
+Json Transport::read_as_service(const Binding& access, const std::string& method, const std::string& path) {
+	if (access.owner_id != kServiceOwner || access.subsidiary_id || access.token_env || !access.team_id) {
+		throw ActioError("Invalid Actio authentication binding");
+	}
+	//公開モードの Actio はサービスの書き込みを受けない。送らずに、書けないと分かる失敗にする
+	if (method != "GET") throw ActioError(kServiceReadOnly);
+	auto link = current_link();
+	if (!link) throw ActioError(kServiceLinkRequired);
+	const Route route{std::move(link), {}, std::nullopt};
+	auto answer = send("resource", route, method, path, std::nullopt, {});
+	if (!answer) throw ActioError(kServiceLinkRequired);
+	return std::move(*answer);
+}
+
+std::shared_ptr<Link> Transport::current_link() {
+	const std::lock_guard lock(mutex_);
+	return link_;
 }
 
 void Transport::use_link(std::shared_ptr<Link> link) {

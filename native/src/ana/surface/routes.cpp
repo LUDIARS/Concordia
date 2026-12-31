@@ -319,6 +319,11 @@ std::optional<ServerResponse> read_route(Runtime& runtime, const Person& person,
 		return json(200, view);
 	}
 	if (path[0] == "services") return json(200, services_view(runtime));
+	if (path[0] == "control") {
+		//どの環境がどのプロジェクトの物かを決める所がまだ無い。分けて見せられないので、全部を運営する人だけに答える
+		if (!person.verified || !runtime.config().has_role(person.id, kOperator, "*")) return error(403, "forbidden", "全部のプロジェクトを運営する人だけが見られる");
+		return json(200, runtime.control());
+	}
 	if (path[0] == "flows") {
 		const auto project = query(request, "project");
 		if (project && !is_id(*project)) return error(422, "invalid_input", "project の形が違う");

@@ -668,6 +668,49 @@ esac
 		} catch { throw new Error(`${states} にならない。今は ${JSON.stringify(last)}`); }
 	}
 
+	// 運営エンジンを、画面で作るワークフローと登録した仕事の段を開いて上げ直す。旗は設定のファイルで入れる (既定は切)。
+	// ログインした管理者を、仕事の持ち主にする。役割もその人だけに渡す
+	async open_ana(jobs, { roles = ['operator', 'workflow-editor', 'workflow-publisher', 'reviewer'] } = {}) {
+		const person = this.web_cernere.user_id();
+		jobs ??= { projects: ['demo'], unattended: true, owner: person };
+		writeFileSync(this.file('ana.json'), JSON.stringify({ publicHost: true, roles: [{ person, roles, projects: ['demo'] }], providers: { sessionRuns: jobs }, workflows: { projects: ['demo'] } }));
+		Object.assign(this.more.control, { CONCORDIA_ANA: '1', CONCORDIA_ANA_TENANT: 'e2e', CONCORDIA_ANA_DB_PATH: this.file('db/ana.db'), CONCORDIA_ANA_CONFIG: this.file('ana.json') });
+		await this.stop(this.control);
+		await this.open_control();
+	}
+	ana(path, body) { return this.screen(`/v1/ana/${path}`, body); }
+	// 段は、登録から選んだ値で組む。bend は、わざと登録と違える所
+	async save(title, steps) {
+		const parts = await this.ana('workflows/parts?project=demo');
+		assert.equal(parts.status, 200, JSON.stringify(parts.body));
+		const presets = parts.body.presets['session-run.start'].map((each) => each.with).filter((each) => each.target === 'head-office');
+		const job = (id, operation, next, bend = {}) => ({
+			id, summary: id, ask: 'session-run.start', version: '1.0.0', maxVisits: 2, result: { finished: next, failed: 'stopped', cancelled: 'stopped', timed_out: 'stopped' },
+			with: { ...Object.fromEntries(Object.entries({ ...presets.find((each) => each.operation === operation), ...bend }).map(([name, value]) => [name, { const: value }])), item: { input: 'item' } },
+		});
+		const states = steps(job);
+		const definition = {
+			inputs: { item: { type: 'id', required: true } }, initial: states[0].id, criteria: [],
+			states: [...states, { id: 'look', summary: '出来を見る', maxVisits: 2, decision: { role: 'reviewer', command: 'この出来でよい', reason: '人が見て確かめる', expiresMs: 86400000 }, result: { approved: 'done', denied: states[0].id, expired: 'stopped' } },
+				{ id: 'done', summary: '終わった', end: 'completed' }, { id: 'stopped', summary: '止めた', end: 'cancelled' }],
+		};
+		const saved = await this.ana('workflows', { project: 'demo', group: 'e2e', title, definition });
+		assert.equal(saved.status, 200, JSON.stringify(saved.body));
+		return { uid: saved.body.workflow.uid, digest: saved.body.version.digest };
+	}
+	async author(title, steps) {
+		const flow = await this.save(title, steps);
+		const active = await this.ana(`workflows/${flow.uid}/activate`, { rev: 1, digest: flow.digest });
+		assert.equal(active.status, 200, JSON.stringify(active.body));
+		return flow;
+	}
+	begin(flow, more) { return this.ana('runs', { project: 'demo', flow: flow.uid, flowDigest: flow.digest, title: 't', ...more }); }
+	waits(run, before) { return until('人の判断を待つ', async () => (await this.ana('decisions')).body.decisions?.find((each) => each.run === run && each.id !== before), 90_000); }
+	async answer(decision, choice) {
+		const said = await this.ana(`decisions/${decision.id}`, { rev: decision.rev, choice });
+		assert.equal(said.status, 200, JSON.stringify(said.body));
+	}
+
 	async close(failed) {
 		for (const child of [...this.children].reverse()) await this.stop(child);
 		for (const door of this.doors) door.close();
@@ -1091,6 +1134,76 @@ if (!kGate) Object.assign(scenarios, {
 
 // 公開の道だけの筋書き
 if (kGate) Object.assign(scenarios, {
+	// ワークフローの段から: 段 → 台帳 → ワーカー → 製品 → 結果 → 次の段。人は最後の 1 回だけ答える
+	async steps(w) {
+		await w.product('build', 'sleep 1; exit 0', { inputKeys: ['item'] });
+		await w.product('check', 'sleep 4; exit 0', { inputKeys: ['item'] });
+		await w.open_ana();
+		w.launcher();
+		const flow = await w.author('two-steps', (job) => [job('build', 'build', 'check'), job('check', 'check', 'look')]);
+		const ask = { startKey: 'k1', inputs: { item: 'one' } };
+		const { run } = (await w.begin(flow, ask)).body;
+		assert.equal((await w.begin(flow, ask)).body.run.id, run.id); // 同じ鍵・同じ入力の二度目
+		assert.equal((await w.begin(flow, { startKey: 'k1', inputs: { item: 'other' } })).status, 409);
+		const numbered = (node, attempt) => [`CONCORDIA_WORKFLOW_RUN_ID=${run.id}`, `CONCORDIA_WORKFLOW_NODE_ID=${node}`, `CONCORDIA_WORKFLOW_ATTEMPT=${attempt}`];
+		const has = (lines) => lines.every((line) => w.read('env-one').split('\n').includes(line));
+		await until('1 つ目の段の製品が始まる', () => w.starts('one') === 1);
+		await until('番号が届く', () => has(numbered('build', 1)));
+		// 2 つ目の段の仕事の途中で、管制を強制終了する
+		await until('人を挟まずに 2 つ目の段の製品が始まる', () => w.starts('one') === 2, 60_000);
+		await until('番号が届く', () => has(numbered('check', 1)));
+		await w.stop(w.control, 'SIGKILL');
+		await sleep(1000);
+		await w.open_control();
+		const look = await w.waits(run.id);
+		assert.equal(w.starts('one'), 2);
+		// 人が戻すと、回数が 2 になって、その段からもう 1 回だけ動く
+		await w.answer(look, 'deny');
+		await until('もう一度始まる', () => w.starts('one') === 3, 60_000);
+		await until('2 回目の番号', () => has(numbered('build', 2)));
+		await w.answer(await w.waits(run.id, look.id), 'allow');
+		await until('終わる', async () => (await w.ana(`runs/${run.id}`)).body.run.status === 'completed');
+		await sleep(2500);
+		assert.equal(w.starts('one'), 4);
+		return '画面の口から作って始めた 2 段が、確認なしで 1 回ずつ動いて次へ進む。管制を強制終了しても増えず、人が戻した分だけもう 1 回動く';
+	},
+	// 起動してはいけない物
+	async steps_refused(w) {
+		await w.product('ok', 'exit 0', { inputKeys: ['item'] });
+		w.launcher();
+		const steps = (bend) => (job) => [job('build', 'ok', 'look', bend)];
+		// 既定: 見えるだけで、動かせる版にできない
+		await w.open_ana({ projects: ['demo'] });
+		const closed = await w.save('closed', steps());
+		assert.equal((await w.ana(`workflows/${closed.uid}/activate`, { rev: 1, digest: closed.digest })).status, 409);
+		await w.open_ana();
+		const denied = async (name, flow) => {
+			const { run } = (await w.begin(flow, { startKey: name, inputs: { item: name } })).body;
+			const [kick] = await until(`${name} が断られる`, async () => { const { body } = await w.ana(`runs/${run.id}`); return body.run.state === 'stopped' && body.kicks; });
+			assert.equal(kick.effect, 'none');
+			assert.equal(w.starts(name), 0);
+			return kick.agentSummary;
+		};
+		const said = {};
+		for (const [name, bend] of Object.entries({ outside: { workflow: 'flow-unknown' }, version: { version: '9' }, target: { target: 'elsewhere' } })) said[name] = await denied(name, await w.author(name, steps(bend)));
+		assert.equal(new Set(Object.values(said)).size, 3, JSON.stringify(said)); // 断った訳は、それぞれ別に出る
+		const flow = await w.author('allowed', steps());
+		// 人が止めた登録
+		assert.equal((await w.human('/v1/admin/session-runs/workflows/flow-ok/state', { enabled: false })).status, 200);
+		await denied('halted', flow);
+		assert.equal((await w.human('/v1/admin/session-runs/workflows/flow-ok/state', { enabled: true })).status, 200);
+		// 始める権限の無い人・本人と確かめられない要求では、実行もできない
+		const start = { project: 'demo', flow: flow.uid, flowDigest: flow.digest, startKey: 'none', title: 't', inputs: { item: 'none' } };
+		assert.equal((await w.human('/v1/ana/runs', start)).status, 403);
+		await w.open_ana(undefined, { roles: ['workflow-editor', 'workflow-publisher', 'reviewer'] });
+		assert.equal((await w.begin(flow, start)).status, 403);
+		// 仕事の持ち主でない人が始めた実行は、始まっても仕事は動かない
+		await w.open_ana({ projects: ['demo'], unattended: true, owner: 'someone-else' });
+		await denied('stranger', flow);
+		await sleep(2500);
+		assert.equal(w.starts('none'), 0);
+		return '既定では頼めない。入れても、登録の外・違う版・違う起動先・止めた登録・権限の無い人・持ち主でない人では、製品は 0 回';
+	},
 	async socket_lost(w) {
 		await w.product('ok', 'sleep 1; exit 0');
 		w.launcher();

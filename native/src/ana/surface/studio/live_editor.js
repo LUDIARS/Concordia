@@ -27,7 +27,7 @@ function bindingRow(step,name,need) {
 	const fixed = kindOf==='const' && need.type==='id';
 	const value = !now ? '' : fixed ? 'const:' : kindOf+':'+now[kindOf];
 	const requestLabels={assigned:'割当先',alternate:'明示委託先',profile:'要求モデル','requested-provider':'指定プロバイダー',effort:'実行設定'};
-	const label = (requestLabels[name]||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
+	const label = ((pinned(partOf(step)) && requestLabels[name])||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
 	return el('label',{},label,select(label,[['','未接続'],...choices(step,need)],value,v=>{
 		const [source,...rest] = v.split(':');
 		if (!v) delete step.with[name]; else step.with[name] = {[source]:rest.join(':')};
@@ -114,7 +114,7 @@ async function addStep(at) {
 //登録した仕事を選んだ段は、値が全部決まっている。開いて見せるのは、読みたいときだけ
 const registeredJob = (step,part) => Boolean(part && live.parts[work.project].presets[part.subject] && !issuesOf(step.id).length);
 const jobText = step => ['service','operation','profile','target'].map(k=>step.with[k]?.const).filter(Boolean).join(' ・ ');
-const issuesOf = id => live.problems.filter(p=>p.path.startsWith('flow.outputs')?id==='end':id==='start'?!work.steps.some(s=>s.id===stepOf(p.path)):stepOf(p.path)===id);
+const issuesOf = id => [...live.problems,...live.notices].filter(p=>p.path.startsWith('flow.outputs')?id==='end':id==='start'?!work.steps.some(s=>s.id===stepOf(p.path)):stepOf(p.path)===id);
 // A redraw keeps what the author has opened or closed.
 const folds = new Map();
 function section(name,open,...kids) {
@@ -172,7 +172,7 @@ function liveEditor() {
 	const n = live.problems.length;
 	return div('wrap',div('bar heading',div('inline',el('h1',{},tag('group',work.group+'/'),work.title),btn('名前を変更',renameWork,'ghost small'),
 			tag('pill',work.project),tag('pill',work.uid?'v'+work.baseRev+(work.dirty?' を編集中':''):'未保存'),entry?.active>0 && tag('pill','動かせる版 v'+entry.active)),
-			!mayEdit(work.project)?tag('soft','見るだけの状態'):n?tag('issue',n+' 件の直す所'):tag('valid',icon('check'),'今の接続で動かせる')),
+			!mayEdit(work.project)?tag('soft','見るだけの状態'):n?tag('issue',n+' 件の直す所'):live.notices.length?tag('issue','登録に無い仕事がある'):tag('valid',icon('check'),'今の接続で動かせる')),
 		div('grid',div('column',div('bar',title('ワークフロー'),tag('soft',work.steps.length+' ステップ')),stepCard(null,0),work.steps.map((s,i)=>stepCard(s,i+1)),endCard()),
 			!narrow.matches && stepDetail()));
 }

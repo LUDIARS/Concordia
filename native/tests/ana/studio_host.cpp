@@ -1,7 +1,11 @@
 // Isolated loopback test fixture for studio_ui.py and studio_live_ui.py. No production configuration.
 #include "ana/surface/routes.hpp"
 #include "ana/surface_bench.hpp"
+#include "control_view/board.hpp"
+#include "harness_ledger/ledger.hpp"
 #include "session_runs_support.hpp"
+#include "shared/iso_time.hpp"
+#include "state_mirror/mirror.hpp"
 
 #include <lapilli/http/server.hpp>
 
@@ -64,6 +68,36 @@ struct Jobs {
 		});
 	}
 };
+
+//管制ビューへ、子が送ったことにする状態と判定の記録。写しと台帳は本物で、送る側と時計だけが試験の物
+struct Observed {
+	ana::test::TempDir dir;
+	std::atomic<std::int64_t> ahead = 0;	//先へ進めた時計
+	std::atomic<bool> keeps = false;	//子の状態を受ける設定か
+	std::function<std::int64_t()> now = [this] { return shared::now_ms() + ahead; };
+	state_mirror::Mirror mirror{open("mirror.db"), now};
+	harness_ledger::Ledger harness{open("harness.db"), {.assigned = [](const harness_ledger::AttemptKey&) { return true; }, .now_ms = now}};
+
+	lapilli::sqlite::Database open(const std::string& name) const {
+		lapilli::sqlite::OpenOptions options;
+		options.create = true;
+		return lapilli::sqlite::Database::open(dir.file(name), options);
+	}
+	Json board(const std::function<bool(const std::string&)>& ended) {
+		if (!keeps) return control_view::board(nullptr, nullptr, now());
+		return control_view::board(mirror.view(), harness.attempts({.ended = [&](const harness_ledger::AttemptKey& key) { return ended(key.workflow_run_id); }}), now());
+	}
+	//{ahead} 時計を進める、{envelope} 状態の封筒、{harness} 判定の束
+	Json take(const Json& body) {
+		keeps = true;
+		if (body.contains("ahead")) ahead = body.at("ahead").get<std::int64_t>();
+		if (body.contains("envelope")) {
+			const auto& envelope = body.at("envelope");
+			return mirror.receive({envelope.at("environmentId").get<std::string>(), envelope.at("workerId").get<std::string>(), 1}, envelope.dump());
+		}
+		return body.contains("harness") ? harness.take(body.at("harness").at("workerId").get<std::string>(), body.at("harness").dump()).body : Json::object();
+	}
+};
 } // namespace
 
 int main(int argc, char* argv[]) try {
@@ -72,6 +106,7 @@ int main(int argc, char* argv[]) try {
 	const bool live = argc == 2 && std::string_view(argv[1]) == "--live";
 	if (argc != 1 && !live) return 2;
 	Jobs jobs;
+	Observed observed;
 #ifdef CONCORDIA_TEST_PROGRAMS
 	ana::test::Directory directory;
 #endif
@@ -84,9 +119,11 @@ int main(int argc, char* argv[]) try {
 		config.workflow_projects = {"p1"};
 		config.workflow_schedules = true;
 		config.job_projects = {"p1"};
+		config.unattended_jobs = true;
 		deps.jobs = jobs.world.ledger.get();
 		deps.owner = "owner-1";
-		deps.registered_jobs = true;
+		config.roles.push_back({"owner-1", {"operator"}, {"*"}});
+		deps.control = [&observed](const std::function<bool(const std::string&)>& ended) { return observed.board(ended); };
 		deps.now = {};
 	});
 	if (live) {
@@ -99,6 +136,7 @@ int main(int argc, char* argv[]) try {
 #ifdef CONCORDIA_TEST_PROGRAMS
 		if (live && (request.path=="/v1/ana/test-program-workers" || (request.method=="GET" && request.path=="/v1/ana/test-program-workers/next"))) return directory.serve(request, *bench.runtime);
 #endif
+		if (live && request.method == "POST" && request.path == "/v1/ana/test-control") return lapilli::http::ServerResponse::json(200, observed.take(lapilli::json::parse(request.body)).dump());
 		http::RequestContext context;
 		if (!live || request.header("x-concordia-admin-token") == "test-token") context.admin_actor = web_sso::AdminActor::Allowed;
 #ifdef CONCORDIA_TEST_PROGRAMS

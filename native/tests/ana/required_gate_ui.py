@@ -120,7 +120,7 @@ def exercise(base,dest):
         api(post,event(4,base='9',change='3'),409)
         wait(failed,'hold')
         assert failed['testStatus']=='failed'
-        board(390,'failure',[(failed,'試験失敗')])
+        board(390,'failure',[(failed,'試験FAIL')])
         # Every producer uses the same event, regardless of its name. No work starts on ordinary non-implementation events.
         expected=[(failed,'fixture-mismatch')]
         for i,(head,status) in enumerate([('c','unrun'),('d','unrun'),('e','running'),('8','unrun')]):

@@ -29,6 +29,9 @@
       "pathPattern": "^native/tests/(?:bot_config|mode|settings)_test\\.cpp$"
     },
     {
+      "pathPattern": "^native/tests/local_secrets[.]py$"
+    },
+    {
       "pathPattern": "^native/tests/settings_support\\.hpp$"
     }
   ],

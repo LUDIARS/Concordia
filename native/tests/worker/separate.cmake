@@ -8,7 +8,7 @@ endforeach()
 
 # 相手だけが持つ文字列。どれも、その部品を取り込めば必ず入る
 set(only_worker "cc-worker-door/1" "worker_assignments" "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL" "CONCORDIA_WORKER_REVISOR")
-set(only_parent "session_run_requests" "/v1/admin/session-runs" "federation_tasks" "control_cards" "state_mirror_streams" "CONCORDIA_WEB_DIST")
+set(only_parent "session_run_requests" "/v1/admin/session-runs" "federation_tasks" "control_cards" "state_mirror_streams" "review_orders" "CONCORDIA_WEB_DIST")
 function(holds file text out)
 	file(STRINGS "${file}" found LIMIT_COUNT 1 REGEX "${text}")
 	string(LENGTH "${found}" length)

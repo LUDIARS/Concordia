@@ -157,6 +157,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (auto work = handle_work(deps_.work, request, context)) return std::move(*work);
 	if (auto facts = handle_gate_facts(deps_.gate_facts, request, context)) return std::move(*facts);
 	if (auto tokens = handle_worker_tokens(deps_.worker_tokens, request, context)) return std::move(*tokens);
+	if (auto orders = handle_review_orders(deps_.review_orders, request, context)) return std::move(*orders);
 	if (auto runs = handle_session_runs(deps_.session_runs, request, context)) return std::move(*runs);
 	if (auto loops = handle_loops(deps_.loops, request, context)) return std::move(*loops);
 	if (auto settings = handle_nexus_settings(deps_.nexus_settings, request, context)) return std::move(*settings);

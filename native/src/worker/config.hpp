@@ -14,6 +14,8 @@
 //  状態の報告 (どちらの道でも)
 //   CONCORDIA_WORKER_STATE                  任意。1 なら、自分の様子と Nexus が申告した能力を管制へ送る。0・未設定は送らない
 //   CONCORDIA_WORKER_REVISOR_URL            任意。同じ PC の Revisor の居場所 (http://127.0.0.1:番号)。書くと、その PR の状態も送る。CONCORDIA_WORKER_STATE=1 が要る
+//   CONCORDIA_WORKER_REVISOR_TOKEN          任意。その Revisor の workflow token。書くと、管制に置かれた審査の頼みを Revisor に渡す (spec/feature/review-relay.md)。公開の道だけで、トークンを「審査の頼みも任せる」で出しておく。
+//                                           秘匿値。読んだら環境から消す。管制へは送らない
 //  管制の頼みで読む物 (worker/reads.hpp)。どれも公開の道だけで、トークンを「考える仕事も任せる」で出しておく。書いた物だけを読む
 //   CONCORDIA_WORKER_GIT_ROOTS              任意。git の記録を読んでよいフォルダの絶対パス。いくつもあれば ; でつなぐ。その下の作業コピーだけを読む
 //   CC_NOTION_TOKEN_TEAM_DISCUSSION         任意。議論の資料を読む Notion の連携トークン (読むだけの物)。秘匿値。読んだら環境から消す
@@ -54,6 +56,7 @@ struct Config {
 	std::map<std::string, std::string> target_credentials;	//秘匿値。起動先 → 資格
 	bool report_state = false;
 	std::string revisor_url;	//空なら読まない
+	std::string revisor_token;	//秘匿値。空なら審査の頼みを受けない
 	ReadPlaces reads;
 	//控えに残す、適用した設定の印。秘密は入れない
 	[[nodiscard]] std::string settings_hash() const;

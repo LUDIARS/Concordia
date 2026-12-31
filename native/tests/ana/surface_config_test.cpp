@@ -2,6 +2,7 @@
 // 運営エンジンの設定: 既定は閉じる・必須と形の検査・秘密を書かせない・別の DB。
 #include "ana/surface_bench.hpp"
 #include "ana/wire_peer.hpp"
+#include "session_runs_support.hpp"
 #include "support/test_paths.hpp"
 
 #include <fstream>
@@ -187,6 +188,15 @@ LAPILLI_TEST("what the workflow screen may do is written in the file") {
 	LAPILLI_CHECK(config.workflow_projects == std::set<std::string>{"demo"});
 	LAPILLI_CHECK(config.workflow_schedules && !surface::Config{}.workflow_schedules);
 	LAPILLI_CHECK(config.job_projects == std::set<std::string>{"demo"});
+	LAPILLI_CHECK(!config.unattended_jobs);	//見えるようにしただけでは、確認なしの起動は開かない
+	const auto jobs = [](Json projects, Json unattended) { return Json{{"providers", {{"sessionRuns", {{"projects", std::move(projects)}, {"unattended", std::move(unattended)}}}}}}; };
+	s.use(jobs({"demo"}, true));
+	LAPILLI_CHECK(s.read().value()->unattended_jobs && s.read().value()->job_owner.empty());
+	s.use({{"providers", {{"sessionRuns", {{"projects", {"demo"}}, {"owner", "person-1"}}}}}});
+	LAPILLI_CHECK_EQ(s.read().value()->job_owner, std::string("person-1"));
+	LAPILLI_CHECK(s.refusal(jobs({"*"}, true)).contains("sessionRuns.projects"));	//範囲は名前で書く
+	LAPILLI_CHECK(s.refusal(jobs({"demo"}, "yes")).contains("sessionRuns.unattended"));
+	LAPILLI_CHECK(s.refusal({{"providers", {{"revisor", {{"projects", {"demo"}}, {"unattended", true}}}}}}).contains("unattended"));	//ほかの書込は開かない
 	s.use(Json::object());
 	LAPILLI_CHECK(s.read().value()->workflow_projects.empty());
 	LAPILLI_CHECK(s.refusal({{"workflows", {{"projects", Json::array()}}}}).contains("workflows.projects"));
@@ -211,6 +221,26 @@ LAPILLI_TEST("what the workflow screen may do is written in the file") {
 		why = error.what();
 	}
 	LAPILLI_CHECK(why.contains("CONCORDIA_SESSION_RUNS"));
+	//持ち主が決まらない・食い違うままでは、確認なしの起動を開かない
+	const auto opened = [](const std::string& mode_owner, const std::string& named) -> std::string {
+		concordia::test::RunWorld world;
+		try {
+			SurfaceBench bench([&](surface::Config& c, surface::RuntimeDeps& deps) {
+				c.job_projects = {"p1"};
+				c.unattended_jobs = true;
+				c.job_owner = named;
+				deps.owner = mode_owner;
+				deps.jobs = world.ledger.get();
+			});
+		} catch (const std::exception& error) {
+			return error.what();
+		}
+		return {};
+	};
+	LAPILLI_CHECK(opened("", "").contains("sessionRuns.owner"));
+	LAPILLI_CHECK(opened("owner-1", "someone-else").contains("sessionRuns.owner"));
+	LAPILLI_CHECK_EQ(opened("", "owner-1"), std::string());
+	LAPILLI_CHECK_EQ(opened("owner-1", ""), std::string());
 }
 
 LAPILLI_TEST("a wire peer is listed but nothing is sent to it") {

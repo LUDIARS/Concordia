@@ -170,6 +170,8 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 - `GET /v1/session-runs/requests/:id`・`POST /v1/session-runs/requests/:id/cancel`
 
 `input` は文字列・整数・真偽だけ。登録した欄の名前以外は断る。
+文字列は 500 バイトまで。操作の登録で `textKeys` に書いた欄だけは、16,384 バイト (日本語で約 5,400 字) まで入る。改行とタブはそのまま届き、ほかの制御文字は断る。長さが合わなければ `input_out_of_scope`、16,384 バイトを超えれば 400。
+長い文は、ランナーがファイルにして製品へ渡す (Excubitor の `spec/feature/session-runner.md` の `inputDir`)。`textKeys` は省けて、無ければ今までと同じ。
 
 運営のワークフローの段から出した要求には、`run.workflowAttempt` = `{workflowRunId, nodeId, attempt}` が付く (列は `session_run_requests.workflow_attempt`)。実行の番号、定義の工程の名前、その実行のその工程へ出した働きかけを 1 から数えた番号で、判定の記録を試行ごとに照らすのに使う。
 
@@ -220,6 +222,7 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 | `contract` | `personal` だけ |
 | `ownerWork` | `true` だけ (本人の仕事だと人が名乗る) |
 | `limits` | `maxConcurrent`・`maxPerDay`・`maxConsecutiveFailures`。どれも既定値なし |
+| `operations[].textKeys` | 省ける。`inputKeys` のうち、500 バイトより長い文を入れてよい欄 (第 7 章) |
 | `operations[].kind` | `one-shot` か `service` |
 | `operations[].automatic`・`effects` | 自動で進めてよいか。`effects` (`payment`・`publish`・`merge`・`production-change`・`delete`) が 1 つでもあれば `automatic: true` にできない |
 | `operations[].eligibility` | [委託条件](cloud-work-eligibility.md) の証拠。大きさ 50,000,000 バイト以下・標準の環境で準備できる・大きい別のリポジトリが要らない、は必ず。負荷と LLM の指示の 2 つは、撮影 (`capture: true`) なら要らない。クラウドへ出さない操作では省ける |

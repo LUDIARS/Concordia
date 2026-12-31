@@ -48,7 +48,7 @@ std::vector<std::string> names(const Json& object, const std::string& path, cons
 
 Operation read_operation(const Json& value, const std::string& path) {
 	body::strict(value, path,
-		{"service", "operation", "kind", "profiles", "targets", "inputKeys", "requires", "timeLimitSec", "cleanupSec", "automatic", "effects", "eligibility"});
+		{"service", "operation", "kind", "profiles", "targets", "inputKeys", "textKeys", "requires", "timeLimitSec", "cleanupSec", "automatic", "effects", "eligibility"});
 	Operation out;
 	out.service = body::token(value, path, "service", 64);
 	out.operation = body::token(value, path, "operation", 64);
@@ -58,6 +58,10 @@ Operation read_operation(const Json& value, const std::string& path) {
 	out.profiles = names(value, path, "profiles");
 	out.targets = names(value, path, "targets");
 	out.input_keys = fields::tokens(value, path, "inputKeys", kMaxNames, 64);
+	if (value.contains("textKeys")) out.text_keys = fields::tokens(value, path, "textKeys", kMaxNames, 64);
+	for (const auto& key : out.text_keys) {
+		if (!contains(out.input_keys, key)) body::fail(path + ".textKeys: only names of inputKeys");
+	}
 	out.requirements = fields::text_map(value, path, "requires", kMaxNames);
 	(void)fields::sha256(fields::object(value, path, "requires"), path + ".requires", kExecutable);
 	const auto limit = positive(value, path, "timeLimitSec", kMaxRunSeconds);
@@ -171,7 +175,10 @@ std::optional<Denial> scope_denial(const Submission& submission, const Workflow*
 	if (!operation->automatic) return Denial::NeedsHumanDecision;
 	if (!contains(operation->profiles, submission.profile)) return Denial::ProfileOutOfScope;
 	if (!contains(operation->targets, submission.target)) return Denial::TargetOutOfScope;
-	const bool known = std::all_of(submission.input.begin(), submission.input.end(), [&](const auto& item) { return contains(operation->input_keys, item.first); });
+	const bool known = std::all_of(submission.input.begin(), submission.input.end(), [&](const auto& item) {
+		if (!contains(operation->input_keys, item.first)) return false;
+		return !item.second.is_string() || item.second.template get_ref<const std::string&>().size() <= kMaxInputText || contains(operation->text_keys, item.first);
+	});
 	return known ? std::nullopt : std::optional(Denial::InputOutOfScope);
 }
 

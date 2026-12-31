@@ -51,6 +51,10 @@ struct Submission {
 };
 //中身の印。キーと世代は入れない (同じキーで中身が違うことを見分けるため)。試行の番号も入れない (別の実行から同じ仕事を重ねて動かさないため)
 std::string request_hash(const Submission& submission);
+//入力の 1 つの値の長さ (バイト)。長い方は、登録の textKeys に書いた欄だけ
+inline constexpr std::size_t kMaxInputText = 500;
+inline constexpr std::size_t kMaxLongText = 16 * 1024;
+
 Json input_json(const std::map<std::string, Json>& input);
 
 //起動役が、起動口を呼ぶ直前に送る。縛った値を全部名乗る

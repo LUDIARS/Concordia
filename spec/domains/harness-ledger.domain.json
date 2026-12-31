@@ -1,0 +1,18 @@
+{
+  "name": "harness-ledger",
+  "description": "開発ツールの判定の記録 (harness.event) を、管制が試行ごとに追記で残す所 (C++ 版だけ)。番号の続き・重複・欠番・食い違い、収集の様子、判定の数え方を所有する。判定そのもの (各 PC の Nexus)、束の形と子の取り次ぎ (execution-worker)、状態の写し (state-mirror)、ワークフローの外のフックの記録 (nexus-intake)、実行の結果 (ana-engine・session-runs)、画面は所有しない。UX-CC-W3/W5。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/harness_ledger/"
+    },
+    {
+      "pathPattern": "^native/tests/harness_ledger_test\\.cpp$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"harness-ledger\" domain: which attempts' tool judgements the control side has kept, how many were allowed, warned or denied, and whether the record is complete.",
+  "specRefs": [
+    "spec/feature/harness-ledger.md"
+  ]
+}

@@ -3,7 +3,9 @@
 #include "chain/runtime.hpp"
 #include "chain/worker_listen.hpp"
 #include "fake_cernere.hpp"
+#include "harness_ledger/ledger.hpp"
 #include "session_runs_support.hpp"
+#include "state_mirror_support.hpp"
 #include "worker/config.hpp"
 #include "worker/relay_control.hpp"
 
@@ -284,6 +286,29 @@ LAPILLI_TEST("Tailscale の道でも、状態と判定の記録は、それぞ�
 	LAPILLI_CHECK_EQ(taken.status, 200);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(taken.body).at("from").get<std::string>(), world.service);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(world.client->put(RelayCall::Harness, "{}").body).at("error").get<std::string>(), std::string("harness_not_kept"));
+}
+
+LAPILLI_TEST("判定の記録は、子と管制の接続を通って台帳に残り、つながり直した送り直しでも 1 件のまま") {
+	World world;
+	test::TempDb files;
+	harness_ledger::Ledger ledger(files.open(),
+		{.assigned = [&](const harness_ledger::AttemptKey& key) { return key == harness_ledger::AttemptKey{"ars", world.service, world.service, "run-1", "build", 1}; }, .now_ms = [] { return test::kMirrorStart; }});
+	world.control->run_relay()->attach({.ledger = world.runs.ledger.get(), .sites = &world.runs.net.sites,
+		.harness = [&](const std::string& worker, const std::string& body) { return ledger.take(worker, body); }});
+	world.cernere.grant(world.service, {kRunRelayScope, kHarnessPutScope});
+	world.settle();
+	Json batch{{"schemaVersion", 1}, {"kind", "events"}, {"orgId", "ars"}, {"environmentId", world.service}, {"workerId", world.service}, {"workflowRunId", "run-1"}, {"nodeId", "build"}, {"attempt", 1},
+		{"events", Json::array({Json{{"eventId", "e1"}, {"evaluationId", "v1"}, {"ruleId", "no-main-push"}, {"sequence", 1}, {"observedAt", shared::format_iso_ms(test::kMirrorStart)}, {"severity", "error"},
+			{"decision", "deny"}, {"summary", "main への直接の push を止めた"}, {"evidenceRef", nullptr}}})}};
+	for (int i = 0; i < 2; ++i) {
+		const auto answer = world.client->put(RelayCall::Harness, batch.dump());
+		LAPILLI_CHECK_EQ(answer.status, 200);
+		LAPILLI_CHECK_EQ(lapilli::json::parse(answer.body), (Json{{"acked", 1}, {"conflicts", 0}}));
+		world.connect();
+	}
+	LAPILLI_CHECK_EQ(ledger.events({.workflow_run_id = "run-1"}).size(), std::size_t{1});
+	batch["attempt"] = 2;
+	LAPILLI_CHECK_EQ(lapilli::json::parse(world.client->put(RelayCall::Harness, batch.dump()).body).at("error").get<std::string>(), std::string("not_assigned"));
 }
 
 //同じ (偽の) Cernere に、2 つの組織のワーカーを登録する。登録と許しは Cernere が持ち、だれを自分のワーカーとするかは管制の一覧が持つ

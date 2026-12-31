@@ -30,14 +30,15 @@ struct JobBench {
 	SurfaceBench bench;
 	std::string uid;
 	std::string digest;
+	Json bend = Json::object();	//段に書く値のうち、登録と違える所
 
 	explicit JobBench(bool open = true, const std::string& owner = "owner-1")
 		: bench([&](surface::Config& config, surface::RuntimeDeps& deps) {
 			  config.workflow_projects = {"p1"};
 			  config.job_projects = {"p1"};
+			  config.unattended_jobs = open;
 			  deps.jobs = world.ledger.get();
 			  deps.owner = owner;
-			  deps.registered_jobs = open;
 			  deps.now = [this] { return world.net.now; };
 		  }) {
 		world.ready();
@@ -45,7 +46,9 @@ struct JobBench {
 	workflows::Booked<workflows::Entry> publish() {
 		auto& book = *bench.runtime->workflows();
 		const auto presets = bench.runtime->job_presets();
-		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", definition_of(presets.at(0).at("with"))}, "owner-1").value();
+		auto with = presets.at(0).at("with");
+		with.update(bend);
+		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", definition_of(with)}, "owner-1").value();
 		uid = saved.uid;
 		digest = saved.digest;
 		return book.activate(uid, 1, digest, "owner-1");
@@ -85,11 +88,49 @@ struct JobBench {
 
 } // namespace
 
-LAPILLI_TEST("closed until it is decided") {
+LAPILLI_TEST("closed unless the setting opens it") {
 	JobBench b(false);
 	const auto refused = b.publish();
 	LAPILLI_CHECK_EQ(refused.error().code, std::string("unready"));
 	LAPILLI_CHECK_EQ(b.requests(), std::size_t{0});
+}
+
+LAPILLI_TEST("only what was registered is started, and only once") {
+	//登録の外と、違う版は、台帳が断る。近い物に読み替えない
+	for (const auto& [field, value] : {std::pair{"workflow", "not-registered"}, {"version", "999"}, {"operation", "other"}, {"target", "elsewhere"}}) {
+		JobBench b;
+		b.bend = {{field, value}};
+		LAPILLI_CHECK(b.publish().has_value());
+		const auto id = b.start();
+		b.later();
+		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+		LAPILLI_CHECK_EQ(b.last_state(), std::string("denied"));
+		b.launcher.tick();
+		LAPILLI_CHECK_EQ(b.cloud.calls, 0);
+	}
+	//同じ鍵・同じ入力の二度目は、前の 1 件が返るだけ
+	JobBench b;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	LAPILLI_CHECK_EQ(b.start(), id);
+	b.launcher.tick();
+	b.later();
+	b.launcher.tick();
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	LAPILLI_CHECK_EQ(b.cloud.calls, 1);
+	//始める権限の無い人では、実行もできない
+	JobBench c;
+	LAPILLI_CHECK(c.publish().has_value());
+	StartRequest request;
+	request.project = "p1";
+	request.flow = c.uid;
+	request.flow_digest = c.digest;
+	request.start_key = "s1";
+	request.person = {"visitor-1", true};
+	request.title = "撮影";
+	LAPILLI_CHECK_EQ(c.bench.runtime->engine().start(request).error().code, std::string("forbidden"));
+	c.bench.runtime->tick();
+	LAPILLI_CHECK_EQ(c.requests(), std::size_t{0});
 }
 
 LAPILLI_TEST("a registered job runs once, and a person sends it back") {

@@ -134,3 +134,16 @@ a { color:var(--act); }
 .narrow .sheet.bar > div { min-width:0; }
 .grant { padding:4px 0; border-bottom:1px solid var(--line); }
 .grant + .soft { margin-top:8px; }
+/* 指で押す画面では、押せる所をどれも 44px 以上にする */
+@media(max-width:780px),(pointer:coarse) {
+	button,select,input,.swap,.nav .ghost { min-height:44px; }
+	button { min-width:44px; }
+	summary { min-height:0; padding:10px 0; line-height:24px; }
+	details { padding:3px 0; }
+	.gap { height:44px; }
+	.plus { width:44px; min-height:44px; height:44px; background:none; border-color:transparent; }
+	.plus svg { width:26px; height:26px; padding:4px; border:1px solid var(--line); border-radius:50%; background:var(--sheet); }
+	.branch { left:calc(50% + 26px); }
+	.checkline { min-height:44px; }
+	.checkline input { min-height:20px; min-width:20px; }
+}

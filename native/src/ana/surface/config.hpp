@@ -72,6 +72,8 @@ struct Config {
 	std::set<std::string> revisor_projects;	//空なら使わない
 	std::set<std::string> nexus_projects;
 	std::set<std::string> job_projects;	//登録した仕事を頼んでよいプロジェクト
+	bool unattended_jobs = false;	//登録した仕事を、段ごとの人の確認なしで起動してよいか。切なら、見えるだけで頼めない
+	std::string job_owner;	//仕事の持ち主の利用者 ID。この人が始めた実行の仕事だけが動く。ソロなら Cc の持ち主なので、書かなくてよい
 	std::vector<PublishTarget> targets;
 	std::vector<FlowDefinition> flows;
 	bool workflow_schedules = false;	//画面で作ったワークフローを、周期で始めてよいか

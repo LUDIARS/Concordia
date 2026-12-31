@@ -7,6 +7,7 @@
 //   person   サービスを呼ばず、人の判断だけで分岐する
 //   end      終端 (completed / failed / cancelled / timed_out)
 // ask の result は、宣言された結論のすべてと failed・cancelled・timed_out、判断があれば denied・expired の行き先を必ず持つ。
+// 失敗のわけ (宣言の errors の名前) ごとの行き先も書ける。書かなければ failed へ進む。
 #pragma once
 #include "ana/contract/catalog.hpp"
 
@@ -118,6 +119,9 @@ struct FlowDefinition {
 };
 
 Checked<FlowDefinition> parse_flow(const Json& value);
+
+//失敗で終わった工程の行き先。わけの行き先が書いてあればそこ、無ければ failed。kind は、確かめた結果の error.kind
+const std::string& after_failure(const FlowState& state, const Action& action, const std::string& kind);
 
 //主題を固定した提供者の Action に引く。答える提供者が無い・複数なら nullptr
 using ActionResolver = std::function<const Action*(std::string_view subject)>;

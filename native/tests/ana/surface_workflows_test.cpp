@@ -134,7 +134,7 @@ LAPILLI_TEST("a job that is not registered is said so before it is started") {
 		Json with = Json::object();
 		for (const auto& [name, value] : preset.items()) with[name] = {{"const", bend.value(name, value)}};
 		return Json{{"project", "p1"}, {"group", "jobs"}, {"title", bend.empty() ? "登録どおり" : "登録に無い"}, {"definition", {{"inputs", Json::object()}, {"initial", "work"}, {"criteria", Json::array()},
-			{"states", Json::array({{{"id", "work"}, {"summary", "動かす"}, {"ask", "session-run.start"}, {"version", "1.0.0"}, {"with", with}, {"result", {{"finished", "done"}, {"failed", "stop"}, {"cancelled", "stop"}, {"timed_out", "stop"}}}},
+			{"states", Json::array({{{"id", "work"}, {"summary", "動かす"}, {"ask", "session-run.start"}, {"version", "1.1.0"}, {"with", with}, {"result", {{"finished", "done"}, {"failed", "stop"}, {"cancelled", "stop"}, {"timed_out", "stop"}}}},
 				{{"id", "done"}, {"summary", "終わった"}, {"end", "completed"}}, {{"id", "stop"}, {"summary", "止めた"}, {"end", "cancelled"}}})}}}};
 	};
 	const auto notices = [&h](const Json& body) {

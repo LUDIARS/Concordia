@@ -15,7 +15,7 @@ Json definition_of(const Json& with) {
 	for (const auto& [name, value] : with.items()) bound[name] = {{"const", value}};
 	const Json decision = {{"role", "reviewer"}, {"command", "この出来でよい"}, {"reason", "人が見て確かめる"}, {"expiresMs", 86400000}};
 	return {{"inputs", Json::object()}, {"initial", "shoot"},
-		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"version", "1.0.0"}, {"with", bound}, {"maxVisits", 2},
+		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"version", "1.1.0"}, {"with", bound}, {"maxVisits", 2},
 									{"result", {{"finished", "look"}, {"failed", "again"}, {"cancelled", "stopped"}, {"timed_out", "failed"}}}},
 			{{"id", "look"}, {"summary", "出来を見る"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "done"}, {"denied", "shoot"}, {"expired", "stopped"}}}},
 			{{"id", "again"}, {"summary", "やり直すかを決める"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "shoot"}, {"denied", "stopped"}, {"expired", "stopped"}}}},
@@ -31,6 +31,8 @@ struct JobBench {
 	std::string uid;
 	std::string digest;
 	Json bend = Json::object();	//段に書く値のうち、登録と違える所
+	Json retry;	//段に書く出し直し。空なら書かない
+	Json split = Json::object();	//段に足す、失敗のわけごとの行き先
 
 	explicit JobBench(bool open = true, const std::string& owner = "owner-1")
 		: bench([&](surface::Config& config, surface::RuntimeDeps& deps) {
@@ -48,7 +50,10 @@ struct JobBench {
 		const auto presets = bench.runtime->job_presets();
 		auto with = presets.at(0).at("with");
 		with.update(bend);
-		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", definition_of(with)}, "owner-1").value();
+		auto definition = definition_of(with);
+		definition["states"][0]["result"].update(split);
+		if (!retry.is_null()) definition["states"][0]["retry"] = retry;
+		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", std::move(definition)}, "owner-1").value();
 		uid = saved.uid;
 		digest = saved.digest;
 		return book.activate(uid, 1, digest, "owner-1");
@@ -79,6 +84,13 @@ struct JobBench {
 		return out;
 	}
 	std::string last_state() { return world.admin_view().at("runs").at(0).at("state"); }
+	//起動を許された後で、起動口に断られる
+	void refuse(const std::string& reason) {
+		const auto ask = concordia::test::FakeLauncher::ask_of(world.reserved().at(0));
+		LAPILLI_CHECK(world.site("site-a", "POST", "/launch", ask).body.at("granted").get<bool>());
+		const Json receipt = {{"schemaVersion", 1}, {"attemptId", ask.at("attemptId")}, {"result", "refused"}, {"reason", reason}};
+		LAPILLI_CHECK(world.site("site-a", "POST", "/receipt", receipt).body.at("recorded").get<bool>());
+	}
 	//予約された物を起動し、ランナーが受けて動かす
 	concordia::test::FakeRunner runner() {
 		launcher.tick();
@@ -262,4 +274,75 @@ LAPILLI_TEST("nobody launched it in time") {
 	const auto view = surface::run_view(*b.bench.runtime, id).value();
 	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("agentSummary").get<std::string>(), std::string("15 分以内に起動されなかった"));
 	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("effect").get<std::string>(), std::string("none"));
+}
+
+LAPILLI_TEST("a refused launch is told apart from a job that ran and failed") {
+	for (const auto& [reason, text] : {std::pair{"usage_limit", "起動先の使用量の上限で、起動を断られた"}, {"rejected", "起動先が起動を断った"}, {"unavailable", "起動先に頼めなかった"}}) {
+		JobBench b;
+		b.retry = {{"maxAttempts", 3}, {"backoffMs", 1000}};
+		LAPILLI_CHECK(b.publish().has_value());
+		const auto id = b.start();
+		b.refuse(reason);
+		for (int i = 0; i < 4; ++i) b.later();
+		LAPILLI_CHECK_EQ(b.last_state(), std::string("failed"));
+		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+		LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});	//断られた物を、勝手に出し直さない
+		const auto kick = surface::run_view(*b.bench.runtime, id).value().at("kicks").at(0);
+		LAPILLI_CHECK_EQ(kick.at("error").get<std::string>(), std::string("launch-refused"));
+		LAPILLI_CHECK_EQ(kick.at("effect").get<std::string>(), std::string("none"));
+		LAPILLI_CHECK_EQ(kick.at("agentSummary").get<std::string>(), std::string(text));
+	}
+}
+
+LAPILLI_TEST("retry starts another session only when none was started") {
+	//起動を許した後は、始まったと見えなくても、セッションはできているかもしれない
+	JobBench b;
+	b.retry = {{"maxAttempts", 3}, {"backoffMs", 1000}};
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	for (int i = 0; i < 4; ++i) {
+		b.launcher.tick();
+		b.later(16 * concordia::test::kRunMinute);
+		b.later();
+	}
+	LAPILLI_CHECK_EQ(b.last_state(), std::string("expired"));
+	LAPILLI_CHECK_EQ(b.cloud.calls, 1);
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+	LAPILLI_CHECK_EQ(surface::run_view(*b.bench.runtime, id).value().at("kicks").at(0).at("error").get<std::string>(), std::string("start-not-seen"));
+
+	//起動を許す前に切れた物は、何も始まっていないと決まっている。retry を書いてあれば、書いた回数まで出し直す
+	JobBench early;
+	early.retry = b.retry;
+	LAPILLI_CHECK(early.publish().has_value());
+	const auto waiting = early.start();
+	for (int i = 0; i < 5; ++i) {
+		early.later(16 * concordia::test::kRunMinute);
+		early.later();
+	}
+	LAPILLI_CHECK_EQ(early.requests(), std::size_t{3});
+	LAPILLI_CHECK_EQ(early.cloud.calls, 0);
+	LAPILLI_CHECK_EQ(early.bench.run(waiting).state, std::string("again"));
+}
+
+LAPILLI_TEST("a flow may take another way for one reason of a failure") {
+	for (const bool refused : {true, false}) {
+		JobBench b;
+		b.split = {{"launch-refused", "look"}};
+		LAPILLI_CHECK(b.publish().has_value());
+		const auto id = b.start();
+		if (refused) {
+			b.refuse("usage_limit");
+		} else {
+			auto runner = b.runner();
+			LAPILLI_CHECK_EQ(runner.claim(), std::string());
+			LAPILLI_CHECK_EQ(runner.finish_status(Json{{"outcome", "failed"}, {"exitCode", 1}}), std::string("accepted"));
+		}
+		b.later();
+		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string(refused ? "look" : "again"));
+	}
+	//起こらないわけは書けない
+	JobBench b;
+	b.split = {{"no-such-reason", "look"}};
+	LAPILLI_CHECK_EQ(b.publish().error().code, std::string("unready"));
 }

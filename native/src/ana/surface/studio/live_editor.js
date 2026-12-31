@@ -1,6 +1,6 @@
 // Editor of one workflow of this Cc.
 const typeNames = {id:'名前・番号',positive:'1 以上の数',uint:'0 以上の数',bool:'はい・いいえ',commit:'コミット',hash:'SHA-256',time:'時刻',enum:'選択肢',entity:'対象',artifact:'成果物'};
-const keyNames = {approved:'許可',denied:'拒否',expired:'答えの期限切れ',failed:'失敗',cancelled:'取消',timed_out:'時間切れ',finished:'終了'};
+const keyNames = {approved:'許可',denied:'拒否',expired:'答えの期限切れ',failed:'失敗',cancelled:'取消',timed_out:'時間切れ',finished:'終了','job-failed':'動いて失敗','launch-refused':'起動を断られた','not-allowed':'登録の範囲の外','not-started':'起動の前に終わった','start-not-seen':'始まったと分からない','stopped-elsewhere':'ほかで止められた'};
 const canInput = ['id','positive','uint','bool','commit','hash'];
 const stepLook = (s,ending) => ending ? ['check','standard','終わり'] : !s ? ['bolt','standard','はじめ'] : !s.ask ? ['person','owner','人の判断'] : pinned(partOf(s)) ? (delegated(partOf(s)) ? ['spark','ai','AI判断 ・ 委託'] : s.decision ? ['person','owner','人間承認'] : ['receipt','standard','プログラム']) : partOf(s)?.writes ? ['send','send','仕事を頼む'] : ['receipt','standard','読み取り'];
 const look = (pic,cls,text)=>tag('type '+cls,icon(pic),text);
@@ -42,13 +42,24 @@ function targetRow(step,key) {
 	const part = partOf(step);
 	const again = step.repoll?.on.includes(key);
 	if (part && !part.writes && part.outcomes.some(o=>o.name===key)) options.push(['@again','間を空けて読み直す']);
-	const label = (keyNames[key]||key)+'のとき';
+	const why = Boolean(part?.errors.includes(key));
+	if (why) options.push(['@same','「失敗」と同じ']);
+	const label = (why?'失敗のうち「'+(keyNames[key]||key)+'」':keyNames[key]||key)+'のとき';
 	return [el('label',{},label,select(label,options,again?'@again':step.result[key],v=>{
 		const on = (step.repoll?.on||[]).filter(k=>k!==key);
-		if (v==='@again') {on.push(key); step.result[key]='failed';} else step.result[key]=v;
+		if (v==='@same') delete step.result[key];
+		else if (v==='@again') {on.push(key); step.result[key]='failed';} else step.result[key]=v;
 		if (on.length) step.repoll = {everyMs:60000,maxRounds:10,exceeded:'waiting-person',reason:'waiting',...step.repoll,on}; else delete step.repoll;
 		changed();
 	}))];
+}
+//失敗のわけのうち、まだ「失敗」とまとめて進む物
+function splitRow(step) {
+	const left = (partOf(step)?.errors||[]).filter(k=>!step.result[k]);
+	return left.length>0 && el('label',{},'失敗のわけで分ける',select('失敗のわけで分ける',[['','分けない'],...left.map(k=>[k,keyNames[k]||k])],'',k=>{
+		if (k) step.result[k]=step.result.failed;
+		changed();
+	}));
 }
 const number = (label,value,min,max,update)=>{
 	const node = el('input',{type:'number','aria-label':label,value,min,max,step:1});
@@ -146,7 +157,7 @@ function stepDetail() {
 			else needDecision(step,live.parts[work.project]?.roles[0] || 'operator');
 			changed();
 		},'ghost','person'),
-		step && section('結果ごとの進み方',true,Object.keys(step.result).map(k=>targetRow(step,k)),
+		step && section('結果ごとの進み方',true,Object.keys(step.result).map(k=>targetRow(step,k)),splitRow(step),
 			step.repoll && [number('読み直す間（秒）',step.repoll.everyMs/1000,1,86400,v=>{step.repoll.everyMs=v*1000; changed();}),number('読み直す回数',step.repoll.maxRounds,1,1000,v=>{step.repoll.maxRounds=v; changed();})],
 			loop && number('このステップに入れる回数の上限',step.maxVisits||3,2,1000,v=>{step.maxVisits=v; changed();})),
 		step && section('技術詳細',false,pre(definitionOf(work).states[at])),

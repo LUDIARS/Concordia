@@ -43,11 +43,11 @@ CREATE TABLE IF NOT EXISTS ana_job_runs (
 constexpr const char* kCatalog = R"JSON({
   "schema": "1.0.0",
   "service": "session-runs",
-  "revision": 1,
+  "revision": 2,
   "summary": "人が登録した仕事を、実行の台帳を通して 1 回だけ動かす",
   "answers": [{
     "subject": "session-run.start",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "summary": "登録した仕事を 1 回動かし、終わるまで待つ",
     "needs": {
       "definition": {"type": "id", "required": true},
@@ -62,8 +62,10 @@ constexpr const char* kCatalog = R"JSON({
     "outcomes": [{"name": "finished", "gives": {"request": {"type": "id", "required": true}}, "touches": []}],
     "errors": [
       {"name": "job-failed", "retryable": false, "effect": "committed", "recovery": "correct"},
+      {"name": "launch-refused", "retryable": false, "effect": "none", "recovery": "correct"},
       {"name": "not-allowed", "retryable": false, "effect": "none", "recovery": "correct"},
       {"name": "not-started", "retryable": true, "effect": "none", "recovery": "retry"},
+      {"name": "start-not-seen", "retryable": false, "effect": "none", "recovery": "correct"},
       {"name": "stopped-elsewhere", "retryable": false, "effect": "committed", "recovery": "correct"}
     ],
     "events": [],
@@ -108,7 +110,9 @@ std::string reason_text(const std::string& reason) {
 		{"profile_out_of_scope", "登録に無いプロファイル"}, {"target_out_of_scope", "登録に無い起動先"}, {"input_out_of_scope", "登録に無い入力"}, {"target_not_registered", "起動先が登録されていない"},
 		{"target_not_verified", "起動先がまだ確かめられていない"}, {"not_cloud_eligible", "クラウドへ出してよい証拠が登録に無い"}, {"usage_limit", "起動先の使用量の上限に達している"}, {"same_request_active", "同じ仕事がもう動いている"},
 		{"same_request_unknown", "同じ仕事に、結果の分からない物が残っている"}, {"concurrency_limit", "同時に動かせる数の上限"}, {"daily_limit", "1 日の回数の上限"}, {"ledger_halted", "実行の台帳が止まっている"},
-		{"launch_timeout", "15 分以内に起動されなかった"}, {"claim_timeout", "起動した後、15 分以内に始まらなかった"}, {"leftover_processes", "終わったが、動かした物が片付いていない"}, {"cleanup_unknown", "終わったが、片付いたか分からない"}};
+		{"launch_timeout", "15 分以内に起動されなかった"}, {"claim_timeout", "起動した後、15 分以内に始まらなかった"}, {"launch_refused:usage_limit", "起動先の使用量の上限で、起動を断られた"},
+		{"launch_refused:rejected", "起動先が起動を断った"}, {"launch_refused:unavailable", "起動先に頼めなかった"}, {"product_not_started", "起動はしたが、製品が始まらなかった"},
+		{"leftover_processes", "終わったが、動かした物が片付いていない"}, {"cleanup_unknown", "終わったが、片付いたか分からない"}};
 	const auto found = known.find(reason);
 	return found == known.end() ? reason : std::string(found->second);
 }
@@ -274,6 +278,7 @@ JobRuns::Found JobRuns::refresh(Row row) {
 	if (mark == row.mark && row.request_id) return {std::move(row), lost};
 	row.request_id = text(*run, "requestId");
 	const bool claimed = run->at("claimedAt").is_string();
+	const bool launched = run->at("launchedAt").is_string();
 	step(mark, lost ? *lost : !reason.empty() ? reason_text(reason) : state == "reserved" ? "起動役を待っている" : state == "launching" ? "起動している" : state == "running" || state == "claimed" ? "動いている" : "終わった");
 	if (claimed) {
 		if (row.status == ExecStatus::accepted) row.status = ExecStatus::running;
@@ -282,10 +287,12 @@ JobRuns::Found JobRuns::refresh(Row row) {
 	//この段の効果は「仕事を 1 回動かしたこと」。片付いたと分かっていれば、失敗でも取消でも効果は定まっている
 	const auto touched = claimed ? Effect::committed : Effect::none;
 	const bool loose = reason == "leftover_processes" || reason == "cleanup_unknown";
+	//起動を許した後は、始まったと見えなくても、相手の側にセッションができているかもしれない。自動で出し直してよいのは、許す前に終わった物だけ
 	if (state == "succeeded" || conclusion == "succeeded") conclude(row, ExecStatus::succeeded, Effect::committed, "finished");
+	else if (state == "failed" && !claimed) conclude(row, ExecStatus::failed, Effect::none, "launch-refused");
 	else if (state == "failed" || conclusion == "failed") conclude(row, ExecStatus::failed, loose ? Effect::unknown : Effect::committed, "job-failed");
 	else if (state == "denied") conclude(row, ExecStatus::failed, Effect::none, "not-allowed");
-	else if (state == "expired" || !conclusion.empty()) conclude(row, ExecStatus::failed, Effect::none, "not-started");
+	else if (state == "expired" || !conclusion.empty()) conclude(row, ExecStatus::failed, Effect::none, launched ? "start-not-seen" : "not-started");
 	else if (state == "cancelled" && row.cancel_id) conclude(row, ExecStatus::cancelled, touched, {});
 	else if (state == "cancelled") conclude(row, ExecStatus::failed, touched, "stopped-elsewhere");
 	save(row);

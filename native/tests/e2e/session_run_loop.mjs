@@ -685,7 +685,7 @@ esac
 		assert.equal(parts.status, 200, JSON.stringify(parts.body));
 		const presets = parts.body.presets['session-run.start'].map((each) => each.with).filter((each) => each.target === 'head-office');
 		const job = (id, operation, next, bend = {}) => ({
-			id, summary: id, ask: 'session-run.start', version: '1.0.0', maxVisits: 2, result: { finished: next, failed: 'stopped', cancelled: 'stopped', timed_out: 'stopped' },
+			id, summary: id, ask: 'session-run.start', version: '1.1.0', maxVisits: 2, result: { finished: next, failed: 'stopped', cancelled: 'stopped', timed_out: 'stopped' },
 			with: { ...Object.fromEntries(Object.entries({ ...presets.find((each) => each.operation === operation), ...bend }).map(([name, value]) => [name, { const: value }])), item: { input: 'item' } },
 		});
 		const states = steps(job);

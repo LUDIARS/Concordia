@@ -107,8 +107,9 @@ Outcome parts(const Runtime& runtime, const std::optional<std::string>& project)
 			else if (action.exec.write && !status.writes_open) why = "このサービスへの書込はまだ有効にしていない";
 			else if (action.auth.person) why = "本人の操作が要る機能は、委譲の口ができるまで動かない";
 			else if (action.lifecycle.state != LifeState::active) why = "廃止予定か廃止";
-			Json part = {{"subject", action.subject}, {"version", action.version.text()}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")},
+			Json part = {{"subject", action.subject}, {"version", action.version.text()}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")}, {"errors", Json::array()},
 				{"writes", action.exec.write}, {"confirm", action.exec.write && !status.registered}, {"usable", why.empty()}};
+			for (const auto& error : action.errors) part["errors"].push_back(error.name);
 			if (!why.empty()) part["why"] = std::move(why);
 			if (action.auth.role) part["role"] = *action.auth.role;
 			actions.push_back(std::move(part));

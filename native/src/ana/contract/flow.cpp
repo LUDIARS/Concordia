@@ -18,6 +18,11 @@ bool result_key(std::string_view key) {
 	return key == "timed_out" || is_name(key);
 }
 
+//行き先を分けられる、失敗のわけ。結論や終わり方と同じ名前は、どちらの行き先か決まらないので分けられない
+bool routable(const Action& action, const std::string& kind) {
+	return action.failure(kind) != nullptr && action.outcome(kind) == nullptr && kind != "denied" && kind != "expired" && kind != "failed" && kind != "cancelled";
+}
+
 Checked<Binding> read_binding(const Json& value, const std::string& path) {
 	ObjectReader r(value, path, {"input", "ref", "const"});
 	if (r.ok() && value.size() != 1) r.fail_here("input・ref・const のどれか 1 つ");
@@ -283,6 +288,11 @@ ApprovalNeed approval_need(const FlowState& state, const Action* action) {
 	return out;
 }
 
+const std::string& after_failure(const FlowState& state, const Action& action, const std::string& kind) {
+	const auto split = routable(action, kind) ? state.result.find(kind) : state.result.end();
+	return split == state.result.end() ? state.result.at("failed") : split->second;
+}
+
 std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionResolver& resolve) {
 	std::vector<ContractError> errors;
 	const auto fail = [&errors](const std::string& path, std::string message) { errors.push_back({path, std::move(message)}); };
@@ -347,7 +357,7 @@ std::vector<ContractError> check_flow(const FlowDefinition& flow, const ActionRe
 			if (!state.result.contains(key)) fail(at, "行き先が無い: " + key);
 		}
 		for (const auto& [key, next] : state.result) {
-			if (!expected.contains(key)) fail(at, "起こらない結論: " + key);
+			if (!expected.contains(key) && !(state.ask && routable(*actions.at(state.id), key))) fail(at, "起こらない結論: " + key);
 			if (flow.state(next) == nullptr) fail(at, "状態が無い: " + next);
 		}
 	}

@@ -1,12 +1,12 @@
 // Domain: http-interface
 // ワーカーに渡すトークンを、人が出す・入れ替える・取り消す口 (spec/feature/worker-gate.md 第 3 章)。
 //   GET  /v1/admin/worker-tokens                   一覧 (名前・拠点・出した人・期限・最後に使った時刻・つながっているか)。管理者か公開側でない loopback
-//   POST /v1/admin/worker-tokens                   {worker, sites, days, thinking?, loopSite?} 出す。答えの token は、この 1 度だけ。thinking: true は考える仕事も、loopSite は (sites の 1 つ) その拠点の持ち主のオートループも任せる
+//   POST /v1/admin/worker-tokens                   {worker, sites, days, thinking?, reviews?, loopSite?} 出す。答えの token は、この 1 度だけ。thinking: true は考える仕事も、reviews: true は審査の頼みも、loopSite は (sites の 1 つ) その拠点の持ち主のオートループも任せる
 //   POST /v1/admin/worker-tokens/:worker/rotate    {days} 新しい物を出す。前の物は 1 時間だけ残る
 //   POST /v1/admin/worker-tokens/:worker/revoke    取り消す。つながっていれば、すぐ切る
 //   POST /v1/admin/worker-tokens/revoke-issued-by  {issuedBy} その人が出した物を全部取り消す → {workers}
 //  端末から頼む時 (concordia-cli worker-token)。頼むのと受け取るのは管理トークン、許すのは下と同じ人だけ
-//   POST /v1/admin/worker-tokens/requests          {action: issue・rotate・revoke, worker, sites?, days?, thinking?, loopSite?} → {code, key, expiresAt}。まだ何も変えない
+//   POST /v1/admin/worker-tokens/requests          {action: issue・rotate・revoke, worker, sites?, days?, thinking?, reviews?, loopSite?} → {code, key, expiresAt}。まだ何も変えない
 //   GET  /v1/admin/worker-tokens/requests/:code    その合言葉の頼みの中身
 //   POST /v1/admin/worker-tokens/requests/:code/approve・decline
 //   POST /v1/admin/worker-tokens/requests/collect  {key} → {state: waiting・approved・declined・failed, …}。approved の token は、この 1 度だけ

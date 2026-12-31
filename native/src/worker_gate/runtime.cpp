@@ -27,7 +27,7 @@ Runtime::Runtime(lapilli::sqlite::Database db, const GateConfig& config, const P
 	  relay_({.has_scope = {}, .workers = {}, .serves = [this](const std::string& worker, const std::string& site) { return tokens_.serves(worker, site); }, .authority_open = [] { return true; }, .now_ms = parts.now_ms,
 		  .log = parts.log}),
 	  gate_({.url = config.url, .port = config.port, .now_ms = parts.now_ms, .log = parts.log}, tokens_, relay_) {
-	relay_.attach({.ledger = parts.ledger, .sites = parts.sites, .state = parts.state, .harness = parts.harness, .think = parts.think, .loop = [this, parts](const std::string& worker, const std::string& body) { return loop(parts, worker, body); }});
+	relay_.attach({.ledger = parts.ledger, .sites = parts.sites, .state = parts.state, .harness = parts.harness, .think = parts.think, .loop = [this, parts](const std::string& worker, const std::string& body) { return loop(parts, worker, body); }, .review = parts.review});
 }
 
 session_runs::CallAnswer Runtime::loop(const Parts& parts, const std::string& worker, const std::string& body) {

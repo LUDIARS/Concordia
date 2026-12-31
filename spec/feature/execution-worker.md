@@ -107,6 +107,7 @@ concordia-worker check              # 公開の道で、トークンが通るか
 | `CONCORDIA_SERVICE_LINK_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`_SECRET`・`CONCORDIA_SERVICE_LINK_CERNERE_KEYS`・`_URL` | Tailscale の道だけ。管制と同じ意味で、値はワーカーの物 |
 | `CONCORDIA_WORKER_STATE` | 任意。`1` なら、自分の様子と Nexus が申告した能力を管制へ送る。既定は切 |
 | `CONCORDIA_WORKER_REVISOR_URL` | 任意。同じ PC の Revisor の居場所 (`http://127.0.0.1:番号`)。書くと、その PR の状態も送る。上の `1` が要る。Cernere の登録も鍵も要らない。既定は切 |
+| `CONCORDIA_WORKER_REVISOR_TOKEN` | 任意。公開の道だけ。上の Revisor の workflow token (秘匿値)。書くと、管制に置かれた審査の頼みをその Revisor に渡し、結果を返す ([審査の取り次ぎ](review-relay.md))。管制へは送らない。既定は切 |
 | `CONCORDIA_WORKER_GIT_ROOTS` | 任意。公開の道だけ。git の記録を読んで管制へ返してよい作業コピーの置き場 (絶対パス。`;` でつなぐ)。既定は無しで、git は読まない ([考える仕事の委託](delegated-thinking.md) 第 4 章) |
 | `CC_NOTION_TOKEN_TEAM_DISCUSSION`・`CC_NOTION_TOKEN_KNOWLEDGE_FLOW` | 任意。公開の道だけ。議論とナレッジフローのために Notion を読む連携トークン。無い種類は頼まれても受けない。秘匿値 |
 | `CONCORDIA_WORKER_NOTION_API_BASE` | 試験だけ。Notion の代わりに呼ぶ、同じ PC の口 (`http://127.0.0.1:番号`) |
@@ -192,5 +193,5 @@ concordia-worker check              # 公開の道で、トークンが通るか
 
 - 親の画面からの設定の配布と署名、工程 (stepId) ごとの割当、能力での選択
 - 判定の記録を受ける管制の台帳、Excubitor のサービスの状態
-- 本社のほかのサービス (Revisor・Actio など) に、管制から頼むための取り次ぎ
+- 本社のほかのサービス (Actio など) に、管制から頼むための取り次ぎ。Revisor の審査は [審査の取り次ぎ](review-relay.md) にある
 - 本社PC・別の PC の間での確かめ

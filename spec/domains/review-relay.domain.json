@@ -1,0 +1,21 @@
+{
+  "name": "review-relay",
+  "description": "管制に置いた審査の頼みを、Revisor と同じ PC のワーカーに 1 度だけ渡し、結論を残す台帳 (C++ 版だけ)。頼みの形・段・期限・結論の決め方を所有する。審査そのもの (Revisor)、Revisor への受け渡し (execution-worker)、運び方とトークン (worker-gate)、状態の写し (state-mirror)、同じ PC の Revisor への口 (revisor-local-pr) は所有しない。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)native/src/review_relay/"
+    },
+    {
+      "pathPattern": "^native/tests/review_relay(?:_[a-z]+)?\\.(?:cpp|hpp)$"
+    },
+    {
+      "pathPattern": "^native/tests/e2e/review_relay"
+    }
+  ],
+  "cardTemplate": "Summarise the \"review-relay\" domain: which worker holds the review order, how far it got, and whether the result belongs to the head that was asked for.",
+  "specRefs": [
+    "spec/feature/review-relay.md"
+  ]
+}

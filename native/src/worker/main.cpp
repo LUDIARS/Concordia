@@ -15,6 +15,8 @@
 #include "worker/reads.hpp"
 #include "worker/relay_control.hpp"
 #include "worker/reports.hpp"
+#include "worker/reviews.hpp"
+#include "worker/revisor_reader.hpp"
 
 #include <lapilli/json.hpp>
 
@@ -138,6 +140,10 @@ int run(const config::Env& env) {
 		reads = std::make_unique<worker::Reads>(worker::Reads::Options{.control = control.get(), .readers = worker::readers_of(config->reads), .log = log});
 		config->reads = {};
 	}
+	std::unique_ptr<worker::Reviews> reviews;	//管制に置かれた審査の頼み。鍵を書いた時だけ
+	if (!config->revisor_token.empty()) {
+		reviews = std::make_unique<worker::Reviews>(worker::Reviews::Options{.control = control.get(), .revisor = worker::local_reviewer(config->revisor_url, std::exchange(config->revisor_token, {}), stopping), .log = log});
+	}
 	log(config->name + " is ready");
 	{
 		const Delivery delivery(desk);
@@ -153,6 +159,7 @@ int run(const config::Env& env) {
 	}
 	stopping->store(true);
 	reads.reset();
+	reviews.reset();
 	if (link) link->stop();
 	if (g_stop != 0) return 0;
 	log("the endpoint cannot be kept open");

@@ -18,7 +18,7 @@ constexpr int kUsage = 2;
 constexpr int kNotConfirmed = 3;
 constexpr std::int64_t kEveryMs = 3000;
 constexpr int kMostPolls = 210;	//管制が控えを捨てる 10 分より少し長く
-constexpr const char* kUsageText = "concordia-cli worker-token issue --worker <名前> --sites <拠点,…> [--days <日数>] [--thinking yes] [--loop-site <拠点>]\n"
+constexpr const char* kUsageText = "concordia-cli worker-token issue --worker <名前> --sites <拠点,…> [--days <日数>] [--thinking yes] [--reviews yes] [--loop-site <拠点>]\n"
 								   "concordia-cli worker-token rotate --worker <名前> [--days <日数>]\n"
 								   "concordia-cli worker-token revoke --worker <名前>\n";
 
@@ -46,9 +46,10 @@ std::optional<Json> read_ask(const std::vector<std::string>& args) {
 		}
 	}
 	if (args[0] == "issue") {
-		if (const auto thinking = take("--thinking")) {
-			if (*thinking != "yes") return std::nullopt;
-			out["thinking"] = true;
+		for (const auto& [option, name] : {std::pair{"--thinking", "thinking"}, std::pair{"--reviews", "reviews"}}) {
+			const auto chosen = take(option);
+			if (chosen && *chosen != "yes") return std::nullopt;
+			if (chosen) out[name] = true;
 		}
 		if (auto site = take("--loop-site")) out["loopSite"] = std::move(*site);
 	}

@@ -27,6 +27,10 @@ Usage usage_of(const Json& value) {
 
 } // namespace
 
+std::map<std::string, std::string> default_models() {
+	return {{"opus", "claude-opus-5-5"}, {"sonnet", "claude-sonnet-5-5"}, {"haiku", "claude-haiku-5-5"}, {"fable", "claude-fable-5-2"}};
+}
+
 std::optional<std::string> WorkBudget::refusal() { return store_.refusal(kVendor); }
 
 Json WorkBudget::estimate(const thinking::Work& work) const {

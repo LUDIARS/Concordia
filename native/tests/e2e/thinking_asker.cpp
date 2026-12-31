@@ -3,7 +3,6 @@
 // 標準入力の 1 行 {"key", "prompt", "schema"?, "timeoutMs"?, "webFetchUses"?, "png"?, "aheadMs"?} ごとに ask を 1 度呼び、まだなら null、答えがあれば 1 行の JSON を書く。
 // aheadMs は、頼む側の時計だけを進める (長い待ちを飛ばす)。
 //   concordia_thinking_asker <DB のファイル>
-#include "ai/caller.hpp"
 #include "ai/work_budget.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"

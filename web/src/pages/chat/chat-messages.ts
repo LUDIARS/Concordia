@@ -1,6 +1,6 @@
 /** 会話の文を、既存の部品 (MessageItem) が描ける形へ移す純関数と、届いた分の重ね方。 */
 import type { SessionMessage } from "../../api.js";
-import type { AssistantMessage, LiveMessage, SessionPage } from "./chat-api.js";
+import type { LiveMessage, SessionPage } from "./chat-api.js";
 
 /** 開いたままの画面が重くならないように、覚えておく文の数。 */
 const KEEP_MESSAGES = 1_000;
@@ -49,11 +49,4 @@ export function liveToMessage(message: LiveMessage): SessionMessage {
   }
   const author = message.role === "user" || message.role === "assistant" || message.role === "thinking" ? message.role : "system";
   return toMessage(message.seq, message.created_at, { author_type: author, author_label: ROLE_LABEL[message.role] ?? "お知らせ", content: message.text });
-}
-
-export function assistantToMessage(message: AssistantMessage, index: number): SessionMessage {
-  const author = message.role === "user" || message.role === "assistant" ? message.role : "system";
-  return toMessage(index, message.created_at, {
-    author_type: author, author_label: author === "assistant" ? "Cc の AI" : ROLE_LABEL[author] ?? "お知らせ", content: message.text,
-  });
 }

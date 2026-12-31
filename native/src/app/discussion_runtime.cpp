@@ -174,7 +174,7 @@ std::optional<discussion::RunResult> DiscussionRuntime::run(thinking::Work work)
 	}
 	closed_ = false;
 	//頼めないときは頼む口が記録を残さないので、ここで残す
-	if (reply->outcome == thinking::Outcome::NoKey || reply->outcome == thinking::Outcome::Unavailable || (delegated() && !reply->ok())) deps_.log("team discussion: " + reply->notice());
+	if (reply->outcome == thinking::Outcome::Unavailable || (delegated() && !reply->ok())) deps_.log("team discussion: " + reply->notice());
 	return discussion::RunResult{reply->ok(), reply->text};
 }
 

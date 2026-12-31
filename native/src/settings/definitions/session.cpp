@@ -1,5 +1,6 @@
 // Domain: configuration
 // 設定の登録簿の項目: LLM・セッション管制・圧縮・委託・ハーネス (TS 版 src/config/settings/definitions/session.ts の写し)。
+// AI の API キーの 3 項目は写さない (管制は AI を呼ばず、鍵の名前も持たない。計画の決定 92)。
 // 項目を足す・変えるときはここを直し、ほかの矛盾は registry.cpp の validate が起動時に弾く。
 #include "settings/definitions/definitions.hpp"
 
@@ -9,18 +10,6 @@ using namespace std::string_view_literals;
 
 std::vector<SettingDefinition> llm_settings() {
 	return {
-		{
-			.key = "llm.separate_account_anthropic_api_key"sv, .section = SettingSection::Llm,
-			.label = "別アカウントの Anthropic API キー"sv,
-			.description = "Concordia 自身のワンショット推論 (claude -p) を動かす組織名義の API キー。Excubitor の Vault から環境変数で注入する。未設定なら推論を起動せず止める (個人ログインへ落とさない)。起動時に読み取って環境変数から外し、子プロセスへ引き継がない。この画面には設定済みかどうかだけを出す。"sv,
-			.kind = SettingKind::Secret, .env_name = "CONCORDIA_ANTHROPIC_API_KEY"sv,
-		},
-		{
-			.key = "llm.separate_account_openai_api_key"sv, .section = SettingSection::Llm,
-			.label = "別アカウントの OpenAI API キー"sv,
-			.description = "Concordia 自身のワンショット推論 (codex exec) を動かす組織名義の API キー。Excubitor の Vault から環境変数で注入する。未設定なら Codex の推論を起動せず止める (個人ログインへ落とさない)。起動時に読み取って環境変数から外し、この画面には設定済みかどうかだけを出す。"sv,
-			.kind = SettingKind::Secret, .env_name = "CONCORDIA_OPENAI_API_KEY"sv,
-		},
 		{
 			.key = "llm.codex_model_catalog_executable"sv, .section = SettingSection::Llm,
 			.label = "モデル一覧取得のCodex実行ファイル"sv,
@@ -661,12 +650,6 @@ std::vector<SettingDefinition> harness_settings() {
 			.label = "解析 LLM のモデル"sv,
 			.description = "プロンプト解析に使うモデル名。"sv,
 			.kind = SettingKind::String, .env_name = "CONCORDIA_PROMPT_ANALYZER_MODEL"sv,
-		},
-		{
-			.key = "harness.prompt_analyzer_api_key"sv, .section = SettingSection::Harness,
-			.label = "解析 LLM の API キー"sv,
-			.description = "ローカル LLM では通常不要。 API には実値を返さない。"sv,
-			.kind = SettingKind::Secret, .env_name = "CONCORDIA_PROMPT_ANALYZER_API_KEY"sv,
 		},
 		{
 			.key = "harness.prompt_analyzer_timeout_ms"sv, .section = SettingSection::Harness,

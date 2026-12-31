@@ -296,6 +296,12 @@ add_library(concordia_core STATIC
 	src/http/integration_admin_routes.cpp
 	src/http/testing_routes.cpp
 	src/http/desk_routes.cpp
+	src/agent_instructions/policy.cpp
+	src/agent_instructions/repository.cpp
+	src/http/instructions_routes.cpp
+	src/sessions/repository.cpp
+	src/http/session_routes.cpp
+	src/http/ws_server.cpp
 	src/desk/policy.cpp
 	src/desk/repository.cpp
 	src/desk/service.cpp
@@ -323,9 +329,6 @@ add_library(concordia_core STATIC
 	src/proposals/service.cpp
 	src/proposals/store.cpp
 	src/ai/budget.cpp
-	src/ai/caller.cpp
-	src/ai/desk.cpp
-	src/ai/messages.cpp
 	src/ai/price.cpp
 	src/ai/work_budget.cpp
 	src/thinking/desk.cpp
@@ -375,11 +378,7 @@ add_library(concordia_core STATIC
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
 	src/http/interface_routes.cpp
-	src/http/assistant_chat_routes.cpp
-	src/app/assistant_chat_runtime.cpp
-	src/chat/assistant_service.cpp
-	src/chat/assistant_store.cpp
-	src/chat/assistant_tools.cpp
+	src/interfaces/assistant_passes.cpp
 	src/interfaces/catalog.cpp
 	src/interfaces/catalog_table.cpp
 	src/interfaces/cli.cpp
@@ -502,6 +501,7 @@ add_library(concordia_core STATIC
 	src/web/static_site.cpp
 	src/nexus/answers.cpp
 	src/nexus/hook_log.cpp
+	src/nexus/assistant_guide.cpp
 	src/nexus/session_chat.cpp
 	src/nexus/session_chat_log.cpp
 	src/nexus/session_chat_requests.cpp
@@ -543,7 +543,7 @@ add_library(concordia_core STATIC
 	src/app/desk_runtime.cpp
 	src/app/retention_runtime.cpp
 	src/app/bounty_runtime.cpp
-	src/app/ai_runtime.cpp
+	src/app/work_budget_runtime.cpp
 	src/app/thinking_runtime.cpp
 	src/app/nexus_usage.cpp
 	src/app/sharing_runtime.cpp
@@ -570,7 +570,13 @@ target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
 concordia_configure_target(concordia_core)
 
-add_executable(concordia src/main.cpp)
+add_executable(concordia src/main.cpp src/config/local_secrets.cpp)
+if(WIN32)
+	target_sources(concordia PRIVATE src/config/private_directory_win.cpp)
+	target_link_libraries(concordia PRIVATE advapi32)
+else()
+	target_sources(concordia PRIVATE src/config/private_directory_posix.cpp)
+endif()
 target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
@@ -603,6 +609,11 @@ endif()
 
 if(CONCORDIA_NATIVE_TESTS)
 	enable_testing()
+	find_package(Python3 COMPONENTS Interpreter QUIET)
+	if(Python3_Interpreter_FOUND)
+		add_test(NAME parent_local_secrets COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/local_secrets.py" "$<TARGET_FILE:concordia>")
+		set_tests_properties(parent_local_secrets PROPERTIES TIMEOUT 90)
+	endif()
 	# 突き合わせの期待値 (Node 版が書き出した JSON) の置き場
 	set(CONCORDIA_PARITY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/parity/fixtures")
 
@@ -706,6 +717,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		knowledge
 		team_discussion
 		team_discussion_answer
+		team_discussion_delegated
 		team_discussion_sources
 		dictionary
 		dictionary_more
@@ -740,6 +752,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		org_notices
 		unicode
 		service_work
+		agent_instructions
+		desk_muse
+		sessions
+		ws_server
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -755,6 +771,10 @@ if(CONCORDIA_NATIVE_TESTS)
 	add_executable(concordia_thinking_asker tests/e2e/thinking_asker.cpp)
 	target_link_libraries(concordia_thinking_asker PRIVATE concordia_core)
 	concordia_configure_target(concordia_thinking_asker)
+	#管制の実行ファイルに、AI の宛先と鍵の名前が無いこと (計画の決定 92)
+	add_test(NAME concordia.no_ai_parts COMMAND ${CMAKE_COMMAND}
+		"-DBINARIES=$<TARGET_FILE:concordia>|$<TARGET_FILE:concordia-management-mcp>|$<TARGET_FILE:concordia-cli>|$<TARGET_FILE:concordia-mcp>"
+		-P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckNoAiParts.cmake)
 	#gh の起動のテストは身代わりの実行ファイルを gh として置く
 	add_executable(concordia_fake_gh parity/tools/fake_gh.cpp)
 	concordia_configure_target(concordia_fake_gh)
@@ -771,6 +791,8 @@ if(CONCORDIA_NATIVE_TESTS)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
 	target_link_libraries(concordia_test_slack_socket PRIVATE lapilli_boost)
 	target_link_libraries(concordia_test_slack_reconnect PRIVATE lapilli_boost)
+	#/ws のテストは Beast の WebSocket を Lictor の側として使う
+	target_link_libraries(concordia_test_ws_server PRIVATE lapilli_boost)
 endif()
 
 # ANA-Cc (運営エンジン)

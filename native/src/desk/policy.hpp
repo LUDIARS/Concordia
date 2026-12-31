@@ -142,6 +142,30 @@ struct LedgerSnapshot {
 //書き換えが無ければ nullopt (呼ぶ側は次の巡回を待つ)
 std::optional<DeskRequestPatch> decide_ledger_step(const DeskRequest& request, const std::optional<LedgerSnapshot>& snapshot, std::int64_t now);
 
+//---- Muse 指令キューへの配線 (CONCORDIA_DESK_DELIVERY=muse) ----
+//Actio + 連合台帳の代わりに agent_instructions へ agent=muse, type=run_task で積む配線。
+//desk 側の遷移は台帳配線と揃える: spawn_id = 指令 ID、delivery sent → claimed (acked)、
+//done で finished へ直行 (Actio タスクを閉じる段が無いため)、failed は launch 扱い (retry-launch で積み直す)。
+//Muse へ渡す本文。依頼本文は資料として渡す。指令 body の上限 (4000 文字) に収める
+std::string desk_muse_brief(const DeskRequest& request, const DeskProject& project);
+
+//指令キューで見えた行 (agent_instructions の status と結果要約)
+struct MuseSnapshot {
+	enum class State { pending, acked, done, failed };
+	State state = State::pending;
+	std::string summary;	//結果の要約 (done / failed のとき)
+};
+//指令を積んだ依頼 (spawn_id が指令 ID) の次の一歩。snapshot が無いのは指令に行が無いとき。
+//書き換えが無ければ nullopt (呼ぶ側は次の巡回を待つ)
+std::optional<DeskRequestPatch> decide_muse_step(const DeskRequest& request, const std::optional<MuseSnapshot>& snapshot, std::int64_t now);
+
+//CONCORDIA_DESK_PROJECTS (JSON 配列 [{code, project, repo_path}]) の読み取り。
+//project_codes 登録簿に書く口が無いため、ローカル起動では env でプロジェクトを seed する回避策。
+//形が壊れていれば invalid_argument。code は小文字化して重複を弾く
+std::vector<DeskProject> parse_desk_projects_env(std::string_view json);
+//登録簿と env seed のマージ (env 優先: 同じ code は env の行で置き換える)
+std::vector<DeskProject> merge_desk_projects(const std::vector<DeskProject>& registry, const std::vector<DeskProject>& seed);
+
 //---- JS の文字列の扱い (TS 版と同じ切り方) ----
 bool is_js_space(char32_t c);
 //String#trim (JS の \s)

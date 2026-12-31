@@ -32,6 +32,14 @@ std::optional<Outline> outline_of(const std::string& site_id, const Frame& frame
 			timeless.sent_at = 0;
 			out.request.digest = lapilli::crypto::sha256_hex(site_id + "\n" + federation::serialize_frame(timeless));
 			return out;
+		} else if constexpr (std::is_same_v<T, federation::ChatOpenFrame>) {
+			//資格は頼むたびに違う。同じ番号なら同じ頼みと見る
+			Outline out{f.user_id, {}, {}};
+			out.request.request_id = f.request_id;
+			out.request.site_id = site_id;
+			out.request.kind = "open";
+			out.request.digest = lapilli::crypto::sha256_hex(site_id + "\nchat-open");
+			return out;
 		} else {
 			return std::nullopt;
 		}
@@ -217,7 +225,16 @@ void SessionChatRelay::receive(const std::string& site_id, const Frame& frame) {
 		requests_.settle(site_id, ack->request_id, ack->result, ack->reason);
 		return;
 	}
+	if (const auto* opened = std::get_if<federation::ChatOpenedFrame>(&frame)) {
+		{
+			std::lock_guard lock(mutex_);
+			if (!requests_.settle_open(site_id, opened->request_id, opened->result, opened->reason, opened->run_id)) return;
+		}
+		if (deps_.opened && opened->result != "unknown") deps_.opened(site_id, opened->request_id, opened->run_id);
+		return;
+	}
 	if (const auto* closed = std::get_if<federation::ChatClosedFrame>(&frame)) {
+		if (deps_.closed && (closed->reason == "ended" || closed->reason == "not_found")) deps_.closed(site_id, closed->run_id);
 		std::lock_guard lock(mutex_);
 		const auto it = watches_.find({site_id, closed->run_id});
 		if (it == watches_.end() || it->second.status == Status::Closed) return;

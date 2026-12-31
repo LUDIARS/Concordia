@@ -4,6 +4,8 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
+    { "pathPattern": "^native/src/agent_instructions/" },
+    { "pathPattern": "^native/tests/agent_instructions_test\\.cpp$" },
     { "pathPattern": "(^|/)src/agent-instructions/[^/]+\\.ts$" },
     { "pathPattern": "(^|/)src/api/agent-instructions(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/db/agent-instructions-repo\\.ts$" },

@@ -4,7 +4,7 @@
  * neco 指示 (2026-10-18)「Notion はトークンを使わず MCP とクロールで対応」。 公式 API と連携トークンは使わない。
  * - `public`: 公開ページ (*.notion.site) の HTML をクロールする (notion-source-public.ts)
  * - `mcp`: claude -p の one-shot runner で、 利用者の claude.ai Notion コネクタの読み取りツールだけを許して呼ぶ (notion-source-mcp.ts)
- * 公開 URL が分かるページは public を優先し、 取れなければ mcp (notion-source-route.ts)。
+ * 公開 URL が分かるページは public を優先し、 取れなければ mcp。
  */
 
 /** 取得するページ。 url は分かっていれば (公開 URL なら public 経路を使う)。 */

@@ -53,9 +53,6 @@
       "pathPattern": "(^|/)src/api/consultation-safety(\\.test)?\\.ts$"
     },
     {
-      "pathPattern": "(^|/)src/discord/consultation-title(\\.test)?\\.ts$"
-    },
-    {
       "pathPattern": "(^|/)tools/consult-fetch-(bridge|mcp)(\\.test)?\\.mjs$"
     },
     {

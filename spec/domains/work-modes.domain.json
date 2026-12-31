@@ -4,8 +4,7 @@
   "presetRules": [],
   "templateRules": [],
   "membership": [
-    { "pathPattern": "(^|/)spec/feature/work-modes\\.md$" },
-    { "pathPattern": "(^|/)src/work-modes/[^/]+\\.ts$" }
+    { "pathPattern": "(^|/)spec/feature/work-modes\\.md$" }
   ],
   "cardTemplate": "Explain which work mode a session belongs to, who owns its goal, and why budgets of one mode never relax another.",
   "specRefs": ["spec/feature/work-modes.md", "spec/ux/product.md", "spec/architecture/ddd.md"]

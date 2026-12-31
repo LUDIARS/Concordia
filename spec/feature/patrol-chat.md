@@ -198,7 +198,7 @@ Actio タスク `actio:cd4a083a-77ed-4126-9f98-0c115867e5b8`。
 
 - 実装: 型 `knowledge-types.ts`、公開範囲と除外 `knowledge-scope.ts`、選択 `knowledge-select.ts`、使いどころと隣のページ `knowledge-usage.ts`、
   取り込み `knowledge-ingest.ts`、取り込み器 `knowledge-ludiars.ts` / `knowledge-revisor.ts`、要求の間隔 `knowledge-notion.ts`、
-  Notion の取得経路: 型 `notion-source-types.ts`・公開ページのクロール `notion-source-public.ts`・MCP `notion-source-mcp.ts`・経路の選び方 `notion-source-route.ts`
+  Notion の取得経路: 型 `notion-source-types.ts`・公開ページのクロール `notion-source-public.ts`・MCP `notion-source-mcp.ts` (経路の選び方 `notion-source-route.ts` は 2026-12-31 に撤去。呼び出し元が無かった)
   (MCP の runner は `claude-runner.ts` の `allowedTools`)、
   記事マップ: 型と既定値 `notion-map-types.ts`・規則 `notion-map-rules.ts`・クロール `notion-map-crawl.ts`・解析とまとめ `notion-map-analyze.ts`・
   相談への共有 `notion-map-consult.ts`、組み立て `knowledge-runtime.ts`、

@@ -11,9 +11,6 @@
       "pathPattern": "^lib/test-db/"
     },
     {
-      "pathPattern": "(^|/)tools/qs-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
-    },
-    {
       "pathPattern": "(^|/)tools/design-review/[^/]+\\.mjs$"
     },
     {
@@ -78,9 +75,6 @@
     },
     {
       "pathPattern": "(^|/)tools/http-client-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
-    },
-    {
-      "pathPattern": "(^|/)tools/vite-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
     },
     {
       "pathPattern": "^native/(?:parity|tools|tests/support)/"

@@ -254,9 +254,6 @@
     { "source": "src/control/periodic-progress-request.ts", "tests": ["src/control/periodic-progress-policy.test.ts", "src/control/periodic-progress-integration.test.ts"], "contracts": [] },
     { "source": "src/control/nudge-delivery.ts", "tests": ["src/control/periodic-progress-integration.test.ts"], "contracts": [] },
     { "source": "src/bootstrap/core.ts", "tests": ["src/control/periodic-progress-integration.test.ts", "src/delegation/run-watchdog.test.ts"], "contracts": [] },
-    { "source": "tools/qs-lock.mjs", "tests": ["tests/qs-lock.test.ts"], "contracts": ["qs-lock-C-1"] },
-    { "source": "tools/qs-lock.contract.mjs", "tests": ["tests/qs-lock.test.ts"], "contracts": ["qs-lock-C-1"] },
-    { "source": "tools/qs-lock.d.mts", "tests": ["tests/qs-lock.test.ts"], "contracts": [] },
     { "source": ".dependency-cruiser.cjs", "tests": ["tests/dependency-cruiser-rules.test.ts"], "contracts": [] },
     {"source":"src/taskflow/actio-acting-for.ts","tests":["src/taskflow/actio-acting-for.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
     {"source":"src/taskflow/actio-transport.ts","tests":["src/taskflow/actio-transport.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
@@ -4519,21 +4516,6 @@
       "contracts": []
     },
     {
-      "source": "src/consultation/consult-role-skills.ts",
-      "tests": [
-        "src/consultation/consult-role-skills.test.ts",
-        "tests/projectless-consult-spawn.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/consultation/consult-role-skills.contract.ts",
-      "tests": [
-        "src/consultation/consult-role-skills.test.ts"
-      ],
-      "contracts": []
-    },
-    {
       "source": "src/testing/branch-watch.ts",
       "tests": [
         "src/testing/branch-watch.test.ts"
@@ -4939,7 +4921,6 @@
     {"source":"src/shared/event-schema.ts","tests":["tests/plan-approval-notification.test.ts"],"contracts":["SPEC-PLAN-APPROVAL-NOTIFICATION"]},
     {"source":"src/db/migration-ledger.ts","tests":["src/db/migration-ledger.test.ts","tests/plan-approval-notification.test.ts"],"contracts":["SPEC-PLAN-APPROVAL-NOTIFICATION"]},
     {"source":"src/stat/repo-change-watcher.ts","tests":["tests/repo-change-watcher.test.ts"],"contracts":["CC-AUTO-TITLE-TASK-STOP"]},
-    {"source":"src/chores/discord-intake.ts","tests":["src/chores/discord-intake.test.ts"],"contracts":["CC-CHORES-FORUM"]},
     {"source":"src/discord/chores-forum.ts","tests":["src/discord/chores-forum.test.ts"],"contracts":["CC-CHORES-FORUM"]},
     {"source":"src/discord/chores.ts","tests":["src/discord/chores.test.ts","src/discord/chores-forum.test.ts"],"contracts":["CC-CHORES-FORUM"]},
     {"source":"src/discord/bot.ts","tests":["src/discord/chores.test.ts","tests/chores-wiring.test.ts"],"contracts":["CC-CHORES-FORUM"]},
@@ -4955,9 +4936,8 @@
     {"source":"src/delegation/sidecar/profile.ts","tests":["src/delegation/sidecar/profile.test.ts","src/delegation/sidecar/invoke-guard.test.ts"],"contracts":["CC-DELEGATION-PROFILE-DEFAULTS"]},
     {"source":"src/delegation/sidecar/gate.ts","tests":["src/delegation/sidecar/gate.test.ts"],"contracts":["CC-DELEGATION-PROFILE-DEFAULTS"]},
     {"source":"src/stat/repo-change-watcher.ts","tests":["tests/repo-change-watcher.test.ts"],"contracts":["CC-AUTO-TITLE-TASK-STOP"]},
-    {"source":"src/consultation/title-summary.ts","tests":["src/consultation/title-summary.test.ts","src/discord/consultation-title.test.ts","tests/consultation-title-wiring.test.ts"],"contracts":["CC-CONSULT-TITLE"]},
-    {"source":"src/discord/consultation-title.ts","tests":["src/discord/consultation-title.test.ts"],"contracts":["CC-CONSULT-TITLE"]},
-    {"source":"src/discord/bot.ts","tests":["src/discord/consultation-title.test.ts","tests/consultation-title-wiring.test.ts"],"contracts":["CC-CONSULT-TITLE"]},
+    {"source":"src/consultation/title-summary.ts","tests":["src/consultation/title-summary.test.ts"],"contracts":["CC-CONSULT-TITLE"]},
+    {"source":"src/discord/bot.ts","tests":["src/consultation/title-summary.test.ts"],"contracts":["CC-CONSULT-TITLE"]},
     {"source":"src/contract/schema.ts","tests":["src/contract/schema.test.ts"],"contracts":["CC-FRAGMENT-01","CC-FRAGMENT-02","CC-FRAGMENT-03"]},
     {"source":"src/contract/seed-rules.ts","tests":["src/contract/schema.test.ts"],"contracts":["CC-FRAGMENT-01","CC-FRAGMENT-02","CC-FRAGMENT-03"]},
     {"source":"src/contract/lifecycle.ts","tests":["src/contract/schema.test.ts"],"contracts":["CC-FRAGMENT-01","CC-FRAGMENT-02","CC-FRAGMENT-03"]},
@@ -5042,9 +5022,6 @@
     {"source":"src/daily-goal-run/progress-judge.ts","tests":["src/daily-goal-run/progress-judge.test.ts"],"contracts":[]},
     {"source":"src/discord/daily-goal-post-intake.ts","tests":["src/discord/daily-goal-post-intake.test.ts"],"contracts":[]},
     {"source":"src/instrumentation.ts","tests":["src/discord/daily-goal-post-intake.test.ts"],"contracts":[]},
-    {"source":"src/work-modes/work-mode.ts","tests":["src/work-modes/work-mode.test.ts"],"contracts":["wm-C-1"]},
-    {"source":"src/work-modes/work-mode.contract.ts","tests":["src/work-modes/work-mode.test.ts"],"contracts":["wm-C-1"]},
-    {"source":"src/work-modes/ontime-runtime.ts","tests":["src/work-modes/work-mode.test.ts"],"contracts":[]},
     {"source":"src/api/daily-goal-run.ts","tests":["src/api/daily-goal-run.test.ts"],"contracts":[]},
     {"source":"src/api/register-core.ts","tests":["src/api/daily-goal-run.test.ts"],"contracts":[]},
     {"source":"src/bootstrap/daily-goal-run.ts","tests":["tests/daily-goal-run-wiring.test.ts"],"contracts":[]},
@@ -5524,11 +5501,9 @@
     {"source":"src/rules/notion-source-types.ts","tests":["src/rules/notion-map-crawl.test.ts","src/rules/notion-source-mcp.test.ts"],"contracts":["CC-PATROL-09"]},
     {"source":"src/rules/notion-source-mcp.ts","tests":["src/rules/notion-source-mcp.test.ts","src/rules/claude-runner-tools.test.ts"],"contracts":["CC-PATROL-09","chat-knowledge-C-12"]},
     {"source":"src/rules/notion-source-public.ts","tests":["src/rules/notion-source-public.test.ts"],"contracts":["CC-PATROL-09","chat-knowledge-C-5"]},
-    {"source":"src/rules/notion-source-route.ts","tests":["src/rules/notion-source-route.test.ts"],"contracts":["chat-knowledge-C-13"]},
     {"source":"src/rules/claude-runner.ts","tests":["src/rules/claude-runner-tools.test.ts","src/rules/claude-runner.test.ts"],"contracts":["chat-knowledge-C-12"]},
     {"source":"src/rules/notion-mcp-tools.contract.ts","tests":["src/rules/notion-source-mcp.test.ts"],"contracts":["chat-knowledge-C-12"]},
-    {"source":"src/rules/notion-route.contract.ts","tests":["src/rules/notion-source-route.test.ts"],"contracts":["chat-knowledge-C-13"]},
-    {"source":"src/rules/ontime-runtime.ts","tests":["src/rules/notion-source-mcp.test.ts","src/rules/notion-source-route.test.ts"],"contracts":["chat-knowledge-C-12","chat-knowledge-C-13"]},
+    {"source":"src/rules/ontime-runtime.ts","tests":["src/rules/notion-source-mcp.test.ts"],"contracts":["chat-knowledge-C-12"]},
     {"source":"src/rules/knowledge-notion.ts","tests":["src/rules/knowledge-notion.test.ts","src/rules/notion-source-public.test.ts"],"contracts":["chat-knowledge-C-5"]},
     {"source":"src/taskflow/actio-reference-scope.ts","tests":["src/taskflow/actio-reference-scope.test.ts","src/taskflow/actio-reference-read.test.ts"],"contracts":["CC-TASK-LINKED-FOLLOWUP","actio-link-C-1"]},
     {"source":"src/taskflow/actio-reference-scope.contract.ts","tests":["src/taskflow/actio-reference-scope.test.ts"],"contracts":["actio-link-C-1"]},
@@ -6242,8 +6217,6 @@
     ,{"source":"src/bootstrap/auto-loop-stall-observer.ts","tests":["src/auto-loop/session-blocker-observation.test.ts","src/auto-loop/stampede-cutoff.test.ts"],"contracts":[]}
     ,{ "source": "tools/http-client-lock.mjs", "tests": ["tests/http-client-lock.test.ts"], "contracts": ["http-client-lock-C-1"] }
     ,{ "source": "tools/http-client-lock.d.mts", "tests": ["tests/http-client-lock.test.ts"], "contracts": [] }
-    ,{ "source": "tools/vite-lock.mjs", "tests": ["tests/vite-lock.test.ts"], "contracts": ["vite-lock-C-1"] }
-    ,{ "source": "tools/vite-lock.d.mts", "tests": ["tests/vite-lock.test.ts"], "contracts": [] }
     ,{"source":"src/io-voice/config.ts","tests":["src/io-voice/io-voice.test.ts"],"contracts":[]}
     ,{"source":"src/io-voice/relay.ts","tests":["src/io-voice/io-voice.test.ts"],"contracts":[]}
     ,{"source":"src/io-voice/event-policy.ts","tests":["src/io-voice/io-voice.test.ts"],"contracts":[]}

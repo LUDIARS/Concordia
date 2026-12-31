@@ -235,7 +235,7 @@
       `claudeMdExcludes` (claude) と `project_root_markers = []` (codex。上位を探さない) で外す。
     - スキルの正本は役職フォルダの `.agents/skills` (codex が cwd から探す場所。Claude は `.agents/` を読まない)。Cc はフォルダの
       準備のたびに、`.claude/skills` が無ければ `.agents/skills` への junction を張る (張れなければコピー。
-      `src/consultation/consult-role-skills.ts`)。既にある `.claude/skills` は触らない。
+      この実装 `src/consultation/consult-role-skills.ts` は 2026-12-31 に撤去。呼び出し元が無かったので、いまはつながれない)。既にある `.claude/skills` は触らない。
     - **移行の案内 (自動では移さない)**: 既存の役職フォルダに `CLAUDE.md` や `.claude/skills` があれば、人が `CLAUDE.md` を
       `AGENTS.md` へ、`.claude/skills/*` を `.agents/skills/*` へ移し、古い `CLAUDE.md` と `.claude/skills` を消す
       (消すと次の起動で junction が張られる)。CLAUDE.md が残っていると Claude はそちらを読み AGENTS.md を読まない。
@@ -377,7 +377,7 @@
 
 状態所有者: 作業ディレクトリの場所 = 起動設定 (admin spawn)。相談専用の CODEX_HOME の中身 (フック・設定) = consultation
 (`src/consultation/consult-codex-home.ts`、フック本体 `tools/consult-codex-hook.mjs`)。役職フォルダのスキルのつなぎ =
-consultation (`src/consultation/consult-role-skills.ts`)。役職の区分 = consultation (`src/consultation/consult-role.ts`)。判定 = consultation (`src/consultation/projectless-consult.ts`)。役職の指示を初回指示に載せるか・その組み立て = consultation (`src/consultation/role-guidance.ts`)、読み込み = `src/consultation/role-guidance-files.ts`。
+consultation (実装は 2026-12-31 に撤去。呼び出し元が無かった)。役職の区分 = consultation (`src/consultation/consult-role.ts`)。判定 = consultation (`src/consultation/projectless-consult.ts`)。役職の指示を初回指示に載せるか・その組み立て = consultation (`src/consultation/role-guidance.ts`)、読み込み = `src/consultation/role-guidance-files.ts`。
 
 ### 6.1 「終了」で相談を終える
 

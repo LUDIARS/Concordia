@@ -59,7 +59,6 @@
     { "glob": "src/playtest-review/voluptas-client.ts", "layer": "infrastructure" },
     { "glob": "src/playtest-review/muse-relay.test.ts", "layer": "shared" },
     { "glob": "src/chores/domain.ts", "layer": "domain-logic" },
-    { "glob": "src/chores/discord-intake.ts", "layer": "domain-logic" },
     { "glob": "src/chores/service.ts", "layer": "application" },
     { "glob": "src/chores/runtime.ts", "layer": "application" },
     { "glob": "src/chores/repository.ts", "layer": "infrastructure" },

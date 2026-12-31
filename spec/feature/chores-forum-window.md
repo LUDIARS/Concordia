@@ -58,7 +58,7 @@ Pf project `01M1XZZMEXWTFCN4HKW8K7TJKM` (Concordia) の仕様一覧は取得で�
 
 部署名は正規 `/v1/departments/:id` API で更新し、保存名を読み戻した。対象は `dept_7bd8f081c1504079b1e336dfb4c00db8` と `dept_ca2c4b5eac274721a1d6f10bb9bcef95`。Discord の実表示は未確認。
 
-実装: `src/chores/discord-intake.ts` が両入口の受付規則、`src/discord/chores-forum.ts` が Discord 投稿先の永続化・照合・作業記録、既存 `src/discord/chores.ts` が認可と受付 API・カード操作・配達を組み立てる。`bot.ts` から ThreadCreate と MessageCreate を同じ受付へ接続する。フォーラムの新規作業投稿が起動入口であり、スレッドの議論投稿から追加起動はしない。
+実装: 両入口の受付規則だけを書いた `src/chores/discord-intake.ts` は 2026-12-31 に撤去。呼び出し元が無かった。`src/discord/chores-forum.ts` が Discord 投稿先の永続化・照合・作業記録、既存 `src/discord/chores.ts` が認可と受付 API・カード操作・配達を組み立てる。`bot.ts` から ThreadCreate と MessageCreate を同じ受付へ接続する。フォーラムの新規作業投稿が起動入口であり、スレッドの議論投稿から追加起動はしない。
 
 backend の型確認は成功。全体テスト型確認は既存の startup-policy-check/usage-budget-spawn の ProviderName と consult-fetch-link の宣言不足の3件で失敗した。今回の変更ファイルに型エラーは報告されなかった。ローカルテスト、サービス起動・再起動、Discord の実機評価は未実施。
 

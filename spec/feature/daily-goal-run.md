@@ -266,7 +266,7 @@ Cc は loopback で次を呼ぶ。接続先は Cc のサービス URL 設定 (`m
 2. 起動: delegation テンプレート `daily-goal-runner` (撤廃)。
 3. 確認: `scheduler` が 1 分ごとに tick する。Goal & Go の予算のリセット (撤廃)。
 4. 表示: Discord の「デイリーゴール」チャンネル (カテゴリなし) にゴールごと 1 枚のカードを置き、同じ message を編集する。
-5. 方式の記録: `src/work-modes/work-mode.ts` (`work_mode` metadata、CC-WM-INV-01)。2026-10-14 以降、デイリーゴールは
+5. 方式の記録: `src/work-modes/work-mode.ts` (`work_mode` metadata、CC-WM-INV-01。2026-12-31 に撤去。呼び出し元が無かった)。2026-10-14 以降、デイリーゴールは
    セッションの metadata に方式を書かない (`daily-goal-run` の値は旧方式の記録を読むために残す)。
 
 ### 改訂 (2026-10-10、投稿登録・締切・まとめ・通知) — 設計判断の正本は `spec/tasks/2026-10-10-daily-goal-post-entry.md`

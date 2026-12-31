@@ -138,17 +138,23 @@ function replay(r) {
 		try { const {run} = await call('runs/'+enc(r.id)+'/again',{startKey}); close(); openRun(run.id); } catch (error) { failed(error); }
 	},'main','play')));
 }
+// The text is read on the jobs page only, which also checks who may read it; here is just the way there.
+function answerPart(place,request,kept) {
+	const said = {expired:'答えの文は、期限が過ぎて消えています。',problem:'答えの文は取れませんでした。場所から読んでください。'}[kept?.state];
+	return [div('soft place','答えの場所: '+place),said && div('soft',said),
+		kept?.state==='kept' && div('inline',el('a',{href:'/session-runs?request='+enc(request)},'答えを読む'),tag('soft',(kept.cut?'先頭だけ残っています。':'')+'正しさは確かめていません。'))];
+}
 function runDetail(r) {
 	const d = live.detail;
 	if (d?.run.id!==r.id) return div('history',tag('soft','読み込んでいます。'));
 	const open = live.decisions.filter(x=>x.run===r.id);
-	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
+	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>q.answerOf?answerPart(q.value,q.answerOf,q.kept):pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
 			x.canAnswer?div('actions',btn('拒否',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'deny'})),btn('許可',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'allow'}),'main','check')):
 				live.verified?div('soft',x.role+' の役割の人が答えます。'):div('actions',btn('本人の確認をして答える',askToken,'main','person')))),
 		d.run.replayOf && div('soft','前の実行を、同じ版と同じ入力でもう一度動かしたもの'),
 		d.outputs.length>0 && [el('h3',{},'返した値'),d.outputs.map(o=>pair(o.name,o.value))],
 		el('h3',{},'工程'),el('ol',{class:'list'},d.steps.map(s=>el('li',{},div('bar',s.text,tag('soft',(s.current?(s.end?'ここで終わった':'いまここ'):s.visits?'通った':'まだ')+(s.visits>1?' ・ '+s.visits+' 周':'')))))),
-		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+k.outcome:'')+(k.error?' ・ '+k.error:''))))))],
+		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+(keyNames[k.outcome]||k.outcome):'')+(k.error?' ・ '+(keyNames[k.error]||k.error):''))),k.agentSummary && div('soft',k.agentSummary),k.agentUnknown && div('soft','不明: '+k.agentUnknown),k.answerPlace && answerPart(k.answerPlace,k.request,k.kept))))],
 		div('actions',el('a',{href:'/ana#run='+enc(r.id)},'運営で詳しく見る'),d.canReplay && btn('同じ入力でもう一度',()=>replay(r),'','play'),!r.finishedAt && r.status!=='cancelling' && btn('取り消す',()=>act('runs/'+enc(r.id)+'/cancel',{}),'ghost danger')));
 }
 function runRow(r) {

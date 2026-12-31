@@ -43,6 +43,7 @@ import { Bounty } from "./pages/Bounty.js";
 import { ProjectCodes } from "./pages/ProjectCodes.js";
 import { DeveloperTools } from "./pages/DeveloperTools.js";
 import { Rules } from "./pages/Rules.js";
+import { SessionRuns } from "./pages/SessionRuns.js";
 import { useLoopsPage } from "./lib/use-loops-page.js";
 import { TeamFilterProvider, TeamSelect } from "./lib/TeamFilterContext.js";
 
@@ -76,6 +77,7 @@ const NAV: NavItem[] = [
   { to: "/library", label: "記憶整理", section: "運用" },
   { to: "/federation", label: "拠点", section: "運用" },
   { to: "/workers", label: "ワーカー", section: "運用" },
+  { to: "/session-runs", label: "頼んだ仕事", section: "運用" },
   { to: "/muse-instructions", label: "Muse 指令", section: "運用" },
   { to: "/rules", label: "ルール", section: "運用" },
   { to: "/dictionary", label: "組織の辞書", section: "運用" },
@@ -151,6 +153,7 @@ export function App() {
           <Route path="/subsidiaries" element={<Subsidiaries />} />
           <Route path="/federation" element={<Federation />} />
           <Route path="/workers" element={<WorkerTokens />} />
+          <Route path="/session-runs" element={<SessionRuns />} />
           <Route path="/muse-instructions" element={<MuseInstructions />} />
           <Route path="/rules" element={<Rules />} />
           <Route path="/projects" element={<ProjectCodes />} />

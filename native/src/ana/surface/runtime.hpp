@@ -96,6 +96,7 @@ public:
 	std::optional<AgentRunView> agent_run(const std::string& execution);
 	std::optional<JobRunView> job_run(const std::string& execution) { return jobs_ ? jobs_->view(execution) : std::nullopt; }
 	//段に入れられる、登録した仕事
+	std::optional<JobRunView> last_job(const std::string& project, const std::string& run) { return jobs_ ? jobs_->last_of(config_.tenant, project, run) : std::nullopt; }
 	Json job_presets() const { return jobs_ ? ana::job_presets(*deps_.jobs) : Json::array(); }
 	std::expected<ActioBasis, BasisFailure> basis(const TaskRef& ref) const;
 

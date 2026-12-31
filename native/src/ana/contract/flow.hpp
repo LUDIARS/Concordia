@@ -7,6 +7,7 @@
 //   person   サービスを呼ばず、人の判断だけで分岐する
 //   end      終端 (completed / failed / cancelled / timed_out)
 // ask の result は、宣言された結論のすべてと failed・cancelled・timed_out、判断があれば denied・expired の行き先を必ず持つ。
+// 失敗のわけ (宣言の errors の名前) ごとの行き先も書ける。書かなければ failed へ進む。
 #pragma once
 #include "ana/contract/catalog.hpp"
 
@@ -19,9 +20,10 @@
 
 namespace concordia::ana {
 
-//入力の対応。input はフローの入力、ref は前の工程の確定した出力、constant は検証済みの ID・列挙値
+//入力の対応。input はフローの入力、ref は前の工程の確定した出力、constant は検証済みの ID・列挙値。
+//written は定義の texts に書いた文で、name は読んだ時に文の SHA-256 に替える
 struct Binding {
-	enum class Source : std::uint8_t { input, ref, constant };
+	enum class Source : std::uint8_t { input, ref, constant, written };
 	Source source = Source::input;
 	std::string name;
 };
@@ -106,6 +108,7 @@ struct FlowDefinition {
 	std::optional<EverySpec> every;	//by_schedule のときだけ。無ければ、時刻は始める側が決める
 	Fields inputs;
 	std::map<std::string, OutputSpec> outputs;
+	std::map<std::string, std::string> texts;	//サービスに頼む文。SHA-256 → 文。エンジンは運ばず、受け取る提供者がここから引く
 	std::string initial;
 	std::vector<FlowState> states;
 	std::vector<CriterionBinding> criteria;
@@ -118,6 +121,9 @@ struct FlowDefinition {
 };
 
 Checked<FlowDefinition> parse_flow(const Json& value);
+
+//失敗で終わった工程の行き先。わけの行き先が書いてあればそこ、無ければ failed。kind は、確かめた結果の error.kind
+const std::string& after_failure(const FlowState& state, const Action& action, const std::string& kind);
 
 //主題を固定した提供者の Action に引く。答える提供者が無い・複数なら nullptr
 using ActionResolver = std::function<const Action*(std::string_view subject)>;

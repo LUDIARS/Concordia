@@ -152,6 +152,18 @@ void Runtime::add_builtin() {
 			});
 			return place;
 		};
+		options.text_of = [this](const std::string& id, const std::string& hash) {
+			std::optional<std::string> text;
+			read([&](LedgerTx& tx) {
+				const auto kick = ledger::kick(tx, id);
+				const auto run = kick ? ledger::run(tx, kick->run) : std::nullopt;
+				const auto raw = run ? ledger::flow_json(tx, run->flow_digest) : std::nullopt;
+				const auto flow = raw ? parse_flow(*raw) : std::unexpected(ContractError{});
+				if (!flow) return;
+				if (const auto found = flow->texts.find(hash); found != flow->texts.end()) text = found->second;
+			});
+			return text;
+		};
 		options.now = deps_.now;
 		options.new_id = new_id;
 		jobs_ = std::make_shared<JobRuns>(open_db(config_), std::move(options));

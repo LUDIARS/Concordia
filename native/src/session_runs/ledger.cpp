@@ -28,7 +28,7 @@ constexpr const char* kActive = "('reserved','launching','claimed','running')";
 const std::vector<std::string>& integers() {
 	static const std::vector<std::string> columns = {"n", "counter", "sequence", "halted", "verified", "blocked", "blocked_until", "enabled", "failures", "issued_day", "launch_by", "claim_by",
 		"lease_expires_at", "expires_at", "report_sequence", "observed_at", "health_ok", "remaining", "cancel_requested", "restored", "created_at", "updated_at", "launched_at", "claimed_at",
-		"finished_at", "resolved_at", "registered_at", "at"};
+		"finished_at", "resolved_at", "registered_at", "at", "bytes", "cut", "kept"};
 	return columns;
 }
 
@@ -95,6 +95,19 @@ Json run_json(const Json& row) {
 	//実行の終わりは、撮影やサービスの検収ではない
 	out["acceptance"] = "not_checked";
 	out["resolution"] = run.resolved ? Json{{"conclusion", text(row, "resolution")}, {"by", text(row, "resolved_by")}, {"at", time_json(maybe_number(row, "resolved_at"))}} : Json(nullptr);
+	return out;
+}
+
+//答えの文の様子。文そのものは answer_of だけが返す
+Json answer_json(org::Tx& tx, const std::string& request_id) {
+	const auto row = tx.first("SELECT bytes, cut, problem, text IS NOT NULL AS kept FROM session_run_answers WHERE request_id=?", {request_id});
+	if (!row) return nullptr;
+	if (const auto problem = org::text_of(*row, "problem")) return Json{{"state", "problem"}, {"problem", *problem}};
+	return Json{{"state", number(*row, "kept") == 1 ? "kept" : "expired"}, {"bytes", number(*row, "bytes")}, {"cut", number(*row, "cut") == 1}};
+}
+Json run_view(org::Tx& tx, const Json& row) {
+	auto out = run_json(row);
+	out["answer"] = answer_json(tx, text(row, "request_id"));
 	return out;
 }
 
@@ -176,6 +189,8 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 		"CREATE INDEX idx_session_run_requests_hash ON session_run_requests(request_hash, state);"
 		"CREATE INDEX idx_session_run_requests_workflow ON session_run_requests(workflow_id, issued_day)");
 	db.exec("CREATE INDEX IF NOT EXISTS idx_session_run_requests_attempt ON session_run_requests(workflow_attempt)");
+	org::ensure_table(db, "session_run_answers",
+		"CREATE TABLE session_run_answers (request_id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, cut INTEGER NOT NULL, text TEXT, problem TEXT)");
 	org::ensure_table(db, "session_run_events",
 		"CREATE TABLE session_run_events (id INTEGER PRIMARY KEY AUTOINCREMENT, request_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);"
 		"CREATE INDEX idx_session_run_events_request ON session_run_events(request_id, id)");
@@ -355,7 +370,7 @@ SubmitAnswer Ledger::submit(const Submission& submission) {
 		if (submission.ledger_epoch != turn.mark.epoch) return {Kind::StaleEpoch, {}};
 		if (const auto same = row_by(turn.tx, "idempotency_key", submission.idempotency_key)) {
 			if (text(*same, "request_hash") != hash || same->at("workflow_attempt") != attempt) return {Kind::Conflict, {}};
-			return {Kind::Duplicate, run_json(*same)};
+			return {Kind::Duplicate, run_view(turn.tx, *same)};
 		}
 		if (turn.halted) return {Kind::Halted, {}};
 		const auto current = current_workflow(turn.tx, submission.workflow_id);
@@ -373,14 +388,24 @@ SubmitAnswer Ledger::submit(const Submission& submission) {
 				std::string(name_of(denial ? KeyState::Revoked : KeyState::Issued)), denial ? Json(nullptr) : Json(japan_day(turn.now)), turn.now + kLaunchWithinMs, turn.now, turn.now, attempt});
 		turn.event(request_id, denial ? "denied" : "reserved", denial ? std::string(name_of(*denial)) : "registration " + submission.workflow_id + "@" + submission.workflow_version);
 		if (!denial) turn.advances = true;
-		return {Kind::Recorded, run_json(*row_by(turn.tx, "request_id", request_id))};
+		return {Kind::Recorded, run_view(turn.tx, *row_by(turn.tx, "request_id", request_id))};
 	});
 }
 
 std::optional<Json> Ledger::find(const std::string& request_id) {
 	return Writing{*this}([&](Turn& turn) {
 		const auto row = row_by(turn.tx, "request_id", request_id);
-		return row ? std::optional(run_json(*row)) : std::nullopt;
+		return row ? std::optional(run_view(turn.tx, *row)) : std::nullopt;
+	});
+}
+
+std::optional<Json> Ledger::answer_of(const std::string& request_id) {
+	return store_.read([&](org::Tx& tx) -> std::optional<Json> {
+		const auto row = tx.first("SELECT text FROM session_run_answers WHERE request_id=? AND text IS NOT NULL", {request_id});
+		if (!row) return std::nullopt;
+		auto out = answer_json(tx, request_id);
+		out["text"] = text(*row, "text");
+		return out;
 	});
 }
 
@@ -643,6 +668,10 @@ FinishAnswer Ledger::finish_as(const Bearer& bearer, const Finish& finish) {
 			{std::string(name_of(finish.outcome)), std::string(name_of(finish.cleanup)), or_null(finish.remaining), turn.now,
 				finish.cleanup == Cleanup::Clean ? Json(std::string(name_of(ProductState::Exited))) : row->at("product_state"),
 				finish.evidence ? Json(lapilli::json::stringify(*finish.evidence)) : Json(nullptr), run.request_id});
+		if (finish.answer) {
+			turn.tx.exec("INSERT INTO session_run_answers (request_id, bytes, cut, text, problem) VALUES (?,?,?,?,?)",
+				{run.request_id, finish.answer->bytes, finish.answer->cut ? 1 : 0, org::or_null(finish.answer->text), org::or_null(finish.answer->problem)});
+		}
 		turn.advances = true;
 		out.state = run.state;
 		return out;
@@ -758,7 +787,7 @@ Json Ledger::admin_view() {
 		}
 		Json runs = Json::array();
 		for (const auto& row : turn.tx.query("SELECT * FROM session_run_requests ORDER BY created_at DESC, request_id LIMIT ?", {kShownRuns})) {
-			auto run = run_json(row);
+			auto run = run_view(turn.tx, row);
 			Json events = Json::array();
 			for (const auto& event : turn.tx.query("SELECT at, kind, detail FROM session_run_events WHERE request_id=? ORDER BY id DESC LIMIT 20", {text(row, "request_id")})) {
 				events.push_back(Json{{"at", time_json(number(event, "at"))}, {"kind", text(event, "kind")}, {"detail", text(event, "detail")}});
@@ -777,6 +806,7 @@ void Ledger::sweep() {
 		//まだ人が片付けていない unknown の記録は残す。キー・ハッシュ・結論は、どれも消さない
 		const std::string over = std::string("state NOT IN ") + kActive + " AND NOT (state='unknown' AND resolved_at IS NULL) AND updated_at<?";
 		turn.tx.exec("DELETE FROM session_run_events WHERE request_id IN (SELECT request_id FROM session_run_requests WHERE " + over + ")", {old});
+		turn.tx.exec("UPDATE session_run_answers SET text=NULL WHERE text IS NOT NULL AND request_id IN (SELECT request_id FROM session_run_requests WHERE " + over + ")", {old});
 		return turn.tx.exec("UPDATE session_run_requests SET input=NULL, product=NULL WHERE input IS NOT NULL AND " + over, {old});
 	});
 }

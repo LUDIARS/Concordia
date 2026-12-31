@@ -27,7 +27,9 @@ button.main:hover:not(:disabled) { background:var(--act); color:var(--act-ink); 
 .valid { color:var(--good); gap:5px; font-weight:550; }
 .prompt { border-radius:var(--radius); border:1px solid var(--line); background:var(--sheet); padding:8px 10px 8px 18px; color:var(--ai); }
 .prompt svg { width:22px; height:22px; }
-input, select { width:100%; min-width:0; border:1px solid var(--line); min-height:42px; font:inherit; font-weight:400; padding:8px 10px; border-radius:8px; color:var(--ink); background:var(--sheet); }
+.place { overflow-wrap:anywhere; }
+textarea { resize:vertical; }
+input, select, textarea { width:100%; min-width:0; border:1px solid var(--line); min-height:42px; font:inherit; font-weight:400; padding:8px 10px; border-radius:8px; color:var(--ink); background:var(--sheet); }
 .prompt input { flex:1; border:0; }
 input::placeholder { color:var(--soft); }
 .grid { display:grid; grid-template-columns:1.23fr 1fr; align-items:start; gap:48px; margin-top:25px; }

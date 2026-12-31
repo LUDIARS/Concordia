@@ -60,7 +60,7 @@ struct Draft {
 	std::int64_t base_rev = 0;	//編集の元にした最新の版。違えば、ほかの人が先に保存している
 	std::string group;
 	std::string title;
-	Json body = Json::object();	//{inputs, initial, states, criteria, outputs?, once?, every?}
+	Json body = Json::object();	//{inputs, initial, states, criteria, outputs?, texts?, once?, every?}
 };
 
 struct BookDeps {

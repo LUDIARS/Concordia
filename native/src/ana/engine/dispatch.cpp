@@ -470,7 +470,10 @@ void Engine::take_result(LedgerTx& tx, Run& run, const Kick& kick) {
 	}
 	const auto& state = state_of(tx, run);
 	if (result.status == ExecStatus::succeeded) return take_success(tx, run, state, kick);
-	if (result.status == ExecStatus::failed && retry(tx, run, state, kick)) return;
+	if (result.status == ExecStatus::failed) {
+		if (retry(tx, run, state, kick)) return;
+		if (const auto action = deps_.services.action(kick.pin)) return enter(tx, run, after_failure(state, *action, result.error->kind));
+	}
 	enter(tx, run, state.result.at(std::string(name_of(result.status))));
 }
 

@@ -5,6 +5,7 @@
 //   session_run_workflows  人が登録したワークフローの版 (受けた本文のまま。変えない)
 //   session_run_workflow_state  今の版・有効か・続けて失敗した数
 //   session_run_requests   要求 1 件と、その鍵。鍵の値は持たない
+//   session_run_answers    答えの文の写し。一覧で読み込まないように、別の表に置く
 //   session_run_events     断ったこと・変わったことの記録
 // どの書き込みも、DB の外の控え (EpochFile) と世代・番号を比べてから行う。合わなければ DB が戻されたとみなし、世代を上げて止まる。
 // 起動口は呼ばない。呼ぶのは起動役 (Nexus) で、ここは 1 度だけ許す。
@@ -81,6 +82,8 @@ public:
 	// ---- 依頼元 ----
 	SubmitAnswer submit(const Submission& submission);
 	std::optional<Json> find(const std::string& request_id);
+	//残してある答えの文 ({state, bytes, cut, text})。文が無ければ空。だれに見せてよいかは、呼ぶ側が確かめる
+	std::optional<Json> answer_of(const std::string& request_id);
 	//その試行の実行権を、そのワーカーの環境 (か、そのワーカーが取り次ぐ起動先) に渡したか。終わった試行でも true
 	bool assigned(const std::string& worker, const WorkflowAttempt& attempt);
 	enum class Cancel { Cancelled, Requested, AlreadyOver, NotFound };

@@ -1,0 +1,862 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delegation/New-Implementation v1",
+  "$defs": {
+    "task": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "kind": {
+          "enum": [
+            "new-project",
+            "new-feature"
+          ]
+        },
+        "humanTagRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "origin": {
+          "const": "dots"
+        },
+        "assignment": {
+          "const": "unassigned"
+        },
+        "ownerGrantRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "workBranchRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "targetBranchRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "initialHead": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "briefRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "classification": {
+          "enum": [
+            "public",
+            "restricted"
+          ]
+        },
+        "disclosurePolicyRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "budgetRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "additionalCostMicros": {
+          "const": 0
+        },
+        "deadline": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "maxCandidates": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "stopRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "approvedModels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model"
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "releasePolicyRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "taskId",
+        "kind",
+        "humanTagRef",
+        "origin",
+        "assignment",
+        "ownerGrantRef",
+        "project",
+        "repo",
+        "workBranchRef",
+        "targetBranchRef",
+        "initialHead",
+        "base",
+        "briefRef",
+        "classification",
+        "disclosurePolicyRef",
+        "budgetRef",
+        "additionalCostMicros",
+        "deadline",
+        "maxCandidates",
+        "stopRef",
+        "approvedModels",
+        "releasePolicyRef"
+      ],
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "enum": [
+            "dots/codex",
+            "duet/claude"
+          ]
+        },
+        "environmentRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "modelRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        }
+      },
+      "required": [
+        "agent",
+        "environmentRef",
+        "modelRef",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "requirements": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "requirementsHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "acceptanceHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "agreedRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "taskId",
+        "requirementsHash",
+        "acceptanceHash",
+        "agreedRef",
+        "criteria"
+      ],
+      "additionalProperties": false
+    },
+    "design": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "requirementsHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "acceptanceHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "designHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "testPlanHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "rollbackRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "taskId",
+        "requirementsHash",
+        "acceptanceHash",
+        "designHash",
+        "testPlanHash",
+        "rollbackRef"
+      ],
+      "additionalProperties": false
+    },
+    "observation": {
+      "type": "object",
+      "properties": {
+        "worker": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "sessionRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "observedAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "epoch": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "registered": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "authorized": {
+          "type": "boolean"
+        },
+        "grantExpires": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "disclosureAllowed": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "requirements",
+              "design",
+              "implement",
+              "review"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "fit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "idleSince": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "remainingPermille": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "budget": {
+          "enum": [
+            "within",
+            "unknown",
+            "exhausted"
+          ]
+        },
+        "zeroExtraCost": {
+          "type": "boolean"
+        },
+        "isolated": {
+          "type": "boolean"
+        },
+        "independenceProof": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "worker",
+        "sessionRef",
+        "model",
+        "observedAt",
+        "epoch",
+        "sequence",
+        "registered",
+        "connected",
+        "authorized",
+        "grantExpires",
+        "disclosureAllowed",
+        "available",
+        "capabilities",
+        "fit",
+        "idleSince",
+        "remainingPermille",
+        "budget",
+        "zeroExtraCost",
+        "isolated",
+        "independenceProof"
+      ],
+      "additionalProperties": false
+    },
+    "trial": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "stage": {
+          "enum": [
+            "requirements",
+            "design",
+            "implement",
+            "review"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "inputHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "worker": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "epoch": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "trialId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "leaseVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "leaseUntil": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "sessionRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        }
+      },
+      "required": [
+        "taskId",
+        "stage",
+        "revision",
+        "project",
+        "inputHash",
+        "worker",
+        "epoch",
+        "trialId",
+        "leaseVersion",
+        "leaseUntil",
+        "sessionRef",
+        "model"
+      ],
+      "additionalProperties": false
+    },
+    "receipt": {
+      "type": "object",
+      "properties": {
+        "trial": {
+          "$ref": "#/$defs/trial"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "enum": [
+            "accepted",
+            "running",
+            "unknown",
+            "failed",
+            "stopped",
+            "final"
+          ]
+        },
+        "evidenceRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "trial",
+        "sequence",
+        "state",
+        "evidenceRef"
+      ],
+      "additionalProperties": false
+    },
+    "candidate": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "workBranchRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "targetBranchRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "head": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "base": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "manifest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "requirementsHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "acceptanceHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "designHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "testPlanHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "taskId",
+        "revision",
+        "project",
+        "repo",
+        "workBranchRef",
+        "targetBranchRef",
+        "head",
+        "base",
+        "manifest",
+        "requirementsHash",
+        "acceptanceHash",
+        "designHash",
+        "testPlanHash"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "issuerRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "runId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "checkedAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "proofRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "proofHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "artifactPin": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "issuerRef",
+        "runId",
+        "checkedAt",
+        "proofRef",
+        "proofHash",
+        "artifactPin"
+      ],
+      "additionalProperties": false
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "criterion": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "test": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "UNKNOWN"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "required": [
+        "criterion",
+        "test",
+        "status",
+        "reason",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/candidate"
+        },
+        "trial": {
+          "$ref": "#/$defs/trial"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "independenceRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "candidate",
+        "trial",
+        "checks",
+        "independenceRef"
+      ],
+      "additionalProperties": false
+    },
+    "verdict": {
+      "type": "object",
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/candidate"
+        },
+        "source": {
+          "enum": [
+            "independent-review",
+            "formal-revisor",
+            "required-ci",
+            "branch-protection"
+          ]
+        },
+        "state": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "UNKNOWN"
+          ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "required": [
+        "candidate",
+        "source",
+        "state",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "release": {
+      "type": "object",
+      "properties": {
+        "candidate": {
+          "$ref": "#/$defs/candidate"
+        },
+        "action": {
+          "enum": [
+            "merge",
+            "deploy",
+            "publish",
+            "data-change"
+          ]
+        },
+        "destinationRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "policyRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "grantRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "operationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        }
+      },
+      "required": [
+        "candidate",
+        "action",
+        "destinationRef",
+        "policyRef",
+        "grantRef",
+        "expiresAt",
+        "operationId"
+      ],
+      "additionalProperties": false
+    },
+    "outcome": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "$ref": "#/$defs/release"
+        },
+        "state": {
+          "enum": [
+            "confirmed",
+            "failed",
+            "unknown"
+          ]
+        },
+        "actualHead": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{40}$"
+        },
+        "readback": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "required": [
+        "operation",
+        "state",
+        "actualHead",
+        "readback"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/task"
+    },
+    {
+      "$ref": "#/$defs/model"
+    },
+    {
+      "$ref": "#/$defs/requirements"
+    },
+    {
+      "$ref": "#/$defs/design"
+    },
+    {
+      "$ref": "#/$defs/observation"
+    },
+    {
+      "$ref": "#/$defs/trial"
+    },
+    {
+      "$ref": "#/$defs/receipt"
+    },
+    {
+      "$ref": "#/$defs/candidate"
+    },
+    {
+      "$ref": "#/$defs/evidence"
+    },
+    {
+      "$ref": "#/$defs/check"
+    },
+    {
+      "$ref": "#/$defs/review"
+    },
+    {
+      "$ref": "#/$defs/verdict"
+    },
+    {
+      "$ref": "#/$defs/release"
+    },
+    {
+      "$ref": "#/$defs/outcome"
+    }
+  ]
+}

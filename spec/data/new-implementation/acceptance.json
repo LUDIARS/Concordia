@@ -1,0 +1,652 @@
+{
+  "synthetic": true,
+  "live": false,
+  "clock": 1000,
+  "task": {
+    "taskId": "example-1",
+    "kind": "new-feature",
+    "humanTagRef": "ref-00000000000000000000000000000001",
+    "origin": "dots",
+    "assignment": "unassigned",
+    "ownerGrantRef": "ref-00000000000000000000000000000002",
+    "project": "example",
+    "repo": "fixture",
+    "workBranchRef": "ref-00000000000000000000000000000003",
+    "targetBranchRef": "ref-00000000000000000000000000000004",
+    "initialHead": "0000000000000000000000000000000000000001",
+    "base": "0000000000000000000000000000000000000002",
+    "briefRef": "ref-00000000000000000000000000000005",
+    "classification": "restricted",
+    "disclosurePolicyRef": "ref-00000000000000000000000000000006",
+    "budgetRef": "ref-00000000000000000000000000000007",
+    "additionalCostMicros": 0,
+    "deadline": 5000,
+    "maxCandidates": 3,
+    "stopRef": "ref-00000000000000000000000000000008",
+    "approvedModels": [
+      {
+        "agent": "dots/codex",
+        "modelRef": "ref-0000000000000000000000000000000a",
+        "environmentRef": "ref-0000000000000000000000000000000b",
+        "version": "fixture-1"
+      },
+      {
+        "agent": "duet/claude",
+        "modelRef": "ref-00000000000000000000000000000014",
+        "environmentRef": "ref-00000000000000000000000000000015",
+        "version": "fixture-1"
+      }
+    ],
+    "releasePolicyRef": "ref-00000000000000000000000000000009"
+  },
+  "requirements": {
+    "taskId": "example-1",
+    "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+    "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+    "agreedRef": "ref-00000000000000000000000000000016",
+    "criteria": [
+      "input",
+      "result"
+    ]
+  },
+  "design": {
+    "taskId": "example-1",
+    "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+    "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+    "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+    "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+    "rollbackRef": "ref-00000000000000000000000000000017"
+  },
+  "observations": [
+    {
+      "worker": "unit-0",
+      "sessionRef": "ref-0000000000000000000000000000001e",
+      "model": {
+        "agent": "dots/codex",
+        "modelRef": "ref-0000000000000000000000000000000a",
+        "environmentRef": "ref-0000000000000000000000000000000b",
+        "version": "fixture-1"
+      },
+      "observedAt": 990,
+      "epoch": "epoch-1",
+      "sequence": 1,
+      "registered": true,
+      "connected": true,
+      "authorized": true,
+      "grantExpires": 2000,
+      "disclosureAllowed": true,
+      "available": true,
+      "capabilities": [
+        "requirements",
+        "design",
+        "implement",
+        "review"
+      ],
+      "fit": 90,
+      "idleSince": 850,
+      "remainingPermille": 800,
+      "budget": "within",
+      "zeroExtraCost": true,
+      "isolated": true,
+      "independenceProof": true
+    },
+    {
+      "worker": "unit-1",
+      "sessionRef": "ref-0000000000000000000000000000001f",
+      "model": {
+        "agent": "duet/claude",
+        "modelRef": "ref-00000000000000000000000000000014",
+        "environmentRef": "ref-00000000000000000000000000000015",
+        "version": "fixture-1"
+      },
+      "observedAt": 990,
+      "epoch": "epoch-1",
+      "sequence": 1,
+      "registered": true,
+      "connected": true,
+      "authorized": true,
+      "grantExpires": 2000,
+      "disclosureAllowed": true,
+      "available": true,
+      "capabilities": [
+        "requirements",
+        "design",
+        "implement",
+        "review"
+      ],
+      "fit": 90,
+      "idleSince": 849,
+      "remainingPermille": 700,
+      "budget": "within",
+      "zeroExtraCost": true,
+      "isolated": true,
+      "independenceProof": true
+    }
+  ],
+  "candidate": {
+    "taskId": "example-1",
+    "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+    "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+    "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+    "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+    "repo": "fixture",
+    "project": "example",
+    "workBranchRef": "ref-00000000000000000000000000000003",
+    "targetBranchRef": "ref-00000000000000000000000000000004",
+    "base": "0000000000000000000000000000000000000002",
+    "revision": 1,
+    "head": "0000000000000000000000000000000000000003",
+    "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+  },
+  "receipt": {
+    "trial": {
+      "taskId": "example-1",
+      "stage": "review",
+      "project": "example",
+      "revision": 1,
+      "inputHash": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79",
+      "worker": "unit-1",
+      "epoch": "epoch-1",
+      "trialId": "ref-00000000000000000000000000000028",
+      "leaseVersion": 1,
+      "leaseUntil": 1300,
+      "sessionRef": "ref-0000000000000000000000000000001f",
+      "model": {
+        "agent": "duet/claude",
+        "modelRef": "ref-00000000000000000000000000000014",
+        "environmentRef": "ref-00000000000000000000000000000015",
+        "version": "fixture-1"
+      }
+    },
+    "sequence": 1,
+    "state": "accepted",
+    "evidenceRef": "ref-00000000000000000000000000000029"
+  },
+  "review": {
+    "candidate": {
+      "taskId": "example-1",
+      "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+      "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "repo": "fixture",
+      "project": "example",
+      "workBranchRef": "ref-00000000000000000000000000000003",
+      "targetBranchRef": "ref-00000000000000000000000000000004",
+      "base": "0000000000000000000000000000000000000002",
+      "revision": 1,
+      "head": "0000000000000000000000000000000000000003",
+      "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+    },
+    "trial": {
+      "taskId": "example-1",
+      "stage": "review",
+      "project": "example",
+      "revision": 1,
+      "inputHash": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79",
+      "worker": "unit-1",
+      "epoch": "epoch-1",
+      "trialId": "ref-00000000000000000000000000000028",
+      "leaseVersion": 1,
+      "leaseUntil": 1300,
+      "sessionRef": "ref-0000000000000000000000000000001f",
+      "model": {
+        "agent": "duet/claude",
+        "modelRef": "ref-00000000000000000000000000000014",
+        "environmentRef": "ref-00000000000000000000000000000015",
+        "version": "fixture-1"
+      }
+    },
+    "checks": [
+      {
+        "criterion": "input",
+        "test": "test-input",
+        "status": "PASS",
+        "reason": "observed",
+        "evidence": {
+          "issuerRef": "ref-0000000000000000000000000000005a",
+          "runId": "fixture-0",
+          "checkedAt": 1010,
+          "proofRef": "ref-00000000000000000000000000000032",
+          "proofHash": "0000000000000000000000000000000000000000000000000000000000000032",
+          "artifactPin": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79"
+        }
+      },
+      {
+        "criterion": "result",
+        "test": "test-result",
+        "status": "PASS",
+        "reason": "observed",
+        "evidence": {
+          "issuerRef": "ref-0000000000000000000000000000005b",
+          "runId": "fixture-1",
+          "checkedAt": 1011,
+          "proofRef": "ref-00000000000000000000000000000033",
+          "proofHash": "0000000000000000000000000000000000000000000000000000000000000033",
+          "artifactPin": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79"
+        }
+      }
+    ],
+    "independenceRef": "ref-0000000000000000000000000000002a"
+  },
+  "verdicts": [
+    {
+      "candidate": {
+        "taskId": "example-1",
+        "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "repo": "fixture",
+        "project": "example",
+        "workBranchRef": "ref-00000000000000000000000000000003",
+        "targetBranchRef": "ref-00000000000000000000000000000004",
+        "base": "0000000000000000000000000000000000000002",
+        "revision": 1,
+        "head": "0000000000000000000000000000000000000003",
+        "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+      },
+      "source": "independent-review",
+      "state": "PASS",
+      "evidence": {
+        "issuerRef": "ref-0000000000000000000000000000005f",
+        "runId": "fixture-5",
+        "checkedAt": 1015,
+        "proofRef": "ref-00000000000000000000000000000037",
+        "proofHash": "0000000000000000000000000000000000000000000000000000000000000037",
+        "artifactPin": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79"
+      }
+    },
+    {
+      "candidate": {
+        "taskId": "example-1",
+        "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "repo": "fixture",
+        "project": "example",
+        "workBranchRef": "ref-00000000000000000000000000000003",
+        "targetBranchRef": "ref-00000000000000000000000000000004",
+        "base": "0000000000000000000000000000000000000002",
+        "revision": 1,
+        "head": "0000000000000000000000000000000000000003",
+        "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+      },
+      "source": "formal-revisor",
+      "state": "PASS",
+      "evidence": {
+        "issuerRef": "ref-00000000000000000000000000000060",
+        "runId": "fixture-6",
+        "checkedAt": 1016,
+        "proofRef": "ref-00000000000000000000000000000038",
+        "proofHash": "0000000000000000000000000000000000000000000000000000000000000038",
+        "artifactPin": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79"
+      }
+    },
+    {
+      "candidate": {
+        "taskId": "example-1",
+        "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "repo": "fixture",
+        "project": "example",
+        "workBranchRef": "ref-00000000000000000000000000000003",
+        "targetBranchRef": "ref-00000000000000000000000000000004",
+        "base": "0000000000000000000000000000000000000002",
+        "revision": 1,
+        "head": "0000000000000000000000000000000000000003",
+        "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+      },
+      "source": "required-ci",
+      "state": "PASS",
+      "evidence": {
+        "issuerRef": "ref-00000000000000000000000000000061",
+        "runId": "fixture-7",
+        "checkedAt": 1017,
+        "proofRef": "ref-00000000000000000000000000000039",
+        "proofHash": "0000000000000000000000000000000000000000000000000000000000000039",
+        "artifactPin": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79"
+      }
+    },
+    {
+      "candidate": {
+        "taskId": "example-1",
+        "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "repo": "fixture",
+        "project": "example",
+        "workBranchRef": "ref-00000000000000000000000000000003",
+        "targetBranchRef": "ref-00000000000000000000000000000004",
+        "base": "0000000000000000000000000000000000000002",
+        "revision": 1,
+        "head": "0000000000000000000000000000000000000003",
+        "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+      },
+      "source": "branch-protection",
+      "state": "PASS",
+      "evidence": {
+        "issuerRef": "ref-00000000000000000000000000000062",
+        "runId": "fixture-8",
+        "checkedAt": 1018,
+        "proofRef": "ref-0000000000000000000000000000003a",
+        "proofHash": "000000000000000000000000000000000000000000000000000000000000003a",
+        "artifactPin": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79"
+      }
+    }
+  ],
+  "release": {
+    "candidate": {
+      "taskId": "example-1",
+      "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+      "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "repo": "fixture",
+      "project": "example",
+      "workBranchRef": "ref-00000000000000000000000000000003",
+      "targetBranchRef": "ref-00000000000000000000000000000004",
+      "base": "0000000000000000000000000000000000000002",
+      "revision": 1,
+      "head": "0000000000000000000000000000000000000003",
+      "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+    },
+    "action": "merge",
+    "destinationRef": "ref-00000000000000000000000000000004",
+    "policyRef": "ref-00000000000000000000000000000009",
+    "grantRef": "ref-0000000000000000000000000000002b",
+    "expiresAt": 1300,
+    "operationId": "ref-0000000000000000000000000000002c"
+  },
+  "outcome": {
+    "operation": {
+      "candidate": {
+        "taskId": "example-1",
+        "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "testPlanHash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "repo": "fixture",
+        "project": "example",
+        "workBranchRef": "ref-00000000000000000000000000000003",
+        "targetBranchRef": "ref-00000000000000000000000000000004",
+        "base": "0000000000000000000000000000000000000002",
+        "revision": 1,
+        "head": "0000000000000000000000000000000000000003",
+        "manifest": "0000000000000000000000000000000000000000000000000000000000000008"
+      },
+      "action": "merge",
+      "destinationRef": "ref-00000000000000000000000000000004",
+      "policyRef": "ref-00000000000000000000000000000009",
+      "grantRef": "ref-0000000000000000000000000000002b",
+      "expiresAt": 1300,
+      "operationId": "ref-0000000000000000000000000000002c"
+    },
+    "state": "confirmed",
+    "actualHead": "0000000000000000000000000000000000000003",
+    "readback": {
+      "issuerRef": "ref-00000000000000000000000000000066",
+      "runId": "fixture-12",
+      "checkedAt": 1022,
+      "proofRef": "ref-0000000000000000000000000000003e",
+      "proofHash": "000000000000000000000000000000000000000000000000000000000000003e",
+      "artifactPin": "098866f996f769e02fab5d079a4b4a8508a7a7b73bb874ebe9d9e73c23ba1f79"
+    }
+  },
+  "paths": [
+    {
+      "case": "straight",
+      "events": [
+        "accepted",
+        "agreed",
+        "ready",
+        "candidate",
+        "PASS",
+        "PASS",
+        "confirmed"
+      ],
+      "expected": "done"
+    },
+    {
+      "case": "ambiguity",
+      "events": [
+        "accepted",
+        "ambiguous",
+        "answered",
+        "agreed",
+        "ready",
+        "candidate",
+        "UNKNOWN"
+      ],
+      "expected": "wait"
+    },
+    {
+      "case": "no-permission",
+      "events": [
+        "accepted",
+        "agreed",
+        "ready",
+        "candidate",
+        "PASS",
+        "PASS",
+        "approval-required",
+        "denied"
+      ],
+      "expected": "stop"
+    },
+    {
+      "case": "wrong-scope",
+      "events": [
+        "excluded"
+      ],
+      "expected": "stop"
+    },
+    {
+      "case": "prior-owner",
+      "events": [
+        "existing",
+        "identified"
+      ],
+      "expected": "restore"
+    },
+    {
+      "case": "loss",
+      "events": [
+        "accepted",
+        "agreed",
+        "ready",
+        "candidate",
+        "PASS",
+        "PASS",
+        "unknown",
+        "unknown"
+      ],
+      "expected": "wait"
+    },
+    {
+      "case": "rework",
+      "events": [
+        "accepted",
+        "agreed",
+        "ready",
+        "candidate",
+        "FAIL",
+        "remaining",
+        "candidate",
+        "PASS",
+        "PASS",
+        "confirmed"
+      ],
+      "expected": "done"
+    },
+    {
+      "case": "bounded",
+      "events": [
+        "accepted",
+        "agreed",
+        "ready",
+        "candidate",
+        "FAIL",
+        "remaining",
+        "candidate",
+        "FAIL",
+        "remaining",
+        "candidate",
+        "FAIL",
+        "limit"
+      ],
+      "expected": "stop"
+    },
+    {
+      "case": "base-moved",
+      "events": [
+        "accepted",
+        "agreed",
+        "ready",
+        "candidate",
+        "PASS",
+        "changed",
+        "authorized"
+      ],
+      "expected": "requirements"
+    },
+    {
+      "case": "formal-missing",
+      "events": [
+        "accepted",
+        "agreed",
+        "ready",
+        "candidate",
+        "PASS",
+        "UNKNOWN"
+      ],
+      "expected": "wait"
+    }
+  ],
+  "singleReviewCandidateCases": [
+    {
+      "target": "task",
+      "path": "kind",
+      "value": "existing-fix",
+      "expect": "exclude"
+    },
+    {
+      "target": "task",
+      "path": "assignment",
+      "value": "claude-only",
+      "expect": "exclude"
+    },
+    {
+      "target": "task",
+      "path": "assignment",
+      "value": "nexus-handoff",
+      "expect": "exclude"
+    },
+    {
+      "target": "task",
+      "path": "humanTagRef",
+      "value": null,
+      "expect": "exclude"
+    },
+    {
+      "target": "task",
+      "path": "additionalCostMicros",
+      "value": 1,
+      "expect": "stop"
+    },
+    {
+      "target": "observation",
+      "path": "observedAt",
+      "value": 940,
+      "expect": "wait"
+    },
+    {
+      "target": "observation",
+      "path": "observedAt",
+      "value": null,
+      "expect": "wait"
+    },
+    {
+      "target": "observation",
+      "path": "authorized",
+      "value": false,
+      "expect": "wait"
+    },
+    {
+      "target": "observation",
+      "path": "budget",
+      "value": "unknown",
+      "expect": "wait"
+    },
+    {
+      "target": "observation",
+      "path": "remainingPermille",
+      "value": 0,
+      "expect": "wait"
+    },
+    {
+      "target": "observation",
+      "path": "connected",
+      "value": false,
+      "expect": "wait"
+    },
+    {
+      "target": "observation",
+      "path": "independenceProof",
+      "value": false,
+      "expect": "wait"
+    },
+    {
+      "target": "observation",
+      "path": "model.version",
+      "value": "wrong",
+      "expect": "wait"
+    },
+    {
+      "target": "review",
+      "path": "checks.0.status",
+      "value": "UNKNOWN",
+      "expect": "wait"
+    },
+    {
+      "target": "review",
+      "path": "checks.0.status",
+      "value": "FAIL",
+      "expect": "revise"
+    },
+    {
+      "target": "verdict",
+      "path": "candidate.base",
+      "value": "000000000000000000000000000000000000000c",
+      "expect": "repin"
+    },
+    {
+      "target": "verdict",
+      "path": "candidate.head",
+      "value": "000000000000000000000000000000000000000d",
+      "expect": "repin"
+    },
+    {
+      "target": "verdict",
+      "path": "candidate.manifest",
+      "value": "000000000000000000000000000000000000000000000000000000000000000e",
+      "expect": "repin"
+    },
+    {
+      "target": "verdict",
+      "path": "evidence.artifactPin",
+      "value": "000000000000000000000000000000000000000000000000000000000000000e",
+      "expect": "wait"
+    },
+    {
+      "target": "verdict",
+      "path": "state",
+      "value": "UNKNOWN",
+      "expect": "wait"
+    }
+  ]
+}

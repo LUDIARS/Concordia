@@ -1,0 +1,297 @@
+{
+  "group": "Delegation",
+  "title": "New-Implementation",
+  "definition": {
+    "inputs": {
+      "task-id": {
+        "type": "id",
+        "required": true
+      }
+    },
+    "initial": "intake",
+    "states": [
+      {
+        "id": "intake",
+        "summary": "【未接続】dots 受付・新規タグと既存担当を照合",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "requirements",
+          "failed": "error",
+          "timed_out": "error",
+          "cancelled": "stop"
+        },
+        "with": {
+          "item": {
+            "input": "task-id"
+          },
+          "workflow": {
+            "const": "new-implementation"
+          },
+          "version": {
+            "const": "1"
+          },
+          "definition": {
+            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+          },
+          "service": {
+            "const": "concordia"
+          },
+          "operation": {
+            "const": "intake"
+          },
+          "profile": {
+            "const": "new-implementation"
+          },
+          "target": {
+            "const": "unbound"
+          }
+        }
+      },
+      {
+        "id": "requirements",
+        "summary": "dots/Codex が要件と受入条件を確定",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "design",
+          "failed": "error",
+          "timed_out": "error",
+          "cancelled": "stop"
+        },
+        "with": {
+          "item": {
+            "input": "task-id"
+          },
+          "workflow": {
+            "const": "new-implementation"
+          },
+          "version": {
+            "const": "1"
+          },
+          "definition": {
+            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+          },
+          "service": {
+            "const": "concordia"
+          },
+          "operation": {
+            "const": "requirements"
+          },
+          "profile": {
+            "const": "new-implementation"
+          },
+          "target": {
+            "const": "unbound"
+          }
+        }
+      },
+      {
+        "id": "design",
+        "summary": "Duet/Claude が設計と試験計画を固定",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "implement",
+          "failed": "error",
+          "timed_out": "error",
+          "cancelled": "stop"
+        },
+        "with": {
+          "item": {
+            "input": "task-id"
+          },
+          "workflow": {
+            "const": "new-implementation"
+          },
+          "version": {
+            "const": "1"
+          },
+          "definition": {
+            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+          },
+          "service": {
+            "const": "concordia"
+          },
+          "operation": {
+            "const": "design"
+          },
+          "profile": {
+            "const": "new-implementation"
+          },
+          "target": {
+            "const": "unbound"
+          }
+        }
+      },
+      {
+        "id": "implement",
+        "summary": "適格な空き先へ実装を委託・候補を固定",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "review",
+          "failed": "error",
+          "timed_out": "error",
+          "cancelled": "stop"
+        },
+        "with": {
+          "item": {
+            "input": "task-id"
+          },
+          "workflow": {
+            "const": "new-implementation"
+          },
+          "version": {
+            "const": "1"
+          },
+          "definition": {
+            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+          },
+          "service": {
+            "const": "concordia"
+          },
+          "operation": {
+            "const": "implement"
+          },
+          "profile": {
+            "const": "new-implementation"
+          },
+          "target": {
+            "const": "unbound"
+          }
+        }
+      },
+      {
+        "id": "review",
+        "summary": "別セッションで独立レビューと試験",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "gate",
+          "failed": "error",
+          "timed_out": "error",
+          "cancelled": "stop"
+        },
+        "with": {
+          "item": {
+            "input": "task-id"
+          },
+          "workflow": {
+            "const": "new-implementation"
+          },
+          "version": {
+            "const": "1"
+          },
+          "definition": {
+            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+          },
+          "service": {
+            "const": "concordia"
+          },
+          "operation": {
+            "const": "review"
+          },
+          "profile": {
+            "const": "new-implementation"
+          },
+          "target": {
+            "const": "unbound"
+          }
+        }
+      },
+      {
+        "id": "gate",
+        "summary": "Cc が正式 Revisor・必須 CI・保護を照合",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "apply",
+          "failed": "error",
+          "timed_out": "error",
+          "cancelled": "stop"
+        },
+        "with": {
+          "item": {
+            "input": "task-id"
+          },
+          "workflow": {
+            "const": "new-implementation"
+          },
+          "version": {
+            "const": "1"
+          },
+          "definition": {
+            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+          },
+          "service": {
+            "const": "concordia"
+          },
+          "operation": {
+            "const": "gate"
+          },
+          "profile": {
+            "const": "new-implementation"
+          },
+          "target": {
+            "const": "unbound"
+          }
+        }
+      },
+      {
+        "id": "apply",
+        "summary": "Cc が許可範囲の反映を照合（無効）",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "done",
+          "failed": "error",
+          "timed_out": "error",
+          "cancelled": "stop"
+        },
+        "with": {
+          "item": {
+            "input": "task-id"
+          },
+          "workflow": {
+            "const": "new-implementation"
+          },
+          "version": {
+            "const": "1"
+          },
+          "definition": {
+            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+          },
+          "service": {
+            "const": "concordia"
+          },
+          "operation": {
+            "const": "apply"
+          },
+          "profile": {
+            "const": "new-implementation"
+          },
+          "target": {
+            "const": "unbound"
+          }
+        }
+      },
+      {
+        "id": "done",
+        "end": "completed",
+        "summary": "台帳処理の終了。反映証明は別に照合"
+      },
+      {
+        "id": "stop",
+        "end": "cancelled",
+        "summary": "中止"
+      },
+      {
+        "id": "error",
+        "end": "failed",
+        "summary": "登録外または失敗。再投入せず台帳を確認"
+      }
+    ],
+    "criteria": []
+  }
+}

@@ -173,6 +173,42 @@ LAPILLI_TEST("parity: 1 日分の読み取り (scanTriage。取れないプロ�
 	LAPILLI_CHECK(same(failed.apply(scan_json(scan_triage(input))), scenario.at("discovery_failed"), "discovery failed"));
 }
 
+LAPILLI_TEST("サービスとしての紐付けは書けないので、分類だけを載せ、整理案と確認の行を作らない") {
+	const auto& scenario = fixture().at("scan");
+	auto bindings = bindings_of(scenario.at("bindings"));
+	const auto& lists = scenario.at("lists");
+	ScanInput input;
+	input.date = scenario.at("date").get<std::string>();
+	input.now_ms = scenario.at("now").get<std::int64_t>();
+	input.list = [&lists](const actio::Binding& binding, const BudgetCheck&) {
+		std::vector<TriageTask> tasks;
+		const auto& value = lists.at(binding.project_id);
+		if (value.is_array()) {
+			for (const auto& task : value) tasks.push_back(task_of(task));
+		}
+		return tasks;
+	};
+	input.new_id = [] { return shared::random_uuid(); };
+	input.bindings = [&bindings] { return bindings; };
+	const auto usual = scan_triage(input);
+	for (auto& binding : bindings) binding.auth_mode = "service";
+	const auto read_only = scan_triage(input);
+	const auto entries = [](const ScanResult& result) {
+		std::size_t count = 0;
+		for (const auto& project : result.report.projects) count += project.entries.size();
+		return count;
+	};
+	const auto checks = [](const ScanResult& result) {
+		std::size_t count = 0;
+		for (const auto& project : result.confirmations) count += project.items.size();
+		return count;
+	};
+	LAPILLI_CHECK(!usual.proposals.empty() && checks(usual) > 0);
+	LAPILLI_CHECK(read_only.proposals.empty());
+	LAPILLI_CHECK_EQ(checks(read_only), std::size_t{0});
+	LAPILLI_CHECK_EQ(entries(read_only), entries(usual));
+}
+
 LAPILLI_TEST("読み取りの持ち時間を過ぎたプロジェクトは timeout、他のプロジェクトは読む") {
 	actio::Binding slow;
 	slow.project = "Slow";

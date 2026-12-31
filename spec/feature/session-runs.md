@@ -201,6 +201,17 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 
 **ランナーの 3 つの口は、公開側からの要求をまだ断る** (403 `not_public`)。交換用の資格を提供元の出口で付ける形を、本物の環境で確かめてから開ける。
 
+`finish` には、答えの文 `answer` を付けてよい。人が読むための写しで、製品が `answer.md` を残した時にランナーが付ける。
+
+```json
+"answer": { "text": "…", "bytes": 1234, "cut": false }
+"answer": { "problem": "not_text" }
+```
+
+- `text` は 65,536 バイトまで (日本語で約 21,800 字)。`bytes` は元のファイルの長さ、`cut` は先頭だけの印。取れなかった時は `problem` (`not_text`・`unreadable`) だけ。
+- 結果の印 (ハッシュ) には入れない。先に受けた物が残り、送り直しでは替わらない。文が無くても、取れなくても、仕事の成否は変わらない。
+- `finish` の本文は 256 KiB まで、ほかの本文は 64 KiB まで。
+
 成果物そのものを受け取る口 (`artifact`) は無い。GitHub の枝に置いた時だけ、`finish` の `evidence` に場所とコミットを書ける ([run-branch](run-branch.md))。中身は確かめない。ほかの欄は、知らない欄として断る。
 
 ## 9. 人の口 (管理トークン)
@@ -214,6 +225,16 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 - `POST /v1/admin/session-runs/requests/:id/resolve` `unknown` の結論を書く
 - `POST /v1/admin/session-runs/ledger/restored` DB を戻したと届ける
 - `POST /v1/admin/session-runs/ledger/resume` 照合が済んだので再開する
+
+### 9.1 答えの文を読む
+
+- 依頼の答え (`run`) と一覧には、文を入れない。欄 `answer` に様子だけ: `{state: "kept"|"expired", bytes, cut}`、`{state: "problem", problem}`、無ければ `null`
+- `GET /v1/admin/session-runs/requests/:id/answer` → `{ok, requestId, answer: {state, bytes, cut, text}, evidence}`。残っていなければ 404 `answer_not_kept`
+- 読めるのは、組織の管理者と、公開側でない loopback。**画面の AI と、鍵を持つ道具には読ませない** (403 `human_only`)。答えに書かれた指示に、別の AI を従わせないため
+- 画面は `/session-runs` (頼んだ仕事)。`?request=<requestId>` で 1 件を開く。文は命令・リンク・HTML として動かさず、ただの文字で出し、GitHub の場所を一緒に出す
+- 文は、正しさの証明でも、だれが書いたかの証明でもない (結果の枝に書ける人なら書ける。[run-branch](run-branch.md) の 6 章)
+
+### 9.2 登録の形
 
 ワークフローの登録には次が要る。欠けた欄・知らない欄は断る。
 
@@ -241,7 +262,7 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 
 ## 11. 残す期間
 
-終わってから 30 日で、入力の値 (`input`) と細かい記録を消す。重複防止キー・ハッシュ・結論は消さない。
+終わってから 30 日で、入力の値 (`input`)、答えの文、細かい記録を消す。重複防止キー・ハッシュ・結論は消さない。
 
 ## 12. 確かめた範囲
 

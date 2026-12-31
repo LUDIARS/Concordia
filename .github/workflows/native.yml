@@ -63,11 +63,14 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      # 画面も同じコミットの物を 1 組に入れる。型の検査は ci.yml がする
+      # 画面も同じコミットの物を 1 組に入れる
       - name: 画面を作る (web/dist)
         run: |
           npm --prefix web ci
           cd web && npx --no-install vite build
+
+      - name: 画面の型と試験
+        run: cd web && npx --no-install tsc -b && npx --no-install vitest run
 
       - name: 届ける 1 組を作り、別のフォルダに広げて起動を確かめる
         run: |

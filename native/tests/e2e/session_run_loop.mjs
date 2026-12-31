@@ -568,6 +568,7 @@ bash "$session/repo/cc-run/run.sh" "$attempt" "\${attempt%%.*}" 2>> cloud-kit.lo
 echo "again $?" >> cloud-kit.log
 `);
 	}
+	answer(id) { return call(this.ports.control, 'GET', `/v1/admin/session-runs/requests/${id}/answer`); }
 	// 1 件目の答えを、2 件目へ場所で渡す
 	async run_kit() {
 		this.epoch ??= (await call(this.ports.control, 'GET', '/v1/session-runs/ledger')).body.ledgerEpoch;
@@ -578,6 +579,9 @@ echo "again $?" >> cloud-kit.log
 			const ended = await this.reach(made.body.run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000);
 			assert.equal(ended.state, 'succeeded', JSON.stringify(ended));
 			assert.equal(this.git('show', `${ended.evidence.files.commit}:answer.md`), text);
+			// Cc だけでも読める
+			assert.equal(ended.answer.state, 'kept');
+			assert.equal((await this.answer(made.body.run.requestId)).body.answer.text, text);
 			return `${ended.evidence.repository} ${ended.evidence.files.ref} ${ended.evidence.files.commit}`;
 		};
 		const previous = await ask('one', { task: '1 行目\n2 行目\n', previous: '' }, '> 1 行目\n> 2 行目\n');
@@ -1190,6 +1194,7 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 			const gave_up = await w.reach(second.run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000);
 			assert.equal(gave_up.state, 'failed', JSON.stringify(gave_up));
 			assert.equal(w.git('show', `${gave_up.evidence.files.commit}:answer.md`), 'わけ\n');
+			assert.deepEqual([(await w.answer(run.requestId)).body.answer.text, (await w.answer(second.run.requestId)).body.answer.text], [`${long}答え: 5\n`, 'わけ\n']);
 			assert.equal(w.routine.asked.length, 2);
 			return 'セッションの Claude の答えがファイルとして枝で戻り、台帳から辿れる。できなかった時は失敗になり、わけが戻る';
 		},

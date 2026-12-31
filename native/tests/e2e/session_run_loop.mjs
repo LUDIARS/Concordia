@@ -560,7 +560,7 @@ export CC_RUN_HOME="$PWD/$session/cc-run"
 bash "$session/repo/cc-run/run.sh" "$attempt" "\${attempt%%.*}" 2>> cloud-kit.log &
 runner=$!
 until [ -f "$CC_RUN_HOME/task/task.md" ]; do kill -0 $runner 2>/dev/null || exit 1; sleep 0.2; done
-sed 's/^/> /' "$CC_RUN_HOME/task/task.md" > "$CC_RUN_HOME/task/answer/answer.md"
+( cd "$CC_RUN_HOME/task"; sed 's/^/> /' task.md; [ ! -f context.md ] || cat context.md previous/answer.md ) > "$CC_RUN_HOME/task/answer/answer.md"
 printf ok > "$CC_RUN_HOME/task/done"
 wait $runner
 echo "ended $?" >> cloud-kit.log
@@ -568,17 +568,23 @@ bash "$session/repo/cc-run/run.sh" "$attempt" "\${attempt%%.*}" 2>> cloud-kit.lo
 echo "again $?" >> cloud-kit.log
 `);
 	}
-	async run_kit(name) {
+	// 1 件目の答えを、2 件目へ場所で渡す
+	async run_kit() {
 		this.epoch ??= (await call(this.ports.control, 'GET', '/v1/session-runs/ledger')).body.ledgerEpoch;
 		const { id, version, definitionHash, operations: [{ service, operation, targets: [target] }] } = this.kit_form;
-		const made = await call(this.ports.control, 'POST', '/v1/session-runs', { body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id, version, definitionHash }, service, operation, profile: 'cpu', target, input: { task: '1 行目\n2 行目\n' } } });
-		assert.equal(made.body.run?.state, 'reserved', JSON.stringify(made.body));
-		const ended = await this.reach(made.body.run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000);
-		assert.equal(ended.state, 'succeeded', JSON.stringify(ended));
-		assert.equal(this.git('show', `${ended.evidence.files.commit}:answer.md`), '> 1 行目\n> 2 行目\n');
+		const ask = async (name, input, text) => {
+			const made = await call(this.ports.control, 'POST', '/v1/session-runs', { body: { schemaVersion: 1, idempotencyKey: name, ledgerEpoch: this.epoch, requester: 'owner', workflow: { id, version, definitionHash }, service, operation, profile: 'cpu', target, input } });
+			assert.equal(made.body.run?.state, 'reserved', JSON.stringify(made.body));
+			const ended = await this.reach(made.body.run.requestId, ['succeeded', 'failed', 'unknown', 'expired'], 60_000);
+			assert.equal(ended.state, 'succeeded', JSON.stringify(ended));
+			assert.equal(this.git('show', `${ended.evidence.files.commit}:answer.md`), text);
+			return `${ended.evidence.repository} ${ended.evidence.files.ref} ${ended.evidence.files.commit}`;
+		};
+		const previous = await ask('one', { task: '1 行目\n2 行目\n', previous: '' }, '> 1 行目\n> 2 行目\n');
 		await until('同じ機械では 2 度目を断る', () => this.read('cloud-kit.log').includes('again '));
 		assert.match(this.read('cloud-kit.log'), /ended 0\n[^]*again 6\n/);
-		assert.equal(this.read('cli-calls').trim(), 'called');
+		await ask('two', { task: '次\n', item: 'PR-7', previous }, '> 次\n対象: PR-7\n前の段の答え: previous/answer.md\n> 1 行目\n> 2 行目\n');
+		assert.deepEqual(this.read('cli-calls').trim().split('\n'), ['called', 'called']);
 	}
 	// オートループの一式: 偽の Actio、偽の Claude Code、本物の git のリポジトリ、持ち主の設定。管制の旗とワーカーのトークンは、呼ぶ側が決める
 	async open_loop({ loopSite = kSite, flags = true, mine = true } = {}) {
@@ -1196,7 +1202,7 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 				results: { repository: 'ludiars/runs', remote: w.branches, work_dir: w.file('nexus-runs'), visibility: 'public', poll_sec: 1 },
 				targets: { 'claude-branch': { type: 'claude-cli', mode: 'window', command: kShell, args: [w.file('claude'), '--cloud', 'cc-run/steps.md に書かれたとおりに、試行の番号 {attemptId}、世代 {ledgerEpoch} の仕事を 1 件だけする。'], cwd: w.dir, terminal: [w.file('terminal')] } },
 			});
-			await w.run_kit('one');
+			await w.run_kit();
 			return 'CLI で始めたセッションの Claude が、置いてある 1 組だけで頼みを受けて答えを戻す。同じ機械で 2 件目は始まらない';
 		},
 	} : {}),
@@ -1206,8 +1212,8 @@ printf '{"schemaVersion":1,"attemptId":"%s","ledgerEpoch":"%s","service":"e2e","
 			await w.open_kit();
 			await w.routine_launcher();
 			w.routine.start = (payload) => w.routine.runners.push(spawn(kShell, [w.file('claude'), JSON.stringify(payload)], { cwd: w.dir, stdio: 'ignore' }));
-			await w.run_kit('one');
-			assert.equal(w.routine.asked.length, 1);
+			await w.run_kit();
+			assert.equal(w.routine.asked.length, 2);
 			return 'ルーティンで始めたセッションの Claude が、置いてある 1 組だけで頼みを受けて答えを戻す';
 		},
 	} : {}),

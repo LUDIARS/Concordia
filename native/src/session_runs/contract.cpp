@@ -14,7 +14,7 @@ namespace body = nexus::body;
 
 namespace {
 
-constexpr std::size_t kMaxBody = 32 * 1024;
+constexpr std::size_t kMaxBody = 64 * 1024;	//長い文 (kMaxLongText) を ASCII だけの JSON で書いても、1 つは入る
 constexpr std::size_t kMaxInputItems = 32;
 constexpr std::size_t kMaxDescribe = 40;
 constexpr std::size_t kNonceLength = 43;	//256 ビットの base64url
@@ -70,7 +70,7 @@ std::map<std::string, Json> read_input(const Json& root) {
 	std::map<std::string, Json> out;
 	for (const auto& [key, value] : rows.items()) {
 		(void)body::token(Json{{"name", key}}, path, "name", 64);
-		if (value.is_string()) out.emplace(key, body::text(rows, path, key.c_str(), 0, 500));
+		if (value.is_string()) out.emplace(key, body::text(rows, path, key.c_str(), 0, kMaxLongText));
 		else if (value.is_boolean() || is_safe_integer(value)) out.emplace(key, value);
 		else body::fail(path + "." + key + ": expected string, integer or boolean");
 	}

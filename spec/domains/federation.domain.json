@@ -40,6 +40,7 @@
     "連合リンク基盤 (マルチ拠点 Phase 0+1)",
     "連合リンク基盤 (マルチ拠点 Phase 0+1+2) / 信頼境界 (Phase 0)",
     "spec/feature/federation-link.md",
+    "spec/feature/federation-task-assignment.md",
     "spec/feature/federation-gateway-boundary.md",
     "spec/feature/federation-role-settings.md"
   ],

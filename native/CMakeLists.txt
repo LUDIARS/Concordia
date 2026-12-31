@@ -572,7 +572,13 @@ target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
 concordia_configure_target(concordia_core)
 
-add_executable(concordia src/main.cpp)
+add_executable(concordia src/main.cpp src/config/local_secrets.cpp)
+if(WIN32)
+	target_sources(concordia PRIVATE src/config/private_directory_win.cpp)
+	target_link_libraries(concordia PRIVATE advapi32)
+else()
+	target_sources(concordia PRIVATE src/config/private_directory_posix.cpp)
+endif()
 target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
@@ -605,6 +611,11 @@ endif()
 
 if(CONCORDIA_NATIVE_TESTS)
 	enable_testing()
+	find_package(Python3 COMPONENTS Interpreter QUIET)
+	if(Python3_Interpreter_FOUND)
+		add_test(NAME parent_local_secrets COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/local_secrets.py" "$<TARGET_FILE:concordia>")
+		set_tests_properties(parent_local_secrets PROPERTIES TIMEOUT 90)
+	endif()
 	# 突き合わせの期待値 (Node 版が書き出した JSON) の置き場
 	set(CONCORDIA_PARITY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/parity/fixtures")
 

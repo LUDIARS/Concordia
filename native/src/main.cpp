@@ -37,6 +37,7 @@
 #include "app/session_chat_runtime.hpp"
 #include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
+#include "config/local_secrets.hpp"
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
@@ -159,9 +160,9 @@
 #include <regex>
 #include <set>
 
-int main() {
+int main(int argc, char** argv) {
 	using namespace concordia;
-	const config::ProcessEnv env;
+	config::ParentEnv env;
 	//前の版はこの変数でワーカーになれた。今は別のプログラム (concordia-worker) なので、気付かずに管制として動かない
 	if (env.get("CONCORDIA_ROLE")) {
 		std::cerr << "concordia: CONCORDIA_ROLE is gone: run concordia-worker for a worker, and set CONCORDIA_WORKER_LISTEN on the control\n";
@@ -172,6 +173,13 @@ int main() {
 		mode = config::resolve_mode(env);
 	} catch (const config::ModeError& error) {
 		std::cerr << "concordia: refused to start (" << config::mode_error_code_name(error.code()) << "): " << error.what() << "\n";
+		return 2;
+	}
+
+	try {
+		if (env.prepare(argc, argv)) return 0;
+	} catch (...) {
+		std::cerr << "concordia: private key storage unavailable or inconsistent, check ownership, lock, configuration and backups\n";
 		return 2;
 	}
 
@@ -213,7 +221,7 @@ int main() {
 	access_options.sso = sso_config;
 	access_options.client = sso_client.get();
 	//管理トークンは取り出したら env から消す (TS 版 admin-token-env.ts と同じ)
-	access_options.admin_token = config::take_secret_env(web_sso::kAdminTokenEnv);
+	access_options.admin_token = env.take(web_sso::kAdminTokenEnv);
 	const http::Access access(std::move(access_options));
 	//手元の口が答える名前 (http/local_names)
 	http::NameGateOptions name_options;
@@ -2674,7 +2682,7 @@ int main() {
 	std::unique_ptr<app::StateMirrorRuntime> state_mirror_runtime;	//子が見た状態の写し。既定は切
 	std::unique_ptr<worker_gate::Runtime> gate_runtime;	//公開の 443 から来るワーカーを受ける (spec/feature/worker-gate.md)。台帳より先に止める
 	try {
-		if (auto runs = app::read_session_run_config(env, config::take_secret_env, kept_db_path)) {
+		if (auto runs = app::read_session_run_config(env, [&env](std::string_view name) { return env.take(name); }, kept_db_path)) {
 			session_run_runtime = std::make_unique<app::SessionRunRuntime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), std::move(*runs),
 				org::Clock{shared::now_ms, shared::random_uuid}, log);
 			session_run_runtime->connect(deps);

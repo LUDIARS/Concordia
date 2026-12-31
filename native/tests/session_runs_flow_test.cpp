@@ -298,6 +298,25 @@ LAPILLI_TEST("T9 鍵なし・資格違い・能力違い・使用済み・期限
 	LAPILLI_CHECK_EQ(w.starts.load(), 1);
 }
 
+LAPILLI_TEST("長い文は、登録の textKeys に書いた欄だけに入り、改行のままランナーに届く") {
+	RunWorld w;
+	FakeProvider provider;
+	w.ready();
+	for (const auto& keys : {Json::array({"prompt"}), Json("date"), Json(nullptr)}) {
+		LAPILLI_CHECK_EQ(w.human("workflows", workflow_form(Json{{"version", "4"}, {"operations", Json::array({capture_operation(Json{{"textKeys", keys}})})}})).status, 400);
+	}
+	LAPILLI_CHECK_EQ(w.human("workflows", workflow_form(Json{{"version", "4"}, {"operations", Json::array({capture_operation(Json{{"textKeys", Json::array({"date"})}})})}})).status, 200);
+	const Json version{{"workflow", Json{{"id", "studio-shot"}, {"version", "4"}, {"definitionHash", kDefinition}}}};
+	std::string text = "1 行目\n\t2 行目 \"引用\"\n";
+	while (text.size() + 3 <= session_runs::kMaxLongText) text += "字";
+	auto runner = launched(w, provider, reserve(w, "k-long", merged(version, Json{{"input", Json{{"date", text}, {"frame", 1}}}})));
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(runner.work.at("input").at("date").get<std::string>(), text);
+	//ほかの欄は短いまま。長すぎる物は、記録も残さずに断る
+	LAPILLI_CHECK_EQ(denied(w, w.order("k-other", merged(version, Json{{"input", Json{{"frame", text}}}}))), std::string("input_out_of_scope"));
+	LAPILLI_CHECK_EQ(w.submit(w.order("k-over", merged(version, Json{{"input", Json{{"date", std::string(session_runs::kMaxLongText + 1, 'x')}}}}))).status, 400);
+}
+
 LAPILLI_TEST("T11 登録の範囲の外・版違い・止めた・人の判断が要る依頼には、鍵を出さない") {
 	RunWorld w;
 	FakeProvider provider;
@@ -316,6 +335,7 @@ LAPILLI_TEST("T11 登録の範囲の外・版違い・止めた・人の判断�
 		{Json{{"profile", "CPU"}}, "profile_out_of_scope"},
 		{Json{{"target", "claude-c"}}, "target_out_of_scope"},
 		{Json{{"input", Json{{"frames", 5}}}}, "input_out_of_scope"},
+		{Json{{"input", Json{{"date", std::string(501, 'x')}}}}, "input_out_of_scope"},
 	};
 	int serial = 0;
 	for (const auto& [more, reason] : wrong) LAPILLI_CHECK_EQ(denied(w, w.order("k-" + std::to_string(++serial), more)), reason);

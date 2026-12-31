@@ -117,6 +117,7 @@ add_library(concordia_core STATIC
 	src/auto_loop/reporter.cpp
 	src/auto_loop/store.cpp
 	src/auto_loop/view.cpp
+	src/session_runs/acceptance.cpp
 	src/session_runs/answers.cpp
 	src/session_runs/calls.cpp
 	src/session_runs/catalog.cpp
@@ -124,6 +125,7 @@ add_library(concordia_core STATIC
 	src/session_runs/contract.cpp
 	src/session_runs/epoch.cpp
 	src/session_runs/ledger.cpp
+	src/session_runs/results_clone.cpp
 	src/harness_events/batch.cpp
 	src/state_mirror/envelope.cpp
 	src/state_mirror/list_reporter.cpp
@@ -388,6 +390,7 @@ add_library(concordia_core STATIC
 	src/interfaces/mcp.cpp
 	src/interfaces/mcp_rpc.cpp
 	src/interfaces/remote.cpp
+	src/interfaces/run_check_command.cpp
 	src/interfaces/slow_operations.cpp
 	src/http/discussion_routes.cpp
 	src/discussion/answer.cpp
@@ -740,6 +743,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		auto_loop
 		nexus_settings
 		loop_call
+		session_runs_acceptance
 		session_runs_rules
 		session_runs_flow
 		session_runs_restore

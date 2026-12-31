@@ -21,6 +21,7 @@
   "specRefs": [
     "spec/feature/session-runs.md",
     "spec/feature/session-run-relay.md",
+    "spec/feature/session-run-acceptance.md",
     "spec/feature/cloud-work-eligibility.md",
     "spec/feature/personal-contract-auto-stop.md"
   ]

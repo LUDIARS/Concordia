@@ -1,6 +1,7 @@
 // Domain: http-interface
 #include "interfaces/cli.hpp"
 
+#include "interfaces/run_check_command.hpp"
 #include "interfaces/worker_token_command.hpp"
 
 #include <algorithm>
@@ -54,6 +55,7 @@ void print_help(std::ostream& out, const std::string& group) {
 	out << "concordia-cli <グループ> <動作> [--欄 値]…\n"
 		   "concordia-cli help [グループ]・concordia-cli catalog [--markdown]\n"
 		   "concordia-cli worker-token issue・rotate・revoke … ワーカーのトークンを頼む (許すのは画面)\n"
+		   "concordia-cli run-check --ledger … --request … --route … 本物で動かした 1 件を段ごとに検収する (読むだけ)\n"
 		   "段: read は読むだけ、write は Cc の記録を書く、human は人の権限が要る (管理トークンと、端末での確かめ)。\n"
 		   "長い文は --欄-file <ファイル> で渡せる。鍵は CONCORDIA_CLIENT_TOKEN、場所は CONCORDIA_BASE_URL。\n\n";
 	if (!group.empty()) return print_group(out, group);
@@ -168,6 +170,7 @@ int run_cli(const std::vector<std::string>& args, const CliDeps& deps) {
 		*deps.out << lapilli::json::stringify(list, 2) << "\n";
 		return 0;
 	}
+	if (args[0] == "run-check") return run_run_check({args.begin() + 1, args.end()}, deps);
 	if (args[0] == "worker-token") return run_worker_token({args.begin() + 1, args.end()}, deps);
 	const auto* operation = args.size() < 2 ? nullptr : find_operation(args[0] + "." + args[1]);
 	if (operation == nullptr) {

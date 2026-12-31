@@ -484,6 +484,65 @@ LAPILLI_TEST("結果を置いた枝とコミットは、そのまま残す。知
 	LAPILLI_CHECK_EQ(view.at("acceptance").get<std::string>(), std::string("not_checked"));
 }
 
+LAPILLI_TEST("答えの文は、読む口だけが返し、一覧には様子だけを出す。30 日で消す") {
+	RunWorld w;
+	w.ready();
+	FakeProvider provider;
+	const auto row = reserve(w, "shot-1");
+	auto runner = launched(w, provider, row);
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	const auto path = "/v1/admin/session-runs/requests/" + id_of(row) + "/answer";
+	LAPILLI_CHECK(w.run(id_of(row)).at("answer").is_null());
+	LAPILLI_CHECK_EQ(w.call("GET", path).error(), std::string("answer_not_kept"));
+	LAPILLI_CHECK_EQ(w.call("GET", "/v1/admin/session-runs/requests/x/answer").error(), std::string("request_not_found"));
+	const Json good{{"text", "<b>1</b>\n\t答え"}, {"bytes", 90000}, {"cut", true}};
+	for (const Json& more : {Json{{"text", std::string(session_runs::kMaxAnswerText + 1, 'a')}}, Json{{"text", "a\rb"}}, Json{{"problem", "not_text"}}, Json{{"cut", 1}}, Json{{"sha256", "x"}}}) {
+		LAPILLI_CHECK_EQ(runner.finish(Json{{"answer", merged(good, more)}}).status, 400);
+	}
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"answer", good}}), std::string("accepted"));
+	//同じ結果の送り直しで、文は替わらない
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"answer", Json{{"problem", "unreadable"}}}}), std::string("duplicate"));
+	LAPILLI_CHECK_EQ(w.run(id_of(row)).at("answer"), (Json{{"state", "kept"}, {"bytes", 90000}, {"cut", true}}));
+	LAPILLI_CHECK(!w.admin_view().dump().contains("<b>"));
+	const auto read = w.call("GET", path);
+	LAPILLI_CHECK_EQ(read.status, 200);
+	LAPILLI_CHECK_EQ(read.body.at("answer").at("text"), good.at("text"));
+	//公開側では組織の管理者だけ。鍵を持つ道具と画面の AI には、管理者の画面からでも渡さない
+	http::RequestContext seen;
+	seen.public_side = true;
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).status, 403);
+	seen.viewer.is_admin = true;
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).status, 200);
+	seen.client = "client-1";
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).error(), std::string("human_only"));
+	seen.client.reset();
+	seen.assistant.emplace().reads_pages = true;
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).error(), std::string("human_only"));
+	w.net.now += 31LL * 24 * 60 * kRunMinute;
+	w.ledger->sweep();
+	LAPILLI_CHECK_EQ(w.run(id_of(row)).at("answer").at("state").get<std::string>(), std::string("expired"));
+	LAPILLI_CHECK_EQ(w.call("GET", path).error(), std::string("answer_not_kept"));
+}
+
+LAPILLI_TEST("長い答えの文も、取れなかったわけも、結果を妨げない") {
+	RunWorld w;
+	w.ready();
+	FakeProvider provider;
+	const auto row = reserve(w, "shot-1");
+	auto runner = launched(w, provider, row);
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	const std::string longest(session_runs::kMaxAnswerText, '"');
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"answer", Json{{"text", longest}, {"bytes", 65536}, {"cut", false}}}}), std::string("accepted"));
+	LAPILLI_CHECK_EQ(w.ledger->answer_of(id_of(row))->at("text").get<std::string>(), longest);
+	const auto next = reserve(w, "shot-2");
+	auto other = launched(w, provider, next);
+	LAPILLI_CHECK_EQ(other.claim(), std::string());
+	LAPILLI_CHECK_EQ(other.finish_status(Json{{"answer", Json{{"problem", "not_text"}}}}), std::string("accepted"));
+	LAPILLI_CHECK_EQ(w.state(id_of(next)), std::string("succeeded"));
+	LAPILLI_CHECK_EQ(w.run(id_of(next)).at("answer"), (Json{{"state", "problem"}, {"problem", "not_text"}}));
+	LAPILLI_CHECK(!w.ledger->answer_of(id_of(next)));
+}
+
 LAPILLI_TEST("クラウドの起動先の結果を自分の名前で届けられるのは、人が取り次ぎ役に登録したワーカーだけ") {
 	RunWorld w;
 	w.ready();

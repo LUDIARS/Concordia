@@ -241,6 +241,36 @@ LAPILLI_TEST("Actio の断りは HTTP の口と同じ失敗にし、読み取り
 	for (const auto& line : world.warnings) LAPILLI_CHECK(line.find("private") == std::string::npos && line.starts_with("Actio link request failed"));
 }
 
+LAPILLI_TEST("サービスとしての紐付けは、公開モードで断られる持ち主とチームの問いを出さず、チームの一覧だけを頼む") {
+	ActioWorld world;
+	auto usual = world.service.answer;
+	world.service.answer = [usual](const test::FakeService::Asked& asked) -> test::FakeService::Answered {
+		//公開モードの Actio がサービスに許すのは、タスクの読み取りだけ
+		if (asked.operation != 0x0b10 && asked.operation != 0x0b11) return refused(0x0b04);
+		return usual(asked);
+	};
+	test::FakeService::Answered next = Json{{"tasks", Json::array()}, {"nextCursor", nullptr}};
+	world.tasks = [&next](const auto&) { return next; };
+	world.start();
+	actio::Binding binding;
+	binding.owner_id = actio::kServiceOwner;
+	binding.auth_mode = "service";
+	binding.team_id = "team-1";
+	LAPILLI_CHECK(world.transport->request(binding, "GET", "/api/tasks?scope=all&team_id=team-1").contains("tasks"));
+	LAPILLI_CHECK_EQ(world.service.asked().size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(world.service.asked().front().params, (Json{{"scope", "all"}, {"team_id", "team-1"}}));
+	//チームに足されていないなどの断りは、そのまま失敗にする
+	next = refused(0x0b04);
+	std::string failure;
+	try {
+		world.transport->request(binding, "GET", "/api/tasks/t1");
+	} catch (const actio::ActioError& error) {
+		failure = error.what();
+	}
+	LAPILLI_CHECK_EQ(failure, actio::rejected_message(403));
+	LAPILLI_CHECK_EQ(world.http, 0);
+}
+
 LAPILLI_TEST("資格を断られたら一度だけ取り直し、相手が居なければ HTTP へ逃げずに失敗にする") {
 	ActioWorld world;
 	world.start();

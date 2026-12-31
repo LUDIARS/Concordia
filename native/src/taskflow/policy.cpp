@@ -276,7 +276,7 @@ bool may_cancel(const TriageCancellation& proposal, const std::optional<TriageTa
 
 bool is_triage_task_in_scope(const actio::Binding& binding, const Json& task) {
 	return text_or_null(task, "projectId") == std::optional<std::string>(binding.project_id)
-		&& text_or_null(task, "ownerId") == std::optional<std::string>(binding.owner_id)
+		&& actio::task_owner_in_scope(binding, text_or_null(task, "ownerId"))
 		&& actio::task_team_in_scope(binding, text_or_null(task, "teamId"));
 }
 

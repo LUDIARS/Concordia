@@ -8,6 +8,9 @@
 //   - 発見: Cc の登録 (project_codes の code・project・repo_path) と Actio の登録 (GET /api/projects/cc の code) を
 //     code の完全一致で結ぶ。明示の紐付けが同じリポジトリにあればそちらが勝つ。登録が複数のチームなら team を決めず候補を持つ
 //   - 明示の紐付けが bearer だけなら発見はしない (bearer の配置を loopback に変えない)
+//   - authMode "service" (C++ 版だけ): 公開モードの Actio を、Concordia というサービス自身として、足されたチームのタスクだけ読む。
+//     ownerId は "service:concordia"、teamId は必須で、tokenEnv と subsidiaryId は書けない。書き込みはできない。
+//     公開モードの Actio はサービスにプロジェクトの登録を見せないので、これだけの設定でも発見はしない (紐付けは全部ここに書く)
 // TS 版との違い: プロジェクト名の大小を無視した比べ方は ASCII だけ (計画の決定 14)。Windows のパスを小文字にするのも
 // ASCII だけ。win32 のパスの正規化は repositoryKey が使う絶対パス (ドライブ・UNC) の分だけを写した。
 #pragma once
@@ -23,12 +26,15 @@
 
 namespace concordia::actio {
 
+//公開モードの Actio での Concordia の名前 (Cernere に登録したサービス名に service: を付けたもの)
+inline constexpr const char* kServiceOwner = "service:concordia";
+
 struct Binding {
 	std::string repo_path;
 	std::string project;
 	std::string project_id;
 	std::string owner_id;
-	std::optional<std::string> auth_mode;	//"bearer" | "loopback" (無ければ bearer 扱い)
+	std::optional<std::string> auth_mode;	//"bearer" | "loopback" | "service" (無ければ bearer 扱い)
 	std::optional<std::string> token_env;	//env の名前だけ
 	std::optional<std::string> subsidiary_id;
 	std::optional<std::string> team_id;
@@ -36,6 +42,7 @@ struct Binding {
 	std::optional<std::vector<std::string>> team_candidates;
 
 	[[nodiscard]] bool local() const { return auth_mode && *auth_mode == "loopback"; }
+	[[nodiscard]] bool service() const { return auth_mode && *auth_mode == "service"; }
 	bool operator==(const Binding&) const = default;
 };
 
@@ -133,7 +140,10 @@ private:
 std::vector<std::string> binding_team_candidates(const Binding& binding);
 //頼まれた登録済みのチームだけを使う。頼まれなければそのまま
 Binding select_team(const Binding& binding, const std::optional<std::string>& requested);
+//サービスとして読むときは、紐付けのチームのタスクだけ (チームの無いタスクも外)
 bool task_team_in_scope(const Binding& binding, const std::optional<std::string>& task_team);
+//サービスとして読むタスクの持ち主はチームの人なので、持ち主では絞らない (見える範囲は Actio がチームで決める)
+bool task_owner_in_scope(const Binding& binding, const std::optional<std::string>& task_owner);
 //チームの無いタスクへ書き込むチーム (無ければ nullopt)
 std::optional<std::string> late_bound_team(const Binding& binding, const std::optional<std::string>& task_team);
 

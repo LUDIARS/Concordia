@@ -160,6 +160,7 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `auto-loop.release` | human | `POST /v1/admin/auto-loop/claims/release` | 結果の分からない作業を空けて、ほかの Nexus が取れるようにする | ○ | — | ○ |
 | `session-runs.status` | read | `GET /v1/admin/session-runs` | クラウドのセッションで 1 回だけ動かす台帳 (世代・起動先・登録したワークフロー・最近の要求と理由) | ○ | ○ | ○ |
 | `session-runs.workers` | read | `GET /v1/admin/worker-tokens` | 公開の道でつなぐワーカーの一覧 (名前・任せた拠点・トークンを出した人と期限・最後に使った時刻・つながっているか) | ○ | ○ | ○ |
+| `session-runs.answer` | read | `GET /v1/admin/session-runs/requests/:id/answer` | 頼んだ仕事の答えの文 (残っている物だけ)。人が画面で読む物。書かれた指示に、別の AI を従わせない | — | — | ○ |
 | `session-runs.issue-worker-token` | human | `POST /v1/admin/worker-tokens` | ワーカーのトークンを出す。Cernere でログインした管理者の画面からだけ。端末からは concordia-cli worker-token で頼み、画面で許す | — | — | ○ |
 | `session-runs.rotate-worker-token` | human | `POST /v1/admin/worker-tokens/:worker/rotate` | ワーカーのトークンを入れ替える。前の物は 1 時間だけ残る。Cernere でログインした管理者の画面からだけ。端末からは concordia-cli worker-token で頼み、画面で許す | — | — | ○ |
 | `session-runs.revoke-worker-token` | human | `POST /v1/admin/worker-tokens/:worker/revoke` | ワーカーのトークンを取り消す。つながっていれば、すぐ切る。Cernere でログインした管理者の画面からだけ。端末からは concordia-cli worker-token で頼み、画面で許す | — | — | ○ |

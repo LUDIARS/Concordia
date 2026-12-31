@@ -107,6 +107,14 @@ enum class Outcome { Succeeded, Failed, Cancelled };
 std::string_view name_of(Outcome value);
 enum class Cleanup { Clean, Leftover, Unknown };
 std::string_view name_of(Cleanup value);
+//答えの文。人が読むための写しで、正しさもだれが書いたかも確かめていない。文か、取れなかったわけのどちらか
+inline constexpr std::size_t kMaxAnswerText = 64 * 1024;
+struct AnswerText {
+	std::optional<std::string> text;
+	std::int64_t bytes = 0;	//元のファイルの長さ
+	bool cut = false;	//先頭だけ
+	std::optional<std::string> problem;
+};
 struct Finish {
 	std::string attempt_id;
 	Outcome outcome = Outcome::Failed;
@@ -118,6 +126,7 @@ struct Finish {
 	std::int64_t finished_at = 0;
 	//結果を置いた GitHub の枝とコミット。人が見に行く先で、だれが書いたかの証明ではない (spec/feature/run-branch.md)
 	std::optional<Json> evidence;
+	std::optional<AnswerText> answer;	//結果の印には入れない (取れ方が違っても、同じ結果)
 };
 std::string finish_hash(const Finish& finish);
 

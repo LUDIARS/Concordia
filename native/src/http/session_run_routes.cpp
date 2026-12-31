@@ -168,9 +168,21 @@ ServerResponse decide(runs::Ledger& ledger, const std::vector<std::string>& part
 	return error_response(404, "not_found");
 }
 
+//答えの文は、だれかの AI が書いた物。画面の会話の AI と、鍵を持つ道具には読ませない (書かれた指示に従わせない)
+ServerResponse answer_text(runs::Ledger& ledger, const RequestContext& context, const std::string& request_id) {
+	if (context.client || context.assistant) return error_response(403, "human_only");
+	const auto run = ledger.find(request_id);
+	if (!run) return error_response(404, "request_not_found");
+	const auto kept = ledger.answer_of(request_id);
+	if (!kept) return error_response(404, "answer_not_kept");
+	return private_json(200, Json{{"ok", true}, {"requestId", request_id}, {"answer", *kept}, {"evidence", run->at("evidence")}});
+}
+
 ServerResponse admin(const SessionRunRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::string& rest) {
 	if (is_read(request)) {
 		if (auto rejected = viewer_rejection(request, context)) return std::move(*rejected);
+		const auto parts = path_segments(rest);
+		if (parts.size() == 3 && parts.front() == "requests" && parts.back() == "answer") return answer_text(*deps.ledger, context, parts[1]);
 		if (!rest.empty()) return error_response(404, "not_found");
 		auto view = deps.ledger->admin_view();
 		view["workers"] = deps.workers ? deps.workers() : Json::array();

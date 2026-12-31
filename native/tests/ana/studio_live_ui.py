@@ -12,6 +12,30 @@ JOB = "撮影"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
+def answer_words(page, row):
+    """What the ledger says of the kept text decides between a link to the jobs page and a sentence."""
+    said = {}
+    def add_kept(route):
+        reply = route.fetch()
+        body = reply.json()
+        for kick in body.get("kicks", []):
+            kick["kept"] = said
+        for decision in body.get("decisions", []):
+            for asked in decision.get("request", []):
+                if "answerOf" in asked:
+                    asked["kept"] = said
+        route.fulfill(response=reply, json=body)
+    page.route("**/v1/ana/**", add_kept)
+    links = row.get_by_role("link", name="答えを読む")
+    said.update(state="kept", bytes=90000, cut=True)
+    links.nth(2).wait_for(timeout=15000)
+    assert links.count() == 3 and row.get_by_text("先頭だけ残っています。", exact=False).count() == 3
+    assert links.first.get_attribute("href").startswith("/session-runs?request=srq_")
+    for state, words in (("expired", "期限が過ぎて消えています"), ("problem", "取れませんでした")):
+        said["state"] = state
+        row.get_by_text(words, exact=False).nth(2).wait_for(timeout=15000)
+        assert links.count() == 0
+    page.unroute("**/v1/ana/**")
 def exercise(page, url, name, shots):
     failures = []
     page.on("pageerror", lambda err: failures.append(str(err)))
@@ -248,7 +272,11 @@ def exercise(page, url, name, shots):
     click("1件を始める")
     row = page.locator(".run", has_text=name + " ask")
     row.locator(".confirm", has_text="この内容で進めてよい").wait_for(timeout=30000)
-    assert row.get_by_text("答えの場所: K/results claude/run-1-files", exact=False).count() == 2
+    place = "答えの場所: K/results claude/run-1-files"
+    assert row.get_by_text(place, exact=False).count() == 3
+    # The person who decides sees the place of the last answer in the card itself.
+    assert row.locator(".confirm").get_by_text(place, exact=False).count() == 1
+    answer_words(page, row)
     fits()
     shot("ask-run")
     click("許可", row)

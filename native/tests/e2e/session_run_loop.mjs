@@ -1378,12 +1378,15 @@ if (kGate) Object.assign(scenarios, {
 	async steps_answer(w) {
 		await w.open_branches();
 		// クラウドの Claude の代わりの短い仕事。頼みの文と、前の答えを場所から読んだ物を、答えに書く
-		await w.product('ok', `set -- "$1" "$2" "$4" $3; [ -z "$6" ] || before=$(git -C ${w.branches} show "$6:answer.md"); printf '%s <%s>' "$2" "$before" > "$3/answer.md"`, { inputKeys: ['item', 'task', 'previous'], filesDir: w.file('made') });
+		const script = `echo "$$" >> starts-$1; [ -z "$3" ] || before=$(git -C ${w.branches} show "\${3##* }:answer.md"); { cat "$2"; printf ' <%s>' "$before"; } > "$4/answer.md"`;
+		await w.product('ok', '', { inputKeys: ['item', 'task', 'previous'], textKeys: ['task'], filesDir: w.file('made'), more: { inputDir: w.file('asked') },
+			args: ['-c', script, 'product', '{input.item}', '{inputFile.task}', '{input.previous}', '{filesDir}'] });
 		w.branch_launcher();
 		await w.open_ana();
+		const asked = `2 と 3 を足す "; exit 1; #\n${'途中の式も書く。'.repeat(200)}`; // 改行があり、ふつうの欄の 500 バイトより長い
 		const words = (job, id, next, more) => { const step = job(id, 'ok', next); Object.assign(step.with, { task: { text: id }, ...more }); return step; };
 		const flow = await w.author('文で頼む', (job) => [words(job, 'write', 'review'), words(job, 'review', 'look', { previous: { ref: 'answer' } })],
-			{ target: 'claude-branch', texts: { write: '2 と 3 を足す "; exit 1; #', review: '前の答えを見直す' } });
+			{ target: 'claude-branch', texts: { write: asked, review: '前の答えを見直す' } });
 		const { body: { run } } = await w.begin(flow, { startKey: 'k1', inputs: { item: 'one' } });
 		await w.waits(run.id);
 		const { kicks } = (await w.ana(`runs/${run.id}`)).body;
@@ -1394,9 +1397,9 @@ if (kGate) Object.assign(scenarios, {
 			assert.equal(w.git('rev-parse', ref).trim(), commit);
 			return w.git('show', `${commit}:answer.md`);
 		});
-		assert.deepEqual(answers, ['2 と 3 を足す "; exit 1; # <>', '前の答えを見直す <2 と 3 を足す "; exit 1; # <>>']);
+		assert.deepEqual(answers, [`${asked} <>`, `前の答えを見直す <${asked} <>>`]);
 		assert.equal(w.starts('one'), 2);
-		return '段に書いた文が仕事に届き、その答えの場所を次の段が受け取って読む。管制を通るのは、文と場所だけ';
+		return '段に書いた長い文が仕事に届き、その答えの場所を次の段が受け取って読む。管制を通るのは、文と場所だけ';
 	},
 	// 起動してはいけない物
 	async steps_refused(w) {

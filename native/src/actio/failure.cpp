@@ -18,6 +18,10 @@ const std::map<std::string, FailureDescription>& known() {
 				"Actio binding repoPath must be absolute", "Subsidiary Actio binding requires teamId",
 				"Duplicate Actio project ownership binding", "Invalid Actio authentication binding", "Actio task credential is required"},
 			{"actio_configuration_invalid", 503, "Actio の接続設定・認証設定を確認してください。"});
+		put({kServiceReadOnly},
+			{"actio_read_only", 403, "公開モードの Actio のタスクは読み取りだけです。Actio の画面で変更してください。"});
+		put({kServiceLinkRequired}, {"actio_configuration_invalid", 503,
+			"サービスとして Actio を読むには CONCORDIA_SERVICE_LINK=1 と CONCORDIA_SERVICE_LINK_ACTIO=1 が要ります。"});
 		put({"Actio task project binding missing or ambiguous"},
 			{"actio_binding_invalid", 503, "作業リポジトリのプロジェクトコードと Actio の登録・組織範囲を確認してください。"});
 		put({"Actio project registration is ambiguous"}, {"actio_project_ambiguous", 503, "Actio のプロジェクト登録を一意に特定できません。"});

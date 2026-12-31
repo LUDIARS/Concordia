@@ -242,7 +242,7 @@ ControlAnswer GateControl::attempt(AttemptCall call, const std::string& proof, c
 
 ControlAnswer GateControl::recover(const std::string& body) { return told(ask("attempt", Json{{"call", chain::kRunRelayRecover}, {"proof", ""}, {"body", body}})); }
 ControlAnswer GateControl::put(chain::RelayCall call, const std::string& body) {
-	const char* name = call == chain::RelayCall::State ? "state" : call == chain::RelayCall::Think ? "think" : call == chain::RelayCall::Loop ? "loop" : "harness";
+	const char* name = call == chain::RelayCall::State ? "state" : call == chain::RelayCall::Think ? "think" : call == chain::RelayCall::Loop ? "loop" : call == chain::RelayCall::Review ? "review" : "harness";
 	return told(ask(name, Json{{"body", body}}));
 }
 

@@ -12,6 +12,7 @@ add_library(concordia_worker STATIC
 	reads.cpp
 	relay_control.cpp
 	reports.cpp
+	reviews.cpp
 	revisor_reader.cpp
 	store.cpp
 )
@@ -36,7 +37,7 @@ endif()
 
 if(CONCORDIA_NATIVE_TESTS)
 	find_package(OpenSSL 3 REQUIRED)
-	foreach(name desk door reads reports)
+	foreach(name desk door reads reports reviews)
 		add_executable(concordia_test_worker_${name} "${PROJECT_SOURCE_DIR}/tests/worker/${name}_test.cpp")
 		target_link_libraries(concordia_test_worker_${name} PRIVATE concordia_worker Lapilli::test_main)
 		target_include_directories(concordia_test_worker_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")

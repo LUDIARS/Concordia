@@ -7,6 +7,7 @@ namespace concordia::worker_gate {
 
 struct Trust {
 	bool thinking = false;	//考える仕事 (チームの投稿や記事が、その環境の Nexus に渡る)
+	bool reviews = false;	//審査の頼み (管制の画面の人の頼みを、その環境の Revisor に、その PC の鍵で渡す)
 	std::string loop_site;	//オートループ。だれの Nexus かを決める拠点 1 つで、任せた拠点の中から選ぶ。空なら任せない
 };
 

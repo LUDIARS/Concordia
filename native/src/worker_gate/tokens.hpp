@@ -61,6 +61,8 @@ public:
 	bool serves(const std::string& worker, const std::string& site);
 	//チームの投稿や記事が入る「考える仕事」を渡してよいか。拠点の仕事とは別に、出す時に選ぶ
 	bool thinks(const std::string& worker);
+	//審査の頼みを渡してよいか。これも、出す時に選ぶ
+	bool reviews(const std::string& worker);
 	//オートループを任せたワーカーなら、その拠点
 	std::optional<std::string> loop_site(const std::string& worker);
 	//ワーカーごとの一覧。平文もハッシュも出さない

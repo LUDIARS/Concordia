@@ -172,7 +172,7 @@ std::optional<Binding> parse_binding(const lapilli::Json& item) {
 	if (const auto mode = item.find("authMode"); mode != item.end()) {
 		if (!mode->is_string()) return std::nullopt;
 		const auto text = mode->get<std::string>();
-		if (text != "bearer" && text != "loopback") return std::nullopt;
+		if (text != "bearer" && text != "loopback" && text != "service") return std::nullopt;
 		binding.auth_mode = text;
 	}
 	if (const auto env = item.find("tokenEnv"); env != item.end()) {
@@ -185,6 +185,10 @@ std::optional<Binding> parse_binding(const lapilli::Json& item) {
 		if (found == item.end() || found->is_null()) continue;
 		if (!non_empty_string(*found)) return std::nullopt;
 		*target = found->get<std::string>();
+	}
+	if (binding.service()) {
+		if (binding.owner_id != kServiceOwner || binding.token_env || binding.subsidiary_id || !binding.team_id) return std::nullopt;
+		return binding;
 	}
 	const bool local = binding.local();
 	const bool invalid = local ? binding.token_env.has_value() || binding.owner_id != "actio-local" || binding.subsidiary_id.has_value()
@@ -244,6 +248,8 @@ std::vector<Binding> read_bindings(const RawEnv& env) {
 		if (!binding) throw ActioError(kInvalidBindings);
 		bindings.push_back(std::move(*binding));
 	}
+	//1 つの Actio が、同時にローカルモードと公開モードになることはない
+	if (std::ranges::any_of(bindings, &Binding::service) && std::ranges::any_of(bindings, &Binding::local)) throw ActioError(kInvalidBindings);
 	std::set<std::string> identities;
 	for (const auto& binding : bindings) {
 		if (!is_absolute_path(binding.repo_path)) throw ActioError("Actio binding repoPath must be absolute");
@@ -353,7 +359,7 @@ BindingReader::BindingReader(std::vector<Binding> configured, std::function<std:
 	: configured_(std::move(configured)), repositories_(std::move(repositories)), registered_(std::move(registered)) {}
 
 std::vector<Binding> BindingReader::operator()(const std::optional<BindingScope>& scope) const {
-	//明示の bearer だけの配置を、ローカルの配置へ変えない
+	//明示の bearer (かサービス) だけの配置を、ローカルの配置へ変えない
 	if (!configured_.empty() && std::none_of(configured_.begin(), configured_.end(), [](const Binding& binding) { return binding.local(); })) {
 		std::vector<Binding> result;
 		for (const auto& binding : configured_) {
@@ -407,8 +413,13 @@ Binding select_team(const Binding& binding, const std::optional<std::string>& re
 
 bool task_team_in_scope(const Binding& binding, const std::optional<std::string>& task_team) {
 	if (task_team == binding.team_id) return true;
+	if (binding.service()) return false;
 	if (!task_team) return binding.team_id.has_value();
 	return !binding.team_id && candidate(binding, *task_team);
+}
+
+bool task_owner_in_scope(const Binding& binding, const std::optional<std::string>& task_owner) {
+	return binding.service() || task_owner == std::optional<std::string>(binding.owner_id);
 }
 
 std::optional<std::string> late_bound_team(const Binding& binding, const std::optional<std::string>& task_team) {

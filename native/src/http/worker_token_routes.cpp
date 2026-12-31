@@ -51,6 +51,7 @@ struct Ask {
 		if (action == "issue") out["sites"] = std::vector<std::string>(sites.begin(), sites.end());
 		if (action != "revoke") out["days"] = days;
 		if (trust.thinking) out["thinking"] = true;
+		if (trust.reviews) out["reviews"] = true;
 		if (!trust.loop_site.empty()) out["loopSite"] = trust.loop_site;
 		return out;
 	}
@@ -61,9 +62,10 @@ std::optional<Ask> read_ask(const std::string& action, const Json& body) {
 	//任せる物は、出す時だけ書ける。書かなければ任せない
 	worker_gate::Trust trust;
 	std::size_t chosen = 0;
-	if (action == "issue" && body.contains("thinking")) {
-		if (!body.at("thinking").is_boolean()) return std::nullopt;
-		trust.thinking = body.at("thinking").get<bool>();
+	for (const auto& [name, chosen_one] : {std::pair{"thinking", &trust.thinking}, std::pair{"reviews", &trust.reviews}}) {
+		if (action != "issue" || !body.contains(name)) continue;
+		if (!body.at(name).is_boolean()) return std::nullopt;
+		*chosen_one = body.at(name).get<bool>();
 		++chosen;
 	}
 	if (action == "issue" && body.contains("loopSite")) {

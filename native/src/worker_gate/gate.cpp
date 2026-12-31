@@ -199,9 +199,11 @@ Json Gate::serve(const std::string& worker, const Json& ask) {
 		: call == "harness"				 ? std::optional(chain::RelayCall::Harness)
 		: call == "think"				 ? std::optional(chain::RelayCall::Think)
 		: call == "loop"				 ? std::optional(chain::RelayCall::Loop)
+		: call == "review"				 ? std::optional(chain::RelayCall::Review)
 										 : std::nullopt;
 	if (!kind) return said(400, R"({"error":"invalid_body"})");
 	if (*kind == chain::RelayCall::Think && !tokens_.thinks(worker)) return said(403, R"({"error":"thinking_not_allowed"})");
+	if (*kind == chain::RelayCall::Review && !tokens_.reviews(worker)) return said(403, R"({"error":"reviews_not_allowed"})");
 	const auto params = ask.find("params");
 	const auto answer = relay_.answer(*kind, worker, params == ask.end() ? Json() : *params);
 	auto body = lapilli::json::stringify(answer.body);

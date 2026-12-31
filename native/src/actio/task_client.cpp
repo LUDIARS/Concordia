@@ -29,7 +29,7 @@ std::string task_path(const std::string& id) { return "/api/tasks/" + lapilli::u
 
 //範囲の外のタスクは止める (TS 版 scoped)
 const Json& scoped(const Binding& binding, const Json& task) {
-	if (text_or_null(task, "projectId") != binding.project_id || text(task, "ownerId") != binding.owner_id
+	if (text_or_null(task, "projectId") != binding.project_id || !task_owner_in_scope(binding, text_or_null(task, "ownerId"))
 		|| !task_team_in_scope(binding, text_or_null(task, "teamId")) || text_or_null(task, "source") != kWorkflowSource
 		|| text_or_null(task, "pluginId") != kWorkflowSource) {
 		throw ActioError("Actio task ownership mismatch");
@@ -55,8 +55,11 @@ std::vector<Json> scope_list(const Binding& binding, std::vector<Json> tasks) {
 	return out;
 }
 
+//サービスは自分のタスクを持たないので、見えるもの全部をチーム (team_id) で絞る
+const char* list_scope(const Binding& binding) { return binding.service() ? "all" : "owned"; }
+
 lapilli::url::QueryList list_query(const Binding& binding) {
-	lapilli::url::QueryList query{{"scope", "owned"}, {"project", binding.project_id}, {"pluginId", kWorkflowSource}};
+	lapilli::url::QueryList query{{"scope", list_scope(binding)}, {"project", binding.project_id}, {"pluginId", kWorkflowSource}};
 	if (binding.team_id && !binding.team_id->empty()) query_set(query, "team_id", *binding.team_id);
 	return query;
 }
@@ -296,7 +299,7 @@ OverviewPages WorkflowClient::list_for_overview(const Binding& binding) {
 }
 
 std::vector<taskflow::TriageTask> WorkflowClient::list_for_triage(const Binding& binding, const std::function<void()>& check) {
-	lapilli::url::QueryList query{{"scope", "owned"}, {"project", binding.project_id}, {"status", "open"}, {"include", "description"}};
+	lapilli::url::QueryList query{{"scope", list_scope(binding)}, {"project", binding.project_id}, {"status", "open"}, {"include", "description"}};
 	if (binding.team_id && !binding.team_id->empty()) query_set(query, "team_id", *binding.team_id);
 	const auto rows = read_all_tasks(
 		[&](const std::string& path) {

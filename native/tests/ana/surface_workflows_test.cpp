@@ -159,9 +159,10 @@ LAPILLI_TEST("a job that is not registered is said so before it is started") {
 
 LAPILLI_TEST("the screen says when a job would not take what the step gives it") {
 	concordia::test::RunWorld world;
-	world.ready(concordia::test::workflow_form({{"operations", Json::array({concordia::test::capture_operation({{"inputKeys", {"previous", "task"}}})})}}));
+	world.ready(concordia::test::workflow_form({{"operations", Json::array({concordia::test::capture_operation({{"inputKeys", {"previous", "task"}}}),
+		concordia::test::capture_operation({{"operation", "longer"}, {"inputKeys", {"previous", "task"}}, {"textKeys", {"task"}}})})}}));
 	Http h(true, world.ledger.get());
-	const auto preset = h.bench.runtime->job_presets().at(0);
+	auto preset = h.bench.runtime->job_presets().at(0);
 	LAPILLI_CHECK_EQ(preset.at("inputs"), Json::array({"previous", "task"}));
 	const auto notice = [&](const Json& texts, const Json& more) {
 		Json with = more;
@@ -177,6 +178,9 @@ LAPILLI_TEST("the screen says when a job would not take what the step gives it")
 	LAPILLI_CHECK_EQ(notice({{"ask", "足す"}}, task), std::string());
 	LAPILLI_CHECK(notice(Json::object(), Json::object()).starts_with("頼みの文がまだ無い"));
 	LAPILLI_CHECK(notice({{"ask", std::string(12000, 'x')}}, task).starts_with("頼みの文を、いまの台帳は受けない"));
+	preset = h.bench.runtime->job_presets().back();
+	LAPILLI_CHECK_EQ(notice({{"ask", std::string(12000, 'x')}}, task), std::string());	//長い文を許した登録
+	preset = h.bench.runtime->job_presets().at(0);
 	LAPILLI_CHECK(notice({{"ask", "足す"}}, {{"task", {{"text", "ask"}}}, {"item", {{"const", "one"}}}}).starts_with("この登録は、対象 (item)を受けない"));
 }
 

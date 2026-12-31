@@ -400,6 +400,29 @@ LAPILLI_TEST("a step asks in words, and the next step gets the place of the answ
 	LAPILLI_CHECK(!b.bench.run(id).refs.contains("answer"));	//前の段の答えを、今の答えに見せない
 }
 
+LAPILLI_TEST("a person who decides sees where the last answer is") {
+	JobBench b(true, "owner-1", answering());
+	b.shape = [](Json& definition) {
+		definition["texts"] = {{"write", "足す"}};
+		definition["states"][0]["with"]["task"] = {{"text", "write"}};
+	};
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	auto runner = b.runner();
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(runner.finish_status(answered(kAnswerCommit)), std::string("accepted"));
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("look"));
+	const auto view = surface::run_view(*b.bench.runtime, id).value();
+	const auto open = surface::decisions_view(*b.bench.runtime, {}).at("decisions");
+	LAPILLI_CHECK_EQ(open.size(), std::size_t{1});
+	for (const auto& decision : {open.at(0), view.at("decisions").at(0)}) {
+		const auto& row = decision.at("request").back();
+		LAPILLI_CHECK_EQ(row.at("value").get<std::string>(), "K/results claude/run-1-files " + kAnswerCommit);
+		LAPILLI_CHECK_EQ(row.at("answerOf"), view.at("kicks").at(0).at("request"));
+	}
+}
+
 LAPILLI_TEST("words come only from the definition, and only as the ledger takes them") {
 	const auto refused = [](const std::function<void(Json&)>& change) {
 		JobBench b(true, "owner-1", answering());
@@ -417,17 +440,28 @@ LAPILLI_TEST("words come only from the definition, and only as the ledger takes 
 		f["inputs"] = {{"words", {{"type", "hash"}, {"required", true}}}};
 		f["states"][0]["with"]["task"] = {{"input", "words"}};
 	});
-	//台帳が受けない長さの文は、頼まない。何も起動しない
-	JobBench b(true, "owner-1", answering());
-	b.shape = [](Json& definition) {
+	//長い文は、登録がその欄に許した時だけ届く。許していなければ台帳が断り、何も起動しない
+	const auto said = std::string(12000, 'x') + "\n終わり";
+	const auto lengthy = [&said](Json& definition) {
 		two_asks(definition);
-		definition["texts"]["write"] = std::string(12000, 'x');
+		definition["texts"]["write"] = said;
 	};
+	JobBench b(true, "owner-1", answering());
+	b.shape = lengthy;
 	LAPILLI_CHECK(b.publish().has_value());
 	const auto id = b.start();
 	b.later();
-	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::blocked);
-	LAPILLI_CHECK_EQ(b.requests(), std::size_t{0});
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+	LAPILLI_CHECK_EQ(surface::run_view(*b.bench.runtime, id).value().at("kicks").at(0).at("error").get<std::string>(), std::string("not-allowed"));
+	auto roomy = answering();
+	roomy["operations"][0]["textKeys"] = {"task"};
+	JobBench d(true, "owner-1", roomy);
+	d.shape = lengthy;
+	LAPILLI_CHECK(d.publish().has_value());
+	(void)d.start();
+	auto runner = d.runner();
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(runner.work.at("input").at("task").get<std::string>(), said);
 	//文を受けない登録では、台帳が断る
 	JobBench c;
 	c.shape = [](Json& definition) {
@@ -438,7 +472,7 @@ LAPILLI_TEST("words come only from the definition, and only as the ledger takes 
 	const auto other = c.start();
 	c.later();
 	LAPILLI_CHECK_EQ(c.bench.run(other).state, std::string("again"));
-	LAPILLI_CHECK_EQ(surface::run_view(*c.bench.runtime, other).value().at("kicks").at(0).at("agentSummary").get<std::string>(), std::string("登録に無い入力"));
+	LAPILLI_CHECK_EQ(surface::run_view(*c.bench.runtime, other).value().at("kicks").at(0).at("agentSummary").get<std::string>(), std::string("登録に無い入力か、登録が受けない長さの入力"));
 }
 
 LAPILLI_TEST("an answer of another run is not handed on") {

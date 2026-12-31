@@ -109,7 +109,7 @@ std::string reason_text(const std::string& reason) {
 	static const std::map<std::string_view, std::string_view> known{{"not_owner_request", "持ち主が始めた実行ではない"}, {"workflow_not_registered", "この仕事は登録されていない"},
 		{"workflow_disabled", "この仕事は止めてある"}, {"workflow_version_mismatch", "登録の版が変わっている"}, {"workflow_definition_mismatch", "登録の中身が変わっている"},
 		{"stopped_after_failures", "続けて失敗したので止まっている"}, {"operation_out_of_scope", "登録に無い操作"}, {"needs_human_decision", "自動で進めてよい操作ではない"},
-		{"profile_out_of_scope", "登録に無いプロファイル"}, {"target_out_of_scope", "登録に無い起動先"}, {"input_out_of_scope", "登録に無い入力"}, {"target_not_registered", "起動先が登録されていない"},
+		{"profile_out_of_scope", "登録に無いプロファイル"}, {"target_out_of_scope", "登録に無い起動先"}, {"input_out_of_scope", "登録に無い入力か、登録が受けない長さの入力"}, {"target_not_registered", "起動先が登録されていない"},
 		{"target_not_verified", "起動先がまだ確かめられていない"}, {"not_cloud_eligible", "クラウドへ出してよい証拠が登録に無い"}, {"usage_limit", "起動先の使用量の上限に達している"}, {"same_request_active", "同じ仕事がもう動いている"},
 		{"same_request_unknown", "同じ仕事に、結果の分からない物が残っている"}, {"concurrency_limit", "同時に動かせる数の上限"}, {"daily_limit", "1 日の回数の上限"}, {"ledger_halted", "実行の台帳が止まっている"},
 		{"launch_timeout", "15 分以内に起動されなかった"}, {"claim_timeout", "起動した後、15 分以内に始まらなかった"}, {"launch_refused:usage_limit", "起動先の使用量の上限で、起動を断られた"},
@@ -146,7 +146,8 @@ bool takes_previous(session_runs::Ledger& ledger, const Json& args) {
 
 } // namespace
 
-std::string task_problem(const std::string& task) {
+std::string task_problem(const std::string& task, bool long_text) {
+	if (!long_text && task.size() > session_runs::kMaxInputText) return "この登録が受けるのは " + std::to_string(session_runs::kMaxInputText) + " バイトまで";
 	const std::string hash(64, '0');
 	const Json trial = {{"schemaVersion", 1}, {"idempotencyKey", "trial"}, {"ledgerEpoch", "trial"}, {"requester", "owner"}, {"workflow", {{"id", "trial"}, {"version", "1"}, {"definitionHash", hash}}},
 		{"service", "trial"}, {"operation", "trial"}, {"profile", "trial"}, {"target", "trial"}, {"input", {{"task", task}}}};
@@ -169,7 +170,7 @@ Json job_presets(session_runs::Ledger& ledger) {
 						{"operation", operation.at("operation")}, {"profile", profile}, {"target", target}};
 					//定数として書けない値 (Id の形でない物) は、段に入れられない
 					if (!std::ranges::all_of(with, [](const Json& value) { return value.is_string() && is_id(value.get_ref<const std::string&>()); })) continue;
-					out.push_back({{"name", definition.at("name")}, {"with", with}, {"inputs", operation.at("inputKeys")}});
+					out.push_back({{"name", definition.at("name")}, {"with", with}, {"inputs", operation.at("inputKeys")}, {"textInputs", operation.value("textKeys", Json::array())}});
 				}
 			}
 		}
@@ -380,7 +381,8 @@ std::expected<Json, CallFailure> JobRuns::input_of(const ExecuteRequest& request
 	if (args.contains("task")) {
 		const auto task = deps_.text_of(request.target.kick, args.at("task"));
 		if (!task) return std::unexpected(refused(ErrorCode::precondition_failed, "頼みの文が、この実行の定義に無い"));
-		if (const auto problem = task_problem(*task); !problem.empty()) return std::unexpected(refused(ErrorCode::invalid_argument, "頼みの文を台帳が受けない: " + problem));
+		//登録ごとの長さは、台帳が登録に照らして決める
+		if (const auto problem = task_problem(*task, true); !problem.empty()) return std::unexpected(refused(ErrorCode::invalid_argument, "頼みの文を台帳が受けない: " + problem));
 		input["task"] = *task;
 	}
 	if (args.contains("previous")) {
@@ -478,10 +480,19 @@ CallResult<CancelReply> JobRuns::cancel(const CancelRequest& request, const Call
 std::optional<JobRunView> JobRuns::view(const std::string& execution) {
 	const std::lock_guard lock(mutex_);
 	const auto row = find("execution = ?", {execution});
-	if (!row) return std::nullopt;
-	const auto found = refresh(*row);
+	return row ? std::optional(view_of(*row)) : std::nullopt;
+}
+
+std::optional<JobRunView> JobRuns::last_of(const std::string& tenant, const std::string& project, const std::string& run) {
+	const std::lock_guard lock(mutex_);
+	const auto row = find("tenant = ? AND project = ? AND wf_run = ? ORDER BY rowid DESC LIMIT 1", {tenant, project, run});
+	return row ? std::optional(view_of(*row)) : std::nullopt;
+}
+
+JobRunView JobRuns::view_of(const Row& row) {
+	const auto found = refresh(row);
 	const auto run = found.row.request_id ? deps_.ledger->find(*found.row.request_id) : std::nullopt;
-	return JobRunView{found.row.request_id, found.row.note, run ? place_in(*run).text : std::string(), found.unknown.has_value()};
+	return JobRunView{found.row.request_id, found.row.note, run ? place_in(*run).text : std::string(), run ? run->value("answer", Json()) : Json(), found.unknown.has_value()};
 }
 
 } // namespace concordia::ana

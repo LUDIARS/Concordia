@@ -27,10 +27,10 @@ inline constexpr std::string_view kJobService = "session-runs";
 inline constexpr std::string_view kJobStart = "session-run.start";
 
 Json job_runs_catalog();
-//登録を、段に渡す値の組にしたもの (画面が選ばせる)。自動で進めてよい操作だけ。inputs は、その登録が受ける input の名前
+//登録を、段に渡す値の組にしたもの (画面が選ばせる)。自動で進めてよい操作だけ。inputs は、その登録が受ける input の名前。textInputs は、そのうち長い文を入れてよい物
 Json job_presets(session_runs::Ledger& ledger);
-//台帳がその文を頼みとして受けない理由。受けるなら空。長さと字の決まりは台帳の検査だけが持つ
-std::string task_problem(const std::string& text);
+//台帳がその文を頼みとして受けない理由。受けるなら空。長さと字の決まりは台帳だけが持つ。long_text は、登録がその欄に長い文を許しているか
+std::string task_problem(const std::string& text, bool long_text);
 
 struct JobRunsDeps {
 	session_runs::Ledger* ledger = nullptr;
@@ -47,6 +47,7 @@ struct JobRunView {
 	std::optional<std::string> request_id;
 	std::string text;	//台帳の様子
 	std::string answer;	//答えを置いた所 (<リポジトリ> <枝> <コミット>)。無ければ空
+	Json kept;	//台帳に残っている答えの文の様子 (文は含まない)。無ければ null
 	bool unknown = false;
 };
 
@@ -63,6 +64,8 @@ public:
 	[[nodiscard]] bool durable_ledger() const override { return true; }
 
 	std::optional<JobRunView> view(const std::string& execution);
+	//その実行が最後に頼んだ仕事。無ければ空
+	std::optional<JobRunView> last_of(const std::string& tenant, const std::string& project, const std::string& run);
 
 private:
 	struct Row {
@@ -96,6 +99,7 @@ private:
 	std::optional<Row> find(std::string_view where, const std::vector<std::string>& args);
 	//同じ実行の、成功した仕事が返した答えの置き場所。違えば空
 	std::optional<std::string> answer_place(const std::string& run, const Context& ctx, const std::string& commit);
+	JobRunView view_of(const Row& row);
 	//台帳に渡す input。段に無くてよいのは previous だけ
 	std::expected<Json, CallFailure> input_of(const ExecuteRequest& request, const session_runs::WorkflowAttempt& place);
 	void save(const Row& row);

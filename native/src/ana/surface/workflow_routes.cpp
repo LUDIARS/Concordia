@@ -46,7 +46,7 @@ std::string job_notice(const Json& presets, const Json& with, const FlowDefiniti
 	}
 	if (takes("task") && !with.contains("task")) return "頼みの文がまだ無い。この登録は、文が無いと動かない";
 	if (!with.contains("task") || !with.at("task").contains("text")) return {};
-	const auto problem = task_problem(flow.raw.at("texts").at(with.at("task").at("text").get<std::string>()));
+	const auto problem = task_problem(flow.raw.at("texts").at(with.at("task").at("text").get<std::string>()), std::ranges::contains(listed->at("textInputs"), Json("task")));
 	return problem.empty() ? std::string() : "頼みの文を、いまの台帳は受けない (" + problem + ")。始めても起動しない";
 }
 Json notices_json(const Runtime& runtime, const FlowDefinition& flow) {

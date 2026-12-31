@@ -112,6 +112,15 @@ Json decision_json(Runtime& runtime, LedgerTx& tx, Flows& flows, const Decision&
 	return out;
 }
 
+//答えを読んでから決められるように、直前の仕事の答えの場所を、判断の内容に添える。台帳を引くので、読み取りの取引の外で呼ぶ
+void add_answers(Runtime& runtime, Json& decisions) {
+	for (auto& decision : decisions) {
+		if (!decision.contains("request")) continue;
+		const auto job = runtime.last_job(decision.at("project"), decision.at("run"));
+		if (job && !job->answer.empty()) decision["request"].push_back({{"name", "answer"}, {"value", job->answer}, {"answerOf", *job->request_id}, {"kept", job->kept}});
+	}
+}
+
 std::string_view kick_text(const Kick& kick) {
 	if (kick.disposition == KickDisposition::withdrawn_before_send) return "送る前に取り下げた";
 	if (kick.disposition == KickDisposition::not_accepted) return "受け付けられていない";
@@ -296,12 +305,14 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 		(*out)["historyCut"] = cut;
 		(*out)["trace"] = std::move(trace);
 	});
+	if (out) add_answers(runtime, (*out)["decisions"]);
 	for (const auto& [index, execution] : agents) {
 		if (const auto job = runtime.job_run(execution)) {
 			auto& kick = (*out)["kicks"][index];
 			kick[job->unknown ? "agentUnknown" : "agentSummary"] = job->text;
 			if (job->request_id) kick["request"] = *job->request_id;
 			if (!job->answer.empty()) kick["answerPlace"] = job->answer;
+			if (!job->kept.is_null()) kick["kept"] = job->kept;
 			continue;
 		}
 		const auto view = runtime.agent_run(execution);
@@ -328,6 +339,7 @@ Json decisions_view(Runtime& runtime, const Person& person) {
 			decisions.push_back(std::move(row));
 		}
 	});
+	add_answers(runtime, decisions);
 	return {{"decisions", std::move(decisions)}};
 }
 

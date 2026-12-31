@@ -546,3 +546,111 @@ LAPILLI_TEST("本物の HTTP: 繋がらないポートは読み取りを 1 回�
 	LAPILLI_CHECK_EQ(logs.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(logs[0], std::string("actio-transport: catalog state=stopped port=12968; /api/health/live answered on 12968, using it"));
 }
+
+//---- 公開モードの Actio を、サービスとして読む紐付け (C++ 版だけ) ----
+
+namespace {
+
+Json service_entry(const Json& patch = Json::object()) {
+	Json entry = {{"repoPath", "/work/p"}, {"project", "P"}, {"projectId", "P"}, {"ownerId", "service:concordia"}, {"authMode", "service"}, {"teamId", "team-1"}};
+	for (const auto& [key, value] : patch.items()) entry[key] = value;
+	return entry;
+}
+
+std::vector<Binding> read_entries(const Json& entries) { return read_bindings(env_of({{"CONCORDIA_ACTIO_TASK_BINDINGS", entries.dump()}})); }
+
+std::string refused_entries(const Json& entries) {
+	try {
+		read_entries(entries);
+	} catch (const ActioError& e) {
+		return e.what();
+	}
+	return "";
+}
+
+Binding service_binding() { return read_entries(Json::array({service_entry()})).at(0); }
+
+template <class F> std::string actio_error(F&& run) {
+	try {
+		run();
+	} catch (const ActioError& e) {
+		return e.what();
+	}
+	return "";
+}
+
+} // namespace
+
+LAPILLI_TEST("サービスとしての紐付け: 名前とチームを必ず書き、資格や子会社は書けず、登録からの発見はしない") {
+	const auto binding = service_binding();
+	LAPILLI_CHECK(binding.service() && !binding.local());
+	LAPILLI_CHECK_EQ(binding.owner_id, std::string(kServiceOwner));
+	const std::string invalid = "Invalid CONCORDIA_ACTIO_TASK_BINDINGS";
+	for (const auto& patch : {Json{{"ownerId", "actio-local"}}, Json{{"ownerId", "service:other"}}, Json{{"ownerId", "u1"}}, Json{{"teamId", nullptr}},
+			 Json{{"tokenEnv", "TOKEN"}}, Json{{"subsidiaryId", "s1"}}, Json{{"authMode", "Service"}}}) {
+		LAPILLI_CHECK_EQ(refused_entries(Json::array({service_entry(patch)})), invalid);
+	}
+	//ローカルモードの紐付けとは混ぜられない
+	LAPILLI_CHECK_EQ(refused_entries(Json::array({service_entry(),
+						 Json{{"repoPath", "/work/q"}, {"project", "Q"}, {"projectId", "Q"}, {"ownerId", "actio-local"}, {"authMode", "loopback"}}})),
+		invalid);
+	int asked = 0;
+	const BindingReader reader({binding}, [&asked] { ++asked; return std::vector<RepositoryProject>{{"Q", "Q", "/work/q"}}; },
+		[&asked] { ++asked; return std::vector<ActioProject>{{"Q", "Q", {"team-1"}}}; });
+	LAPILLI_CHECK(reader() == std::vector<Binding>{binding});
+	LAPILLI_CHECK_EQ(asked, 0);
+}
+
+LAPILLI_TEST("サービスとしての読み取り: 見えるもの全部をチームで絞り、持ち主が違ってもチームの一致で受け、ほかは止める") {
+	const auto binding = service_binding();
+	std::vector<std::string> asked;
+	Json answer;
+	WorkflowClient client([&](const Binding&, const std::string& method, const std::string& path, const std::optional<Json>&) -> Json {
+		asked.push_back(method + " " + path);
+		return answer;
+	});
+	const auto listed = [](const Json& task) { return Json{{"tasks", Json::array({task})}, {"nextCursor", nullptr}}; };
+	const auto mine = wtask({{"ownerId", "person-1"}, {"teamId", "team-1"}});
+	answer = listed(mine);
+	LAPILLI_CHECK_EQ(client.list(binding).size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(client.list_for_overview(binding).tasks.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(client.list_for_triage(binding, {}).size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(asked.size(), std::size_t{3});
+	for (const auto& line : asked) {
+		LAPILLI_CHECK(line.starts_with("GET /api/tasks?") && line.find("scope=all") != std::string::npos && line.find("team_id=team-1") != std::string::npos);
+	}
+	answer = Json{{"task", mine}};
+	asked.clear();
+	LAPILLI_CHECK_EQ(client.get(binding, "t1").at("ownerId"), Json("person-1"));
+	LAPILLI_CHECK_EQ(asked.size(), std::size_t{1});	//チームの後付け (書き込み) を試さない
+	const std::string mismatch = "Actio task ownership mismatch";
+	for (const auto& patch : {Json{{"ownerId", "person-1"}, {"teamId", "team-2"}}, Json{{"ownerId", "service:concordia"}, {"teamId", nullptr}},
+			 Json{{"ownerId", "person-1"}, {"teamId", "team-1"}, {"projectId", "Q"}}, Json{{"ownerId", "person-1"}, {"teamId", "team-1"}, {"source", "manual"}}}) {
+		answer = Json{{"task", wtask(patch)}};
+		LAPILLI_CHECK_EQ(actio_error([&] { client.get(binding, "t1"); }), mismatch);
+	}
+	LAPILLI_CHECK_EQ(asked.size(), std::size_t{5});
+	//サービスでない紐付けは、今までどおり持ち主も見る
+	auto local = local_access();
+	local.project_id = "P";
+	local.team_id = "team-1";
+	answer = Json{{"task", mine}};
+	LAPILLI_CHECK_EQ(actio_error([&] { client.get(local, "t1"); }), mismatch);
+}
+
+LAPILLI_TEST("サービスとしての要求: 通信が無ければ HTTP へ回さず、書き込みは送らずに読み取り専用の失敗にする") {
+	int http = 0;
+	TransportOptions options;
+	options.find = [&http](std::int64_t) -> std::optional<excubitor::Service> { ++http; return std::nullopt; };
+	options.fetch = [&http](const ClientRequest&) { ++http; return ClientResponse{}; };
+	Transport transport(std::move(options));
+	const auto binding = service_binding();
+	LAPILLI_CHECK_EQ(actio_error([&] { transport.request(binding, "GET", "/api/tasks/t1"); }), std::string(kServiceLinkRequired));
+	LAPILLI_CHECK_EQ(actio_error([&] { transport.request(binding, "PATCH", "/api/tasks/t1", Json{{"status", "done"}}); }), std::string(kServiceReadOnly));
+	auto forged = binding;
+	forged.owner_id = "actio-local";
+	LAPILLI_CHECK_EQ(actio_error([&] { transport.request(forged, "GET", "/api/tasks/t1"); }), std::string("Invalid Actio authentication binding"));
+	LAPILLI_CHECK_EQ(http, 0);
+	LAPILLI_CHECK_EQ(describe_failure(kServiceReadOnly).status, 403);
+	LAPILLI_CHECK_EQ(describe_failure(kServiceLinkRequired).code, std::string("actio_configuration_invalid"));
+}

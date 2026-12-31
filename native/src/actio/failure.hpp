@@ -40,6 +40,10 @@ inline constexpr const char* kLookupFailed = "Actio service lookup failed";
 inline constexpr const char* kReadTimedOut = "Actio read timed out";
 inline constexpr const char* kOutcomeUnknown = "Actio task request outcome unknown; reconcile using the same task identity";
 
+//サービスとしての紐付け (binding.hpp の authMode "service") だけの失敗
+inline constexpr const char* kServiceReadOnly = "Actio service binding is read-only";
+inline constexpr const char* kServiceLinkRequired = "Actio service binding requires the service link";
+
 //"Actio task request rejected (<status>)"
 std::string rejected_message(int status);
 

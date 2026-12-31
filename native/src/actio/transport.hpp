@@ -10,6 +10,8 @@
 //   - ローカルの持ち主の書き込みにだけ指示者のヘッダを付ける (acting_for.hpp)
 //   - use_link で渡せば、ローカルの持ち主の要求をサービス間の通信で頼む (C++ 版だけ)。確かめる事とやり直し方は同じで、Excubitor には聞かない。
 //     トークンで名乗る要求と、指示者のある書き込みは、その通信では伝えられないので HTTP のまま。通信が切れていても HTTP へは切り替えない
+//   - サービスとしての紐付け (authMode "service") は GET だけを、必ずサービス間の通信で頼む。名前は接続の鍵で確かめられていて、公開モードの Actio は
+//     サービスに /api/auth/me と /api/teams を許さないので、持ち主は確かめない。通信が無ければ、HTTP へ回さずに失敗にする
 // 応答の本文・トークンはログに出さない (ログは段・方法・理由の code・HTTP の状態だけ)。リダイレクトは失敗にする。
 #pragma once
 #include "actio/binding.hpp"
@@ -75,6 +77,8 @@ private:
 		int status = 0;
 		std::optional<lapilli::Json> body;	//読めなければ空
 	};
+	std::shared_ptr<Link> current_link();
+	lapilli::Json read_as_service(const Binding& access, const std::string& method, const std::string& path);
 	void verify_owner(const Route& route, const Binding& access);
 	std::optional<Received> exchange(const Route& route, const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body,
 		const lapilli::http::Headers& extra, std::chrono::milliseconds timeout) const;

@@ -811,7 +811,7 @@ esac
 	}
 	begin(flow, more) { return this.ana('runs', { project: 'demo', flow: flow.uid, flowDigest: flow.digest, title: 't', ...more }); }
 	waits(run, before) { return until('人の判断を待つ', async () => (await this.ana('decisions')).body.decisions?.find((each) => each.run === run && each.id !== before), 90_000); }
-	async answer(decision, choice) {
+	async decide(decision, choice) {
 		const said = await this.ana(`decisions/${decision.id}`, { rev: decision.rev, choice });
 		assert.equal(said.status, 200, JSON.stringify(said.body));
 	}
@@ -1371,10 +1371,10 @@ if (kGate) Object.assign(scenarios, {
 		const look = await w.waits(run.id);
 		assert.equal(w.starts('one'), 2);
 		// 人が戻すと、回数が 2 になって、その段からもう 1 回だけ動く
-		await w.answer(look, 'deny');
+		await w.decide(look, 'deny');
 		await until('もう一度始まる', () => w.starts('one') === 3, 60_000);
 		await until('2 回目の番号', () => has(numbered('build', 2)));
-		await w.answer(await w.waits(run.id, look.id), 'allow');
+		await w.decide(await w.waits(run.id, look.id), 'allow');
 		await until('終わる', async () => (await w.ana(`runs/${run.id}`)).body.run.status === 'completed');
 		await sleep(2500);
 		assert.equal(w.starts('one'), 4);
@@ -1403,8 +1403,16 @@ if (kGate) Object.assign(scenarios, {
 			return w.git('show', `${commit}:answer.md`);
 		});
 		assert.deepEqual(answers, [`${asked} <>`, `前の答えを見直す <${asked} <>>`]);
+		// 文は、仕事の口からだけ読める。運営の記録には、残っているかどうかだけが出る
+		for (const [index, kick] of kicks.entries()) {
+			assert.deepEqual(kick.kept, { state: 'kept', bytes: Buffer.byteLength(answers[index]), cut: false });
+			assert.equal((await w.answer(kick.request)).body.answer.text, answers[index]);
+		}
+		const [card] = (await w.ana('decisions')).body.decisions;
+		assert.deepEqual(card.request.at(-1), { name: 'answer', value: kicks[1].answerPlace, answerOf: kicks[1].request, kept: kicks[1].kept });
+		assert.ok(!JSON.stringify([kicks, (await w.ana(`runs/${run.id}`)).body, card]).includes('途中の式も書く'));
 		assert.equal(w.starts('one'), 2);
-		return '段に書いた長い文が仕事に届き、その答えの場所を次の段が受け取って読む。管制を通るのは、文と場所だけ';
+		return '段に書いた長い文が仕事に届き、その答えの場所を次の段が受け取って読む。人は、判断の前に答えの文を読める';
 	},
 	// 起動してはいけない物
 	async steps_refused(w) {

@@ -410,7 +410,9 @@ LAPILLI_TEST("a person who decides sees where the last answer is") {
 	const auto id = b.start();
 	auto runner = b.runner();
 	LAPILLI_CHECK_EQ(runner.claim(), std::string());
-	LAPILLI_CHECK_EQ(runner.finish_status(answered(kAnswerCommit)), std::string("accepted"));
+	auto over = answered(kAnswerCommit);
+	over["answer"] = {{"text", "5"}, {"bytes", 1}, {"cut", false}};
+	LAPILLI_CHECK_EQ(runner.finish_status(over), std::string("accepted"));
 	b.later();
 	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("look"));
 	const auto view = surface::run_view(*b.bench.runtime, id).value();
@@ -420,6 +422,7 @@ LAPILLI_TEST("a person who decides sees where the last answer is") {
 		const auto& row = decision.at("request").back();
 		LAPILLI_CHECK_EQ(row.at("value").get<std::string>(), "K/results claude/run-1-files " + kAnswerCommit);
 		LAPILLI_CHECK_EQ(row.at("answerOf"), view.at("kicks").at(0).at("request"));
+		LAPILLI_CHECK_EQ(row.at("kept"), Json({{"state", "kept"}, {"bytes", 1}, {"cut", false}}));	//文は、仕事の画面だけが読む
 	}
 }
 

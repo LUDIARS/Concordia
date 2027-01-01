@@ -132,6 +132,11 @@ add_library(concordia_core STATIC
 	src/state_mirror/mirror.cpp
 	src/state_mirror/outbox.cpp
 	src/state_mirror/revisor_reporter.cpp
+	src/event_feed/event.cpp
+	src/event_feed/followers.cpp
+	src/event_feed/ledger.cpp
+	src/event_feed/sights.cpp
+	src/event_feed/view.cpp
 	src/loops/definitions.cpp
 	src/loops/transition.cpp
 	src/loops/step_store.cpp
@@ -236,6 +241,7 @@ add_library(concordia_core STATIC
 	src/http/auto_loop_routes.cpp
 	src/http/nexus_settings_routes.cpp
 	src/http/loops_routes.cpp
+	src/http/event_feed_routes.cpp
 	src/http/github_routes.cpp
 	src/http/sprint_routes.cpp
 	src/http/access.cpp
@@ -568,6 +574,7 @@ add_library(concordia_core STATIC
 	src/app/auto_loop_runtime.cpp
 	src/app/nexus_settings_runtime.cpp
 	src/app/session_run_runtime.cpp
+	src/app/event_feed_runtime.cpp
 	src/app/loops_runtime.cpp
 	src/app/github_issue_runtime.cpp
 )
@@ -755,6 +762,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		review_relay
 		loops
 		loops_view
+		event_feed
+		event_feed_runtime
 		local_names
 		github_issues
 		org_notices

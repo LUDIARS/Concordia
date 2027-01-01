@@ -59,6 +59,13 @@ public:
 	//見る人に合わせた表 (GET /v1/hub/services の応答)
 	[[nodiscard]] lapilli::Json snapshot(const Viewer& viewer, std::int64_t now_ms) const;
 
+	struct Sight {
+		std::string code;
+		std::string name;
+		DisplayState state = DisplayState::unknown;
+	};
+	//全部のサービスの様子だけ。まだ 1 度も読んでいない物は入れない
+	[[nodiscard]] std::vector<Sight> sights(std::int64_t now_ms) const;
 	[[nodiscard]] DisplayState display_state(const std::string& service_code, std::int64_t now_ms) const;
 	[[nodiscard]] std::vector<OpenCard> open_cards() const;
 

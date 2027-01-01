@@ -191,6 +191,7 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `taskflow.triage` | read | `GET /v1/admin/taskflow-triage` | 棚卸しの 1 日分 | ○ | ○ | ○ |
 | `usage.overview` | read | `GET /v1/cost/overview` | 今日と直近 7 日の使用量 | ○ | ○ | ○ |
 | `usage.report` | read | `GET /v1/nexus/usage` | 使用量の集計 (期間・プロジェクト・契約・拠点ごと) | ○ | ○ | ○ |
+| `events.list` | read | `GET /v1/event-feed` | 出来事の一覧 (走行の始まりと終わり・PR のマージ・サービスの停止と復帰・カード・ループの段・AI の制止)。after に前の cursor を渡すと、その後の分だけ | ○ | ○ | ○ |
 | `hooks.list` | read | `GET /v1/harness/audit` | フックの記録 | ○ | ○ | ○ |
 | `goals.list` | read | `GET /v1/daily-goals` | デイリーゴール | ○ | ○ | ○ |
 | `goals.get` | read | `GET /v1/daily-goals/:id` | デイリーゴール 1 件 | ○ | ○ | ○ |

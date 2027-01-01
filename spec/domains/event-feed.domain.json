@@ -1,0 +1,13 @@
+{
+  "name": "event-feed",
+  "description": "Cc の中で起きた事 (走行の始まりと終わり・PR のマージ・サービスの停止と復帰・カードの開け閉め・ループの段の移り・AI の制止) を、1 本の続き番号で並べて見せる (C++ 版だけ)。出来事の表 event_feed と、前に見た様子の表 event_feed_marks を所有する。元の台帳は読むだけで、文と会話とコマンドは残さない。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    { "pathPattern": "(^|/)spec/feature/event-feed\\.md$" },
+    { "pathPattern": "(^|/)native/src/event_feed/" },
+    { "pathPattern": "^native/tests/event_feed(_runtime)?_test\\.cpp$" }
+  ],
+  "cardTemplate": "Explain which source an event came from, when it happened or was noticed, who may see it, and how a reader continues from the last event it read, without changing the source ledger.",
+  "specRefs": ["spec/feature/event-feed.md", "spec/feature/custom-frontend.md", "spec/feature/workflow-loops.md", "spec/feature/cc-interfaces.md"]
+}

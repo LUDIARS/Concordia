@@ -43,6 +43,7 @@
 //   GET /v1/discord/relay-health  Discord の配達の点検 (http/relay_health_routes.hpp。P9)
 //   POST /v1/github/webhook・/v1/github/issue-runs …  GitHub の Issue から作業を始める流れ (http/github_routes.hpp。P9)
 //   POST /v1/nexus/hooks・GET /v1/harness/audit  各自の Nexus のフックの記録 (http/hook_log_routes.hpp。P9)
+//   GET /v1/event-feed  出来事を 1 本に並べた一覧 (http/event_feed_routes.hpp)
 //   POST|GET /v1/nexus/work・GET /v1/work/repos  各自の Nexus が報告する作業 (http/work_routes.hpp。P9)
 //   /v1/nexus/settings …  各自の Nexus の設定を、持ち主が認める (http/nexus_settings_routes.hpp。計画の決定 90)
 //   GET /v1/nexus/{gate-facts|pr-state}  各自の Nexus の編集ゲートが読む事実 (http/gate_facts_routes.hpp。P9)
@@ -71,6 +72,7 @@
 #include "http/actio_chat_routes.hpp"
 #include "http/auto_loop_routes.hpp"
 #include "http/nexus_settings_routes.hpp"
+#include "http/event_feed_routes.hpp"
 #include "http/hook_log_routes.hpp"
 #include "http/admin_settings_routes.hpp"
 #include "http/bot_admin_routes.hpp"
@@ -164,6 +166,7 @@ struct RouteDeps {
 	//Nexus の観測とカード。sites が無ければ受ける口は 503
 	NexusRouteDeps nexus;
 	HookLogRouteDeps hook_log;	//各自の Nexus のフックの記録 (決定 71)
+	EventFeedRouteDeps event_feed;	//出来事の一覧。CONCORDIA_EVENT_FEED=1 のときだけ
 	WorkRouteDeps work;	//各自の Nexus が報告する作業 (決定 71)
 	GateFactsRouteDeps gate_facts;	//各自の Nexus の編集ゲートが読む事実 (決定 88)
 	WorkerTokenRouteDeps worker_tokens;	//ワーカーに渡すトークン。CONCORDIA_WORKER_GATE_URL のときだけ

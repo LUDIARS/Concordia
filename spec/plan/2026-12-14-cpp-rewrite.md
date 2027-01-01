@@ -358,6 +358,7 @@
 | `/v1/rules*`・`/v1/harness-rules*`・`/v1/skills*` | `http/dictionary_routes` | 移した (P9、決定 69) | 組織の辞書。巡回と LLM の補完は写さない |
 | `/v1/admin/auto-loop` | あり | 読む口だけ。切り替えは Nexus | 決定 87 |
 | `/loops`・`/v1/loops*` | あり | — | C++ 版だけの画面と読む口。`CONCORDIA_LOOPS=1` (決定 89) |
+| `/v1/event-feed` | あり | — | C++ 版だけの読む口。`CONCORDIA_EVENT_FEED=1` (`spec/feature/event-feed.md`) |
 | `/v1/nexus/settings*` | あり | — | C++ 版だけの画面と口。`CONCORDIA_NEXUS_SETTINGS=1` (決定 90) |
 | `/v1/reports*` | なし | 理由付き 404 | 報告書とポエムは捨てる (決定 71) |
 | `/v1/admin/inject-*`・`/v1/use-cases*`・`/v1/developer-tools/*`・`/v1/setup`・`/v1/machines`・`/v1/github/issue-runs`・`/v1/admin/knowledge-channels`・`/v1/admin/reaction-*`・`/v1/reaction-workflow/*`・`/v1/director/cases`・`/v1/admin/cron-jobs-agent-fallback`・`/v1/discord/relay-health`・`/v1/harness/*`・`/v1/library*`・`/v1/work/repos` | あり | 移した・形を変えた | 決定 73・76〜80。個人の PC の物を動かす口 (整理・道具の実行) とセッションの判定・会話は理由付き 404 |

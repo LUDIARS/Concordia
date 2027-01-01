@@ -23,6 +23,9 @@
 
 namespace concordia::app {
 
+//保存期間の日数 (1 から 3650)。無ければ fallback。数でなければ std::invalid_argument
+std::int64_t read_days(const config::Env& env, const char* name, std::int64_t fallback);
+
 struct NexusInboundOptions {
 	bool hook_log = false;
 	std::int64_t hook_log_days = nexus::kDefaultHookLogDays;	//CONCORDIA_NEXUS_HOOK_LOG_RETENTION_DAYS

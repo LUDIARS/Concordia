@@ -17,6 +17,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace concordia::http {
 
@@ -39,6 +40,7 @@ struct RequestContext {
 	//クライアントの鍵 (http/interface_routes) で来た要求の鍵の ID。操作の一覧にある物だけが通っている
 	std::optional<std::string> client;
 	std::string client_name;	//その鍵に付けた名前 (管理者が付ける)
+	std::vector<std::string> client_grants;	//その鍵か画面に許した範囲 ("cards:read")。ほかの口の中身をまとめて出す口が、元の口の許可も確かめる
 	std::optional<AssistantActor> assistant;
 };
 

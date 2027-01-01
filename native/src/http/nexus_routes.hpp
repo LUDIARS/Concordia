@@ -30,6 +30,8 @@ namespace concordia::http {
 struct NexusRouteDeps {
 	federation::SitesRepo* sites = nullptr;	//無ければ 503 (連合の口を立てていない)
 	nexus::ObservationStore* observations = nullptr;
+	//観測を写した後に呼ぶ (出来事の一覧)。ignored は、古いので写さなかった走行。投げない物を渡す
+	std::function<void(const std::string& site_id, const nexus::ObservationReport& report, const std::vector<std::string>& ignored)> observed;
 	control_cards::ControlCardRepository* cards = nullptr;	//無ければカードは 503
 	nexus::AnswerRepository* answers = nullptr;	//無ければ回答は 503
 	nexus::UsageViewDeps usage;	//store が無ければ使用量は 503

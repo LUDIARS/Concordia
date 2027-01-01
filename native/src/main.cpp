@@ -16,6 +16,7 @@
 #include "app/auto_loop_runtime.hpp"
 #include "app/nexus_settings_runtime.hpp"
 #include "app/session_run_runtime.hpp"
+#include "app/event_feed_runtime.hpp"
 #include "app/loops_runtime.hpp"
 #include "app/daily_goal_runtime.hpp"
 #include "app/discussion_runtime.hpp"
@@ -2740,12 +2741,16 @@ int main(int argc, char** argv) {
 	}
 	//ワークフローのループの見える化 (計画の決定 89)。読むだけで、書くのは自分の表 loop_steps だけ。旗が切なら表も作らない
 	std::unique_ptr<app::LoopsRuntime> loops_runtime;
+	//Revisor の PR の一覧は、ループの見える化と出来事の一覧が同じ読み取りを使う
+	constexpr std::int64_t kReviewShareMs = 30'000;
+	const auto review_cache = std::make_shared<pr::SharedReadCache<std::vector<pr::LocalPr>>>(kReviewShareMs, shared::now_ms);
+	const auto shared_reviews = [&revisor_reader, review_cache] { return review_cache->get("all", [&revisor_reader] { return revisor_reader.list_local_prs(); }); };
 	try {
 		if (config::read_switch(env, "CONCORDIA_LOOPS")) {
 			app::LoopsRuntimeDeps view;
 			if (kept_db_path) view.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 			view.config = config_tables.get();
-			view.reviews = [&revisor_reader] { return revisor_reader.list_local_prs(); };
+			view.reviews = shared_reviews;
 			view.now_ms = shared::now_ms;
 			view.log = log;
 			loops_runtime = std::make_unique<app::LoopsRuntime>(std::move(view));
@@ -2758,6 +2763,35 @@ int main(int argc, char** argv) {
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: loops: " << error.what() << "\n";
 		return 2;
+	}
+	//出来事の一覧 (spec/feature/event-feed.md)。読むだけで、書くのは自分の表だけ。旗が切なら表も作らない。Hub・拠点・稼働の表・ループを組み終えた後に作る
+	std::unique_ptr<app::EventFeedRuntime> event_feed_runtime;
+	try {
+		if (const auto feed_options = app::read_event_feed_options(env)) {
+			using event_feed::Origin;
+			app::EventFeedRuntimeDeps feed;
+			if (kept_db_path) feed.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
+			feed.options = *feed_options;
+			feed.reviews = shared_reviews;
+			for (const auto& [origin, on] : {std::pair{Origin::cards, card_repo != nullptr}, std::pair{Origin::loops, loops_runtime != nullptr}, std::pair{Origin::hooks, deps.hook_log.enabled},
+					 std::pair{Origin::cloud, session_run_runtime != nullptr}, std::pair{Origin::github, pr_reconcile_config.enabled || pr_full_sync_config.enabled}}) {
+				if (on) feed.followed.insert(origin);
+			}
+			feed.now_ms = shared::now_ms;
+			feed.log = log;
+			event_feed_runtime = std::make_unique<app::EventFeedRuntime>(std::move(feed));
+			event_feed_runtime->connect(deps);
+		}
+	} catch (const std::exception& error) {
+		std::cerr << "concordia: event feed: " << error.what() << "\n";
+		return 2;
+	}
+	if (loops_runtime || event_feed_runtime) {
+		*local_pr_changed = [before = *local_pr_changed, review_cache, feed = event_feed_runtime.get()] {
+			review_cache->invalidate();	//知らせの後は、前の写しで答えない
+			if (before) before();
+			if (feed != nullptr) feed->review_changed();
+		};
 	}
 	//Discord の配達の点検 (計画の P9-16)。読む口は旗によらず動き、報告チャンネルへの知らせは CONCORDIA_RELAY_HEALTH=1 のときだけ
 	std::unique_ptr<app::RelayHealth> delivery_health;
@@ -3331,6 +3365,7 @@ int main(int argc, char** argv) {
 	if (session_run_runtime) session_run_runtime->start();
 	if (gate_runtime) gate_runtime->start();
 	if (loops_runtime) loops_runtime->start();
+	if (event_feed_runtime) event_feed_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (release_cards) release_cards->start();
@@ -3363,6 +3398,7 @@ int main(int argc, char** argv) {
 	if (bounty_runtime) bounty_runtime->stop();
 	if (work_budget) work_budget->stop();
 	if (session_run_runtime) session_run_runtime->stop();
+	if (event_feed_runtime) event_feed_runtime->stop();
 	if (loops_runtime) loops_runtime->stop();
 	if (auto_loop_runtime) auto_loop_runtime->stop();
 	if (daily_goals) daily_goals->stop();

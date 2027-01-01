@@ -47,6 +47,7 @@ struct FrontOperation {
 	const interfaces::Operation* listed = nullptr;
 	std::optional<WorkflowVerb> workflow;
 	std::vector<interfaces::Field> fields;
+	bool by_grants = false;	//ほかの口の中身をまとめた物。答えが画面の許可で変わるので、写しも許可ごとに分ける
 
 	[[nodiscard]] std::string grant() const;	//"cards:read"
 };

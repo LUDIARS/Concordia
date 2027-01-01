@@ -47,6 +47,15 @@ std::vector<CardEvent> HubBoard::record(const std::string& service_code, ReadOut
 	return events;
 }
 
+std::vector<HubBoard::Sight> HubBoard::sights(std::int64_t now_ms) const {
+	const std::lock_guard lock(mutex_);
+	std::vector<Sight> out;
+	for (const auto& row : rows_) {
+		if (row.last_read_ms) out.push_back({row.service.code, row.service.name, decide_display_state(row.last, now_ms, interval_ms_)});
+	}
+	return out;
+}
+
 DisplayState HubBoard::display_state(const std::string& service_code, std::int64_t now_ms) const {
 	const std::lock_guard lock(mutex_);
 	for (const auto& row : rows_) {

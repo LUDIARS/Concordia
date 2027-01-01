@@ -69,6 +69,7 @@ public:
 		std::size_t accepted = 0;
 		std::size_t ignored = 0;	//revision が今より古い
 		std::size_t removed = 0;	//complete の一覧に無かった
+		std::vector<std::string> ignored_runs;	//ignored の走行 ID
 	};
 	struct Entry {
 		Observation observation;

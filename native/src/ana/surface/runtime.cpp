@@ -124,52 +124,82 @@ void Runtime::add_builtin() {
 		agents_ = std::make_shared<AgentRuns>(open_db(config_), std::move(options));
 		add({std::string(kAgentService), agents_, {std::string(kAgentTaskRun)}, config_.nexus_projects, false}, "書込の承認を確かめる方法が決まるまで、依頼を受けない");
 	}
-	if (!config_.job_projects.empty()) {
-		if (deps_.jobs == nullptr) throw std::runtime_error("ana: 提供者 sessionRuns には実行の台帳が要る (CONCORDIA_SESSION_RUNS=1)");
-		if (!deps_.owner.empty() && !config_.job_owner.empty() && deps_.owner != config_.job_owner) throw std::runtime_error("ana: providers.sessionRuns.owner が、この Cc の持ち主と違う");
-		const auto owner = deps_.owner.empty() ? config_.job_owner : deps_.owner;
-		if (config_.unattended_jobs && owner.empty()) throw std::runtime_error("ana: 登録した仕事を起動するには、持ち主が要る (providers.sessionRuns.owner)");
-		JobRunsDeps options;
-		options.ledger = deps_.jobs;
-		options.owner_started = [this, owner](const std::string& id) {
-			std::optional<Run> run;
-			read([&](LedgerTx& tx) { run = ledger::run(tx, id); });
-			return run && !owner.empty() && run->requester == owner;
-		};
-		options.place_of = [this](const std::string& id) {
-			std::optional<session_runs::WorkflowAttempt> place;
-			read([&](LedgerTx& tx) {
-				const auto kick = ledger::kick(tx, id);
-				if (!kick) return;
-				//同じ工程の中のやり直しも、戻ってきた分も、出した順に 1 つずつ数える
-				std::int64_t number = 0;
-				for (const auto& each : ledger::kicks_of_run(tx, kick->run)) {
-					if (each.state != kick->state) continue;
-					++number;
-					if (each.id == id) break;
-				}
-				place = {kick->run, kick->state, number};
-			});
-			return place;
-		};
-		options.text_of = [this](const std::string& id, const std::string& hash) {
-			std::optional<std::string> text;
-			read([&](LedgerTx& tx) {
-				const auto kick = ledger::kick(tx, id);
-				const auto run = kick ? ledger::run(tx, kick->run) : std::nullopt;
-				const auto raw = run ? ledger::flow_json(tx, run->flow_digest) : std::nullopt;
-				const auto flow = raw ? parse_flow(*raw) : std::unexpected(ContractError{});
-				if (!flow) return;
-				if (const auto found = flow->texts.find(hash); found != flow->texts.end()) text = found->second;
-			});
-			return text;
-		};
-		options.now = deps_.now;
-		options.new_id = new_id;
-		jobs_ = std::make_shared<JobRuns>(open_db(config_), std::move(options));
-		add({std::string(kJobService), jobs_, {std::string(kJobStart)}, config_.job_projects, false, config_.unattended_jobs},
-			config_.unattended_jobs ? "" : "仕事の起動は、設定で開いていない (providers.sessionRuns.unattended)");
-	}
+	if (!config_.job_projects.empty()) add_jobs();
+	if (!config_.task_projects.empty()) add_tasks();
+}
+
+std::string Runtime::owner_of(const std::string& written, const char* provider) const {
+	if (!deps_.owner.empty() && !written.empty() && deps_.owner != written) throw std::runtime_error(std::string("ana: providers.") + provider + ".owner が、この Cc の持ち主と違う");
+	return deps_.owner.empty() ? written : deps_.owner;
+}
+
+bool Runtime::started_by(const std::string& id, const std::string& owner) {
+	std::optional<Run> run;
+	read([&](LedgerTx& tx) { run = ledger::run(tx, id); });
+	return run && !owner.empty() && run->requester == owner;
+}
+
+std::optional<session_runs::WorkflowAttempt> Runtime::place_of(const std::string& id) {
+	std::optional<session_runs::WorkflowAttempt> place;
+	read([&](LedgerTx& tx) {
+		const auto kick = ledger::kick(tx, id);
+		if (!kick) return;
+		//同じ工程の中のやり直しも、戻ってきた分も、出した順に 1 つずつ数える
+		std::int64_t number = 0;
+		for (const auto& each : ledger::kicks_of_run(tx, kick->run)) {
+			if (each.state != kick->state) continue;
+			++number;
+			if (each.id == id) break;
+		}
+		place = {kick->run, kick->state, number};
+	});
+	return place;
+}
+
+std::optional<std::string> Runtime::text_of(const std::string& id, const std::string& hash) {
+	std::optional<std::string> text;
+	read([&](LedgerTx& tx) {
+		const auto kick = ledger::kick(tx, id);
+		const auto run = kick ? ledger::run(tx, kick->run) : std::nullopt;
+		const auto raw = run ? ledger::flow_json(tx, run->flow_digest) : std::nullopt;
+		const auto flow = raw ? parse_flow(*raw) : std::unexpected(ContractError{});
+		if (!flow) return;
+		if (const auto found = flow->texts.find(hash); found != flow->texts.end()) text = found->second;
+	});
+	return text;
+}
+
+void Runtime::add_jobs() {
+	if (deps_.jobs == nullptr) throw std::runtime_error("ana: 提供者 sessionRuns には実行の台帳が要る (CONCORDIA_SESSION_RUNS=1)");
+	const auto owner = owner_of(config_.job_owner, "sessionRuns");
+	if (config_.unattended_jobs && owner.empty()) throw std::runtime_error("ana: 登録した仕事を起動するには、持ち主が要る (providers.sessionRuns.owner)");
+	JobRunsDeps options;
+	options.ledger = deps_.jobs;
+	options.owner_started = [this, owner](const std::string& run) { return started_by(run, owner); };
+	options.place_of = [this](const std::string& kick) { return place_of(kick); };
+	options.text_of = [this](const std::string& kick, const std::string& hash) { return text_of(kick, hash); };
+	options.now = deps_.now;
+	options.new_id = new_id;
+	jobs_ = std::make_shared<JobRuns>(open_db(config_), std::move(options));
+	add({std::string(kJobService), jobs_, {std::string(kJobStart)}, config_.job_projects, false, config_.unattended_jobs},
+		config_.unattended_jobs ? "" : "仕事の起動は、設定で開いていない (providers.sessionRuns.unattended)");
+}
+
+void Runtime::add_tasks() {
+	if (deps_.tasks == nullptr) throw std::runtime_error("ana: 提供者 agentTasks には、Nexus がつなぐ口が要る (CONCORDIA_FEDERATION_LISTEN=1)");
+	const auto owner = owner_of(config_.task_owner, "agentTasks");
+	if (config_.unattended_tasks && owner.empty()) throw std::runtime_error("ana: 外のエージェントに頼むには、持ち主が要る (providers.agentTasks.owner)");
+	AgentTasksDeps options;
+	options.ledger = deps_.tasks;
+	options.rules = config_.task_rules;
+	options.owner_started = [this, owner](const std::string& run) { return started_by(run, owner); };
+	options.place_of = [this](const std::string& kick) { return place_of(kick); };
+	options.text_of = [this](const std::string& kick, const std::string& hash) { return text_of(kick, hash); };
+	options.now = deps_.now;
+	options.new_id = new_id;
+	tasks_ = std::make_shared<AgentTasks>(open_db(config_), std::move(options));
+	add({std::string(kTaskService), tasks_, {std::string(kTaskRequest)}, config_.task_projects, false, config_.unattended_tasks},
+		config_.unattended_tasks ? "" : "外のエージェントへの頼みは、設定で開いていない (providers.agentTasks.unattended)");
 }
 
 void Runtime::add_wire() {

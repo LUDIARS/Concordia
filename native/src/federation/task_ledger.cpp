@@ -367,7 +367,9 @@ bool TaskLedger::take_back(const std::string& task_id) {
 	const auto& row = it->second;
 	const bool untouched = !row.record.assignment_id;
 	const bool declined = row.record.settled && row.record.assignment_id == row.record.settled->assignment_id && row.result && row.result->outcome == name_of(TaskOutcome::Declined);
-	if (!untouched && !declined) return false;
+	//送れなかった。期限の切れた貸出は待ちへ戻さないので、待ちにいて返事も無い貸出は、送る前に切れた物だけ
+	const bool undelivered = row.record.assignment_id && !(row.record.settled && row.record.assignment_id == row.record.settled->assignment_id);
+	if (!untouched && !declined && !undelivered) return false;
 	if (deps_.forget) deps_.forget({task_id});
 	erase(task_id);
 	changed_.insert(task_id);

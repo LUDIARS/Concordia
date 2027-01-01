@@ -1,6 +1,8 @@
 // Domain: ana-engine
 #include "ana/surface/workflow_routes.hpp"
 
+#include "ana/surface/views.hpp"
+
 #include <set>
 
 namespace concordia::ana::surface {
@@ -49,10 +51,24 @@ std::string job_notice(const Json& presets, const Json& with, const FlowDefiniti
 	const auto problem = task_problem(flow.raw.at("texts").at(with.at("task").at("text").get<std::string>()), std::ranges::contains(listed->at("textInputs"), Json("task")));
 	return problem.empty() ? std::string() : "頼みの文を、いまの台帳は受けない (" + problem + ")。始めても起動しない";
 }
+//外のエージェントに頼む段のうち、始めても頼めない物
+std::string task_notice(const AgentTaskRules* rules, const Json& with, const FlowDefinition& flow) {
+	if (rules == nullptr) return {};
+	if (with.contains("agent") && with.at("agent").contains("const")) {
+		const auto agent = with.at("agent").at("const").get<std::string>();
+		if (!rules->agents.contains(agent)) return agent + " に頼むことは、設定で開いていない。始めても頼めない";
+	}
+	if (!with.contains("task") || !with.at("task").contains("text")) return {};
+	const auto problem = agent_task_problem(flow.raw.at("texts").at(with.at("task").at("text").get<std::string>()));
+	return problem.empty() ? std::string() : "頼みの文を渡せない (" + problem + ")。始めても頼めない";
+}
 Json notices_json(const Runtime& runtime, const FlowDefinition& flow) {
 	Json out = Json::array();
 	std::optional<Json> presets;
 	for (const auto& state : flow.raw.at("states")) {
+		if (state.value("ask", "") == kTaskRequest) {
+			if (auto notice = task_notice(runtime.task_rules(), state.value("with", Json::object()), flow); !notice.empty()) out.push_back({{"path", "flow." + state.at("id").get<std::string>()}, {"message", std::move(notice)}});
+		}
 		if (state.value("ask", "") != kJobStart) continue;
 		if (!presets) presets = runtime.job_presets();
 		if (auto notice = job_notice(*presets, state.value("with", Json::object()), flow); !notice.empty()) out.push_back({{"path", "flow." + state.at("id").get<std::string>()}, {"message", std::move(notice)}});
@@ -73,11 +89,12 @@ Json entry_json(Runtime& runtime, const Person& person, const workflows::Entry& 
 	if (entry.next_at != 0) out["nextAt"] = format_time(entry.next_at);
 	if (!entry.scheduled_run.empty()) out["scheduledRun"] = entry.scheduled_run;
 	if (!entry.schedule_note.empty()) out["scheduleNote"] = entry.schedule_note;
+	const auto kept = runtime.workflows()->version(entry.uid, entry.active == 0 ? entry.latest : entry.active);
+	const auto flow = kept ? parse_flow(kept->flow) : std::unexpected(ContractError{"flow", "動かす版の記録が無い"});
+	out["steps"] = flow ? outline_json(*flow) : Json::array();
 	if (entry.active == 0) return out;
 	out["activeDigest"] = entry.active_digest;
 	//動かしてよいことにした後で、相手の宣言や許可が変わっていないか
-	const auto kept = runtime.workflows()->version(entry.uid, entry.active);
-	const auto flow = kept ? parse_flow(kept->flow) : std::unexpected(ContractError{"flow", "動かす版の記録が無い"});
 	const auto errors = flow ? runtime.engine().check(entry.project, *flow) : std::vector{flow.error()};
 	out["startable"] = errors.empty();
 	out["problems"] = problems_json(errors);

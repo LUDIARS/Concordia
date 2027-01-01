@@ -31,6 +31,25 @@ Json problems_json(const std::vector<ContractError>& errors) {
 	return out;
 }
 
+//登録した仕事の段のうち、決まった値が今の登録のどれとも合わない物。登録は後から足せるので、保存と版の切り替えは止めない (起動は台帳が断る)
+Json notices_json(const Runtime& runtime, const Json& states) {
+	Json out = Json::array();
+	std::optional<Json> presets;
+	for (const auto& state : states) {
+		if (state.value("ask", "") != kJobStart) continue;
+		if (!presets) presets = runtime.job_presets();
+		const Json with = state.value("with", Json::object());
+		const bool listed = std::ranges::any_of(*presets, [&with](const Json& preset) {
+			return std::ranges::all_of(preset.at("with").items(), [&with](const auto& wanted) {
+				const auto bound = with.find(wanted.key());
+				return bound == with.end() || !bound->contains("const") || bound->at("const") == wanted.value();
+			});
+		});
+		if (!listed) out.push_back({{"path", "flow." + state.at("id").get<std::string>()}, {"message", "登録に無い仕事。いまは始めても起動しない"}});
+	}
+	return out;
+}
+
 Json version_json(const workflows::VersionRecord& version, bool with_flow) {
 	Json out = {{"rev", version.rev}, {"group", version.group}, {"title", version.title}, {"digest", version.digest}, {"by", version.by}, {"at", format_time(version.at)}};
 	if (with_flow) out["flow"] = version.flow;
@@ -52,6 +71,7 @@ Json entry_json(Runtime& runtime, const Person& person, const workflows::Entry& 
 	const auto errors = flow ? runtime.engine().check(entry.project, *flow) : std::vector{flow.error()};
 	out["startable"] = errors.empty();
 	out["problems"] = problems_json(errors);
+	out["notices"] = flow ? notices_json(runtime, kept->flow.at("states")) : Json::array();
 	return out;
 }
 
@@ -127,7 +147,7 @@ Outcome check(Runtime& runtime, const Person& person, const Json& body) {
 	const auto flow = workflows::Book::compile(*draft, draft->uid.empty() ? "wf-new" : draft->uid, draft->base_rev + 1);
 	const auto errors = flow ? runtime.engine().check(draft->project, *flow) : flow.error().errors;
 	if (!flow && errors.empty()) return refused(flow.error());
-	return Json{{"startable", errors.empty()}, {"problems", problems_json(errors)}};
+	return Json{{"startable", errors.empty()}, {"problems", problems_json(errors)}, {"notices", flow ? notices_json(runtime, draft->body.at("states")) : Json::array()}};
 }
 
 Outcome save(Runtime& runtime, const Person& person, const Json& body) {

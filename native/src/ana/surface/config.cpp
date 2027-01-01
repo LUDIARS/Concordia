@@ -162,7 +162,15 @@ std::optional<ContractError> read_providers(const Json& value, Config& out) {
 	};
 	one("revisor", out.revisor_projects);
 	one("nexus", out.nexus_projects);
-	one("sessionRuns", out.job_projects);
+	if (const Json* jobs = r.optional_member("sessionRuns")) {
+		ObjectReader p(*jobs, r.at("sessionRuns"), {"projects", "unattended", "owner"});
+		out.job_projects = read_set(p, "projects", is_project, "プロジェクトか \"*\"");
+		if (p.has("unattended")) out.unattended_jobs = p.boolean("unattended");
+		out.job_owner = p.optional_id("owner").value_or("");
+		//確認なしで動かす範囲は、プロジェクトの名前で 1 つずつ書かせる
+		if (out.unattended_jobs && out.job_projects.contains("*")) p.fail("projects", "unattended を入れるときは、プロジェクトを名前で書く");
+		if (!p.ok()) r.adopt(*p.error());
+	}
 	return r.error();
 }
 

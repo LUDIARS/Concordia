@@ -125,6 +125,8 @@ add_library(concordia_core STATIC
 	src/session_runs/epoch.cpp
 	src/session_runs/ledger.cpp
 	src/harness_events/batch.cpp
+	src/harness_ledger/ledger.cpp
+	src/control_view/board.cpp
 	src/state_mirror/envelope.cpp
 	src/state_mirror/list_reporter.cpp
 	src/state_mirror/mirror.cpp
@@ -748,6 +750,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		session_runs_restore
 		state_mirror
 		state_mirror_reporter
+		harness_ledger
+		control_view
 		review_relay
 		loops
 		loops_view

@@ -79,6 +79,8 @@ status: draft
 製品の登録 (`runner.json`) に `filesDir` があれば、試行ごとの新しいフォルダを作って `{filesDir}` で渡す。終わったら、中の普通のファイルを 1 つの枝に置く。
 100 件・合わせて 50 MB まで。リンク、変わった字の名前、多すぎる・大きすぎる物があれば 1 つも送らず、`filesProblem` に理由 (`none`・`too_many`・`too_large`・`unusable_name`・`unreadable`・`not_pushed`) を書く。結果は送る。
 
+`answer.md` があれば、その文も `finish` の `body.answer` に入れて運ぶ ([台帳](session-runs.md) の 8 章)。取り次ぎ役は中を見ずに渡す。だから答えの文は、頼みの枝とファイルの枝の両方に載る。
+
 ## 6. 分かっている限り
 
 - **リポジトリに push できる人とその AI は、枝を書ける。** 結果を書いたのがランナーか、セッションの AI かは見分けられない。だから人か検収が後で見る軽い仕事だけに使い、`evidence` を証明と扱わない。

@@ -298,6 +298,25 @@ LAPILLI_TEST("T9 鍵なし・資格違い・能力違い・使用済み・期限
 	LAPILLI_CHECK_EQ(w.starts.load(), 1);
 }
 
+LAPILLI_TEST("長い文は、登録の textKeys に書いた欄だけに入り、改行のままランナーに届く") {
+	RunWorld w;
+	FakeProvider provider;
+	w.ready();
+	for (const auto& keys : {Json::array({"prompt"}), Json("date"), Json(nullptr)}) {
+		LAPILLI_CHECK_EQ(w.human("workflows", workflow_form(Json{{"version", "4"}, {"operations", Json::array({capture_operation(Json{{"textKeys", keys}})})}})).status, 400);
+	}
+	LAPILLI_CHECK_EQ(w.human("workflows", workflow_form(Json{{"version", "4"}, {"operations", Json::array({capture_operation(Json{{"textKeys", Json::array({"date"})}})})}})).status, 200);
+	const Json version{{"workflow", Json{{"id", "studio-shot"}, {"version", "4"}, {"definitionHash", kDefinition}}}};
+	std::string text = "1 行目\n\t2 行目 \"引用\"\n";
+	while (text.size() + 3 <= session_runs::kMaxLongText) text += "字";
+	auto runner = launched(w, provider, reserve(w, "k-long", merged(version, Json{{"input", Json{{"date", text}, {"frame", 1}}}})));
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(runner.work.at("input").at("date").get<std::string>(), text);
+	//ほかの欄は短いまま。長すぎる物は、記録も残さずに断る
+	LAPILLI_CHECK_EQ(denied(w, w.order("k-other", merged(version, Json{{"input", Json{{"frame", text}}}}))), std::string("input_out_of_scope"));
+	LAPILLI_CHECK_EQ(w.submit(w.order("k-over", merged(version, Json{{"input", Json{{"date", std::string(session_runs::kMaxLongText + 1, 'x')}}}}))).status, 400);
+}
+
 LAPILLI_TEST("T11 登録の範囲の外・版違い・止めた・人の判断が要る依頼には、鍵を出さない") {
 	RunWorld w;
 	FakeProvider provider;
@@ -316,6 +335,7 @@ LAPILLI_TEST("T11 登録の範囲の外・版違い・止めた・人の判断�
 		{Json{{"profile", "CPU"}}, "profile_out_of_scope"},
 		{Json{{"target", "claude-c"}}, "target_out_of_scope"},
 		{Json{{"input", Json{{"frames", 5}}}}, "input_out_of_scope"},
+		{Json{{"input", Json{{"date", std::string(501, 'x')}}}}, "input_out_of_scope"},
 	};
 	int serial = 0;
 	for (const auto& [more, reason] : wrong) LAPILLI_CHECK_EQ(denied(w, w.order("k-" + std::to_string(++serial), more)), reason);
@@ -462,6 +482,65 @@ LAPILLI_TEST("結果を置いた枝とコミットは、そのまま残す。知
 	LAPILLI_CHECK_EQ(view.at("state").get<std::string>(), std::string("succeeded"));
 	LAPILLI_CHECK_EQ(view.at("evidence"), good);
 	LAPILLI_CHECK_EQ(view.at("acceptance").get<std::string>(), std::string("not_checked"));
+}
+
+LAPILLI_TEST("答えの文は、読む口だけが返し、一覧には様子だけを出す。30 日で消す") {
+	RunWorld w;
+	w.ready();
+	FakeProvider provider;
+	const auto row = reserve(w, "shot-1");
+	auto runner = launched(w, provider, row);
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	const auto path = "/v1/admin/session-runs/requests/" + id_of(row) + "/answer";
+	LAPILLI_CHECK(w.run(id_of(row)).at("answer").is_null());
+	LAPILLI_CHECK_EQ(w.call("GET", path).error(), std::string("answer_not_kept"));
+	LAPILLI_CHECK_EQ(w.call("GET", "/v1/admin/session-runs/requests/x/answer").error(), std::string("request_not_found"));
+	const Json good{{"text", "<b>1</b>\n\t答え"}, {"bytes", 90000}, {"cut", true}};
+	for (const Json& more : {Json{{"text", std::string(session_runs::kMaxAnswerText + 1, 'a')}}, Json{{"text", "a\rb"}}, Json{{"problem", "not_text"}}, Json{{"cut", 1}}, Json{{"sha256", "x"}}}) {
+		LAPILLI_CHECK_EQ(runner.finish(Json{{"answer", merged(good, more)}}).status, 400);
+	}
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"answer", good}}), std::string("accepted"));
+	//同じ結果の送り直しで、文は替わらない
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"answer", Json{{"problem", "unreadable"}}}}), std::string("duplicate"));
+	LAPILLI_CHECK_EQ(w.run(id_of(row)).at("answer"), (Json{{"state", "kept"}, {"bytes", 90000}, {"cut", true}}));
+	LAPILLI_CHECK(!w.admin_view().dump().contains("<b>"));
+	const auto read = w.call("GET", path);
+	LAPILLI_CHECK_EQ(read.status, 200);
+	LAPILLI_CHECK_EQ(read.body.at("answer").at("text"), good.at("text"));
+	//公開側では組織の管理者だけ。鍵を持つ道具と画面の AI には、管理者の画面からでも渡さない
+	http::RequestContext seen;
+	seen.public_side = true;
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).status, 403);
+	seen.viewer.is_admin = true;
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).status, 200);
+	seen.client = "client-1";
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).error(), std::string("human_only"));
+	seen.client.reset();
+	seen.assistant.emplace().reads_pages = true;
+	LAPILLI_CHECK_EQ(w.call("GET", path, Json(), seen).error(), std::string("human_only"));
+	w.net.now += 31LL * 24 * 60 * kRunMinute;
+	w.ledger->sweep();
+	LAPILLI_CHECK_EQ(w.run(id_of(row)).at("answer").at("state").get<std::string>(), std::string("expired"));
+	LAPILLI_CHECK_EQ(w.call("GET", path).error(), std::string("answer_not_kept"));
+}
+
+LAPILLI_TEST("長い答えの文も、取れなかったわけも、結果を妨げない") {
+	RunWorld w;
+	w.ready();
+	FakeProvider provider;
+	const auto row = reserve(w, "shot-1");
+	auto runner = launched(w, provider, row);
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	const std::string longest(session_runs::kMaxAnswerText, '"');
+	LAPILLI_CHECK_EQ(runner.finish_status(Json{{"answer", Json{{"text", longest}, {"bytes", 65536}, {"cut", false}}}}), std::string("accepted"));
+	LAPILLI_CHECK_EQ(w.ledger->answer_of(id_of(row))->at("text").get<std::string>(), longest);
+	const auto next = reserve(w, "shot-2");
+	auto other = launched(w, provider, next);
+	LAPILLI_CHECK_EQ(other.claim(), std::string());
+	LAPILLI_CHECK_EQ(other.finish_status(Json{{"answer", Json{{"problem", "not_text"}}}}), std::string("accepted"));
+	LAPILLI_CHECK_EQ(w.state(id_of(next)), std::string("succeeded"));
+	LAPILLI_CHECK_EQ(w.run(id_of(next)).at("answer"), (Json{{"state", "problem"}, {"problem", "not_text"}}));
+	LAPILLI_CHECK(!w.ledger->answer_of(id_of(next)));
 }
 
 LAPILLI_TEST("クラウドの起動先の結果を自分の名前で届けられるのは、人が取り次ぎ役に登録したワーカーだけ") {

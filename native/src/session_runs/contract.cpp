@@ -14,7 +14,8 @@ namespace body = nexus::body;
 
 namespace {
 
-constexpr std::size_t kMaxBody = 32 * 1024;
+constexpr std::size_t kMaxFinishBody = 256 * 1024;	//答えの文 (kMaxAnswerText) を ASCII だけの JSON で書いても入る
+constexpr std::size_t kMaxBody = 64 * 1024;	//長い文 (kMaxLongText) を ASCII だけの JSON で書いても、1 つは入る
 constexpr std::size_t kMaxInputItems = 32;
 constexpr std::size_t kMaxDescribe = 40;
 constexpr std::size_t kNonceLength = 43;	//256 ビットの base64url
@@ -70,7 +71,7 @@ std::map<std::string, Json> read_input(const Json& root) {
 	std::map<std::string, Json> out;
 	for (const auto& [key, value] : rows.items()) {
 		(void)body::token(Json{{"name", key}}, path, "name", 64);
-		if (value.is_string()) out.emplace(key, body::text(rows, path, key.c_str(), 0, 500));
+		if (value.is_string()) out.emplace(key, body::text(rows, path, key.c_str(), 0, kMaxLongText));
 		else if (value.is_boolean() || is_safe_integer(value)) out.emplace(key, value);
 		else body::fail(path + "." + key + ": expected string, integer or boolean");
 	}
@@ -194,9 +195,25 @@ Json read_evidence(const Json& root) {
 	return out;
 }
 
+AnswerText read_answer(const Json& root) {
+	const std::string path = "body.answer";
+	const auto& answer = fields::object(root, "body", "answer");
+	AnswerText out;
+	if (answer.contains("problem")) {
+		body::strict(answer, path, {"problem"});
+		out.problem = body::token(answer, path, "problem", 64);
+		return out;
+	}
+	body::strict(answer, path, {"text", "bytes", "cut"});
+	out.text = body::text(answer, path, "text", 0, kMaxAnswerText);
+	out.bytes = body::count(answer, path, "bytes", 1'000'000'000);
+	out.cut = body::boolean(answer, path, "cut");
+	return out;
+}
+
 Finish read_finish(const Json& root) {
 	const std::string top = "body";
-	body::strict(root, top, {"schemaVersion", "attemptId", "outcome", "productStarted", "exitCode", "reason", "cleanup", "finishedAt", "evidence"});
+	body::strict(root, top, {"schemaVersion", "attemptId", "outcome", "productStarted", "exitCode", "reason", "cleanup", "finishedAt", "evidence", "answer"});
 	body::schema_version(root, top);
 	Finish out;
 	out.attempt_id = body::token(root, top, "attemptId", 200);
@@ -214,6 +231,7 @@ Finish read_finish(const Json& root) {
 	if (!consistent) body::fail(path + ".remaining: does not match the state");
 	(void)body::iso_time(root, top, "finishedAt", &out.finished_at);
 	if (root.contains("evidence")) out.evidence = read_evidence(root);
+	if (root.contains("answer")) out.answer = read_answer(root);
 	return out;
 }
 
@@ -301,6 +319,6 @@ nexus::Parsed<LaunchAsk> parse_launch(std::string_view text) { return fields::pa
 nexus::Parsed<Receipt> parse_receipt(std::string_view text) { return fields::parse_with<Receipt>(text, kMaxBody, read_receipt); }
 nexus::Parsed<ClaimAsk> parse_claim(std::string_view text) { return fields::parse_with<ClaimAsk>(text, kMaxBody, read_claim); }
 nexus::Parsed<Report> parse_report(std::string_view text) { return fields::parse_with<Report>(text, kMaxBody, read_report); }
-nexus::Parsed<Finish> parse_finish(std::string_view text) { return fields::parse_with<Finish>(text, kMaxBody, read_finish); }
+nexus::Parsed<Finish> parse_finish(std::string_view text) { return fields::parse_with<Finish>(text, kMaxFinishBody, read_finish); }
 
 } // namespace concordia::session_runs

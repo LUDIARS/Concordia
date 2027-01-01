@@ -4,6 +4,7 @@
 // 拠点の登録・トークンの発行・失効は /v1/federation (http/federation_routes) から使う (計画の決定 25)。
 // 担当 guild (departments)・Villa PC との対応は Nexus 側の役割なので書かない (読めれば一覧に出す)。
 // トークンは secret-box で暗号化して保存されている。照合は復号した値と定数時間で比べる。
+// 接続の申請 (spec/feature/federation-join.md) から入った拠点には、列 scope に任せた範囲が入る。ほかの方法で登録した拠点は NULL で、今までどおり。
 #pragma once
 #include "shared/secret_box.hpp"
 
@@ -43,6 +44,7 @@ struct SiteRow {
 	std::optional<std::string> platform;
 	std::optional<std::string> villa_pc_id;	//列が無ければ nullopt
 	std::vector<std::string> departments;	//列が無い・読めなければ空
+	std::optional<std::string> scope;	//申請から入った拠点だけ
 };
 
 //Thread-safety: thread-safe (公開の操作は全部 mutex_ の中)。再入: now_sec は鍵の中で呼ぶので、そこから呼び返さない
@@ -64,6 +66,18 @@ public:
 	//active の拠点を失効させる。無い・既に失効なら false
 	bool revoke(const std::string& site_id);
 
+	//接続の申請を受ける時だけ呼ぶ。列 scope が無ければ足す
+	void open_scopes();
+	//申請から入った拠点なら任せた範囲 (語をカンマで並べた物)。ほかの拠点と、無い拠点は nullopt
+	std::optional<std::string> scope(const std::string& site_id) const;
+	//申請から入った拠点に、その範囲が任せてあるか。ほかの方法で登録した拠点は、全部任せてある
+	bool allows(const std::string& site_id, std::string_view part) const;
+	//申請から入った拠点の資格を出す。無ければ登録し、前に申請から入った拠点なら資格を入れ替える (前の物は、その場で使えない)。
+	//ほかの方法で登録した拠点には出さない。also は同じ transaction の最後に呼び、false なら全部戻す
+	std::optional<std::string> issue_joined(const std::string& site_id, const std::string& name, const std::string& scope, const std::function<bool(lapilli::sqlite::Database&)>& also);
+	//受け取りの答えが届かなかった時に、同じ物をもう 1 度返すためだけに使う。申請から入った、使える拠点の物だけ
+	std::optional<std::string> joined_token(const std::string& site_id) const;
+
 private:
 	mutable std::mutex mutex_;
 	mutable lapilli::sqlite::Database db_;
@@ -71,6 +85,7 @@ private:
 	std::function<std::int64_t()> now_sec_;
 	bool has_departments_ = false;
 	bool has_villa_pc_id_ = false;
+	bool has_scope_ = false;
 };
 
 } // namespace concordia::federation

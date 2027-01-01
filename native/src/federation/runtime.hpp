@@ -16,7 +16,9 @@
 
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -49,7 +51,14 @@ struct ChatPort {
 	std::function<void(const std::string& site_id)> on_disconnected;
 };
 
-//Thread-safety: thread-safe (送信と台帳は、口・見回りの糸から呼べる)。例外は set_chat_port・start・stop で、持ち主の 1 本の糸から呼ぶ。再入: stop を見回りの中から呼ばない (自分の糸を待つ)
+//接続の申請 (federation_join) へのつなぎ。公開の入り口から入れるのは、申請から入った拠点だけ
+struct JoinPort {
+	std::string host;	//公開の名前
+	std::uint16_t port = 0;	//公開の WSS を受ける 127.0.0.1 のポート
+	std::function<void(const std::string& site_id)> on_connected;	//申請から入った拠点がつながった。口の糸から呼ぶ
+};
+
+//Thread-safety: thread-safe (送信と台帳は、口・見回りの糸から呼べる)。例外は set_chat_port・set_join_port・start・stop で、持ち主の 1 本の糸から呼ぶ。再入: stop を見回りの中から呼ばない (自分の糸を待つ)
 class FederationRuntime {
 public:
 	//tasks は台帳の置き場。無ければメモリだけ
@@ -61,6 +70,11 @@ public:
 
 	//会話の中継をつなぐ。start の前にだけ呼べる。つながなければ、会話のフレームは静かに捨てる
 	void set_chat_port(ChatPort port);
+	//接続の申請を受ける。start の前にだけ呼べる
+	void set_join_port(JoinPort port);
+	std::uint16_t public_port() const { return listener_->public_port(); }
+	//申請から入った拠点が、つながってから申告した空きの数。申告が無ければ nullopt
+	std::optional<int> declared_capacity(const std::string& site_id) const;
 	//拠点へフレームを送る。つながっていなければ false
 	bool send(const std::string& site_id, const Frame& frame) { return listener_->send(site_id, frame); }
 	//口を開き、期限切れの見回り (5 秒ごと) を始める。実際のポートを返す
@@ -78,6 +92,9 @@ private:
 	std::unique_ptr<TaskStore> tasks_;	//ledger_ より長く生かす
 	std::function<void(const std::string&)> log_;
 	ChatPort chat_;	//start の後は変えない
+	JoinPort join_;	//同上
+	mutable std::mutex declared_mutex_;
+	std::map<std::string, int> declared_;	//申請から入った、つながっている拠点だけ
 	std::unique_ptr<FederationListener> listener_;
 	std::unique_ptr<TaskLedger> ledger_;
 	std::thread ticker_;

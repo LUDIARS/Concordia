@@ -33,6 +33,7 @@ constexpr std::size_t kMaxFrameBytes = 64 * 1024;
 constexpr std::size_t kMaxPreAuthFrameBytes = 8 * 1024;
 constexpr int kMaxPendingHandshakes = 64;
 constexpr int kMaxPendingHandshakesPerRemote = 4;
+constexpr int kMaxPublicPending = 64;	//公開の入り口の、資格を確かめる前の接続
 constexpr int kAuthFailureLimit = 5;
 constexpr std::chrono::milliseconds kAuthFailureWindow{60000};
 constexpr std::chrono::seconds kUpgradeTimeout{10};
@@ -62,7 +63,10 @@ struct FederationListener::Impl {
 	ListenerDeps deps;
 	net::io_context ioc{1};
 	tcp::acceptor acceptor{ioc};
+	tcp::acceptor public_acceptor{ioc};
 	net::steady_timer stop_timer{ioc};
+	std::optional<PublicSide> public_side;	//start の後は変えない
+	std::uint16_t public_port = 0;
 	std::optional<net::executor_work_guard<net::io_context::executor_type>> guard;
 	std::thread thread;
 
@@ -70,6 +74,9 @@ struct FederationListener::Impl {
 	bool started = false;
 	bool closing = false;
 	int pending = 0;
+	int public_pending = 0;
+	CallerLimits public_failures{5, 5.0 / 60};	//口の糸だけが触る
+	CallerLimits public_notes{1, 1.0 / 60};	//同上。断った記録は 1 分に 1 行まで
 	std::map<std::string, int> pending_by_remote;
 	std::map<std::string, AuthFailure> failures;
 	//後に置く: Impl が壊れるとき ioc より先に放す
@@ -81,7 +88,8 @@ struct FederationListener::Impl {
 	void log(const std::string& message) const {
 		if (deps.log) deps.log(message);
 	}
-	void accept();
+	void accept(tcp::acceptor& from, bool outside);
+	void open(tcp::acceptor& on, const std::string& host, std::uint16_t port);
 	void record_failure(const std::string& remote);
 	bool rate_limited(const std::string& remote);
 	void forget(const std::shared_ptr<Session>& session);
@@ -100,7 +108,10 @@ struct Session : std::enable_shared_from_this<Session> {
 	bhttp::request<bhttp::string_body> upgrade;
 	bhttp::response<bhttp::string_body> refusal;
 	net::steady_timer hello_timer;
+	const bool outside;	//公開の入り口から来た
 	std::string remote;
+	std::string peer;	//直につないできた番地
+	std::string shown_site;	//公開の入り口で、見出しの資格が通った拠点
 	std::optional<std::string> site_id;	//認証後 (口の糸だけが触る)
 	bool handshake_pending = false;
 	bool close_queued = false;
@@ -109,13 +120,22 @@ struct Session : std::enable_shared_from_this<Session> {
 	std::set<std::string> retired_noticed;
 	std::atomic<bool> open{false};
 
-	Session(FederationListener::Impl* owner, tcp::socket socket)
-		: impl(owner), ws(std::move(socket)), hello_timer(owner->ioc) {}
+	Session(FederationListener::Impl* owner, tcp::socket socket, bool from_outside)
+		: impl(owner), ws(std::move(socket)), hello_timer(owner->ioc), outside(from_outside) {}
 
 	void start() {
 		beast::error_code ec;
 		const auto endpoint = beast::get_lowest_layer(ws).socket().remote_endpoint(ec);
 		remote = ec ? std::string() : endpoint.address().to_string();
+		peer = remote;
+		if (outside) {
+			//入り口の接続は全部同じ番地なので、番地ごとには数えない
+			remote = "public entrance";
+			std::lock_guard lock(impl->mutex);
+			if (impl->public_pending >= kMaxPublicPending) return drop();
+			impl->public_pending += 1;
+			handshake_pending = true;
+		}
 		parser.header_limit(8 * 1024);
 		parser.body_limit(1024);
 		beast::get_lowest_layer(ws).expires_after(kUpgradeTimeout);
@@ -123,25 +143,78 @@ struct Session : std::enable_shared_from_this<Session> {
 			[self = shared_from_this()](beast::error_code error, std::size_t) { self->on_http(error); });
 	}
 
+	//まだ何も始めていない接続を捨てる。impl->mutex を持って呼ぶ (片付けは後で、自分の番に行う)
+	void drop() {
+		beast::error_code ignored;
+		beast::get_lowest_layer(ws).socket().close(ignored);
+		net::post(impl->ioc, [self = shared_from_this()] { self->finish(); });
+	}
+
+	void refuse(bhttp::status status, const char* why, std::int64_t wait_ms = 0) {
+		refusal = bhttp::response<bhttp::string_body>(status, upgrade.version());
+		refusal.set(bhttp::field::content_type, "application/json");
+		if (wait_ms > 0) refusal.set(bhttp::field::retry_after, std::to_string((wait_ms + 999) / 1000));
+		refusal.keep_alive(false);
+		refusal.body() = std::string(R"({"error":")") + why + "\"}";
+		refusal.prepare_payload();
+		bhttp::async_write(beast::get_lowest_layer(ws), refusal, [self = shared_from_this()](beast::error_code, std::size_t) {
+			beast::error_code ignored;
+			beast::get_lowest_layer(self->ws).socket().shutdown(tcp::socket::shutdown_both, ignored);
+			self->finish();
+		});
+	}
+
+	//公開の入り口からの要求。決めた名前だけを受け、ブラウザ (Origin が付く) は相手にしない。通ったら true、だめなら断り終えている
+	bool admit_outside() {
+		if (upgrade.count(bhttp::field::host) != 1 || upgrade[bhttp::field::host] != impl->public_side->host || upgrade.count(bhttp::field::origin) != 0 || upgrade.target() != "/federation/ws") {
+			refuse(bhttp::status::not_found, "not found");
+			return false;
+		}
+		lapilli::http::Headers headers;
+		for (const auto& field : upgrade) headers.emplace_back(field.name_string(), field.value());
+		const auto caller = entrance_caller(peer, headers);
+		if (!caller) {
+			note_refused("the entrance did not say who is connecting (cf-connecting-ip)");
+			refuse(bhttp::status::forbidden, "not_allowed");
+			return false;
+		}
+		//資格の確かめは 101 の前。値は記録にも答えにも出さない
+		constexpr std::string_view kBearer = "Bearer ";
+		const std::string_view given = upgrade.count(bhttp::field::authorization) == 1 ? std::string_view(upgrade[bhttp::field::authorization]) : std::string_view();
+		const std::string site = upgrade.count("x-concordia-site-id") == 1 ? std::string(upgrade["x-concordia-site-id"]) : std::string();
+		bool ok = false;
+		try {
+			ok = given.starts_with(kBearer) && impl->public_side->verify_token && impl->public_side->verify_token(site, given.substr(kBearer.size()));
+		} catch (const std::exception& error) {
+			impl->log(std::string("federation credential check failed: ") + error.what());
+			refuse(bhttp::status::service_unavailable, "unavailable");
+			return false;
+		}
+		if (!ok) {
+			const auto wait = impl->public_failures.take(*caller, steady_ms());
+			note_refused("invalid site credentials");
+			if (wait > 0) refuse(bhttp::status::too_many_requests, "rate_limited", wait);
+			else refuse(bhttp::status::unauthorized, "invalid_credentials");
+			return false;
+		}
+		shown_site = site;
+		settle_handshake();
+		return true;
+	}
+	static std::int64_t steady_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+	//断った理由。外の人が送った値は書かない
+	void note_refused(const std::string& why) {
+		if (impl->public_notes.take(why, steady_ms()) == 0) impl->log("federation public entrance refused a connection: " + why + " (logged once a minute)");
+	}
+
 	void on_http(beast::error_code ec) {
 		if (ec) return finish();
 		upgrade = parser.release();
 		const std::string target(upgrade.target());
 		const std::string path = target.substr(0, target.find('?'));
-		if (!websocket::is_upgrade(upgrade) || path != "/federation/ws") {
-			//連合の口は WebSocket だけ。HTTP の要求には何も生やさない (/v1 へ通す道の禁止)
-			refusal = bhttp::response<bhttp::string_body>(bhttp::status::not_found, upgrade.version());
-			refusal.set(bhttp::field::content_type, "application/json");
-			refusal.keep_alive(false);
-			refusal.body() = R"({"error":"federation endpoint is WebSocket only"})";
-			refusal.prepare_payload();
-			bhttp::async_write(beast::get_lowest_layer(ws), refusal, [self = shared_from_this()](beast::error_code, std::size_t) {
-				beast::error_code ignored;
-				beast::get_lowest_layer(self->ws).socket().shutdown(tcp::socket::shutdown_both, ignored);
-				self->finish();
-			});
-			return;
-		}
+		//連合の口は WebSocket だけ。HTTP の要求には何も生やさない (/v1 へ通す道の禁止)
+		if (!websocket::is_upgrade(upgrade) || path != "/federation/ws") return refuse(bhttp::status::not_found, "federation endpoint is WebSocket only");
+		if (outside && !admit_outside()) return;
 		beast::get_lowest_layer(ws).expires_never();
 		websocket::stream_base::timeout timeout{};
 		timeout.handshake_timeout = std::chrono::seconds(10);
@@ -162,6 +235,8 @@ struct Session : std::enable_shared_from_this<Session> {
 			if (impl->closing) {
 				refused = "hq shutting down";
 				refused_code = websocket::close_code::going_away;
+			} else if (outside) {
+				//数は start で数え、資格が通った所で戻した
 			} else if (!impl->options.allow_any_remote && !is_allowed_federation_remote(remote)) {
 				//CC-FED-T2: 平文 ws を許すのは tailnet の内側だけなので、それ以外の接続元は hello の前に切る
 				refused = "remote not allowed";
@@ -215,13 +290,17 @@ struct Session : std::enable_shared_from_this<Session> {
 		if (!handshake_pending) return;
 		handshake_pending = false;
 		std::lock_guard lock(impl->mutex);
+		if (outside) {
+			impl->public_pending -= 1;
+			return;
+		}
 		impl->pending -= 1;
 		const auto it = impl->pending_by_remote.find(remote);
 		if (it != impl->pending_by_remote.end() && --it->second <= 0) impl->pending_by_remote.erase(it);
 	}
 
 	void refuse_before_hello(ErrorCode code, const std::string& message, const std::string& reason) {
-		{
+		if (!outside) {
 			std::lock_guard lock(impl->mutex);
 			impl->record_failure(remote);
 		}
@@ -298,7 +377,8 @@ struct Session : std::enable_shared_from_this<Session> {
 			refuse_before_hello(ErrorCode::AuthFailed, "hello required first", "hello required");
 			return;
 		}
-		const bool ok = impl->deps.verify_token && impl->deps.verify_token(hello->site_id, hello->token);
+		const auto& verify = outside ? impl->public_side->verify_token : impl->deps.verify_token;
+		const bool ok = (!outside || hello->site_id == shown_site) && verify && verify(hello->site_id, hello->token);
 		if (!ok) {
 			impl->log("federation auth failed (remote " + remote + ", site " + hello->site_id + ")");
 			refuse_before_hello(ErrorCode::AuthFailed, "invalid site credentials", "auth failed");
@@ -409,18 +489,29 @@ struct Session : std::enable_shared_from_this<Session> {
 	}
 };
 
-void FederationListener::Impl::accept() {
-	acceptor.async_accept(ioc, [this](beast::error_code ec, tcp::socket socket) {
+void FederationListener::Impl::accept(tcp::acceptor& from, bool outside) {
+	from.async_accept(ioc, [this, &from, outside](beast::error_code ec, tcp::socket socket) {
 		if (!ec) {
-			auto session = std::make_shared<Session>(this, std::move(socket));
+			auto session = std::make_shared<Session>(this, std::move(socket), outside);
 			{
 				std::lock_guard lock(mutex);
 				all.insert(session);
 			}
 			session->start();
 		}
-		if (acceptor.is_open()) accept();
+		if (from.is_open()) accept(from, outside);
 	});
+}
+
+void FederationListener::Impl::open(tcp::acceptor& on, const std::string& host, std::uint16_t port) {
+	tcp::resolver resolver(ioc);
+	const auto results = resolver.resolve(host, std::to_string(port), tcp::resolver::passive);
+	if (results.empty()) throw std::runtime_error("cannot resolve " + host);
+	const tcp::endpoint endpoint = results.begin()->endpoint();
+	on.open(endpoint.protocol());
+	on.set_option(net::socket_base::reuse_address(true));
+	on.bind(endpoint);
+	on.listen(net::socket_base::max_listen_connections);
 }
 
 void FederationListener::Impl::record_failure(const std::string& remote) {
@@ -461,6 +552,14 @@ void FederationListener::set_chat_handler(std::function<void(const std::string& 
 	impl_->deps.on_chat_frame = std::move(handler);
 }
 
+void FederationListener::set_public_side(PublicSide side) {
+	std::lock_guard lock(impl_->mutex);
+	if (impl_->started) throw std::logic_error("federation listener: the public side must be set before start");
+	impl_->public_side = std::move(side);
+}
+
+std::uint16_t FederationListener::public_port() const { return impl_->public_port; }
+
 std::uint16_t FederationListener::start() {
 	auto& impl = *impl_;
 	{
@@ -469,20 +568,18 @@ std::uint16_t FederationListener::start() {
 		impl.started = true;
 	}
 	try {
-		tcp::resolver resolver(impl.ioc);
-		const auto results = resolver.resolve(impl.options.host, std::to_string(impl.options.port), tcp::resolver::passive);
-		if (results.empty()) throw std::runtime_error("cannot resolve " + impl.options.host);
-		const tcp::endpoint endpoint = results.begin()->endpoint();
-		impl.acceptor.open(endpoint.protocol());
-		impl.acceptor.set_option(net::socket_base::reuse_address(true));
-		impl.acceptor.bind(endpoint);
-		impl.acceptor.listen(net::socket_base::max_listen_connections);
+		impl.open(impl.acceptor, impl.options.host, impl.options.port);
+		if (impl.public_side) {
+			impl.open(impl.public_acceptor, "127.0.0.1", impl.public_side->port);
+			impl.public_port = impl.public_acceptor.local_endpoint().port();
+		}
 	} catch (const std::exception& error) {
 		throw std::runtime_error("federation listener: " + std::string(error.what()));
 	}
 	const auto port = impl.acceptor.local_endpoint().port();
 	impl.guard.emplace(net::make_work_guard(impl.ioc));
-	impl.accept();
+	impl.accept(impl.acceptor, false);
+	if (impl.public_side) impl.accept(impl.public_acceptor, true);
 	impl.thread = std::thread([&impl] {
 		//接続の中で受け止めきれなかった失敗で、Concordia 全体を落とさない
 		for (;;) {
@@ -550,6 +647,7 @@ void FederationListener::stop() {
 	net::post(impl.ioc, [&impl] {
 		beast::error_code ignored;
 		impl.acceptor.close(ignored);
+		impl.public_acceptor.close(ignored);
 		std::vector<std::shared_ptr<Session>> sessions;
 		{
 			std::lock_guard lock(impl.mutex);

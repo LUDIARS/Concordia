@@ -158,9 +158,9 @@ std::string style() { return std::string(kStyle) + std::string(web::screen_bar_s
 
 } // namespace
 
-std::string fronts_page(bool loops, bool operations) {
+std::string fronts_page(bool loops, bool operations, bool joins) {
 	return "<!doctype html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>個人の画面</title><style>" + style() + "</style></head><body>" +
-		web::screen_bar(web::Screen::fronts, {.loops = loops, .operations = operations, .fronts = true}) + kBody + "<script>" + kScript + "</script></body></html>\n";
+		web::screen_bar(web::Screen::fronts, {.loops = loops, .operations = operations, .fronts = true, .joins = joins}) + kBody + "<script>" + kScript + "</script></body></html>\n";
 }
 
 std::string fronts_policy() {

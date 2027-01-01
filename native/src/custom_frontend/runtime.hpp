@@ -19,6 +19,7 @@ public:
 		WorkflowPort workflows;	//運営エンジンを動かしていなければ空
 		bool loops_page = false;
 		bool operations_page = false;
+		bool joins_page = false;
 		std::chrono::milliseconds push_every{5'000};
 		org::Clock clock;
 		std::function<void(const std::string&)> log;

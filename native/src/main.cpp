@@ -53,6 +53,7 @@
 #include "conflux/merge_return.hpp"
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
+#include "federation_join/runtime.hpp"
 #include "control_cards/reminder.hpp"
 #include "cron/sources.hpp"
 #include "deploy/checkout_deploy.hpp"
@@ -3147,6 +3148,7 @@ int main(int argc, char** argv) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
+	const auto cut_site = deps.federation_sites.disconnect_site;	//拠点の接続を切り、写しも片付ける (接続の申請も使う)
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -3238,6 +3240,24 @@ int main(int argc, char** argv) {
 			return 2;
 		}
 	}
+	//まだ登録の無い拠点からの接続の申請 (spec/feature/federation-join.md)。3 つの設定がそろった時だけ開く
+	std::optional<federation_join::JoinConfig> join_config;
+	{
+		auto read = federation_join::read_join_config(env);
+		if (!read) {
+			std::cerr << "concordia: " << read.error() << "\n";
+			return 2;
+		}
+		join_config = *read;
+		if (join_config && !(kept_db_path && sso_config && federation_runtime)) {
+			std::cerr << "concordia: CONCORDIA_FEDERATION_ENTRANCE_URL needs CONCORDIA_DB_PATH, CONCORDIA_FEDERATION_LISTEN=1 and the Cernere login (CONCORDIA_WEB_PUBLIC_HOST)\n";
+			return 2;
+		}
+		if (join_config && join_config->url.host == sso_config->public_host) {
+			std::cerr << "concordia: CONCORDIA_FEDERATION_ENTRANCE_URL must not be the public host of the screens\n";
+			return 2;
+		}
+	}
 	//運営エンジン (ANA-Cc、spec/feature/ana-cc.md §5)。CONCORDIA_ANA=1 のときだけ組み立て、/ana と /v1/ana の要求をここで分ける。
 	//  始めるのは待ち受けの後。設定が壊れていれば起動しない
 	std::unique_ptr<ana::surface::Runtime> ana_runtime;
@@ -3257,6 +3277,7 @@ int main(int argc, char** argv) {
 			ana_deps.web_base = sso_config && (*ana_config)->public_host ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
 			ana_deps.loops_page = loops_runtime != nullptr;
 			ana_deps.fronts_page = front_config.has_value();
+			ana_deps.joins_page = join_config.has_value();
 			ana_deps.jobs = session_run_runtime ? &session_run_runtime->ledger() : nullptr;
 			ana_deps.owner = mode.owner_cernere_user_id.value_or("");
 			ana_deps.log = log;
@@ -3282,13 +3303,25 @@ int main(int argc, char** argv) {
 			front_runtime = std::make_unique<custom_frontend::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *front_config,
 				custom_frontend::Runtime::Parts{.public_host = sso_config->public_host,
 					.dispatch = [&routes](const lapilli::http::ServerRequest& request, const http::RequestContext& context) { return routes.handle(request, context); },
-					.workflows = std::move(workflows), .loops_page = loops_runtime != nullptr, .operations_page = ana_runtime && ana_runtime->config().public_host,
+					.workflows = std::move(workflows), .loops_page = loops_runtime != nullptr, .operations_page = ana_runtime && ana_runtime->config().public_host, .joins_page = join_config.has_value(),
 					.clock = {shared::now_ms, shared::random_uuid}, .log = log});
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: custom frontends: " << error.what() << "\n";
 			return 2;
 		}
 		handler = front_runtime->wrap(access, std::move(handler));
+	}
+	std::unique_ptr<federation_join::Runtime> join_runtime;
+	if (join_config) {
+		try {
+			join_runtime = std::make_unique<federation_join::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *join_config,
+				federation_join::Runtime::Parts{.federation = federation_runtime.get(), .public_host = sso_config->public_host, .disconnect = cut_site, .loops_page = loops_runtime != nullptr,
+					.operations_page = ana_runtime && ana_runtime->config().public_host, .fronts_page = front_config.has_value(), .clock = {shared::now_ms, shared::random_uuid}, .log = log});
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: federation join: " << error.what() << "\n";
+			return 2;
+		}
+		handler = join_runtime->wrap(access, std::move(handler));
 	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
 	if (cron_runtime) handler = cron_runtime->wrap(std::move(handler));	//外部エージェントは専用の鍵で来るので、SSO より前
@@ -3326,6 +3359,15 @@ int main(int argc, char** argv) {
 	if (ana_runtime) {
 		try {
 			ana_runtime->start();
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 1;
+		}
+	}
+	if (join_runtime) {
+		try {
+			join_runtime->start();
+			std::cerr << "concordia: takes connection requests from " << join_config->url.base << " on 127.0.0.1:" << join_config->port << " and their links on 127.0.0.1:" << join_config->ws_port << " (put the TLS entrance in front of them)\n";
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << error.what() << "\n";
 			return 1;
@@ -3387,6 +3429,7 @@ int main(int argc, char** argv) {
 	server.run();
 	//Excubitor の終わりを待っている列を起こす。続きは、控えた仕事から次の起動で行う
 	if (front_runtime) front_runtime->stop();
+	if (join_runtime) join_runtime->stop();
 	if (gate_runtime) gate_runtime->stop();
 	if (chain_runtime) chain_runtime->stop();
 	slack_switch.stop();

@@ -10,7 +10,7 @@ Runtime::Runtime(lapilli::sqlite::Database db, const FrontConfig& config, Parts 
 	  reader_(parts.dispatch, parts.workflows, parts.clock.now_ms),
 	  service_({.screens_url = "https://" + parts.public_host, .now_ms = parts.clock.now_ms, .log = parts.log}, book_, reader_),
 	  gate_({.url = config.url, .port = config.port, .authorize_url = "https://" + parts.public_host + "/fronts/authorize", .push_every = parts.push_every, .now_ms = parts.clock.now_ms, .log = parts.log}, book_, service_),
-	  screens_({.front_url = config.url.base, .loops_page = parts.loops_page, .operations_page = parts.operations_page, .now_ms = parts.clock.now_ms}, book_, gate_, parts.workflows),
+	  screens_({.front_url = config.url.base, .loops_page = parts.loops_page, .operations_page = parts.operations_page, .joins_page = parts.joins_page, .now_ms = parts.clock.now_ms}, book_, gate_, parts.workflows),
 	  lane_(2, 32),
 	  sweeper_("front sweep", std::chrono::hours(1), [this] { book_.sweep(); }, parts.log, true) {}
 

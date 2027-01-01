@@ -75,7 +75,8 @@ FederationRuntime::FederationRuntime(FederationEnv env, std::unique_ptr<SitesRep
 	deps.verify_token = [this](const std::string& id, std::string_view token) { return sites_->verify_token(id, token); };
 	deps.on_connected = [this](const HelloFrame& hello) {
 		sites_->touch_connected(hello.site_id, hello.site_version, hello.platform);
-		if (chat_.on_connected) chat_.on_connected(hello.site_id);
+		if (join_.on_connected && sites_->scope(hello.site_id)) join_.on_connected(hello.site_id);
+		if (chat_.on_connected && sites_->allows(hello.site_id, "sessions")) chat_.on_connected(hello.site_id);
 	};
 	deps.on_seen = [this](const std::string& id) { sites_->touch_seen(id); };
 	deps.on_task_frame = [this](const std::string& id, const Frame& frame) {
@@ -84,10 +85,24 @@ FederationRuntime::FederationRuntime(FederationEnv env, std::unique_ptr<SitesRep
 			if (log_) log_("federation task frame ignored for inactive site " + id);
 			return;
 		}
+		//申請から入った拠点は、作業を任せるまで、空きの申告を見せるだけにする
+		if (!sites_->allows(id, "tasks")) {
+			const auto* claim = std::get_if<TaskClaimFrame>(&frame);
+			if (claim) {
+				const std::lock_guard lock(declared_mutex_);
+				declared_[id] = claim->capacity;
+			}
+			if (log_ && (!claim || claim->capacity > 0)) log_("federation " + std::string(frame_type(frame)) + " not accepted: site " + id + " may only connect");
+			return;
+		}
 		ledger_->handle_frame(id, frame);
 	};
 	deps.on_detached = [this](const std::string& id) {
 		ledger_->detach(id);
+		{
+			const std::lock_guard lock(declared_mutex_);
+			declared_.erase(id);
+		}
 		if (chat_.on_disconnected) chat_.on_disconnected(id);
 	};
 	deps.log = log_;
@@ -99,9 +114,21 @@ FederationRuntime::~FederationRuntime() { stop(); }
 void FederationRuntime::set_chat_port(ChatPort port) {
 	//口が動いていれば、ここで投げる (つなぎを差し替えない)
 	listener_->set_chat_handler([this](const std::string& id, const Frame& frame) {
-		if (chat_.on_frame && sites_->is_active(id)) chat_.on_frame(id, frame);
+		if (chat_.on_frame && sites_->is_active(id) && sites_->allows(id, "sessions")) chat_.on_frame(id, frame);
 	});
 	chat_ = std::move(port);
+}
+
+void FederationRuntime::set_join_port(JoinPort port) {
+	//ほかの方法で登録した拠点の資格は、公開の入り口では使えない (今までどおり tailnet から入る)
+	listener_->set_public_side({.host = port.host, .port = port.port, .verify_token = [this](const std::string& id, std::string_view token) { return sites_->scope(id).has_value() && sites_->verify_token(id, token); }});
+	join_ = std::move(port);
+}
+
+std::optional<int> FederationRuntime::declared_capacity(const std::string& site_id) const {
+	const std::lock_guard lock(declared_mutex_);
+	const auto found = declared_.find(site_id);
+	return found == declared_.end() ? std::nullopt : std::optional(found->second);
 }
 
 std::uint16_t FederationRuntime::start() {

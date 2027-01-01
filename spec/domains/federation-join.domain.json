@@ -1,0 +1,15 @@
+{
+  "name": "federation-join",
+  "description": "拠点からの接続の申請 (C++ 版だけ)。まだ登録の無い拠点の申請の控え、申請・問い合わせ・受け取りの専用の口、人が認める画面を持つ。拠点の台帳と WebSocket の枠は federation、人のログインは web-access (Cernere) が持つ。",
+  "membership": [
+    { "pathPattern": "(^|/)native/src/federation_join/" },
+    { "pathPattern": "(^|/)native/tests/federation_join/" },
+    { "pathPattern": "(^|/)native/tests/e2e/federation_join\\.mjs$" },
+    { "pathPattern": "(^|/)spec/feature/federation-join\\.md$" }
+  ],
+  "specRefs": [
+    "spec/feature/federation-join.md"
+  ],
+  "presetRules": [],
+  "templateRules": []
+}

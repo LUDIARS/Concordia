@@ -29,15 +29,6 @@ ServerResponse private_json(int status, const Json& body) {
 	return response;
 }
 
-//Cernere でログインした組織の管理者 (役割は入口が確かめた後)。Cookie だけで動くので、同じオリジンの画面からの送信だけを、その人の操作とする
-std::expected<std::string, ServerResponse> signed_in(const ServerRequest& request, const RequestContext& context) {
-	if (context.client || context.assistant) return std::unexpected(error_response(403, "human_only"));
-	if (!context.public_side || !context.web_identity) return std::unexpected(error_response(403, "cernere_login_required"));
-	const auto host = request.header("host").value_or("");
-	if (request.header("sec-fetch-site") != std::optional<std::string>("same-origin") || request.header("origin") != std::optional("https://" + host)) return std::unexpected(error_response(403, "same_origin_only"));
-	return context.web_identity->user_id;
-}
-
 //頼みの中身。画面から直に送る物も、端末からの物も、この形にそろえてから行う
 struct Ask {
 	std::string action;
@@ -130,7 +121,7 @@ ServerResponse handle_requests(const WorkerTokenRouteDeps& deps, const ServerReq
 		const auto ask = parts.size() == 1 ? deps.request_of(parts[0]) : std::nullopt;
 		return ask ? private_json(200, *ask) : error_response(404, "request_not_found");
 	}
-	const auto by = signed_in(request, context);
+	const auto by = person_on_screen(request, context);
 	if (!by) return by.error();
 	if (parts.size() != 2 || (parts[1] != "approve" && parts[1] != "decline")) return error_response(404, "not_found");
 	Json outcome;
@@ -199,7 +190,7 @@ std::optional<ServerResponse> handle_worker_tokens(const WorkerTokenRouteDeps& d
 		return parts.empty() ? private_json(200, Json{{"ok", true}, {"workers", deps.list()}}) : error_response(404, "not_found");
 	}
 	if (request.method != "POST") return error_response(405, "method_not_allowed");
-	const auto by = signed_in(request, context);
+	const auto by = person_on_screen(request, context);
 	if (!by) return by.error();
 	if (parts.empty()) return direct(deps, read_ask("issue", *body), *by);
 	if (parts.size() == 1 && parts[0] == "revoke-issued-by") {

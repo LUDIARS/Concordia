@@ -82,15 +82,29 @@ std::vector<nexus::SessionView> own_sessions(const SessionChatRouteDeps& deps, c
 	return sessions;
 }
 
+//Cc の AI との会話の様子。観測に出ないので、開いた時の答えと、今届いている物から決める
+std::string opened_state(const SessionChatRouteDeps& deps, const interfaces::OpenedChat& chat) {
+	if (!deps.relay->connected(chat.site_id)) return "unknown";
+	if (const auto live = deps.relay->live_state(chat.site_id, chat.run_id)) return live->empty() ? "open" : *live;
+	return chat.doubted ? "unknown" : "open";
+}
+
 ServerResponse list(const SessionChatRouteDeps& deps, const Caller& caller) {
 	const auto titles = deps.titles ? deps.titles() : std::map<std::pair<std::string, std::string>, std::string>{};
 	Json items = Json::array();
-	auto opened = deps.passes ? deps.passes->opened_by(caller.user_id) : std::vector<std::pair<std::string, std::string>>{};
+	auto opened = deps.passes ? deps.passes->opened_by(caller.user_id) : std::vector<interfaces::OpenedChat>{};
+	const auto now = deps.now_ms();
 	for (const auto& session : own_sessions(deps, caller)) {
 		const auto& o = session.observation;
-		const auto mine = std::find(opened.begin(), opened.end(), std::pair{session.site_id, o.native_session_id});
+		const auto mine = std::find_if(opened.begin(), opened.end(), [&](const auto& chat) { return chat.site_id == session.site_id && chat.run_id == o.native_session_id; });
 		const bool assistant = mine != opened.end();
-		if (assistant) opened.erase(mine);
+		std::string state = session.stale ? "unknown" : o.state;
+		std::optional<std::string> opened_at;
+		if (assistant) {
+			if (session.stale) state = opened_state(deps, *mine);
+			opened_at = shared::format_iso_ms(now - mine->age_ms);
+			opened.erase(mine);
+		}
 		if (finished(o.state)) {
 			if (assistant) deps.passes->close(session.site_id, o.native_session_id);
 			continue;
@@ -98,15 +112,16 @@ ServerResponse list(const SessionChatRouteDeps& deps, const Caller& caller) {
 		const auto title = titles.find({session.site_id, o.native_session_id});
 		const auto observed = shared::parse_iso_ms(o.observed_at);
 		items.push_back(Json{{"site_id", session.site_id}, {"run_id", o.native_session_id}, {"title", title == titles.end() ? Json(nullptr) : Json(title->second)},
-			{"project", nullable(o.project_key)}, {"provider", o.provider}, {"state", session.stale ? "unknown" : o.state},
+			{"project", nullable(o.project_key)}, {"provider", o.provider}, {"state", state},
 			{"connected", deps.relay->connected(session.site_id)}, {"observed_at", observed ? Json(shared::format_iso_ms(*observed)) : Json(nullptr)},
 			{"assistant", assistant}});
+		if (opened_at) items.back()["opened_at"] = *opened_at;
 	}
-	//開いたばかりで、まだ観測に出ていない会話
-	for (const auto& [site, run] : opened) {
-		if (!caller.owns(site)) continue;
-		items.push_back(Json{{"site_id", site}, {"run_id", run}, {"title", nullptr}, {"project", nullptr}, {"provider", nullptr}, {"state", "unknown"},
-			{"connected", deps.relay->connected(site)}, {"observed_at", nullptr}, {"assistant", true}});
+	//観測に出ていない会話
+	for (const auto& chat : opened) {
+		if (!caller.owns(chat.site_id)) continue;
+		items.push_back(Json{{"site_id", chat.site_id}, {"run_id", chat.run_id}, {"title", nullptr}, {"project", nullptr}, {"provider", nullptr}, {"state", opened_state(deps, chat)},
+			{"connected", deps.relay->connected(chat.site_id)}, {"observed_at", nullptr}, {"assistant", true}, {"opened_at", shared::format_iso_ms(now - chat.age_ms)}});
 	}
 	return reply(200, Json{{"items", std::move(items)}});
 }
@@ -137,6 +152,7 @@ ServerResponse read(const SessionChatRouteDeps& deps, const ServerRequest& reque
 	const auto reading = deps.relay->read(run.site, run.run, caller.user_id, after);
 	if (reading.outcome == nexus::SessionChatReading::Outcome::SiteOffline) return refuse(503, "site_offline");
 	if (reading.outcome == nexus::SessionChatReading::Outcome::TooMany) return refuse(429, "too_many_sessions");
+	if (deps.passes && reading.status == "live") deps.passes->confirm(run.site, run.run);
 	Json messages = Json::array();
 	for (const auto& message : reading.log.messages) messages.push_back(federation::chat_message_json(message));
 	return reply(200, Json{{"status", reading.status}, {"closed_reason", nullable(reading.closed_reason)}, {"state", nullable(reading.state ? reading.state : run.state)},

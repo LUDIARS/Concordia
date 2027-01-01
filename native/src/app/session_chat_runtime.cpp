@@ -39,7 +39,10 @@ void SessionChatRuntime::connect(http::RouteDeps& deps, federation::FederationRu
 	}
 	relay_ = std::make_shared<nexus::SessionChatRelay>(std::move(relay_deps), nexus::SessionChatLimits{});
 	federation::ChatPort port;
-	port.on_connected = [relay = relay_](const std::string& site_id) { relay->site_connected(site_id); };
+	port.on_connected = [relay = relay_, passes = passes_](const std::string& site_id) {
+		if (passes) passes->doubt_site(site_id);
+		relay->site_connected(site_id);
+	};
 	port.on_frame = [relay = relay_](const std::string& site_id, const federation::Frame& frame) { relay->receive(site_id, frame); };
 	port.on_disconnected = [relay = relay_](const std::string& site_id) { relay->site_disconnected(site_id); };
 	federation->set_chat_port(std::move(port));

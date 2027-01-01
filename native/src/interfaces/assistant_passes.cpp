@@ -4,6 +4,7 @@
 #include <lapilli/crypto.hpp>
 
 #include <algorithm>
+#include <tuple>
 
 namespace concordia::interfaces {
 
@@ -18,7 +19,7 @@ std::optional<std::string> AssistantPasses::issue(const std::string& site_id, co
 	sweep(now);
 	const auto own = std::count_if(passes_.begin(), passes_.end(), [&](const auto& item) { return item.second.scope.user_id == scope.user_id; });
 	if (passes_.size() >= kTotal || static_cast<std::size_t>(own) >= kPerUser) return std::nullopt;
-	passes_.emplace(lapilli::crypto::sha256_hex(token), Pass{site_id, request_id, std::nullopt, scope, now});
+	passes_.emplace(lapilli::crypto::sha256_hex(token), Pass{site_id, request_id, std::nullopt, scope, now, now, false});
 	return token;
 }
 
@@ -28,6 +29,7 @@ void AssistantPasses::settle(const std::string& site_id, const std::string& requ
 		auto& pass = item.second;
 		if (pass.site_id != site_id || pass.request_id != request_id || pass.run_id) return false;
 		pass.run_id = run_id;
+		pass.opened_at_ms = now_ms_();
 		return !run_id;
 	});
 }
@@ -73,15 +75,30 @@ std::optional<std::string> AssistantPasses::opener(const std::string& site_id, c
 	return std::nullopt;
 }
 
-std::vector<std::pair<std::string, std::string>> AssistantPasses::opened_by(const std::string& user_id) {
+std::vector<OpenedChat> AssistantPasses::opened_by(const std::string& user_id) {
 	const std::lock_guard lock(mutex_);
-	sweep(now_ms_());
-	std::vector<std::pair<std::string, std::string>> out;
+	const auto now = now_ms_();
+	sweep(now);
+	std::vector<OpenedChat> out;
 	for (const auto& [hash, pass] : passes_) {
-		if (pass.run_id && pass.scope.user_id == user_id) out.emplace_back(pass.site_id, *pass.run_id);
+		if (pass.run_id && pass.scope.user_id == user_id) out.push_back({pass.site_id, *pass.run_id, now - pass.opened_at_ms, pass.doubted});
 	}
-	std::sort(out.begin(), out.end());
+	std::sort(out.begin(), out.end(), [](const OpenedChat& a, const OpenedChat& b) { return std::tie(a.site_id, a.run_id) < std::tie(b.site_id, b.run_id); });
 	return out;
+}
+
+void AssistantPasses::doubt_site(const std::string& site_id) {
+	const std::lock_guard lock(mutex_);
+	for (auto& [hash, pass] : passes_) {
+		if (pass.site_id == site_id) pass.doubted = pass.run_id.has_value();
+	}
+}
+
+void AssistantPasses::confirm(const std::string& site_id, const std::string& run_id) {
+	const std::lock_guard lock(mutex_);
+	for (auto& [hash, pass] : passes_) {
+		if (pass.site_id == site_id && pass.run_id == run_id) pass.doubted = false;
+	}
 }
 
 } // namespace concordia::interfaces

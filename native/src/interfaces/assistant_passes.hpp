@@ -12,7 +12,6 @@
 #include <mutex>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace concordia::interfaces {
@@ -22,6 +21,14 @@ struct AssistantScope {
 	std::string user_id;
 	bool public_side = false;
 	bool reads_pages = false;	//本人が、管理者か手元の loopback だけに見せる口を読めるか
+};
+
+//本人が開いた会話
+struct OpenedChat {
+	std::string site_id;
+	std::string run_id;
+	std::int64_t age_ms = 0;	//開いてからの長さ
+	bool doubted = false;	//拠点がつながり直してから、会話が続いていると分かっていない
 };
 
 class AssistantPasses {
@@ -46,8 +53,12 @@ public:
 	std::optional<AssistantScope> find(const std::string& token);
 	//この会話を開いた人。Cc の AI との会話でなければ nullopt
 	std::optional<std::string> opener(const std::string& site_id, const std::string& run_id);
-	//その人が開いた会話 (拠点と走行)
-	std::vector<std::pair<std::string, std::string>> opened_by(const std::string& user_id);
+	//その人が開いた会話 (拠点と走行の順)
+	std::vector<OpenedChat> opened_by(const std::string& user_id);
+	//拠点がつながり直した。Nexus が起動し直していれば会話は消えているので、確かめるまで疑う
+	void doubt_site(const std::string& site_id);
+	//会話が続いていると分かった
+	void confirm(const std::string& site_id, const std::string& run_id);
 
 private:
 	struct Pass {
@@ -56,6 +67,8 @@ private:
 		std::optional<std::string> run_id;
 		AssistantScope scope;
 		std::int64_t used_at_ms = 0;
+		std::int64_t opened_at_ms = 0;
+		bool doubted = false;
 	};
 	void sweep(std::int64_t now);	//mutex_ を持って呼ぶ
 

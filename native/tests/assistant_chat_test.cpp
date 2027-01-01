@@ -6,6 +6,7 @@
 #include "http/admin_guard.hpp"
 #include "interfaces/mcp.hpp"
 #include "interfaces/remote.hpp"
+#include "shared/iso_time.hpp"
 #include "nexus/assistant_guide.hpp"
 #include "proposals/device_keys.hpp"
 #include "proposals/service.hpp"
@@ -276,6 +277,44 @@ LAPILLI_TEST("資格: 本人が開いている間だけ効き、会話の終わ�
 	for (std::size_t i = 1; i < interfaces::AssistantPasses::kPerUser; ++i) (void)f.open(signed_in("user-a"), "site-a", "many-" + std::to_string(i));
 	LAPILLI_CHECK_EQ(f.post(kSessions, {{"request_id", "co-more"}}).error(), std::string("too_many_sessions"));
 	LAPILLI_CHECK_EQ(f.post(kSessions, {{"request_id", "co-first"}}).status, 200);	//聞き直しは数えない
+}
+
+LAPILLI_TEST("一覧: 観測に出ない会話も、開いた時刻と様子が分かる。つながり直したら、続いていると分かるまで不明") {
+	Fixture f;
+	const auto row = [&f] { return f.get("/v1/chat/sessions").body.at("items").at(0); };
+	(void)f.open();
+	f.now += 60'000;
+	f.steady += 60'000;
+	auto item = row();
+	LAPILLI_CHECK_EQ(item.at("opened_at"), Json(shared::format_iso_ms(kNow)));
+	LAPILLI_CHECK_EQ(item.at("title"), Json(nullptr));	//本文から題を作らない
+	LAPILLI_CHECK_EQ(item.at("state"), Json("open"));
+	const auto snapshot = [&f](const char* state) {
+		LAPILLI_CHECK_EQ(f.get("/v1/chat/sessions/site-a/chat-1").status, 200);
+		f.receive("site-a", {{"type", "chat-snapshot"}, {"request_id", f.sent.back().second.at("request_id")}, {"run_id", "chat-1"}, {"state", state}, {"messages", Json::array()}, {"more", false}, {"truncated", false}});
+	};
+	snapshot("active");
+	LAPILLI_CHECK_EQ(row().at("state"), Json("active"));
+
+	f.relay.site_disconnected("site-a");
+	LAPILLI_CHECK_EQ(row().at("state"), Json("unknown"));
+	f.passes.doubt_site("site-a");	//つながり直し (組み立ては app/session_chat_runtime)
+	f.relay.site_connected("site-a");
+	f.steady += 31'000;	//誰も見ていない
+	f.relay.tick();
+	LAPILLI_CHECK_EQ(row().at("state"), Json("unknown"));
+	snapshot("idle");
+	LAPILLI_CHECK_EQ(f.get("/v1/chat/sessions/site-a/chat-1").body.at("status"), Json("live"));
+	LAPILLI_CHECK_EQ(row().at("state"), Json("idle"));
+	f.steady += 31'000;
+	f.relay.tick();
+	LAPILLI_CHECK_EQ(row().at("state"), Json("open"));
+	//観測があれば観測が先。途絶えたら、会話の側で分かる様子に戻る
+	f.observations.apply("site-a", observed({{"chat-1", "waiting"}, {"run-1", "active"}}), f.now);
+	LAPILLI_CHECK_EQ(row().at("state"), Json("waiting"));
+	for (const auto& other : f.get("/v1/chat/sessions").body.at("items")) {
+		if (other.at("run_id") == Json("run-1")) LAPILLI_CHECK(!other.contains("opened_at"));	//ほかのセッションの形は変えない
+	}
 }
 
 LAPILLI_TEST("作業を頼まれたら提案を 1 件作り、人の承認を待つ。同じ番号は 1 度だけ") {

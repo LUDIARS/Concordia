@@ -35,7 +35,9 @@ export function rejectedText(reason: string | null | undefined): string {
 }
 
 const OPEN_REJECTED_TEXT: Record<string, string> = {
-  not_supported: "この Nexus は、Cc の AI との会話を開けません。",
+  // 切ってある・頼みの形が違う・AI を起動できない、のどれかで、Nexus は区別を知らせない
+  not_supported: "Nexus が会話を開けませんでした。Nexus の設定で Cc の AI との会話が切ってあるか、AI を起動できていません。",
+  start_failed: "Nexus の PC で、AI を起動できませんでした。その PC で AI の準備を確かめてください。",
   not_owner: "自分の Nexus ではないので、断られました。",
   busy: "Nexus が忙しく、開けませんでした。あとでもう一度押してください。",
   no_answer: "Nexus から返事がありません。Cc の AI との会話にまだ対応していないかもしれません。",
@@ -59,12 +61,20 @@ export function closedText(reason: string | null): string {
 
 const STATE_TEXT: Record<string, string> = {
   active: "動いています",
+  open: "開いています",
   idle: "手が空いています",
   waiting: "返事を待っています",
   ended: "終わりました",
   archived: "片付け済み",
   unknown: "様子が分かりません",
 };
+
+/** Cc の AI との会話の名前。題は Nexus から届かないので、開いた時刻で見分ける。 */
+export function assistantTitle(openedAt: string | null | undefined): string {
+  const at = openedAt ? new Date(openedAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return "Cc の AI との会話";
+  return `${at.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} に開いた会話`;
+}
 
 export function stateText(state: string | null | undefined): string {
   return (state && Object.hasOwn(STATE_TEXT, state) && STATE_TEXT[state]) || STATE_TEXT.unknown!;

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ChatSession } from "./chat-api.js";
-import { stateText } from "./chat-text.js";
+import { assistantTitle, stateText } from "./chat-text.js";
 
 export const sessionChatPath = (site: string, run: string) => `/chat/session/${encodeURIComponent(site)}/${encodeURIComponent(run)}`;
 
@@ -34,8 +34,8 @@ function Group({ title, problem, empty, count, children, action }: {
 function SessionPeer({ session, activePath, kind }: { session: ChatSession; activePath: string; kind: string | null }) {
   const to = sessionChatPath(session.site_id, session.run_id);
   const note = [kind, session.project, session.provider, session.connected ? stateText(session.state) : "Nexus とつながっていません"].filter(Boolean).join(" · ");
-  return <Peer to={to} active={to === activePath} title={session.title || (kind ? "新しい会話" : session.project || session.run_id)} note={note}
-    live={session.connected && session.state === "active"} />;
+  return <Peer to={to} active={to === activePath} title={session.title || (kind ? assistantTitle(session.opened_at) : session.project || session.run_id)} note={note}
+    live={session.connected && (session.state === "active" || session.state === "open")} />;
 }
 
 /** 会話の相手の一覧 (Cc の AI との会話と、動いているセッション)。 */

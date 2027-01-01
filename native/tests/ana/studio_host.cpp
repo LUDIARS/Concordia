@@ -1,4 +1,5 @@
 // Isolated loopback test fixture for studio_ui.py and studio_live_ui.py. No production configuration.
+#include "ana/fake_nexus.hpp"
 #include "ana/surface/routes.hpp"
 #include "ana/surface_bench.hpp"
 #include "control_view/board.hpp"
@@ -80,6 +81,24 @@ struct Jobs {
 	}
 };
 
+//空きを申告し、渡された仕事に決めた返事を返すだけの偽の dots の Nexus。AI は動かさない。台帳とフレームは本物
+struct Dots {
+	ana::test::FakeNexus nexus{[] { return shared::now_ms(); }};
+	std::jthread worker;
+
+	void start() {
+		worker = std::jthread([this](const std::stop_token& stop) {
+			for (; !stop.stop_requested(); std::this_thread::sleep_for(std::chrono::milliseconds(300))) {
+				const auto task = nexus.poll();
+				if (!task) continue;
+				std::this_thread::sleep_for(std::chrono::milliseconds(700));
+				(void)nexus.result(*task, task->brief.contains("## 前の返事") ? "音は式で鳴らせ\n\n# 何が増えた？\n\n試しの記事です。<b>太字にはならない</b>\n\n# 明日できる事\n\n試しの文です。\n\nhttps://example.test/officina\n\n---\n音の数が合っているか"
+																			  : "範囲: 試しの始め から 試しの先頭\n変更: 試しの変更\nまだ入っていない物: なし\n分からない事: なし");
+			}
+		});
+	}
+};
+
 //管制ビューへ、子が送ったことにする状態と判定の記録。写しと台帳は本物で、送る側と時計だけが試験の物
 struct Observed {
 	ana::test::TempDir dir;
@@ -117,6 +136,7 @@ int main(int argc, char* argv[]) try {
 	const bool live = argc == 2 && std::string_view(argv[1]) == "--live";
 	if (argc != 1 && !live) return 2;
 	Jobs jobs;
+	Dots dots;
 	Observed observed;
 #ifdef CONCORDIA_TEST_PROGRAMS
 	ana::test::Directory directory;
@@ -131,6 +151,10 @@ int main(int argc, char* argv[]) try {
 		config.workflow_schedules = true;
 		config.job_projects = {"p1"};
 		config.unattended_jobs = true;
+		config.task_projects = {"p1"};
+		config.task_rules = {{"dots"}, 100};
+		config.unattended_tasks = true;
+		deps.tasks = &dots.nexus.ledger;
 		deps.jobs = jobs.world.ledger.get();
 		deps.owner = "owner-1";
 		config.roles.push_back({"owner-1", {"operator"}, {"*"}});
@@ -140,6 +164,7 @@ int main(int argc, char* argv[]) try {
 	if (live) {
 		bench.runtime->start();
 		jobs.start();
+		dots.start();
 	}
 	lapilli::http::Server server({}, lapilli::http::synchronous([&](const lapilli::http::ServerRequest& request) {
 		if ((request.method != "GET" && !live) || (request.path != "/ana" && request.path != "/ana/workflows" && !request.path.starts_with("/v1/ana/")))
@@ -162,6 +187,7 @@ int main(int argc, char* argv[]) try {
 	std::cin.get();
 	server.stop();
 	jobs.worker = {};
+	dots.worker = {};
 	bench.runtime->stop();
 	return 0;
 } catch (const std::exception& e) {

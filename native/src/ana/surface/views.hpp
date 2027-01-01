@@ -16,6 +16,10 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id);
 std::string replay_problem(LedgerTx& tx, const Run& run);
 //person が答えられるものには canAnswer を付ける
 Json decisions_view(Runtime& runtime, const Person& person);
+//外のエージェントが返した文。正しさは確かめていない
+Json reply_json(const AgentTaskReply& reply);
+//定義の工程と、それぞれだれがするか
+Json outline_json(const FlowDefinition& flow);
 Json services_view(const Runtime& runtime);
 //始められるかをプロジェクトごとに調べる。project が無ければ、設定に名前のあるプロジェクトの全部
 Json flows_view(Runtime& runtime, const std::optional<std::string>& project);

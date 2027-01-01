@@ -6,7 +6,7 @@ function parseSheet(text) {
 	if (count(text)!==count(JSON.stringify(x)) || !exact(x,'group title definition') ||
 		!validName(x.group) || !validName(x.title)) throw Error('シート名・重複キー・未定義の項目を確認してください。');
 	const f=x.definition;
-	const extra=['outputs','once','every'].filter(k=>f?.[k]!==undefined).map(k=>' '+k).join('');
+	const extra=['outputs','once','every','texts'].filter(k=>f?.[k]!==undefined).map(k=>' '+k).join('');
 	if (!exact(f,'inputs initial states criteria'+extra) ||
 		!Array.isArray(f.states) || f.states.length>64 || !f.states.length || f.states[0]?.id!==f.initial ||
 		f.states[0].end || !Array.isArray(f.criteria) || f.inputs?.constructor!==Object)

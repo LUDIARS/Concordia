@@ -231,6 +231,12 @@ LAPILLI_TEST("台帳から下げられるのは、誰も手を付けていない
 	t.ledger.handle_frame("runner-b", result(second.assignment_id, TaskOutcome::Declined, "枠なし"));
 	LAPILLI_CHECK(t.ledger.withdraw(next));	//最後に受けた相手が断った
 	LAPILLI_CHECK_EQ(t.ledger.list().size(), std::size_t{1});
+
+	t.ledger.handle_frame("runner-b", claim({}, 1, "c-b"));
+	t.send_ok = false;
+	const auto unsent = t.ledger.submit(task(TaskStage::Work)).task_id;
+	LAPILLI_CHECK(t.ledger.get(unsent)->state == AssignmentState::Queued && t.ledger.get(unsent)->attempts == 1);
+	LAPILLI_CHECK(t.ledger.withdraw(unsent));	//送れずに戻った物は、だれも始めていない
 }
 
 LAPILLI_TEST("期限が切れた作業を、別のランナーへ渡さない。後から届いた結果は記録する") {

@@ -181,6 +181,32 @@ LAPILLI_TEST("the tls key comes only from the named variable") {
 	LAPILLI_CHECK(s.refusal(inbuilt).contains("peers[0].service"));
 }
 
+LAPILLI_TEST("an outside agent is asked only where the file names it") {
+	Setup s;
+	const auto tasks = [](Json more) {
+		Json value = {{"projects", {"demo"}}, {"agents", {"dots"}}, {"maxPerDay", 4}};
+		value.update(more);
+		return Json{{"providers", {{"agentTasks", value}}}};
+	};
+	LAPILLI_CHECK(surface::Config{}.task_projects.empty() && !surface::Config{}.unattended_tasks);
+	s.use(tasks(Json::object()));
+	const auto config = s.read().value().value();
+	LAPILLI_CHECK(config.task_projects == std::set<std::string>{"demo"});
+	LAPILLI_CHECK(config.task_rules.agents == std::set<std::string>{"dots"});
+	LAPILLI_CHECK_EQ(config.task_rules.max_per_day, 4);
+	LAPILLI_CHECK(!config.unattended_tasks && config.task_owner.empty());	//見えるようにしただけでは、頼みは開かない
+	s.use(tasks({{"unattended", true}, {"owner", "person-1"}}));
+	LAPILLI_CHECK(s.read().value()->unattended_tasks);
+	LAPILLI_CHECK_EQ(s.read().value()->task_owner, std::string("person-1"));
+	LAPILLI_CHECK(s.refusal(tasks({{"projects", {"*"}}})).contains("agentTasks.projects"));
+	LAPILLI_CHECK(s.refusal(tasks({{"agents", {"unknown-agent"}}})).contains("agentTasks.agents"));
+	LAPILLI_CHECK(s.refusal(tasks({{"agents", Json::array()}})).contains("agentTasks.agents"));
+	LAPILLI_CHECK(s.refusal(tasks({{"maxPerDay", 0}})).contains("agentTasks.maxPerDay"));
+	LAPILLI_CHECK(s.refusal(tasks({{"maxPerDay", 101}})).contains("agentTasks.maxPerDay"));
+	LAPILLI_CHECK(s.refusal(tasks({{"unattended", "yes"}})).contains("agentTasks.unattended"));
+	LAPILLI_CHECK(s.refusal({{"providers", {{"agentTasks", {{"projects", {"demo"}}, {"agents", {"dots"}}}}}}}).contains("maxPerDay"));	//上限は必ず書く
+}
+
 LAPILLI_TEST("what the workflow screen may do is written in the file") {
 	Setup s;
 	s.use({{"workflows", {{"projects", {"demo"}}, {"schedules", true}}}, {"providers", {{"sessionRuns", {{"projects", {"demo"}}}}}}});

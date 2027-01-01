@@ -308,6 +308,12 @@ std::optional<ServerResponse> read_route(Runtime& runtime, const Person& person,
 		const auto view = run_view(runtime, std::string(path[1]));
 		return view ? json(200, *view) : error(404, "run_not_found", "run が無い");
 	}
+	if (path.size() == 4 && path[0] == "runs" && path[2] == "replies") {
+		//外から来た文なので、そのプロジェクトに役割のある人にだけ見せる。無い物と、見せられない物を分けない
+		const auto reply = runtime.task_reply(std::string(path[3]));
+		const bool theirs = reply && reply->run == path[1] && person.verified && runtime.config().has_any_role(person.id, reply->project);
+		return theirs ? json(200, reply_json(*reply)) : error(404, "reply_not_found", "返事が無いか、見る役割が無い");
+	}
 	if (path.size() != 1) return std::nullopt;
 	if (path[0] == "runs") {
 		const auto limit = number(request, "limit", kDefaultRuns, kMaxRuns);

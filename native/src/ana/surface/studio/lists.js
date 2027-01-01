@@ -42,7 +42,7 @@ function save() {
 			});
 		} catch { return show('保存できません','同名の版、ブラウザーの保存設定と空き容量を確認してください。編集内容は残っています。'); }
 		draft = snapshot;
-		navigate('定義一覧');
+		navigate('ワークフロー一覧');
 	});
 }
 let filterGroup = '', filterName = '';
@@ -72,7 +72,7 @@ function definitions() {
 			div('inline',btn('確認して読込',()=>review(d,'複製して編集',()=>loadCopy(d)),'','eye'),
 				!reserved(d) && btn('ファイル起動',()=>fromFile(d),'','play')));
 	}
-	return div('wrap narrow',div('bar',el('h1',{},'定義一覧'),btn('新規作成',()=>{
+	return div('wrap narrow',div('bar',el('h1',{},'ワークフロー一覧'),btn('新規作成',()=>{
 		const start = sample();
 		start.uid = newId();
 		start.title = '新しいワークフロー';
@@ -143,9 +143,9 @@ function runList() {
 		div('soft intro','合成イベント ・ このタブのみ ・ 時刻は端末の現地時間'),filters(runs.map(r=>r.definition)),visible.map(runCard));
 }
 function topBar(...tools) {
-	const swap = (key,label)=>btn(label,()=>{mode=key; page=key==='cc'?'定義一覧':'エディター'; navigate(page);},'swap','',{'aria-pressed':String(mode===key)});
+	const swap = (key,label)=>btn(label,()=>{mode=key; page=key==='cc'?'ワークフロー一覧':'エディター'; navigate(page);},'swap','',{'aria-pressed':String(mode===key)});
 	return div('mast',div('bar nav',
-		el('nav',{},['エディター','定義一覧','実行一覧',cc && mode==='cc' && canView() && '管制ビュー'].filter(Boolean).map(k=>btn(k,k==='管制ビュー'?showBoard:()=>navigate(k),'ghost','',{'aria-current':k===page?'page':null}))),
+		el('nav',{},['エディター','ワークフロー一覧','実行一覧',cc && mode==='cc' && canView() && '管制ビュー'].filter(Boolean).map(k=>btn(k,k==='管制ビュー'?showBoard:()=>navigate(k),'ghost','',{'aria-current':k===page?'page':null}))),
 		div('inline',cc && div('swaps',swap('cc','この Cc'),swap('sample','見本')),tools)));
 }
 function draw() {
@@ -153,5 +153,5 @@ function draw() {
 	const disabled = !accepted(draft);
 	root.replaceChildren(topBar(tag('pill','模擬専用'),page==='エディター' && btn('保存',save,'','save',{disabled:disabled && !reserved(draft)}),
 			page==='エディター' && btn('テスト',testDialog,'main','play',{disabled})),
-		page==='エディター'?editor():page==='定義一覧'?definitions():runList());
+		page==='エディター'?editor():page==='ワークフロー一覧'?definitions():runList());
 }

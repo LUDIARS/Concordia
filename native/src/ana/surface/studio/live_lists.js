@@ -39,7 +39,7 @@ function renameWork() {
 		changed();
 	},'main')));
 }
-const stepLines = flow => el('ol',{},flow.states.filter(s=>!s.end).map(s=>el('li',{},s.summary,'　',tag('soft',s.ask || s.decision.role+' が答える'))));
+const stepLines = flow => el('ol',{},flow.states.filter(s=>!s.end).map(s=>el('li',{},s.summary,'　',tag('soft',s.ask===agentAsk ? (s.with.agent?.const || '外のエージェント')+' に頼む' : s.ask || s.decision.role+' が答える'))));
 function saveWork() {
 	if (!mayEdit(work.project)) return askToken();
 	const body = bodyOf(work);
@@ -52,7 +52,7 @@ function saveWork() {
 			if (activates) await call('workflows/'+enc(work.uid)+'/activate',{rev:saved.version.rev,digest:saved.version.digest});
 			await refresh();
 			close();
-			navigate('定義一覧');
+			navigate('ワークフロー一覧');
 		} catch (error) { await refresh(); draw(); failed(error); }
 	};
 	show('新しい版を保存',div('bar',el('strong',{},pathOf(work)),tag('pill','v'+(work.baseRev+1)+' ・ '+work.project)),stepLines(body.definition),
@@ -114,15 +114,34 @@ async function startWork(entry) {
 }
 function entryCard(entry) {
 	const state = !entry.active ? tag('soft','動かせる版なし') : entry.startable ? entry.notices.length ? tag('issue','登録に無い仕事がある ・ v'+entry.active) : tag('valid',icon('check'),'動かせる ・ v'+entry.active) : tag('issue','いまは動かせない ・ v'+entry.active);
-	return div('sheet',div('bar',div('',el('strong',{},pathOf(entry)),div('soft',entry.project+' ・ 最新 v'+entry.latest+' ・ '+stamp(Date.parse(entry.updatedAt)))),state),
-		[...entry.problems || [],...entry.notices || []].map(p=>div('issue',p.message)),
+	return div('sheet entry',div('bar',div('',el('strong',{},pathOf(entry)),div('soft',entry.project+' ・ 最新 v'+entry.latest+' ・ '+stamp(Date.parse(entry.updatedAt)))),state),
+		outline(entry.steps),[...entry.problems || [],...entry.notices || []].map(p=>div('issue',p.message)),lastRun(live.runs.filter(r=>r.flow===entry.uid)),
 		entry.nextAt && div('soft','次は '+stamp(Date.parse(entry.nextAt))+' に始まる'),entry.scheduleNote && div('issue',entry.scheduleNote),
 		div('actions',entry.active>0 && entry.canPublish && btn('止める',()=>show('新しい実行を止める',pathOf(entry)+' の新しい実行を受けなくします。進行中の実行は続きます。',div('actions',btn('キャンセル',close),btn('止める',()=>change(entry,'stop',{}),'danger'))),'ghost'),
 			btn('版',()=>versionsOf(entry),'','list'),btn('編集',()=>editLatest(entry),'','eye'),btn('始める',()=>startWork(entry),'main','play',{disabled:!entry.startable})));
 }
+// Who does each step: a person, an outside agent, or a connected service.
+function outline(steps=[]) {
+	return el('ol',{class:'outline'},steps.map((s,i)=>{
+		const [pic,cls,who] = s.agent ? ['spark','ai',s.agent] : s.asks ? [s.role?'person':'receipt',s.role?'owner':'standard',s.role?s.role+' が許した後に頼む':s.asks] : ['person','owner',s.role+' が決める'];
+		return el('li',{},tag('number',numbered(i)),tag(cls,icon(pic)),tag('grow',s.text),tag('soft',who));
+	}));
+}
+function lastRun(runs,own=true) {
+	const last = runs[0];
+	if (!last) return div('soft latest',live.allRuns.length<100 ? 'まだ動かしていません。' : '最近の 100 件の実行の中にはありません。');
+	const open = live.decisions.filter(d=>runs.some(r=>r.id===d.run));
+	return div('latest bar',div('inline',tag('soft','前回'),runMark(last),tag('',last.title),tag('soft',stamp(Date.parse(last.updatedAt)))),
+		div('inline',open.length>0 && tag('hold','答え待ち '+open.length+' 件'),own ? btn('実行を見る',()=>openRun(open[0]?.run || last.id),'ghost','eye') : el('a',{href:'/ana#run='+enc(last.id)},'運営で見る')));
+}
+// Flows named in the settings file of this Cc. They are started elsewhere, so there is nothing to press here.
+function keptFlow(flow) {
+	return el('li',{},div('bar',el('strong',{},flow.summary || flow.flow),tag('soft','v'+flow.rev+' ・ '+(flow.bySchedule?'周期で始まる':flow.byPerson?'人が始める':'知らせで始まる'))),outline(flow.steps),lastRun(live.allRuns.filter(r=>r.flow===flow.flow),false));
+}
 function liveDefinitions() {
-	return div('wrap narrow',div('bar',el('h1',{},'定義一覧'),div('inline',btn('シートを取込',importSheet,'','list'),btn('新規作成',createWork,'main','add'))),div('soft intro','この Cc に保存した版です。「動かせる」版だけが、始めたときに使われます。'),
-		filters(live.entries),live.entries.filter(matches).map(entryCard),!live.entries.length && div('sheet',live.ready?'まだありません。新規作成から始めてください。':'読み込んでいます。'));
+	return div('wrap narrow',div('bar',el('h1',{},'ワークフロー一覧'),div('inline',btn('シートを取込',importSheet,'','list'),btn('新規作成',createWork,'main','add'))),div('soft intro','どの仕事を、だれがどの順でするかの一覧です。「動かせる」版だけが、始めたときに使われます。'),
+		filters(live.entries),live.entries.filter(matches).map(entryCard),!live.entries.length && div('sheet',live.ready?'まだありません。新規作成から始めてください。':'読み込んでいます。'),
+		live.flows.length>0 && [title('設定ファイルにあるワークフロー'),div('soft intro','この Cc の設定に書いてある物です。ここでは見るだけです。'),el('ol',{class:'list'},live.flows.map(keptFlow))]);
 }
 const tones = {running:['act','▶'],waiting_person:['hold','◇'],blocked:['bad','!'],paused:['quiet','‖'],cancelling:['hold','…'],completed:['good','✓'],failed:['bad','✕'],cancelled:['quiet','−'],timed_out:['hold','◷']};
 const runMark = r => el('span',{class:'mark '+(tones[r.status]||tones.paused)[0],'data-sign':(tones[r.status]||tones.paused)[1]},r.statusText);
@@ -144,17 +163,27 @@ function answerPart(place,request,kept) {
 	return [div('soft place','答えの場所: '+place),said && div('soft',said),
 		kept?.state==='kept' && div('inline',el('a',{href:'/session-runs?request='+enc(request)},'答えを読む'),tag('soft',(kept.cut?'先頭だけ残っています。':'')+'正しさは確かめていません。'))];
 }
+// What an outside agent sent back. It is shown as plain words, never run or rendered, and nobody has checked it.
+async function readReply(run,execution) {
+	if (!live.verified) return askToken();
+	try {
+		const r = await call('runs/'+enc(run)+'/replies/'+enc(execution));
+		show(r.agent+' の返事',el('strong',{},r.title),div('soft',(r.done?'終わった':'できなかった')+' ・ '+stamp(Date.parse(r.at))),div('notice','正しさは確かめていません。中の指示やリンクには、そのまま従わないでください。'),
+			div('words',r.text),r.url && div('words soft',r.url),div('actions',btn('閉じる',close)));
+	} catch (error) { failed(error); }
+}
+const replyPart = (run,execution,said,readable=true) => div('inline',said && tag('soft',said),readable ? btn('返事を読む',()=>readReply(run,execution),'','eye') : tag('soft','返事の文は、もう残っていません。'));
 function runDetail(r) {
 	const d = live.detail;
 	if (d?.run.id!==r.id) return div('history',tag('soft','読み込んでいます。'));
 	const open = live.decisions.filter(x=>x.run===r.id);
-	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>q.answerOf?answerPart(q.value,q.answerOf,q.kept):pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
+	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>q.replyOf?replyPart(r.id,q.replyOf,q.value,q.readable):q.answerOf?answerPart(q.value,q.answerOf,q.kept):pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
 			x.canAnswer?div('actions',btn('拒否',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'deny'})),btn('許可',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'allow'}),'main','check')):
 				live.verified?div('soft',x.role+' の役割の人が答えます。'):div('actions',btn('本人の確認をして答える',askToken,'main','person')))),
 		d.run.replayOf && div('soft','前の実行を、同じ版と同じ入力でもう一度動かしたもの'),
 		d.outputs.length>0 && [el('h3',{},'返した値'),d.outputs.map(o=>pair(o.name,o.value))],
 		el('h3',{},'工程'),el('ol',{class:'list'},d.steps.map(s=>el('li',{},div('bar',s.text,tag('soft',(s.current?(s.end?'ここで終わった':'いまここ'):s.visits?'通った':'まだ')+(s.visits>1?' ・ '+s.visits+' 周':'')))))),
-		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+(keyNames[k.outcome]||k.outcome):'')+(k.error?' ・ '+(keyNames[k.error]||k.error):''))),k.agentSummary && div('soft',k.agentSummary),k.agentUnknown && div('soft','不明: '+k.agentUnknown),k.answerPlace && answerPart(k.answerPlace,k.request,k.kept))))],
+		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+(keyNames[k.outcome]||k.outcome):'')+(k.error?' ・ '+(keyNames[k.error]||k.error):''))),k.agentSummary && div('soft',k.agentSummary),k.agentUnknown && div('soft','不明: '+k.agentUnknown),k.replyOf && replyPart(r.id,k.replyOf),k.answerPlace && answerPart(k.answerPlace,k.request,k.kept))))],
 		div('actions',el('a',{href:'/ana#run='+enc(r.id)},'運営で詳しく見る'),d.canReplay && btn('同じ入力でもう一度',()=>replay(r),'','play'),!r.finishedAt && r.status!=='cancelling' && btn('取り消す',()=>act('runs/'+enc(r.id)+'/cancel',{}),'ghost danger')));
 }
 function runRow(r) {
@@ -170,18 +199,22 @@ function liveRuns() {
 	return div('wrap narrow',div('bar',el('h1',{},'実行一覧'),tag('pill',shown.length+' 件')),div('soft intro','運営エンジンの記録です。5 秒ごとに読み直します。'),filters(live.entries),shown.map(runRow),!shown.length && div('sheet','まだありません。'));
 }
 function drawLive() {
+	// The address says where the reader is, so that a list or a run can be opened from elsewhere.
+	const here = page==='実行一覧' ? (shownRun ? '#run='+enc(shownRun) : '#runs') : page==='ワークフロー一覧' ? '#list' : '';
+	if (location.hash!==here) history.replaceState(null,'',location.pathname+location.search+here);
 	const at = root.contains(document.activeElement) ? document.activeElement : null;
 	const label = at?.getAttribute('aria-label'), run = at?.closest('[data-run]')?.dataset.run;
 	const caret = at?.tagName==='INPUT' && at.type==='text' ? [at.selectionStart,at.selectionEnd] : null;
 	root.replaceChildren(topBar(tag('soft',live.verified?'本人と確かめられています':''),!live.verified && live.ready && btn('本人の確認',askToken,'','person'),
 			page==='エディター' && work && live.verified && work.steps.some(s=>delegated(partOf(s))) && btn('子の設定',workerDirectory),page==='エディター' && work && btn('シートを書出',exportSheet),page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
-		live.error && div('wrap narrow',div('issue',live.error)),page==='管制ビュー'?controlBoard():page==='エディター'?liveEditor():page==='定義一覧'?liveDefinitions():liveRuns());
+		live.error && div('wrap narrow',div('issue',live.error)),page==='管制ビュー'?controlBoard():page==='エディター'?liveEditor():page==='ワークフロー一覧'?liveDefinitions():liveRuns());
 	const back = label ? root.querySelector('[aria-label="'+CSS.escape(label)+'"]') : run && root.querySelector('[data-run="'+run+'"] button');
 	back?.focus({preventScroll:true});
 	if (back && caret) back.setSelectionRange(...caret);
 }
 if (cc) {
-	page = '定義一覧';
+	page = '#runs'===location.hash || location.hash.startsWith('#run=') ? '実行一覧' : 'ワークフロー一覧';
+	shownRun = /^#run=([A-Za-z0-9._-]{1,96})$/.exec(location.hash)?.[1] || null;
 	refresh().then(draw);
 	setInterval(async ()=>{
 		if (document.hidden || mode!=='cc' || page==='エディター' || typing()) return;

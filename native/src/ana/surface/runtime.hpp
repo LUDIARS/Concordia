@@ -7,6 +7,7 @@
 #pragma once
 #include "ana/connect/actio_basis.hpp"
 #include "ana/connect/agent_runs.hpp"
+#include "ana/connect/agent_tasks.hpp"
 #include "ana/connect/job_runs.hpp"
 #include "ana/engine/engine.hpp"
 #include "ana/ledger/sqlite_store.hpp"
@@ -101,6 +102,11 @@ public:
 	std::optional<JobRunView> job_run(const std::string& execution) { return jobs_ ? jobs_->view(execution) : std::nullopt; }
 	//段に入れられる、登録した仕事
 	std::optional<JobRunView> last_job(const std::string& project, const std::string& run) { return jobs_ ? jobs_->last_of(config_.tenant, project, run) : std::nullopt; }
+	//外のエージェントに頼んだ段の様子・返事と、頼んでよい相手
+	std::optional<AgentTaskView> agent_task(const std::string& execution) { return tasks_ ? tasks_->view(execution) : std::nullopt; }
+	std::optional<AgentTaskView> last_reply(const std::string& project, const std::string& run) { return tasks_ ? tasks_->last_reply(config_.tenant, project, run) : std::nullopt; }
+	std::optional<AgentTaskReply> task_reply(const std::string& execution) { return tasks_ ? tasks_->reply(execution) : std::nullopt; }
+	const AgentTaskRules* task_rules() const { return tasks_ ? &tasks_->rules() : nullptr; }
 	Json job_presets() const { return jobs_ ? ana::job_presets(*deps_.jobs) : Json::array(); }
 	std::expected<ActioBasis, BasisFailure> basis(const TaskRef& ref) const;
 
@@ -113,9 +119,16 @@ public:
 
 private:
 	void add_builtin();
+	void add_jobs();
+	void add_tasks();
 	void add_wire();
 	void add(ProviderEntry entry, std::string note = {});
 	void refresh(const std::string& service);
+	//働きかけを、実行の記録から引く (内蔵の提供者に渡す)
+	std::string owner_of(const std::string& written, const char* provider) const;
+	[[nodiscard]] bool started_by(const std::string& run, const std::string& owner);
+	std::optional<session_runs::WorkflowAttempt> place_of(const std::string& kick);
+	std::optional<std::string> text_of(const std::string& kick, const std::string& hash);
 	void look_at_publication(const Work& work, const std::string& pr);
 	std::optional<RegisteredRemote> remote_of(const std::string& work_id);
 	CallResult<ReportEventReply> receive(const wire::VerifiedCaller& caller, const ReportEventRequest& event);
@@ -127,6 +140,7 @@ private:
 	std::unique_ptr<DelegationVault> vault_;
 	std::shared_ptr<AgentRuns> agents_;
 	std::shared_ptr<JobRuns> jobs_;
+	std::shared_ptr<AgentTasks> tasks_;
 	std::shared_ptr<RevisorProvider> revisor_;
 	struct Extra {
 		std::set<std::string> projects;

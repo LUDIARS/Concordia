@@ -1,0 +1,43 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "card-answer",
+  "title": "カード 1 件に答える所",
+  "about": "答えられるかと答え方は、カードの answer の欄に従う",
+  "props": { "card": { "type": "object" } },
+  "body": [
+    {
+      "type": "form",
+      "when": { "path": "$props.card.answer.kind", "is": "text" },
+      "fields": [{ "name": "answer", "label": "答え", "input": "textarea", "required": true, "max": 2000, "hint": "{$props.card.answer.who}" }],
+      "submit": {
+        "label": "答える",
+        "op": "cards.answer",
+        "input": { "id": "{$props.card.id}" },
+        "look": "main",
+        "confirm": "次の答えを送ります。作業はこの答えで進みます。\n{$input.answer}",
+        "done": "答えを送りました。",
+        "screen": "/control?card={$props.card.id}"
+      }
+    },
+    {
+      "type": "list",
+      "when": { "path": "$props.card.answer.kind", "is": "options" },
+      "from": "$props.card.answer.options",
+      "key": "label",
+      "title": "",
+      "body": [
+        {
+          "type": "action",
+          "label": "{label}",
+          "op": "cards.answer",
+          "input": { "id": "{$props.card.id}", "answer": "{label}" },
+          "confirm": "{confirm}",
+          "done": "答えを送りました。",
+          "screen": "/control?card={$props.card.id}"
+        }
+      ]
+    },
+    { "type": "text", "when": { "path": "$props.card.answer.kind", "is": "none" }, "value": "{$props.card.answer.why}", "tone": "soft" }
+  ]
+}

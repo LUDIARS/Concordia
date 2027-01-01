@@ -1,0 +1,8 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "events",
+  "title": "イベントログ",
+  "needs": [{ "part": "event-log", "why": "留守の間に何が起きたかを、新しい順に見ます。" }, { "part": "event-sources", "why": "出ていない出来事があるかを確かめます。" }],
+  "body": [{ "type": "part", "part": "event-log" }, { "type": "part", "part": "event-sources" }]
+}

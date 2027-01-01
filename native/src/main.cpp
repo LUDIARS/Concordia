@@ -147,6 +147,7 @@
 #include "worker_gate/runtime.hpp"
 #include "custom_frontend/ana_workflows.hpp"
 #include "custom_frontend/runtime.hpp"
+#include "declarative_ui/runtime.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/http/server.hpp>
@@ -3323,6 +3324,25 @@ int main(int argc, char** argv) {
 		}
 		handler = join_runtime->wrap(access, std::move(handler));
 	}
+	//Cc 自身の画面を、宣言から描いて出す (spec/feature/declarative-ui.md)。今ある口をそのまま読み書きするので、全部の口ができた後に作る
+	std::unique_ptr<declarative_ui::Runtime> ui_runtime;
+	if (const auto wanted = env.get("CONCORDIA_DECLARATIVE_UI").value_or("0"); wanted == "1") {
+		declarative_ui::Service::Options ui_options;
+		ui_options.dispatch = [&routes, front = front_runtime.get()](const lapilli::http::ServerRequest& request, const http::RequestContext& context) {
+			if (front != nullptr && custom_frontend::Screens::owns(request.path)) return front->screens().handle(request, context);
+			return routes.handle(request, context);
+		};
+		//確認の操作は、宣言の画面から頼まれても確認の列で順に動かす
+		ui_options.lane = [confirm_lane = release_lane.get()](const lapilli::http::ServerRequest& request) { return http::is_confirm_action(request) ? confirm_lane : nullptr; };
+		ui_options.now_ms = shared::now_ms;
+		ui_options.log = log;
+		ui_runtime = std::make_unique<declarative_ui::Runtime>(std::move(ui_options));
+		handler = ui_runtime->wrap(access, std::move(handler));
+		std::cerr << "concordia: declarative screens on (/ui)\n";
+	} else if (wanted != "0" && !wanted.empty()) {
+		std::cerr << "concordia: CONCORDIA_DECLARATIVE_UI must be 1 or 0\n";
+		return 2;
+	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
 	if (cron_runtime) handler = cron_runtime->wrap(std::move(handler));	//外部エージェントは専用の鍵で来るので、SSO より前
 	if (session_repo) {
@@ -3428,6 +3448,7 @@ int main(int argc, char** argv) {
 	if (slack_switch.available()) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
 	server.run();
 	//Excubitor の終わりを待っている列を起こす。続きは、控えた仕事から次の起動で行う
+	if (ui_runtime) ui_runtime->stop();
 	if (front_runtime) front_runtime->stop();
 	if (join_runtime) join_runtime->stop();
 	if (gate_runtime) gate_runtime->stop();

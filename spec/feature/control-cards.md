@@ -133,6 +133,7 @@ Actio `actio:b5983f59-aa62-468e-abfa-9fb89ef91782`。V5-S2 (UX-CC-W2 / W4) で�
 - dots への指令 ([指令ブリッジ](agent-instructions-bridge.md)) は開いているカード (提案のカード 3 種を除く。段 5) の集合、捌き、表示用の一文の変更を検知し、最短 10 分あけて 1 件だけ積む。前の指令が終わっていなければ積まない。params は一文の空欄を先に取り、各グループを優先度・古い順に並べて最大 20 件、要旨 200 字、8000 バイト以内。回答 `detail.cards[]` は `{card_id, priority, assignee?, remind_at?, reminder_text?, group?, human_action?}`。設定 `control_cards.dots_triage_enabled` は既定 ON。
 - 催促の届け先: 依頼窓口のスレッド (依頼から起動したセッションのカード)、無ければ管制チャンネル (メンションなし)。
 - API: `GET /v1/control/cards?state=open|closed|all|discarded` (既定 open。`all` は開閉だけで、破棄は `discarded` でだけ読める。応答に `discarded_count`)、`PATCH /v1/control/cards/:id` (捌き 5 列と人間依頼の `done`)、`GET /v1/control/sprints` (スプリントの投影、読み取り専用で Actio へ書かない)。
+- C++ 版だけ: 1 件ごとに `answer` (見ている人が答えられるかと、その形) が付く。決まりは [declarative-ui](declarative-ui.md#5-カードに答えられるか)。
 - Web `/control`: カード (捌きの編集)・Actio タスク (既存 taskflow 一覧)・動いているセッション ([プランと進捗](control-session.md))・スプリント状況の 4 欄に、実装カード (朝の確認を含む) と端末の鍵の欄を足した。カードの管理面は Discord に作らない。
 
 ## 復旧

@@ -1,0 +1,73 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "card-list",
+  "title": "判断カードの一覧",
+  "props": { "project": { "type": "text", "default": "", "about": "渡すと、このプロジェクトの分だけにする" } },
+  "emits": { "open": ["id"] },
+  "reads": { "cards": { "op": "cards.list", "input": { "state": "open" } } },
+  "state": { "kind": "", "project": "", "find": "" },
+  "words": {
+    "cardKind": { "human_judgment": "判断", "human_action": "作業" },
+    "priority": { "high": "急ぎ", "normal": "ふつう", "low": "後でよい" },
+    "priorityTone": { "high": "bad", "normal": "plain", "low": "soft" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "kind",
+          "label": "種類で絞る",
+          "all": "すべて",
+          "options": [{ "value": "human_judgment", "label": "判断" }, { "value": "human_action", "label": "作業" }]
+        },
+        {
+          "type": "filter",
+          "state": "project",
+          "label": "プロジェクト",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.cards.cards", "value": "{project}" },
+          "when": { "path": "$props.project", "empty": true }
+        },
+        { "type": "filter", "state": "find", "label": "文字で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.cards.cards",
+      "key": "id",
+      "where": [
+        { "path": "card_kind", "is": "{$state.kind}" },
+        { "path": "project", "is": "{$state.project}" },
+        { "path": "summary", "has": "{$state.find}" },
+        { "path": "project", "is": "{$props.project}" }
+      ],
+      "sort": [{ "by": "priority", "order": ["high", "normal", "low"] }, { "by": "raised_at" }],
+      "empty": "人の判断や作業が要るカードはありません。",
+      "title": "{human_action??summary}",
+      "badges": [
+        { "value": "{card_kind|words:cardKind}" },
+        { "value": "{priority|words:priority}", "tone": "{priority|words:priorityTone}", "when": { "path": "priority", "not": "normal" } }
+      ],
+      "lines": [
+        "{project|or:プロジェクト不明}、{raised_at|ago}前から",
+        { "value": "担当 {assignee}", "when": { "path": "assignee", "empty": false } },
+        { "value": "次の催促 {remind_at|datetime}", "when": { "path": "remind_at", "empty": false } }
+      ],
+      "body": [
+        { "type": "fold", "title": "詳しく", "when": { "path": "human_action", "empty": false }, "body": [{ "type": "text", "value": "{summary}" }] },
+        { "type": "part", "part": "card-answer", "with": { "card": "{$item}" } },
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "この件だけを開く", "emit": { "event": "open", "with": { "id": "{id}" } } },
+            { "type": "link", "when": { "path": "link", "empty": false }, "label": "元の画面を開く", "to": "{link}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

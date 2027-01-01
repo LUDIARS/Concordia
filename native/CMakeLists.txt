@@ -389,6 +389,7 @@ add_library(concordia_core STATIC
 	src/http/cost_routes.cpp
 	src/http/org_routes.cpp
 	src/http/ai_budget_routes.cpp
+	src/http/card_answer_way.cpp
 	src/http/interface_routes.cpp
 	src/interfaces/assistant_passes.cpp
 	src/interfaces/catalog.cpp
@@ -590,7 +591,7 @@ if(WIN32)
 else()
 	target_sources(concordia PRIVATE src/config/private_directory_posix.cpp)
 endif()
-target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate concordia_custom_frontend concordia_federation_join)
+target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate concordia_custom_frontend concordia_declarative_ui concordia_federation_join)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
 
@@ -828,6 +829,9 @@ add_subdirectory(src/custom_frontend)
 
 # まだ登録の無い拠点からの接続の申請
 add_subdirectory(src/federation_join)
+
+# Cc 自身の画面を、宣言的UI の宣言から描いて出す所
+add_subdirectory(src/declarative_ui)
 
 # 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)
 add_subdirectory(fuzz)

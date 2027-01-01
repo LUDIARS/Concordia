@@ -7,6 +7,7 @@
 #include "federation/transport_policy.hpp"
 #include "gen5/status_json.hpp"
 #include "http/admin_guard.hpp"
+#include "http/card_answer_way.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
 
@@ -294,7 +295,10 @@ ServerResponse Routes::list_cards(const ServerRequest& request, const RequestCon
 	try {
 		Json cards = Json::array();
 		for (const auto& card : deps_.cards->list(state, kCardListLimit)) {
-			if (hub::can_see(viewer, card.owner_user_id)) cards.push_back(card_json(card));
+			if (!hub::can_see(viewer, card.owner_user_id)) continue;
+			auto row = card_json(card);
+			row["answer"] = card_answer_way(card, viewer);
+			cards.push_back(std::move(row));
 		}
 		Json body = Json::object();
 		body["cards"] = std::move(cards);

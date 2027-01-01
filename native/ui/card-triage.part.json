@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "card-triage",
+  "title": "カードの優先度と催促を変える所",
+  "props": { "card": { "type": "object" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "優先度と催促を変える",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "priority",
+              "label": "優先度",
+              "input": "select",
+              "required": true,
+              "value": "{$props.card.priority}",
+              "options": [{ "value": "high", "label": "急ぎ" }, { "value": "normal", "label": "ふつう" }, { "value": "low", "label": "後でよい" }]
+            },
+            { "name": "assignee", "label": "担当", "input": "text", "max": 100, "value": "{$props.card.assignee}", "blank": "" },
+            { "name": "remind_at", "label": "次の催促", "input": "datetime", "value": "{$props.card.remind_at}" }
+          ],
+          "submit": { "label": "保存する", "op": "cards.triage", "input": { "id": "{$props.card.id}" }, "done": "保存しました。" }
+        }
+      ]
+    }
+  ]
+}

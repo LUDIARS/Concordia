@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "card",
+  "title": "カード 1 件",
+  "needs": [{ "part": "card-detail", "why": "決める前に、理由と期限を全部見ます。" }],
+  "state": { "id": "" },
+  "body": [{ "type": "link", "label": "一覧へ戻る", "go": "cards" }, { "type": "part", "part": "card-detail", "with": { "id": "{$state.id}" } }]
+}

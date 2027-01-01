@@ -193,6 +193,22 @@ void add_dictionary(std::vector<Operation>& out) {
 	out.push_back(read("rules", "list", "/v1/harness-rules", "共通ルール"));
 }
 
+//個人の画面の登録と承認 (custom_frontend/screens)。公開ホストで Cernere にログインした人が、画面から押した時だけ通る
+void add_fronts(std::vector<Operation>& out) {
+	constexpr const char* kScreen = "Cernere でログインした管理者の画面からだけ";
+	out.push_back(web_only(read("fronts", "list", "/v1/admin/fronts", "個人の画面の登録・接続・下書きと、資格を持つ人"), kScreen));
+	out.push_back(web_only(human("fronts", "register", "POST", "/v1/admin/fronts", "個人の画面を登録する。承認待ちになる",
+		{body(text("name", 1, 60)), body(choice("kind", {"artifact", "site", "relay"})), body(texts("grants", 1, 100, 60)), body_optional(text("origin", 1, 300)), body_optional(text("redirect", 1, 600)),
+			body_optional(described(flag("shared"), "ほかの owner と admin も使えるようにする"))}), kScreen));
+	for (const auto& [verb, summary] : {std::pair{"approve", "登録された画面を承認する"}, std::pair{"stop", "画面を止め、接続を全部切る"}, std::pair{"key", "サーバ側のある画面の鍵を作り直す。平文はこの答えにだけ出る"}}) {
+		out.push_back(web_only(human("fronts", verb, "POST", (std::string("/v1/admin/fronts/:id/") + verb).c_str(), summary, {in_path("id", 100)}), kScreen));
+	}
+	out.push_back(web_only(human("fronts", "revoke-person", "POST", "/v1/admin/fronts/people/revoke", "人の資格を全部取り消し、接続も切る", {body(text("user", 1, 200))}), kScreen));
+	out.push_back(web_only(human("connections", "disconnect", "POST", "/v1/admin/fronts/connections/:id/disconnect", "個人の画面の接続を 1 つ切る", {in_path("id", 100)}), kScreen));
+	out.push_back(web_only(human("drafts", "adopt", "POST", "/v1/admin/fronts/drafts/:id/adopt", "個人の画面から出たワークフローの下書きを、新しい版として保存する", {in_path("id", 100)}), kScreen));
+	out.push_back(web_only(human("drafts", "decline", "POST", "/v1/admin/fronts/drafts/:id/decline", "下書きを見送る", {in_path("id", 100)}), kScreen));
+}
+
 void add_settings(std::vector<Operation>& out) {
 	out.push_back(read("settings", "list", "/v1/admin/settings", "設定の全項目と出所。秘密は、あるかどうかだけ"));
 	out.push_back(read("settings", "state", "/v1/admin/state", "運転の設定のまとめ"));
@@ -225,6 +241,7 @@ const std::vector<Operation>& catalog() {
 		add_projects(out);
 		add_records(out);
 		add_dictionary(out);
+		add_fronts(out);
 		add_settings(out);
 		return out;
 	}();

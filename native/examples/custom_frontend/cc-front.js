@@ -44,8 +44,16 @@ function ccFront({ app, page = "", reads, carry, onData, onState = () => {}, hid
 			const told = await connect();
 			if (told.error) return told;
 		}
+		// 許されていない読み取りが 1 つでもあると、まとめた頼みが全部断られる。それは頼まずに、その物だけを読めないと知らせる
+		const mine = reads.filter((one) => hello.reads.includes(one.op));
+		for (const one of reads) {
+			if (mine.includes(one) || known[one.key] === "") continue;
+			known[one.key] = "";
+			onData(one.key, null, { key: one.key, state: "failed", error: "grant_missing" });
+		}
+		if (!mine.length) return { nextInMs: hello.nextInMs };
 		count.syncs += 1;
-		const told = await carry("sync", { session, reads, known });
+		const told = await carry("sync", { session, reads: mine, known });
 		if (told.error === "not_connected") {
 			// Cc の側で切られたか、長く使わなかった。1 度だけ、すぐつなぎ直す。known はそのままなので、抜けた分だけが届く
 			session = null;

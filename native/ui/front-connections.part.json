@@ -1,0 +1,43 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-connections",
+  "title": "つながっている個人の画面",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "words": {
+    "frontKind": { "artifact": "Artifact", "site": "静的な画面", "relay": "サーバ側のある画面" },
+    "connection": { "live": "知らせを受信中", "recent": "最近使った", "idle": "しばらく使っていない" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "つながっている画面",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.fronts.connections",
+          "key": "id",
+          "empty": "いまつながっている画面はありません。",
+          "title": "{name}",
+          "badges": [
+            { "value": "{kind|words:frontKind}" },
+            { "value": "自己申告", "when": { "path": "selfDeclared", "is": true } },
+            { "value": "{state|words:connection}", "tone": "accent" }
+          ],
+          "lines": ["利用者 {user}", "つないだ時刻 {connectedAt|datetime}、最後の通信 {lastSeenAt|datetime}", "許可 {grants|join}"],
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "$reads.fronts.me", "empty": false },
+              "label": "切断する",
+              "op": "connections.disconnect",
+              "input": { "id": "{id}" },
+              "done": "切断しました。画面はつなぎ直せます。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

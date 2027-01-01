@@ -130,6 +130,13 @@ bool SessionChatRelay::watching(const std::string& site_id, const std::string& r
 	return watches_.contains({site_id, run_id});
 }
 
+std::optional<std::string> SessionChatRelay::live_state(const std::string& site_id, const std::string& run_id) const {
+	const std::lock_guard lock(mutex_);
+	const auto it = watches_.find({site_id, run_id});
+	if (it == watches_.end() || it->second.status != Status::Live) return std::nullopt;
+	return it->second.state.value_or("");
+}
+
 SessionChatReading SessionChatRelay::reading_of(const Watch& watch, const std::optional<std::string>& after) {
 	SessionChatReading out;
 	switch (watch.status) {

@@ -18,6 +18,8 @@ export interface ChatSession {
   observed_at: number | string | null;
   /** Cc の AI との会話として開いたセッションか。 */
   assistant?: boolean;
+  /** その会話を開いた時刻。 */
+  opened_at?: string | null;
 }
 
 export interface SessionPrompt { id: string; options: string[]; multiple: boolean; answered: boolean }

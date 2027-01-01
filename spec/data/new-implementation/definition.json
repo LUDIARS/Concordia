@@ -1,9 +1,9 @@
 {
   "name": "Delegation/New-Implementation",
-  "revision": 1,
+  "revision": 2,
   "enabled": false,
   "mode": "unbound",
-  "schemaSha256": "b144b4acacd9be9d48bbe2dc63c58b48161d2bdd6b7564298128ebbd21847d28",
+  "schemaSha256": "1d78ab1999b56e832a649e1119cabcd8229a620b988b8bd7600f5866052589be",
   "sheetInput": {
     "task-id": "taskId"
   },
@@ -26,7 +26,8 @@
       "nexus-handoff",
       "continuous-development",
       "existing-owner"
-    ]
+    ],
+    "investigationOnly": "investigation"
   },
   "handoff": {
     "code": "official-github-pinned-pr",
@@ -274,7 +275,52 @@
       "idleSince:asc",
       "worker:asc",
       "sessionRef:asc"
-    ]
+    ],
+    "defaultAssignments": "steps",
+    "capacity": {
+      "binding": "unbound",
+      "requiredBefore": "new-assignment",
+      "input": "observation.capacity",
+      "verifyAgainst": [
+        "independent-registered-source",
+        "current-authorization",
+        "task-budget",
+        "worker",
+        "environment",
+        "model",
+        "capabilities",
+        "epoch",
+        "sequence",
+        "available-quota"
+      ],
+      "clock": "unix-ms",
+      "legacyClock": "unix-seconds",
+      "observedAt": "floor(observedAtMs/1000)",
+      "ageMs": "nowMs-observedAtMs",
+      "require": [
+        "ageMs>=0",
+        "ageMs<ttlMs",
+        "ageMs<60000",
+        "ageMs<resolvedMaxAgeSeconds*1000",
+        "nowMs<expiresAtMs",
+        "nowMs<grantExpires*1000"
+      ],
+      "unverifiedSource": "unsupported/hold",
+      "ineligible": "wait",
+      "acceptCallerFreshFlag": false,
+      "sfpcMcpPair": {
+        "purpose": "post-assignment-observation-and-recovery",
+        "requireMatch": [
+          "authorized-pair",
+          "taskId",
+          "runId",
+          "attempt"
+        ],
+        "grantsCapacity": false,
+        "grantsBudget": false,
+        "onMismatch": "reject"
+      }
+    }
   },
   "ledger": {
     "key": [
@@ -313,7 +359,17 @@
     "onLeaseLoss": "fence-and-query",
     "onEpochChange": "hold",
     "onGap": "read-after-last-sequence",
-    "automaticRetry": false
+    "automaticRetry": false,
+    "bindTo": [
+      "planRevision",
+      "planDigest"
+    ],
+    "crossRevisionFence": [
+      "project",
+      "taskId",
+      "stage",
+      "existing-effect"
+    ]
   },
   "mandatory": {
     "reference": "Delegation/Revisor Delegation",
@@ -353,5 +409,277 @@
     "allowBypass": false,
     "additionalCost": false,
     "approvalRequiredOutsidePlan": true
+  },
+  "resolution": {
+    "input": "planChange",
+    "output": "planPin",
+    "enabled": false,
+    "defaultOrder": [
+      "intake",
+      "requirements",
+      "design",
+      "implement",
+      "review",
+      "apply"
+    ],
+    "defaultRoles": {
+      "intake": "dots",
+      "requirements": "dots/codex",
+      "design": "duet/claude",
+      "implement": "eligible",
+      "review": "eligible-independent",
+      "apply": "concordia",
+      "investigate": "eligible",
+      "report": "concordia",
+      "gate": "concordia"
+    },
+    "defaultBranches": {
+      "onReviewFail": "revise",
+      "onAdditionalFail": "stop",
+      "onUnknown": "wait"
+    },
+    "unknownInput": "reject",
+    "missingInput": "use-defaults",
+    "mandatoryOnAllRoutes": [
+      "authenticated-owner-grant",
+      "task-scope",
+      "budget",
+      "disclosure",
+      "evidence",
+      "deadline",
+      "idempotency"
+    ],
+    "authorization": {
+      "policy": "verified-owner-or-preapproved-policy",
+      "requiredScopes": {
+        "order": "plan.order",
+        "roles": "plan.roles",
+        "reuse": "plan.reuse",
+        "limits": "plan.limits",
+        "branches": "plan.branches"
+      },
+      "bind": [
+        "subject",
+        "project",
+        "taskId",
+        "changeId",
+        "expectedPlanRevision",
+        "expectedPlanDigest",
+        "changeDigest",
+        "policyDigest",
+        "resolvedContentDigest",
+        "expiresAt"
+      ],
+      "recheck": [
+        "accept",
+        "start",
+        "before-effect"
+      ]
+    },
+    "routes": {
+      "implementation": {
+        "kinds": [
+          "new-project",
+          "new-feature"
+        ],
+        "requiredOrder": [
+          "intake",
+          "requirements",
+          "design",
+          "implement",
+          "review",
+          "apply"
+        ],
+        "mayOmitWithProof": [
+          "requirements",
+          "design"
+        ],
+        "additionalChecks": {
+          "allowed": [
+            "dependency-check",
+            "compatibility-check",
+            "accessibility-check"
+          ],
+          "after": "implement",
+          "before": "gate",
+          "actor": "eligible-independent",
+          "result": "check",
+          "allRequired": true,
+          "outcomes": {
+            "PASS": "next-required-step",
+            "FAIL": "onAdditionalFail",
+            "UNKNOWN": "onUnknown"
+          },
+          "needs": [
+            "candidate",
+            "requirements"
+          ],
+          "independence": "routing.review"
+        },
+        "insertImmediatelyBeforeApply": "gate",
+        "gateOwner": "concordia",
+        "enforceInvariantFrom": "mandatory",
+        "releaseGuard": "reflection",
+        "edges": {
+          "success": "next-in-resolved-order",
+          "apply": "steps.apply.next",
+          "gatePass": "apply",
+          "reviewFail": "onReviewFail",
+          "gateFail": "onReviewFail",
+          "additionalFail": "onAdditionalFail",
+          "checkUnknown": "onUnknown",
+          "effectUnknown": "reconcile",
+          "protectionFailure": "stop",
+          "reviseFromCheck": {
+            "needs": [
+              "candidate",
+              "failed-check"
+            ],
+            "sharesLimit": "revise",
+            "invalidate": "all-candidate-results"
+          },
+          "onChangedPin": "hold-for-replan"
+        }
+      },
+      "investigation": {
+        "kinds": [
+          "investigation"
+        ],
+        "requiredOrder": [
+          "intake",
+          "investigate",
+          "report"
+        ],
+        "exactOrder": true,
+        "readOnly": true,
+        "allowEffects": false,
+        "stages": {
+          "intake": {
+            "accepted": "investigate",
+            "excluded": "stop",
+            "existing": "reconcile",
+            "actor": "dots"
+          },
+          "investigate": {
+            "actor": "eligible",
+            "output": "investigationReport",
+            "report": "report",
+            "failed": "stop",
+            "unknown": "wait"
+          },
+          "report": {
+            "actor": "concordia",
+            "audience": "owner",
+            "recorded": "done"
+          }
+        },
+        "forbid": [
+          "implement",
+          "release",
+          "publish",
+          "merge",
+          "deploy",
+          "formal-verdict"
+        ],
+        "defaultRoles": {
+          "intake": "dots",
+          "investigate": "eligible",
+          "report": "concordia"
+        },
+        "forbidChanges": [
+          "reuse",
+          "branches"
+        ]
+      }
+    },
+    "binding": {
+      "mutableRoles": [
+        "intake",
+        "requirements",
+        "design",
+        "implement",
+        "review",
+        "investigate"
+      ],
+      "allowedPool": "routing.pool",
+      "targets": "intersection-with-verified-registry",
+      "onEmpty": "wait",
+      "preserveIndependentReview": true,
+      "preserveIssuer": true,
+      "mustMatch": [
+        "agent",
+        "worker",
+        "environmentRef",
+        "modelRef",
+        "version",
+        "stage-capability",
+        "disclosure-policy"
+      ],
+      "originImmutable": true,
+      "intakeOverride": "process-after-authenticated-dots-receipt"
+    },
+    "limits": "tighten-only",
+    "reuse": "verified-approved-artifact-required",
+    "onMissingProof": "reject",
+    "onAmbiguousRequirements": "clarify-before-run",
+    "freeze": {
+      "when": "before-start",
+      "digest": "sha256-canonical-json",
+      "record": "immutable",
+      "include": [
+        "graph",
+        "roleBindings",
+        "resolvedPolicies",
+        "task",
+        "requirements",
+        "acceptance",
+        "artifactVersions",
+        "constraints",
+        "reuseEvidence",
+        "approval"
+      ],
+      "unresolved": "hold",
+      "ledgerRelation": [
+        "project",
+        "taskId",
+        "trialId",
+        "planRevision",
+        "planDigest"
+      ]
+    },
+    "revisionControl": {
+      "dedupe": [
+        "tenant",
+        "subject",
+        "project",
+        "taskId",
+        "changeId"
+      ],
+      "samePayload": "lookup-only",
+      "changedPayload": "conflict",
+      "ifStale": "conflict",
+      "commit": "compare-and-swap",
+      "onExistingOwner": "reconcile",
+      "onActive": "never-mutate",
+      "next-run": "stage-only",
+      "replan": "wait-for-quiescence-and-new-authorization",
+      "preserve": [
+        "previous-run",
+        "trials",
+        "leases",
+        "evidence",
+        "counters",
+        "consumed-budget",
+        "effect-receipts"
+      ],
+      "firstPlanningBaseline": 1,
+      "nextPlanRevision": "expectedPlanRevision+1",
+      "ownerCheckBeforeAssignment": [
+        "existing-instruction",
+        "existing-handoff",
+        "active-trial",
+        "unknown-effect"
+      ]
+    }
   }
 }

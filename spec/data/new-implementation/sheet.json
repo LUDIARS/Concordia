@@ -12,7 +12,7 @@
     "states": [
       {
         "id": "intake",
-        "summary": "【未接続】dots 受付・新規タグと既存担当を照合",
+        "summary": "【未接続・標準例】dots 受付と対象確認",
         "ask": "session-run.start",
         "version": "1.0.0",
         "result": {
@@ -29,10 +29,10 @@
             "const": "new-implementation"
           },
           "version": {
-            "const": "1"
+            "const": "2"
           },
           "definition": {
-            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+            "const": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca"
           },
           "service": {
             "const": "concordia"
@@ -50,7 +50,7 @@
       },
       {
         "id": "requirements",
-        "summary": "dots/Codex が要件と受入条件を確定",
+        "summary": "標準は dots/Codex が要件と受入条件を確認",
         "ask": "session-run.start",
         "version": "1.0.0",
         "result": {
@@ -67,10 +67,10 @@
             "const": "new-implementation"
           },
           "version": {
-            "const": "1"
+            "const": "2"
           },
           "definition": {
-            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+            "const": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca"
           },
           "service": {
             "const": "concordia"
@@ -88,7 +88,7 @@
       },
       {
         "id": "design",
-        "summary": "Duet/Claude が設計と試験計画を固定",
+        "summary": "標準は Duet/Claude が設計と試験計画を固定",
         "ask": "session-run.start",
         "version": "1.0.0",
         "result": {
@@ -105,10 +105,10 @@
             "const": "new-implementation"
           },
           "version": {
-            "const": "1"
+            "const": "2"
           },
           "definition": {
-            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+            "const": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca"
           },
           "service": {
             "const": "concordia"
@@ -143,10 +143,10 @@
             "const": "new-implementation"
           },
           "version": {
-            "const": "1"
+            "const": "2"
           },
           "definition": {
-            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+            "const": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca"
           },
           "service": {
             "const": "concordia"
@@ -181,10 +181,10 @@
             "const": "new-implementation"
           },
           "version": {
-            "const": "1"
+            "const": "2"
           },
           "definition": {
-            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+            "const": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca"
           },
           "service": {
             "const": "concordia"
@@ -219,10 +219,10 @@
             "const": "new-implementation"
           },
           "version": {
-            "const": "1"
+            "const": "2"
           },
           "definition": {
-            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+            "const": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca"
           },
           "service": {
             "const": "concordia"
@@ -257,10 +257,10 @@
             "const": "new-implementation"
           },
           "version": {
-            "const": "1"
+            "const": "2"
           },
           "definition": {
-            "const": "88218a1f7c0725572692e0c6e8dc7ec44bae23f89bc83e8a6802de897482c1dc"
+            "const": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca"
           },
           "service": {
             "const": "concordia"

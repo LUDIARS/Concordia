@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Delegation/New-Implementation v1",
+  "title": "Delegation/New-Implementation v2",
   "$defs": {
     "task": {
       "type": "object",
@@ -13,7 +13,8 @@
         "kind": {
           "enum": [
             "new-project",
-            "new-feature"
+            "new-feature",
+            "investigation"
           ]
         },
         "humanTagRef": {
@@ -321,7 +322,12 @@
               "requirements",
               "design",
               "implement",
-              "review"
+              "review",
+              "dependency-check",
+              "compatibility-check",
+              "accessibility-check",
+              "investigate",
+              "intake"
             ]
           },
           "minItems": 1,
@@ -358,6 +364,9 @@
         },
         "independenceProof": {
           "type": "boolean"
+        },
+        "capacity": {
+          "$ref": "#/$defs/capacityProof"
         }
       },
       "required": [
@@ -380,7 +389,8 @@
         "budget",
         "zeroExtraCost",
         "isolated",
-        "independenceProof"
+        "independenceProof",
+        "capacity"
       ],
       "additionalProperties": false
     },
@@ -397,7 +407,12 @@
             "requirements",
             "design",
             "implement",
-            "review"
+            "review",
+            "dependency-check",
+            "compatibility-check",
+            "accessibility-check",
+            "investigate",
+            "intake"
           ]
         },
         "revision": {
@@ -813,6 +828,501 @@
         "readback"
       ],
       "additionalProperties": false
+    },
+    "roleTarget": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "enum": [
+            "dots/codex",
+            "duet/claude"
+          ]
+        },
+        "worker": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "environmentRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "modelRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        }
+      },
+      "required": [
+        "agent",
+        "worker",
+        "environmentRef",
+        "modelRef",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "planChange": {
+      "type": "object",
+      "properties": {
+        "templateRevision": {
+          "const": 2
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "changeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "expectedPlanRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expectedPlanDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "approvalRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "activation": {
+          "enum": [
+            "next-run",
+            "replan"
+          ]
+        },
+        "changes": {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "intake",
+                  "requirements",
+                  "design",
+                  "implement",
+                  "review",
+                  "apply",
+                  "dependency-check",
+                  "compatibility-check",
+                  "accessibility-check",
+                  "investigate",
+                  "report"
+                ]
+              },
+              "uniqueItems": true,
+              "minItems": 1,
+              "maxItems": 12
+            },
+            "roles": {
+              "type": "object",
+              "properties": {
+                "intake": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/roleTarget"
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1,
+                  "maxItems": 8
+                },
+                "requirements": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/roleTarget"
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1,
+                  "maxItems": 8
+                },
+                "design": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/roleTarget"
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1,
+                  "maxItems": 8
+                },
+                "implement": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/roleTarget"
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1,
+                  "maxItems": 8
+                },
+                "review": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/roleTarget"
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1,
+                  "maxItems": 8
+                },
+                "investigate": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/roleTarget"
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1,
+                  "maxItems": 8
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            },
+            "reuse": {
+              "type": "object",
+              "properties": {
+                "requirements": {
+                  "type": "object",
+                  "properties": {
+                    "evidenceRef": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^ref-[a-f0-9]{32}$"
+                    },
+                    "artifactHash": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "evidenceRef",
+                    "artifactHash"
+                  ],
+                  "additionalProperties": false
+                },
+                "design": {
+                  "type": "object",
+                  "properties": {
+                    "evidenceRef": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^ref-[a-f0-9]{32}$"
+                    },
+                    "artifactHash": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "required": [
+                    "evidenceRef",
+                    "artifactHash"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "deadline": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "maxCandidates": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "maxAgeSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                },
+                "minRemainingPermille": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            },
+            "branches": {
+              "type": "object",
+              "properties": {
+                "onReviewFail": {
+                  "enum": [
+                    "revise",
+                    "stop"
+                  ]
+                },
+                "onAdditionalFail": {
+                  "enum": [
+                    "revise",
+                    "stop"
+                  ]
+                },
+                "onUnknown": {
+                  "enum": [
+                    "wait",
+                    "stop"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      },
+      "required": [
+        "templateRevision",
+        "project",
+        "taskId",
+        "changeId",
+        "expectedPlanRevision",
+        "expectedPlanDigest",
+        "approvalRef",
+        "expiresAt",
+        "activation",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "planPin": {
+      "type": "object",
+      "properties": {
+        "templateRevision": {
+          "const": 2
+        },
+        "definitionDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "planRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "taskDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "requirementsHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "acceptanceHash": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "graphDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "rolesDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "policyDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "limitsDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "reuseDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "artifactVersionsDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "approvalRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "previousPlanDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "planDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "templateRevision",
+        "definitionDigest",
+        "planRevision",
+        "project",
+        "taskId",
+        "taskDigest",
+        "requirementsHash",
+        "acceptanceHash",
+        "graphDigest",
+        "rolesDigest",
+        "policyDigest",
+        "limitsDigest",
+        "reuseDigest",
+        "artifactVersionsDigest",
+        "approvalRef",
+        "previousPlanDigest",
+        "planDigest"
+      ],
+      "additionalProperties": false
+    },
+    "investigationReport": {
+      "type": "object",
+      "properties": {
+        "planDigest": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+        },
+        "reportRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "readOnly": {
+          "const": true
+        },
+        "formalAcceptance": {
+          "const": false
+        },
+        "merge": {
+          "const": false
+        }
+      },
+      "required": [
+        "planDigest",
+        "taskId",
+        "reportRef",
+        "evidence",
+        "readOnly",
+        "formalAcceptance",
+        "merge"
+      ],
+      "additionalProperties": false
+    },
+    "capacityProof": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "registered-capacity-v1"
+          ]
+        },
+        "sourceRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "scopeRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "budgetProofRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "quotaProofRef": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^ref-[a-f0-9]{32}$"
+        },
+        "observedAtMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "ttlMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kind",
+        "sourceRef",
+        "scopeRef",
+        "budgetProofRef",
+        "quotaProofRef",
+        "observedAtMs",
+        "ttlMs",
+        "expiresAtMs"
+      ],
+      "additionalProperties": false
     }
   },
   "oneOf": [
@@ -857,6 +1367,15 @@
     },
     {
       "$ref": "#/$defs/outcome"
+    },
+    {
+      "$ref": "#/$defs/planChange"
+    },
+    {
+      "$ref": "#/$defs/planPin"
+    },
+    {
+      "$ref": "#/$defs/investigationReport"
     }
   ]
 }

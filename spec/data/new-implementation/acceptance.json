@@ -80,7 +80,12 @@
         "requirements",
         "design",
         "implement",
-        "review"
+        "review",
+        "dependency-check",
+        "compatibility-check",
+        "accessibility-check",
+        "investigate",
+        "intake"
       ],
       "fit": 90,
       "idleSince": 850,
@@ -88,7 +93,17 @@
       "budget": "within",
       "zeroExtraCost": true,
       "isolated": true,
-      "independenceProof": true
+      "independenceProof": true,
+      "capacity": {
+        "kind": "registered-capacity-v1",
+        "sourceRef": "ref-000000000000000000000000000000dc",
+        "scopeRef": "ref-000000000000000000000000000000e6",
+        "budgetProofRef": "ref-000000000000000000000000000000f0",
+        "quotaProofRef": "ref-000000000000000000000000000000fa",
+        "observedAtMs": 990000,
+        "ttlMs": 90000,
+        "expiresAtMs": 1500000
+      }
     },
     {
       "worker": "unit-1",
@@ -112,7 +127,12 @@
         "requirements",
         "design",
         "implement",
-        "review"
+        "review",
+        "dependency-check",
+        "compatibility-check",
+        "accessibility-check",
+        "investigate",
+        "intake"
       ],
       "fit": 90,
       "idleSince": 849,
@@ -120,7 +140,17 @@
       "budget": "within",
       "zeroExtraCost": true,
       "isolated": true,
-      "independenceProof": true
+      "independenceProof": true,
+      "capacity": {
+        "kind": "registered-capacity-v1",
+        "sourceRef": "ref-000000000000000000000000000000dd",
+        "scopeRef": "ref-000000000000000000000000000000e7",
+        "budgetProofRef": "ref-000000000000000000000000000000f1",
+        "quotaProofRef": "ref-000000000000000000000000000000fb",
+        "observedAtMs": 990000,
+        "ttlMs": 90000,
+        "expiresAtMs": 1500000
+      }
     }
   ],
   "candidate": {
@@ -648,5 +678,722 @@
       "value": "UNKNOWN",
       "expect": "wait"
     }
-  ]
+  ],
+  "planning": {
+    "synthetic": true,
+    "input": {
+      "templateRevision": 2,
+      "project": "example",
+      "taskId": "example-1",
+      "changeId": "ref-00000000000000000000000000000064",
+      "expectedPlanRevision": 1,
+      "expectedPlanDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "approvalRef": "ref-00000000000000000000000000000066",
+      "expiresAt": 1400,
+      "activation": "next-run",
+      "changes": {
+        "order": [
+          "intake",
+          "implement",
+          "dependency-check",
+          "review",
+          "compatibility-check",
+          "apply"
+        ],
+        "reuse": {
+          "requirements": {
+            "evidenceRef": "ref-0000000000000000000000000000006e",
+            "artifactHash": "f61350172e660e661147ab7bb6c7ccf0ac85546b88293e821f0aa101c05b402c"
+          },
+          "design": {
+            "evidenceRef": "ref-0000000000000000000000000000006f",
+            "artifactHash": "28f89fb689789d233285031d0dbae239e83fefec4a925d85f06b05261039764d"
+          }
+        },
+        "roles": {
+          "implement": [
+            {
+              "agent": "duet/claude",
+              "modelRef": "ref-00000000000000000000000000000014",
+              "environmentRef": "ref-00000000000000000000000000000015",
+              "version": "fixture-1",
+              "worker": "unit-1"
+            }
+          ],
+          "review": [
+            {
+              "agent": "dots/codex",
+              "modelRef": "ref-0000000000000000000000000000000a",
+              "environmentRef": "ref-0000000000000000000000000000000b",
+              "version": "fixture-1",
+              "worker": "unit-0"
+            }
+          ]
+        },
+        "limits": {
+          "maxCandidates": 2,
+          "deadline": 3000,
+          "maxAgeSeconds": 30,
+          "minRemainingPermille": 100
+        },
+        "branches": {
+          "onReviewFail": "stop",
+          "onAdditionalFail": "stop",
+          "onUnknown": "wait"
+        }
+      }
+    },
+    "resolved": {
+      "graph": {
+        "order": [
+          "intake",
+          "implement",
+          "dependency-check",
+          "review",
+          "compatibility-check",
+          "gate",
+          "apply"
+        ],
+        "branches": {
+          "onReviewFail": "stop",
+          "onAdditionalFail": "stop",
+          "onUnknown": "wait"
+        },
+        "required": [
+          "independent-review",
+          "formal-revisor",
+          "required-ci",
+          "branch-protection"
+        ],
+        "templateRevision": 2
+      },
+      "roles": {
+        "intake": "dots",
+        "implement": [
+          {
+            "agent": "duet/claude",
+            "modelRef": "ref-00000000000000000000000000000014",
+            "environmentRef": "ref-00000000000000000000000000000015",
+            "version": "fixture-1",
+            "worker": "unit-1"
+          }
+        ],
+        "review": [
+          {
+            "agent": "dots/codex",
+            "modelRef": "ref-0000000000000000000000000000000a",
+            "environmentRef": "ref-0000000000000000000000000000000b",
+            "version": "fixture-1",
+            "worker": "unit-0"
+          }
+        ],
+        "dependency-check": "eligible-independent",
+        "compatibility-check": "eligible-independent",
+        "gate": "concordia",
+        "apply": "concordia"
+      },
+      "policy": {
+        "allow": [
+          "plan.branches",
+          "plan.limits",
+          "plan.order",
+          "plan.reuse",
+          "plan.roles"
+        ],
+        "additionalCostMicros": 0,
+        "snapshotRef": "ref-00000000000000000000000000000073"
+      },
+      "versions": {
+        "schemaSha256": "1d78ab1999b56e832a649e1119cabcd8229a620b988b8bd7600f5866052589be",
+        "catalogRevision": 4,
+        "policyRevision": 2,
+        "designHash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "modelPins": [
+          {
+            "agent": "dots/codex",
+            "modelRef": "ref-0000000000000000000000000000000a",
+            "environmentRef": "ref-0000000000000000000000000000000b",
+            "version": "fixture-1"
+          },
+          {
+            "agent": "duet/claude",
+            "modelRef": "ref-00000000000000000000000000000014",
+            "environmentRef": "ref-00000000000000000000000000000015",
+            "version": "fixture-1"
+          }
+        ],
+        "candidateRevision": 1
+      },
+      "pin": {
+        "templateRevision": 2,
+        "definitionDigest": "d5e0fe6c8a1a599ee3ada0e6c5aa77a25f1763dbb1da7c618ded3ab54fa04bca",
+        "planRevision": 2,
+        "project": "example",
+        "taskId": "example-1",
+        "taskDigest": "06a1264cc491b69e2017899159df1308fb383326a2906cb443d837713c090c61",
+        "requirementsHash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "acceptanceHash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "graphDigest": "f76a8352468d808dc1db07a7805d10c6f9fecfc957ab361ba338ac960eb3a149",
+        "rolesDigest": "d05147b82e585feff3ad8eda77861e049fdb1d2d5493aeaacc3ffc94d1c75af6",
+        "policyDigest": "f7f8a7468fb7effeb51be3b329361c806a38180ec5345336a95b3f2970b27cc1",
+        "limitsDigest": "336f740918c09fbacabb2997ddbd834a19aaf7afad269afd28be215600fa7649",
+        "reuseDigest": "bdb7765a08b3bc751d423a69e93580a3d944366ced1d72659ddd0d7894057541",
+        "artifactVersionsDigest": "80a0d40ceb57f5cef6ebf9c385819ddb8bc5ee2ac5c65d5ab63720466e06285f",
+        "approvalRef": "ref-00000000000000000000000000000066",
+        "previousPlanDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "planDigest": "43c8a181dafca8c205f8bd8186559267feb712142619d607b06b144504bf04b4"
+      }
+    },
+    "cases": [
+      {
+        "case": "standard",
+        "expected": "standard",
+        "noChange": true
+      },
+      {
+        "case": "reuse-and-assign",
+        "expected": "stage"
+      },
+      {
+        "case": "switch-planners",
+        "expected": "stage",
+        "changes": {
+          "roles": {
+            "requirements": [
+              {
+                "agent": "duet/claude",
+                "modelRef": "ref-00000000000000000000000000000014",
+                "environmentRef": "ref-00000000000000000000000000000015",
+                "version": "fixture-1",
+                "worker": "unit-1"
+              }
+            ],
+            "design": [
+              {
+                "agent": "dots/codex",
+                "modelRef": "ref-0000000000000000000000000000000a",
+                "environmentRef": "ref-0000000000000000000000000000000b",
+                "version": "fixture-1",
+                "worker": "unit-0"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "case": "change-intake",
+        "expected": "stage",
+        "changes": {
+          "roles": {
+            "intake": [
+              {
+                "agent": "duet/claude",
+                "modelRef": "ref-00000000000000000000000000000014",
+                "environmentRef": "ref-00000000000000000000000000000015",
+                "version": "fixture-1",
+                "worker": "unit-1"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "case": "no-origin-override",
+        "expected": "reject",
+        "fields": {
+          "origin": "duet"
+        }
+      },
+      {
+        "case": "order-checks",
+        "expected": "stage",
+        "changes": {
+          "order": [
+            "intake",
+            "requirements",
+            "design",
+            "implement",
+            "accessibility-check",
+            "compatibility-check",
+            "review",
+            "dependency-check",
+            "apply"
+          ]
+        }
+      },
+      {
+        "case": "investigation",
+        "expected": "read-only",
+        "kind": "investigation",
+        "changes": {
+          "order": [
+            "intake",
+            "investigate",
+            "report"
+          ]
+        }
+      },
+      {
+        "case": "investigation-on-feature",
+        "expected": "reject",
+        "changes": {
+          "order": [
+            "intake",
+            "investigate",
+            "report"
+          ]
+        }
+      },
+      {
+        "case": "implement-in-investigation",
+        "expected": "reject",
+        "kind": "investigation",
+        "changes": {
+          "order": [
+            "intake",
+            "requirements",
+            "design",
+            "implement",
+            "review",
+            "apply"
+          ]
+        }
+      },
+      {
+        "case": "missing-proof",
+        "expected": "reject",
+        "changes": {
+          "order": [
+            "intake",
+            "implement",
+            "dependency-check",
+            "review",
+            "compatibility-check",
+            "apply"
+          ]
+        }
+      },
+      {
+        "case": "expired-evidence",
+        "expected": "reject",
+        "state": "proof-expired"
+      },
+      {
+        "case": "wrong-acceptance",
+        "expected": "reject",
+        "state": "criteria-mismatch"
+      },
+      {
+        "case": "skip-review",
+        "expected": "reject",
+        "changes": {
+          "order": [
+            "intake",
+            "requirements",
+            "design",
+            "implement",
+            "apply"
+          ]
+        }
+      },
+      {
+        "case": "early-apply",
+        "expected": "reject",
+        "changes": {
+          "order": [
+            "intake",
+            "requirements",
+            "design",
+            "implement",
+            "apply",
+            "review"
+          ]
+        }
+      },
+      {
+        "case": "repeat-stage",
+        "expected": "reject",
+        "changes": {
+          "order": [
+            "intake",
+            "requirements",
+            "design",
+            "implement",
+            "review",
+            "apply",
+            "review"
+          ]
+        }
+      },
+      {
+        "case": "wrong-dependency",
+        "expected": "reject",
+        "changes": {
+          "order": [
+            "intake",
+            "design",
+            "requirements",
+            "implement",
+            "review",
+            "apply"
+          ]
+        }
+      },
+      {
+        "case": "raw-text",
+        "expected": "reject",
+        "changes": {
+          "prompt": "fixture-only"
+        }
+      },
+      {
+        "case": "arbitrary-provider",
+        "expected": "reject",
+        "changes": {
+          "roles": {
+            "implement": [
+              {
+                "agent": "other",
+                "modelRef": "ref-00000000000000000000000000000014",
+                "environmentRef": "ref-00000000000000000000000000000015",
+                "version": "fixture-1",
+                "worker": "unit-1"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "case": "unregistered-model",
+        "expected": "reject",
+        "changes": {
+          "roles": {
+            "implement": [
+              {
+                "agent": "duet/claude",
+                "modelRef": "ref-000000000000000000000000000000de",
+                "environmentRef": "ref-00000000000000000000000000000015",
+                "version": "fixture-1",
+                "worker": "unit-1"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "case": "weaken-budget",
+        "expected": "reject",
+        "changes": {
+          "limits": {
+            "maxAdditionalCostMicros": 1
+          }
+        }
+      },
+      {
+        "case": "extend-deadline",
+        "expected": "reject",
+        "changes": {
+          "limits": {
+            "deadline": 8000
+          }
+        }
+      },
+      {
+        "case": "change-executor",
+        "expected": "reject",
+        "changes": {
+          "roles": {
+            "apply": [
+              {
+                "agent": "dots/codex",
+                "modelRef": "ref-0000000000000000000000000000000a",
+                "environmentRef": "ref-0000000000000000000000000000000b",
+                "version": "fixture-1",
+                "worker": "unit-0"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "case": "skip-gate",
+        "expected": "reject",
+        "changes": {
+          "mandatory": false
+        }
+      },
+      {
+        "case": "bypass-on-error",
+        "expected": "reject",
+        "changes": {
+          "branches": {
+            "onReviewFail": "apply"
+          }
+        }
+      },
+      {
+        "case": "scope-missing",
+        "expected": "reject",
+        "state": "no-role-scope"
+      },
+      {
+        "case": "revoked",
+        "expected": "reject",
+        "state": "revoked"
+      },
+      {
+        "case": "expired",
+        "expected": "reject",
+        "fields": {
+          "expiresAt": 999
+        }
+      },
+      {
+        "case": "old-revision",
+        "expected": "conflict",
+        "fields": {
+          "expectedPlanRevision": 2
+        }
+      },
+      {
+        "case": "old-digest",
+        "expected": "conflict",
+        "fields": {
+          "expectedPlanDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      },
+      {
+        "case": "replay",
+        "expected": "lookup",
+        "state": "same-id"
+      },
+      {
+        "case": "changed-replay",
+        "expected": "conflict",
+        "state": "same-id",
+        "changes": {
+          "limits": {
+            "maxCandidates": 1
+          }
+        }
+      },
+      {
+        "case": "existing-owner",
+        "expected": "reconcile",
+        "state": "existing-task"
+      },
+      {
+        "case": "running-next",
+        "expected": "stage",
+        "state": "running"
+      },
+      {
+        "case": "running-replan",
+        "expected": "hold",
+        "state": "running",
+        "fields": {
+          "activation": "replan"
+        }
+      },
+      {
+        "case": "effect-unknown",
+        "expected": "hold",
+        "state": "uncertain",
+        "fields": {
+          "activation": "replan"
+        }
+      },
+      {
+        "case": "stopped-replan",
+        "expected": "new-run",
+        "state": "quiescent",
+        "fields": {
+          "activation": "replan"
+        }
+      },
+      {
+        "case": "incompatible-artifact",
+        "expected": "hold",
+        "state": "invalidated",
+        "fields": {
+          "activation": "replan"
+        }
+      },
+      {
+        "case": "change-active",
+        "expected": "reject",
+        "fields": {
+          "activation": "mutate-live"
+        }
+      }
+    ]
+  },
+  "ownership": [
+    {
+      "case": "existing-claude-instruction",
+      "ledger": "existing-instruction",
+      "assigned": "duet/claude",
+      "request": "planning.input",
+      "project": "example",
+      "taskId": "example-1",
+      "expected": "reconcile",
+      "newAssignments": 0
+    },
+    {
+      "case": "existing-claude-handoff",
+      "ledger": "existing-handoff",
+      "assigned": "duet/claude",
+      "request": "planning.input",
+      "project": "example",
+      "taskId": "example-1",
+      "expected": "reconcile",
+      "newAssignments": 0
+    }
+  ],
+  "capacityBoundary": {
+    "nowMs": 1000000,
+    "observationIndex": 0,
+    "planMaxAgeSeconds": 60,
+    "syntheticSourceVerified": true,
+    "cases": [
+      {
+        "case": "last-eligible-ms",
+        "expected": "eligible",
+        "ageMs": 59999
+      },
+      {
+        "case": "maximum",
+        "expected": "wait",
+        "ageMs": 60000
+      },
+      {
+        "case": "future",
+        "expected": "wait",
+        "ageMs": -1
+      },
+      {
+        "case": "source-ttl",
+        "expected": "wait",
+        "ageMs": 30000,
+        "ttlMs": 30000
+      },
+      {
+        "case": "tighter-plan",
+        "expected": "wait",
+        "ageMs": 30000,
+        "planMaxAgeSeconds": 30
+      },
+      {
+        "case": "inside-tighter-plan",
+        "expected": "eligible",
+        "ageMs": 29999,
+        "planMaxAgeSeconds": 30
+      },
+      {
+        "case": "expires-now",
+        "expected": "wait",
+        "expiresAtMs": 1000000
+      },
+      {
+        "case": "missing-budget-proof",
+        "expected": "wait",
+        "omit": "budgetProofRef"
+      },
+      {
+        "case": "missing-quota-proof",
+        "expected": "wait",
+        "omit": "quotaProofRef"
+      },
+      {
+        "case": "seconds-in-ms",
+        "expected": "wait",
+        "observedAtMs": 990
+      },
+      {
+        "case": "legacy-time-mismatch",
+        "expected": "wait",
+        "observedAt": 991
+      },
+      {
+        "case": "unbound",
+        "expected": "unsupported/hold",
+        "syntheticSourceVerified": false
+      },
+      {
+        "case": "unregistered",
+        "expected": "unsupported/hold",
+        "sourceRef": "ref-0000000000000000000000000000010e"
+      },
+      {
+        "case": "missing-source",
+        "expected": "unsupported/hold",
+        "omit": "capacity"
+      },
+      {
+        "case": "other-worker-proof",
+        "expected": "unsupported/hold",
+        "sourceRef": "ref-000000000000000000000000000000dd"
+      },
+      {
+        "case": "issuer-fresh-only",
+        "expected": "wait",
+        "ageMs": 65000,
+        "issuerFresh": true
+      },
+      {
+        "case": "pair-at-65s",
+        "expected": "unsupported/hold",
+        "source": "sfpc-mcp",
+        "ageMs": 65000,
+        "issuerFresh": true
+      },
+      {
+        "case": "pair-at-1s",
+        "expected": "unsupported/hold",
+        "source": "sfpc-mcp",
+        "ageMs": 1000,
+        "issuerFresh": true
+      }
+    ],
+    "approvedPair": {
+      "pairRef": "ref-00000000000000000000000000000118",
+      "taskId": "example-1",
+      "runId": "fixture-run",
+      "attempt": 1
+    },
+    "postAssignment": [
+      {
+        "case": "same",
+        "expected": "observe-only"
+      },
+      {
+        "case": "different-pairRef",
+        "expected": "reject",
+        "replace": {
+          "pairRef": "ref-00000000000000000000000000000119"
+        }
+      },
+      {
+        "case": "different-taskId",
+        "expected": "reject",
+        "replace": {
+          "taskId": "another-task"
+        }
+      },
+      {
+        "case": "different-runId",
+        "expected": "reject",
+        "replace": {
+          "runId": "another-run"
+        }
+      },
+      {
+        "case": "different-attempt",
+        "expected": "reject",
+        "replace": {
+          "attempt": 2
+        }
+      }
+    ]
+  }
 }

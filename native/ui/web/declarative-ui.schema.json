@@ -402,7 +402,7 @@
       }
     },
     "state": {
-      "description": "値の名前と、初めの値 (文字)",
+      "description": "値の名前と、初めの値 (文字)。パーツでは {$props.名前} を使える",
       "type": "object",
       "additionalProperties": false,
       "patternProperties": { "^[A-Za-z][A-Za-z0-9_]*$": { "type": "string" } }
@@ -457,7 +457,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["object", "array", "string", "integer", "number", "boolean"] },
+        "type": { "enum": ["object", "array", "string", "integer", "number", "boolean", ["array", "null"], ["string", "null"], ["integer", "null"], ["number", "null"], ["boolean", "null"]] },
         "description": { "type": "string" },
         "properties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/shape" } },
         "required": { "type": "array", "items": { "type": "string" } },

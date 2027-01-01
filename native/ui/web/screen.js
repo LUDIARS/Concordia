@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// LUDIARS/AIFormat の examples/screen/ (e8a1a414) の写し。直す時は、先に向こうを直してから写す。
+// LUDIARS/AIFormat の examples/screen/ (3373a9e5) の写し。直す時は、先に向こうを直してから写す。
 // 宣言的UI (FORMAT_SCREEN.md、ludiars-ui/1) のレンダラの見本。declaration.js の後に読み込む。依存は無い。そのまま写して使ってよい。
 //   const view = openUi({ root, declarations, link, own, home, draws, operations });
 // 守っている事: 値は文字としてだけ置く (HTML にしない)・式を実行しない・読み直しても入力中の文と開いた折りたたみを保つ・
@@ -29,6 +29,7 @@ function morph(was, now) {
   for (const { name, value: one } of now.attributes) if (was.getAttribute(name) !== one) { if (name === "style") was.style.cssText = one; else was.setAttribute(name, one); }
   for (const name of EVENTS) was[name] = now[name];
   const keyed = new Map([...was.children].filter((one) => one.dataset.k).map((one) => [one.dataset.k, one]));
+  const typed = now.value; // 中の選択肢を移すと、選んだ値が空になるので先に取る
   let here = was.firstChild;
   for (const one of [...now.childNodes]) {
     const key = one.dataset?.k, old = key ? keyed.get(key) : here && !here.dataset?.k ? here : null;
@@ -37,7 +38,7 @@ function morph(was, now) {
     morph(old, one);
   }
   while (here) { const next = here.nextSibling; here.remove(); here = next; }
-  if ("value" in now && /^(INPUT|TEXTAREA|SELECT)$/.test(was.nodeName) && was.value !== now.value) was.value = now.value;
+  if ("value" in now && /^(INPUT|TEXTAREA|SELECT)$/.test(was.nodeName) && was.value !== typed) was.value = typed;
   if ("checked" in now && was.checked !== now.checked) was.checked = now.checked;
 }
 
@@ -199,7 +200,10 @@ function openUi({ root, declarations, link, own = false, home = "", draws = {}, 
     const waits = lack(one.with, here);
     if (waits) return waits;
     const given = value(one.with ?? {}, here), $props = Object.fromEntries(Object.entries(part.props ?? {}).map(([name, each]) => [name, given[name] === undefined ? each.default : given[name]]));
-    const mine = { item: undefined, $props, $state: keep(key + "@", () => ({ ...part.state })), words: wordsOf.get(part.name), name: part.name };
+    // 初めの値が $props から来る時は、渡された値が変わったら合わせ直す
+    const held = keep(key + "@", () => ({ first: {}, state: {} }));
+    for (const [name, each] of Object.entries(part.state ?? {})) { const first = text(each, { $props, words: {} }); if (held.first[name] !== first) held.first[name] = held.state[name] = first; }
+    const mine = { item: undefined, $props, $state: held.state, words: wordsOf.get(part.name), name: part.name };
     mine.readIds = Object.fromEntries(Object.entries(part.reads ?? {}).map(([name, read]) => [name, want(read, mine)]));
     mine.$reads = Object.fromEntries(Object.entries(mine.readIds).map(([name, id]) => [name, data[id]]));
     mine.emit = (event, fields) => {

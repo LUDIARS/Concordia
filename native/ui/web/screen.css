@@ -1,6 +1,7 @@
-/* LUDIARS/AIFormat の examples/screen/ (e8a1a414) の写し。直す時は、先に向こうを直してから写す。 */
+/* LUDIARS/AIFormat の examples/screen/ (3373a9e5) の写し。直す時は、先に向こうを直してから写す。 */
 /* 宣言的UI のレンダラの見た目。色と丸みは Foundation の変数 (RULE_TECH_STACK.md) だけで決める。個人の画面は、変数か .ui-* を上書きして変える。 */
-:root {
+/* :where は重さが 0 なので、サービスが自分の :root で決めた色は、読み込む順によらずそちらが効く */
+:where(:root) {
   color-scheme: dark;
   --bg: light-dark(#f6f7fa, #0b0d12); --bg-surface: light-dark(#ffffff, #14171f); --bg-surface-2: light-dark(#e9ecf4, #1c2030);
   --text: light-dark(#171a24, #e7eaf3); --text-muted: light-dark(#555c70, #9aa0b3); --border: light-dark(#c9cfdd, #2a2f43);

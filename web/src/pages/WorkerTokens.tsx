@@ -11,6 +11,8 @@ export interface WorkerRow {
   sites: string[];
   /** 考える仕事 (チームの投稿や記事が入る) も運んでよい */
   thinking?: boolean;
+  /** Cc に置いた審査の頼みを、 その環境の Revisor に渡してよい */
+  reviews?: boolean;
   /** オートループを任せた拠点。任せていなければ null */
   loopSite?: string | null;
   issuedBy: string;
@@ -26,6 +28,7 @@ export interface TokenRequest {
   sites?: string[];
   days?: number;
   thinking?: boolean;
+  reviews?: boolean;
   loopSite?: string;
 }
 
@@ -62,7 +65,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<{ worker: string; token: string } | null>(null);
-  const [form, setForm] = useState({ worker: "concordia_worker_", sites: "", days: "90", thinking: false, loopSite: "" });
+  const [form, setForm] = useState({ worker: "concordia_worker_", sites: "", days: "90", thinking: false, reviews: false, loopSite: "" });
   const [code, setCode] = useState("");
   const [asked, setAsked] = useState<{ code: string; ask: TokenRequest } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -84,7 +87,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
 
   const issue = () => run(async () => {
     const sites = form.sites.split(/[\s,、]+/).filter(Boolean);
-    const made = await call<{ worker: string; token: string }>("", { worker: form.worker.trim(), sites, days: Number(form.days), ...(form.thinking ? { thinking: true } : {}), ...(form.loopSite.trim() ? { loopSite: form.loopSite.trim() } : {}) });
+    const made = await call<{ worker: string; token: string }>("", { worker: form.worker.trim(), sites, days: Number(form.days), ...(form.thinking ? { thinking: true } : {}), ...(form.reviews ? { reviews: true } : {}), ...(form.loopSite.trim() ? { loopSite: form.loopSite.trim() } : {}) });
     setIssued(made);
     await refresh();
   });
@@ -159,6 +162,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
             <div className="text-subtle">
               拠点 {row.sites.join("、")} / 期限 {time(row.expiresAt)} / 最後に使った {time(row.lastUsedAt)} / 出した人 {row.issuedBy}
               {row.thinking && <> / 考える仕事も任せる</>}
+              {row.reviews && <> / 審査の頼みも任せる</>}
               {row.loopSite && <> / オートループを任せる拠点: {row.loopSite}</>}
               {row.previousUntil && <> / 前のトークンは {time(row.previousUntil)} まで使える</>}
               {" "}<button type="button" disabled={busy} className="underline disabled:opacity-40" onClick={() => void revokeAllBy(row.issuedBy)}>この人が出した物を全部取り消す</button>
@@ -173,6 +177,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
         <label className="block">任せる拠点 (いくつもあればカンマで区切る)<input className={field} value={form.sites} onChange={(e) => setForm({ ...form, sites: e.target.value })} /></label>
         <label className="block">使える日数 (入れ替えるときも同じ)<input className={field} type="number" min={1} max={365} value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} /></label>
         <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={form.thinking} onChange={(e) => setForm({ ...form, thinking: e.target.checked })} />考える仕事も任せる (チームの投稿や記事が、その環境の Nexus に渡ります)</label>
+        <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={form.reviews} onChange={(e) => setForm({ ...form, reviews: e.target.checked })} />審査の頼みも任せる (Cc に置いた審査の頼みを、その環境の Revisor に渡します)</label>
         <label className="block">オートループを任せる拠点 (上の拠点の 1 つ。空なら任せない)<input className={field} value={form.loopSite} onChange={(e) => setForm({ ...form, loopSite: e.target.value })} /></label>
         <button type="submit" disabled={busy} className={button}>トークンを出す</button>
       </form>
@@ -189,6 +194,7 @@ export function WorkerTokens({ call = callWorkerTokens }: { call?: typeof callWo
             {asked.ask.sites && <> / 拠点 {asked.ask.sites.join("、")}</>}
             {asked.ask.days !== undefined && <> / {asked.ask.days} 日</>}
             {asked.ask.thinking && <> / 考える仕事も任せる</>}
+            {asked.ask.reviews && <> / 審査の頼みも任せる</>}
             {asked.ask.loopSite && <> / オートループを任せる拠点: {asked.ask.loopSite}</>}
           </p>
           <div className="flex gap-2">

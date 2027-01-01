@@ -1,0 +1,17 @@
+{
+	"project":"p1",
+	"group":"確かめ",
+	"title":"人が確かめる",
+	"definition":{
+		"inputs":{"target":{"type":"id","required":true}},
+		"initial":"check",
+		"states":[
+			{"id":"check","summary":"人が確かめる","decision":{"role":"reviewer","command":"この内容で進めてよい","reason":"人が確かめてから進める","expiresMs":86400000},
+				"result":{"approved":"done","denied":"stopped","expired":"late"}},
+			{"id":"done","summary":"完了","end":"completed"},
+			{"id":"stopped","summary":"中止","end":"cancelled"},
+			{"id":"late","summary":"期限切れ","end":"timed_out"}
+		],
+		"criteria":[]
+	}
+}

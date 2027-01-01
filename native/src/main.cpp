@@ -24,6 +24,7 @@
 #include "app/sharing_runtime.hpp"
 #include "app/gate_facts_runtime.hpp"
 #include "app/state_mirror_runtime.hpp"
+#include "control_view/board.hpp"
 #include "app/thinking_runtime.hpp"
 #include "app/cron_runtime.hpp"
 #include "app/director_runtime.hpp"
@@ -131,6 +132,7 @@
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
 #include "release/confirm.hpp"
+#include "review_relay/ledger.hpp"
 #include "staff/authorization.hpp"
 #include "staff/owner_principal.hpp"
 #include "staff/repository.hpp"
@@ -2278,7 +2280,8 @@ int main(int argc, char** argv) {
 	//Memoria への要求。CONCORDIA_SERVICE_LINK_MEMORIA=1 なら、サービス間の通信で頼む
 	const auto memoria_fetch = [&chain_runtime](const std::string& base) -> chain::HttpFetch {
 		chain::HttpFetch http = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
-		return chain_runtime ? chain_runtime->memoria(base, std::move(http)) : http;
+		if (!chain_runtime) return http;
+		return chain_runtime->memoria(base, std::move(http));
 	};
 	//デイリーゴール (計画の決定 71)。TS 版と同じ表・チャンネル・日記に書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::DailyGoalRuntime> daily_goals;
@@ -2679,6 +2682,7 @@ int main(int argc, char** argv) {
 	//クラウドのセッションで 1 回だけ動かす台帳 (spec/feature/session-runs.md)。Cc からは起動しない。既定は切
 	std::unique_ptr<app::SessionRunRuntime> session_run_runtime;
 	std::unique_ptr<app::StateMirrorRuntime> state_mirror_runtime;	//子が見た状態の写し。既定は切
+	std::unique_ptr<review_relay::Ledger> review_ledger;	//離れた所の Revisor への審査の頼み。既定は切
 	std::unique_ptr<worker_gate::Runtime> gate_runtime;	//公開の 443 から来るワーカーを受ける (spec/feature/worker-gate.md)。台帳より先に止める
 	try {
 		if (auto runs = app::read_session_run_config(env, [&env](std::string_view name) { return env.take(name); }, kept_db_path)) {
@@ -2696,6 +2700,19 @@ int main(int argc, char** argv) {
 			deps.session_runs.workers = [relay] { return relay->workers(); };
 			std::cerr << "concordia: takes session run relays from workers on port " << chain_runtime->worker_port() << "\n";
 		}
+		if (state_mirror_runtime) deps.review_orders.states = [mirror = state_mirror_runtime.get()] { return mirror->mirror().view(); };
+		std::function<session_runs::CallAnswer(const std::string&, const std::string&)> take_review;
+		if (config::read_switch(env, "CONCORDIA_REVIEW_RELAY")) {
+			if (!gate_config || !kept_db_path) throw std::runtime_error("CONCORDIA_REVIEW_RELAY=1 needs CONCORDIA_WORKER_GATE_URL and CONCORDIA_DB_PATH");
+			//頼める相手は、審査を任せるトークンを持つワーカーだけ。gate_runtime は、口より先に作り終わる
+			review_ledger = std::make_unique<review_relay::Ledger>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options),
+				review_relay::Ledger::Options{.clock = {shared::now_ms, shared::random_uuid}, .trusted = [&gate_runtime](const std::string& worker) { return gate_runtime && gate_runtime->tokens().reviews(worker); }, .log = log});
+			deps.review_orders.ledger = review_ledger.get();
+			take_review = [ledger = review_ledger.get()](const std::string& worker, const std::string& body) {
+				auto answer = ledger->answer(worker, body);
+				return session_runs::CallAnswer{answer.status, std::move(answer.body)};
+			};
+		}
 		std::function<session_runs::CallAnswer(const std::string&, const std::string&)> take_thinking;
 		if (thinking_runtime) take_thinking = [thinking = thinking_runtime.get()](const std::string& worker, const std::string& body) { return thinking->carry(worker, body); };
 		if (gate_config) {
@@ -2703,6 +2720,7 @@ int main(int argc, char** argv) {
 			gate_runtime = std::make_unique<worker_gate::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *gate_config,
 				worker_gate::Runtime::Parts{.ledger = &session_run_runtime->ledger(), .sites = deps.nexus.sites, .state = take_state, .think = take_thinking,
 					.loop = [loop = http::LoopCallDeps{deps.auto_loop, deps.nexus_settings, deps.nexus}](const std::string& site, const std::string& body) { return http::answer_loop_call(loop, site, body); },
+					.review = take_review,
 					.others = std::move(tailnet_workers), .now_ms = shared::now_ms, .log = log});
 			deps.worker_tokens = worker_gate::token_routes(*gate_runtime);
 			deps.worker_tokens.local_enrollment = config::read_switch(env, "CONCORDIA_LOCAL_WORKER_ENROLLMENT");
@@ -3187,6 +3205,8 @@ int main(int argc, char** argv) {
 			ana_deps.jobs = session_run_runtime ? &session_run_runtime->ledger() : nullptr;
 			ana_deps.owner = mode.owner_cernere_user_id.value_or("");
 			ana_deps.log = log;
+			//判定の記録は、試行の番号がランナーに渡るまで受けない (spec/feature/harness-ledger.md 第 5 章)
+			ana_deps.control = [mirror = state_mirror_runtime.get()](const auto&) { return control_view::board(mirror != nullptr ? mirror->mirror().view() : lapilli::Json(), nullptr, shared::now_ms()); };
 			try {
 				ana_runtime = std::make_unique<ana::surface::Runtime>(std::move(**ana_config), std::move(ana_deps));
 				if (loops_runtime) loops_runtime->use_ana([runtime = ana_runtime.get()] { return ana::surface::runs_view(*runtime, 50); });

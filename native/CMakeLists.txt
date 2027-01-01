@@ -125,6 +125,8 @@ add_library(concordia_core STATIC
 	src/session_runs/epoch.cpp
 	src/session_runs/ledger.cpp
 	src/harness_events/batch.cpp
+	src/harness_ledger/ledger.cpp
+	src/control_view/board.cpp
 	src/state_mirror/envelope.cpp
 	src/state_mirror/list_reporter.cpp
 	src/state_mirror/mirror.cpp
@@ -334,6 +336,8 @@ add_library(concordia_core STATIC
 	src/thinking/desk.cpp
 	src/thinking/ledger.cpp
 	src/thinking/package.cpp
+	src/review_relay/ask.cpp
+	src/review_relay/ledger.cpp
 	src/dictionary/builtin.cpp
 	src/dictionary/inject_editor.cpp
 	src/dictionary/memories.cpp
@@ -372,6 +376,7 @@ add_library(concordia_core STATIC
 	src/http/gate_facts_routes.cpp
 	src/http/session_run_routes.cpp
 	src/http/worker_token_routes.cpp
+	src/http/review_order_routes.cpp
 	src/http/loop_call.cpp
 	src/http/change_proposal_routes.cpp
 	src/http/cost_routes.cpp
@@ -745,6 +750,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		session_runs_restore
 		state_mirror
 		state_mirror_reporter
+		harness_ledger
+		control_view
+		review_relay
 		loops
 		loops_view
 		local_names

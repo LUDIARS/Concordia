@@ -63,6 +63,7 @@ std::string Config::settings_hash() const {
 	}
 	//読む物を決めた時だけ足す (決めていないワーカーの印は変わらない)。トークンは有無だけ
 	if (reads.any()) out["reads"] = lapilli::Json{{"git", reads.git_roots}, {"discussion", !reads.discussion_token.empty()}, {"knowledge", !reads.knowledge_token.empty()}};
+	if (!revisor_token.empty()) out["reviews"] = true;
 	return lapilli::crypto::sha256_hex(lapilli::json::stringify(out));
 }
 
@@ -108,13 +109,14 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 	auto credential = take_secret("CONCORDIA_WORKER_EXCHANGE_CREDENTIAL");
 	const auto targets = take_secret("CONCORDIA_WORKER_TARGET_CREDENTIALS");
 	const auto token = take_secret("CONCORDIA_WORKER_TOKEN");
+	auto revisor_token = take_secret("CONCORDIA_WORKER_REVISOR_TOKEN");
 	ReadPlaces reads;
 	reads.discussion_token = take_secret(discussion::kNotionTokenEnv).value_or("");
 	reads.knowledge_token = take_secret(knowledge::kNotionTokenEnv).value_or("");
 	const bool gate = !env.get("CONCORDIA_WORKER_CONTROL_URL").value_or("").starts_with("wss://");
 	auto route = gate ? read_gate(env, token).transform([](GatePlace&& place) { return Route(std::move(place)); }) : read_tailnet(env, key);
 	if (!route) return std::unexpected(std::move(route.error()));
-	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .target_credentials = {}, .report_state = false, .revisor_url = {}, .reads = std::move(reads)};
+	Config out{.name = {}, .route = std::move(*route), .endpoint = {}, .state_path = {}, .exchange_credential = {}, .target_credentials = {}, .report_state = false, .revisor_url = {}, .revisor_token = {}, .reads = std::move(reads)};
 	out.name = gate ? std::get<GatePlace>(out.route).worker : std::get<Config::Tailnet>(out.route).link.own_service;
 	auto endpoint = read_endpoint(env);
 	if (!endpoint) return std::unexpected(std::move(endpoint.error()));
@@ -132,6 +134,11 @@ std::expected<Config, std::string> read_config(const config::Env& env, const cha
 		if (!revisor) return std::unexpected("CONCORDIA_WORKER_REVISOR_URL は、同じ PC の http://127.0.0.1:番号 の形");
 		if (!out.report_state) return std::unexpected("CONCORDIA_WORKER_REVISOR_URL には CONCORDIA_WORKER_STATE=1 が要る");
 		out.revisor_url = std::move(*revisor);
+	}
+	if (revisor_token && !revisor_token->empty()) {
+		if (out.revisor_url.empty()) return std::unexpected("CONCORDIA_WORKER_REVISOR_TOKEN には CONCORDIA_WORKER_REVISOR_URL が要る");
+		if (!gate) return std::unexpected("CONCORDIA_WORKER_REVISOR_TOKEN は、公開の道 (CONCORDIA_WORKER_CONTROL_URL が https://) だけで使える");
+		out.revisor_token = std::move(*revisor_token);
 	}
 	if (!read_roots(env.get("CONCORDIA_WORKER_GIT_ROOTS").value_or(""), out.reads.git_roots)) return std::unexpected("CONCORDIA_WORKER_GIT_ROOTS は、フォルダの絶対パスを ; でつないで書く");
 	if (const auto base = env.get("CONCORDIA_WORKER_NOTION_API_BASE")) {

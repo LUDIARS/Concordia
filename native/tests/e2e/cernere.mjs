@@ -1,4 +1,4 @@
-// 通しの試験に使う Cernere。どちらも同じ形で使う: url・project (管制が名乗る project)・assertion() (管理者のログイン)・stop()・start()・remove_admin()。
+// 通しの試験に使う Cernere。どちらも同じ形で使う: url・project (管制が名乗る project)・assertion() (管理者のログイン)・user_id()・stop()・start()・remove_admin()。
 //   FakeCernere   この場で作った偽物。管制が使う 2 つの口 (/api/auth/login と /ws/project) の、使う分だけ
 //   RealCernere   本物の Cernere (C++ 版) を、使い捨ての Postgres と Redis で動かす。利用者・組織・project は作り物。
 //                 ログインは、ソフトウェアで作ったパスキーで本物の Cernere に入り、OIDC で認証の事実を受け取る。Cloudflare Access だけが偽物で、
@@ -104,6 +104,7 @@ export class FakeCernere extends Base {
 		return action === 'verify' && good && this.sessions.has(payload.enterpriseToken) ? session : null;
 	}
 	async assertion() { return 'alice'; }
+	user_id() { return this.user.userId; }
 	async remove_admin() { this.user.good = false; }
 	async stop() {
 		for (const socket of this.sockets) socket.destroy();
@@ -255,6 +256,7 @@ export class RealCernere extends Base {
 		return `${signed}.${url64(sign('RSA-SHA256', Buffer.from(signed), this.access.privateKey))}`;
 	}
 	// 組織から外す
+	user_id() { return this.alice; }
 	async remove_admin() { this.sql(`DELETE FROM organization_members WHERE user_id = '${this.alice}'`); }
 	async stop() { this.server?.kill('SIGTERM'); if (!this.server) return; await Promise.race([this.server.gone, sleep(15_000).then(() => this.server.kill('SIGKILL'))]); }
 	async close() {

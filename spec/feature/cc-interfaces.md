@@ -170,6 +170,9 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `session-runs.resolve` | human | `POST /v1/admin/session-runs/requests/:id/resolve` | 結果の分からない要求の結論を書く | ○ | — | ○ |
 | `session-runs.restored` | human | `POST /v1/admin/session-runs/ledger/restored` | DB を前の控えに戻したと届ける。台帳は止まる | ○ | — | ○ |
 | `session-runs.resume` | human | `POST /v1/admin/session-runs/ledger/resume` | DB を戻した後の照合が済んだので、台帳を再開する | ○ | — | ○ |
+| `review-relay.states` | read | `GET /v1/admin/service-states` | 各環境のワーカーが送った、離れた所の Revisor などの状態の写し (そろっているか・いつ見た物か・中身) | ○ | ○ | ○ |
+| `review-relay.list` | read | `GET /v1/admin/review-orders` | 離れた所の Revisor への審査の頼みと、その結果の一覧 | ○ | ○ | ○ |
+| `review-relay.get` | read | `GET /v1/admin/review-orders/:id` | 審査の頼み 1 件 | ○ | ○ | ○ |
 | `loops.list` | read | `GET /v1/loops` | ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ | ○ | ○ | ○ |
 | `loops.show` | read | `GET /v1/loops/:workflow/:key` | 1 件のループの、前の周と段の移り | ○ | ○ | ○ |
 | `projects.list` | read | `GET /v1/project-codes` | プロジェクトのコードの一覧 | ○ | ○ | ○ |

@@ -122,6 +122,13 @@ void add_session_runs(std::vector<Operation>& out) {
 	out.push_back(human("session-runs", "resume", "POST", "/v1/admin/session-runs/ledger/resume", "DB を戻した後の照合が済んだので、台帳を再開する"));
 }
 
+//頼むのは、本文が大きいので CLI には出さない (口へ直に送る)
+void add_review_relay(std::vector<Operation>& out) {
+	out.push_back(read("review-relay", "states", "/v1/admin/service-states", "各環境のワーカーが送った、離れた所の Revisor などの状態の写し (そろっているか・いつ見た物か・中身)"));
+	out.push_back(read("review-relay", "list", "/v1/admin/review-orders", "離れた所の Revisor への審査の頼みと、その結果の一覧"));
+	out.push_back(read("review-relay", "get", "/v1/admin/review-orders/:id", "審査の頼み 1 件", {in_path("id")}));
+}
+
 void add_loops(std::vector<Operation>& out) {
 	out.push_back(read("loops", "list", "/v1/loops", "ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ", {query(choice("view", {"items", "counts"})), query(text("workflow", 1, 40))}));
 	out.push_back(read("loops", "show", "/v1/loops/:workflow/:key", "1 件のループの、前の周と段の移り", {in_path("workflow", 40), in_path("key", 500)}));
@@ -211,6 +218,7 @@ const std::vector<Operation>& catalog() {
 		add_prs(out);
 		add_auto_loop(out);
 		add_session_runs(out);
+		add_review_relay(out);
 		add_loops(out);
 		add_projects(out);
 		add_records(out);

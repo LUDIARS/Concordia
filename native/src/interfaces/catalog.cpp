@@ -140,7 +140,7 @@ std::string catalog_markdown() {
 	for (const auto& operation : catalog()) {
 		out += "| `" + operation.name() + "` | " + level_name(operation.level) + " | `" + operation.method + " " + operation.path + "` | " + operation.summary +
 			(operation.web_only.empty() ? "" : "。" + operation.web_only) + " | " + cell(operation.web_only.empty()) + " | " +
-			cell(operation.level != Level::Human) + " | ○ |\n";
+			cell(operation.level != Level::Human && operation.web_only.empty()) + " | ○ |\n";
 	}
 	return out;
 }

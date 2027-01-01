@@ -44,6 +44,7 @@ struct Operation {
 	std::vector<std::string> profiles;
 	std::vector<std::string> targets;
 	std::vector<std::string> input_keys;
+	std::vector<std::string> text_keys;	//input_keys のうち、長い文を入れてよい欄
 	std::map<std::string, std::string> requirements;	//能力の欄。executableSha256 は必ずある
 	std::int64_t time_limit_ms = 0;
 	std::int64_t cleanup_ms = 0;

@@ -1,43 +1,20 @@
 // 管制ビューの画面: 本物の口・写し・判定の台帳と、画面の本物のスクリプトを通す。子・Revisor・時計は試験の物。ブラウザーは使わないので、見た目 (幅・折り返し) は確かめない。
 // 使い方: node native/tests/ana/control_view.mjs <concordia_ana_studio_test_host>
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import {test} from 'node:test';
-import {pathToFileURL} from 'node:url';
 import {builder,iso,judged,minute,office,pull,startHost} from './control_view_host.mjs';
-import {openPage} from './tiny_dom.mjs';
+import {openStudio} from './studio_page.mjs';
 
 async function openView(base) {
-	const html = await (await fetch(base+'/ana/workflows')).text();
-	const page = openPage(base);
-	const script = html.slice(html.indexOf('>',html.lastIndexOf('<script'))+1,html.lastIndexOf('</script>'));
-	//配られた画面のスクリプトを、そのまま 1 つのファイルにして読み込む。画面の部品 (document など) は引数で渡す
-	const folder = await mkdtemp(join(tmpdir(),'control-view-'));
-	try {
-		const file = join(folder,'page.mjs');
-		await writeFile(file,'export default function ('+Object.keys(page.globals).join(',')+') {\n'+script+'\n}\n');
-		(await import(pathToFileURL(file).href)).default(...Object.values(page.globals));
-	} finally {
-		await rm(folder,{recursive:true});
-	}
-	const button = (name,within=page.document) => within.querySelectorAll('button').find(b=>b.textContent===name);
-	const until = async (look,what)=>{
-		for (let i=0;i<200;++i) {const found = look(); if (found) return found; await new Promise(r=>setTimeout(r,25));}
-		throw new Error('画面に出ない: '+what+'\n'+page.document.textContent.slice(0,2000));
-	};
-	const press = async (name,within) => (await until(()=>button(name,within),name)).click();
-	return {...page,button,until,press,text:()=>page.document.getElementById('studio').textContent,card:number=>page.document.querySelector('[data-review="local-pr/'+number+'"]'),
+	const page = await openStudio(base);
+	return {...page,card:number=>page.document.querySelector('[data-review="local-pr/'+number+'"]'),
 		async enter() {
-			await press('本人の確認');
-			page.document.querySelector('[aria-label="管理トークン"]').value = 'test-token';
-			await press('確認する');
-			await press('管制ビュー');
-			await until(()=>page.document.querySelector('h1')?.textContent==='管制ビュー','管制ビュー');
+			await page.enter();
+			await page.press('管制ビュー');
+			await page.until(()=>page.document.querySelector('h1')?.textContent==='管制ビュー','管制ビュー');
 		},
 		async pick(label,value) {const node = page.document.querySelector('[aria-label="'+label+'"]'); node.value=value; node.onchange();},
-		async read(what,look) {await press('再読込'); await until(look,what);}};
+		async read(what,look) {await page.press('再読込'); await page.until(look,what);}};
 }
 const mark = (node,label) => node.querySelectorAll('.mark').find(m=>m.textContent===label);
 
@@ -85,7 +62,7 @@ test('管制ビュー',{timeout:120_000},async t=>{
 		await t.test('急ぐ物から並び、今いる見出しが選ばれ、子は短い名前が先に出る',()=>{
 			assert.deepEqual(page.document.querySelectorAll('[data-review]').map(c=>c.getAttribute('data-review').slice(9)),['3','4','7','2','6','1','8','10','5','9']);
 			const tabs = page.document.querySelectorAll('nav button');
-			assert.deepEqual(tabs.map(b=>b.textContent),['エディター','定義一覧','実行一覧','管制ビュー']);
+			assert.deepEqual(tabs.map(b=>b.textContent),['エディター','ワークフロー一覧','実行一覧','管制ビュー']);
 			assert.deepEqual(tabs.filter(b=>b.getAttribute('aria-current')==='page').map(b=>b.textContent),['管制ビュー']);
 			assert.equal(page.card(1).querySelector('.who').textContent,'office'+office);
 		});

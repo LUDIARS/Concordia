@@ -141,8 +141,8 @@ public:
 
 	//残せなければ例外 (積まない)
 	TaskView submit(const SubmitTaskInput& input);
-	//誰も手を付けていない待ちのタスクを台帳から外す。外したら true。外せるのは、1 度も貸し出していない物と、最後に受けた相手が断った物だけ
-	//(期限が切れて戻った物は、作業が始まっているかもしれないので外さない)
+	//誰も手を付けていない待ちのタスクを台帳から外す。外したら true。外せるのは、1 度も貸し出していない物と、送れなかった物と、最後に受けた相手が断った物だけ
+	//(期限が切れた物は待ちへ戻さず、人へ返す。作業が始まっているかもしれないので外さない)
 	bool withdraw(const std::string& task_id);
 	std::optional<TaskView> get(const std::string& task_id) const;
 	std::optional<TaskView> find(const std::string& origin) const;

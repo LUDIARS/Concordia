@@ -118,6 +118,8 @@ void add_answers(Runtime& runtime, Json& decisions) {
 		if (!decision.contains("request")) continue;
 		const auto job = runtime.last_job(decision.at("project"), decision.at("run"));
 		if (job && !job->answer.empty()) decision["request"].push_back({{"name", "answer"}, {"value", job->answer}, {"answerOf", *job->request_id}, {"kept", job->kept}});
+		const auto reply = runtime.last_reply(decision.at("project"), decision.at("run"));
+		if (reply) decision["request"].push_back({{"name", "reply"}, {"value", reply->text}, {"replyOf", reply->execution}, {"readable", reply->replied}});
 	}
 }
 
@@ -271,7 +273,7 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 
 		auto kicks = Json::array();
 		for (const auto& kick : ledger::kicks_of_run(tx, id)) {
-			if ((kick.pin.service == kAgentService || kick.pin.service == kJobService) && !kick.execution.empty()) agents.emplace_back(kicks.size(), kick.execution);
+			if ((kick.pin.service == kAgentService || kick.pin.service == kJobService || kick.pin.service == kTaskService) && !kick.execution.empty()) agents.emplace_back(kicks.size(), kick.execution);
 			kicks.push_back(kick_json(runtime, flow, kick));
 		}
 		(*out)["kicks"] = std::move(kicks);
@@ -315,6 +317,12 @@ std::optional<Json> run_view(Runtime& runtime, const std::string& id) {
 			if (!job->kept.is_null()) kick["kept"] = job->kept;
 			continue;
 		}
+		if (const auto task = runtime.agent_task(execution)) {
+			auto& kick = (*out)["kicks"][index];
+			kick["agentSummary"] = task->text;
+			if (task->replied) kick["replyOf"] = task->execution;
+			continue;
+		}
 		const auto view = runtime.agent_run(execution);
 		if (!view) continue;
 		auto& kick = (*out)["kicks"][index];
@@ -341,6 +349,28 @@ Json decisions_view(Runtime& runtime, const Person& person) {
 	});
 	add_answers(runtime, decisions);
 	return {{"decisions", std::move(decisions)}};
+}
+
+Json reply_json(const AgentTaskReply& reply) {
+	Json out = {{"run", reply.run}, {"agent", reply.agent}, {"title", reply.title}, {"done", reply.done}, {"at", reply.at}, {"text", reply.text}};
+	if (reply.url) out["url"] = *reply.url;
+	return out;
+}
+
+Json outline_json(const FlowDefinition& flow) {
+	Json out = Json::array();
+	for (const auto& state : flow.states) {
+		if (state.end) continue;
+		Json row = {{"id", state.id}, {"text", state.summary}};
+		if (state.ask) {
+			row["asks"] = *state.ask;
+			const auto agent = state.with.find("agent");
+			if (*state.ask == kTaskRequest && agent != state.with.end() && agent->second.source == Binding::Source::constant) row["agent"] = agent->second.name;
+		}
+		if (state.decision) row["role"] = state.decision->role;
+		out.push_back(std::move(row));
+	}
+	return out;
 }
 
 Json services_view(const Runtime& runtime) {
@@ -385,7 +415,7 @@ Json flows_view(Runtime& runtime, const std::optional<std::string>& project) {
 			checks.push_back({{"project", name}, {"startable", problems.empty()}, {"problems", std::move(problems)}});
 		}
 		out.push_back({{"flow", flow.flow}, {"rev", flow.rev}, {"summary", flow.summary}, {"digest", flow.digest}, {"byPerson", flow.by_person},
-			{"bySchedule", flow.by_schedule}, {"needsEntity", flow.once_per_entity}, {"needsPublication", flow.publication.has_value()}, {"projects", std::move(checks)}});
+			{"bySchedule", flow.by_schedule}, {"needsEntity", flow.once_per_entity}, {"needsPublication", flow.publication.has_value()}, {"steps", outline_json(flow)}, {"projects", std::move(checks)}});
 	}
 	return {{"flows", std::move(out)}};
 }

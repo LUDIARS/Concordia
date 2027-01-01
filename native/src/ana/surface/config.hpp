@@ -7,7 +7,8 @@
 //   CONCORDIA_ANA_CONFIG   任意。下の形の JSON のファイル。無ければ、誰も操作できず、フローも提供者も無い
 //     { "publicHost": false,
 //       "roles": [{"person": Id, "roles": [Name], "projects": [Id か "*"]}],
-//       "providers": {"revisor": {"projects": [...]}, "nexus": {"projects": [...]}, "sessionRuns": {"projects": [...]}},
+//       "providers": {"revisor": {"projects": [...]}, "nexus": {"projects": [...]}, "sessionRuns": {"projects": [...]},
+//                     "agentTasks": {"projects": [...], "agents": ["dots"], "maxPerDay": 1〜100}},
 //       "targets": [{"project", "targetId", "repoId", "repo", "remoteId", "remoteRef", "url"}],
 //       "flows": ["フロー定義のファイル"],
 //       "workflows": {"projects": [...]},   (書いたプロジェクトだけ、画面 /ana/workflows で作った物を登録して動かせる。無ければ画面は模擬だけ)
@@ -18,6 +19,7 @@
 //   ファイルの道は、この JSON のある所から見た道。知らないキー・形の違い・資格の入った URL は理由を返す (起動しない)。
 //   秘密の値は書けない。env の名前だけを書き、読んだ後に環境から消す
 #pragma once
+#include "ana/connect/agent_tasks.hpp"
 #include "ana/contract/flow.hpp"
 #include "ana/evidence/git_remote.hpp"
 #include "ana/wire/registry.hpp"
@@ -74,6 +76,10 @@ struct Config {
 	std::set<std::string> job_projects;	//登録した仕事を頼んでよいプロジェクト
 	bool unattended_jobs = false;	//登録した仕事を、段ごとの人の確認なしで起動してよいか。切なら、見えるだけで頼めない
 	std::string job_owner;	//仕事の持ち主の利用者 ID。この人が始めた実行の仕事だけが動く。ソロなら Cc の持ち主なので、書かなくてよい
+	std::set<std::string> task_projects;	//外のエージェントに文で頼んでよいプロジェクト
+	AgentTaskRules task_rules;	//頼んでよい相手と、24 時間の回数
+	bool unattended_tasks = false;	//段ごとの人の確認なしで頼んでよいか。切なら、見えるだけで頼めない
+	std::string task_owner;	//この人が始めた実行からだけ頼む。ソロなら Cc の持ち主なので、書かなくてよい
 	std::vector<PublishTarget> targets;
 	std::vector<FlowDefinition> flows;
 	bool workflow_schedules = false;	//画面で作ったワークフローを、周期で始めてよいか
@@ -82,6 +88,8 @@ struct Config {
 	std::optional<WireConfig> wire;
 
 	[[nodiscard]] bool has_role(const std::string& person, const std::string& role, const std::string& project) const;
+	//そのプロジェクトに、役割が 1 つでもあるか
+	[[nodiscard]] bool has_any_role(const std::string& person, const std::string& project) const;
 	[[nodiscard]] const PublishTarget* target(const std::string& project, const std::string& target_id) const;
 };
 

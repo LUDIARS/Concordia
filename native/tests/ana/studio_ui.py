@@ -120,7 +120,7 @@ def exercise(host, page, url):
     click("この端末に新しい版を保存")
     page.locator(".narrow").wait_for()
     page.reload()
-    click("定義一覧")
+    click("ワークフロー一覧")
     page.get_by_text("確認して読込", exact=True).first.click()
     click("複製して編集")
     assert page.get_by_label("要約").input_value() == "共有条件との一致を判定"
@@ -154,7 +154,7 @@ def exercise(host, page, url):
         assert "模擬再開" in run(i).inner_text()
     fits()
     print("approval, denial, AI type error, reconciliation without resend, isolated runs, waits OK")
-    click("定義一覧")
+    click("ワークフロー一覧")
     click("新規作成")
     assert page.get_by_text("テスト", exact=True).is_disabled()
     click("レシートが確定したらの後に追加")
@@ -188,7 +188,7 @@ def namespace_and_file(page, url):
         page.get_by_role("checkbox").check()
         click("1件を模擬起動")
 
-    click("定義一覧")
+    click("ワークフロー一覧")
     select("foundation")
     assert page.get_by_text("ファイル起動", exact=True).count() == 0
     click("確認して読込")
@@ -229,7 +229,7 @@ def namespace_and_file(page, url):
     click("実行一覧")
     assert page.locator(".run").count() == 9
     for _ in range(2):
-        click("定義一覧")
+        click("ワークフロー一覧")
         select("personal")
         click("ファイル起動")
         upload(raw)
@@ -243,7 +243,7 @@ def namespace_and_file(page, url):
     click("状態照会")
     assert "completed" in page.locator("dialog").inner_text()
     page.keyboard.press("Escape")
-    click("定義一覧")
+    click("ワークフロー一覧")
     select("personal")
     click("確認して読込")
     click("複製して編集")
@@ -259,7 +259,7 @@ def namespace_and_file(page, url):
     select("other")
     assert page.locator(".run").count() == 1
     assert "other/renamed" in page.locator(".runHeader").inner_text()
-    click("定義一覧")
+    click("ワークフロー一覧")
     select("game-testing")
     click("確認して読込")
     click("複製して編集")

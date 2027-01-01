@@ -20,6 +20,8 @@ NexusCaller authenticate_nexus(federation::SitesRepo* sites, const lapilli::http
 	constexpr std::string_view kBearer = "Bearer ";
 	if (auth.size() <= kBearer.size() || auth.compare(0, kBearer.size(), kBearer) != 0) return {std::nullopt, error_response(401, "unauthorized")};
 	if (!sites->verify_token(site_id, std::string_view(auth).substr(kBearer.size()))) return {std::nullopt, error_response(401, "unauthorized")};
+	//申請から入った拠点は、つなぐ事だけを任せてある (spec/feature/federation-join.md)
+	if (!sites->allows(site_id, "reports")) return {std::nullopt, error_response(403, "scope_not_allowed")};
 	return {site_id, std::nullopt};
 }
 

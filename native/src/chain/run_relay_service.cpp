@@ -152,6 +152,7 @@ CallAnswer RunRelayService::launcher(const std::string& worker, const Json& para
 	auto* sites = sites_.load();
 	if (sites == nullptr) return session_runs::error_answer(503, "nexus_unavailable");
 	if (!sites->verify_token(site, token)) return session_runs::error_answer(401, "unauthorized");
+	if (!sites->allows(site, "tasks")) return session_runs::error_answer(403, "scope_not_allowed");	//申請から入り、つなぐ事だけを任せた拠点
 	if (*call == session_runs::LauncherCall::Launch && !may_start()) return session_runs::error_answer(503, "waiting_for_authority");
 	return session_runs::answer_launcher(*ledger_.load(), *call, site, body);
 }

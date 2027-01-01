@@ -386,7 +386,7 @@ ServerResponse page(const Runtime& runtime, const ServerRequest& request) {
 	if (request.method != "GET" && request.method != "HEAD") return error(405, "method_not_allowed", "GET だけ");
 	const auto nonce = shared::random_uuid();
 	const bool studio = request.path == "/ana/workflows";
-	const web::Screens screens{runtime.loops_page(), true, runtime.fronts_page()};
+	const web::Screens screens{runtime.loops_page(), true, runtime.fronts_page(), runtime.joins_page()};
 	auto response = ServerResponse::text(200, studio ? workflow_html(nonce, screens, runtime.workflows() != nullptr) : page_html(nonce, screens), "text/html; charset=utf-8");
 	const std::pair<const char*, std::string> headers[] = {{"cache-control", "no-store"},
 		{"content-security-policy", "default-src 'none'; script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce +

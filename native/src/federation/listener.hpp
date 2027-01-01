@@ -8,8 +8,12 @@
 // - 認証後はタスクのフレームを on_task_frame へ渡す。退いたフレーム (usage-report) は本文を読まず、接続ごとに 1 回だけ記録する
 // - 会話のフレーム (chat-*、決定 83) は on_chat_frame へ渡す。渡し先が無ければ (旗が切)、記録もせずに捨てる
 // - 拠点への配信 (event / outbox)・設定の配布・調査・発言の中継は Nexus 側の役割なので、ここには無い (計画の決定 19)
+// - 公開の入り口 (PublicSide) は、開いた時だけ別のポートで受ける。公開の名前・外の相手の番地 (entrance.hpp)・見出しの資格
+//   (authorization: Bearer と x-concordia-site-id) を全部見てから WebSocket にし、だめなら 403・401 を返す。hello も同じ資格であること
+//   数は上の決まりと別に、外の相手ごとに数える。失敗を続ける相手だけを 429 で断り、正しい資格は、だれが失敗していても通る
 // 糸: 口は自分の糸 1 本で動く。deps はその糸から呼ぶ (口の鍵は持たない)。send / disconnect はどの糸からでもよい
 #pragma once
+#include "federation/entrance.hpp"
 #include "federation/protocol.hpp"
 
 #include <chrono>
@@ -21,6 +25,13 @@
 #include <vector>
 
 namespace concordia::federation {
+
+//公開の入り口 (TLS は前に置く入り口が終わらせる)。127.0.0.1 だけで待つ
+struct PublicSide {
+	std::string host;	//この Host の要求だけを受ける
+	std::uint16_t port = 0;	//0 なら空いているポート (テスト用)
+	std::function<bool(const std::string& site_id, std::string_view token)> verify_token;
+};
 
 struct ListenerOptions {
 	std::string host = "127.0.0.1";
@@ -52,6 +63,10 @@ public:
 
 	//会話の渡し先を足す。start の前にだけ呼べる
 	void set_chat_handler(std::function<void(const std::string& site_id, const Frame& frame)> handler);
+	//公開の入り口も受ける。start の前にだけ呼べる
+	void set_public_side(PublicSide side);
+	//公開の入り口の実際のポート。受けていなければ 0
+	std::uint16_t public_port() const;
 	//待ち受けを始め、実際のポートを返す。開けなければ std::runtime_error
 	std::uint16_t start();
 	//拠点へフレームを送る (送る順は呼んだ順)。つながっていなければ false

@@ -47,6 +47,7 @@ SitesRepo::SitesRepo(lapilli::sqlite::Database db, shared::SecretBox box, std::f
 	} else {
 		has_departments_ = std::find(columns.begin(), columns.end(), "departments") != columns.end();
 		has_villa_pc_id_ = std::find(columns.begin(), columns.end(), "villa_pc_id") != columns.end();
+		has_scope_ = std::find(columns.begin(), columns.end(), "scope") != columns.end();
 		std::string missing;
 		for (const auto& name : kRequired) {
 			if (std::find(columns.begin(), columns.end(), name) == columns.end()) missing += (missing.empty() ? "" : ", ") + name;
@@ -122,7 +123,7 @@ std::vector<std::string> decode_departments(const std::string& text) {
 std::vector<SiteRow> SitesRepo::list() const {
 	std::lock_guard lock(mutex_);
 	const std::string sql = std::string("SELECT site_id, name, status, created_at, revoked_at, last_connected_at, last_seen_at, site_version, platform, ")
-		+ (has_villa_pc_id_ ? "villa_pc_id" : "NULL") + ", " + (has_departments_ ? "departments" : "NULL")
+		+ (has_villa_pc_id_ ? "villa_pc_id" : "NULL") + ", " + (has_departments_ ? "departments" : "NULL") + ", " + (has_scope_ ? "scope" : "NULL")
 		+ " FROM federation_sites ORDER BY created_at, site_id";
 	auto stmt = db_.prepare(sql);
 	std::vector<SiteRow> rows;
@@ -139,6 +140,7 @@ std::vector<SiteRow> SitesRepo::list() const {
 		row.platform = s.column_optional<std::string>(8);
 		row.villa_pc_id = s.column_optional<std::string>(9);
 		if (const auto departments = s.column_optional<std::string>(10)) row.departments = decode_departments(*departments);
+		row.scope = s.column_optional<std::string>(11);
 		rows.push_back(std::move(row));
 	});
 	return rows;
@@ -165,6 +167,62 @@ bool SitesRepo::revoke(const std::string& site_id) {
 	stmt.bind_all(now_sec_(), site_id);
 	stmt.run();
 	return db_.changes() > 0;
+}
+
+void SitesRepo::open_scopes() {
+	std::lock_guard lock(mutex_);
+	lapilli::sqlite::Transaction tx(db_);
+	const auto columns = db_.table_columns("federation_sites");
+	if (std::find(columns.begin(), columns.end(), "scope") == columns.end()) db_.exec("ALTER TABLE federation_sites ADD COLUMN scope TEXT");
+	tx.commit();
+	has_scope_ = true;
+}
+
+std::optional<std::string> SitesRepo::scope(const std::string& site_id) const {
+	std::lock_guard lock(mutex_);
+	if (!has_scope_) return std::nullopt;
+	auto stmt = db_.prepare("SELECT scope FROM federation_sites WHERE site_id = ? AND scope IS NOT NULL");
+	stmt.bind_all(site_id);
+	return stmt.first([](const Statement& s) { return s.column_text(0); });
+}
+
+bool SitesRepo::allows(const std::string& site_id, std::string_view part) const {
+	const auto given = scope(site_id);
+	if (!given) return true;
+	for (std::size_t at = 0; at <= given->size();) {
+		const auto end = std::min(given->find(',', at), given->size());
+		if (std::string_view(*given).substr(at, end - at) == part) return true;
+		at = end + 1;
+	}
+	return false;
+}
+
+std::optional<std::string> SitesRepo::issue_joined(const std::string& site_id, const std::string& name, const std::string& scope, const std::function<bool(lapilli::sqlite::Database&)>& also) {
+	std::string token = lapilli::crypto::base64url_encode(lapilli::crypto::random_bytes(32));
+	std::lock_guard lock(mutex_);
+	if (!has_scope_) return std::nullopt;
+	lapilli::sqlite::Transaction tx(db_);
+	//scope が NULL の行 (ほかの方法で登録した拠点) は、WHERE で外れて何も変わらない
+	auto stmt = db_.prepare("INSERT INTO federation_sites (site_id, name, token_enc, status, created_at, scope) VALUES (?, ?, ?, 'active', ?, ?) "
+		"ON CONFLICT(site_id) DO UPDATE SET name = excluded.name, token_enc = excluded.token_enc, status = 'active', revoked_at = NULL, scope = excluded.scope "
+		"WHERE federation_sites.scope IS NOT NULL");
+	stmt.bind_all(site_id, name, box_.encrypt(token), now_sec_(), scope);
+	stmt.run();
+	if (db_.changes() == 0 || !also(db_)) {
+		lapilli::crypto::cleanse(token);
+		return std::nullopt;
+	}
+	tx.commit();
+	return token;
+}
+
+std::optional<std::string> SitesRepo::joined_token(const std::string& site_id) const {
+	std::lock_guard lock(mutex_);
+	if (!has_scope_) return std::nullopt;
+	auto stmt = db_.prepare("SELECT token_enc FROM federation_sites WHERE site_id = ? AND status = 'active' AND scope IS NOT NULL");
+	stmt.bind_all(site_id);
+	const auto enc = stmt.first([](const Statement& s) { return s.column_text(0); });
+	return enc ? box_.decrypt(*enc) : std::nullopt;
 }
 
 } // namespace concordia::federation

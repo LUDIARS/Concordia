@@ -114,7 +114,7 @@ ServerResponse Screens::handle(const ServerRequest& request, const http::Request
 	if (context.client || context.assistant) return http::error_response(403, "human_only");
 	if (http::is_read(request)) {
 		if (auto rejected = http::viewer_rejection(request, context)) return std::move(*rejected);
-		if (request.path == "/fronts") return html(200, fronts_page(options_.loops_page, options_.operations_page), fronts_policy());
+		if (request.path == "/fronts") return html(200, fronts_page(options_.loops_page, options_.operations_page, options_.joins_page), fronts_policy());
 		return request.path == kRoot ? answer_json(200, view(context)) : http::error_response(404, "not_found");
 	}
 	if (request.method != "POST" || request.path == "/fronts") return http::error_response(405, "method_not_allowed");

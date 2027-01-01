@@ -1,0 +1,17 @@
+# まだ登録の無い拠点からの接続の申請と、人が認める画面。説明: spec/feature/federation-join.md。
+add_library(concordia_federation_join STATIC book.cpp config.cpp gate.cpp page.cpp runtime.cpp screens.cpp)
+target_include_directories(concordia_federation_join PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(concordia_federation_join PUBLIC concordia_core concordia_gate_wire Lapilli::crypto Lapilli::net)
+concordia_configure_target(concordia_federation_join)
+
+if(CONCORDIA_NATIVE_TESTS)
+	foreach(name IN ITEMS book entrance gate)
+		add_executable(concordia_test_federation_join_${name} "${PROJECT_SOURCE_DIR}/tests/federation_join/${name}_test.cpp")
+		target_link_libraries(concordia_test_federation_join_${name} PRIVATE concordia_federation_join Lapilli::test_main)
+		target_include_directories(concordia_test_federation_join_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+		concordia_configure_test(concordia_test_federation_join_${name})
+		concordia_place_runtime_dlls(concordia_test_federation_join_${name})
+		add_test(NAME concordia.federation_join.${name} COMMAND concordia_test_federation_join_${name})
+	endforeach()
+	target_link_libraries(concordia_test_federation_join_gate PRIVATE lapilli_boost)
+endif()

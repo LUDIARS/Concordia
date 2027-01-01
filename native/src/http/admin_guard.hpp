@@ -8,6 +8,7 @@
 #include <lapilli/http/server.hpp>
 #include <lapilli/json.hpp>
 
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,6 +30,10 @@ struct HumanProof {
 	std::string principal;	//SSO の人ならその ID、トークンだけなら admin-token
 };
 HumanProof human_proof(const RequestContext& context);
+
+//Cernere でログインした組織の管理者 (役割は入口が確かめた後) が、Cc の画面から押したか。Cookie だけで動くので、同じオリジンの画面からの送信だけを、その人の操作とする。
+//管理トークン・loopback・道具の鍵・AI は通さない。通すなら利用者の番号
+std::expected<std::string, lapilli::http::ServerResponse> person_on_screen(const lapilli::http::ServerRequest& request, const RequestContext& context);
 
 //この機械の中のサービスからの直の要求か (ブラウザ・中継・トンネルを通った物は違う)
 bool is_local_service(const lapilli::http::ServerRequest& request);

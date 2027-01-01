@@ -36,6 +36,14 @@ HumanProof human_proof(const RequestContext& context) {
 	return {std::nullopt, context.viewer.user_id.value_or(federation::kAdminTokenActor)};
 }
 
+std::expected<std::string, ServerResponse> person_on_screen(const ServerRequest& request, const RequestContext& context) {
+	if (context.client || context.assistant) return std::unexpected(error_response(403, "human_only"));
+	if (!context.public_side || !context.web_identity) return std::unexpected(error_response(403, "cernere_login_required"));
+	const auto host = request.header("host").value_or("");
+	if (request.header("sec-fetch-site") != std::optional<std::string>("same-origin") || request.header("origin") != std::optional("https://" + host)) return std::unexpected(error_response(403, "same_origin_only"));
+	return context.web_identity->user_id;
+}
+
 bool is_local_service(const ServerRequest& request) {
 	if (!federation::is_loopback_address(request.remote_address)) return false;
 	static constexpr std::array<std::string_view, 5> kForwarded = {"origin", "sec-fetch-site", "forwarded", "x-forwarded-for", "cf-connecting-ip"};

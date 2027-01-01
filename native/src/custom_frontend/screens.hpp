@@ -28,6 +28,7 @@ public:
 		std::string front_url;	//個人の画面がつなぐ公開の URL
 		bool loops_page = false;	//上の帯に出す道
 		bool operations_page = false;
+		bool joins_page = false;
 		std::function<std::int64_t()> now_ms;
 	};
 	Screens(Options options, Book& book, Gate& gate, WorkflowPort workflows) : options_(std::move(options)), book_(book), gate_(gate), workflows_(std::move(workflows)) {}
@@ -49,7 +50,7 @@ private:
 };
 
 //GET /fronts の HTML と Content-Security-Policy
-std::string fronts_page(bool loops, bool operations);
+std::string fronts_page(bool loops, bool operations, bool joins);
 std::string fronts_policy();
 
 } // namespace concordia::custom_frontend

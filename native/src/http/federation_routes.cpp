@@ -56,6 +56,7 @@ ServerResponse list(const FederationSiteRouteDeps& deps) {
 		site["villa_pc_id"] = nullable(row.villa_pc_id);
 		site["created_at"] = row.created_at;
 		site["revoked_at"] = nullable(row.revoked_at);
+		if (row.scope) site["scope"] = *row.scope;	//申請から入った拠点だけ
 		sites.push_back(std::move(site));
 	}
 	Json body = Json::object();

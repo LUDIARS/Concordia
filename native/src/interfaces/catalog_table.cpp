@@ -154,6 +154,8 @@ void add_projects(std::vector<Operation>& out) {
 void add_records(std::vector<Operation>& out) {
 	out.push_back(read("usage", "overview", "/v1/cost/overview", "今日と直近 7 日の使用量"));
 	out.push_back(read("usage", "report", "/v1/nexus/usage", "使用量の集計 (期間・プロジェクト・契約・拠点ごと)", {query(choice("unit", {"day", "week"})), query(integer("days", 1, 366))}));
+	out.push_back(read("events", "list", "/v1/event-feed", "出来事の一覧 (走行の始まりと終わり・PR のマージ・サービスの停止と復帰・カード・ループの段・AI の制止)。after に前の cursor を渡すと、その後の分だけ",
+		{query(text("after", 1, 60)), limit(200)}));
 	out.push_back(read("hooks", "list", "/v1/harness/audit", "フックの記録",
 		{query(text("session_id", 1, 200)), query(choice("decision", {"allow", "deny", "warn"})), query(choice("event", {"inject", "gate", "block", "start_prompt", "override"})), limit(1000)}));
 	out.push_back(read("goals", "list", "/v1/daily-goals", "デイリーゴール", {query(text("date", 10, 10))}));

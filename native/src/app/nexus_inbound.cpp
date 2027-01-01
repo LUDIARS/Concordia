@@ -15,6 +15,8 @@ namespace {
 
 constexpr std::int64_t kMaxKeepDays = 3650;
 
+} // namespace
+
 std::int64_t read_days(const config::Env& env, const char* name, std::int64_t fallback) {
 	const auto raw = env.get(name);
 	if (!raw) return fallback;
@@ -26,8 +28,6 @@ std::int64_t read_days(const config::Env& env, const char* name, std::int64_t fa
 	}
 	return days;
 }
-
-} // namespace
 
 NexusInboundOptions read_nexus_inbound_options(const config::Env& env) {
 	NexusInboundOptions out;

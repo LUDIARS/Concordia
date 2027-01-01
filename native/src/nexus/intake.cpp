@@ -132,6 +132,7 @@ ObservationStore::ApplyResult ObservationStore::apply(const std::string& site_id
 		const auto it = site.find(observation.native_session_id);
 		if (it != site.end() && observation.revision < it->second.observation.revision) {
 			++result.ignored;
+			result.ignored_runs.push_back(observation.native_session_id);
 			continue;
 		}
 		site[observation.native_session_id] = Entry{observation, now_ms};

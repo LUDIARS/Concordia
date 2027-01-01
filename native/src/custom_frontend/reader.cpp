@@ -5,6 +5,7 @@
 #include <lapilli/crypto.hpp>
 
 #include <algorithm>
+#include <set>
 
 namespace concordia::custom_frontend {
 
@@ -39,6 +40,7 @@ Answer Reader::ask(const App& app, const std::string& user, const FrontOperation
 	context.public_side = true;
 	context.client = app.id;
 	context.client_name = app.name;
+	context.client_grants = app.grants;
 	context.admin_actor = operation.writes ? web_sso::AdminActor::Allowed : web_sso::AdminActor::Missing;	//鍵で来た要求 (http/interface_routes の pass_client) と同じ
 	const auto response = dispatch_(request, context);
 	if (response.body.size() > kMaxAnswer) return refused(413, "answer_too_large", "1 回で返せる大きさを超えた。絞って頼む");
@@ -78,7 +80,11 @@ void Reader::tidy(std::int64_t now) {
 }
 
 Seen Reader::read(const App& app, const std::string& user, const FrontOperation& operation, const Json& input) {
-	const auto key = user + "\n" + operation.name + "\n" + lapilli::json::stringify(input);
+	auto key = user + "\n" + operation.name + "\n" + lapilli::json::stringify(input);
+	if (operation.by_grants) {
+		const std::set<std::string> grants(app.grants.begin(), app.grants.end());
+		for (const auto& grant : grants) key += "\n" + grant;
+	}
 	std::shared_ptr<Entry> entry;
 	{
 		const std::lock_guard lock(mutex_);

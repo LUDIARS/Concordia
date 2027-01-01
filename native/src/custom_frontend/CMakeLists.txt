@@ -1,0 +1,17 @@
+# 個人の画面 (カスタマイズドフロントエンド)。説明: spec/feature/custom-frontend.md。
+add_library(concordia_custom_frontend STATIC ana_workflows.cpp book.cpp config.cpp contract.cpp gate.cpp page.cpp reader.cpp runtime.cpp screens.cpp service.cpp)
+target_include_directories(concordia_custom_frontend PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(concordia_custom_frontend PUBLIC concordia_core concordia_ana concordia_gate_wire Lapilli::crypto Lapilli::net)
+concordia_configure_target(concordia_custom_frontend)
+
+if(CONCORDIA_NATIVE_TESTS)
+	foreach(name IN ITEMS book gate workflows)
+		add_executable(concordia_test_custom_frontend_${name} "${PROJECT_SOURCE_DIR}/tests/custom_frontend/${name}_test.cpp")
+		target_link_libraries(concordia_test_custom_frontend_${name} PRIVATE concordia_custom_frontend Lapilli::test_main)
+		target_include_directories(concordia_test_custom_frontend_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+		concordia_configure_test(concordia_test_custom_frontend_${name})
+		concordia_place_runtime_dlls(concordia_test_custom_frontend_${name})
+		add_test(NAME concordia.custom_frontend.${name} COMMAND concordia_test_custom_frontend_${name})
+	endforeach()
+	target_compile_definitions(concordia_test_custom_frontend_workflows PRIVATE CONCORDIA_ANA_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/ana/fixtures")
+endif()

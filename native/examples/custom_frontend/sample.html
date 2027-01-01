@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>朝の見回り（見本）</title>
+<meta name="claude:search" content="Cc につなぐ個人の画面の見本。自分の番の用件、回っているループの段、ワークフローを組んで下書きを出す所が 1 枚に入る。白と黒に赤の路線図のような見た目で、中身は作り物。カスタマイズドフロントエンド、ループの画面、ワークフローの組み立て。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f4f4f4);--soft:light-dark(#5c5c5c,#a9a9a9);--rule:light-dark(#d6d6d6,#3a3a3a);--red:light-dark(#e4002b,#ff4d63);--onred:light-dark(#fff,#1a0004);--field:light-dark(#f2f2f2,#1c1c1c);--top:#000;--ontop:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip;line-break:strict;overflow-wrap:anywhere}
+.band{padding:clamp(24px,4vw,52px) max(4vw,16px)}.in{max-width:1180px;margin:0 auto}
+header{background:var(--top);color:var(--ontop)}header .in{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(34px,6vw,52px);font-weight:900;line-height:1.1;margin:0}h2{font-size:clamp(22px,3vw,28px);font-weight:900;line-height:1.25;margin:0 0 16px}h3{font-size:17px;font-weight:700;line-height:1.4;margin:0}
+p{margin:0}.soft{color:var(--soft);font-size:14px}header .soft{color:#bdbdbd}
+#state{font-weight:700;display:flex;gap:8px;align-items:center}#state::before{content:"";width:12px;height:12px;border-radius:50%;background:#fff;flex:none}#state.off::before{background:#ff4d63}
+.turn{display:grid;grid-template-columns:minmax(0,13rem) minmax(0,1fr);gap:16px 40px;border-top:10px solid var(--ink);padding-top:16px}
+.big{font:800 clamp(96px,17vw,190px)/.8 Archivo,Arial,sans-serif;font-stretch:112%;color:var(--red);font-variant-numeric:tabular-nums;margin:8px 0 14px}
+ul,ol{list-style:none;margin:0;padding:0}
+#cards li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;padding:14px 0;border-bottom:1px solid var(--rule)}#cards li:first-child{padding-top:0}
+button,.go{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--red);border-color:var(--red);color:var(--onred)}button:disabled{opacity:.45;cursor:default}
+button.small{min-width:44px;padding:4px 10px;border-width:1px}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.alt{background:var(--field)}
+.loop{padding:20px 0;border-top:2px solid var(--ink)}.loop header{all:unset;display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:space-between;align-items:baseline}
+.loop b.n{font:800 30px/1 Archivo,Arial,sans-serif;font-stretch:112%}
+.line{display:flex;margin:18px 0 0}.line li{flex:1;position:relative;padding:30px 6px 0 0;font-size:14px;line-height:1.35}
+.line li::before{content:"";position:absolute;top:9px;left:0;right:0;height:6px;background:var(--ink)}.line li:last-child::before{display:none}
+.line li::after{content:"";position:absolute;top:2px;left:0;width:20px;height:20px;border-radius:50%;background:var(--bg);border:5px solid var(--ink)}
+.alt .line li::after{background:var(--field)}
+.line li.here{font-weight:900;color:var(--red)}.line li.here::after{background:var(--red);border-color:var(--red);width:28px;height:28px;top:-2px}
+.line li.todo::before{background:var(--rule)}.line li.todo::after{border-color:var(--rule)}.line li.todo{color:var(--soft)}
+.back{display:flex;align-items:center;gap:10px;font-size:14px;margin-top:10px}.back::before{content:"";width:44px;height:14px;border:3px solid var(--red);border-top:0;border-radius:0 0 10px 10px;flex:none}
+.make{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 48px}
+label{display:grid;gap:4px;font-weight:700;margin-bottom:14px}label.one{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:500}
+input[type=text],select{font:inherit;font-weight:500;min-height:44px;padding:6px 10px;border:2px solid var(--ink);border-radius:0;background:var(--bg);color:var(--ink);width:100%}input[type=checkbox]{width:22px;height:22px;accent-color:var(--red);flex:none}
+.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-bottom:14px}.add label{margin:0}
+#steps{border-top:2px solid var(--ink);margin-bottom:14px}#steps li{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}#steps span{flex:1}
+.acts{display:flex;flex-wrap:wrap;gap:12px}.note{font-weight:700;min-height:1.65em;margin-top:12px}.note.bad{color:var(--red)}
+#drafts li{padding:12px 0;border-top:1px solid var(--rule)}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px}.nums b{display:block;font:800 clamp(36px,7vw,64px)/1 Archivo,Arial,sans-serif;font-stretch:112%;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.turn,.make{grid-template-columns:minmax(0,1fr)}#cards li{grid-template-columns:minmax(0,1fr)}.turn>div:first-child{display:flex;align-items:end;gap:16px}.big{margin:0}
+.line{display:block}.line li{padding:0 0 18px 40px;font-size:16px}.line li::before{top:14px;bottom:-6px;left:7px;right:auto;width:6px;height:auto}.line li.here::after{left:-4px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="in"><div><h1>朝の見回り</h1><p class="soft">見本です。中身は作り物で、本物の Cc にはつながっていません。</p></div><p id="state" role="status">つないでいます</p></div></header>
+<section class="band"><div class="in turn"><div><h2>自分の番</h2><div class="big" id="turns">0</div></div><div><ul id="cards"></ul><p class="note" id="cardnote" role="status"></p></div></div></section>
+<section class="band alt"><div class="in"><h2>いま回っているループ</h2><div id="loops"></div></div></section>
+<section class="band"><div class="in"><h2>自分のワークフローを組む</h2><div class="make">
+<div><label for="title">名前<input type="text" id="title" maxlength="60"></label>
+<label for="every">始める間隔<select id="every"><option value="0">手で始める</option><option value="3600000">1 時間ごと</option><option value="86400000">1 日ごと</option></select></label>
+<div class="add"><label for="part">足す段<select id="part"></select></label><button type="button" id="add">足す</button></div>
+<ol id="steps"></ol>
+<label class="one"><input type="checkbox" id="again">最後に人が見て、直す時は最初の段へ戻す</label>
+<div class="acts"><button type="button" id="check">確かめる</button><button type="button" class="main" id="send">下書きを Cc に出す</button></div><p class="note" id="makenote" role="status"></p></div>
+<div><h3>できる流れ</h3><div id="shape"></div><h3 style="margin-top:28px">出した下書き</h3><ul id="drafts"></ul></div>
+</div></div></section>
+<section class="band alt"><div class="in"><h2>通信を試す</h2><div class="nums"><p><b id="n1">0</b>まとめ読みの回数</p><p><b id="n2">0</b>届いた変わった物</p><p><b id="n3">0</b>同じなので省いた物</p></div>
+<div class="acts"><button type="button" id="now">いま読む</button><button type="button" id="move">Cc の中を進める</button><button type="button" id="cut">接続を切る</button></div>
+<p class="soft" style="margin-top:12px">ふだんは 30 秒に 1 回だけ読みます。見えていないタブでは読みません。</p></div></section>
+<script>
+/*CC-FRONT*/
+</script>
+<script>{
+// ---- 偽の Cc。契約 cc-front/1 の答えの形だけを写す。本物につなぐ時は、この塊を消して carry を替える ----
+const fakeCc = (() => {
+	const now = Date.now(), hour = 3600000;
+	const PARTS = [["notes.collect", "昨日の記録を集める"], ["build.record.read", "ビルドの記録を読む"], ["review.ask", "審査を頼む"], ["tests.run", "試験を回す"], ["report.write", "まとめを書く"]];
+	const cards = [
+		{ id: "c1", summary: "弾の当たり判定の直しを、審査に出してよいか", project: "作例のゲーム", raised_at: now - 2 * hour, state: "open", priority: "high" },
+		{ id: "c2", summary: "昨日のまとめの 3 行めが、記録と合わない", project: "朝の見回り", raised_at: now - 0.6 * hour, state: "open", priority: "normal" }];
+	const steps = (...labels) => labels.map((label, i) => ({ code: "s" + i, label, next: "" }));
+	const loops = [
+		{ id: "morning", title: "朝の見回り", lapUnit: "周", back: "直す所があれば、最初の段へ戻る", steps: steps("記録を集める", "まとめを書く", "人が見る", "知らせる"), items: [{ key: "a", label: "今日の分", step: 2, condition: "human", who: "あなた", what: "まとめを見て、よいか決める", lap: 2, enteredAt: now - 0.6 * hour }] },
+		{ id: "fix", title: "直して審査に出す", lapUnit: "回", back: "指摘が付くと、直す段へ戻る", steps: steps("直す", "試験を回す", "審査を待つ", "人が決める", "まとめる"), items: [{ key: "b", label: "当たり判定の直し", step: 3, condition: "human", who: "あなた", what: "審査に出してよいか決める", lap: 3, enteredAt: now - 2 * hour }, { key: "d", label: "読み込みの待ち時間", step: 1, condition: "moving", who: "作業の環境", what: "試験が終わるのを待っている", lap: 1, enteredAt: now - 0.2 * hour }] }];
+	const drafts = [], done = new Map();
+	let cut = false, session = null;
+	const ops = { "cards.list": () => ({ cards }), "loops.list": () => ({ view: "items", loops }), "workflows.drafts": () => ({ drafts }), "workflows.parts": () => ({ project: "sample", actions: PARTS.map(([subject, summary]) => ({ subject, version: "1.0.0", summary, usable: true })), roles: ["reviewer"] }) };
+	const mark = (value) => { let h = 5381; for (const c of JSON.stringify(value)) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(16); };
+	const problems = (draft) => [!draft.title && { path: "title", message: "名前を書いてください" }, !draft.definition.states.some((s) => s.ask) && { path: "states", message: "段を 1 つ以上足してください" }].filter(Boolean);
+	const calls = {
+		connect: (b) => { session = "cfs_sample"; return { contract: "cc-front/1", connection: "fc_sample", session, app: { id: b.app, name: "朝の見回り", kind: "artifact" }, user: "sample", nextInMs: 30000 }; },
+		sync: (b) => b.session !== session ? { error: "not_connected" } : { nextInMs: 30000, results: b.reads.map(({ key, op }) => { const data = structuredClone(ops[op]()), m = mark(data); return b.known[key] === m ? { key, mark: m, at: Date.now(), state: "same" } : { key, mark: m, at: Date.now(), state: "changed", data }; }) },
+		act: (b) => {
+			if (b.session !== session) return { error: "not_connected" };
+			if (done.has(b.requestId)) return { ...done.get(b.requestId), repeated: true };
+			const wrong = problems(b.input.draft);
+			let out = { startable: !wrong.length, problems: wrong, notices: [] };
+			if (b.op === "workflows.draft") {
+				const draft = { id: "fd_" + (drafts.length + 1), state: "open", problems: wrong.length, title: b.input.draft.title, project: "sample", createdAt: new Date().toISOString() };
+				drafts.unshift(draft);
+				out = { draft, problems: wrong };
+			}
+			done.set(b.requestId, out);
+			return out;
+		},
+		close: () => ({ closed: true }),
+	};
+	return {
+		carry: async (verb, body) => { await new Promise((r) => setTimeout(r, 120)); if (cut) throw new Error("cut"); return calls[verb](structuredClone(body)); },
+		toggle: () => { cut = !cut; if (cut) session = null; return cut; },
+		advance: () => {
+			const item = loops[1].items[1];
+			item.step += 1;
+			if (item.step > 2) { item.step = 0; item.lap += 1; }
+			item.enteredAt = Date.now();
+			item.what = ["指摘された所を直している", "試験が終わるのを待っている", "審査の答えを待っている"][item.step];
+		},
+	};
+})();
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, more, ...inside) => { const out = document.createElement(tag); for (const [k, v] of Object.entries(more || {})) k.startsWith("on") ? out.addEventListener(k.slice(2), v) : out.setAttribute(k, v); out.append(...inside.filter((x) => x != null && x !== false)); return out; };
+const ago = (at) => { const m = Math.max(0, Math.round((Date.now() - at) / 60000)); return m < 1 ? "たった今" : m < 60 ? m + " 分前から" : Math.floor(m / 60) + " 時間" + (m % 60 ? " " + m % 60 + " 分" : "") + "前から"; };
+const line = (labels, here) => el("ol", { class: "line" }, ...labels.map((label, i) => el("li", i === here ? { class: "here", "aria-current": "step" } : i > here ? { class: "todo" } : {}, label)));
+const show = {
+	cards: ({ cards }) => {
+		$("turns").textContent = cards.length;
+		$("cards").replaceChildren(...cards.map((c) => el("li", {}, el("div", {}, el("h3", {}, c.summary), el("p", { class: "soft" }, c.project + "、" + ago(c.raised_at))), el("button", { type: "button", onclick: () => { $("cardnote").textContent = "本番では、ここから Cc の画面が開きます。答えるのは Cc の画面だけです。"; } }, "Cc の画面で答える"))));
+	},
+	loops: ({ loops }) => $("loops").replaceChildren(...loops.flatMap((loop) => loop.items.map((item) => el("article", { class: "loop" },
+		el("header", {}, el("h3", {}, loop.title + "：" + item.label), el("p", {}, el("b", { class: "n" }, String(item.lap)), " " + loop.lapUnit + "め")), line(loop.steps.map((s) => s.label), item.step),
+		el("p", { class: "back" }, loop.back), el("p", { class: "soft", style: "margin-top:8px" }, (item.condition === "human" ? "あなたの番。" : item.who + "。") + item.what + "。" + ago(item.enteredAt)))))),
+	parts: ({ actions }) => { parts = actions.filter((a) => a.usable); $("part").replaceChildren(...parts.map((a) => el("option", { value: a.subject }, a.summary))); draw(); },
+	drafts: ({ drafts }) => $("drafts").replaceChildren(...(drafts.length ? drafts.map((d) => el("li", {}, el("h3", {}, d.title || "名前なし"), el("p", { class: "soft" }, { open: "採用待ち。Cc の画面で人が採用するまで動きません。", adopted: "採用済み", declined: "見送り" }[d.state] + (d.problems ? " 直す所 " + d.problems + " 件。" : "")))) : [el("li", { class: "soft" }, "まだありません。")])),
+};
+
+// ---- ワークフローを組む所。出すのは定義のデータだけ ----
+let parts = [], flow = window.claude?.hot?.data?.flow ?? { title: "週末の見回り", every: "86400000", steps: ["notes.collect", "report.write"], again: true };
+window.claude?.hot?.snapshot?.(() => ({ flow }));
+const summary = (subject) => parts.find((p) => p.subject === subject)?.summary || subject;
+function definition() {
+	const ids = flow.steps.map((_, i) => "s" + (i + 1)), last = flow.again ? "look" : "done";
+	const states = flow.steps.map((ask, i) => ({ id: ids[i], summary: summary(ask), ask, version: "1.0.0", with: {}, maxVisits: 20, result: { ready: ids[i + 1] || last, failed: "failed", cancelled: "stopped", timed_out: "failed" } }));
+	if (flow.again) states.push({ id: "look", summary: "人が見る", decision: { role: "reviewer", command: "これでよい", reason: "人が見てから終える", expiresMs: 86400000 }, maxVisits: 20, result: { approved: "done", denied: ids[0] || "done", expired: "stopped" } });
+	states.push({ id: "done", summary: "終わった", end: "completed" }, { id: "stopped", summary: "止めた", end: "cancelled" }, { id: "failed", summary: "失敗", end: "failed" });
+	return { inputs: {}, outputs: {}, criteria: [], initial: ids[0] || states[0].id, states, ...(flow.every !== "0" ? { every: { ms: Number(flow.every), inputs: {} } } : {}) };
+}
+const draft = () => ({ project: "sample", group: "personal", title: flow.title.trim(), definition: definition() });
+function draw() {
+	$("title").value = flow.title; $("every").value = flow.every; $("again").checked = flow.again;
+	const move = (i, by) => { const [one] = flow.steps.splice(i, 1); if (by) flow.steps.splice(i + by, 0, one); draw(); };
+	$("steps").replaceChildren(...flow.steps.map((s, i) => el("li", {}, el("span", {}, summary(s)), el("button", { type: "button", class: "small", "aria-label": summary(s) + "を上へ", onclick: () => move(i, -1), ...(i ? {} : { disabled: "" }) }, "↑"), el("button", { type: "button", class: "small", "aria-label": summary(s) + "を下へ", onclick: () => move(i, 1), ...(i < flow.steps.length - 1 ? {} : { disabled: "" }) }, "↓"), el("button", { type: "button", class: "small", "aria-label": summary(s) + "を外す", onclick: () => move(i, 0) }, "外す"))));
+	const labels = [...flow.steps.map(summary), ...(flow.again ? ["人が見る"] : []), "終わり"];
+	$("shape").replaceChildren(line(labels, -1), flow.again && flow.steps.length ? el("p", { class: "back" }, "直す時は「" + summary(flow.steps[0]) + "」へ戻る") : "");
+	for (const li of $("shape").querySelectorAll(".todo")) li.classList.remove("todo");
+}
+$("title").oninput = (e) => { flow.title = e.target.value; };
+$("every").onchange = (e) => { flow.every = e.target.value; };
+$("again").onchange = (e) => { flow.again = e.target.checked; draw(); };
+$("add").onclick = () => { if ($("part").value && flow.steps.length < 12) { flow.steps.push($("part").value); draw(); } };
+const say = (text, bad) => { $("makenote").textContent = text; $("makenote").className = bad ? "note bad" : "note"; };
+// 届いたか分からない時は、同じ requestId で頼み直す。中身を変えたら新しい番号にする
+let waiting = null;
+async function ask(op) {
+	const input = { draft: draft() }, key = op + JSON.stringify(input);
+	const id = waiting?.key === key ? waiting.id : undefined;
+	for (const b of ["check", "send"]) $(b).disabled = true;
+	const told = await cc.act(op, input, id);
+	for (const b of ["check", "send"]) $(b).disabled = false;
+	waiting = told.error ? { key, id: told.requestId } : null;
+	if (told.error) return say("Cc に届いていません。つながってから、もう一度押してください。", true);
+	if (told.problems.length) return say(told.problems.map((p) => p.message).join("。") + "。", true);
+	say(op === "workflows.draft" ? "出しました。Cc の画面で人が採用すると、新しい版になります。" : "直す所はありません。まだ何も保存していません。");
+}
+$("check").onclick = () => ask("workflows.check");
+$("send").onclick = () => ask("workflows.draft");
+
+// ---- Cc とつなぐ ----
+const cc = ccFront({
+	app: "front_sample", page: "見本 1", carry: fakeCc.carry,
+	reads: [{ key: "cards", op: "cards.list" }, { key: "loops", op: "loops.list" }, { key: "parts", op: "workflows.parts", input: { project: "sample" } }, { key: "drafts", op: "workflows.drafts" }],
+	onData: (key, data) => { if (data) show[key](data); },
+	onState: ({ state, count, at }) => {
+		const clock = new Date(at || Date.now()).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+		$("state").textContent = { connecting: "つないでいます", live: clock + " に確かめました", waiting: "切れています。自動でつなぎ直します", refused: "Cc がこの画面を断りました" }[state];
+		$("state").className = state === "waiting" || state === "refused" ? "off" : "";
+		$("n1").textContent = count.syncs; $("n2").textContent = count.changed; $("n3").textContent = count.same;
+	},
+});
+$("now").onclick = () => cc.sync();
+$("move").onclick = () => { fakeCc.advance(); void cc.sync(); };
+$("cut").onclick = () => { $("cut").textContent = fakeCc.toggle() ? "接続を戻す" : "接続を切る"; void cc.sync(); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void cc.sync(); });
+draw();
+void cc.start();
+}</script>
+</body>
+</html>

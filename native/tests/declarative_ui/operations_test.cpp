@@ -3,6 +3,7 @@
 #include "declarative_ui/assets.hpp"
 #include "declarative_ui/operations.hpp"
 #include "interfaces/catalog.hpp"
+#include "support/test_paths.hpp"
 
 #include <lapilli/test/check.hpp>
 

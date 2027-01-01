@@ -1,4 +1,4 @@
-/* LUDIARS/AIFormat の examples/screen/ (4245a934) の写し。直す時は、先に向こうを直してから写す。 */
+/* LUDIARS/AIFormat の examples/screen/ (e8a1a414) の写し。直す時は、先に向こうを直してから写す。 */
 /* 宣言的UI のレンダラの見た目。色と丸みは Foundation の変数 (RULE_TECH_STACK.md) だけで決める。個人の画面は、変数か .ui-* を上書きして変える。 */
 :root {
   color-scheme: dark;

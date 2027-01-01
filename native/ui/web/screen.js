@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// Domain: declarative-screen
+// LUDIARS/AIFormat の examples/screen/ (e8a1a414) の写し。直す時は、先に向こうを直してから写す。
 // 宣言的UI (FORMAT_SCREEN.md、ludiars-ui/1) のレンダラの見本。declaration.js の後に読み込む。依存は無い。そのまま写して使ってよい。
 //   const view = openUi({ root, declarations, link, own, home, draws, operations });
 // 守っている事: 値は文字としてだけ置く (HTML にしない)・式を実行しない・読み直しても入力中の文と開いた折りたたみを保つ・

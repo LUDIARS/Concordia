@@ -6,6 +6,7 @@ domain: web-access
 status: implemented
 updated: 2026-10-15
 related:
+  - ./cernere-link.md
   - ./trust-boundaries.md
   - ../plan/2026-10-15-cf-cernere-sso.md
 ---
@@ -44,6 +45,7 @@ Cernere の Cloudflare 企業認証 (Cr `spec/feature/cloudflare-enterprise-sso.
 | `CONCORDIA_CERNERE_PROJECT_KEY` / `_CLIENT_ID` / `_CLIENT_SECRET` | Cernere の managed project の資格情報 (Vault) |
 
 公開ホストを有効にして Cernere の情報が欠けていれば起動を止める。
+C++ 版で 3 つの資格情報を 1 つも書かなければ、この形ではなく[自動接続](cernere-link.md)になる (管理者のログインで登録と鍵の受け取りまで済ませる)。
 
 ## 境界と戻し方
 

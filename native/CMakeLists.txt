@@ -81,6 +81,7 @@ add_library(concordia_core STATIC
 	src/settings/apply.cpp
 	src/settings/bot_config.cpp
 	src/settings/github_config.cpp
+	src/app/cernere_link.cpp
 	src/app/bot_switch.cpp
 	src/admin/admin_settings.cpp
 	src/shared/iso_time.cpp
@@ -254,6 +255,10 @@ add_library(concordia_core STATIC
 	src/web_sso/gate.cpp
 	src/web_sso/admin_actor.cpp
 	src/web_sso/project_channel.cpp
+	src/web_sso/login_ticket.cpp
+	src/web_sso/link_store.cpp
+	src/web_sso/cernere_link.cpp
+	src/http/login_door.cpp
 	src/staff/roles.cpp
 	src/staff/owner_principal.cpp
 	src/staff/authorization.cpp
@@ -667,6 +672,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		web_sso
 		web_sso_channel
 		web_sso_channel_outage
+		web_sso_link
 		staff
 		federation_sites
 		nexus_intake
@@ -805,6 +811,7 @@ if(CONCORDIA_NATIVE_TESTS)
 	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う
 	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
 	target_link_libraries(concordia_test_web_sso_channel_outage PRIVATE lapilli_boost)
+	target_link_libraries(concordia_test_web_sso_link PRIVATE lapilli_boost)
 	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う
 	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
 	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う

@@ -236,6 +236,36 @@ LAPILLI_TEST("認められるのは、Cernere でログインした人が同じ�
 	LAPILLI_CHECK_EQ(world.book().find(id)->decided_by, "owner-1");
 }
 
+LAPILLI_TEST("本人だけに許す Cc では、別の管理者は、番号が合っていても認める・断る・取り消すができない") {
+	std::string owner;	//まだ決まっていない
+	JoinWorld world({}, [&](const std::string& user) { return !owner.empty() && user == owner; });
+	const Applicant dots;
+	const auto made = world.post("", dots.body()).body;
+	const auto id = made.at("join").get<std::string>();
+	const Json code{{"code", made.at("code")}};
+	const auto decides = [&](const std::string& user) { return world.screen("GET", "/v1/admin/federation-joins", {}, JoinWorld::signed_in(user)).body.at("decides").get<bool>(); };
+	const auto refused = [&](const std::string& user, const std::string& org = "org") {
+		for (const auto* verb : {"approve", "deny", "revoke"}) {
+			const auto told = world.screen("POST", "/v1/admin/federation-joins/" + id + "/" + verb, std::string(verb) == "approve" ? code : Json::object(), JoinWorld::signed_in(user, org));
+			LAPILLI_CHECK_EQ(std::to_string(told.status) + " " + told.error(), "403 owner_only");
+		}
+		LAPILLI_CHECK(!decides(user));
+	};
+	refused("owner-1");	//決まっていない間は、だれもできない
+	LAPILLI_CHECK_EQ(world.claim(id, dots.claim_key, dots.claim_id).error(), "not_approved");
+	owner = "owner-1";
+	refused("admin-2");
+	refused("admin-2", "other-org");
+	LAPILLI_CHECK(world.book().find(id)->state == State::pending);
+	LAPILLI_CHECK(decides("owner-1"));
+	LAPILLI_CHECK_EQ(world.decide(id, "approve", code).status, 200);
+	refused("admin-2");
+	LAPILLI_CHECK_EQ(world.claim(id, dots.claim_key, dots.claim_id).status, 200);
+	refused("admin-2");
+	LAPILLI_CHECK(world.book().find(id)->state == State::claimed);
+	LAPILLI_CHECK_EQ(world.decide(id, "revoke").status, 200);
+}
+
 LAPILLI_TEST("公開の入り口では、申請から入った拠点の資格だけが使える。tailnet の側は今までどおり") {
 	JoinWorld world;
 	world.start();

@@ -19,6 +19,7 @@ public:
 	struct Parts {
 		federation::FederationRuntime* federation = nullptr;	//まだ start していない物。stop まで生かす
 		std::string public_host;	//Cc の画面の公開ホスト (Cernere のログインが守る)
+		std::function<bool(const std::string& user_id)> is_owner;	//Screens::Options::is_owner
 		std::function<void(const std::string& site_id)> disconnect;	//拠点の接続を切り、写しも片付ける (deps.federation_sites.disconnect_site)
 		bool loops_page = false;
 		bool operations_page = false;

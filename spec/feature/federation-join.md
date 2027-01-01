@@ -115,12 +115,17 @@ DB に残すのは、鍵の SHA-256 と、拠点の台帳にある暗号にし�
 | `POST /v1/admin/federation-joins/:id/approve` (`code`) | 認める |
 | `POST …/:id/deny`、`…/:id/revoke` | 断る、取り消す |
 
-書けるのは、公開ホストで Cernere にログインした owner / admin が、同じオリジンの画面から押した時だけ。管理トークン・クライアントの鍵・Cc の AI からは書けない。`CONCORDIA_FEDERATION_ENTRANCE_ORG` を書けば、その組織の人だけになる。
+書けるのは、公開ホストで Cernere にログインした owner / admin が、同じオリジンの画面から押した時だけ。管理トークン・クライアントの鍵・Cc の AI からは書けない。さらに、
+
+- **[自動接続](cernere-link.md)の Cc では、最初に Cc を Cernere につないだ本人だけ。** 別の管理者は、確認の番号が合っていても 403 `owner_only` で断られ、画面には操作のボタンが出ない (見ることはできる)。本人が決まっていなければ、だれもできない。自動接続のログインには組織の情報が無いので、`CONCORDIA_FEDERATION_ENTRANCE_ORG` は書かない。
+- 資格情報を手で書いた Cc では、`CONCORDIA_FEDERATION_ENTRANCE_ORG` を書けば、その組織の人だけになる。
+
+管理トークンを持つ、その機械の管理者は、今までどおり `POST /v1/federation/sites/:id/revoke` で拠点を失効できる (認める事はできない)。
 
 ## 6. 本番で認可するのに要る物
 
-1. 管制の Cc に、画面の公開ホスト (`CONCORDIA_WEB_PUBLIC_HOST`) と Cernere のつなぎ (`CERNERE_URL`・`CONCORDIA_CERNERE_*`) があること。欠ければ、申請の口を開けようとしても起動しない。
-2. その Cernere に、Cc の project と、認める人の組織 (owner か admin) があること。
+1. 管制の Cc に、画面の公開ホスト (`CONCORDIA_WEB_PUBLIC_HOST`) と `CERNERE_URL` があること。欠ければ、申請の口を開けようとしても起動しない。`CONCORDIA_CERNERE_*` を書かなければ [自動接続](cernere-link.md) になり、2 つの口は、管理者の最初のログインでつながった時に開く。
+2. 資格情報を手で書くなら、その Cernere に、Cc の project と、認める人の組織 (owner か admin) があること。自動接続なら、認める本人が最初にログインしてつなぐこと。
 3. 画面の公開ホストの側は、今のログインの道 ([web-sso](web-sso.md)) を通ること。申請の名前は、画面の名前と別にする。同じ名前を書くと起動しない。
 
 ## 7. 設定

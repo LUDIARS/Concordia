@@ -39,7 +39,9 @@ bool has_tunnel_headers(const HeaderReader& header) {
 
 bool role_allowed(std::string_view role) { return role == "owner" || role == "admin"; }
 
-std::string read_sso_cookie(const std::optional<std::string>& cookie_header) {
+std::string read_sso_cookie(const std::optional<std::string>& cookie_header) { return read_cookie(kSsoCookie, cookie_header); }
+
+std::string read_cookie(std::string_view name, const std::optional<std::string>& cookie_header) {
 	if (!cookie_header || cookie_header->empty()) return "";
 	const std::string& text = *cookie_header;
 	std::size_t start = 0;
@@ -50,7 +52,7 @@ std::string read_sso_cookie(const std::optional<std::string>& cookie_header) {
 		start = end + 1;
 		const auto eq = part.find('=');
 		if (eq == std::string_view::npos) continue;
-		if (lapilli::text::js_trim(part.substr(0, eq)) != kSsoCookie) continue;
+		if (lapilli::text::js_trim(part.substr(0, eq)) != name) continue;
 		const auto decoded = lapilli::url::decode_uri_component(lapilli::text::js_trim(part.substr(eq + 1)));
 		return decoded.value_or("");
 	}

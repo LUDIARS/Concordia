@@ -19,6 +19,12 @@ public:
 	using std::runtime_error::runtime_error;
 };
 
+//Cernere が、この Concordia の資格情報 (client_id と秘密) を断った。登録が止められたか、鍵が作り直された
+class CernereCredentialsRefused : public CernereUnavailable {
+public:
+	using CernereUnavailable::CernereUnavailable;
+};
+
 struct EnterpriseSession {
 	std::string user_id;
 	std::string project_key;

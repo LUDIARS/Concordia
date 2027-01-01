@@ -10,8 +10,10 @@ namespace concordia::custom_frontend {
 namespace {
 
 //答えるのに、外のサービス (Revisor・Actio・Excubitor など) へ聞かない物
-constexpr std::array<std::string_view, 15> kLocal = {"cards.list", "work.list", "work.repos", "sessions.list", "sessions.conflicts", "machines.list", "tasks.list", "tasks.get", "desk.list",
-	"desk.get", "loops.list", "loops.show", "session-runs.status", "auto-loop.status", "auto-loop.mine"};
+constexpr std::array<std::string_view, 16> kLocal = {"cards.list", "work.list", "work.repos", "sessions.list", "sessions.conflicts", "machines.list", "tasks.list", "tasks.get", "desk.list",
+	"desk.get", "loops.list", "loops.show", "session-runs.status", "auto-loop.status", "auto-loop.mine", "events.list"};
+
+constexpr std::string_view kGathered = "events.list";	//ほかの口の中身をまとめた物
 
 FrontOperation workflow(const char* verb, WorkflowVerb which, bool writes, std::int64_t fresh_ms, std::vector<interfaces::Field> fields = {}) {
 	return {.name = std::string("workflows.") + verb, .writes = writes, .fresh_ms = fresh_ms, .listed = nullptr, .workflow = which, .fields = std::move(fields)};
@@ -22,7 +24,8 @@ std::vector<FrontOperation> build() {
 	for (const auto& operation : interfaces::catalog()) {
 		if (!interfaces::offered_to_assistant(operation)) continue;
 		const bool local = std::ranges::find(kLocal, operation.name()) != kLocal.end();
-		out.push_back({.name = operation.name(), .writes = operation.level == interfaces::Level::Write, .fresh_ms = local ? kLocalFreshMs : kRemoteFreshMs, .listed = &operation, .workflow = std::nullopt, .fields = operation.fields()});
+		out.push_back({.name = operation.name(), .writes = operation.level == interfaces::Level::Write, .fresh_ms = local ? kLocalFreshMs : kRemoteFreshMs, .listed = &operation, .workflow = std::nullopt, .fields = operation.fields(),
+			.by_grants = operation.name() == kGathered});
 	}
 	const auto definition = [] { return interfaces::described(interfaces::json_value("draft"), "{project, uid?, baseRev?, group, title, definition}。形は /v1/ana/workflows と同じ"); };
 	out.push_back(workflow("list", WorkflowVerb::list, false, kLocalFreshMs));

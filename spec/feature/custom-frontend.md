@@ -71,12 +71,13 @@ status: draft
 
 `op` は操作の一覧の read と write (AI に渡してもよい物だけ) と、`workflows.{list|parts|show|drafts|check|draft}`。許可は `グループ:read` か `グループ:write`。
 
-- 読んだ物は人ごとに短く覚える。Cc の中の台帳は 5 秒、外のサービスに聞く物は 60 秒。操作の後は捨てる。
+- 読んだ物は人ごとに短く覚える (答えが許可で変わる `events.list` は、許可ごとにも分ける)。Cc の中の台帳は 5 秒、外のサービスに聞く物は 60 秒。操作の後は捨てる。
 - 1 回の `sync` は 12 件まで。読み取り 1 つの答えは 256 KB まで (越えたら `answer_too_large`)。
 - 知らせ (WebSocket) は 1 回に 1 MB ほどまで。超えた分は、次の回に続きから送る。
 - 行っている途中で落ちた操作は `unknown`、まだ行っている物と同じ `requestId` は `in_progress` (どちらも 409)。
 - 接続ごとに、続けて 20 回、ならして 1 秒に 1 回。越えたら 429 と `retryAfterMs`。
-- 切れた後は、同じ `known` を送れば抜けた分だけが届く。イベントは溜めない。
+- 切れた後は、同じ `known` を送れば抜けた分だけが届く。接続ごとの知らせは溜めない。
+- 起きた事を時刻順に読むのは `events.list` ([event-feed](event-feed.md))。前の答えの `cursor` を次の `input.after` に入れると、その後の分だけが返る。要る許可は `events:read` と、見たい出来事の元の口の許可 (`cards:read`・`loops:read` など)。足りない許可は、答えの `sources` に出る。
 
 ## 6. 認証と権限
 

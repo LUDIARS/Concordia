@@ -92,6 +92,7 @@ ServerResponse receive_observations(const NexusRouteDeps& deps, const ServerRequ
 	const auto parsed = nexus::parse_observation_report(request.body);
 	if (!parsed.value) return invalid(parsed.error);
 	const auto result = deps.observations->apply(site_id, *parsed.value, deps.now_ms());
+	if (deps.observed) deps.observed(site_id, *parsed.value, result.ignored_runs);
 	Json body = Json::object();
 	body["ok"] = true;
 	body["accepted"] = result.accepted;

@@ -132,6 +132,27 @@ LAPILLI_TEST("許可に無い物と、人の権限が要る操作は、名前を
 	LAPILLI_CHECK_EQ(world.calls.load(), 0);
 }
 
+LAPILLI_TEST("まとめた口の写しは、画面の許可ごとに分ける。許可の多い画面の答えが、少ない画面に渡らない") {
+	Open world;
+	const auto wide = world.approved(Kind::site, {"events:read", "cards:read"});
+	const auto narrow = world.approved(Kind::site, {"events:read"});
+	const auto read = [&](const App& app) {
+		const auto token = world.pass(app.id).access;
+		const auto session = session_of(world.front("connect", token, connect_ask(app.id)));
+		const auto told = world.front("sync", token, {{"session", session}, {"reads", Json::array({Json{{"key", "log"}, {"op", "events.list"}, {"input", {{"after", "1-2"}, {"limit", 50}}}}})}});
+		LAPILLI_CHECK_EQ(told.status, 200);
+	};
+	read(wide);
+	read(narrow);
+	LAPILLI_CHECK_EQ(world.calls.load(), 2);
+	LAPILLI_CHECK_EQ(world.seen.at(0).first.target, "/v1/event-feed?after=1-2&limit=50");
+	LAPILLI_CHECK_EQ(world.seen.at(0).second.client_grants, (std::vector<std::string>{"cards:read", "events:read"}));
+	LAPILLI_CHECK_EQ(world.seen.at(1).second.client_grants, (std::vector<std::string>{"events:read"}));
+	//同じ許可の画面は、順が違っても同じ写しを使う
+	read(world.approved(Kind::site, {"cards:read", "events:read"}));
+	LAPILLI_CHECK_EQ(world.calls.load(), 2);
+}
+
 LAPILLI_TEST("操作は 1 回だけ行い、同じ requestId には前の答えを返し、書いた後は新しく読む") {
 	Open world;
 	const auto app = world.approved(Kind::site, {"cards:read", "work:write"});

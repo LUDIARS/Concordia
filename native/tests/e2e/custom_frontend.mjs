@@ -38,7 +38,7 @@ const slow = http.createServer((request, response) => { if (request.url.endsWith
 await new Promise((done) => slow.listen(0, '127.0.0.1', done));
 const [port, front] = [await free_port(), await free_port()];
 const kFront = `http://127.0.0.1:${front}`;
-const base_env = { PATH: process.env.PATH, CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(port), CONCORDIA_DB_PATH: join(dir, 'cc.db'), CONCORDIA_DB_CREATE: '1', CONCORDIA_SECRET_KEY: randomBytes(32).toString('base64'), CONCORDIA_ADMIN_TOKEN: randomBytes(24).toString('hex'), CONCORDIA_LOOPS: '1', CONCORDIA_EXCUBITOR_URL: `http://127.0.0.1:${slow.address().port}`, ...cernere.control_env() };
+const base_env = { PATH: process.env.PATH, CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(port), CONCORDIA_DB_PATH: join(dir, 'cc.db'), CONCORDIA_DB_CREATE: '1', CONCORDIA_SECRET_KEY: randomBytes(32).toString('base64'), CONCORDIA_ADMIN_TOKEN: randomBytes(24).toString('hex'), CONCORDIA_LOOPS: '1', CONCORDIA_EVENT_FEED: '1', CONCORDIA_EXCUBITOR_URL: `http://127.0.0.1:${slow.address().port}`, ...cernere.control_env() };
 let said = '';
 function start(env) {
 	said = '';
@@ -155,6 +155,26 @@ try {
 	assert.match(JSON.stringify(change.results[0]), /知らせの試験/);
 	passed('変わった物は、WebSocket で Cc から届く');
 
+	// 起きた事の一覧。前に読んだ印の後だけが返り、許可の無い出どころは名前で分かる
+	const log_grants = { name: '出来事の画面', kind: 'site', origin: kOrigin, redirect: `${kOrigin}/back` };
+	const log = await front_app({ ...log_grants, grants: ['events:read', 'cards:read'] });
+	const log_token = await log_in(log, `${kOrigin}/back`, { origin: kOrigin });
+	const log_session = (await ask('/front/v1/connect', log_token, { contract: 'cc-front/1', app: log })).body.session;
+	const feed = async (input = {}, who = [log_token, log_session]) => (await ask('/front/v1/sync', who[0], { session: who[1], reads: [{ key: 'log', op: 'events.list', input }] })).body.results[0].data;
+	const logged = await until('出来事', async () => { await sleep(1500); const data = await feed(); return data.events.length > 0 && data; });
+	assert.deepEqual([logged.events[0].kind, logged.events[0].title, logged.events[0].subject], ['card.raised', '知らせの試験', 'e2e-card']);
+	assert.deepEqual(Object.fromEntries(logged.sources.map((each) => [each.origin, each.state])), { nexus: 'off', cloud: 'off', github: 'off', revisor: 'not_granted', excubitor: 'not_granted', hub: 'off', cards: 'on', loops: 'not_granted', hooks: 'off' });
+	const after = await feed({ after: logged.cursor });
+	assert.deepEqual([after.events, after.continued, after.cursor], [[], true, logged.cursor]);
+	// 許可の少ない画面には、同じ人の同じ読み方でも、写しからカードが漏れない
+	const less = await front_app({ ...log_grants, grants: ['events:read'] });
+	const less_token = await log_in(less, `${kOrigin}/back`, { origin: kOrigin });
+	const less_session = (await ask('/front/v1/connect', less_token, { contract: 'cc-front/1', app: less })).body.session;
+	assert.deepEqual((await feed({}, [less_token, less_session])).events, []);
+	assert.equal((await browse('GET', '/v1/event-feed')).body.events[0].subject, 'e2e-card');
+	for (const id of [log, less]) assert.equal((await browse('POST', `/v1/admin/fronts/${id}/stop`, {})).status, 200);
+	passed('起きた事の一覧: 続きだけを読め、許可の無い物は出ない');
+
 	const stranger = listen(token, session, 'https://evil.example');
 	await until('断り', () => stranger.failed || stranger.closed !== null);
 	assert.equal(stranger.got.length, 0);
@@ -228,7 +248,7 @@ try {
 	assert.equal(await cc.gone, 0);
 	cc = start({ CONCORDIA_FRONT_URL: kFront, CONCORDIA_FRONT_PORT: String(front) });
 	await up(cc);
-	assert.equal((await view()).fronts.length, 4);
+	assert.equal((await view()).fronts.length, 6);
 	for (const secret of [token, claude, through, key, session]) assert.ok(!said.includes(secret));
 	passed('起動し直しても登録は残り、記録に資格は出ない');
 } catch (error) {

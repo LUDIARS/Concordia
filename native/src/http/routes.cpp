@@ -154,6 +154,7 @@ ServerResponse Routes::dispatch(const ServerRequest& request, const RequestConte
 	if (auto desk = handle_desk(deps_.desk, request, context)) return std::move(*desk);
 	if (auto shared = handle_nexus_dictionary(deps_.sharing, request, context)) return std::move(*shared);
 	if (auto hooks = handle_hook_log(deps_.hook_log, request, context)) return std::move(*hooks);	//handle_nexus は知らない道を 404 にするので先に
+	if (auto events = handle_event_feed(deps_.event_feed, request, context)) return std::move(*events);
 	if (auto work = handle_work(deps_.work, request, context)) return std::move(*work);
 	if (auto facts = handle_gate_facts(deps_.gate_facts, request, context)) return std::move(*facts);
 	if (auto tokens = handle_worker_tokens(deps_.worker_tokens, request, context)) return std::move(*tokens);

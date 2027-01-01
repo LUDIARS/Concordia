@@ -14,6 +14,8 @@ units=$HOME/.config/systemd/user
 [ "$(uname -m)" = aarch64 ] || fail "aarch64 の機械ではない"
 free=$(df -Pm "$HOME" | awk 'NR == 2 {print $4}')
 [ "$free" -ge 2560 ] || fail "ディスクの空きが ${free} MB。2560 MB 要る"
+mem=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+[ "$mem" -ge 400 ] || fail "空きメモリが ${mem} MB。400 MB 要る。置かずに止まる"
 [ ! -e "$rel" ] || fail "$rel がもうある"
 [ ! -e "$base/try" ] || fail "$base/try がもうある"
 for name in concordia-try.service concordia-try-guard.service concordia-try-guard.timer; do

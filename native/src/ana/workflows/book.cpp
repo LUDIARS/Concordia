@@ -127,7 +127,7 @@ std::optional<VersionRecord> Book::version(const std::string& uid, std::int64_t 
 
 Booked<FlowDefinition> Book::compile(const Draft& draft, const std::string& uid, std::int64_t rev) {
 	if (!valid_name(draft.group) || !valid_name(draft.title)) return fail("invalid", "グループと名前は、それぞれ 48 文字まで。「/」は使えない");
-	ObjectReader r(draft.body, "body", {"inputs", "outputs", "initial", "states", "criteria", "once", "every"});
+	ObjectReader r(draft.body, "body", {"inputs", "outputs", "texts", "initial", "states", "criteria", "once", "every"});
 	Json start = {{"by", Json::array({"person"})}};
 	if (r.has("once")) start["once"] = r.one_of("once", {"entity"});
 	if (const Json* every = r.optional_member("every")) {
@@ -136,6 +136,7 @@ Booked<FlowDefinition> Book::compile(const Draft& draft, const std::string& uid,
 	}
 	Json flow = {{"flow", uid}, {"rev", rev}, {"summary", draft.title}, {"start", std::move(start)}};
 	if (const Json* outputs = r.optional_member("outputs")) flow["outputs"] = *outputs;
+	if (const Json* texts = r.optional_member("texts")) flow["texts"] = *texts;
 	for (const char* key : {"inputs", "initial", "states", "criteria"}) {
 		if (const Json* part = r.member(key)) flow[key] = *part;
 	}

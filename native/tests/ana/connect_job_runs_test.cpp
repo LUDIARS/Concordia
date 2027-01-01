@@ -15,7 +15,7 @@ Json definition_of(const Json& with) {
 	for (const auto& [name, value] : with.items()) bound[name] = {{"const", value}};
 	const Json decision = {{"role", "reviewer"}, {"command", "この出来でよい"}, {"reason", "人が見て確かめる"}, {"expiresMs", 86400000}};
 	return {{"inputs", Json::object()}, {"initial", "shoot"},
-		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"version", "1.0.0"}, {"with", bound}, {"maxVisits", 2},
+		{"states", Json::array({{{"id", "shoot"}, {"summary", "撮影する"}, {"ask", "session-run.start"}, {"version", "1.1.0"}, {"with", bound}, {"maxVisits", 2},
 									{"result", {{"finished", "look"}, {"failed", "again"}, {"cancelled", "stopped"}, {"timed_out", "failed"}}}},
 			{{"id", "look"}, {"summary", "出来を見る"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "done"}, {"denied", "shoot"}, {"expired", "stopped"}}}},
 			{{"id", "again"}, {"summary", "やり直すかを決める"}, {"decision", decision}, {"maxVisits", 2}, {"result", {{"approved", "shoot"}, {"denied", "stopped"}, {"expired", "stopped"}}}},
@@ -31,8 +31,12 @@ struct JobBench {
 	std::string uid;
 	std::string digest;
 	Json bend = Json::object();	//段に書く値のうち、登録と違える所
+	Json retry;	//段に書く出し直し。空なら書かない
+	std::function<void(Json&)> shape = [](Json&) {};	//定義への手直し
+	Json inputs = Json::object();	//始める時の値
+	Json split = Json::object();	//段に足す、失敗のわけごとの行き先
 
-	explicit JobBench(bool open = true, const std::string& owner = "owner-1")
+	explicit JobBench(bool open = true, const std::string& owner = "owner-1", const Json& workflow = concordia::test::workflow_form())
 		: bench([&](surface::Config& config, surface::RuntimeDeps& deps) {
 			  config.workflow_projects = {"p1"};
 			  config.job_projects = {"p1"};
@@ -41,14 +45,18 @@ struct JobBench {
 			  deps.owner = owner;
 			  deps.now = [this] { return world.net.now; };
 		  }) {
-		world.ready();
+		world.ready(workflow);
 	}
 	workflows::Booked<workflows::Entry> publish() {
 		auto& book = *bench.runtime->workflows();
 		const auto presets = bench.runtime->job_presets();
 		auto with = presets.at(0).at("with");
 		with.update(bend);
-		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", definition_of(with)}, "owner-1").value();
+		auto definition = definition_of(with);
+		definition["states"][0]["result"].update(split);
+		if (!retry.is_null()) definition["states"][0]["retry"] = retry;
+		shape(definition);
+		auto saved = book.save({"p1", {}, 0, "studio", "撮影の確認", std::move(definition)}, "owner-1").value();
 		uid = saved.uid;
 		digest = saved.digest;
 		return book.activate(uid, 1, digest, "owner-1");
@@ -61,6 +69,7 @@ struct JobBench {
 		request.start_key = key;
 		request.person = {"owner-1", true};
 		request.title = "撮影";
+		request.inputs = inputs;
 		const auto id = bench.runtime->engine().start(request).value().run.id;
 		bench.runtime->tick();
 		return id;
@@ -79,6 +88,13 @@ struct JobBench {
 		return out;
 	}
 	std::string last_state() { return world.admin_view().at("runs").at(0).at("state"); }
+	//起動を許された後で、起動口に断られる
+	void refuse(const std::string& reason) {
+		const auto ask = concordia::test::FakeLauncher::ask_of(world.reserved().at(0));
+		LAPILLI_CHECK(world.site("site-a", "POST", "/launch", ask).body.at("granted").get<bool>());
+		const Json receipt = {{"schemaVersion", 1}, {"attemptId", ask.at("attemptId")}, {"result", "refused"}, {"reason", reason}};
+		LAPILLI_CHECK(world.site("site-a", "POST", "/receipt", receipt).body.at("recorded").get<bool>());
+	}
 	//予約された物を起動し、ランナーが受けて動かす
 	concordia::test::FakeRunner runner() {
 		launcher.tick();
@@ -262,4 +278,218 @@ LAPILLI_TEST("nobody launched it in time") {
 	const auto view = surface::run_view(*b.bench.runtime, id).value();
 	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("agentSummary").get<std::string>(), std::string("15 分以内に起動されなかった"));
 	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("effect").get<std::string>(), std::string("none"));
+}
+
+LAPILLI_TEST("a refused launch is told apart from a job that ran and failed") {
+	for (const auto& [reason, text] : {std::pair{"usage_limit", "起動先の使用量の上限で、起動を断られた"}, {"rejected", "起動先が起動を断った"}, {"unavailable", "起動先に頼めなかった"}}) {
+		JobBench b;
+		b.retry = {{"maxAttempts", 3}, {"backoffMs", 1000}};
+		LAPILLI_CHECK(b.publish().has_value());
+		const auto id = b.start();
+		b.refuse(reason);
+		for (int i = 0; i < 4; ++i) b.later();
+		LAPILLI_CHECK_EQ(b.last_state(), std::string("failed"));
+		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+		LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});	//断られた物を、勝手に出し直さない
+		const auto kick = surface::run_view(*b.bench.runtime, id).value().at("kicks").at(0);
+		LAPILLI_CHECK_EQ(kick.at("error").get<std::string>(), std::string("launch-refused"));
+		LAPILLI_CHECK_EQ(kick.at("effect").get<std::string>(), std::string("none"));
+		LAPILLI_CHECK_EQ(kick.at("agentSummary").get<std::string>(), std::string(text));
+	}
+}
+
+LAPILLI_TEST("retry starts another session only when none was started") {
+	//起動を許した後は、始まったと見えなくても、セッションはできているかもしれない
+	JobBench b;
+	b.retry = {{"maxAttempts", 3}, {"backoffMs", 1000}};
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	for (int i = 0; i < 4; ++i) {
+		b.launcher.tick();
+		b.later(16 * concordia::test::kRunMinute);
+		b.later();
+	}
+	LAPILLI_CHECK_EQ(b.last_state(), std::string("expired"));
+	LAPILLI_CHECK_EQ(b.cloud.calls, 1);
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{1});
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+	LAPILLI_CHECK_EQ(surface::run_view(*b.bench.runtime, id).value().at("kicks").at(0).at("error").get<std::string>(), std::string("start-not-seen"));
+
+	//起動を許す前に切れた物は、何も始まっていないと決まっている。retry を書いてあれば、書いた回数まで出し直す
+	JobBench early;
+	early.retry = b.retry;
+	LAPILLI_CHECK(early.publish().has_value());
+	const auto waiting = early.start();
+	for (int i = 0; i < 5; ++i) {
+		early.later(16 * concordia::test::kRunMinute);
+		early.later();
+	}
+	LAPILLI_CHECK_EQ(early.requests(), std::size_t{3});
+	LAPILLI_CHECK_EQ(early.cloud.calls, 0);
+	LAPILLI_CHECK_EQ(early.bench.run(waiting).state, std::string("again"));
+}
+
+LAPILLI_TEST("a flow may take another way for one reason of a failure") {
+	for (const bool refused : {true, false}) {
+		JobBench b;
+		b.split = {{"launch-refused", "look"}};
+		LAPILLI_CHECK(b.publish().has_value());
+		const auto id = b.start();
+		if (refused) {
+			b.refuse("usage_limit");
+		} else {
+			auto runner = b.runner();
+			LAPILLI_CHECK_EQ(runner.claim(), std::string());
+			LAPILLI_CHECK_EQ(runner.finish_status(Json{{"outcome", "failed"}, {"exitCode", 1}}), std::string("accepted"));
+		}
+		b.later();
+		LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string(refused ? "look" : "again"));
+	}
+	//起こらないわけは書けない
+	JobBench b;
+	b.split = {{"no-such-reason", "look"}};
+	LAPILLI_CHECK_EQ(b.publish().error().code, std::string("unready"));
+}
+
+namespace {
+
+const std::string kAnswerCommit(40, 'c');
+//頼みの文・対象・前の答えを受ける登録
+Json answering() {
+	return concordia::test::workflow_form({{"operations", Json::array({concordia::test::capture_operation({{"operation", "answer"}, {"inputKeys", {"item", "previous", "task"}}})})}});
+}
+//書く → 見直す → 人が見る。見直す段は、書いた答えの場所を受ける
+void two_asks(Json& definition) {
+	definition["texts"] = {{"write", "2 と 3 を足す"}, {"review", "前の答えを見直す"}};
+	auto review = definition["states"][0];
+	definition["states"][0]["with"]["task"] = {{"text", "write"}};
+	definition["states"][0]["result"]["finished"] = "review";
+	review["id"] = "review";
+	review["with"]["task"] = {{"text", "review"}};
+	review["with"]["previous"] = {{"ref", "answer"}};
+	definition["states"].push_back(review);
+}
+Json answered(const std::string& commit) {
+	return {{"evidence", {{"repository", "K/results"}, {"ref", "claude/run-1"}, {"commit", std::string(40, 'd')}, {"files", {{"ref", "claude/run-1-files"}, {"commit", commit}, {"count", 1}}}}}};
+}
+
+} // namespace
+
+LAPILLI_TEST("a step asks in words, and the next step gets the place of the answer") {
+	JobBench b(true, "owner-1", answering());
+	b.shape = two_asks;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	auto first = b.runner();
+	LAPILLI_CHECK_EQ(first.claim(), std::string());
+	LAPILLI_CHECK_EQ(first.work.at("input"), Json({{"previous", ""}, {"task", "2 と 3 を足す"}}));
+	LAPILLI_CHECK_EQ(first.finish_status(answered(kAnswerCommit)), std::string("accepted"));
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("review"));
+	auto second = b.runner();
+	LAPILLI_CHECK_EQ(second.claim(), std::string());
+	const auto place = "K/results claude/run-1-files " + kAnswerCommit;
+	LAPILLI_CHECK_EQ(second.work.at("input"), Json({{"previous", place}, {"task", "前の答えを見直す"}}));
+	//運営エンジンの記録には、文は残らない。人には答えの場所を見せる
+	const auto view = surface::run_view(*b.bench.runtime, id).value();
+	LAPILLI_CHECK(!view.dump().contains("2 と 3 を足す"));
+	LAPILLI_CHECK_EQ(view.at("kicks").at(0).at("answerPlace").get<std::string>(), place);
+	LAPILLI_CHECK_EQ(second.finish_status(), std::string("accepted"));	//2 つ目は答えを置かなかった
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("look"));
+	LAPILLI_CHECK(!b.bench.run(id).refs.contains("answer"));	//前の段の答えを、今の答えに見せない
+}
+
+LAPILLI_TEST("a person who decides sees where the last answer is") {
+	JobBench b(true, "owner-1", answering());
+	b.shape = [](Json& definition) {
+		definition["texts"] = {{"write", "足す"}};
+		definition["states"][0]["with"]["task"] = {{"text", "write"}};
+	};
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	auto runner = b.runner();
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	auto over = answered(kAnswerCommit);
+	over["answer"] = {{"text", "5"}, {"bytes", 1}, {"cut", false}};
+	LAPILLI_CHECK_EQ(runner.finish_status(over), std::string("accepted"));
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("look"));
+	const auto view = surface::run_view(*b.bench.runtime, id).value();
+	const auto open = surface::decisions_view(*b.bench.runtime, {}).at("decisions");
+	LAPILLI_CHECK_EQ(open.size(), std::size_t{1});
+	for (const auto& decision : {open.at(0), view.at("decisions").at(0)}) {
+		const auto& row = decision.at("request").back();
+		LAPILLI_CHECK_EQ(row.at("value").get<std::string>(), "K/results claude/run-1-files " + kAnswerCommit);
+		LAPILLI_CHECK_EQ(row.at("answerOf"), view.at("kicks").at(0).at("request"));
+		LAPILLI_CHECK_EQ(row.at("kept"), Json({{"state", "kept"}, {"bytes", 1}, {"cut", false}}));	//文は、仕事の画面だけが読む
+	}
+}
+
+LAPILLI_TEST("words come only from the definition, and only as the ledger takes them") {
+	const auto refused = [](const std::function<void(Json&)>& change) {
+		JobBench b(true, "owner-1", answering());
+		b.shape = [&change](Json& definition) {
+			two_asks(definition);
+			definition["texts"].erase("write");
+			definition["states"][0]["with"].erase("task");
+			change(definition);
+		};
+		LAPILLI_CHECK_EQ(b.publish().error().code, std::string("unready"));
+	};
+	refused([](Json& f) { f["states"][0]["with"]["task"] = {{"const", std::string(64, 'a')}}; });
+	refused([](Json& f) { f["states"][0]["with"]["item"] = {{"text", "review"}}; });
+	refused([](Json& f) {
+		f["inputs"] = {{"words", {{"type", "hash"}, {"required", true}}}};
+		f["states"][0]["with"]["task"] = {{"input", "words"}};
+	});
+	//長い文は、登録がその欄に許した時だけ届く。許していなければ台帳が断り、何も起動しない
+	const auto said = std::string(12000, 'x') + "\n終わり";
+	const auto lengthy = [&said](Json& definition) {
+		two_asks(definition);
+		definition["texts"]["write"] = said;
+	};
+	JobBench b(true, "owner-1", answering());
+	b.shape = lengthy;
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	b.later();
+	LAPILLI_CHECK_EQ(b.bench.run(id).state, std::string("again"));
+	LAPILLI_CHECK_EQ(surface::run_view(*b.bench.runtime, id).value().at("kicks").at(0).at("error").get<std::string>(), std::string("not-allowed"));
+	auto roomy = answering();
+	roomy["operations"][0]["textKeys"] = {"task"};
+	JobBench d(true, "owner-1", roomy);
+	d.shape = lengthy;
+	LAPILLI_CHECK(d.publish().has_value());
+	(void)d.start();
+	auto runner = d.runner();
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(runner.work.at("input").at("task").get<std::string>(), said);
+	//文を受けない登録では、台帳が断る
+	JobBench c;
+	c.shape = [](Json& definition) {
+		definition["texts"] = {{"write", "足す"}};
+		definition["states"][0]["with"]["task"] = {{"text", "write"}};
+	};
+	LAPILLI_CHECK(c.publish().has_value());
+	const auto other = c.start();
+	c.later();
+	LAPILLI_CHECK_EQ(c.bench.run(other).state, std::string("again"));
+	LAPILLI_CHECK_EQ(surface::run_view(*c.bench.runtime, other).value().at("kicks").at(0).at("agentSummary").get<std::string>(), std::string("登録に無い入力か、登録が受けない長さの入力"));
+}
+
+LAPILLI_TEST("an answer of another run is not handed on") {
+	JobBench b(true, "owner-1", answering());
+	b.shape = [](Json& definition) {
+		definition["inputs"] = {{"from", {{"type", "commit"}, {"required", true}}}};
+		definition["texts"] = {{"write", "読む"}};
+		definition["states"][0]["with"]["task"] = {{"text", "write"}};
+		definition["states"][0]["with"]["previous"] = {{"input", "from"}};
+	};
+	b.inputs = {{"from", kAnswerCommit}};
+	LAPILLI_CHECK(b.publish().has_value());
+	const auto id = b.start();
+	b.later();
+	LAPILLI_CHECK(b.bench.run(id).status == RunStatus::blocked);
+	LAPILLI_CHECK_EQ(b.requests(), std::size_t{0});
 }

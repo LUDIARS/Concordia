@@ -31,21 +31,31 @@ Json problems_json(const std::vector<ContractError>& errors) {
 	return out;
 }
 
-//登録した仕事の段のうち、決まった値が今の登録のどれとも合わない物。登録は後から足せるので、保存と版の切り替えは止めない (起動は台帳が断る)
-Json notices_json(const Runtime& runtime, const Json& states) {
+//登録した仕事の段のうち、始めても起動しない物。登録は後から足せるので、保存と版の切り替えは止めない (起動は台帳が断る)
+std::string job_notice(const Json& presets, const Json& with, const FlowDefinition& flow) {
+	const auto listed = std::ranges::find_if(presets, [&with](const Json& preset) {
+		return std::ranges::all_of(preset.at("with").items(), [&with](const auto& wanted) {
+			const auto bound = with.find(wanted.key());
+			return bound == with.end() || !bound->contains("const") || bound->at("const") == wanted.value();
+		});
+	});
+	if (listed == presets.end()) return "登録に無い仕事。いまは始めても起動しない";
+	const auto takes = [&](const char* name) { return std::ranges::contains(listed->at("inputs"), Json(name)); };
+	for (const auto& [name, called] : {std::pair{"task", "頼みの文"}, {"item", "対象 (item)"}, {"previous", "前の答え"}}) {
+		if (with.contains(name) && !takes(name)) return std::string("この登録は、") + called + "を受けない。いまは始めても起動しない";
+	}
+	if (takes("task") && !with.contains("task")) return "頼みの文がまだ無い。この登録は、文が無いと動かない";
+	if (!with.contains("task") || !with.at("task").contains("text")) return {};
+	const auto problem = task_problem(flow.raw.at("texts").at(with.at("task").at("text").get<std::string>()), std::ranges::contains(listed->at("textInputs"), Json("task")));
+	return problem.empty() ? std::string() : "頼みの文を、いまの台帳は受けない (" + problem + ")。始めても起動しない";
+}
+Json notices_json(const Runtime& runtime, const FlowDefinition& flow) {
 	Json out = Json::array();
 	std::optional<Json> presets;
-	for (const auto& state : states) {
+	for (const auto& state : flow.raw.at("states")) {
 		if (state.value("ask", "") != kJobStart) continue;
 		if (!presets) presets = runtime.job_presets();
-		const Json with = state.value("with", Json::object());
-		const bool listed = std::ranges::any_of(*presets, [&with](const Json& preset) {
-			return std::ranges::all_of(preset.at("with").items(), [&with](const auto& wanted) {
-				const auto bound = with.find(wanted.key());
-				return bound == with.end() || !bound->contains("const") || bound->at("const") == wanted.value();
-			});
-		});
-		if (!listed) out.push_back({{"path", "flow." + state.at("id").get<std::string>()}, {"message", "登録に無い仕事。いまは始めても起動しない"}});
+		if (auto notice = job_notice(*presets, state.value("with", Json::object()), flow); !notice.empty()) out.push_back({{"path", "flow." + state.at("id").get<std::string>()}, {"message", std::move(notice)}});
 	}
 	return out;
 }
@@ -71,7 +81,7 @@ Json entry_json(Runtime& runtime, const Person& person, const workflows::Entry& 
 	const auto errors = flow ? runtime.engine().check(entry.project, *flow) : std::vector{flow.error()};
 	out["startable"] = errors.empty();
 	out["problems"] = problems_json(errors);
-	out["notices"] = flow ? notices_json(runtime, kept->flow.at("states")) : Json::array();
+	out["notices"] = flow ? notices_json(runtime, *flow) : Json::array();
 	return out;
 }
 
@@ -107,8 +117,9 @@ Outcome parts(const Runtime& runtime, const std::optional<std::string>& project)
 			else if (action.exec.write && !status.writes_open) why = "このサービスへの書込はまだ有効にしていない";
 			else if (action.auth.person) why = "本人の操作が要る機能は、委譲の口ができるまで動かない";
 			else if (action.lifecycle.state != LifeState::active) why = "廃止予定か廃止";
-			Json part = {{"subject", action.subject}, {"version", action.version.text()}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")},
+			Json part = {{"subject", action.subject}, {"version", action.version.text()}, {"service", status.view.service}, {"summary", action.summary}, {"needs", raw.at("needs")}, {"outcomes", raw.at("outcomes")}, {"errors", Json::array()},
 				{"writes", action.exec.write}, {"confirm", action.exec.write && !status.registered}, {"usable", why.empty()}};
+			for (const auto& error : action.errors) part["errors"].push_back(error.name);
 			if (!why.empty()) part["why"] = std::move(why);
 			if (action.auth.role) part["role"] = *action.auth.role;
 			actions.push_back(std::move(part));
@@ -147,7 +158,7 @@ Outcome check(Runtime& runtime, const Person& person, const Json& body) {
 	const auto flow = workflows::Book::compile(*draft, draft->uid.empty() ? "wf-new" : draft->uid, draft->base_rev + 1);
 	const auto errors = flow ? runtime.engine().check(draft->project, *flow) : flow.error().errors;
 	if (!flow && errors.empty()) return refused(flow.error());
-	return Json{{"startable", errors.empty()}, {"problems", problems_json(errors)}, {"notices", flow ? notices_json(runtime, draft->body.at("states")) : Json::array()}};
+	return Json{{"startable", errors.empty()}, {"problems", problems_json(errors)}, {"notices", flow ? notices_json(runtime, *flow) : Json::array()}};
 }
 
 Outcome save(Runtime& runtime, const Person& person, const Json& body) {

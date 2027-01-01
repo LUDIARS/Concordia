@@ -2280,7 +2280,8 @@ int main(int argc, char** argv) {
 	//Memoria への要求。CONCORDIA_SERVICE_LINK_MEMORIA=1 なら、サービス間の通信で頼む
 	const auto memoria_fetch = [&chain_runtime](const std::string& base) -> chain::HttpFetch {
 		chain::HttpFetch http = [](const lapilli::http::ClientRequest& request) { return lapilli::http::fetch(request); };
-		return chain_runtime ? chain_runtime->memoria(base, std::move(http)) : http;
+		if (!chain_runtime) return http;
+		return chain_runtime->memoria(base, std::move(http));
 	};
 	//デイリーゴール (計画の決定 71)。TS 版と同じ表・チャンネル・日記に書くので、入れ替え (P10) までは既定で切
 	std::unique_ptr<app::DailyGoalRuntime> daily_goals;

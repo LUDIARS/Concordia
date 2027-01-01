@@ -11,6 +11,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 
 namespace concordia::custom_frontend {
@@ -32,6 +33,7 @@ struct Watch {
 		std::string mark;	//最後に送った中身の印。まだなら空
 	};
 	std::vector<Item> items;
+	std::size_t next = 0;	//次に見始める所
 };
 
 class Service {
@@ -51,7 +53,7 @@ public:
 
 	//知らせの始め。sync と同じ本文。できなければ断りの答え
 	std::expected<Watch, Answer> watch(const Caller& caller, const Json& ask);
-	//変わった物だけ。何も変わっていなければ空の配列。見ている印も進める
+	//変わった物だけ。何も変わっていなければ空の配列。見ている印も進める。1 回に送る大きさを超える分は、次の回に続きから返す
 	Json changes(Watch& watch);
 
 private:
@@ -73,8 +75,9 @@ private:
 	Options options_;
 	Book& book_;
 	Reader& reader_;
-	std::mutex mutex_;	//buckets_
+	std::mutex mutex_;	//下の 2 つ
 	std::map<std::string, Bucket> buckets_;
+	std::set<std::string> acting_;	//いま行っている操作 ("利用者\n画面\nrequestId")
 };
 
 } // namespace concordia::custom_frontend

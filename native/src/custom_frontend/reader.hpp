@@ -40,6 +40,7 @@ public:
 
 	//input は検査を通った物
 	Seen read(const App& app, const std::string& user, const FrontOperation& operation, const Json& input);
+	//行われたか分からない時は throw する
 	Answer write(const App& app, const std::string& user, const FrontOperation& operation, const Json& input);
 	//書いた人の写しを捨てる。次は元から読む
 	void forget(const std::string& user);
@@ -50,10 +51,15 @@ private:
 		std::mutex mutex;
 		bool filled = false;
 		Seen seen;
-		std::int64_t touched_at = 0;	//Reader::mutex_ で守る
+		//下の 3 つは Reader::mutex_ で守る
+		std::int64_t touched_at = 0;
+		std::int64_t fresh_until = 0;	//0 なら、まだ読んでいる
+		std::size_t bytes = 0;
 	};
 	Answer fetch(const App& app, const std::string& user, const FrontOperation& operation, const Json& input) const;
 	Answer ask(const App& app, const std::string& user, const FrontOperation& operation, const Json& input) const;
+
+	void tidy(std::int64_t now);
 
 	Dispatch dispatch_;
 	WorkflowPort workflows_;

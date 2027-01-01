@@ -6,17 +6,20 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import { FakeCernere, free_port, kPublicHost } from './cernere.mjs';
 
-// 画面が <script> で読むのと同じく、そのまま動かす
-const { ccFront, carryByFetch } = new Function(`${readFileSync(new URL('../../examples/custom_frontend/cc-front.js', import.meta.url), 'utf8')}\nreturn { ccFront, carryByFetch };`)();
 const concordia = resolve(process.argv[process.argv.indexOf('--concordia') + 1]);
 const dir = mkdtempSync(join(tmpdir(), 'cc-front-e2e-'));
+// 部品は画面の <script> に写して使う物で、export を持たない。写しに export を足して読む
+const client = join(dir, 'cc-front.mjs');
+writeFileSync(client, `${readFileSync(new URL('../../examples/custom_frontend/cc-front.js', import.meta.url), 'utf8')}\nexport { ccFront, carryByFetch };\n`);
+const { ccFront, carryByFetch } = await import(pathToFileURL(client).href);
 const kOrigin = 'https://screen.e2e.example';
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const passed = (what) => console.log(`ok - ${what}`);
@@ -29,9 +32,13 @@ async function until(what, check, ms = 20_000) {
 }
 
 const cernere = await new FakeCernere().open();
+// 返事をしない Excubitor。Revisor を読む操作は、ここで長く待たされる
+const waiting = [];
+const slow = http.createServer((request, response) => { if (request.url.endsWith('/services/revisor')) waiting.push(response); else response.writeHead(404).end(); });
+await new Promise((done) => slow.listen(0, '127.0.0.1', done));
 const [port, front] = [await free_port(), await free_port()];
 const kFront = `http://127.0.0.1:${front}`;
-const base_env = { PATH: process.env.PATH, CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(port), CONCORDIA_DB_PATH: join(dir, 'cc.db'), CONCORDIA_DB_CREATE: '1', CONCORDIA_SECRET_KEY: randomBytes(32).toString('base64'), CONCORDIA_ADMIN_TOKEN: randomBytes(24).toString('hex'), CONCORDIA_LOOPS: '1', ...cernere.control_env() };
+const base_env = { PATH: process.env.PATH, CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(port), CONCORDIA_DB_PATH: join(dir, 'cc.db'), CONCORDIA_DB_CREATE: '1', CONCORDIA_SECRET_KEY: randomBytes(32).toString('base64'), CONCORDIA_ADMIN_TOKEN: randomBytes(24).toString('hex'), CONCORDIA_LOOPS: '1', CONCORDIA_EXCUBITOR_URL: `http://127.0.0.1:${slow.address().port}`, ...cernere.control_env() };
 let said = '';
 function start(env) {
 	said = '';
@@ -66,7 +73,9 @@ async function log_in(client, redirect, { key, origin } = {}) {
 	const page = await browse('GET', `/fronts/authorize?${query}`);
 	assert.equal(page.status, 200, String(page.body));
 	query.set('answer', 'allow');
-	const back = await browse('POST', '/fronts/authorize', query.toString(), { 'content-type': 'application/x-www-form-urlencoded' });
+	// ブラウザは、referrer を出さない画面からの form の送信に、発信元を付けない
+	const from = page.headers['referrer-policy'] === 'no-referrer' ? { origin: 'null' } : {};
+	const back = await browse('POST', '/fronts/authorize', query.toString(), { 'content-type': 'application/x-www-form-urlencoded', ...from });
 	assert.equal(back.status, 303);
 	const where = new URL(back.headers.location);
 	assert.equal(where.origin + where.pathname, redirect);
@@ -82,10 +91,10 @@ async function front_app(body) {
 	return made.body.front.id;
 }
 const view = async () => (await browse('GET', '/v1/admin/fronts')).body;
-function listen(token, session, origin = kOrigin) {
+function listen(token, session, origin = kOrigin, op = 'cards.list') {
 	const socket = new WebSocket(`ws://127.0.0.1:${front}/front/v1/live`, origin ? { headers: { origin } } : undefined);
 	const line = { socket, got: [], closed: null };
-	socket.addEventListener('open', () => socket.send(JSON.stringify({ type: 'start', token, session, reads: [{ key: 'cards', op: 'cards.list' }], known: {} })));
+	socket.addEventListener('open', () => socket.send(JSON.stringify({ type: 'start', token, session, reads: [{ key: 'cards', op }], known: {} })));
 	socket.addEventListener('message', (event) => line.got.push(JSON.parse(event.data)));
 	socket.addEventListener('close', (event) => { line.closed = event.code; });
 	socket.addEventListener('error', () => { line.failed = true; });
@@ -160,6 +169,22 @@ try {
 	assert.equal((await view()).connections.length, 0);
 	passed('管理者が切ると、知らせも読み取りもすぐ止まる');
 
+	// 1 つの画面が遅い物を読んでいる間も、管理者の画面と切断は待たない
+	const heavy = await front_app({ name: '遅い画面', kind: 'site', origin: kOrigin, redirect: `${kOrigin}/back`, grants: ['prs:read'] });
+	const heavy_token = await log_in(heavy, `${kOrigin}/back`, { origin: kOrigin });
+	const heavy_session = (await ask('/front/v1/connect', heavy_token, { contract: 'cc-front/1', app: heavy })).body.session;
+	const stuck = listen(heavy_token, heavy_session, kOrigin, 'prs.local');
+	await until('遅い読み取り', () => stuck.got.length > 0 && waiting.length > 0);
+	const asked = Date.now();
+	assert.equal((await view()).connections[0].state, 'live');
+	assert.equal((await browse('POST', `/v1/admin/fronts/${heavy}/stop`, {})).status, 200);
+	await until('切断', () => stuck.closed === 4003);
+	assert.ok(Date.now() - asked < 3000, `${Date.now() - asked} ms`);
+	for (const response of waiting) response.writeHead(404).end();
+	await sleep(300);
+	assert.deepEqual(stuck.got.map((each) => each.type), ['started']);
+	passed('遅い物を読んでいる画面も、止めればすぐ切れ、読み終えた中身は届かない');
+
 	// Artifact の代わり (claude.ai のコネクタと同じ要求の形)
 	const art = await front_app({ name: 'Artifact の画面', kind: 'artifact', grants: ['cards:read', 'workflows:write'] });
 	const claude = await log_in('cc-claude', 'https://claude.ai/api/mcp/auth_callback');
@@ -203,7 +228,7 @@ try {
 	assert.equal(await cc.gone, 0);
 	cc = start({ CONCORDIA_FRONT_URL: kFront, CONCORDIA_FRONT_PORT: String(front) });
 	await up(cc);
-	assert.equal((await view()).fronts.length, 3);
+	assert.equal((await view()).fronts.length, 4);
 	for (const secret of [token, claude, through, key, session]) assert.ok(!said.includes(secret));
 	passed('起動し直しても登録は残り、記録に資格は出ない');
 } catch (error) {
@@ -212,5 +237,7 @@ try {
 } finally {
 	cc?.kill('SIGKILL');
 	await cernere.close();
+	slow.closeAllConnections();
+	slow.close();
 	rmSync(dir, { recursive: true, force: true });
 }

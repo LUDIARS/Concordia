@@ -10,6 +10,7 @@
 #include <lapilli/url.hpp>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -50,6 +51,7 @@ struct FrontWorld {
 	lapilli::http::ServerResponse source = lapilli::http::ServerResponse::json(200, R"({"cards":[{"id":"c1"}]})");
 	Json checked = {{"startable", true}, {"problems", Json::array()}, {"notices", Json::array()}};
 	std::vector<std::pair<std::string, Json>> saved;
+	std::function<void()> meanwhile;	//元の口と、下書きの検査が呼ばれた時に、途中で起こす事
 	std::uint16_t port = free_port();
 	std::string base = "http://127.0.0.1:" + std::to_string(port);
 	std::unique_ptr<Runtime> runtime;
@@ -59,7 +61,10 @@ struct FrontWorld {
 		runtime.reset();
 		WorkflowPort workflows;
 		workflows.read = [](const std::string& user, const std::string& uid, const std::string& project) { return Answer{200, Json{{"user", user}, {"uid", uid}, {"project", project}}}; };
-		workflows.check = [this](const std::string&, const Json&) { return Answer{200, checked}; };
+		workflows.check = [this](const std::string&, const Json&) {
+			if (meanwhile) meanwhile();
+			return Answer{200, checked};
+		};
 		workflows.save = [this](const std::string& user, const Json& draft) {
 			saved.emplace_back(user, draft);
 			return Answer{200, Json{{"workflow", {{"uid", "wf-1"}}}, {"version", {{"rev", 3}}}}};
@@ -68,6 +73,7 @@ struct FrontWorld {
 			Runtime::Parts{.public_host = kHost,
 				.dispatch = [this](const lapilli::http::ServerRequest& request, const http::RequestContext& context) {
 					++calls;
+					if (meanwhile) meanwhile();
 					const std::lock_guard lock(mutex);
 					seen.emplace_back(request, context);
 					return source;

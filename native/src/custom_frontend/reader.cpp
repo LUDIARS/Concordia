@@ -13,6 +13,7 @@ using lapilli::http::ServerRequest;
 namespace {
 
 constexpr std::size_t kMaxEntries = 400;
+constexpr std::size_t kMaxBytes = std::size_t{16} * 1024 * 1024;	//写しの全部。小さい機械でも動くように
 constexpr std::size_t kMarkLength = 32;
 constexpr const char* kFrom = "custom-frontend";	//番地ではないので、同じ機械と tailnet の信用は効かない
 
@@ -46,25 +47,33 @@ Answer Reader::ask(const App& app, const std::string& user, const FrontOperation
 }
 
 Answer Reader::fetch(const App& app, const std::string& user, const FrontOperation& operation, const Json& input) const {
-	try {
-		if (operation.listed != nullptr) return ask(app, user, operation, input);
-		if (!workflows_.read) return refused(503, "workflows_not_open", "この Cc では、ワークフローの登録を開いていない");
-		switch (*operation.workflow) {
-		case WorkflowVerb::list: return workflows_.read(user, "", "");
-		case WorkflowVerb::parts: return workflows_.read(user, "parts", input.at("project").get<std::string>());
-		case WorkflowVerb::show: {
-			const auto uid = input.at("uid").get<std::string>();
-			//部品や検査の道に化けない、ワークフローの ID だけ
-			if (uid.empty() || uid == "parts" || uid == "gates" || uid.find('/') != std::string::npos) return refused(404, "workflow_not_found");
-			return workflows_.read(user, uid, "");
-		}
-		case WorkflowVerb::check: return workflows_.check(user, input.at("draft"));
-		case WorkflowVerb::draft:
-		case WorkflowVerb::drafts: break;	//service が答える
-		}
-		return refused(404, "operation_not_listed");
-	} catch (const std::exception&) {
-		return refused(500, "read_failed");
+	if (operation.listed != nullptr) return ask(app, user, operation, input);
+	if (!workflows_.read) return refused(503, "workflows_not_open", "この Cc では、ワークフローの登録を開いていない");
+	switch (*operation.workflow) {
+	case WorkflowVerb::list: return workflows_.read(user, "", "");
+	case WorkflowVerb::parts: return workflows_.read(user, "parts", input.at("project").get<std::string>());
+	case WorkflowVerb::show: {
+		const auto uid = input.at("uid").get<std::string>();
+		//部品や検査の道に化けない、ワークフローの ID だけ
+		if (uid.empty() || uid == "parts" || uid == "gates" || uid.find('/') != std::string::npos) return refused(404, "workflow_not_found");
+		return workflows_.read(user, uid, "");
+	}
+	case WorkflowVerb::check: return workflows_.check(user, input.at("draft"));
+	case WorkflowVerb::draft:
+	case WorkflowVerb::drafts: break;	//service が答える
+	}
+	return refused(404, "operation_not_listed");
+}
+
+//古い写しは持ち続けない。読んでいる途中の物は残す。mutex_ を持って呼ぶ
+void Reader::tidy(std::int64_t now) {
+	std::erase_if(entries_, [&](const auto& item) { return item.second->fresh_until != 0 && item.second->fresh_until <= now; });
+	std::size_t bytes = 0;
+	for (const auto& [key, entry] : entries_) bytes += entry->bytes;
+	while (!entries_.empty() && (entries_.size() > kMaxEntries || bytes > kMaxBytes)) {
+		const auto oldest = std::ranges::min_element(entries_, {}, [](const auto& item) { return item.second->touched_at; });
+		bytes -= oldest->second->bytes;
+		entries_.erase(oldest);
 	}
 }
 
@@ -73,19 +82,31 @@ Seen Reader::read(const App& app, const std::string& user, const FrontOperation&
 	std::shared_ptr<Entry> entry;
 	{
 		const std::lock_guard lock(mutex_);
+		tidy(now_ms_());
 		auto& slot = entries_[key];
 		if (!slot) slot = std::make_shared<Entry>();
 		entry = slot;
 		entry->touched_at = now_ms_();
-		if (entries_.size() > kMaxEntries) entries_.erase(std::ranges::min_element(entries_, {}, [](const auto& item) { return item.second->touched_at; }));
 	}
 	const std::lock_guard lock(entry->mutex);
 	const auto now = now_ms_();
 	if (entry->filled && now - entry->seen.at < operation.fresh_ms) return entry->seen;
-	auto answer = fetch(app, user, operation, input);
-	const auto mark = lapilli::crypto::sha256_hex(std::to_string(answer.status) + lapilli::json::stringify(answer.body)).substr(0, kMarkLength);
+	Answer answer;
+	try {
+		answer = fetch(app, user, operation, input);
+	} catch (const std::exception&) {
+		answer = refused(500, "read_failed");
+	}
+	const auto written = lapilli::json::stringify(answer.body);
+	const auto mark = lapilli::crypto::sha256_hex(std::to_string(answer.status) + written).substr(0, kMarkLength);
 	entry->seen = {.answer = std::move(answer), .mark = mark, .at = now};
 	entry->filled = true;
+	{
+		const std::lock_guard held(mutex_);
+		entry->fresh_until = now + operation.fresh_ms;
+		entry->bytes = written.size();
+		tidy(now);
+	}
 	return entry->seen;
 }
 

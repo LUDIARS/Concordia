@@ -23,6 +23,7 @@ inline constexpr const char* kContract = "cc-front/1";
 inline constexpr std::size_t kMaxReads = 12;	//1 回の sync で頼める数
 inline constexpr std::size_t kMaxBody = std::size_t{256} * 1024;
 inline constexpr std::size_t kMaxAnswer = std::size_t{256} * 1024;	//読み取り 1 つの答え
+inline constexpr std::size_t kMaxPush = 4 * kMaxAnswer;	//知らせ 1 回。超えたら、残りは次の回に送る
 inline constexpr double kBurst = 20;
 inline constexpr double kPerSecond = 1;
 inline constexpr std::int64_t kLocalFreshMs = 5'000;	//Cc の中の台帳を読む物。この間は手元の写しで答える

@@ -24,6 +24,23 @@ std::string text(const Json& object, const char* name) {
 	const auto it = object.find(name);
 	return it == object.end() || !it->is_string() ? std::string() : it->get<std::string>();
 }
+//行っている間だけ、操作の名を集まりに置いておく
+class Turn {
+public:
+	Turn(std::mutex& mutex, std::set<std::string>& acting, std::string name) : mutex_(mutex), acting_(acting), name_(std::move(name)) {}
+	~Turn() {
+		const std::lock_guard lock(mutex_);
+		acting_.erase(name_);
+	}
+	Turn(const Turn&) = delete;
+	Turn& operator=(const Turn&) = delete;
+
+private:
+	std::mutex& mutex_;
+	std::set<std::string>& acting_;
+	const std::string name_;
+};
+
 bool plain_name(const std::string& value, std::size_t max) { return !value.empty() && value.size() <= max && value.find_first_not_of(kNameLetters) == std::string::npos; }
 
 //input は省ける。省いた物は {} と同じ
@@ -186,9 +203,13 @@ std::expected<Watch, Answer> Service::watch(const Caller& caller, const Json& as
 
 Json Service::changes(Watch& watch) {
 	Json out = Json::array();
-	for (auto& item : watch.items) {
-		auto one = result({watch.app, watch.connection}, item);
-		if (one.at("state") != "same") out.push_back(std::move(one));
+	std::size_t bytes = 0;
+	for (std::size_t seen = 0; seen < watch.items.size() && bytes < kMaxPush; ++seen) {
+		auto one = result({watch.app, watch.connection}, watch.items[watch.next]);
+		watch.next = (watch.next + 1) % watch.items.size();
+		if (one.at("state") == "same") continue;
+		bytes += lapilli::json::stringify(one).size();
+		out.push_back(std::move(one));
 	}
 	return out;
 }
@@ -218,6 +239,13 @@ Answer Service::act(const Caller& caller, const Json& ask) {
 	std::string error;
 	const auto input = input_of(*operation, ask, error);
 	if (!input) return refused(400, "invalid_body", error);
+	const auto turn = who->connection.user + "\n" + who->app.id + "\n" + request_id;
+	{
+		const std::lock_guard lock(mutex_);
+		if (!acting_.insert(turn).second) return refused(409, "in_progress", "同じ requestId の操作が、まだ終わっていない");
+	}
+	const Turn held(mutex_, acting_, turn);
+	const auto unclear = [] { return refused(409, "unknown", "前の操作が届いたか分からない。一覧で確かめてから、新しい requestId で送る"); };
 	const auto before = book_.begin_act(who->connection, request_id, operation->name, lapilli::crypto::sha256_hex(lapilli::json::stringify(*input)));
 	switch (before.state) {
 	case Book::Act::State::done: {
@@ -225,16 +253,29 @@ Answer Service::act(const Caller& caller, const Json& ask) {
 		again.body["repeated"] = true;
 		return again;
 	}
-	case Book::Act::State::running: return refused(409, "in_progress", "同じ requestId の操作が、まだ終わっていない");
-	case Book::Act::State::unknown: return refused(409, "unknown", "前の操作が届いたか分からない。一覧で確かめてから、新しい requestId で送る");
+	case Book::Act::State::unknown: return unclear();
 	case Book::Act::State::different: return refused(409, "request_id_reused", "同じ requestId で、別の操作か別の中身が来た");
 	case Book::Act::State::fresh: break;
 	}
-	auto answer = perform(*who, *operation, *input);
-	if (!answer.body.is_object()) answer.body = Json{{"result", std::move(answer.body)}};
-	book_.finish_act(who->connection, request_id, answer);
+	//途中で落ちた物は、行われたか分からない。控えに答えを入れず、次に同じ requestId が来ても「分からない」と返す
+	const auto failed = [&](const std::exception& failure) {
+		if (options_.log) options_.log("front: act " + operation->name + " has no result: " + failure.what());
+	};
+	std::optional<Answer> answer;
+	try {
+		answer = perform(*who, *operation, *input);
+	} catch (const std::exception& failure) {
+		failed(failure);
+	}
 	reader_.forget(who->connection.user);
-	return answer;
+	if (!answer) return unclear();
+	if (!answer->body.is_object()) answer->body = Json{{"result", std::move(answer->body)}};
+	try {
+		book_.finish_act(who->connection, request_id, *answer);
+	} catch (const std::exception& failure) {
+		failed(failure);	//行えた事は分かっているので、この回の答えはそのまま返す
+	}
+	return *answer;
 }
 
 Answer Service::close(const Caller& caller, const Json& ask) {

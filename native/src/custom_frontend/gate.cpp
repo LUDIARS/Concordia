@@ -290,7 +290,7 @@ void Gate::open_line(const std::string& origin, const Responder& responder) {
 	};
 	lapilli::http::WebSocketOptions options;
 	options.limits.max_message_bytes = 32 * 1024;
-	options.limits.max_queued_bytes = 8 * kMaxAnswer;
+	options.limits.max_queued_bytes = 2 * (kMaxPush + kMaxAnswer);
 	options.limits.idle_timeout = kLineIdle;
 	//作業の列から開くので、upgrade が戻る前に最初の文や終わりが来ることがある。どちらも mutex_ を待つ
 	lines_[number] = line;
@@ -319,10 +319,11 @@ void Gate::begin(const std::shared_ptr<Line>& line, const std::string& message) 
 		}
 		{
 			const std::lock_guard lock(line->mutex);
+			line->app = watch->app.id;
 			line->pass = pass->id;
 			line->connection = watch->connection.id;
-			line->watch = std::move(*watch);
 		}
+		line->watch = std::move(*watch);
 		(void)line->socket.send(R"({"type":"started"})");
 		push(*line);
 	} catch (const std::exception&) {
@@ -331,26 +332,36 @@ void Gate::begin(const std::shared_ptr<Line>& line, const std::string& message) 
 }
 
 void Gate::push(Line& line) {
-	const std::lock_guard lock(line.mutex);
 	if (!line.watch) return;
-	//許可や承認が後で変わっても、その場で効く
-	const auto app = book_.app(line.watch->app.id);
-	if (!app || app->state != AppState::approved) {
+	//許可や承認が後で変わっても、その場で効く。読むのに時間がかかることがあるので、送る前にも確かめる
+	const auto ended = [&] {
+		if (usable(line)) return false;
 		line.socket.close(kNotAllowed, "ended");
-		return;
-	}
+		return true;
+	};
+	if (ended()) return;
 	const auto results = service_.changes(*line.watch);
+	if (ended()) return;
 	if (!results.empty()) (void)line.socket.send(lapilli::json::stringify(Json{{"type", "changes"}, {"results", results}, {"now", options_.now_ms()}}));
 	//見せる「最後の通信」のためだけなので、毎回は書かない
 	if (options_.now_ms() - line.touched_at < kTouchEveryMs) return;
 	line.touched_at = options_.now_ms();
-	book_.touch(line.connection);
+	book_.touch(line.watch->connection.id);
 }
 
 bool Gate::usable(Line& line) {
-	const std::lock_guard lock(line.mutex);
-	if (!line.watch) return options_.now_ms() - line.opened_at < kStartWithinMs;
-	return book_.pass_live(line.pass) && book_.connection_live(line.connection);
+	std::string front;
+	std::string pass;
+	std::string connection;
+	{
+		const std::lock_guard lock(line.mutex);
+		front = line.app;
+		pass = line.pass;
+		connection = line.connection;
+	}
+	if (connection.empty()) return options_.now_ms() - line.opened_at < kStartWithinMs;
+	const auto app = book_.app(front);
+	return app && app->state == AppState::approved && book_.pass_live(pass) && book_.connection_live(connection);
 }
 
 void Gate::recheck() {
@@ -372,6 +383,11 @@ void Gate::tick() {
 		for (const auto& [number, line] : lines_) held.push_back(line);
 	}
 	for (const auto& line : held) {
+		{
+			//始まっていない物を busy にすると、ちょうど来た start を断ってしまう
+			const std::lock_guard lock(line->mutex);
+			if (line->connection.empty()) continue;
+		}
 		if (line->busy.exchange(true)) continue;	//前の回がまだ読んでいる
 		if (!lane_->post([this, line] {
 				try {

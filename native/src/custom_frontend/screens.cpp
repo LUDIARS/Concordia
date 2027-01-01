@@ -83,9 +83,10 @@ std::optional<AppAsk> ask_of(const Json& body) {
 	return out;
 }
 
-ServerResponse html(int status, std::string body, const std::string& policy) {
+//form で送る画面は referrer を same-origin にする。no-referrer だと、ブラウザは form の送信に発信元を付けず (Origin: null)、signed_in が本人の操作も断る
+ServerResponse html(int status, std::string body, const std::string& policy, const char* referrer = "no-referrer") {
 	auto out = ServerResponse::text(status, std::move(body), "text/html; charset=utf-8");
-	for (const auto& [name, value] : std::initializer_list<std::pair<const char*, std::string>>{{"cache-control", "no-store"}, {"content-security-policy", policy}, {"x-content-type-options", "nosniff"}, {"referrer-policy", "no-referrer"}})
+	for (const auto& [name, value] : std::initializer_list<std::pair<const char*, std::string>>{{"cache-control", "no-store"}, {"content-security-policy", policy}, {"x-content-type-options", "nosniff"}, {"referrer-policy", referrer}})
 		lapilli::http::set_header(out.headers, name, value);
 	return out;
 }
@@ -258,7 +259,7 @@ ServerResponse Screens::authorize(const ServerRequest& request, const http::Requ
 	}
 	body += "<button class=\"go\" name=\"answer\" value=\"allow\">使わせる</button><button name=\"answer\" value=\"deny\">やめる</button></form>";
 	const auto target = lapilli::url::parse(redirect);
-	return html(200, plain_page("個人の画面をつなぐ", body), std::string(kPlainStyle) + "'self' " + (target ? target->origin() : std::string()));
+	return html(200, plain_page("個人の画面をつなぐ", body), std::string(kPlainStyle) + "'self' " + (target ? target->origin() : std::string()), "same-origin");
 }
 
 } // namespace concordia::custom_frontend

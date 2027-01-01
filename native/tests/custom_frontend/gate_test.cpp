@@ -2,6 +2,9 @@
 // 個人の画面の専用の口と、Cc の側の画面。口は本物の HTTP (127.0.0.1) で呼ぶ。元の口 (/v1/…) と運営エンジンは偽物。
 #include "custom_frontend/world.hpp"
 
+#include <set>
+#include <stdexcept>
+
 using namespace concordia::test;
 
 namespace {
@@ -161,6 +164,48 @@ LAPILLI_TEST("操作は 1 回だけ行い、同じ requestId には前の答え�
 	LAPILLI_CHECK_EQ(world.front("act", token, unnamed).status, 400);
 }
 
+LAPILLI_TEST("途中で落ちた操作は「分からない」と返し、行っている間の同じ requestId は待たせる") {
+	Open world;
+	const auto app = world.approved(Kind::site, {"cards:read", "workflows:write"});
+	const auto token = world.pass(app.id).access;
+	const auto session = session_of(world.front("connect", token, connect_ask(app.id)));
+	const auto ask = [&](const std::string& id) { return world.front("act", token, Json{{"session", session}, {"requestId", id}, {"op", "workflows.draft"}, {"input", {{"draft", {{"title", id}}}}}}); };
+	world.meanwhile = [] { throw std::runtime_error("down"); };
+	LAPILLI_CHECK_EQ(ask("one").body.at("error"), "unknown");
+	world.meanwhile = nullptr;
+	LAPILLI_CHECK_EQ(ask("one").body.at("error"), "unknown");	//勝手にやり直さない
+	Told second;
+	world.meanwhile = [&] { second = ask("two"); };
+	LAPILLI_CHECK_EQ(ask("two").status, 200);
+	LAPILLI_CHECK_EQ(second.status, 409);
+	LAPILLI_CHECK_EQ(second.body.at("error"), "in_progress");
+	world.meanwhile = nullptr;
+	LAPILLI_CHECK_EQ(ask("two").body.at("repeated"), true);
+}
+
+LAPILLI_TEST("知らせは 1 回の大きさを抑え、残りは次の回に続きから送る") {
+	FrontWorld world;
+	const auto app = world.approved(Kind::site);
+	const auto pass = world.book().open_pass(world.pass(app.id).access).value();
+	world.source = lapilli::http::ServerResponse::json(200, lapilli::json::stringify(Json{{"cards", std::string(200'000, 'x')}}));
+	Reader reader([&](const lapilli::http::ServerRequest&, const concordia::http::RequestContext&) { return world.source; }, {}, [&] { return world.now.load(); });
+	Service service({.screens_url = {}, .now_ms = [&] { return world.now.load(); }, .log = {}}, world.book(), reader);
+	const Caller caller{.pass = pass, .origin = kOrigin};
+	const auto session = service.connect(caller, connect_ask(app.id)).body.at("session");
+	Json reads = Json::array();
+	for (std::size_t i = 0; i < kMaxReads; ++i) reads.push_back({{"key", "k" + std::to_string(i)}, {"op", "cards.list"}});
+	auto watch = service.watch(caller, {{"session", session}, {"reads", reads}}).value();
+	std::set<std::string> keys;
+	std::size_t rounds = 0;
+	for (auto sent = service.changes(watch); !sent.empty(); sent = service.changes(watch)) {
+		LAPILLI_CHECK(lapilli::json::stringify(sent).size() <= kMaxPush + kMaxAnswer);
+		for (const auto& one : sent) LAPILLI_CHECK(keys.insert(one.at("key")).second);
+		++rounds;
+	}
+	LAPILLI_CHECK_EQ(keys.size(), kMaxReads);
+	LAPILLI_CHECK_EQ(rounds, 2U);
+}
+
 LAPILLI_TEST("続けて呼び過ぎた接続だけを待たせ、元の口の呼び出しは増えない") {
 	Open world;
 	const auto app = world.approved(Kind::site);
@@ -253,6 +298,8 @@ LAPILLI_TEST("資格の受け渡し: 本人が画面で許し、戻り先へコ�
 	LAPILLI_CHECK(page.text.find("cards:read") != std::string::npos);
 	LAPILLI_CHECK(page.header("content-security-policy").find("form-action 'self' " + kOrigin) != std::string::npos);
 	LAPILLI_CHECK(page.header("content-security-policy").find("frame-ancestors 'none'") != std::string::npos);
+	//no-referrer の画面から form を送ると、ブラウザは Origin: null を付け、本人の操作も断ってしまう
+	LAPILLI_CHECK_EQ(page.header("referrer-policy"), "same-origin");
 	const auto allowed = world.screen("POST", "/fronts/authorize", form({{"answer", "allow"}}), alice);
 	LAPILLI_CHECK_EQ(allowed.status, 303);
 	const auto where = lapilli::url::parse(allowed.header("location")).value();

@@ -54,12 +54,14 @@ private:
 		lapilli::http::WebSocket socket;
 		std::string origin;
 		std::int64_t opened_at = 0;
-		std::atomic<bool> busy = false;	//作業の列に 1 つだけ積む
-		std::mutex mutex;	//下の 4 つ
+		std::atomic<bool> busy = false;	//作業の列に 1 つだけ積む。下の 2 つは、これを立てた者だけが触る
 		std::int64_t touched_at = 0;
+		std::optional<Watch> watch;
+		//元の口を読んでいる間は持たない。切断の確かめと管理者の画面を待たせないため
+		std::mutex mutex;	//下の 3 つ
+		std::string app;
 		std::string pass;
 		std::string connection;	//始まっていなければ空
-		std::optional<Watch> watch;
 	};
 
 	void handle(lapilli::http::ServerRequest&& request, const lapilli::http::Responder& responder);

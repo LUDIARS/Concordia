@@ -218,6 +218,43 @@ LAPILLI_TEST("画面を止める・人の資格を取り消すと、その接続
 	LAPILLI_CHECK(!book.open_origin(kOrigin));
 }
 
+LAPILLI_TEST("取り消し・停止・鍵の作り直しの前に出したコードからは、もう資格ができない") {
+	FrontWorld world;
+	auto& book = world.book();
+	const auto app = world.approved(Kind::site, {"cards:read"}, "alice", true);
+	const auto relay = world.approved(Kind::relay);
+	const auto code = [&](const std::string& user, const std::string& client) { return book.new_code({.user = user, .client = client, .redirect = kBack, .challenge = kChallenge}); };
+	const auto redeemed = [&](const std::string& one, const std::string& client) { return book.redeem(one, client, kBack, kVerifier).has_value(); };
+	const auto alice = code("alice", app.id);
+	const auto bob = code("bob", app.id);
+	LAPILLI_CHECK_EQ(book.end_person("bob", "admin"), 0U);
+	LAPILLI_CHECK(!redeemed(bob, app.id));
+	LAPILLI_CHECK(redeemed(alice, app.id));
+	const auto before = code("alice", relay.id);
+	LAPILLI_CHECK(book.new_key(relay.id, "alice").has_value());
+	LAPILLI_CHECK(!redeemed(before, relay.id));
+	const auto late = code("alice", app.id);
+	LAPILLI_CHECK(book.stop(app.id, "admin"));
+	LAPILLI_CHECK(!redeemed(late, app.id));
+}
+
+LAPILLI_TEST("登録の数の上限に、止めた物は入らず、止めて 90 日たった物は消える") {
+	FrontWorld world;
+	auto& book = world.book();
+	const auto first = world.approved(Kind::artifact);
+	for (int i = 1; i < 20; ++i) (void)world.registered(Kind::artifact);
+	const AppAsk ask{.name = "もう1つ", .kind = Kind::artifact, .shared = false, .origin = {}, .redirect = {}, .grants = {"cards:read"}};
+	LAPILLI_CHECK_EQ(book.register_app(ask, "alice").error(), "too_many_fronts");
+	LAPILLI_CHECK(book.stop(first.id, "admin"));
+	LAPILLI_CHECK(book.register_app(ask, "alice").has_value());
+	book.sweep();
+	LAPILLI_CHECK(book.app(first.id).has_value());
+	world.now += kKeepMs + 1;
+	book.sweep();
+	LAPILLI_CHECK(!book.app(first.id).has_value());
+	LAPILLI_CHECK_EQ(book.apps().size(), 20U);
+}
+
 LAPILLI_TEST("同じ requestId は 1 回だけ。途中で落ちた物は「分からない」になり、やり直さない") {
 	FrontWorld world;
 	const auto app = world.approved(Kind::site);
@@ -225,7 +262,7 @@ LAPILLI_TEST("同じ requestId は 1 回だけ。途中で落ちた物は「分�
 	const auto who = world.book().connect(app, pass, "").connection;
 	using State = Book::Act::State;
 	LAPILLI_CHECK(world.book().begin_act(who, "r1", "work.propose", "h").state == State::fresh);
-	LAPILLI_CHECK(world.book().begin_act(who, "r1", "work.propose", "h").state == State::running);
+	LAPILLI_CHECK(world.book().begin_act(who, "r1", "work.propose", "h").state == State::unknown);	//答えの無いまま終わった物
 	LAPILLI_CHECK(world.book().begin_act(who, "r1", "work.propose", "other").state == State::different);
 	world.book().finish_act(who, "r1", {201, Json{{"id", "x"}}});
 	const auto again = world.book().begin_act(who, "r1", "work.propose", "h");

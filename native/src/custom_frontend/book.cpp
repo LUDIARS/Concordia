@@ -40,7 +40,7 @@ constexpr const char* kConnections = R"(CREATE TABLE front_connections (
 CREATE INDEX idx_front_connections_live ON front_connections(ended_at, last_seen_at))";
 constexpr const char* kActs = R"(CREATE TABLE front_acts (
 	user_id TEXT NOT NULL, app_id TEXT NOT NULL, request_id TEXT NOT NULL, connection_id TEXT NOT NULL, operation TEXT NOT NULL, input_sha256 TEXT NOT NULL,
-	run TEXT NOT NULL, status INTEGER, answer TEXT, started_at INTEGER NOT NULL, PRIMARY KEY (user_id, app_id, request_id)))";
+	status INTEGER, answer TEXT, started_at INTEGER NOT NULL, PRIMARY KEY (user_id, app_id, request_id)))";
 constexpr const char* kDrafts = R"(CREATE TABLE front_drafts (
 	id TEXT PRIMARY KEY, app_id TEXT NOT NULL, user_id TEXT NOT NULL, body TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL, problems INTEGER NOT NULL,
 	created_at INTEGER NOT NULL, decided_by TEXT, decided_at INTEGER, uid TEXT, rev INTEGER))";
@@ -90,7 +90,7 @@ const char* state_name(AppState state) { return state == AppState::approved ? "a
 
 Book::Book(lapilli::sqlite::Database db, org::Clock clock)
 	: store_(with_schema(std::move(db)), {"shared", "created_at", "decided_at", "access_expires_at", "expires_at", "last_used_at", "ended_at", "used_at", "connected_at", "last_seen_at", "status", "started_at", "problems", "rev", "live"}),
-	  clock_(std::move(clock)), run_(lapilli::crypto::random_hex(8)) {}
+	  clock_(std::move(clock)) {}
 
 std::expected<App, std::string> Book::register_app(const AppAsk& ask, const std::string& owner) {
 	const auto name = lapilli::text::js_trim(ask.name);
@@ -113,7 +113,8 @@ std::expected<App, std::string> Book::register_app(const AppAsk& ask, const std:
 		if (std::ranges::find(ask.grants, grant) != ask.grants.end()) grants.push_back(grant);
 	}
 	return store_.write([&](org::Tx& tx) -> std::expected<App, std::string> {
-		if (tx.query("SELECT id FROM front_apps").size() >= kMaxApps || tx.query("SELECT id FROM front_apps WHERE owner_user_id = ?", {owner}).size() >= kMaxAppsPerOwner) return std::unexpected("too_many_fronts");
+		//止めた物は数えない。記録として残り、sweep が片付ける
+		if (tx.query("SELECT id FROM front_apps WHERE state <> 'stopped'").size() >= kMaxApps || tx.query("SELECT id FROM front_apps WHERE state <> 'stopped' AND owner_user_id = ?", {owner}).size() >= kMaxAppsPerOwner) return std::unexpected("too_many_fronts");
 		const auto id = clock_.id("front_");
 		tx.exec("INSERT INTO front_apps (id, name, kind, owner_user_id, shared, origin, redirect, grants, state, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)",
 			{id, name, kind_name(ask.kind), owner, ask.shared ? 1 : 0, origin, ask.redirect, lapilli::json::stringify(Json(grants)), clock_.now_ms()});
@@ -136,7 +137,13 @@ bool Book::approve(const std::string& id, const std::string& by) {
 	return store_.write([&](org::Tx& tx) { return tx.exec("UPDATE front_apps SET state = 'approved', decided_by = ?, decided_at = ? WHERE id = ? AND state <> 'approved'", {by, clock_.now_ms(), id}); }) == 1;
 }
 
+void Book::drop_codes(const std::function<bool(const CodeAsk&)>& which) {
+	std::erase_if(codes_, [&](const auto& entry) { return which(entry.second.ask); });
+}
+
 bool Book::stop(const std::string& id, const std::string& by) {
+	const std::lock_guard lock(mutex_);
+	drop_codes([&](const CodeAsk& ask) { return ask.client == id; });
 	return store_.write([&](org::Tx& tx) {
 		const auto now = clock_.now_ms();
 		const auto changed = tx.exec("UPDATE front_apps SET state = 'stopped', decided_by = ?, decided_at = ? WHERE id = ? AND state <> 'stopped'", {by, now, id});
@@ -149,11 +156,14 @@ bool Book::stop(const std::string& id, const std::string& by) {
 
 std::optional<std::string> Book::new_key(const std::string& id, const std::string& owner) {
 	const auto key = secret(kKeyPrefix);
-	return store_.write([&](org::Tx& tx) -> std::optional<std::string> {
+	const std::lock_guard lock(mutex_);
+	const auto made = store_.write([&](org::Tx& tx) -> std::optional<std::string> {
 		if (tx.exec("UPDATE front_apps SET key_sha256 = ? WHERE id = ? AND owner_user_id = ? AND kind = 'relay' AND state = 'approved'", {digest(key), id, owner}) != 1) return std::nullopt;
 		end_passes(tx, "client = ?", {id}, "key_replaced", owner);
 		return key;
 	});
+	if (made) drop_codes([&](const CodeAsk& ask) { return ask.client == id; });
+	return made;
 }
 
 bool Book::client_ok(const std::string& client, const std::string& key) {
@@ -187,17 +197,14 @@ std::string Book::new_code(const CodeAsk& ask) {
 }
 
 std::optional<Issued> Book::redeem(const std::string& code, const std::string& client, const std::string& redirect, const std::string& verifier) {
-	std::optional<Code> held;
 	const auto now = clock_.now_ms();
-	{
-		const std::lock_guard lock(mutex_);
-		const auto found = codes_.find(digest(code));
-		if (found == codes_.end()) return std::nullopt;
-		held = std::move(found->second);
-		codes_.erase(found);	//合わなくても、もう使えない
-	}
-	const auto& ask = held->ask;
-	if (held->expires_at <= now || ask.client != client || ask.redirect != redirect) return std::nullopt;
+	const std::lock_guard lock(mutex_);
+	const auto found = codes_.find(digest(code));
+	if (found == codes_.end()) return std::nullopt;
+	const auto held = std::move(found->second);
+	codes_.erase(found);	//合わなくても、もう使えない
+	const auto& ask = held.ask;
+	if (held.expires_at <= now || ask.client != client || ask.redirect != redirect) return std::nullopt;
 	if (verifier.size() < 43 || verifier.size() > 128 || !lapilli::crypto::constant_time_equal(lapilli::crypto::base64url_encode(lapilli::crypto::sha256_raw(verifier)), ask.challenge)) return std::nullopt;
 	Issued out{.access = secret(kAccessPrefix), .refresh = secret(kRefreshPrefix)};
 	const auto life = client == kConnectorClient ? kConnectorPassMs : kSitePassMs;
@@ -255,6 +262,8 @@ void Book::end_token(const std::string& token) {
 }
 
 std::size_t Book::end_person(const std::string& user, const std::string& by) {
+	const std::lock_guard lock(mutex_);
+	drop_codes([&](const CodeAsk& ask) { return ask.user == user; });
 	return store_.write([&](org::Tx& tx) {
 		const auto count = tx.query("SELECT id FROM front_passes WHERE user_id = ? AND ended_at IS NULL", {user}).size();
 		end_passes(tx, "user_id = ?", {user}, "person_revoked", by);
@@ -317,11 +326,11 @@ Book::Act Book::begin_act(const Connection& who, const std::string& request_id, 
 	return store_.write([&](org::Tx& tx) -> Act {
 		const auto held = tx.first("SELECT * FROM front_acts WHERE user_id = ? AND app_id = ? AND request_id = ?", {who.user, who.app, request_id});
 		if (!held) {
-			tx.exec("INSERT INTO front_acts (user_id, app_id, request_id, connection_id, operation, input_sha256, run, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", {who.user, who.app, request_id, who.id, operation, input_sha256, run_, clock_.now_ms()});
+			tx.exec("INSERT INTO front_acts (user_id, app_id, request_id, connection_id, operation, input_sha256, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)", {who.user, who.app, request_id, who.id, operation, input_sha256, clock_.now_ms()});
 			return {};
 		}
 		if (text(*held, "operation") != operation || text(*held, "input_sha256") != input_sha256) return {.state = Act::State::different, .answer = {}};
-		if (held->at("status").is_null()) return {.state = text(*held, "run") == run_ ? Act::State::running : Act::State::unknown, .answer = {}};
+		if (held->at("status").is_null()) return {.state = Act::State::unknown, .answer = {}};
 		return {.state = Act::State::done, .answer = {static_cast<int>(number(*held, "status")), lapilli::json::parse(text(*held, "answer"))}};
 	});
 }
@@ -375,6 +384,7 @@ void Book::sweep() {
 		tx.exec("DELETE FROM front_used_refresh WHERE pass_id IN (SELECT id FROM front_passes WHERE ended_at < ?)", {now - kKeepMs});
 		tx.exec("DELETE FROM front_passes WHERE ended_at < ?", {now - kKeepMs});
 		tx.exec("DELETE FROM front_acts WHERE started_at < ?", {now - kKeepMs});
+		tx.exec("DELETE FROM front_apps WHERE state = 'stopped' AND decided_at < ?", {now - kKeepMs});
 		return tx.exec("DELETE FROM front_drafts WHERE state <> 'open' AND decided_at < ?", {now - kKeepMs});
 	});
 }

@@ -151,9 +151,9 @@ public:
 	std::vector<Connection> connections();	//つながっている物。新しい順
 	std::vector<Json> ended(std::int64_t limit);
 
-	//操作。同じ鍵が前にあれば done にその答えを入れて返す
+	//操作。同じ鍵が前にあれば done にその答えを入れて返す。答えの無い控えは unknown (いま行っている物は Service が先に分ける)
 	struct Act {
-		enum class State { fresh, done, running, unknown, different } state = State::fresh;
+		enum class State { fresh, done, unknown, different } state = State::fresh;
 		Answer answer;
 	};
 	Act begin_act(const Connection& who, const std::string& request_id, const std::string& operation, const std::string& input_sha256);
@@ -173,12 +173,12 @@ private:
 		CodeAsk ask;
 		std::int64_t expires_at = 0;
 	};
+	void drop_codes(const std::function<bool(const CodeAsk&)>& which);	//mutex_ を持って呼ぶ
 	void end_passes(org::Tx& tx, const std::string& where, const std::vector<Json>& params, const std::string& reason, const std::string& by) const;
 
 	org::Store store_;
 	org::Clock clock_;
-	const std::string run_;	//この起動の印。前の起動で始まったまま終わりの無い操作を「分からない」と見分ける
-	std::mutex mutex_;	//codes_
+	std::mutex mutex_;	//codes_。資格を終わらせる間と、コードを資格に替える間も持つ (取り消しの直後に、前のコードから資格ができないように)
 	std::map<std::string, Code, std::less<>> codes_;	//SHA-256 → 中身
 };
 

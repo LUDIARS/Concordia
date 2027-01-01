@@ -3,8 +3,11 @@
 #include "ana/surface/workflow_routes.hpp"
 #include "ana/surface_bench.hpp"
 #include "custom_frontend/ana_workflows.hpp"
+#include "session_runs_support.hpp"
 
 #include <lapilli/test/check.hpp>
+
+#include <algorithm>
 
 using namespace concordia;
 using lapilli::Json;
@@ -59,4 +62,34 @@ LAPILLI_TEST("登録を開いていない運営エンジンでは、口も開か
 	const auto port = custom_frontend::ana_workflows(*bench.runtime);
 	LAPILLI_CHECK_EQ(port.read("owner-1", "", "").status, 503);
 	LAPILLI_CHECK_EQ(port.save("owner-1", draft()).status, 503);
+}
+
+LAPILLI_TEST("登録した仕事に文で頼む定義も、個人の画面から調べて採用できる") {
+	test::RunWorld world;
+	world.ready(test::workflow_form({{"operations", Json::array({test::capture_operation({{"inputKeys", {"previous", "task"}}, {"textKeys", {"task"}}})})}}));
+	ana::test::SurfaceBench bench([&world](ana::surface::Config& config, ana::surface::RuntimeDeps& deps) {
+		config.workflow_projects = config.job_projects = {"p1"};
+		config.unattended_jobs = true;
+		config.roles.push_back({"editor-1", {"workflow-editor"}, {"p1"}});
+		deps.jobs = world.ledger.get();
+		deps.owner = "owner-1";
+	});
+	const auto port = custom_frontend::ana_workflows(*bench.runtime);
+	const auto parts = port.read("editor-1", "parts", "p1").body;
+	const auto& services = parts.at("actions");
+	const auto job = std::ranges::find_if(services, [](const Json& part) { return part.at("subject") == "session-run.start"; });
+	LAPILLI_CHECK(job != services.end());
+	Json with = {{"task", {{"text", "ask"}}}};
+	const auto presets = bench.runtime->job_presets();
+	for (const auto& [name, value] : presets.at(0).at("with").items()) with[name] = {{"const", value}};
+	auto asks = draft();
+	asks["definition"]["initial"] = "work";
+	asks["definition"]["texts"] = {{"ask", "朝の報告を、\n3 行にまとめて"}};
+	asks["definition"]["states"] = Json::array({Json{{"id", "work"}, {"summary", "頼む"}, {"ask", "session-run.start"}, {"version", job->at("version")}, {"with", with}, {"result", {{"finished", "done"}, {"failed", "stop"}, {"cancelled", "stop"}, {"timed_out", "stop"}}}},
+		Json{{"id", "done"}, {"summary", "終わった"}, {"end", "completed"}}, Json{{"id", "stop"}, {"summary", "止めた"}, {"end", "cancelled"}}});
+	const auto checked = port.check("editor-1", asks);
+	LAPILLI_CHECK_EQ(checked.status, 200);
+	LAPILLI_CHECK_EQ(checked.body.at("problems"), Json::array());
+	LAPILLI_CHECK_EQ(checked.body.at("notices"), Json::array());
+	LAPILLI_CHECK_EQ(port.save("editor-1", asks).status, 200);
 }

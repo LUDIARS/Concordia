@@ -126,7 +126,7 @@ private:
 	Row refresh(Row row);
 	std::expected<Row, CallFailure> locate(const Context& ctx, const Target& target, const std::optional<std::string>& execution);
 	std::optional<CallFailure> refuse_new(const ExecuteRequest& request);
-	std::expected<Order, CallFailure> order_of(const ExecuteRequest& request, const session_runs::WorkflowAttempt& place, const std::string& execution);
+	std::expected<Order, CallFailure> order_of(const ExecuteRequest& request, const session_runs::WorkflowAttempt& place);
 	CallResult<ExecuteReply> accept(const ExecuteRequest& request);
 
 	std::mutex mutex_;	//db_ を守る。台帳を呼ぶときも持ったまま (台帳からここへは呼び返さない)

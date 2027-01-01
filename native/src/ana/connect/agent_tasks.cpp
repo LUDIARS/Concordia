@@ -361,7 +361,7 @@ std::optional<CallFailure> AgentTasks::refuse_new(const ExecuteRequest& request)
 	return refused(ErrorCode::precondition_failed, "直前の試行が、受け取られなかったと確かめられない");
 }
 
-std::expected<AgentTasks::Order, CallFailure> AgentTasks::order_of(const ExecuteRequest& request, const session_runs::WorkflowAttempt& place, const std::string& execution) {
+std::expected<AgentTasks::Order, CallFailure> AgentTasks::order_of(const ExecuteRequest& request, const session_runs::WorkflowAttempt& place) {
 	const auto& args = request.args;
 	const auto text = deps_.text_of(request.target.kick, args.at("task"));
 	if (!text) return std::unexpected(refused(ErrorCode::precondition_failed, "頼みの文が、この実行の定義に無い"));
@@ -400,7 +400,7 @@ CallResult<ExecuteReply> AgentTasks::accept(const ExecuteRequest& request) {
 	const auto at = deps_.now();
 	const auto place = deps_.place_of(request.target.kick);
 	if (!place) return std::unexpected(refused(ErrorCode::precondition_failed, "この働きかけが、どの実行のどの工程の物か分からない"));
-	const auto order = order_of(request, *place, execution);
+	const auto order = order_of(request, *place);
 	if (!order) return std::unexpected(order.error());
 	auto insert = db_.prepare("INSERT INTO ana_agent_tasks (execution, tenant, project, idem, attempt, kick, input_hash, pin, run, asked, mark, note, status, seq, effect, accepted_at, observed_at) "
 							  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', 'accepted', 1, 'none', ?, ?)");

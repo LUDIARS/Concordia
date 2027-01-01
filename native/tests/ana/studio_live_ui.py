@@ -12,6 +12,30 @@ JOB = "撮影"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
+def answer_words(page, row):
+    """What the ledger says of the kept text decides between a link to the jobs page and a sentence."""
+    said = {}
+    def add_kept(route):
+        reply = route.fetch()
+        body = reply.json()
+        for kick in body.get("kicks", []):
+            kick["kept"] = said
+        for decision in body.get("decisions", []):
+            for asked in decision.get("request", []):
+                if "answerOf" in asked:
+                    asked["kept"] = said
+        route.fulfill(response=reply, json=body)
+    page.route("**/v1/ana/**", add_kept)
+    links = row.get_by_role("link", name="答えを読む")
+    said.update(state="kept", bytes=90000, cut=True)
+    links.nth(2).wait_for(timeout=15000)
+    assert links.count() == 3 and row.get_by_text("先頭だけ残っています。", exact=False).count() == 3
+    assert links.first.get_attribute("href").startswith("/session-runs?request=srq_")
+    for state, words in (("expired", "期限が過ぎて消えています"), ("problem", "取れませんでした")):
+        said["state"] = state
+        row.get_by_text(words, exact=False).nth(2).wait_for(timeout=15000)
+        assert links.count() == 0
+    page.unroute("**/v1/ana/**")
 def exercise(page, url, name, shots):
     failures = []
     page.on("pageerror", lambda err: failures.append(str(err)))
@@ -213,6 +237,51 @@ def exercise(page, url, name, shots):
     click("許可", row)
     row.locator(".runHeader", has_text="完了").wait_for(timeout=15000)
     print("a registered job ran through the ledger")
+
+    # A step asks in words, and the next one gets the place of the answer.
+    click("定義一覧")
+    click("新規作成")
+    click("作る", dialog)
+    for nth in range(2):
+        page.get_by_role("button", name="の後に追加", exact=False).nth(nth).click()
+        dialog.get_by_text("文で頼む").first.click()
+        page.get_by_text("頼みの文がまだ無い", exact=False).first.wait_for()
+        assert page.get_by_label("対象 ／", exact=False).count() == 0  # this job takes no item
+        page.get_by_label("頼みの文").fill(["この変更を読む", "前の答えを見直す"][nth])
+        page.wait_for_timeout(700)
+        page.locator("h1").click()
+    page.get_by_label("前の答え ／ コミット（省ける）").select_option("ref:answer")
+    page.get_by_text("今の接続で動かせる").wait_for()
+    page.get_by_label("失敗のわけで分ける").select_option("launch-refused")
+    page.get_by_label("失敗のうち「起動を断られた」のとき").select_option(label="中止で終える")
+    page.wait_for_timeout(700)
+    page.get_by_text("今の接続で動かせる").wait_for()
+    fits()
+    shot("ask-words")
+    click("名前を変更")
+    dialog.get_by_label("ワークフロー名").first.fill("ask-" + name)
+    click("変更", dialog)
+    page.wait_for_timeout(600)
+    click("保存")
+    click("保存して動かせるようにする")
+    card = page.locator(".sheet", has_text="ask-" + name)
+    card.get_by_text("動かせる ・ v1").wait_for()
+    click("始める", card)
+    dialog.get_by_label("target ／ 名前・番号").first.fill("t1")
+    dialog.get_by_label("この実行の名前").first.fill(name + " ask")
+    click("1件を始める")
+    row = page.locator(".run", has_text=name + " ask")
+    row.locator(".confirm", has_text="この内容で進めてよい").wait_for(timeout=30000)
+    place = "答えの場所: K/results claude/run-1-files"
+    assert row.get_by_text(place, exact=False).count() == 3
+    # The person who decides sees the place of the last answer in the card itself.
+    assert row.locator(".confirm").get_by_text(place, exact=False).count() == 1
+    answer_words(page, row)
+    fits()
+    shot("ask-run")
+    click("許可", row)
+    row.locator(".runHeader", has_text="完了").wait_for(timeout=15000)
+    print("two steps asked in words, and the answer's place was handed on")
 
     click("見本")
     page.get_by_text("模擬専用").wait_for()

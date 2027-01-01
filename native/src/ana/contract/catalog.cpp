@@ -14,7 +14,7 @@ namespace {
 
 constexpr std::pair<FieldType, std::string_view> kFieldTypes[] = {{FieldType::id, "id"}, {FieldType::commit, "commit"}, {FieldType::hash, "hash"},
 	{FieldType::uint_, "uint"}, {FieldType::positive, "positive"}, {FieldType::boolean, "bool"}, {FieldType::time, "time"},
-	{FieldType::enumeration, "enum"}, {FieldType::entity, "entity"}, {FieldType::artifact, "artifact"}};
+	{FieldType::enumeration, "enum"}, {FieldType::entity, "entity"}, {FieldType::artifact, "artifact"}, {FieldType::text, "text"}};
 
 constexpr std::size_t kMaxList = 64;
 constexpr std::size_t kMaxFields = 32;
@@ -78,6 +78,8 @@ Checked<Outcome> read_outcome(const Json& value, const std::string& path) {
 		auto fields = parse_fields(*gives, r.at("gives"));
 		if (fields) out.gives = std::move(*fields);
 		else r.adopt(fields.error());
+		//文は、受け取る側だけの型。結論として返せると、外から来た文がそのまま次の頼みになる
+		if (std::ranges::any_of(out.gives, [](const auto& item) { return item.second.type == FieldType::text; })) r.fail("gives", "text は返せない");
 	}
 	out.touches = read_list<Touch>(r, "touches", 0, [](const Json& item, const std::string& at) -> Checked<Touch> {
 		ObjectReader t(item, at, {"of", "state"});
@@ -296,7 +298,7 @@ Checked<Fields> parse_fields(const Json& value, const std::string& path) {
 		if (!is_name(item.key())) return std::unexpected(ContractError{at, "Name の形でない"});
 		ObjectReader r(item.value(), at, {"type", "required", "values", "of"});
 		Field field;
-		const auto type = r.one_of("type", {"id", "commit", "hash", "uint", "positive", "bool", "time", "enum", "entity", "artifact"});
+		const auto type = r.one_of("type", {"id", "commit", "hash", "uint", "positive", "bool", "time", "enum", "entity", "artifact", "text"});
 		for (const auto& [known, name] : kFieldTypes) {
 			if (name == type) field.type = known;
 		}
@@ -331,7 +333,8 @@ std::optional<ContractError> check_values(const Fields& fields, const Json& valu
 		switch (field.type) {
 		case FieldType::id: ok = text(is_id); break;
 		case FieldType::commit: ok = text(is_commit); break;
-		case FieldType::hash: ok = text(is_hash); break;
+		case FieldType::hash:
+		case FieldType::text: ok = text(is_hash); break;
 		case FieldType::time: ok = text([](std::string_view t) { return parse_time(t).has_value(); }); break;
 		case FieldType::boolean: ok = value.is_boolean(); break;
 		case FieldType::uint_:

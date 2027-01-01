@@ -53,7 +53,13 @@ struct Jobs {
 	concordia::test::FakeLauncher launcher{world, cloud};
 	std::jthread worker;
 
-	Jobs() { world.ready(); }
+	Jobs() {
+		world.ready();
+		//文を受けて答えを置く仕事。動かすのは偽のランナーで、AI は呼ばない
+		const auto answer = concordia::test::capture_operation({{"service", "claude-cloud"}, {"operation", "answer"}, {"inputKeys", {"previous", "task"}}});
+		const auto made = world.human("workflows", concordia::test::workflow_form({{"id", "ask-words"}, {"name", "文で頼む"}, {"operations", Json::array({answer})}}));
+		if (made.status != 200) throw std::runtime_error(made.body.dump());
+	}
 	void start() {
 		worker = std::jthread([this](const std::stop_token& stop) {
 			for (std::size_t done = 0; !stop.stop_requested(); std::this_thread::sleep_for(std::chrono::milliseconds(300))) {
@@ -62,7 +68,12 @@ struct Jobs {
 					concordia::test::FakeRunner runner{world, cloud.sessions[done]};
 					if (!runner.claim().empty()) continue;
 					std::this_thread::sleep_for(std::chrono::milliseconds(700));
-					(void)runner.finish();
+					Json more = Json::object();
+					if (runner.work.at("input").contains("task")) {
+						const std::string commit(40, static_cast<char>('a' + done % 6));
+						more["evidence"] = {{"repository", "K/results"}, {"ref", "claude/run-1"}, {"commit", commit}, {"files", {{"ref", "claude/run-1-files"}, {"commit", commit}, {"count", 1}}}};
+					}
+					(void)runner.finish(more);
 				}
 			}
 		});

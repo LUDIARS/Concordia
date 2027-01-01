@@ -785,17 +785,17 @@ esac
 	}
 	ana(path, body) { return this.screen(`/v1/ana/${path}`, body); }
 	// 段は、登録から選んだ値で組む。bend は、わざと登録と違える所
-	async save(title, steps) {
+	async save(title, steps, { texts, target = 'head-office' } = {}) {
 		const parts = await this.ana('workflows/parts?project=demo');
 		assert.equal(parts.status, 200, JSON.stringify(parts.body));
-		const presets = parts.body.presets['session-run.start'].map((each) => each.with).filter((each) => each.target === 'head-office');
+		const presets = parts.body.presets['session-run.start'].map((each) => each.with).filter((each) => each.target === target);
 		const job = (id, operation, next, bend = {}) => ({
-			id, summary: id, ask: 'session-run.start', version: '1.0.0', maxVisits: 2, result: { finished: next, failed: 'stopped', cancelled: 'stopped', timed_out: 'stopped' },
+			id, summary: id, ask: 'session-run.start', version: '1.1.0', maxVisits: 2, result: { finished: next, failed: 'stopped', cancelled: 'stopped', timed_out: 'stopped' },
 			with: { ...Object.fromEntries(Object.entries({ ...presets.find((each) => each.operation === operation), ...bend }).map(([name, value]) => [name, { const: value }])), item: { input: 'item' } },
 		});
 		const states = steps(job);
 		const definition = {
-			inputs: { item: { type: 'id', required: true } }, initial: states[0].id, criteria: [],
+			inputs: { item: { type: 'id', required: true } }, initial: states[0].id, criteria: [], ...(texts ? { texts } : {}),
 			states: [...states, { id: 'look', summary: '出来を見る', maxVisits: 2, decision: { role: 'reviewer', command: 'この出来でよい', reason: '人が見て確かめる', expiresMs: 86400000 }, result: { approved: 'done', denied: states[0].id, expired: 'stopped' } },
 				{ id: 'done', summary: '終わった', end: 'completed' }, { id: 'stopped', summary: '止めた', end: 'cancelled' }],
 		};
@@ -803,15 +803,15 @@ esac
 		assert.equal(saved.status, 200, JSON.stringify(saved.body));
 		return { uid: saved.body.workflow.uid, digest: saved.body.version.digest };
 	}
-	async author(title, steps) {
-		const flow = await this.save(title, steps);
+	async author(title, steps, more) {
+		const flow = await this.save(title, steps, more);
 		const active = await this.ana(`workflows/${flow.uid}/activate`, { rev: 1, digest: flow.digest });
 		assert.equal(active.status, 200, JSON.stringify(active.body));
 		return flow;
 	}
 	begin(flow, more) { return this.ana('runs', { project: 'demo', flow: flow.uid, flowDigest: flow.digest, title: 't', ...more }); }
 	waits(run, before) { return until('人の判断を待つ', async () => (await this.ana('decisions')).body.decisions?.find((each) => each.run === run && each.id !== before), 90_000); }
-	async answer(decision, choice) {
+	async decide(decision, choice) {
 		const said = await this.ana(`decisions/${decision.id}`, { rev: decision.rev, choice });
 		assert.equal(said.status, 200, JSON.stringify(said.body));
 	}
@@ -1371,14 +1371,48 @@ if (kGate) Object.assign(scenarios, {
 		const look = await w.waits(run.id);
 		assert.equal(w.starts('one'), 2);
 		// 人が戻すと、回数が 2 になって、その段からもう 1 回だけ動く
-		await w.answer(look, 'deny');
+		await w.decide(look, 'deny');
 		await until('もう一度始まる', () => w.starts('one') === 3, 60_000);
 		await until('2 回目の番号', () => has(numbered('build', 2)));
-		await w.answer(await w.waits(run.id, look.id), 'allow');
+		await w.decide(await w.waits(run.id, look.id), 'allow');
 		await until('終わる', async () => (await w.ana(`runs/${run.id}`)).body.run.status === 'completed');
 		await sleep(2500);
 		assert.equal(w.starts('one'), 4);
 		return '画面の口から作って始めた 2 段が、確認なしで 1 回ずつ動いて次へ進む。管制を強制終了しても増えず、人が戻した分だけもう 1 回動く';
+	},
+	async steps_answer(w) {
+		await w.open_branches();
+		// クラウドの Claude の代わりの短い仕事。頼みの文と、前の答えを場所から読んだ物を、答えに書く
+		const script = `echo "$$" >> starts-$1; [ -z "$3" ] || before=$(git -C ${w.branches} show "\${3##* }:answer.md"); { cat "$2"; printf ' <%s>' "$before"; } > "$4/answer.md"`;
+		await w.product('ok', '', { inputKeys: ['item', 'task', 'previous'], textKeys: ['task'], filesDir: w.file('made'), more: { inputDir: w.file('asked') },
+			args: ['-c', script, 'product', '{input.item}', '{inputFile.task}', '{input.previous}', '{filesDir}'] });
+		w.branch_launcher();
+		await w.open_ana();
+		const asked = `2 と 3 を足す "; exit 1; #\n${'途中の式も書く。'.repeat(200)}`; // 改行があり、ふつうの欄の 500 バイトより長い
+		const words = (job, id, next, more) => { const step = job(id, 'ok', next); Object.assign(step.with, { task: { text: id }, ...more }); return step; };
+		const flow = await w.author('文で頼む', (job) => [words(job, 'write', 'review'), words(job, 'review', 'look', { previous: { ref: 'answer' } })],
+			{ target: 'claude-branch', texts: { write: asked, review: '前の答えを見直す' } });
+		const { body: { run } } = await w.begin(flow, { startKey: 'k1', inputs: { item: 'one' } });
+		await w.waits(run.id);
+		const { kicks } = (await w.ana(`runs/${run.id}`)).body;
+		assert.equal(kicks.length, 2);
+		const places = kicks.map((kick) => kick.answerPlace.split(' '));
+		for (const place of places) assert.equal(place[0], 'ludiars/runs');
+		const answers = places.map(([, ref, commit]) => {
+			assert.equal(w.git('rev-parse', ref).trim(), commit);
+			return w.git('show', `${commit}:answer.md`);
+		});
+		assert.deepEqual(answers, [`${asked} <>`, `前の答えを見直す <${asked} <>>`]);
+		// 文は、仕事の口からだけ読める。運営の記録には、残っているかどうかだけが出る
+		for (const [index, kick] of kicks.entries()) {
+			assert.deepEqual(kick.kept, { state: 'kept', bytes: Buffer.byteLength(answers[index]), cut: false });
+			assert.equal((await w.answer(kick.request)).body.answer.text, answers[index]);
+		}
+		const [card] = (await w.ana('decisions')).body.decisions;
+		assert.deepEqual(card.request.at(-1), { name: 'answer', value: kicks[1].answerPlace, answerOf: kicks[1].request, kept: kicks[1].kept });
+		assert.ok(!JSON.stringify([kicks, (await w.ana(`runs/${run.id}`)).body, card]).includes('途中の式も書く'));
+		assert.equal(w.starts('one'), 2);
+		return '段に書いた長い文が仕事に届き、その答えの場所を次の段が受け取って読む。人は、判断の前に答えの文を読める';
 	},
 	// 起動してはいけない物
 	async steps_refused(w) {

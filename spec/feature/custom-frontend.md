@@ -71,6 +71,7 @@ status: draft
 
 `op` は操作の一覧の read と write (AI に渡してもよい物だけ) と、`workflows.{list|parts|show|drafts|check|draft}`。許可は `グループ:read` か `グループ:write`。
 
+- `sync` は、許可に無い読み取りが 1 つでもあると全部を断る。通信だけの部品 (`native/examples/custom_frontend/cc-front.js`) は、`connect` の答えの `reads` に無い物を頼まず、その物だけを読めないと画面に知らせる。
 - 読んだ物は人ごとに短く覚える (答えが許可で変わる `events.list` は、許可ごとにも分ける)。Cc の中の台帳は 5 秒、外のサービスに聞く物は 60 秒。操作の後は捨てる。
 - 1 回の `sync` は 12 件まで。読み取り 1 つの答えは 256 KB まで (越えたら `answer_too_large`)。
 - 知らせ (WebSocket) は 1 回に 1 MB ほどまで。超えた分は、次の回に続きから送る。

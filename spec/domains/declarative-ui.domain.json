@@ -1,0 +1,17 @@
+{
+  "name": "declarative-ui",
+  "description": "Cc 自身の画面を、宣言的UI の宣言 (シーンとパーツ) から描いて出す所 (C++ 版だけ)。標準の宣言、レンダラの写し、操作の一覧の書き出し、自分の画面のための画面の口を持つ。書式の正本は AIFormat の FORMAT_SCREEN、操作の表は http-interface、個人の画面の登録と口は custom-frontend、データと許可は元の口が持つ。",
+  "membership": [
+    { "pathPattern": "(^|/)native/src/declarative_ui/" },
+    { "pathPattern": "(^|/)native/tests/declarative_ui/" },
+    { "pathPattern": "(^|/)native/ui/" },
+    { "pathPattern": "(^|/)native/cmake/EmbedText\\.cmake$" },
+    { "pathPattern": "(^|/)native/tests/e2e/declarative_ui\\.mjs$" },
+    { "pathPattern": "(^|/)spec/feature/declarative-ui\\.md$" }
+  ],
+  "specRefs": [
+    "spec/feature/declarative-ui.md"
+  ],
+  "presetRules": [],
+  "templateRules": []
+}

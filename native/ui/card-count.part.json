@@ -1,0 +1,8 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "card-count",
+  "title": "待っている判断と作業の数",
+  "reads": { "cards": { "op": "cards.list", "input": { "state": "open" } } },
+  "body": [{ "type": "stat", "label": "件の判断と作業を待っています", "value": "{$reads.cards.cards|count}", "tone": "accent" }]
+}

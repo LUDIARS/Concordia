@@ -1,0 +1,11 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "cards",
+  "title": "判断カード",
+  "needs": [{ "part": "card-list", "why": "自分を待っている判断と作業を、急ぎから順に見ます。" }, { "part": "card-answer", "why": "その場で答えるか、答えられない理由を見ます。" }],
+  "body": [
+    { "type": "part", "part": "card-count" },
+    { "type": "part", "part": "card-list", "on": { "open": { "go": "card", "with": { "id": "{$event.id}" } } } }
+  ]
+}

@@ -216,6 +216,15 @@ TS 版の MCP の server は 5 つで、道具は「セッションの中の AI 
 | `changes.accept` | human | `POST /v1/dictionary-proposals/:id/accept` | 提案を採用する | ○ | — | ○ |
 | `changes.reject` | human | `POST /v1/dictionary-proposals/:id/reject` | 提案を却下する | ○ | — | ○ |
 | `rules.list` | read | `GET /v1/harness-rules` | 共通ルール | ○ | ○ | ○ |
+| `fronts.list` | read | `GET /v1/admin/fronts` | 個人の画面の登録・接続・下書きと、資格を持つ人。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `fronts.register` | human | `POST /v1/admin/fronts` | 個人の画面を登録する。承認待ちになる。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `fronts.approve` | human | `POST /v1/admin/fronts/:id/approve` | 登録された画面を承認する。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `fronts.stop` | human | `POST /v1/admin/fronts/:id/stop` | 画面を止め、接続を全部切る。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `fronts.key` | human | `POST /v1/admin/fronts/:id/key` | サーバ側のある画面の鍵を作り直す。平文はこの答えにだけ出る。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `fronts.revoke-person` | human | `POST /v1/admin/fronts/people/revoke` | 人の資格を全部取り消し、接続も切る。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `connections.disconnect` | human | `POST /v1/admin/fronts/connections/:id/disconnect` | 個人の画面の接続を 1 つ切る。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `drafts.adopt` | human | `POST /v1/admin/fronts/drafts/:id/adopt` | 個人の画面から出たワークフローの下書きを、新しい版として保存する。Cernere でログインした管理者の画面からだけ | — | — | ○ |
+| `drafts.decline` | human | `POST /v1/admin/fronts/drafts/:id/decline` | 下書きを見送る。Cernere でログインした管理者の画面からだけ | — | — | ○ |
 | `settings.list` | read | `GET /v1/admin/settings` | 設定の全項目と出所。秘密は、あるかどうかだけ | ○ | ○ | ○ |
 | `settings.state` | read | `GET /v1/admin/state` | 運転の設定のまとめ | ○ | ○ | ○ |
 | `settings.set` | human | `PUT /v1/admin/settings` | 設定を変える。updates は {キー: 値} | ○ | — | ○ |

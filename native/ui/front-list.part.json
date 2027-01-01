@@ -1,0 +1,73 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-list",
+  "title": "登録された個人の画面",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "words": {
+    "frontState": { "approved": "承認済み", "waiting": "承認待ち", "stopped": "停止" },
+    "frontTone": { "approved": "good", "waiting": "warn", "stopped": "soft" },
+    "frontKind": { "artifact": "Artifact", "site": "静的な画面", "relay": "サーバ側のある画面" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "登録された画面",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.fronts.fronts",
+          "key": "id",
+          "sort": [{ "by": "state", "order": ["waiting", "approved", "stopped"] }],
+          "empty": "まだ登録がありません。",
+          "title": "{name}",
+          "badges": [
+            { "value": "{state|words:frontState}", "tone": "{state|words:frontTone}" },
+            { "value": "{kind|words:frontKind}" },
+            { "value": "みんなで使う", "when": { "path": "shared", "is": true } }
+          ],
+          "lines": ["持ち主 {owner}、ID {id}", { "value": "発信元 {origin}、戻り先 {redirect}", "when": { "path": "origin", "empty": false } }, "許可 {grants|join}"],
+          "body": [
+            {
+              "type": "row",
+              "when": { "path": "$reads.fronts.me", "empty": false },
+              "body": [
+                {
+                  "type": "action",
+                  "when": { "path": "state", "not": "approved" },
+                  "label": "承認する",
+                  "op": "fronts.approve",
+                  "input": { "id": "{id}" },
+                  "look": "main",
+                  "confirm": "「{name}」に、次の範囲を許します。\n{grants|join}",
+                  "done": "承認しました。"
+                },
+                {
+                  "type": "action",
+                  "when": [{ "path": "state", "is": "approved" }, { "path": "kind", "is": "relay" }, { "path": "owner", "is": "{$reads.fronts.me}" }],
+                  "label": "鍵を作る",
+                  "op": "fronts.key",
+                  "input": { "id": "{id}" },
+                  "confirm": "前の鍵でつないだ画面は全部切れます。作りますか。",
+                  "done": "鍵を作りました。ここでしか見られません。",
+                  "show": [{ "type": "text", "value": "{$result.key}" }]
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "state", "not": "stopped" },
+                  "label": "止める",
+                  "op": "fronts.stop",
+                  "input": { "id": "{id}" },
+                  "look": "danger",
+                  "confirm": "この画面の接続を全部切り、つなぎ直しも断ります。",
+                  "done": "止めました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

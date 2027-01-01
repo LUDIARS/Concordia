@@ -1,0 +1,39 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "card-detail",
+  "title": "カード 1 件の全部",
+  "props": { "id": { "type": "text" } },
+  "reads": { "cards": { "op": "cards.list", "input": { "state": "open" } } },
+  "words": {
+    "cardKind": { "human_judgment": "判断", "human_action": "作業" },
+    "priority": { "high": "急ぎ", "normal": "ふつう", "low": "後でよい" },
+    "priorityTone": { "high": "bad", "normal": "plain", "low": "soft" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "when": { "path": "$props.id", "empty": false },
+      "from": "$reads.cards.cards",
+      "key": "id",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "このカードはもう閉じています。",
+      "title": "{human_action??summary}",
+      "badges": [
+        { "value": "{card_kind|words:cardKind}" },
+        { "value": "{priority|words:priority}", "tone": "{priority|words:priorityTone}", "when": { "path": "priority", "not": "normal" } }
+      ],
+      "lines": [
+        "{project|or:プロジェクト不明}、{raised_at|ago}前から",
+        { "value": "担当 {assignee}", "when": { "path": "assignee", "empty": false } },
+        { "value": "次の催促 {remind_at|datetime}", "when": { "path": "remind_at", "empty": false } }
+      ],
+      "body": [
+        { "type": "text", "when": { "path": "human_action", "empty": false }, "value": "{summary}" },
+        { "type": "part", "part": "card-answer", "with": { "card": "{$item}" } },
+        { "type": "link", "when": { "path": "link", "empty": false }, "label": "元の画面を開く", "to": "{link}" },
+        { "type": "part", "part": "card-triage", "with": { "card": "{$item}" } }
+      ]
+    }
+  ]
+}

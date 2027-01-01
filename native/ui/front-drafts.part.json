@@ -1,0 +1,46 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-drafts",
+  "title": "ワークフローの下書き",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "ワークフローの下書き",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.fronts.drafts",
+          "key": "id",
+          "empty": "下書きはありません。",
+          "title": "{body.title|or:名前なし}",
+          "lines": [
+            "{name|or:消えた画面} から {user} が {createdAt|datetime} に出した物",
+            { "value": "直す所が {problems} 件あります", "tone": "warn", "when": { "path": "problems", "not": "0" } }
+          ],
+          "body": [
+            { "type": "fold", "title": "定義を見る", "body": [{ "type": "text", "value": "{body|json}" }] },
+            {
+              "type": "row",
+              "when": { "path": "state", "is": "open" },
+              "body": [
+                {
+                  "type": "action",
+                  "label": "採用する",
+                  "op": "drafts.adopt",
+                  "input": { "id": "{id}" },
+                  "look": "main",
+                  "confirm": "中身を見ましたか。あなたの名前で、新しい版として保存します。",
+                  "done": "新しい版として保存しました。まだ動いていません。"
+                },
+                { "type": "action", "label": "見送る", "op": "drafts.decline", "input": { "id": "{id}" }, "done": "見送りました。" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

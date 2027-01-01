@@ -1,0 +1,66 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "event-log",
+  "title": "起きた事の一覧",
+  "reads": {
+    "log": {
+      "op": "events.list",
+      "input": { "limit": 100 },
+      "follow": { "items": "events", "id": "id", "send": "after", "next": "cursor", "continued": "continued", "more": "more", "keep": 500 }
+    }
+  },
+  "state": { "origin": "" },
+  "words": {
+    "event": {
+      "session.started": "セッションが始まりました",
+      "session.ended": "セッションが終わりました",
+      "session.lost": "セッションの結果が分かりません",
+      "pr.merged": "PR がマージされました",
+      "service.stopped": "サービスが止まりました",
+      "service.unreachable": "サービスに届かなくなりました",
+      "service.recovered": "サービスが戻りました",
+      "card.raised": "カードが出ました",
+      "card.closed": "カードが閉じました",
+      "loop.moved": "ループの段が変わりました",
+      "guard.denied": "AI の操作を止めました",
+      "guard.warned": "AI に注意を出しました"
+    },
+    "eventTone": { "service.stopped": "bad", "service.unreachable": "bad", "session.lost": "warn", "guard.denied": "warn" },
+    "origin": {
+      "cloud": "クラウドの走行",
+      "github": "GitHub",
+      "revisor": "Revisor",
+      "excubitor": "Excubitor",
+      "hub": "Hub",
+      "cards": "カード",
+      "loops": "ループ",
+      "hooks": "フック"
+    }
+  },
+  "body": [
+    {
+      "type": "filter",
+      "state": "origin",
+      "label": "出どころで絞る",
+      "all": "すべて",
+      "optionsFrom": { "from": "$reads.log.events", "value": "{origin}", "label": "{origin|words:origin}" }
+    },
+    {
+      "type": "list",
+      "from": "$reads.log.events",
+      "key": "id",
+      "where": { "path": "origin", "is": "{$state.origin}" },
+      "sort": [{ "by": "at", "down": true }],
+      "limit": 60,
+      "group": { "by": "{at|date}", "title": "{group}" },
+      "empty": "当たる出来事はありません。",
+      "title": "{kind|words:event}",
+      "badges": [{ "value": "{origin|words:origin}", "tone": "{kind|words:eventTone}" }],
+      "lines": [
+        { "value": "{title??subject}", "tone": "plain" },
+        { "value": [{ "when": { "path": "exact", "is": false }, "value": "{at|time}頃" }, "{at|time}"] }
+      ]
+    }
+  ]
+}

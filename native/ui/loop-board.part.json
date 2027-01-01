@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "loop-board",
+  "title": "回っている仕事の段",
+  "reads": { "loops": { "op": "loops.list" } },
+  "words": {
+    "condition": { "human": "人を待っている", "moving": "進んでいる", "late": "遅れている", "unknown": "不明", "resting": "休み" },
+    "conditionTone": { "human": "warn", "moving": "accent", "late": "bad", "unknown": "soft", "resting": "soft" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.loops.loops",
+      "key": "id",
+      "title": "{title}",
+      "lines": ["{back}"],
+      "body": [
+        {
+          "type": "list",
+          "from": "items",
+          "key": "key",
+          "empty": "いま回っている物はありません。",
+          "title": "{label}",
+          "badges": [{ "value": "{condition|words:condition}", "tone": "{condition|words:conditionTone}" }, { "value": "{lap} {$up.lapUnit}" }],
+          "lines": ["{who}。{what}"],
+          "body": [{ "type": "steps", "from": "$up.steps", "label": "{label}", "at": "{step}" }]
+        }
+      ]
+    }
+  ]
+}

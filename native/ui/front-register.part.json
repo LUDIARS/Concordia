@@ -1,0 +1,49 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-register",
+  "title": "個人の画面を登録する所",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "画面を登録する",
+      "when": { "path": "$reads.fronts.me", "empty": false },
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 60 },
+            {
+              "name": "kind",
+              "label": "種類",
+              "input": "select",
+              "required": true,
+              "value": "artifact",
+              "options": [{ "value": "artifact", "label": "Artifact" }, { "value": "relay", "label": "サーバ側のある画面" }, { "value": "site", "label": "静的な画面" }]
+            },
+            {
+              "name": "origin",
+              "label": "発信元",
+              "input": "text",
+              "required": true,
+              "hint": "https:// から始まる、道の付かない URL",
+              "when": { "path": "$input.kind", "not": "artifact" }
+            },
+            { "name": "redirect", "label": "ログインの戻り先", "input": "text", "required": true, "when": { "path": "$input.kind", "not": "artifact" } },
+            {
+              "name": "grants",
+              "label": "使わせる範囲",
+              "input": "checks",
+              "required": true,
+              "optionsFrom": { "from": "$reads.fronts.grants", "value": "{value}" }
+            },
+            { "name": "shared", "label": "ほかの owner と admin も使えるようにする", "input": "checkbox" }
+          ],
+          "submit": { "label": "登録して承認を待つ", "op": "fronts.register", "look": "main", "done": "登録しました。承認されると、つなげます。" }
+        }
+      ]
+    }
+  ]
+}

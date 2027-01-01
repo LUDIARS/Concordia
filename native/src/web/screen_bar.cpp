@@ -13,7 +13,7 @@ struct Link {
 	const char* href;
 	const char* label;
 };
-constexpr std::array<Link, 3> kLinks = {{{Screen::loops, "/loops", "ループ"}, {Screen::operations, "/ana", "運営"}, {Screen::workflows, "/ana/workflows", "ワークフロー"}}};
+constexpr std::array<Link, 4> kLinks = {{{Screen::loops, "/loops", "ループ"}, {Screen::operations, "/ana", "運営"}, {Screen::workflows, "/ana/workflows", "ワークフロー"}, {Screen::fronts, "/fronts", "個人の画面"}}};
 
 } // namespace
 
@@ -36,7 +36,7 @@ std::string_view screen_bar_style() {
 std::string screen_bar(Screen current, const Screens& available) {
 	std::string out = R"(<div class="screens"><div><a class="home" href="/" aria-label="Concordia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Concordia</span></a><nav aria-label="画面">)";
 	for (const auto& link : kLinks) {
-		const bool open = link.screen == current || (link.screen == Screen::loops ? available.loops : available.operations);
+		const bool open = link.screen == current || (link.screen == Screen::loops ? available.loops : link.screen == Screen::fronts ? available.fronts : available.operations);
 		out += std::string("<a href=\"") + link.href + "\"" + (link.screen == current ? " aria-current=\"page\"" : "") + (open ? "" : " hidden") + ">" + link.label + "</a>";
 	}
 	return out + "</nav></div></div>";

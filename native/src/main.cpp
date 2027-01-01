@@ -143,6 +143,8 @@
 #include "web_push/reminder_fanout.hpp"
 #include "web_push/runtime.hpp"
 #include "worker_gate/runtime.hpp"
+#include "custom_frontend/ana_workflows.hpp"
+#include "custom_frontend/runtime.hpp"
 
 #include <lapilli/crypto.hpp>
 #include <lapilli/http/server.hpp>
@@ -3184,6 +3186,24 @@ int main(int argc, char** argv) {
 		handler = screen_chains->wrap(std::move(handler));
 		std::cerr << "concordia: screen chains on (/api/chains, /ws/chains)\n";
 	}
+	//個人の画面 (spec/feature/custom-frontend.md)。2 つの設定がそろった時だけ開く。今ある口をそのまま読むので、routes の後に作る
+	std::optional<custom_frontend::FrontConfig> front_config;
+	{
+		auto read = custom_frontend::read_front_config(env);
+		if (!read) {
+			std::cerr << "concordia: " << read.error() << "\n";
+			return 2;
+		}
+		front_config = *read;
+		if (front_config && !(kept_db_path && sso_config)) {
+			std::cerr << "concordia: CONCORDIA_FRONT_URL needs CONCORDIA_DB_PATH and the Cernere login (CONCORDIA_WEB_PUBLIC_HOST)\n";
+			return 2;
+		}
+		if (front_config && front_config->url.host == sso_config->public_host) {
+			std::cerr << "concordia: CONCORDIA_FRONT_URL must not be the public host of the screens\n";
+			return 2;
+		}
+	}
 	//運営エンジン (ANA-Cc、spec/feature/ana-cc.md §5)。CONCORDIA_ANA=1 のときだけ組み立て、/ana と /v1/ana の要求をここで分ける。
 	//  始めるのは待ち受けの後。設定が壊れていれば起動しない
 	std::unique_ptr<ana::surface::Runtime> ana_runtime;
@@ -3202,6 +3222,7 @@ int main(int argc, char** argv) {
 			ana_deps.basis = [&actio_runtime](const ana::TaskRef& ref) { return ana::ActioBasisReader(actio_runtime->request(), actio_runtime->binding_reader()).read(ref); };
 			ana_deps.web_base = sso_config && (*ana_config)->public_host ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
 			ana_deps.loops_page = loops_runtime != nullptr;
+			ana_deps.fronts_page = front_config.has_value();
 			ana_deps.jobs = session_run_runtime ? &session_run_runtime->ledger() : nullptr;
 			ana_deps.owner = mode.owner_cernere_user_id.value_or("");
 			ana_deps.log = log;
@@ -3217,6 +3238,23 @@ int main(int argc, char** argv) {
 			handler = ana::surface::wrap(*ana_runtime, mode, access, std::move(handler));
 			std::cerr << "concordia: ana operations on (/ana, /v1/ana)\n";
 		}
+	}
+	std::unique_ptr<custom_frontend::Runtime> front_runtime;
+	if (front_config) {
+		try {
+			custom_frontend::WorkflowPort workflows;
+			//運営の画面を公開側に開いていない時は、ここからも開かない
+			if (ana_runtime && ana_runtime->config().public_host && ana_runtime->workflows() != nullptr) workflows = custom_frontend::ana_workflows(*ana_runtime);
+			front_runtime = std::make_unique<custom_frontend::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *front_config,
+				custom_frontend::Runtime::Parts{.public_host = sso_config->public_host,
+					.dispatch = [&routes](const lapilli::http::ServerRequest& request, const http::RequestContext& context) { return routes.handle(request, context); },
+					.workflows = std::move(workflows), .loops_page = loops_runtime != nullptr, .operations_page = ana_runtime && ana_runtime->config().public_host,
+					.clock = {shared::now_ms, shared::random_uuid}, .log = log});
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: custom frontends: " << error.what() << "\n";
+			return 2;
+		}
+		handler = front_runtime->wrap(access, std::move(handler));
 	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
 	if (cron_runtime) handler = cron_runtime->wrap(std::move(handler));	//外部エージェントは専用の鍵で来るので、SSO より前
@@ -3254,6 +3292,15 @@ int main(int argc, char** argv) {
 	if (ana_runtime) {
 		try {
 			ana_runtime->start();
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 1;
+		}
+	}
+	if (front_runtime) {
+		try {
+			front_runtime->start();
+			std::cerr << "concordia: takes custom frontends from " << front_config->url.base << " on 127.0.0.1:" << front_config->port << " (put the TLS entrance in front of it)\n";
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << error.what() << "\n";
 			return 1;
@@ -3304,6 +3351,7 @@ int main(int argc, char** argv) {
 	if (slack_switch.available()) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
 	server.run();
 	//Excubitor の終わりを待っている列を起こす。続きは、控えた仕事から次の起動で行う
+	if (front_runtime) front_runtime->stop();
 	if (gate_runtime) gate_runtime->stop();
 	if (chain_runtime) chain_runtime->stop();
 	slack_switch.stop();

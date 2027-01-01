@@ -46,6 +46,7 @@ struct RuntimeDeps {
 	std::function<std::expected<ActioBasis, BasisFailure>(const TaskRef&)> basis;
 	std::string web_base;	//カードのリンクの頭
 	bool loops_page = false;	//画面 /loops がある (上の帯に道を出す)
+	bool fronts_page = false;	//画面 /fronts がある (同上)
 	//管制ビューの中身 (control_view/board.hpp の形)。ended は、運営エンジンのその実行が終わったか。空なら、何も受けていない
 	std::function<Json(const std::function<bool(const std::string& run)>& ended)> control;
 	std::vector<ProviderEntry> providers;	//設定のほかに足す提供者
@@ -83,6 +84,7 @@ public:
 	http::SlowLane& lane() { return lane_; }
 	std::int64_t now() const { return deps_.now(); }
 	[[nodiscard]] bool loops_page() const { return deps_.loops_page; }
+	[[nodiscard]] bool fronts_page() const { return deps_.fronts_page; }
 	void log(const std::string& message) const { deps_.log(message); }
 	void read(const std::function<void(LedgerTx&)>& body) { store_->transact(body); }
 	std::shared_ptr<const Action> action(const Pin& pin) const { return services_.action(pin); }

@@ -101,6 +101,7 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 台帳の世代の控えのファイル (DB のフォルダの外の絶対パス)。DB が前の控えに戻されたことを、これと比べて見つける。DB と一緒に控え・復元の対象にしない |
 | `CONCORDIA_WORKER_LISTEN`・`CONCORDIA_WORKERS` | 任意。各環境のワーカー用 Cc (別のプログラム `concordia-worker`) からの取り次ぎを受ける。待ち受ける `<番地>:<port>` (loopback か Tailscale の数字の番地だけ) と、受けてよいワーカーと任せる拠点の JSON の配列。片方だけなら起動しない。`CONCORDIA_SERVICE_LINK=1`・`CONCORDIA_SESSION_RUNS=1`・`CONCORDIA_FEDERATION_LISTEN=1` も要る。形は `spec/feature/session-run-relay.md`。ワーカーの側の設定は `spec/feature/execution-worker.md` |
 | `CONCORDIA_WORKER_GATE_URL`・`_PORT`・`_KEY` | 任意。ワーカーを公開の 443 から受ける。公開の URL、127.0.0.1 で待つ port、答えに署名する Ed25519 の秘密鍵 (PEM、秘匿値)。3 つそろった時だけ開く。上と同じ 3 つの設定も要る。形は `spec/feature/worker-gate.md` |
+| `CONCORDIA_FRONT_URL`・`CONCORDIA_FRONT_PORT` | 任意。個人の画面 (カスタマイズドフロントエンド) を受ける。公開の URL (`https://名前`。画面の公開ホストとは別) と、127.0.0.1 で待つ port。2 つそろった時だけ開く。`CONCORDIA_DB_PATH` と `CONCORDIA_WEB_PUBLIC_HOST` の SSO が要る (欠ければ起動しない)。登録と、だれがつないでいるかは `/fronts`。形は `spec/feature/custom-frontend.md` |
 | `CONCORDIA_STATE_MIRROR_DB_PATH` | 任意。ワーカーが送る状態の写しを置く、本体とは別の DB の絶対パス。無ければ受けない (`spec/feature/state-mirror.md`) |
 | `CONCORDIA_REVIEW_RELAY` | `1` で、離れた所の Revisor への審査の頼み (`/v1/admin/review-orders`) を受け、審査を任せたワーカーに渡す (`spec/feature/review-relay.md`)。`CONCORDIA_WORKER_GATE_URL` と `CONCORDIA_DB_PATH` が要る。既定は切 |
 | `CONCORDIA_LOOPS` | `1` で、ワークフローのループを見せる画面 `/loops` と `/v1/loops` を開き、段の移りを表 `loop_steps` に残す (P9、決定 89)。`CONCORDIA_DB_PATH` が要る。ほかの台帳は読むだけで、ワークフローを止める・進める口は無い。既定は切で、切なら表も作らない。約束は `spec/feature/workflow-loops.md` |

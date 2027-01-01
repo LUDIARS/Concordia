@@ -1,7 +1,7 @@
 // Workflows of this Cc. The server owns versions, permission and runs; nothing here is kept in the browser.
 let mode = cc ? 'cc' : 'sample';
 const tokenKey = 'concordia-admin-token';
-const live = {entries:[],projects:[],schedules:false,verified:false,parts:{},runs:[],decisions:[],detail:null,problems:[],notices:[],error:'',ready:false};
+const live = {entries:[],projects:[],schedules:false,verified:false,parts:{},runs:[],decisions:[],flows:[],allRuns:[],detail:null,problems:[],notices:[],error:'',ready:false};
 let work = null, picked = 'start', shownRun = null, checking = 0;
 const enc = encodeURIComponent;
 function token(value) {
@@ -37,8 +37,8 @@ function askToken() {
 }
 async function refresh() {
 	try {
-		const [list,runs,decisions] = await Promise.all([call('workflows'),call('runs?limit=100'),call('decisions')]);
-		Object.assign(live,{entries:list.workflows,projects:list.projects,schedules:list.schedules,verified:list.viewer.verified,runs:runs.runs.filter(r=>r.flow.startsWith('wf-')),decisions:decisions.decisions,error:'',ready:true});
+		const [list,runs,decisions,kept] = await Promise.all([call('workflows'),call('runs?limit=100'),call('decisions'),call('flows')]);
+		Object.assign(live,{entries:list.workflows,projects:list.projects,schedules:list.schedules,verified:list.viewer.verified,runs:runs.runs.filter(r=>r.flow.startsWith('wf-')),decisions:decisions.decisions,flows:kept.flows.filter(f=>!list.workflows.some(w=>w.uid===f.flow)),allRuns:runs.runs,error:'',ready:true});
 		live.detail = shownRun ? await call('runs/'+enc(shownRun)) : null;
 	} catch (error) { live.error = error.message; }
 }
@@ -59,7 +59,7 @@ const ends = [['done','完了','completed'],['stopped','中止','cancelled'],['f
 const freshId = ()=>'s-'+crypto.randomUUID().slice(0,8);
 const personStep = role => ({id:freshId(),summary:'人が確かめる',decision:{role,command:'この内容で進めてよい',reason:'人が確かめてから進める',expiresMs:86400000},result:{approved:'@next',denied:'stopped',expired:'late'}});
 // The declaration does not say which outcome is the good one. Guess by name; the author sees and changes it.
-const goodNames = /^(ready|ok|done|succeeded|eligible|published|exact|formatted|accepted|recorded|registered|sent|valid|finished)$/;
+const goodNames = /^(ready|ok|done|succeeded|eligible|published|exact|formatted|accepted|recorded|registered|sent|valid|finished|answered)$/;
 function serviceStep(part,role,preset) {
 	const good = part.outcomes.find(o=>goodNames.test(o.name)) || part.outcomes[0];
 	const result = {failed:'failed',cancelled:'stopped',timed_out:'failed'};

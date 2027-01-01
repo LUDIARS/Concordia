@@ -12,6 +12,7 @@
 #include "cron/instructions.hpp"
 #include "cron/jobs.hpp"
 #include "http/cron_job_routes.hpp"
+#include "http/instruction_entrance.hpp"
 #include "http/instruction_routes.hpp"
 #include "proposals/domain.hpp"
 #include "shared/periodic.hpp"
@@ -46,6 +47,9 @@ public:
 	[[nodiscard]] http::InstructionRouteDeps instruction_routes();
 	[[nodiscard]] cron::Instructions& instructions() { return instructions_; }
 
+	//公開の入り口の後ろに置く専用の口を開く。設定が無ければ 0。設定の誤りと、開けないときは throw する
+	std::uint16_t open_entrance();
+
 	void start();
 	void stop();
 	void tick();
@@ -73,6 +77,7 @@ private:
 	std::vector<Fire> fires_;
 	std::vector<std::string> notices_;	//管制に届いていない知らせ
 	std::unique_ptr<shared::Periodic> tick_;
+	std::unique_ptr<http::InstructionEntrance> entrance_;	//最初に止める
 };
 
 } // namespace concordia::app

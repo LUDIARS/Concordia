@@ -110,7 +110,7 @@ std::optional<ContractError> read_peer(const Json& value, const std::string& pat
 	ObjectReader r(value, path, {"service", "host", "port", "keys", "subjects", "projects", "durableLedger"});
 	WirePeer peer;
 	peer.service = r.id("service");
-	if (peer.service == "revisor" || peer.service == "nexus" || peer.service == "session-runs") r.fail("service", "内蔵の提供者と同じ名前");
+	if (peer.service == "revisor" || peer.service == "nexus" || peer.service == "session-runs" || peer.service == kTaskService) r.fail("service", "内蔵の提供者と同じ名前");
 	if (std::ranges::contains(out.peers, peer.service, &WirePeer::service)) r.fail("service", "同じサービスが 2 つある");
 	peer.host = r.text("host");
 	peer.port = static_cast<std::uint16_t>(r.integer("port", 1, 65535));
@@ -152,7 +152,7 @@ std::optional<ContractError> read_wire(const Json& value, const fs::path& base, 
 }
 
 std::optional<ContractError> read_providers(const Json& value, Config& out) {
-	ObjectReader r(value, "config.providers", {"revisor", "nexus", "sessionRuns"});
+	ObjectReader r(value, "config.providers", {"revisor", "nexus", "sessionRuns", "agentTasks"});
 	const auto one = [&r](std::string_view key, std::set<std::string>& projects) {
 		const Json* provider = r.optional_member(key);
 		if (provider == nullptr) return;
@@ -169,6 +169,16 @@ std::optional<ContractError> read_providers(const Json& value, Config& out) {
 		out.job_owner = p.optional_id("owner").value_or("");
 		//確認なしで動かす範囲は、プロジェクトの名前で 1 つずつ書かせる
 		if (out.unattended_jobs && out.job_projects.contains("*")) p.fail("projects", "unattended を入れるときは、プロジェクトを名前で書く");
+		if (!p.ok()) r.adopt(*p.error());
+	}
+	if (const Json* tasks = r.optional_member("agentTasks")) {
+		ObjectReader p(*tasks, r.at("agentTasks"), {"projects", "agents", "maxPerDay", "unattended", "owner"});
+		//頼む文は外へ出るので、プロジェクトも相手も名前で 1 つずつ書かせる
+		out.task_projects = read_set(p, "projects", is_id, "プロジェクト");
+		out.task_rules.agents = read_set(p, "agents", cron::is_agent, "dots・duet・muse・grok・gemini");
+		out.task_rules.max_per_day = p.integer("maxPerDay", 1, 100);
+		if (p.has("unattended")) out.unattended_tasks = p.boolean("unattended");
+		out.task_owner = p.optional_id("owner").value_or("");
 		if (!p.ok()) r.adopt(*p.error());
 	}
 	return r.error();
@@ -247,6 +257,12 @@ bool same_file(const fs::path& a, const fs::path& b) {
 bool Config::has_role(const std::string& person, const std::string& role, const std::string& project) const {
 	return std::ranges::any_of(roles, [&](const RoleGrant& grant) {
 		return grant.person == person && grant.roles.contains(role) && (grant.projects.contains(project) || grant.projects.contains("*"));
+	});
+}
+
+bool Config::has_any_role(const std::string& person, const std::string& project) const {
+	return std::ranges::any_of(roles, [&](const RoleGrant& grant) {
+		return grant.person == person && !grant.roles.empty() && (grant.projects.contains(project) || grant.projects.contains("*"));
 	});
 }
 

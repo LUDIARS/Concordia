@@ -19,7 +19,7 @@ struct NewInstruction {
 	std::string title;
 	std::string body;
 	Json params;	//dedupe_key を含む
-	std::string job;
+	std::string job;	//定時ジョブの名前。空なら、見回りの送り直しと管制への投稿の外に置く (受領から 30 分で受け取り待ちへ戻すだけ)
 };
 struct Registered {
 	std::string id;
@@ -46,6 +46,12 @@ public:
 	Instructions(org::Store& store, std::function<std::int64_t()> now, std::function<std::string()> random);
 
 	Registered register_once(const NewInstruction& input);
+	//同じ dedupe_key の指令の ID。無ければ空
+	std::optional<std::string> find_key(const std::string& dedupe_key);
+	//まだ誰も受け取っていなければ、失敗として閉じる。受け取られた後なら何もしない。閉じた後に届いた返事は、別の結果として断る
+	bool close_pending(const std::string& id, const std::string& summary);
+	//終わっていなければ、失敗として閉じる (受け取られた後でも)。もう終わっていれば何もしない
+	bool close(const std::string& id, const std::string& summary);
 	std::vector<Json> poll(const std::string& agent, const std::string& status, std::int64_t limit);
 	Answer ack(const std::string& id, const std::string& agent);
 	Answer result(const std::string& id, const std::string& agent, const std::string& status, const std::string& summary, const std::optional<Json>& detail);
@@ -63,6 +69,7 @@ public:
 	std::optional<Json> mail_sweep(const std::string& dedupe_key, const std::function<Json()>& sweep);
 
 private:
+	bool close_if(const std::string& id, const std::string& summary, bool pending_only);
 	void requeue_stale();
 
 	org::Store& store_;

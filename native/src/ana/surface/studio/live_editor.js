@@ -1,6 +1,7 @@
 // Editor of one workflow of this Cc.
 const typeNames = {id:'名前・番号',positive:'1 以上の数',uint:'0 以上の数',bool:'はい・いいえ',commit:'コミット',hash:'SHA-256',time:'時刻',enum:'選択肢',entity:'対象',artifact:'成果物',text:'文'};
-const keyNames = {approved:'許可',denied:'拒否',expired:'答えの期限切れ',failed:'失敗',cancelled:'取消',timed_out:'時間切れ',finished:'終了','job-failed':'動いて失敗','launch-refused':'起動を断られた','not-allowed':'登録の範囲の外','not-started':'起動の前に終わった','start-not-seen':'始まったと分からない','stopped-elsewhere':'ほかで止められた'};
+const keyNames = {approved:'許可',denied:'拒否',expired:'答えの期限切れ',failed:'失敗',cancelled:'取消',timed_out:'時間切れ',finished:'終了','job-failed':'動いて失敗','launch-refused':'起動を断られた','not-allowed':'登録の範囲の外','not-started':'起動の前に終わった','start-not-seen':'始まったと分からない','stopped-elsewhere':'ほかで止められた',answered:'返事が来た','not-received':'受け取られなかった','no-reply':'返事が無い','task-failed':'できなかったと返った','previous-too-long':'前の返事が長くて渡せない'};
+const agentAsk = 'agent-task.request';	// the one part that takes words and waits for an outside agent
 const canInput = ['id','positive','uint','bool','commit','hash'];
 const stepLook = (s,ending) => ending ? ['check','standard','終わり'] : !s ? ['bolt','standard','はじめ'] : !s.ask ? ['person','owner','人の判断'] : pinned(partOf(s)) ? (delegated(partOf(s)) ? ['spark','ai','AI判断 ・ 委託'] : s.decision ? ['person','owner','人間承認'] : ['receipt','standard','プログラム']) : partOf(s)?.writes ? ['send','send','仕事を頼む'] : ['receipt','standard','読み取り'];
 const look = (pic,cls,text)=>tag('type '+cls,icon(pic),text);
@@ -44,7 +45,8 @@ function bindingRow(step,name,need) {
 	const value = !now ? '' : fixed ? 'const:' : kindOf+':'+now[kindOf];
 	const requestLabels={assigned:'割当先',alternate:'明示委託先',profile:'要求モデル','requested-provider':'指定プロバイダー',effort:'実行設定'};
 	const jobLabels={item:'対象',previous:'前の答え'};
-	const label = ((pinned(partOf(step)) && requestLabels[name])||(live.parts[work.project]?.presets[step.ask] && jobLabels[name])||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
+	const agentLabels={agent:'頼む相手',item:'対象',previous:'前の返事'};
+	const label = ((pinned(partOf(step)) && requestLabels[name])||(live.parts[work.project]?.presets[step.ask] && jobLabels[name])||(step.ask===agentAsk && agentLabels[name])||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
 	return el('label',{},label,select(label,[['','未接続'],...choices(step,need)],value,v=>{
 		const [source,...rest] = v.split(':');
 		if (!v) delete step.with[name]; else step.with[name] = {[source]:rest.join(':')};
@@ -196,7 +198,7 @@ function stepCard(step,i) {
 			back.length>0 && tag('branch',back.map(([k,to])=>(keyNames[k]||k)+' → '+numbered(work.steps.findIndex(s=>s.id===to)+1)+' に戻る').join(' ・ ')))];
 }
 function liveEditor() {
-	if (!work) return div('wrap narrow',div('bar',el('h1',{},'エディター'),btn('新規作成',createWork,'main','add')),div('sheet','新しく作るか、定義一覧から開いてください。'));
+	if (!work) return div('wrap narrow',div('bar',el('h1',{},'エディター'),btn('新規作成',createWork,'main','add')),div('sheet','新しく作るか、ワークフロー一覧から開いてください。'));
 	const entry = live.entries.find(e=>e.uid===work.uid);
 	const n = live.problems.length;
 	return div('wrap',div('bar heading',div('inline',el('h1',{},tag('group',work.group+'/'),work.title),btn('名前を変更',renameWork,'ghost small'),

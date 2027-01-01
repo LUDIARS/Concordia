@@ -64,7 +64,7 @@ def exercise(browser, url, dest, width):
         expect(dialog.get_by_label('既定の要求モデル child-a')).to_have_value('full')
         shot('settings')
         click('閉じる',dialog)
-        click('定義一覧')
+        click('ワークフロー一覧')
         click('シートを取込')
         bad=json.loads((HERE/'sample-count.json').read_text())
         bad['definition']['states'][0]['with']['pin']['const']='a'*64
@@ -113,7 +113,7 @@ def exercise(browser, url, dest, width):
             sheet=json.loads((HERE/(stem+'.json')).read_text())
             name=sheet['group']+'/'+sheet['title']
             for attempt in (1,2):
-                click('定義一覧')
+                click('ワークフロー一覧')
                 card=p.locator('.sheet').filter(has_text=name).first
                 click('始める',card)
                 for field,v in values.items():

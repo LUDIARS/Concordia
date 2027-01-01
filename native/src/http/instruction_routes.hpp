@@ -10,6 +10,8 @@
 
 #include <lapilli/http/server.hpp>
 
+#include <set>
+
 namespace concordia::http {
 
 struct InstructionRouteDeps {
@@ -17,6 +19,8 @@ struct InstructionRouteDeps {
 	std::string public_host;	//CONCORDIA_INSTRUCTIONS_PUBLIC_HOST。空ならトンネル由来のヘッダーだけで見分ける
 	std::function<std::optional<std::string>()> token;	//設定 agent_instructions.intake_token。要求のたびに読む
 	std::function<void(const std::string&)> log;
+	std::set<std::string> only_agents;	//ここに無い名前は断る。空なら許可リストの全員
+	bool trust_loopback = true;	//同じ機械から直に来た要求を、鍵なしで通すか
 };
 
 //この口の道でなければ nullopt

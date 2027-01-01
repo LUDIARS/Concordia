@@ -49,6 +49,10 @@ Json parsed(const Json& text) {
 	return lapilli::json::try_parse(text.get<std::string>()).value_or(Json(nullptr));
 }
 std::optional<Json> find(org::Tx& tx, const std::string& id) { return tx.first("SELECT * FROM agent_instructions WHERE id = ?", {id}); }
+std::optional<std::string> id_of_key(org::Tx& tx, const std::string& key) {
+	const auto row = tx.first("SELECT id FROM agent_instructions WHERE json_valid(params) AND json_extract(params, '$.dedupe_key') = ? ORDER BY created_at ASC, id ASC LIMIT 1", {key});
+	return row ? std::optional(row->at("id").get<std::string>()) : std::nullopt;
+}
 
 Json state_json(const Json& row) {
 	return Json{{"id", row.at("id")}, {"agent", row.at("agent")}, {"type", row.at("type")}, {"title", row.at("title")}, {"status", row.at("status")}, {"createdAt", row.at("created_at")},
@@ -87,20 +91,33 @@ Registered Instructions::register_once(const NewInstruction& input) {
 	auto stamp = iso_seconds(now);
 	std::erase_if(stamp, [](char c) { return c == '-' || c == ':'; });
 	return store_.write([&](org::Tx& tx) -> Registered {
-		if (const auto old = tx.first("SELECT id FROM agent_instructions WHERE json_valid(params) AND json_extract(params, '$.dedupe_key') = ? ORDER BY created_at ASC, id ASC LIMIT 1", {key})) {
-			return {old->at("id").get<std::string>(), false};
-		}
+		if (const auto old = id_of_key(tx, key)) return {*old, false};
 		for (int attempt = 0; attempt < 5; ++attempt) {
 			const auto id = "inst:" + input.agent + ":" + stamp + ":" + random_();
 			if (find(tx, id)) continue;
 			tx.exec("INSERT INTO agent_instructions (id, agent, type, title, body, params, status, created_at) VALUES (?, ?, 'run_task', ?, ?, ?, 'pending', ?)",
 				{id, input.agent, input.title, input.body, lapilli::json::stringify(input.params), iso_seconds(now)});
-			tx.exec("INSERT INTO cron_agent_deliveries (instruction_id, job, sends, last_sent_at) VALUES (?, ?, 1, ?)", {id, input.job, now});
+			if (!input.job.empty()) tx.exec("INSERT INTO cron_agent_deliveries (instruction_id, job, sends, last_sent_at) VALUES (?, ?, 1, ?)", {id, input.job, now});
 			return {id, true};
 		}
 		throw std::runtime_error("instruction id collision");
 	});
 }
+
+std::optional<std::string> Instructions::find_key(const std::string& dedupe_key) {
+	return store_.read([&](org::Tx& tx) { return id_of_key(tx, dedupe_key); });
+}
+
+bool Instructions::close_if(const std::string& id, const std::string& summary, bool pending_only) {
+	const auto at = iso_seconds(now_());
+	const std::string open = pending_only ? "status = 'pending'" : "status IN ('pending', 'acked')";
+	return store_.write([&](org::Tx& tx) {
+		return tx.exec("UPDATE agent_instructions SET status = 'failed', finished_at = ?, result_summary = ?, result_detail = ? WHERE id = ? AND " + open,
+			{at, summary, canonical_json(Json{{"closed_by", "concordia"}}), id}) == 1;
+	});
+}
+bool Instructions::close_pending(const std::string& id, const std::string& summary) { return close_if(id, summary, true); }
+bool Instructions::close(const std::string& id, const std::string& summary) { return close_if(id, summary, false); }
 
 void Instructions::requeue_stale() {
 	const auto now = now_();

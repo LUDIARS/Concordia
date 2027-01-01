@@ -68,8 +68,8 @@ const storage = () => {
 	return {getItem:k=>kept.has(k)?kept.get(k):null,setItem:(k,v)=>{kept.set(k,String(v));},removeItem:k=>{kept.delete(k);}};
 };
 
-// base: the test host. Returns the globals for the page's script and the document to look at.
-export function openPage(base) {
+// base: the test host. hash: the part of the address after '#', with the sign. Returns the globals for the page's script and the document to look at.
+export function openPage(base,hash='') {
 	const document = new Element('#document',null);
 	document.nodeName = '#document';
 	Object.assign(document,{activeElement:null,hidden:false,createElement:name=>new Element(name,document),createElementNS:(_,name)=>new Element(name,document),createTextNode:data=>new Text(data),
@@ -79,8 +79,10 @@ export function openPage(base) {
 	document.append(main,document.createElement('dialog'));
 	const timers = [];
 	const window = {scrollTo() {},addEventListener() {}};
-	const globals = {document,window,Node,console,URL,Blob,TextDecoder,TextEncoder,structuredClone,crypto:webcrypto,setTimeout,clearTimeout,CSS:{escape:v=>v.replace(/["\\]/g,'\\$&')},
+	const location = {pathname:'/ana/workflows',search:'',hash};
+	const history = {replaceState(_,__,to) {location.hash=to.includes('#')?to.slice(to.indexOf('#')):'';}};
+	const globals = {document,window,location,history,Node,console,URL,Blob,TextDecoder,TextEncoder,structuredClone,crypto:webcrypto,setTimeout,clearTimeout,CSS:{escape:v=>v.replace(/["\\]/g,'\\$&')},
 		sessionStorage:storage(),localStorage:storage(),navigator:{locks:{request:(_,run)=>run()}},matchMedia:()=>({matches:false,addEventListener() {}}),
 		fetch:(path,options={})=>fetch(base+path,{...options,headers:{...options.headers,'sec-fetch-site':'same-origin'}}),setInterval:run=>{timers.push(run); return timers.length;}};
-	return {globals,document,tick:()=>Promise.all(timers.map(run=>run()))};
+	return {globals,document,location,tick:()=>Promise.all(timers.map(run=>run()))};
 }

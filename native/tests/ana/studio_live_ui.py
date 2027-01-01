@@ -2,13 +2,16 @@
 
 Run with Python Playwright, Chromium and the path to concordia_ana_studio_test_host. An optional second path receives screenshots.
 """
+import json
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 JOB = "撮影"
+ARTICLE = Path(__file__).parents[2] / "examples" / "workflows" / "officina-article.json"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -36,6 +39,58 @@ def answer_words(page, row):
         row.get_by_text(words, exact=False).nth(2).wait_for(timeout=15000)
         assert links.count() == 0
     page.unroute("**/v1/ana/**")
+
+
+def article(page, name, click, fits, shot):
+    """The sheet we hand out: an outside agent does two steps, and a person reads what came back."""
+    dialog = page.locator("dialog")
+    sheet = json.loads(ARTICLE.read_text())
+    sheet["group"] = name  # one server serves every screen size
+    click("ワークフロー一覧")
+    click("シートを取込")
+    dialog.get_by_label("定義シート").set_input_files({"name": "officina-article.json", "mimeType": "application/json", "buffer": json.dumps(sheet).encode()})
+    click("親で検査して編集", dialog)
+    page.get_by_text("今の接続で動かせる").wait_for()
+    page.locator(".card").nth(1).click()
+    assert page.get_by_label("頼みの文").input_value().startswith("Officina更新の記事の材料を集める")
+    fits()
+    shot("article-step")
+    click("保存")
+    click("保存して動かせるようにする")
+    card = page.locator(".entry", has_text=name + "/" + sheet["title"])
+    card.get_by_text("動かせる ・ v1").wait_for()
+    who = card.locator(".outline li")
+    assert who.count() == 5, who.count()
+    assert who.nth(0).inner_text().endswith("dots") and "reviewer が決める" in who.nth(2).inner_text()
+    card.get_by_text("まだ動かしていません。").wait_for()
+    click("始める", card)
+    dialog.get_by_label("since ／ 名前・番号").first.fill("a" * 40)
+    dialog.get_by_label("この実行の名前").first.fill(name + " article")
+    click("1件を始める")
+    row = page.locator(".run", has_text=name + " article")
+    ask = row.locator(".confirm", has_text="この記事を載せてよい")
+    ask.wait_for(timeout=30000)
+    fits()
+    shot("article-read")
+    click("返事を読む", ask)
+    dialog.get_by_text("正しさは確かめていません", exact=False).wait_for()
+    dialog.get_by_text("<b>太字にはならない</b>", exact=False).wait_for()  # shown as words, never rendered
+    assert dialog.locator(".words b, .words a").count() == 0
+    fits()
+    shot("article-reply")
+    click("閉じる", dialog)
+    click("ワークフロー一覧")
+    card.get_by_text("答え待ち 1 件").wait_for()
+    fits()
+    shot("article-list")
+    click("実行を見る", card)
+    click("許可", row)
+    row.locator(".confirm", has_text="AIノートに置いて公開した").wait_for(timeout=15000)
+    click("許可", row)
+    row.locator(".runHeader", has_text="完了").wait_for(timeout=15000)
+    print("an outside agent wrote, a person read and decided")
+
+
 def exercise(page, url, name, shots):
     failures = []
     page.on("pageerror", lambda err: failures.append(str(err)))
@@ -153,6 +208,8 @@ def exercise(page, url, name, shots):
 
     # Nothing lives in the browser: a reload shows the same.
     page.reload()
+    row.first.wait_for()  # the address keeps the list and the run that were open
+    click("ワークフロー一覧")
     card = page.locator(".sheet", has_text="release/" + name)
     card.get_by_text("動かせる ・ v1").wait_for()
     click("編集", card)
@@ -239,7 +296,7 @@ def exercise(page, url, name, shots):
     print("a registered job ran through the ledger")
 
     # A step asks in words, and the next one gets the place of the answer.
-    click("定義一覧")
+    click("ワークフロー一覧")
     click("新規作成")
     click("作る", dialog)
     for nth in range(2):
@@ -283,11 +340,13 @@ def exercise(page, url, name, shots):
     row.locator(".runHeader", has_text="完了").wait_for(timeout=15000)
     print("two steps asked in words, and the answer's place was handed on")
 
+    article(page, name, click, fits, shot)
+
     click("見本")
     page.get_by_text("模擬専用").wait_for()
     fits()
     click("この Cc")
-    card.wait_for()
+    page.locator(".sheet", has_text="ask-" + name).wait_for()
     assert phone or page.locator(".mobile").count() == 0
     assert not failures, failures
 

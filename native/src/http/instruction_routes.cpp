@@ -134,9 +134,13 @@ Query read_query(const ServerRequest& request, bool history) {
 	return out;
 }
 
+bool admits(const InstructionRouteDeps& deps, const std::string& agent) { return deps.only_agents.empty() || deps.only_agents.contains(agent); }
+ServerResponse not_admitted() { return refuse({403, "agent_not_allowed", "この口から取りに来てよい相手に入っていません"}); }
+
 ServerResponse ack(const InstructionRouteDeps& deps, const ServerRequest& request, const std::string& id) {
 	const auto body = read_body(request, ack_schema());
 	if (!body.value) return body.refused;
+	if (!admits(deps, body.value->at("agent").get<std::string>())) return not_admitted();
 	const auto answer = deps.instructions->ack(id, body.value->at("agent").get<std::string>());
 	if (answer.outcome == Outcome::not_found) return refuse({404, "not_found", kNotFound});
 	if (answer.outcome == Outcome::conflict) return refuse({409, "already_finished", "この指令は " + answer.status + " で終わっています。 ack は送り直さず次の指令へ進んでください"});
@@ -148,6 +152,7 @@ ServerResponse result(const InstructionRouteDeps& deps, const ServerRequest& req
 	const auto body = read_body(request, result_schema());
 	if (!body.value) return body.refused;
 	const auto text = [&](const char* key) { return body.value->at(key).get<std::string>(); };
+	if (!admits(deps, text("agent"))) return not_admitted();
 	const auto answer = deps.instructions->result(id, text("agent"), text("status"), text("summary"), body.value->contains("detail") ? std::optional(body.value->at("detail")) : std::nullopt);
 	if (answer.outcome == Outcome::not_found) return refuse({404, "not_found", kNotFound});
 	if (answer.outcome == Outcome::conflict) return refuse({409, "result_conflict", "この指令には別の結果 (" + answer.status + ") が記録済みです。 同じ結果の再送だけが受け付けられます"});
@@ -188,7 +193,7 @@ bool key_matches(const InstructionRouteDeps& deps, const ServerRequest& request)
 ServerResponse answer(const InstructionRouteDeps& deps, const ServerRequest& request, const std::string& rest) {
 	const auto parts = path_segments(rest);
 	const web_sso::HeaderReader header = [&request](std::string_view name) { return request.header(name); };
-	const bool local = federation::is_loopback_address(request.remote_address) && !forwarded_request(request) && !web_sso::is_public_request(deps.public_host.empty() ? std::string_view("\n") : std::string_view(deps.public_host), header);
+	const bool local = deps.trust_loopback && federation::is_loopback_address(request.remote_address) && !forwarded_request(request) && !web_sso::is_public_request(deps.public_host.empty() ? std::string_view("\n") : std::string_view(deps.public_host), header);
 	const bool get = request.method == "GET";
 	const bool post = request.method == "POST";
 	if ((post && parts.empty()) || (get && parts.size() == 1)) {
@@ -201,6 +206,7 @@ ServerResponse answer(const InstructionRouteDeps& deps, const ServerRequest& req
 	if (get && parts.empty()) {
 		const auto query = read_query(request, false);
 		if (query.refusal) return refuse(*query.refusal);
+		if (!admits(deps, *query.agent)) return not_admitted();
 		return json_response(200, Json{{"data", Json{{"instructions", deps.instructions->poll(*query.agent, *query.status, query.limit)}}}});
 	}
 	if (get && parts.size() == 1 && parts[0] == "history") {

@@ -439,6 +439,7 @@ add_library(concordia_core STATIC
 	src/http/cron_job_routes.cpp
 	src/http/director_routes.cpp
 	src/http/instruction_routes.cpp
+	src/http/instruction_entrance.cpp
 	src/http/reaction_routes.cpp
 	src/http/owner_entry_routes.cpp
 	src/http/service_status_routes.cpp

@@ -53,6 +53,16 @@ lapilli::http::Handler CronRuntime::wrap(lapilli::http::Handler next) {
 	};
 }
 
+std::uint16_t CronRuntime::open_entrance() {
+	if (!deps_.env) return 0;
+	const auto config = http::read_entrance_config(*deps_.env);
+	if (!config) throw std::runtime_error(config.error());
+	if (!*config) return 0;
+	if (!deps_.enabled) throw std::runtime_error("CONCORDIA_AGENT_ENTRANCE_URL needs CONCORDIA_CRON_AGENTS=1");
+	entrance_ = std::make_unique<http::InstructionEntrance>(**config, instruction_routes());
+	return entrance_->start();
+}
+
 void CronRuntime::start() {
 	if (!deps_.enabled || tick_) return;
 	using namespace std::chrono_literals;
@@ -61,6 +71,7 @@ void CronRuntime::start() {
 	tick_->start();
 }
 void CronRuntime::stop() {
+	if (entrance_) entrance_->stop();
 	if (tick_) tick_->stop();
 }
 

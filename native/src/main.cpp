@@ -3224,6 +3224,7 @@ int main(int argc, char** argv) {
 			ana_deps.loops_page = loops_runtime != nullptr;
 			ana_deps.fronts_page = front_config.has_value();
 			ana_deps.jobs = session_run_runtime ? &session_run_runtime->ledger() : nullptr;
+			ana_deps.inbox = cron_runtime && cron_runtime->routes().enabled ? &cron_runtime->instructions() : nullptr;
 			ana_deps.owner = mode.owner_cernere_user_id.value_or("");
 			ana_deps.log = log;
 			//判定の記録は、試行の番号がランナーに渡るまで受けない (spec/feature/harness-ledger.md 第 5 章)
@@ -3285,6 +3286,14 @@ int main(int argc, char** argv) {
 			std::cerr << "concordia: federation listener on port " << bound << " (task distribution only)\n";
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << error.what() << "\n";
+			return 1;
+		}
+	}
+	if (cron_runtime) {
+		try {
+			if (const auto bound = cron_runtime->open_entrance()) std::cerr << "concordia: agent entrance on 127.0.0.1:" << bound << " (instructions only, key required)\n";
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: agent entrance: " << error.what() << "\n";
 			return 1;
 		}
 	}

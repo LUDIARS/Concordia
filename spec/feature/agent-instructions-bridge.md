@@ -184,6 +184,30 @@ AI プレイテスト受け口 `/v1/events/playtest-review` の公開経路は�
 5. 外から確かめる: 鍵なし 401、鍵ありの poll 200、`POST /v1/instructions` は 403。
 6. ローテーション: 鍵を入れ替えたら、Cc の鍵・Muse と dots のコネクタ・Ingenium の設定を同時に直す (どれか 1 つでも古いと 401)。
 
+### C++ 版の専用の口 (2027-01-01)
+
+「dotsが直接見に来る」。AWS に置く C++ 版は、画面と同じ待受を外へ出さず、指令の口だけの待受をもう 1 つ開く (`native/src/http/instruction_entrance.hpp`)。
+
+- 127.0.0.1 の別の port で待ち、`GET /v1/instructions` と `POST /v1/instructions/:id/{ack,result}` だけに答える。画面・管理・登録・履歴・依頼の口は、鍵や管理トークンがあっても 404。入り口の設定を間違えても、ほかの口は出ない。
+- `Host` が公開の名前と違う要求と、`Origin` の付いた要求 (ブラウザ) は断る。
+- 同じ機械から来ても、いつも鍵が要る (CC-INST-INV-06 の鍵と比べ方)。入り口が同じ機械から渡してくるので、番地では信用しない。
+- 開けた相手 (既定は `dots`) だけが読める。ほかの相手の名前では、鍵が合っても 403。
+
+| 設定 | 内容 |
+|---|---|
+| `CONCORDIA_AGENT_ENTRANCE_URL` | 公開の URL (`https://名前`)。この名前の要求だけを受ける |
+| `CONCORDIA_AGENT_ENTRANCE_PORT` | 127.0.0.1 で待つ port。入り口だけがここへ渡す |
+| `CONCORDIA_AGENT_ENTRANCE_AGENTS` | 開ける相手。既定は `dots` |
+
+どれか 1 つでも欠けるか形が違えば、起動を断る。`CONCORDIA_CRON_AGENTS=1` が要る。どちらも書かなければ開かない。
+
+入り口の nginx のひな形は `native/deploy/agent-entrance.conf.in`。CloudFront が付ける合言葉の無い要求と、3 つの道のほかを、Cc に渡す前に断り、続けざまの要求は 429 で断る。記録に見出し・本文・問い合わせの値を書かない。
+
+**まだ決まっていない事: 相手をどう確かめるか。** 人の画面は Cernere のパスキーで入るが (「で認証はCr」)、dots はパスキーを押せない。今の実装は、上の共用の鍵 1 本を使う。
+相手ごとに、Cernere で入った管理者が期限付きのトークンを出す形 ([ワーカーの入り口](worker-gate.md) §3 と同じ) にすると、だれが出したかが残り、1 つだけ止められる。どちらにするかは持ち主が決める。
+
+確かめ方: `connect_agent_tasks` (CTest) と `native/tests/e2e/agent_article.mjs` (本物の実行ファイルと nginx、偽の CloudFront と dots)。
+
 ## 指令チャンネルと Web の画面
 
 2026-11-23 neco 指示「Museへの指令を見れる場所と、回答を記録するチャンネルを用意する」。人が「出した指令」と「回答」を見る場所。どちらも表示だけで、ここから指令は出せない (登録は `POST /v1/instructions`)。

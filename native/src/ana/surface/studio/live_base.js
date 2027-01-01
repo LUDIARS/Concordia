@@ -1,7 +1,7 @@
 // Workflows of this Cc. The server owns versions, permission and runs; nothing here is kept in the browser.
 let mode = cc ? 'cc' : 'sample';
 const tokenKey = 'concordia-admin-token';
-const live = {entries:[],projects:[],schedules:false,verified:false,parts:{},runs:[],decisions:[],detail:null,problems:[],error:'',ready:false};
+const live = {entries:[],projects:[],schedules:false,verified:false,parts:{},runs:[],decisions:[],detail:null,problems:[],notices:[],error:'',ready:false};
 let work = null, picked = 'start', shownRun = null, checking = 0;
 const enc = encodeURIComponent;
 function token(value) {
@@ -73,7 +73,7 @@ function needDecision(step,role) {
 	step.decision = {role,command:step.summary,reason:'頼む前に人が確かめる',expiresMs:86400000};
 	Object.assign(step.result,{denied:'stopped',expired:'late'});
 }
-const emptyWork = (project,role)=>({project,uid:'',baseRev:0,group:'作成中',title:'新しいワークフロー',inputs:[{name:'target',type:'id'}],outputs:[],steps:[personStep(role)],ends:ends.map(([id,summary,end])=>({id,summary,end})),criteria:[]});
+const emptyWork = (project,role)=>({project,uid:'',baseRev:0,group:'作成中',title:'新しいワークフロー',inputs:[{name:'target',type:'id'}],texts:{},outputs:[],steps:[personStep(role)],ends:ends.map(([id,summary,end])=>({id,summary,end})),criteria:[]});
 function definitionOf(d) {
 	const used = new Set();
 	const steps = d.steps.map((step,i)=>{
@@ -84,6 +84,8 @@ function definitionOf(d) {
 	});
 	const out = {inputs:Object.fromEntries(d.inputs.map(({name,...f})=>[name,{required:true,...f}])),initial:d.steps[0]?.id || 'done',
 		states:steps.concat(d.ends.filter(e=>used.has(e.id))),criteria:d.criteria.filter(c=>d.steps.some(s=>s.id===c.state))};
+	const words = steps.flatMap(s=>Object.values(s.with||{})).map(b=>b.text).filter(Boolean);
+	if (words.length) out.texts = Object.fromEntries(words.map(name=>[name,d.texts[name]]));
 	if (d.once) out.once = d.once;
 	if (d.every) out.every = d.every;
 	if (d.outputs.length) out.outputs = Object.fromEntries(d.outputs.map(({name,...o})=>[name,typedOutput(o)]));
@@ -102,7 +104,7 @@ function workOf(entry,version) {
 	const spare = ends.filter(([id,,end])=>!saved.some(e=>e.end===end || e.id===id)).map(([id,summary,end])=>({id,summary,end}));
 	return {project:entry.project,uid:entry.uid,baseRev:entry.latest,group:version.group,title:version.title,once:flow.start.once,every:flow.start.every,
 		outputs:Object.entries(flow.outputs||{}).map(([name,o])=>({name,...o})),
-		inputs:Object.entries(flow.inputs).map(([name,f])=>({name,...f})),steps,ends:saved.concat(spare),criteria:flow.criteria};
+		texts:{...flow.texts},inputs:Object.entries(flow.inputs).map(([name,f])=>({name,...f})),steps,ends:saved.concat(spare),criteria:flow.criteria};
 }
 const bodyOf = d => ({project:d.project,group:d.group.normalize('NFKC').trim(),title:d.title.normalize('NFKC').trim(),definition:definitionOf(d),...(d.uid && {uid:d.uid,baseRev:d.baseRev})});
 
@@ -133,9 +135,11 @@ async function recheck() {
 		const found = await call('workflows/check',bodyOf(work));
 		if (mine!==checking) return;
 		live.problems = found.problems;
+		live.notices = found.notices;
 	} catch (error) {
 		if (mine!==checking) return;
 		live.problems = error.problems?.length ? error.problems : [{path:'',message:error.message}];
+		live.notices = [];
 	}
 	if (!typing()) draw();
 }

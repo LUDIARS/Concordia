@@ -59,6 +59,8 @@ Outcome inspect(const ScanInput& input, const actio::Binding& binding) {
 		check();
 		for (const auto& entry : classify_triage_tasks(tasks, input.now_ms)) {
 			out.project.entries.push_back({entry.task.id, entry.task.title, entry.category, entry.reason});
+			//サービスとしての紐付けは書けない。押しても反映できない整理案と確認の行は作らず、分類だけを載せる
+			if (binding.service()) continue;
 			if (entry.category == TriageCategory::review) {
 				out.confirmation.items.push_back({entry.task.id, entry.task.title, entry.task.revision, entry.task.prs});
 			}

@@ -6,9 +6,9 @@ name: native
 on:
   push:
     branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8, claude/cpp-p8-rest, "cpp/**"]
-    paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+    paths: ["native/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   pull_request:
-    paths: ["native/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+    paths: ["native/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   workflow_dispatch:
 
 permissions:
@@ -63,7 +63,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      # 画面も同じコミットの物を 1 組に入れる。型の検査は ci.yml がする
+      # 画面も同じコミットの物を 1 組に入れる
       - name: 画面を作る (web/dist)
         run: |
           npm --prefix web ci
@@ -94,6 +94,23 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
           compression-level: 0
+
+  web:
+    # C++ の組み立てを待たずに分かるよう、分けて走らせる
+    name: Web types and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      # Node の型を使う試験 1 つは、その型の部品が入っていないので見ない (試験としては走る)
+      - run: npm --prefix web exec --offline -- tsc --noEmit -p web/tsconfig.ci.json
+      - run: npm --prefix web test
 
   linux-clang:
     # 規約 (RULE_CODE_CPP §C4.11) が想定するもう 1 つのコンパイラ。std::expected が要るので clang は 19 以上

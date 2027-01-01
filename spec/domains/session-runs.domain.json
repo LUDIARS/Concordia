@@ -14,7 +14,7 @@
       "pathPattern": "^native/tests/session_runs_support\\.hpp$"
     },
     {
-      "pathPattern": "^native/tests/e2e/session_run_loop\\.mjs$"
+      "pathPattern": "^native/tests/e2e/(?:session_run_loop|worker_control)\\.mjs$"
     }
   ],
   "cardTemplate": "Summarise the \"session-runs\" domain: which registration allowed the run, whether a key was issued or why not, who holds the run, and what is unknown and waits for a person.",

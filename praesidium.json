@@ -524,6 +524,31 @@
       ]
     },
     {
+      "file": "native/src/ana/connect/job_runs.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
       "file": "native/src/ana/connect/task_conditions.cpp",
       "standard": "c++23",
       "includes": [
@@ -561,12 +586,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -607,12 +634,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -722,12 +751,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -745,12 +776,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -1021,12 +1054,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -1113,12 +1148,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -1136,12 +1173,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -1159,12 +1198,39 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
+      "file": "native/src/ana/surface/workflow_routes.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -1349,6 +1415,31 @@
         "odeum-json-3-11-3",
         "odeum-openssl-3",
         "odeum-boost-1-87-0"
+      ]
+    },
+    {
+      "file": "native/src/ana/workflows/book.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -3128,6 +3219,31 @@
         "odeum-json-3-11-3",
         "odeum-openssl-3",
         "odeum-boost-1-87-0"
+      ]
+    },
+    {
+      "file": "native/src/control_view/board.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -5556,6 +5672,31 @@
       ]
     },
     {
+      "file": "native/src/harness_ledger/ledger.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
       "file": "native/src/http/access.cpp",
       "standard": "c++23",
       "includes": [
@@ -6720,6 +6861,31 @@
       ]
     },
     {
+      "file": "native/src/http/session_run_routes.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
       "file": "native/src/http/setup_routes.cpp",
       "standard": "c++23",
       "includes": [
@@ -7361,12 +7527,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -10613,6 +10781,81 @@
       ]
     },
     {
+      "file": "native/src/session_runs/catalog.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
+      "file": "native/src/session_runs/contract.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
+      "file": "native/src/session_runs/ledger.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
       "file": "native/src/settings/apply.cpp",
       "standard": "c++23",
       "includes": [
@@ -12760,6 +13003,32 @@
       ]
     },
     {
+      "file": "native/tests/ana/connect_job_runs_test.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src",
+        "native/tests"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
       "file": "native/tests/ana/contract_catalog_test.cpp",
       "standard": "c++23",
       "includes": [
@@ -12823,12 +13092,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -13072,6 +13343,32 @@
       ]
     },
     {
+      "file": "native/tests/ana/studio_host.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src",
+        "native/tests"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
       "file": "native/tests/ana/surface_cards_test.cpp",
       "standard": "c++23",
       "includes": [
@@ -13111,12 +13408,14 @@
         "BOOST_ASIO_NO_DEPRECATED"
       ],
       "packages": [
-        "lp-33c28e78dea6",
-        "lp-sqlite-33c28e78dea6",
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
         "lr-bf6e494bb709",
         "odeum-json-3-11-3",
         "odeum-openssl-3",
-        "odeum-boost-1-87-0"
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -13165,6 +13464,32 @@
         "odeum-json-3-11-3",
         "odeum-openssl-3",
         "odeum-boost-1-87-0"
+      ]
+    },
+    {
+      "file": "native/tests/ana/surface_workflows_test.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src",
+        "native/tests"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -13791,6 +14116,32 @@
         "odeum-json-3-11-3",
         "odeum-openssl-3",
         "odeum-boost-1-87-0"
+      ]
+    },
+    {
+      "file": "native/tests/control_view_test.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src",
+        "native/tests"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -14571,6 +14922,32 @@
         "odeum-json-3-11-3",
         "odeum-openssl-3",
         "odeum-boost-1-87-0"
+      ]
+    },
+    {
+      "file": "native/tests/harness_ledger_test.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src",
+        "native/tests"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
       ]
     },
     {
@@ -15725,6 +16102,32 @@
     },
     {
       "file": "native/tests/session_chat_test.cpp",
+      "standard": "c++23",
+      "includes": [
+        "native/src",
+        "native/tests"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS",
+        "BOOST_ERROR_CODE_HEADER_ONLY",
+        "BOOST_ASIO_NO_DEPRECATED"
+      ],
+      "packages": [
+        "lp-1e0376759104",
+        "lp-sqlite-1e0376759104",
+        "lr-bf6e494bb709",
+        "odeum-json-3-11-3",
+        "odeum-openssl-3",
+        "odeum-boost-1-87-0",
+        "pt-32659970a4f9",
+        "celeritas-5d125355e3b2"
+      ]
+    },
+    {
+      "file": "native/tests/session_runs_flow_test.cpp",
       "standard": "c++23",
       "includes": [
         "native/src",

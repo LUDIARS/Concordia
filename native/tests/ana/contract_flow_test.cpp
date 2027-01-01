@@ -91,3 +91,27 @@ LAPILLI_TEST("a person-only state branches on approved, denied and expired") {
 		{"result", {{"approved", "done"}, {"denied", "verify-failed"}, {"expired", "verify-failed"}}}});
 	LAPILLI_CHECK_EQ(all(check(value)), std::string());
 }
+
+LAPILLI_TEST("written words stay in the definition and go only where they are declared") {
+	const auto with_text = [](const Json& texts, const Json& binding) {
+		return [texts, binding](Json& f) {
+			f["texts"] = texts;
+			if (!binding.is_null()) f["states"][0]["with"]["artifact"] = binding;
+		};
+	};
+	LAPILLI_CHECK(refuses(with_text({{"ask", "頼む"}}, {{"text", "ask"}}), "文を受け取る値ではない"));
+	LAPILLI_CHECK(refuses(with_text({{"ask", "頼む"}}, nullptr), "使っていない文"));
+	LAPILLI_CHECK(refuses(with_text(Json::object(), {{"text", "ask"}}), "文が無い"));
+	LAPILLI_CHECK(refuses(with_text({{"ask", ""}}, {{"text", "ask"}}), "16 KiB"));
+	LAPILLI_CHECK(refuses(with_text({{"ask", std::string("a\0b", 3)}}, {{"text", "ask"}}), "16 KiB"));
+	LAPILLI_CHECK(refuses(with_text({{"ask", std::string(16 * 1024 + 1, 'x')}}, {{"text", "ask"}}), "16 KiB"));
+	LAPILLI_CHECK(refuses([](Json& f) { f["inputs"]["words"] = {{"type", "text"}, {"required", false}}; }, "はじめの値にできない"));
+	//改行のある文は書ける。文が変われば、定義のダイジェストも変わる
+	auto one = fixture("flow-record-build");
+	with_text({{"ask", "1 行目\n2 行目"}}, {{"text", "ask"}})(one);
+	auto two = one;
+	two["texts"]["ask"] = "1 行目\n3 行目";
+	LAPILLI_CHECK(parse_flow(one).has_value());
+	LAPILLI_CHECK(parse_flow(one)->digest != parse_flow(two)->digest);
+	LAPILLI_CHECK_EQ(parse_flow(one)->texts.begin()->second, std::string("1 行目\n2 行目"));
+}

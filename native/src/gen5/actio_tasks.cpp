@@ -111,6 +111,11 @@ ActioTaskResult ActioGen5TaskWriter::create(const EnabledProject& project, const
 		result.reason = kRegistrationUnreadable;
 		return result;
 	}
+	if (binding.service()) {
+		//公開モードの Actio はサービスの書き込みを受けない。待っても変わらないので繰り返さない
+		result.reason = "この Actio の紐付けは読み取りだけです";
+		return result;
+	}
 	std::optional<std::string> assignee = project.config.actio_assignee;
 	if (!assignee && binding.team_id && !binding.team_id->empty() && binding.local()) assignee = binding.owner_id;
 	Json body = Json::object();

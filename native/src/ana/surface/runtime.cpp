@@ -6,6 +6,7 @@
 #include "ana/surface/cards.hpp"
 #include "ana/wire/tls_client.hpp"
 #include "ana/wire/wire_provider.hpp"
+#include "control_view/board.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
 
@@ -125,12 +126,15 @@ void Runtime::add_builtin() {
 	}
 	if (!config_.job_projects.empty()) {
 		if (deps_.jobs == nullptr) throw std::runtime_error("ana: 提供者 sessionRuns には実行の台帳が要る (CONCORDIA_SESSION_RUNS=1)");
+		if (!deps_.owner.empty() && !config_.job_owner.empty() && deps_.owner != config_.job_owner) throw std::runtime_error("ana: providers.sessionRuns.owner が、この Cc の持ち主と違う");
+		const auto owner = deps_.owner.empty() ? config_.job_owner : deps_.owner;
+		if (config_.unattended_jobs && owner.empty()) throw std::runtime_error("ana: 登録した仕事を起動するには、持ち主が要る (providers.sessionRuns.owner)");
 		JobRunsDeps options;
 		options.ledger = deps_.jobs;
-		options.owner_started = [this](const std::string& id) {
+		options.owner_started = [this, owner](const std::string& id) {
 			std::optional<Run> run;
 			read([&](LedgerTx& tx) { run = ledger::run(tx, id); });
-			return run && !deps_.owner.empty() && run->requester == deps_.owner;
+			return run && !owner.empty() && run->requester == owner;
 		};
 		options.place_of = [this](const std::string& id) {
 			std::optional<session_runs::WorkflowAttempt> place;
@@ -148,11 +152,23 @@ void Runtime::add_builtin() {
 			});
 			return place;
 		};
+		options.text_of = [this](const std::string& id, const std::string& hash) {
+			std::optional<std::string> text;
+			read([&](LedgerTx& tx) {
+				const auto kick = ledger::kick(tx, id);
+				const auto run = kick ? ledger::run(tx, kick->run) : std::nullopt;
+				const auto raw = run ? ledger::flow_json(tx, run->flow_digest) : std::nullopt;
+				const auto flow = raw ? parse_flow(*raw) : std::unexpected(ContractError{});
+				if (!flow) return;
+				if (const auto found = flow->texts.find(hash); found != flow->texts.end()) text = found->second;
+			});
+			return text;
+		};
 		options.now = deps_.now;
 		options.new_id = new_id;
 		jobs_ = std::make_shared<JobRuns>(open_db(config_), std::move(options));
-		add({std::string(kJobService), jobs_, {std::string(kJobStart)}, config_.job_projects, deps_.approved_jobs, deps_.registered_jobs},
-			deps_.approved_jobs || deps_.registered_jobs ? "" : "画面からの起動を開くかが決まるまで、頼まない");
+		add({std::string(kJobService), jobs_, {std::string(kJobStart)}, config_.job_projects, false, config_.unattended_jobs},
+			config_.unattended_jobs ? "" : "仕事の起動は、設定で開いていない (providers.sessionRuns.unattended)");
 	}
 }
 
@@ -176,6 +192,18 @@ void Runtime::add_wire() {
 }
 
 void Runtime::take_over() { engine_->begin(new_id("cc")); }
+
+Json Runtime::control() {
+	if (!deps_.control) return control_view::board(nullptr, nullptr, deps_.now());
+	return deps_.control([this](const std::string& id) {
+		bool ended = false;
+		read([&](LedgerTx& tx) {
+			const auto run = ledger::run(tx, id);
+			ended = run && is_terminal(run->status);
+		});
+		return ended;
+	});
+}
 
 void Runtime::start() {
 	take_over();

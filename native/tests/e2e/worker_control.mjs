@@ -14,11 +14,12 @@ import { free_port } from './cernere.mjs';
 import { ask_worker, Entrance, listening } from './worker_fixture.mjs';
 
 process.umask(0o077);
-const dir = mkdtempSync('/tmp/cc-control-');
+const dir = mkdtempSync(join(process.env.TMPDIR || '/tmp','cc-control-'));
 const [parent, worker] = process.argv.slice(2).map(x => resolve(x));
 const hash = data => createHash('sha256').update(data).digest('hex');
 const random = () => randomBytes(32).toString('hex');
 const admin = random(), site = 'head-office', endpoint = join(dir, 'worker.sock');
+const localKeys = process.argv[4] === '--local-secrets';
 const auth = {'x-concordia-admin-token':admin};
 const port = await free_port(), gate = await free_port(), federation = await free_port();
 const began = performance.now();
@@ -59,10 +60,18 @@ try {
   const box = randomBytes(32).toString('base64'), runSecret=random();
   secrets.push(box,runSecret);
   start('parent',parent,{CONCORDIA_MODE:'org',CONCORDIA_HOST:'127.0.0.1',CONCORDIA_PORT:String(port),
-    CONCORDIA_DB_CREATE:'1',CONCORDIA_DB_PATH:join(dir,'db/cc.db'),CONCORDIA_SECRET_KEY:box,CONCORDIA_ADMIN_TOKEN:admin,
+    CONCORDIA_DB_CREATE:'1',CONCORDIA_DB_PATH:join(dir,'db/cc.db'),...(localKeys ? {CONCORDIA_LOCAL_SECRETS_DIR:join(dir,'keys')}
+      : {CONCORDIA_SECRET_KEY:box,CONCORDIA_ADMIN_TOKEN:admin,CONCORDIA_SESSION_RUN_SECRET:runSecret}),
     CONCORDIA_FEDERATION_LISTEN:'1',CONCORDIA_FEDERATION_LISTEN_HOST:'127.0.0.1',CONCORDIA_FEDERATION_LISTEN_PORT:String(federation),
-    CONCORDIA_SESSION_RUNS:'1',CONCORDIA_SESSION_RUN_SECRET:runSecret,CONCORDIA_SESSION_RUN_EPOCH_PATH:join(dir,'epoch/epoch.json'),
+    CONCORDIA_SESSION_RUNS:'1',CONCORDIA_SESSION_RUN_EPOCH_PATH:join(dir,'epoch/epoch.json'),
     CONCORDIA_WORKER_GATE_URL:entrance.url,CONCORDIA_WORKER_GATE_PORT:String(gate),CONCORDIA_LOCAL_WORKER_ENROLLMENT:'1'});
+  if (localKeys) {
+    await until('keys',async()=>existsSync(join(dir,'keys/parent.keys')));
+    const slots = readFileSync(join(dir,'keys/parent.keys'),'utf8').split('\n').slice(2,5);
+    if (slots.length !== 3 || slots.some(x=>!/^[0-9a-f]{64}$/.test(x))) throw Error('key store');
+    secrets.push(...slots);
+    auth['x-concordia-admin-token'] = slots[0];
+  }
   await until('parent',async()=>Boolean((await request('/v1/session-runs/ledger')).ledgerEpoch));
   const epoch=(await request('/v1/session-runs/ledger')).ledgerEpoch;
   const binds=listening(children[0].pid);

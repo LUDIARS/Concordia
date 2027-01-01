@@ -50,7 +50,7 @@ def exercise(browser, url, dest, width):
         p.get_by_label('ワーカー',exact=True).select_option('child-a')
         p.get_by_label('仕事',exact=True).select_option('revisor.review')
         click('次の合成イベント')
-        expect(p.get_by_text('失敗 ・ 65%')).to_be_visible()
+        expect(p.get_by_text('試験FAIL ・ 65%')).to_be_visible()
         expect(p.get_by_text('理由 ・ schema-mismatch')).to_be_visible()
         shot('failure')
         click('証跡 artifact-3')

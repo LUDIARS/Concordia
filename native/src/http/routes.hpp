@@ -47,6 +47,7 @@
 //   /v1/nexus/settings …  各自の Nexus の設定を、持ち主が認める (http/nexus_settings_routes.hpp。計画の決定 90)
 //   GET /v1/nexus/{gate-facts|pr-state}  各自の Nexus の編集ゲートが読む事実 (http/gate_facts_routes.hpp。P9)
 //   /v1/admin/worker-tokens … ワーカーに渡すトークン (http/worker_token_routes.hpp)
+//   GET /v1/admin/service-states・/v1/admin/review-orders …  離れた所の Revisor の様子と審査の頼み (http/review_order_routes.hpp)
 //   /v1/session-runs …・/v1/nexus/session-runs …・/v1/admin/session-runs …  クラウドのセッションで 1 回だけ動かす台帳 (http/session_run_routes.hpp)
 //   /v1/nexus/proposals …・/v1/dictionary-proposals …・/v1/shared-memories …  辞書の更新の提案 (http/change_proposal_routes.hpp。P9)
 //   /v1/chat/sessions …・GET /v1/chat/requests/:id  動いているセッションとの会話。拠点の持ち主本人だけ (http/session_chat_routes.hpp。P9)
@@ -93,6 +94,7 @@
 #include "http/reaction_routes.hpp"
 #include "http/service_status_routes.hpp"
 #include "http/session_chat_routes.hpp"
+#include "http/review_order_routes.hpp"
 #include "http/session_run_routes.hpp"
 #include "http/worker_token_routes.hpp"
 #include "http/pr_routes.hpp"
@@ -165,6 +167,7 @@ struct RouteDeps {
 	WorkRouteDeps work;	//各自の Nexus が報告する作業 (決定 71)
 	GateFactsRouteDeps gate_facts;	//各自の Nexus の編集ゲートが読む事実 (決定 88)
 	WorkerTokenRouteDeps worker_tokens;	//ワーカーに渡すトークン。CONCORDIA_WORKER_GATE_URL のときだけ
+	ReviewOrderRouteDeps review_orders;	//離れた所の Revisor の様子と審査の頼み。どちらも旗を入れた時だけ
 	SessionRunRouteDeps session_runs;	//クラウドのセッションで 1 回だけ動かす台帳。CONCORDIA_SESSION_RUNS=1 のときだけ
 	SessionChatRouteDeps session_chat;	//動いているセッションとの会話 (決定 83)。relay が無ければ 503
 	ChangeProposalRouteDeps change_proposals;	//Nexus からの辞書の更新の提案 (決定 71)

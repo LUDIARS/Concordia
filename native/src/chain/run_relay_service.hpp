@@ -50,6 +50,8 @@ public:
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> think{};
 		//オートループの頼み (契約 cc-loop/1)。ここでは読まない
 		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> loop{};
+		//審査の頼みの台帳 (review_relay::Ledger::answer)。ここでは読まない
+		std::function<session_runs::CallAnswer(const std::string& worker, const std::string& body)> review{};
 	};
 	explicit RunRelayService(Options options) : options_(std::move(options)) {}
 

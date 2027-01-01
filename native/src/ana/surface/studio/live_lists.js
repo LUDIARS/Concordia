@@ -8,6 +8,7 @@ async function openWork(next) {
 			picked = work.steps[0]?.id || 'start';
 			unfolded = !narrow.matches;
 			live.problems = [];
+			live.notices = [];
 			navigate('エディター');
 			recheck();
 		} catch (error) { failed(error); }
@@ -55,7 +56,7 @@ function saveWork() {
 		} catch (error) { await refresh(); draw(); failed(error); }
 	};
 	show('新しい版を保存',div('bar',el('strong',{},pathOf(work)),tag('pill','v'+(work.baseRev+1)+' ・ '+work.project)),stepLines(body.definition),
-		live.problems.map(p=>div('issue',where(p),p.message)),div('soft',clean?'「動かせるようにする」を選ぶと、次に始める 1 件からこの版を使います。進行中の実行は前の版のまま続きます。':'直す所があるので、保存だけできます。',!publishes && ' 動かす版を決めるのは、workflow-publisher の役割の人です。'),
+		[...live.problems,...live.notices].map(p=>div('issue',where(p),p.message)),div('soft',clean?'「動かせるようにする」を選ぶと、次に始める 1 件からこの版を使います。進行中の実行は前の版のまま続きます。':'直す所があるので、保存だけできます。',!publishes && ' 動かす版を決めるのは、workflow-publisher の役割の人です。'),
 		div('actions',btn('キャンセル',close),btn('保存だけ',()=>send(false),'','save'),btn('保存して動かせるようにする',()=>send(true),'main','check',{disabled:!clean || !publishes})));
 }
 async function versionsOf(entry) {
@@ -112,9 +113,9 @@ async function startWork(entry) {
 	} catch (error) { failed(error); }
 }
 function entryCard(entry) {
-	const state = !entry.active ? tag('soft','動かせる版なし') : entry.startable ? tag('valid',icon('check'),'動かせる ・ v'+entry.active) : tag('issue','いまは動かせない ・ v'+entry.active);
+	const state = !entry.active ? tag('soft','動かせる版なし') : entry.startable ? entry.notices.length ? tag('issue','登録に無い仕事がある ・ v'+entry.active) : tag('valid',icon('check'),'動かせる ・ v'+entry.active) : tag('issue','いまは動かせない ・ v'+entry.active);
 	return div('sheet',div('bar',div('',el('strong',{},pathOf(entry)),div('soft',entry.project+' ・ 最新 v'+entry.latest+' ・ '+stamp(Date.parse(entry.updatedAt)))),state),
-		entry.problems?.map(p=>div('issue',p.message)),
+		[...entry.problems || [],...entry.notices || []].map(p=>div('issue',p.message)),
 		entry.nextAt && div('soft','次は '+stamp(Date.parse(entry.nextAt))+' に始まる'),entry.scheduleNote && div('issue',entry.scheduleNote),
 		div('actions',entry.active>0 && entry.canPublish && btn('止める',()=>show('新しい実行を止める',pathOf(entry)+' の新しい実行を受けなくします。進行中の実行は続きます。',div('actions',btn('キャンセル',close),btn('止める',()=>change(entry,'stop',{}),'danger'))),'ghost'),
 			btn('版',()=>versionsOf(entry),'','list'),btn('編集',()=>editLatest(entry),'','eye'),btn('始める',()=>startWork(entry),'main','play',{disabled:!entry.startable})));
@@ -137,17 +138,23 @@ function replay(r) {
 		try { const {run} = await call('runs/'+enc(r.id)+'/again',{startKey}); close(); openRun(run.id); } catch (error) { failed(error); }
 	},'main','play')));
 }
+// The text is read on the jobs page only, which also checks who may read it; here is just the way there.
+function answerPart(place,request,kept) {
+	const said = {expired:'答えの文は、期限が過ぎて消えています。',problem:'答えの文は取れませんでした。場所から読んでください。'}[kept?.state];
+	return [div('soft place','答えの場所: '+place),said && div('soft',said),
+		kept?.state==='kept' && div('inline',el('a',{href:'/session-runs?request='+enc(request)},'答えを読む'),tag('soft',(kept.cut?'先頭だけ残っています。':'')+'正しさは確かめていません。'))];
+}
 function runDetail(r) {
 	const d = live.detail;
 	if (d?.run.id!==r.id) return div('history',tag('soft','読み込んでいます。'));
 	const open = live.decisions.filter(x=>x.run===r.id);
-	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
+	return div('history',open.map(x=>div('confirm',el('strong',{},x.command),div('',x.reason),x.request.filter(q=>!['pin','digest-a','digest-b'].includes(q.name)).map(q=>q.answerOf?answerPart(q.value,q.answerOf,q.kept):pair(q.name,q.value)),div('soft',x.then.allow),div('soft',x.then.deny),
 			x.canAnswer?div('actions',btn('拒否',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'deny'})),btn('許可',()=>act('decisions/'+enc(x.id),{rev:x.rev,choice:'allow'}),'main','check')):
 				live.verified?div('soft',x.role+' の役割の人が答えます。'):div('actions',btn('本人の確認をして答える',askToken,'main','person')))),
 		d.run.replayOf && div('soft','前の実行を、同じ版と同じ入力でもう一度動かしたもの'),
 		d.outputs.length>0 && [el('h3',{},'返した値'),d.outputs.map(o=>pair(o.name,o.value))],
 		el('h3',{},'工程'),el('ol',{class:'list'},d.steps.map(s=>el('li',{},div('bar',s.text,tag('soft',(s.current?(s.end?'ここで終わった':'いまここ'):s.visits?'通った':'まだ')+(s.visits>1?' ・ '+s.visits+' 周':'')))))),
-		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+k.outcome:'')+(k.error?' ・ '+k.error:''))))))],
+		d.kicks.length>0 && [el('h3',{},'サービスへの依頼'),el('ol',{class:'list'},d.kicks.map(k=>el('li',{},div('bar',k.actionText||k.stateText,tag('soft',k.text+(k.outcome?' ・ '+(keyNames[k.outcome]||k.outcome):'')+(k.error?' ・ '+(keyNames[k.error]||k.error):''))),k.agentSummary && div('soft',k.agentSummary),k.agentUnknown && div('soft','不明: '+k.agentUnknown),k.answerPlace && answerPart(k.answerPlace,k.request,k.kept))))],
 		div('actions',el('a',{href:'/ana#run='+enc(r.id)},'運営で詳しく見る'),d.canReplay && btn('同じ入力でもう一度',()=>replay(r),'','play'),!r.finishedAt && r.status!=='cancelling' && btn('取り消す',()=>act('runs/'+enc(r.id)+'/cancel',{}),'ghost danger')));
 }
 function runRow(r) {
@@ -167,7 +174,7 @@ function drawLive() {
 	const label = at?.getAttribute('aria-label'), run = at?.closest('[data-run]')?.dataset.run;
 	const caret = at?.tagName==='INPUT' && at.type==='text' ? [at.selectionStart,at.selectionEnd] : null;
 	root.replaceChildren(topBar(tag('soft',live.verified?'本人と確かめられています':''),!live.verified && live.ready && btn('本人の確認',askToken,'','person'),
-			canView() && page!=='エディター' && page!=='管制ビュー' && btn('管制ビュー',showBoard),page==='エディター' && work && live.verified && work.steps.some(s=>delegated(partOf(s))) && btn('子の設定',workerDirectory),page==='エディター' && work && btn('シートを書出',exportSheet),page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
+			page==='エディター' && work && live.verified && work.steps.some(s=>delegated(partOf(s))) && btn('子の設定',workerDirectory),page==='エディター' && work && btn('シートを書出',exportSheet),page==='エディター' && work && btn('保存',saveWork,'main','save',{disabled:!work.dirty && !!work.uid})),
 		live.error && div('wrap narrow',div('issue',live.error)),page==='管制ビュー'?controlBoard():page==='エディター'?liveEditor():page==='定義一覧'?liveDefinitions():liveRuns());
 	const back = label ? root.querySelector('[aria-label="'+CSS.escape(label)+'"]') : run && root.querySelector('[data-run="'+run+'"] button');
 	back?.focus({preventScroll:true});
@@ -178,12 +185,12 @@ if (cc) {
 	refresh().then(draw);
 	setInterval(async ()=>{
 		if (document.hidden || mode!=='cc' || page==='エディター' || typing()) return;
-		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot]);
+		const before = JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,...boardSeen()]);
 		await refresh();
 		if (page==='管制ビュー' && canView()) {
-			try {await boardUpdate();} catch(e) {live.error=e.message;control.snapshot=null;control.services=[];}
+			try {await boardUpdate();} catch(e) {live.error=e.message;forgetBoard();}
 		}
-		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,control.services,control.snapshot])!==before) draw();
+		if (!typing() && JSON.stringify([live.entries,live.runs,live.decisions,live.detail,live.verified,live.error,...boardSeen()])!==before) draw();
 	},5000);
 	window.addEventListener('beforeunload',e=>{if (work?.dirty) e.preventDefault();});
 }

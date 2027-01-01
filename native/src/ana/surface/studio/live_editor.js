@@ -1,6 +1,6 @@
 // Editor of one workflow of this Cc.
-const typeNames = {id:'名前・番号',positive:'1 以上の数',uint:'0 以上の数',bool:'はい・いいえ',commit:'コミット',hash:'SHA-256',time:'時刻',enum:'選択肢',entity:'対象',artifact:'成果物'};
-const keyNames = {approved:'許可',denied:'拒否',expired:'答えの期限切れ',failed:'失敗',cancelled:'取消',timed_out:'時間切れ',finished:'終了'};
+const typeNames = {id:'名前・番号',positive:'1 以上の数',uint:'0 以上の数',bool:'はい・いいえ',commit:'コミット',hash:'SHA-256',time:'時刻',enum:'選択肢',entity:'対象',artifact:'成果物',text:'文'};
+const keyNames = {approved:'許可',denied:'拒否',expired:'答えの期限切れ',failed:'失敗',cancelled:'取消',timed_out:'時間切れ',finished:'終了','job-failed':'動いて失敗','launch-refused':'起動を断られた','not-allowed':'登録の範囲の外','not-started':'起動の前に終わった','start-not-seen':'始まったと分からない','stopped-elsewhere':'ほかで止められた'};
 const canInput = ['id','positive','uint','bool','commit','hash'];
 const stepLook = (s,ending) => ending ? ['check','standard','終わり'] : !s ? ['bolt','standard','はじめ'] : !s.ask ? ['person','owner','人の判断'] : pinned(partOf(s)) ? (delegated(partOf(s)) ? ['spark','ai','AI判断 ・ 委託'] : s.decision ? ['person','owner','人間承認'] : ['receipt','standard','プログラム']) : partOf(s)?.writes ? ['send','send','仕事を頼む'] : ['receipt','standard','読み取り'];
 const look = (pic,cls,text)=>tag('type '+cls,icon(pic),text);
@@ -19,15 +19,32 @@ function choices(step,need) {
 	if (need.type==='enum') out.push(...need.values.map(v=>['const:'+v,v]));
 	return out;
 }
+//頼みの文は定義の中に置き、段は名前で指す。読める長さと字は、台帳の検査がこの段の注意として返す
+function wordsRow(step,name) {
+	const box = el('textarea',{'aria-label':'頼みの文',rows:6,maxlength:8000,autocomplete:'off'});
+	box.value = work.texts[step.with[name]?.text] || '';
+	box.oninput = ()=>{
+		if (box.value.trim()) {step.with[name]={text:step.id}; work.texts[step.id]=box.value;} else delete step.with[name];
+		changed(false);
+	};
+	return el('label',{},'頼みの文',box);
+}
+//段が選んだ登録
+const jobOf = step => live.parts[work.project]?.presets[step.ask]?.find(p=>Object.entries(p.with).every(([k,v])=>step.with[k]?.const===undefined || step.with[k].const===v));
+const jobInputs = ['task','item','previous'];
 function bindingRow(step,name,need) {
 	const now = step.with[name];
+	const job = jobOf(step);
+	if (job && jobInputs.includes(name) && !now && !job.inputs.includes(name)) return null;	//この登録は受けない
+	if (need.type==='text') return wordsRow(step,name);
 	if (pinned(partOf(step)) && ['pin','digest-a','digest-b'].includes(name))
 		return name==='pin'?fold('固定版と入出力',false,pre({subject:step.ask,pin:now?.const,needs:partOf(step)?.needs,outcomes:partOf(step)?.outcomes})):null;
 	const kindOf = now && Object.keys(now)[0];
 	const fixed = kindOf==='const' && need.type==='id';
 	const value = !now ? '' : fixed ? 'const:' : kindOf+':'+now[kindOf];
 	const requestLabels={assigned:'割当先',alternate:'明示委託先',profile:'要求モデル','requested-provider':'指定プロバイダー',effort:'実行設定'};
-	const label = (requestLabels[name]||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
+	const jobLabels={item:'対象',previous:'前の答え'};
+	const label = ((pinned(partOf(step)) && requestLabels[name])||(live.parts[work.project]?.presets[step.ask] && jobLabels[name])||name)+' ／ '+(typeNames[need.type]||need.type)+(need.required===false?'（省ける）':'');
 	return el('label',{},label,select(label,[['','未接続'],...choices(step,need)],value,v=>{
 		const [source,...rest] = v.split(':');
 		if (!v) delete step.with[name]; else step.with[name] = {[source]:rest.join(':')};
@@ -42,13 +59,24 @@ function targetRow(step,key) {
 	const part = partOf(step);
 	const again = step.repoll?.on.includes(key);
 	if (part && !part.writes && part.outcomes.some(o=>o.name===key)) options.push(['@again','間を空けて読み直す']);
-	const label = (keyNames[key]||key)+'のとき';
+	const why = Boolean(part?.errors.includes(key));
+	if (why) options.push(['@same','「失敗」と同じ']);
+	const label = (why?'失敗のうち「'+(keyNames[key]||key)+'」':keyNames[key]||key)+'のとき';
 	return [el('label',{},label,select(label,options,again?'@again':step.result[key],v=>{
 		const on = (step.repoll?.on||[]).filter(k=>k!==key);
-		if (v==='@again') {on.push(key); step.result[key]='failed';} else step.result[key]=v;
+		if (v==='@same') delete step.result[key];
+		else if (v==='@again') {on.push(key); step.result[key]='failed';} else step.result[key]=v;
 		if (on.length) step.repoll = {everyMs:60000,maxRounds:10,exceeded:'waiting-person',reason:'waiting',...step.repoll,on}; else delete step.repoll;
 		changed();
 	}))];
+}
+//失敗のわけのうち、まだ「失敗」とまとめて進む物
+function splitRow(step) {
+	const left = (partOf(step)?.errors||[]).filter(k=>!step.result[k]);
+	return left.length>0 && el('label',{},'失敗のわけで分ける',select('失敗のわけで分ける',[['','分けない'],...left.map(k=>[k,keyNames[k]||k])],'',k=>{
+		if (k) step.result[k]=step.result.failed;
+		changed();
+	}));
 }
 const number = (label,value,min,max,update)=>{
 	const node = el('input',{type:'number','aria-label':label,value,min,max,step:1});
@@ -113,8 +141,9 @@ async function addStep(at) {
 }
 //登録した仕事を選んだ段は、値が全部決まっている。開いて見せるのは、読みたいときだけ
 const registeredJob = (step,part) => Boolean(part && live.parts[work.project].presets[part.subject] && !issuesOf(step.id).length);
+const takesWords = step => Boolean(jobOf(step)?.inputs.includes('task'));
 const jobText = step => ['service','operation','profile','target'].map(k=>step.with[k]?.const).filter(Boolean).join(' ・ ');
-const issuesOf = id => live.problems.filter(p=>p.path.startsWith('flow.outputs')?id==='end':id==='start'?!work.steps.some(s=>s.id===stepOf(p.path)):stepOf(p.path)===id);
+const issuesOf = id => [...live.problems,...live.notices].filter(p=>p.path.startsWith('flow.outputs')?id==='end':id==='start'?!work.steps.some(s=>s.id===stepOf(p.path)):stepOf(p.path)===id);
 // A redraw keeps what the author has opened or closed.
 const folds = new Map();
 function section(name,open,...kids) {
@@ -138,15 +167,15 @@ function stepDetail() {
 		ending && section('終わったときに返す値',true,outputsPart()),
 		step?.ask && part && step.version!==part.version && btn('つながっている版（'+part.version+'）に替える',()=>{step.version=part.version; changed();},'','check'),
 		step && el('label',{},'要約',input('要約',step.summary,80,v=>{step.summary=v; changed(false);})),
-		step?.ask && section('渡す値',!registeredJob(step,part),pair('頼む先',(part?.service||'つながっていない')+' ・ '+step.ask),part && !part.usable && div('issue',part.why),
-			part ? Object.entries(part.needs).map(([name,need])=>bindingRow(step,name,need)) : null),
+		step?.ask && section('渡す値',!registeredJob(step,part) || takesWords(step),pair('頼む先',(part?.service||'つながっていない')+' ・ '+step.ask),part && !part.usable && div('issue',part.why),
+			part ? Object.entries(part.needs).sort(([,a],[,b])=>(b.type==='text')-(a.type==='text')).map(([name,need])=>bindingRow(step,name,need)) : null),
 		step?.decision && section(step.ask?'頼む前の人の確認':'人の判断',true,decisionPart(step)),
 		step?.ask && !part?.confirm && btn(step.decision?'人の確認を外す':'頼む前に人が確かめる',()=>{
 			if (step.decision) {delete step.decision; delete step.result.denied; delete step.result.expired;}
 			else needDecision(step,live.parts[work.project]?.roles[0] || 'operator');
 			changed();
 		},'ghost','person'),
-		step && section('結果ごとの進み方',true,Object.keys(step.result).map(k=>targetRow(step,k)),
+		step && section('結果ごとの進み方',true,Object.keys(step.result).map(k=>targetRow(step,k)),splitRow(step),
 			step.repoll && [number('読み直す間（秒）',step.repoll.everyMs/1000,1,86400,v=>{step.repoll.everyMs=v*1000; changed();}),number('読み直す回数',step.repoll.maxRounds,1,1000,v=>{step.repoll.maxRounds=v; changed();})],
 			loop && number('このステップに入れる回数の上限',step.maxVisits||3,2,1000,v=>{step.maxVisits=v; changed();})),
 		step && section('技術詳細',false,pre(definitionOf(work).states[at])),
@@ -172,7 +201,7 @@ function liveEditor() {
 	const n = live.problems.length;
 	return div('wrap',div('bar heading',div('inline',el('h1',{},tag('group',work.group+'/'),work.title),btn('名前を変更',renameWork,'ghost small'),
 			tag('pill',work.project),tag('pill',work.uid?'v'+work.baseRev+(work.dirty?' を編集中':''):'未保存'),entry?.active>0 && tag('pill','動かせる版 v'+entry.active)),
-			!mayEdit(work.project)?tag('soft','見るだけの状態'):n?tag('issue',n+' 件の直す所'):tag('valid',icon('check'),'今の接続で動かせる')),
+			!mayEdit(work.project)?tag('soft','見るだけの状態'):n?tag('issue',n+' 件の直す所'):live.notices.length?tag('issue','登録に無い仕事がある'):tag('valid',icon('check'),'今の接続で動かせる')),
 		div('grid',div('column',div('bar',title('ワークフロー'),tag('soft',work.steps.length+' ステップ')),stepCard(null,0),work.steps.map((s,i)=>stepCard(s,i+1)),endCard()),
 			!narrow.matches && stepDetail()));
 }

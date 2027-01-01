@@ -108,6 +108,7 @@ void add_auto_loop(std::vector<Operation>& out) {
 void add_session_runs(std::vector<Operation>& out) {
 	out.push_back(read("session-runs", "status", "/v1/admin/session-runs", "クラウドのセッションで 1 回だけ動かす台帳 (世代・起動先・登録したワークフロー・最近の要求と理由)"));
 	out.push_back(read("session-runs", "workers", "/v1/admin/worker-tokens", "公開の道でつなぐワーカーの一覧 (名前・任せた拠点・トークンを出した人と期限・最後に使った時刻・つながっているか)"));
+	out.push_back(web_only(read("session-runs", "answer", "/v1/admin/session-runs/requests/:id/answer", "頼んだ仕事の答えの文 (残っている物だけ)", {in_path("id")}), "人が画面で読む物。書かれた指示に、別の AI を従わせない"));
 	constexpr const char* kSignedIn = "Cernere でログインした管理者の画面からだけ。端末からは concordia-cli worker-token で頼み、画面で許す";
 	out.push_back(web_only(human("session-runs", "issue-worker-token", "POST", "/v1/admin/worker-tokens", "ワーカーのトークンを出す"), kSignedIn));
 	out.push_back(web_only(human("session-runs", "rotate-worker-token", "POST", "/v1/admin/worker-tokens/:worker/rotate", "ワーカーのトークンを入れ替える。前の物は 1 時間だけ残る", {in_path("worker", 64)}), kSignedIn));
@@ -119,6 +120,13 @@ void add_session_runs(std::vector<Operation>& out) {
 		{in_path("id"), body(choice("conclusion", {"succeeded", "failed", "not_started"}))}));
 	out.push_back(human("session-runs", "restored", "POST", "/v1/admin/session-runs/ledger/restored", "DB を前の控えに戻したと届ける。台帳は止まる"));
 	out.push_back(human("session-runs", "resume", "POST", "/v1/admin/session-runs/ledger/resume", "DB を戻した後の照合が済んだので、台帳を再開する"));
+}
+
+//頼むのは、本文が大きいので CLI には出さない (口へ直に送る)
+void add_review_relay(std::vector<Operation>& out) {
+	out.push_back(read("review-relay", "states", "/v1/admin/service-states", "各環境のワーカーが送った、離れた所の Revisor などの状態の写し (そろっているか・いつ見た物か・中身)"));
+	out.push_back(read("review-relay", "list", "/v1/admin/review-orders", "離れた所の Revisor への審査の頼みと、その結果の一覧"));
+	out.push_back(read("review-relay", "get", "/v1/admin/review-orders/:id", "審査の頼み 1 件", {in_path("id")}));
 }
 
 void add_loops(std::vector<Operation>& out) {
@@ -210,6 +218,7 @@ const std::vector<Operation>& catalog() {
 		add_prs(out);
 		add_auto_loop(out);
 		add_session_runs(out);
+		add_review_relay(out);
 		add_loops(out);
 		add_projects(out);
 		add_records(out);

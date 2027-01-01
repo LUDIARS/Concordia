@@ -3,7 +3,9 @@
 #include "chain/runtime.hpp"
 #include "chain/worker_listen.hpp"
 #include "fake_cernere.hpp"
+#include "harness_ledger/ledger.hpp"
 #include "session_runs_support.hpp"
+#include "state_mirror_support.hpp"
 #include "worker/config.hpp"
 #include "worker/relay_control.hpp"
 
@@ -239,7 +241,7 @@ LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由
 			taken.emplace_back(name);
 			if (name == "CONCORDIA_SERVICE_LINK_KEY") return "key";
 			if (name == "CONCORDIA_WORKER_TARGET_CREDENTIALS") return targets;
-			if (name.starts_with("CC_NOTION_TOKEN_")) return std::nullopt;
+			if (name.starts_with("CC_NOTION_TOKEN_") || name == "CONCORDIA_WORKER_REVISOR_TOKEN") return std::nullopt;
 			return credential.empty() ? std::nullopt : std::optional(credential);
 		});
 	};
@@ -247,7 +249,7 @@ LAPILLI_TEST("ワーカーの設定は、足りなければ名前だけの理由
 	LAPILLI_CHECK(config.has_value());
 	LAPILLI_CHECK_EQ(config->name, std::string("concordia_worker_a"));
 	LAPILLI_CHECK(std::get<worker::Config::Tailnet>(config->route).control.remote_only);
-	LAPILLI_CHECK(taken == (std::vector<std::string>{"CONCORDIA_SERVICE_LINK_KEY", "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL", "CONCORDIA_WORKER_TARGET_CREDENTIALS", "CONCORDIA_WORKER_TOKEN", "CC_NOTION_TOKEN_TEAM_DISCUSSION", "CC_NOTION_TOKEN_KNOWLEDGE_FLOW"}));
+	LAPILLI_CHECK(taken == (std::vector<std::string>{"CONCORDIA_SERVICE_LINK_KEY", "CONCORDIA_WORKER_EXCHANGE_CREDENTIAL", "CONCORDIA_WORKER_TARGET_CREDENTIALS", "CONCORDIA_WORKER_TOKEN", "CONCORDIA_WORKER_REVISOR_TOKEN", "CC_NOTION_TOKEN_TEAM_DISCUSSION", "CC_NOTION_TOKEN_KNOWLEDGE_FLOW"}));
 	LAPILLI_CHECK(config->target_credentials == (std::map<std::string, std::string>{{"cloud-a", kSecret}}));
 	for (const std::string& bad : {std::string("cloud-a"), "=" + kSecret, std::string("cloud-a=short"), "a=" + kSecret + ",a=" + kSecret, "a=" + kSecret + ","}) {
 		targets = bad;
@@ -284,4 +286,58 @@ LAPILLI_TEST("Tailscale の道でも、状態と判定の記録は、それぞ�
 	LAPILLI_CHECK_EQ(taken.status, 200);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(taken.body).at("from").get<std::string>(), world.service);
 	LAPILLI_CHECK_EQ(lapilli::json::parse(world.client->put(RelayCall::Harness, "{}").body).at("error").get<std::string>(), std::string("harness_not_kept"));
+}
+
+LAPILLI_TEST("判定の記録は、子と管制の接続を通って台帳に残り、つながり直した送り直しでも 1 件のまま") {
+	World world;
+	test::TempDb files;
+	harness_ledger::Ledger ledger(files.open(),
+		{.assigned = [&](const harness_ledger::AttemptKey& key) { return key == harness_ledger::AttemptKey{"ars", world.service, world.service, "run-1", "build", 1}; }, .now_ms = [] { return test::kMirrorStart; }});
+	world.control->run_relay()->attach({.ledger = world.runs.ledger.get(), .sites = &world.runs.net.sites,
+		.harness = [&](const std::string& worker, const std::string& body) { return ledger.take(worker, body); }});
+	world.cernere.grant(world.service, {kRunRelayScope, kHarnessPutScope});
+	world.settle();
+	Json batch{{"schemaVersion", 1}, {"kind", "events"}, {"orgId", "ars"}, {"environmentId", world.service}, {"workerId", world.service}, {"workflowRunId", "run-1"}, {"nodeId", "build"}, {"attempt", 1},
+		{"events", Json::array({Json{{"eventId", "e1"}, {"evaluationId", "v1"}, {"ruleId", "no-main-push"}, {"sequence", 1}, {"observedAt", shared::format_iso_ms(test::kMirrorStart)}, {"severity", "error"},
+			{"decision", "deny"}, {"summary", "main への直接の push を止めた"}, {"evidenceRef", nullptr}}})}};
+	for (int i = 0; i < 2; ++i) {
+		const auto answer = world.client->put(RelayCall::Harness, batch.dump());
+		LAPILLI_CHECK_EQ(answer.status, 200);
+		LAPILLI_CHECK_EQ(lapilli::json::parse(answer.body), (Json{{"acked", 1}, {"conflicts", 0}}));
+		world.connect();
+	}
+	LAPILLI_CHECK_EQ(ledger.events({.workflow_run_id = "run-1"}).size(), std::size_t{1});
+	batch["attempt"] = 2;
+	LAPILLI_CHECK_EQ(lapilli::json::parse(world.client->put(RelayCall::Harness, batch.dump()).body).at("error").get<std::string>(), std::string("not_assigned"));
+}
+
+//同じ (偽の) Cernere に、2 つの組織のワーカーを登録する。登録と許しは Cernere が持ち、だれを自分のワーカーとするかは管制の一覧が持つ
+LAPILLI_TEST("組織の分離: 同じ Cernere に登録した別の組織のワーカーは、許しを間違えて付けても、状態を報告できない") {
+	World world;
+	world.settle();
+	const std::string other = "concordia_worker_org_b";
+	const auto key = test::new_key();
+	world.cernere.enroll(other, key);
+	for (const auto& name : {world.service, other}) world.cernere.grant(name, {kRunRelayScope, kStatePutScope, kHarnessPutScope});
+	for (int i = 0; i < 400 && world.client->put(RelayCall::State, "x").status != 200; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	LAPILLI_CHECK_EQ(world.client->put(RelayCall::State, "封筒").status, 200);	//正しい組織は通る
+	const auto theirs = std::shared_ptr<ServiceLink>(std::move(*ServiceLink::start(world.config(other, key), {})));
+	worker::RelayControl client(theirs, PeerPlace{.url = "wss://127.0.0.1:" + std::to_string(world.control->worker_port()), .local_name = {}, .remote_only = true});
+	const auto told = [&] {
+		const auto answer = client.put(RelayCall::State, "別の組織の封筒");
+		LAPILLI_CHECK(answer.status != 200);
+		return lapilli::json::parse(answer.body).at("error").get<std::string>();
+	};
+	for (int i = 0; i < 10; ++i) LAPILLI_CHECK(told() != "control_refused");	//許しが無ければ、つなぐ所まで行けない
+	world.cernere.allow(other, kSelfService);	//人の間違い
+	std::string error;
+	for (int i = 0; i < 400 && error != "control_refused"; ++i) {
+		error = told();
+		std::this_thread::sleep_for(std::chrono::milliseconds(20));
+	}
+	LAPILLI_CHECK_EQ(error, std::string("control_refused"));	//つながったが、一覧に無いので断られた
+	LAPILLI_CHECK_EQ(client.launcher(LauncherCall::Reserved, "site-a", world.runs.net.tokens.at("site-a"), "").status, 503);
+	LAPILLI_CHECK_EQ(client.put(RelayCall::Review, "{}").status, 503);	//この道には、審査の頼みの操作が無い
+	LAPILLI_CHECK_EQ(world.client->put(RelayCall::State, "封筒").status, 200);
+	theirs->stop();
 }

@@ -221,6 +221,25 @@ LAPILLI_TEST("parity: 採用からの Actio のタスクの作成 (ActioGen5Task
 	LAPILLI_CHECK_EQ(count, 13);
 }
 
+LAPILLI_TEST("サービスとしての紐付けでは、採用のタスクを作りに行かず、再試行もしない") {
+	int sent = 0;
+	actio::Binding binding;
+	binding.project = "P";
+	binding.project_id = "P";
+	binding.owner_id = actio::kServiceOwner;
+	binding.auth_mode = "service";
+	binding.team_id = "team-1";
+	ActioGen5TaskWriter writer([&sent](const actio::Binding&, const std::string&, const std::string&, const std::optional<Json>&) { ++sent; return Json::object(); },
+		[&binding](const std::optional<actio::BindingScope>&) { return std::vector<actio::Binding>{binding}; });
+	EnabledProject project;
+	project.code = "P";
+	project.name = "P";
+	const auto result = writer.create(project, ActioTaskInput{"ref", "題", "本文"});
+	LAPILLI_CHECK(!result.ok && !result.retryable);
+	LAPILLI_CHECK_EQ(result.reason, std::string("この Actio の紐付けは読み取りだけです"));
+	LAPILLI_CHECK_EQ(sent, 0);
+}
+
 LAPILLI_TEST("parity: 採用のジョブ (Gen5AdoptionJob) 8 通り") {
 	int count = 0;
 	for (const auto& s : fixture()["adoption"]) {

@@ -582,7 +582,7 @@ if(WIN32)
 else()
 	target_sources(concordia PRIVATE src/config/private_directory_posix.cpp)
 endif()
-target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate)
+target_link_libraries(concordia PRIVATE concordia_core concordia_ana concordia_chain concordia_worker_gate concordia_custom_frontend)
 concordia_configure_target(concordia)
 concordia_place_runtime_dlls(concordia)
 
@@ -812,6 +812,9 @@ add_subdirectory(src/chain)
 # 各環境に置く子の Cc (別のプログラム)
 add_subdirectory(src/worker_gate)
 add_subdirectory(src/worker)
+
+# 個人の画面 (カスタマイズドフロントエンド) を受ける専用の口と、管理者の画面
+add_subdirectory(src/custom_frontend)
 
 # 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)
 add_subdirectory(fuzz)

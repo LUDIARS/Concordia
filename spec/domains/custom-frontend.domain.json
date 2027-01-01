@@ -1,0 +1,16 @@
+{
+  "name": "custom-frontend",
+  "description": "個人の画面 (カスタマイズドフロントエンド。C++ 版だけ)。各自が Artifacts や Sites に置いた画面の登録と承認、画面に渡す短い資格、つながっている接続の一覧、まとめ読みと 1 回限りの操作、ワークフローの下書きを持つ。人のログインは web-access (Cernere)、使える操作は http-interface の一覧、ワークフローの正本は ana-engine が持つ。",
+  "membership": [
+    { "pathPattern": "(^|/)native/src/custom_frontend/" },
+    { "pathPattern": "(^|/)native/tests/custom_frontend/" },
+    { "pathPattern": "(^|/)native/examples/custom_frontend/" },
+    { "pathPattern": "(^|/)native/tests/e2e/custom_frontend\\.mjs$" },
+    { "pathPattern": "(^|/)spec/feature/custom-frontend\\.md$" }
+  ],
+  "specRefs": [
+    "spec/feature/custom-frontend.md"
+  ],
+  "presetRules": [],
+  "templateRules": []
+}

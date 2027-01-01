@@ -1,4 +1,4 @@
-/* LUDIARS/AIFormat の examples/screen/ (7029adce) の写し。直す時は、先に向こうを直してから写す。 */
+/* LUDIARS/AIFormat の examples/screen/ (4245a934) の写し。直す時は、先に向こうを直してから写す。 */
 /* 宣言的UI のレンダラの見た目。色と丸みは Foundation の変数 (RULE_TECH_STACK.md) だけで決める。個人の画面は、変数か .ui-* を上書きして変える。 */
 :root {
   color-scheme: dark;
@@ -12,7 +12,7 @@ html { touch-action: manipulation; background: var(--bg); }
 body { margin: 0; }
 .ui, .ui-sample { color: var(--text); font: 16px/1.65 system-ui, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif; line-break: strict; overflow-wrap: anywhere; }
 .ui-sample { margin: 0; padding: 8px 16px; background: var(--bg-surface-2); font-size: 14px; }
-.ui-sample a { color: var(--accent); margin-inline-start: 12px; }
+.ui-sample a { display: inline-flex; align-items: center; min-height: 44px; margin-inline-start: 12px; color: var(--accent); }
 .ui { background: var(--bg); min-height: 100vh; padding: 16px max(16px, calc((100vw - 1100px) / 2)) 64px; box-sizing: border-box; }
 .ui *, .ui *::before { box-sizing: border-box; min-width: 0; }
 .ui h1, .ui h2, .ui h3, .ui p, .ui ul, .ui ol, .ui dl, .ui dd { margin: 0; padding: 0; }

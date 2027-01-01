@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// LUDIARS/AIFormat の examples/screen/ (7029adce) の写し。直す時は、先に向こうを直してから写す。
+// Domain: declarative-screen
 // 宣言的UI (FORMAT_SCREEN.md、ludiars-ui/1) のレンダラの見本。declaration.js の後に読み込む。依存は無い。そのまま写して使ってよい。
 //   const view = openUi({ root, declarations, link, own, home, draws, operations });
 // 守っている事: 値は文字としてだけ置く (HTML にしない)・式を実行しない・読み直しても入力中の文と開いた折りたたみを保つ・
@@ -63,7 +63,7 @@ function openUi({ root, declarations, link, own = false, home = "", draws = {}, 
   const wordsOf = new Map([...parts.values()].map((one) => [one.name, Object.fromEntries(Object.entries(one.words ?? {}).map(([name, table]) => [name, { ...table, ...app.words?.[name] }]))]));
   let scene = null, hello = null, status = { state: "connecting" }, trees = null, port = null, hunting = false, started = false, timer = null;
   // いま出ているパーツが読む物。描くたびに集め直す
-  let wanted = new Map(), asked = "";
+  let wanted = new Map(), asked = "", last = null, lastShown = false;
   const keep = (key, make) => { if (!memory.has(key)) memory.set(key, make()); return memory.get(key); };
   const allowed = (op) => Boolean(hello) && [...(hello.writes ?? []), ...(own ? hello.humans ?? [] : [])].includes(op);
   const sceneScope = () => ({ item: undefined, $state: states[scene.name], words: {}, name: scene.name });
@@ -103,10 +103,12 @@ function openUi({ root, declarations, link, own = false, home = "", draws = {}, 
     for (const name of Object.keys(input)) if (input[name] === undefined) delete input[name];
     if (mine.same !== same) Object.assign(mine, { same, id: newId() });
     Object.assign(mine, { busy: true, asking: false, error: "", done: "" });
+    last = null;
     draw();
     const told = await port.act(one.op, input, mine.id);
     mine.busy = false;
     if (told.error) { mine.error = said[told.error] ?? (told.message || `できませんでした (${told.error})`); if (!["unreachable", "in_progress"].includes(told.error)) mine.same = null; draw(); return false; }
+    last = mine;
     Object.assign(mine, { same: null, done: text(one.done ?? "済みました。", { ...here, $result: told }), result: told });
     tell({ ...here, $input: values, $result: told }, one.emit);
     draw();
@@ -120,6 +122,7 @@ function openUi({ root, declarations, link, own = false, home = "", draws = {}, 
       return to || el("span", { class: "ui-soft" }, `${label}: ${said.operation_not_listed}`);
     }
     const mine = keep(key + "!", () => ({}));
+    if (mine === last) lastShown = true;
     const go = () => void run(one, here, mine, values?.()).then((ok) => ok && after());
     // 確かめる文が空になる時は、確かめずに行う
     const asks = () => text(one.confirm ?? "", { ...here, $input: values?.() ?? {} });
@@ -263,12 +266,15 @@ function openUi({ root, declarations, link, own = false, home = "", draws = {}, 
   const STATUS = { connecting: () => "つないでいます", live: () => `${FILTERS.time(status.at ?? Date.now())} に確かめました`, waiting: () => "切れています。自動でつなぎ直します", refused: () => said[status.error] ?? `サービスがこの画面を断りました (${status.error})` };
   function draw() {
     wanted = new Map();
+    lastShown = false;
     const closed = scene.own && !own;
+    const main = el("main", { "data-k": scene.name }, !app.scenes.includes(scene.name) && el("h2", {}, scene.title), scene.about && el("p", { class: "ui-soft" }, scene.about),
+      closed ? el("p", { class: "ui-note", "data-tone": "warn" }, "この画面は、サービスの画面でだけ開けます。") : body(scene.body, sceneScope(), scene.name), missing.filter((one) => one.scene === scene.name).map(MISSING));
     const now = el("div", { class: "ui", style: Object.entries(app.theme ?? {}).map(([name, one]) => `--${name}:${one}`).join(";") || undefined },
       el("header", { class: "ui-top" }, el("h1", {}, app.title), el("p", { class: "ui-soft", role: "status", "data-tone": ["waiting", "refused"].includes(status.state) ? "bad" : undefined }, STATUS[status.state]())),
       app.scenes.length > 1 && el("nav", { class: "ui-menu", "aria-label": "画面" }, app.scenes.map((name) => el("a", { href: "#" + name, "data-k": name, "aria-current": name === scene.name ? "page" : undefined }, scenes.get(name).title))),
-      el("main", { "data-k": scene.name }, !app.scenes.includes(scene.name) && el("h2", {}, scene.title), scene.about && el("p", { class: "ui-soft" }, scene.about),
-        closed ? el("p", { class: "ui-note", "data-tone": "warn" }, "この画面は、サービスの画面でだけ開けます。") : body(scene.body, sceneScope(), scene.name), missing.filter((one) => one.scene === scene.name).map(MISSING)));
+      // 行った後に、ボタンごと消えた操作の「済みました」は、ここに残す
+      el("p", { class: "ui-note", role: "status", "data-k": "told", "data-tone": "good", hidden: !last || lastShown }, last && !lastShown ? last.done : ""), main);
     if (trees) morph(trees, now); else root.replaceChildren(trees = now);
     trees = root.firstChild;
     const next = JSON.stringify([...wanted]);
@@ -292,6 +298,7 @@ function openUi({ root, declarations, link, own = false, home = "", draws = {}, 
     if (follow.more && told[follow.more]) hunting = true;
   }
   function turn() {
+    last = null;
     const [name, given] = location.hash.slice(1).split("?");
     scene = scenes.get(name) ?? scenes.get(app.scenes[0]);
     if (given !== undefined && scene.name === name) {

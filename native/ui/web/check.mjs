@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// LUDIARS/AIFormat の examples/screen/ (7029adce) の写し。直す時は、先に向こうを直してから写す。
+// LUDIARS/AIFormat の examples/screen/ (4245a934) の写し。直す時は、先に向こうを直してから写す。
 // 宣言的UI の検査を、フォルダごとに行う。見つかった所を 1 行ずつ出し、直す所があれば 1 で終わる。
 //   node check.mjs <宣言のフォルダ> [--own]
 // 1 つずつの形は JSON Schema、宣言どうしと操作の一覧との食い違いは declaration.js で見る。

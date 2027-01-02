@@ -2747,14 +2747,14 @@ int main(int argc, char** argv) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 2;
 	}
-	//ワークフローのループの見える化 (計画の決定 89)。読むだけで、書くのは自分の表 loop_steps だけ。旗が切なら表も作らない
+	//ワークフローのループの見える化 (計画の決定 89)。読むだけで、書くのは自分の表 loop_steps だけ。項目11: 既定で入る。CONCORDIA_LOOPS=0 で切り、DB が無ければ未設定のときだけ静かに切る (明示 1 は起動を止める)
 	std::unique_ptr<app::LoopsRuntime> loops_runtime;
 	//Revisor の PR の一覧は、ループの見える化と出来事の一覧が同じ読み取りを使う
 	constexpr std::int64_t kReviewShareMs = 30'000;
 	const auto review_cache = std::make_shared<pr::SharedReadCache<std::vector<pr::LocalPr>>>(kReviewShareMs, shared::now_ms);
 	const auto shared_reviews = [&revisor_reader, review_cache] { return review_cache->get("all", [&revisor_reader] { return revisor_reader.list_local_prs(); }); };
 	try {
-		if (config::read_switch(env, "CONCORDIA_LOOPS")) {
+		if (config::read_switch_default_on(env, "CONCORDIA_LOOPS") && (kept_db_path || env.get("CONCORDIA_LOOPS") == "1")) {
 			app::LoopsRuntimeDeps view;
 			if (kept_db_path) view.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };
 			view.config = config_tables.get();
@@ -2772,10 +2772,10 @@ int main(int argc, char** argv) {
 		std::cerr << "concordia: loops: " << error.what() << "\n";
 		return 2;
 	}
-	//出来事の一覧 (spec/feature/event-feed.md)。読むだけで、書くのは自分の表だけ。旗が切なら表も作らない。Hub・拠点・稼働の表・ループを組み終えた後に作る
+	//出来事の一覧 (spec/feature/event-feed.md)。読むだけで、書くのは自分の表だけ。項目11: 既定で入り、CONCORDIA_EVENT_FEED=0 で切る。Hub・拠点・稼働の表・ループを組み終えた後に作る
 	std::unique_ptr<app::EventFeedRuntime> event_feed_runtime;
 	try {
-		if (const auto feed_options = app::read_event_feed_options(env)) {
+		if (const auto feed_options = app::read_event_feed_options(env, kept_db_path.has_value())) {
 			using event_feed::Origin;
 			app::EventFeedRuntimeDeps feed;
 			if (kept_db_path) feed.open_db = [path = *kept_db_path, options = kept_db_options] { return lapilli::sqlite::Database::open(path, options); };

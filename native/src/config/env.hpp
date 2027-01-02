@@ -40,6 +40,10 @@ private:
 //書く側の機能の旗。"1" なら true、"0"・未設定なら false。それ以外は std::invalid_argument (起動しない)
 bool read_switch(const Env& env, std::string_view name);
 
+//読むだけの機能の旗 (項目11)。未設定・"1" なら true、"0" なら false。それ以外は std::invalid_argument。
+//前提 (DB 等) が無いときの扱いは呼ぶ側が決める: 明示 "1" は前提不足で起動を止め、未設定は静かに切る。
+bool read_switch_default_on(const Env& env, std::string_view name);
+
 //前後の空白を落とす
 std::string trim(std::string_view text);
 

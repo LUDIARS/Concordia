@@ -2,6 +2,7 @@
 // 見せ方・口・組み立て (計画の決定 89、spec/feature/workflow-loops.md 第 4・5 章)。
 //   だれに何を見せるか、元が読めないときの見せ方、写しを決まった間隔で更新することを、口から通して確かめる。
 #include "app/loops_runtime.hpp"
+#include "config/env.hpp"
 #include "auto_loop/store.hpp"
 #include "http/loops_routes.hpp"
 #include "interfaces/catalog.hpp"
@@ -245,4 +246,40 @@ LAPILLI_TEST("画面は自分のスクリプトだけを動かし、止める・
 	for (const auto& operation : interfaces::catalog()) {
 		if (std::string_view(operation.group) == "loops") LAPILLI_CHECK(operation.level == interfaces::Level::Read);
 	}
+}
+
+LAPILLI_TEST("制御口は管理者と手元だけ。pause で観測が止まり、advance で 1 回だけ進む") {
+	World world;
+	world.prs = {review("pr-1", "running")};
+	const auto post = [&](const std::string& body, const http::RequestContext& who) {
+		return answer_of(http::handle_loops(world.deps.loops, InboundSites::request("POST", "/v1/loops/control", body), who));
+	};
+	//公開側の人は読めても制御できない
+	LAPILLI_CHECK_EQ(post(R"({"action":"pause"})", outsider("user-a")).status, 403);
+	LAPILLI_CHECK_EQ(post(R"({"action":"bogus"})", InboundSites::admin()).status, 400);
+	LAPILLI_CHECK_EQ(post("not json", InboundSites::admin()).status, 400);
+
+	const auto paused = post(R"({"action":"pause"})", InboundSites::admin());
+	LAPILLI_CHECK_EQ(paused.status, 200);
+	LAPILLI_CHECK_EQ(paused.body.at("paused"), true);
+	LAPILLI_CHECK(world.runtime->paused());
+	//まだ 1 度も読んでいないので写しは空。定期の読み取りは pause 中は走らない (runtime の定期側で止める)
+	LAPILLI_CHECK(loop(world.get("/v1/loops").body, "revisor-pr").at("items").empty());
+	//advance は止まったままでも 1 回だけ読む
+	const auto advanced = post(R"({"action":"advance"})", InboundSites::admin());
+	LAPILLI_CHECK_EQ(advanced.body.at("paused"), true);
+	LAPILLI_CHECK_EQ(loop(world.get("/v1/loops").body, "revisor-pr").at("items").size(), 1u);
+	//resume で再開し、状態も読める
+	const auto resumed = post(R"({"action":"resume"})", InboundSites::admin());
+	LAPILLI_CHECK_EQ(resumed.body.at("paused"), false);
+	const auto state = answer_of(http::handle_loops(world.deps.loops, InboundSites::request("GET", "/v1/loops/control"), InboundSites::admin()));
+	LAPILLI_CHECK_EQ(state.body.at("paused"), false);
+	LAPILLI_CHECK_EQ(answer_of(http::handle_loops(world.deps.loops, InboundSites::request("GET", "/v1/loops/control"), outsider())).status, 403);
+}
+
+LAPILLI_TEST("CONCORDIA_LOOPS の旗は既定で入り、0 で切れ、誤りは止める") {
+	LAPILLI_CHECK(config::read_switch_default_on(config::MapEnv{}, "CONCORDIA_LOOPS"));
+	LAPILLI_CHECK(config::read_switch_default_on(config::MapEnv{{{"CONCORDIA_LOOPS", "1"}}}, "CONCORDIA_LOOPS"));
+	LAPILLI_CHECK(!config::read_switch_default_on(config::MapEnv{{{"CONCORDIA_LOOPS", "0"}}}, "CONCORDIA_LOOPS"));
+	LAPILLI_CHECK_THROWS(config::read_switch_default_on(config::MapEnv{{{"CONCORDIA_LOOPS", "yes"}}}, "CONCORDIA_LOOPS"));
 }

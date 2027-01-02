@@ -29,6 +29,13 @@ bool read_switch(const Env& env, std::string_view name) {
 	throw std::invalid_argument(std::string(name) + " must be 1 or 0");
 }
 
+bool read_switch_default_on(const Env& env, std::string_view name) {
+	const auto value = env.get(name);
+	if (!value || *value == "1") return true;
+	if (*value == "0") return false;
+	throw std::invalid_argument(std::string(name) + " must be 1 or 0");
+}
+
 namespace {
 
 std::optional<std::string> non_blank(std::string_view raw) {

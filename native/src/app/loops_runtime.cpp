@@ -36,7 +36,7 @@ LoopsRuntimeDeps checked(LoopsRuntimeDeps deps) {
 
 LoopsRuntime::LoopsRuntime(LoopsRuntimeDeps deps)
 	: deps_(checked(std::move(deps))), tables_(deps_.open_db(), {"data_version"}), gen5_(deps_.open_db()), steps_(deps_.open_db()), watcher_(steps_, deps_.now_ms, deps_.log),
-	  ledgers_("loops ledgers", kLedgerEvery, [this] { look_at_ledgers(); }, deps_.log, true), reviews_("loops reviews", kReviewEvery, [this] { look_at_reviews(); }, deps_.log, true) {}
+	  ledgers_("loops ledgers", kLedgerEvery, [this] { if (!paused_.load()) look_at_ledgers(); }, deps_.log, true), reviews_("loops reviews", kReviewEvery, [this] { if (!paused_.load()) look_at_reviews(); }, deps_.log, true) {}
 
 LoopsRuntime::Timing LoopsRuntime::timing() const {
 	if (deps_.config == nullptr) {
@@ -129,7 +129,22 @@ void LoopsRuntime::connect(http::RouteDeps& deps) {
 	deps.loops.history = [this](const loops::Workflow& of, const loops::Item& item) { return history(of, item); };
 	deps.loops.owners = deps.nexus.owners;
 	deps.loops.now_ms = deps_.now_ms;
+	deps.loops.control = [this](const std::string& action) { return control(action); };
 	deps_.log("workflow loops on (/loops, /v1/loops; read only)");
+}
+
+lapilli::json::Json LoopsRuntime::control(const std::string& action) {
+	if (action == "pause") {
+		paused_.store(true);
+	} else if (action == "resume" || action == "advance") {
+		if (action == "resume") paused_.store(false);
+		look_at_ledgers();
+		look_at_reviews();
+		last_advance_at_.store(deps_.now_ms());
+	} else if (action != "state") {
+		throw std::invalid_argument("unknown loops control action: " + action);
+	}
+	return lapilli::json::Json{{"paused", paused_.load()}, {"lastAdvanceAt", last_advance_at_.load()}};
 }
 
 void LoopsRuntime::start() {

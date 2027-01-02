@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-harmony/1",
+  "name": "card-answer",
+  "about": "判断カードへの答えを待つ間に、答えた後の一覧を作っておく。",
+  "include": ["control_cards/answer_monad.hpp", "harmony/guesses.hpp"],
+  "namespace": "concordia::control_cards::monad",
+  "monads": {
+    "list": {
+      "about": "見せる一覧を持つ。カードは見るだけ。",
+      "owns": ["card_list"],
+      "sees": ["control_cards"],
+      "acts": {
+        "guess_answers": { "in": ["Board"], "out": "Answers" },
+        "write_rows": { "in": ["Board"], "out": "Rows" },
+        "join_rows": { "in": ["Rows", "Answer"], "out": "Body" }
+      }
+    }
+  },
+  "guess": {
+    "given": "Board",
+    "answer": "Answer",
+    "version": "Version",
+    "steps": [
+      { "do": "list.write_rows", "in": ["seen"], "out": "rows" },
+      { "do": "list.join_rows", "in": ["rows", "answer"], "out": "body" }
+    ],
+    "result": "Body"
+  }
+}

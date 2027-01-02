@@ -847,5 +847,8 @@ add_subdirectory(src/federation_join)
 # Cc 自身の画面を、MONAD の画面の宣言から描いて出す所
 add_subdirectory(src/declarative_ui)
 
+# カードの催促を、窓の無い行動に分けた試作。本番の実行ファイルには入らない
+add_subdirectory(src/control_cards)
+
 # 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)
 add_subdirectory(fuzz)

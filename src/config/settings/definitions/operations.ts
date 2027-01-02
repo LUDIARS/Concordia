@@ -654,6 +654,105 @@ export const RUNTIME_SETTINGS: readonly SettingDefinition[] = [
     stringPattern: "^\\S{32,}$",
     stringPatternDescription: "空白を含まない 32 文字以上",
   },
+  {
+    key: "agent_instructions.intake_token.dots",
+    section: "runtime",
+    label: "指令ブリッジの宛先別鍵 (dots)",
+    description:
+      "公開経由の指令ブリッジで dots 宛て・dots 出し手の要求だけに使える鍵 (CC-INST-INV-13)。"
+      + " この鍵で入った要求が他の agent を名乗ると 403。共用鍵と違い、漏れても影響は dots だけに閉じる。"
+      + " 空白なし 32 文字以上。schema_meta に secret-box で暗号化して保存され、API には実値を返さない。",
+    kind: "secret",
+    envName: null,
+    dbKey: "agent_instructions.intake_token.dots",
+    dbStore: "meta",
+    defaultValue: null,
+    editable: true,
+    stringPattern: "^\\S{32,}$",
+    stringPatternDescription: "空白を含まない 32 文字以上",
+  },
+  {
+    key: "agent_instructions.intake_token.duet",
+    section: "runtime",
+    label: "指令ブリッジの宛先別鍵 (duet)",
+    description:
+      "公開経由の指令ブリッジで duet 宛て・duet 出し手の要求だけに使える鍵 (CC-INST-INV-13)。"
+      + " この鍵で入った要求が他の agent を名乗ると 403。共用鍵と違い、漏れても影響は duet だけに閉じる。"
+      + " 空白なし 32 文字以上。schema_meta に secret-box で暗号化して保存され、API には実値を返さない。",
+    kind: "secret",
+    envName: null,
+    dbKey: "agent_instructions.intake_token.duet",
+    dbStore: "meta",
+    defaultValue: null,
+    editable: true,
+    stringPattern: "^\\S{32,}$",
+    stringPatternDescription: "空白を含まない 32 文字以上",
+  },
+  {
+    key: "agent_instructions.intake_token.muse",
+    section: "runtime",
+    label: "指令ブリッジの宛先別鍵 (muse)",
+    description:
+      "公開経由の指令ブリッジで muse 宛て・muse 出し手の要求だけに使える鍵 (CC-INST-INV-13)。"
+      + " この鍵で入った要求が他の agent を名乗ると 403。共用鍵と違い、漏れても影響は muse だけに閉じる。"
+      + " 空白なし 32 文字以上。schema_meta に secret-box で暗号化して保存され、API には実値を返さない。",
+    kind: "secret",
+    envName: null,
+    dbKey: "agent_instructions.intake_token.muse",
+    dbStore: "meta",
+    defaultValue: null,
+    editable: true,
+    stringPattern: "^\\S{32,}$",
+    stringPatternDescription: "空白を含まない 32 文字以上",
+  },
+  {
+    key: "agent_instructions.intake_token.grok",
+    section: "runtime",
+    label: "指令ブリッジの宛先別鍵 (grok)",
+    description:
+      "公開経由の指令ブリッジで grok 宛て・grok 出し手の要求だけに使える鍵 (CC-INST-INV-13)。"
+      + " この鍵で入った要求が他の agent を名乗ると 403。共用鍵と違い、漏れても影響は grok だけに閉じる。"
+      + " 空白なし 32 文字以上。schema_meta に secret-box で暗号化して保存され、API には実値を返さない。",
+    kind: "secret",
+    envName: null,
+    dbKey: "agent_instructions.intake_token.grok",
+    dbStore: "meta",
+    defaultValue: null,
+    editable: true,
+    stringPattern: "^\\S{32,}$",
+    stringPatternDescription: "空白を含まない 32 文字以上",
+  },
+  {
+    key: "agent_instructions.intake_token.gemini",
+    section: "runtime",
+    label: "指令ブリッジの宛先別鍵 (gemini)",
+    description:
+      "公開経由の指令ブリッジで gemini 宛て・gemini 出し手の要求だけに使える鍵 (CC-INST-INV-13)。"
+      + " この鍵で入った要求が他の agent を名乗ると 403。共用鍵と違い、漏れても影響は gemini だけに閉じる。"
+      + " 空白なし 32 文字以上。schema_meta に secret-box で暗号化して保存され、API には実値を返さない。",
+    kind: "secret",
+    envName: null,
+    dbKey: "agent_instructions.intake_token.gemini",
+    dbStore: "meta",
+    defaultValue: null,
+    editable: true,
+    stringPattern: "^\\S{32,}$",
+    stringPatternDescription: "空白を含まない 32 文字以上",
+  },
+  {
+    key: "agent_instructions.require_bound_token",
+    section: "runtime",
+    label: "指令ブリッジで宛先別鍵を必須にする",
+    description:
+      "ON にすると公開経由の指令ブリッジは宛先別鍵だけを受け、共用鍵 (agent_instructions.intake_token) を拒否する (CC-INST-INV-13)。"
+      + " 全宛先へ宛先別鍵を配り終えてから ON にすること。OFF (既定) は移行期で、共用鍵も従来どおり通る。",
+    kind: "boolean",
+    envName: null,
+    dbKey: "agent_instructions.require_bound_token",
+    dbStore: "meta",
+    defaultValue: false,
+    editable: true,
+  },
   // Conflux (Cf) へのビルド・統合の通知 (spec/feature/conflux-integration.md)。 起動時に読む。
   envString("runtime.conflux_url", "runtime", "Conflux のベース URL", "CONFLUX_URL", null,
     "ビルド・統合の通知を送る Conflux のベース URL。 loopback の HTTP か HTTPS だけ。 URL か鍵 (下の項目) が未設定なら配送は止まる。"),

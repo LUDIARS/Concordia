@@ -12,7 +12,13 @@ import { createChildLogger } from "../shared/logger.js";
 import { readInstructionAccessConfig } from "./access-config.js";
 import { createInstructionEventRelay, type InstructionEventListener } from "./instruction-events.js";
 import { InstructionService } from "./instruction-service.js";
-import { readInstructionIntakeToken } from "./instruction-token.js";
+import { INSTRUCTION_AGENTS } from "./instruction-policy.js";
+import {
+  INSTRUCTION_INTAKE_TOKEN_SETTING,
+  INSTRUCTION_REQUIRE_BOUND_TOKEN_SETTING,
+  instructionIntakeTokenSettingForAgent,
+  readInstructionIntakeToken,
+} from "./instruction-token.js";
 import { createInstructionAccessGate } from "./public-access.js";
 
 export interface AgentInstructionsRuntime {
@@ -30,8 +36,11 @@ export interface AgentInstructionsRuntime {
 export function createAgentInstructionsRuntime(
   db: DbPort,
   env: Readonly<Record<string, string | undefined>>,
-  /** 設定 `agent_instructions.intake_token` の復号済みの値を返す。 復号できなければ throw してよい (全部断る)。 */
-  readIntakeToken: () => string | null,
+  /**
+   * 設定キーの復号済みの値を返す。共用鍵・宛先別鍵・require_bound を同じ口で読む。
+   * 復号できなければ throw してよい (その鍵は全部断る)。
+   */
+  readSetting: (key: string) => string | null,
 ): AgentInstructionsRuntime {
   const log = createChildLogger("agent-instructions");
   const config = readInstructionAccessConfig(env);
@@ -40,11 +49,22 @@ export function createAgentInstructionsRuntime(
   const store = new SqliteAgentInstructionStore(db);
   const events = createInstructionEventRelay({ warn: (detail, message) => log.warn(detail, message) });
   const service = new InstructionService({ store, events: (event) => events.emit(event) });
-  const token = () => readInstructionIntakeToken(readIntakeToken);
+  const token = () => readInstructionIntakeToken(() => readSetting(INSTRUCTION_INTAKE_TOKEN_SETTING));
   return {
     routes: {
       service,
-      access: createInstructionAccessGate({ publicHost: config.publicHost, readToken: token }),
+      access: createInstructionAccessGate({
+        publicHost: config.publicHost,
+        readToken: token,
+        readBoundTokens: () => INSTRUCTION_AGENTS.map((agent) => ({
+          agent,
+          token: readInstructionIntakeToken(() => readSetting(instructionIntakeTokenSettingForAgent(agent))),
+        })),
+        readRequireBound: () => {
+          try { const raw = readSetting(INSTRUCTION_REQUIRE_BOUND_TOKEN_SETTING); return raw === "1" || raw === "true"; }
+          catch { return true; } // 読めなければ共用鍵を通さない (fail-closed)
+        },
+      }),
       log: { info: (detail, message) => log.info(detail, message), warn: (detail, message) => log.warn(detail, message) },
     },
     attachEvents: (listener) => events.attach(listener),

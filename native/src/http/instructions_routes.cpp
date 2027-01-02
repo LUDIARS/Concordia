@@ -6,6 +6,7 @@
 #include "desk/policy.hpp"
 #include "http/zod_check.hpp"
 
+#include <lapilli/crypto.hpp>
 #include <lapilli/url.hpp>
 
 #include <algorithm>
@@ -303,6 +304,10 @@ std::optional<ServerResponse> handle_instructions(const MuseInstructionRouteDeps
 			if (!row || row->agent != "muse" || row->type != "run_task") return fail(403, kLocalOnly);
 			const auto params = parse_stored(row->params, Json::object());
 			if (!params.contains("project") || params.at("project") != g->project) return fail(403, kLocalOnly);
+			//主体の束縛: 指令が subject / assignee を持つなら、検証済み主体と一致しない中継は通さない
+			for (const char* key : {"subject", "assignee"}) {
+				if (params.contains(key) && params.at(key) != g->subject) return fail(403, kLocalOnly);
+			}
 			if (g->op == RelayOp::poll && request.method == "GET" && request.path == kPath) {
 				const auto q = parse_poll_query(request.query);
 				if (q.error || q.value->agent != row->agent || q.value->status != "pending") return fail(403, kLocalOnly);
@@ -323,6 +328,43 @@ std::optional<ServerResponse> handle_instructions(const MuseInstructionRouteDeps
 				if (!body) return fail(400, kNotJson);
 				const auto parsed = parse_register(*body);
 				if (parsed.error) return fail(400, *parsed.error);
+				//冪等キー (CC-INST-INV-14、TS 版と同じ): 同じキー・同じ内容の再送は最初の指令を返し、
+				//内容が違う再送は 409。キーは params.dedupe_key へ idem:<sha256> として確定する
+				const auto idempotency_key = request.header("idempotency-key").value_or("");
+				if (!idempotency_key.empty()) {
+					const bool bad_key = idempotency_key.size() > 200 ||
+						std::any_of(idempotency_key.begin(), idempotency_key.end(),
+							[](unsigned char c) { return c < 0x20 || c == 0x7f; });
+					if (bad_key) return fail(400, {"invalid_idempotency_key", "Idempotency-Key は制御文字なし 200 文字以内にしてください"});
+					const std::string dedupe_key = "idem:" + lapilli::crypto::sha256_hex(idempotency_key);
+					auto input = *parsed.value;
+					const auto given = input.params.find("dedupe_key");
+					if (given != input.params.end() && given->is_string() && !given->get<std::string>().empty() &&
+						given->get<std::string>() != dedupe_key) {
+						return fail(409, {"idempotency_conflict", "同じ Idempotency-Key で内容の違う指令が既に登録されています。キーを変えるか、既存の指令を確かめてください"});
+					}
+					input.params["dedupe_key"] = dedupe_key;
+					const auto once = repo.register_once(input);
+					const auto row = repo.find(once.id);
+					if (!row) return fail(500, {"internal_error", "処理できませんでした。同じ Idempotency-Key で送り直してください"});
+					if (once.duplicate) {
+						auto stored_params = parse_stored(row->params, Json::object());
+						stored_params.erase("dedupe_key");
+						auto sent_params = input.params;
+						sent_params.erase("dedupe_key");
+						if (row->agent != input.agent || row->type != input.type || row->title != input.title ||
+							row->body != input.body || ai::canonical_json(stored_params) != ai::canonical_json(sent_params)) {
+							return fail(409, {"idempotency_conflict", "同じ Idempotency-Key で内容の違う指令が既に登録されています。キーを変えるか、既存の指令を確かめてください"});
+						}
+					}
+					Json out = Json::object();
+					out["id"] = row->id;
+					out["status"] = row->status;
+					out["createdAt"] = row->created_at;
+					out["dedupeKey"] = dedupe_key;
+					return json_response(once.duplicate ? 200 : 201,
+						Json{{"duplicate", once.duplicate}, {"data", {{"instruction", out}}}});
+				}
 				const auto instruction = repo.register_instruction(*parsed.value);
 				if (deps.log) {
 					deps.log("agent instruction registered id=" + instruction.id + " agent=" + parsed.value->agent +

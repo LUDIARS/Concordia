@@ -15,7 +15,9 @@ namespace concordia::http {
 struct InstructionRouteDeps {
 	cron::Instructions* instructions = nullptr;
 	std::string public_host;	//CONCORDIA_INSTRUCTIONS_PUBLIC_HOST。空ならトンネル由来のヘッダーだけで見分ける
-	std::function<std::optional<std::string>()> token;	//設定 agent_instructions.intake_token。要求のたびに読む
+	std::function<std::optional<std::string>()> token;	//設定 agent_instructions.intake_token (共用鍵、移行期)。要求のたびに読む
+	std::function<std::optional<std::string>(const std::string& agent)> token_for_agent;	//宛先別鍵 agent_instructions.intake_token.<agent> (CC-INST-INV-13)
+	std::function<bool()> require_bound;	//true なら共用鍵を拒否し宛先別鍵だけ受ける
 	std::function<void(const std::string&)> log;
 };
 

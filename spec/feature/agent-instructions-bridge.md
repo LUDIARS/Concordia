@@ -5,7 +5,7 @@ description: "inbound を受けられない外部エージェント (出し手�
 service: concordia
 domain: agent-instructions
 status: implemented
-updated: 2026-12-21
+updated: 2027-01-02
 tags:
   - muse
   - external-agent
@@ -120,10 +120,13 @@ type は Cc と受け手 (Muse / dots) の取り決めなので、片側だけ�
 | CC-INST-INV-05 | `acked` のまま 30 分 result が無い指令は `pending` に戻り再配信される。終端は再配信しない。終端は 90 日で削除 | `instruction-service.ts` / `src/sweeper.ts` |
 | CC-INST-INV-06 | 公開経由 (公開ホスト宛て、または Cloudflare Tunnel 由来ヘッダー付き) の poll / ack / result は、鍵の候補 (ヘッダー `x-excubitor-token`、無ければ `Authorization`。`x-excubitor-token` があればそれだけで判定し、値は前後の空白以外加工しない) が専用の鍵 (設定 `agent_instructions.intake_token`) と定数時間比較で一致したものだけ通す。欠落・不一致は本文を読む前に 401 (warn ログに理由だけ、値は出さない)。鍵が未設定・復号できないときは公開経由を全部 401 | `src/agent-instructions/instruction-token.ts` / `public-access.ts` |
 | CC-INST-INV-07 | 登録 (`POST /v1/instructions`)・状態確認 (`GET /v1/instructions/:id`)・一覧 (`GET /v1/instructions/history`) は loopback のみ。公開経由は鍵の有無に関係なく 403 (Muse に指令の自己登録をさせない・他の指令を覗かせない) | `src/api/agent-instructions.ts` |
-| CC-INST-INV-08 | 指令の出来事 (登録・受領・回答・30 分での再配信) は「muse-指令」チャンネルへ後追い・best-effort で流す。投稿の失敗 (同期の throw も非同期の reject も) は warn ログだけで、登録・ack・result・再配信は失敗させない。受け手が未接続の間の出来事は溜めずに捨てる。「muse-指令」チャンネル (attach) とは別に、管制カードが subscribe で回答 (finished) を受ける (Cc v5、同じく best-effort) | `src/agent-instructions/instruction-events.ts` / `instruction-service.ts` |
+| CC-INST-INV-08 | 指令の出来事 (登録・受領・回答・30 分での再配信) は「muse-指令」チャンネルへ後追い・best-effort で流す。投稿の失敗 (同期の throw も非同期の reject も) は warn ログだけで、登録・ack・result・再配信は失敗させない。受け手が未接続の間の出来事は上限付きで溜めて attach 時に流す (CC-INST-INV-12)。「muse-指令」チャンネル (attach) とは別に、管制カードが subscribe で回答 (finished) を受ける (Cc v5、同じく best-effort) | `src/agent-instructions/instruction-events.ts` / `instruction-service.ts` |
 | CC-INST-INV-09 | チャンネルへ出す題・本文・回答は信頼できない入力として扱い、mention (`@everyone` / `@here` / `<@…>`) とリンクの自動展開を無効化し、送信側でも `allowedMentions` を空にする。回答の詳細のコードブロックは閉じさせない。鍵・秘密は載せない | `src/agent-instructions/instruction-posts.ts` / `src/discord/muse-instructions-channel.ts` |
 | CC-INST-INV-10 | 一覧は Muse 向けの poll と別の口にし、poll の意味 (agent 必須・status 省略時 `pending`・古い順・limit 1〜20) は変えない | `src/agent-instructions/instruction-requests.ts` `parseHistoryQuery` |
 | CC-INST-INV-11 | 重複判定キー `params.dedupe_key` は登録時に確定する。登録者が空でない文字列で指定していれば維持し、無ければ Cc がワンタイムトークン (`dk_<32 桁 hex>`) を発行して params に足し、登録応答の `dedupeKey` でも返す。受け手は同じキーの指令を二重に実行しない | `instruction-policy.ts` `withDedupeKey` / `instruction-service.ts` |
+| CC-INST-INV-12 | 指令の出来事は、受け手 (「muse-指令」チャンネル) が未接続の間は上限 500 件まで溜め (スプール)、attach 時に起きた順に流す。配達失敗は 1 回だけスプールへ戻して次の attach で再送し、それでも失敗したら warn だけ残す。上限超過は古いものから捨て、捨てた件数を warn に残す。スプールはプロセス内だけ (再起動で消える。指令の正本は DB 行で、出来事は表示用) | `instruction-events.ts` |
+| CC-INST-INV-13 | 公開経由の鍵は宛先別に設定できる (`agent_instructions.intake_token.<agent>`)。宛先別鍵で入った要求は束縛先 agent の poll / ack / result / desk-requests にしか使えず、他の agent を名乗ると 403。共用鍵 (`agent_instructions.intake_token`) は移行期の後方互換として残り、`agent_instructions.require_bound_token` を有効にすると共用鍵は 401 で拒否される。移行手順: (1) 宛先別鍵を各宛先へ配る (2) 全宛先が宛先別鍵で通ることを確かめる (3) require_bound を有効にするか共用鍵を消す。native (cron 経路) も同じ設定を読む。native ローカル経路の中継 (relay) は、検証済み主体・プロジェクト・指令 ID・操作・期限に加え、指令 params の subject / assignee があれば主体一致を要求する | `instruction-token.ts` `decideBoundInstructionToken` / `public-access.ts` / `src/api/agent-instructions.ts` / native `http/instruction_routes.cpp`・`http/instructions_routes.cpp` |
+| CC-INST-INV-14 | 登録 (`POST /v1/instructions`) は `Idempotency-Key` ヘッダー (制御文字なし 200 文字以内) を受け付ける。同じキー・同じ内容の再送は最初の指令を 200 `duplicate: true` で返し、指令を増やさない。同じキーで内容が違う再送は 409 `idempotency_conflict`。キーは `params.dedupe_key = idem:<sha256>` として確定し、受け手の二重実行防止と揃える。キー無しの登録は従来どおり (毎回新規)。native ローカル経路も同じ | `instruction-service.ts` `registerIdempotent` / native `http/instructions_routes.cpp` |
 
 ## 口 (`src/api/agent-instructions.ts`)
 
@@ -239,7 +242,7 @@ type `playtest` の指令に `done` で返す result の `detail` には `review
 
 ## 復旧
 
-- 結果が分からない ack / result は同じ内容で再送してよい (冪等)。登録は冪等キーを持たないので、`GET` で積まれていないか確かめてから送り直す。
+- 結果が分からない ack / result は同じ内容で再送してよい (冪等)。登録は `Idempotency-Key` を付ければ同じキー・同じ内容で送り直してよい (CC-INST-INV-14)。キーを付けなかった登録は、`GET` で積まれていないか確かめてから送り直す。
 - Muse が ack 後に止まっても 30 分で `pending` に戻り、次のポーリングで再配信される。
 
 ## 検証

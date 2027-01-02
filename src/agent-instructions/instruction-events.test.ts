@@ -48,18 +48,27 @@ describe("指令の出来事 (CC-INST-INV-08)", () => {
     const { service, relay, warnings } = setup(() => { throw new Error("discord down"); });
     const { id } = await service.register(input);
     expect(await service.get(id)).toMatchObject({ status: "pending" });
+    // 失敗した registered はスプールへ戻り、attach し直すと再送される (CC-INST-INV-12)。
     relay.attach(() => Promise.reject(new Error("rate limited")));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(await service.ack(id, "muse")).toMatchObject({ kind: "accepted" });
     expect(await service.recordResult(id, { agent: "muse", status: "failed", summary: "x" })).toMatchObject({ kind: "accepted" });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(warnings.map((w) => [w.kind, w.error])).toEqual([
-      ["registered", "discord down"], ["acked", "rate limited"], ["finished", "rate limited"],
+      ["registered", "discord down"], ["registered", "rate limited"],
+      ["acked", "rate limited"], ["finished", "rate limited"],
     ]);
   });
 
-  it("drops events while no listener is attached, and a throwing events dep does not break the service", async () => {
-    const { service, warnings } = setup();
-    expect((await service.register(input)).status).toBe("pending");
+  it("spools events while no listener is attached and flushes them in order on attach (CC-INST-INV-12)", async () => {
+    const { service, relay, warnings } = setup();
+    const { id } = await service.register(input);
+    await service.ack(id, "muse");
+    expect(relay.spooledCount()).toBe(2);
+    const delivered: string[] = [];
+    relay.attach((event) => { delivered.push(event.kind); });
+    expect(delivered).toEqual(["registered", "acked"]);
+    expect(relay.spooledCount()).toBe(0);
     expect(warnings).toEqual([]);
     const bare = new InstructionService({ store: new SqliteAgentInstructionStore(testDbPort(makeTestDb())), events: () => { throw new Error("boom"); } });
     expect((await bare.register(input)).status).toBe("pending");

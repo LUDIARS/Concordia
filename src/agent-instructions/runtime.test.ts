@@ -6,7 +6,7 @@ import { createAgentInstructionsRuntime } from "./runtime.js";
 
 const KEY = "r".repeat(40);
 
-function build(read: () => string | null, env: Record<string, string> = {}) {
+function build(read: (key: string) => string | null, env: Record<string, string> = {}) {
   const runtime = createAgentInstructionsRuntime(testDbPort(makeTestDb()), env, read);
   const app = new Hono();
   registerAgentInstructionsRoute(app, runtime.routes);
@@ -30,7 +30,7 @@ describe("agent instructions runtime", () => {
   it("reads the stored key on each public request and treats a read failure as closed", async () => {
     let stored: string | null = KEY;
     let fail = false;
-    const { runtime, app } = build(() => { if (fail) throw new Error("cannot decrypt"); return stored; }, { CONCORDIA_INSTRUCTIONS_PUBLIC_HOST: "cc-home.ai-run-do.com" });
+    const { runtime, app } = build((key) => { if (fail) throw new Error("cannot decrypt"); return key === "agent_instructions.intake_token" ? stored : null; }, { CONCORDIA_INSTRUCTIONS_PUBLIC_HOST: "cc-home.ai-run-do.com" });
     const poll = () => app.request("/v1/instructions?agent=muse", { headers: { host: "cc-home.ai-run-do.com", "x-excubitor-token": KEY } });
     expect(runtime.routes.access.origin((name) => (name === "host" ? "cc-home.ai-run-do.com" : undefined))).toBe("public");
     expect((await poll()).status).toBe(200);

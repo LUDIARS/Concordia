@@ -166,23 +166,34 @@ bool forwarded_request(const ServerRequest& request) {
 	return false;
 }
 
-bool key_matches(const InstructionRouteDeps& deps, const ServerRequest& request) {
+//鍵の判定。通れば束縛先 agent (共用鍵は空文字)、通らなければ nullopt (CC-INST-INV-13)
+std::optional<std::string> key_bound_agent(const InstructionRouteDeps& deps, const ServerRequest& request) {
 	int count = 0;
 	for (const auto& field : request.headers) {
 		const auto name = lapilli::text::ascii_lower(field.first);
 		if (name == "x-excubitor-token" || name == "authorization") ++count;
 	}
-	if (count != 1) return false;
+	if (count != 1) return std::nullopt;
 	auto presented = lapilli::text::js_trim(request.header("x-excubitor-token").value_or(""));
 	if (presented.empty()) presented = lapilli::text::js_trim(request.header("authorization").value_or(""));
-	std::optional<std::string> expected;
+	if (presented.empty()) return std::nullopt;
+	const auto presented_hash = lapilli::crypto::sha256_raw(presented);
+	const auto matches = [&](const std::optional<std::string>& expected) {
+		return expected && !expected->empty() &&
+			lapilli::crypto::constant_time_equal(presented_hash, lapilli::crypto::sha256_raw(*expected));
+	};
 	try {
-		expected = deps.token ? deps.token() : std::nullopt;
+		if (deps.token_for_agent) {
+			for (const auto& agent : cron::agents()) {
+				if (matches(deps.token_for_agent(agent))) return agent;
+			}
+		}
+		const bool require_bound = deps.require_bound && deps.require_bound();
+		if (!require_bound && matches(deps.token ? deps.token() : std::nullopt)) return std::string();
 	} catch (const std::exception&) {
-		return false;	//読めない鍵では通さない
+		return std::nullopt;	//読めない鍵では通さない
 	}
-	if (!expected || expected->empty() || presented.empty()) return false;
-	return lapilli::crypto::constant_time_equal(lapilli::crypto::sha256_raw(presented), lapilli::crypto::sha256_raw(*expected));
+	return std::nullopt;
 }
 
 ServerResponse answer(const InstructionRouteDeps& deps, const ServerRequest& request, const std::string& rest) {
@@ -193,9 +204,25 @@ ServerResponse answer(const InstructionRouteDeps& deps, const ServerRequest& req
 	const bool post = request.method == "POST";
 	if ((post && parts.empty()) || (get && parts.size() == 1)) {
 		if (!local) return refuse({403, "local_only", "この操作は Concordia の自宅側 (loopback) からだけ使えます"});
-	} else if (!local && !key_matches(deps, request)) {
-		if (deps.log) deps.log("instructions: a public request was refused by the intake key");
-		return refuse({401, "token_required", "公開経由はヘッダー x-excubitor-token (または Authorization) に指令ブリッジ専用の鍵を付けて呼んでください。 鍵が違うときは Concordia の設定で入れ直した値を使ってください"});
+	} else if (!local) {
+		const auto bound = key_bound_agent(deps, request);
+		if (!bound) {
+			if (deps.log) deps.log("instructions: a public request was refused by the intake key");
+			return refuse({401, "token_required", "公開経由はヘッダー x-excubitor-token (または Authorization) に指令ブリッジ専用の鍵を付けて呼んでください。 鍵が違うときは Concordia の設定で入れ直した値を使ってください"});
+		}
+		if (!bound->empty()) {
+			//宛先別鍵は束縛先の agent の要求だけに使える。名乗りは poll の query か指令 ID の agent 部分
+			std::optional<std::string> claimed;
+			if (get && parts.empty()) claimed = lapilli::url::query_get(lapilli::url::parse_query(request.query), "agent");
+			else if (post && parts.size() == 2) {
+				const auto id_parts = lapilli::text::split(parts[0], ':');
+				if (id_parts.size() == 4) claimed = id_parts[1];
+			}
+			if (!claimed || *claimed != *bound) {
+				if (deps.log) deps.log("instructions: a public request claimed an agent outside its bound key");
+				return refuse({403, "agent_bound_key_mismatch", "この鍵は別の宛先専用です。宛先ごとの鍵を使ってください"});
+			}
+		}
 	}
 	if (request.body.size() > kBodyLimit) return refuse({413, "too_large", "本文は " + std::to_string(kBodyLimit) + " バイト以内にしてください"});
 	if (get && parts.empty()) {

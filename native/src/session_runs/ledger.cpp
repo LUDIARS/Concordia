@@ -28,7 +28,7 @@ constexpr const char* kActive = "('reserved','launching','claimed','running')";
 const std::vector<std::string>& integers() {
 	static const std::vector<std::string> columns = {"n", "counter", "sequence", "halted", "verified", "blocked", "blocked_until", "enabled", "failures", "issued_day", "launch_by", "claim_by",
 		"lease_expires_at", "expires_at", "report_sequence", "observed_at", "health_ok", "remaining", "cancel_requested", "restored", "created_at", "updated_at", "launched_at", "claimed_at",
-		"finished_at", "resolved_at", "registered_at", "at", "bytes", "cut", "kept"};
+		"finished_at", "resolved_at", "registered_at", "at", "bytes", "cut", "kept", "acceptance_at"};
 	return columns;
 }
 
@@ -92,8 +92,11 @@ Json run_json(const Json& row) {
 	const auto evidence = org::text_of(row, "evidence");
 	out["evidence"] = evidence ? lapilli::json::parse(*evidence) : Json(nullptr);
 	if (const auto attempt = org::text_of(row, "workflow_attempt")) out["workflowAttempt"] = lapilli::json::parse(*attempt);
-	//実行の終わりは、撮影やサービスの検収ではない
-	out["acceptance"] = "not_checked";
+	//実行の終わりは、撮影やサービスの検収ではない。検収は人が記録したときだけ合格・不合格になる
+	out["acceptance"] = org::text_of(row, "acceptance").value_or("not_checked");
+	out["acceptanceDetail"] = org::text_of(row, "acceptance")
+		? Json{{"by", text(row, "acceptance_by")}, {"at", time_json(maybe_number(row, "acceptance_at"))}, {"note", org::or_null(org::text_of(row, "acceptance_note"))}}
+		: Json(nullptr);
 	out["resolution"] = run.resolved ? Json{{"conclusion", text(row, "resolution")}, {"by", text(row, "resolved_by")}, {"at", time_json(maybe_number(row, "resolved_at"))}} : Json(nullptr);
 	return out;
 }
@@ -154,6 +157,13 @@ std::string_view name_of(Conclusion value) {
 	return "failed";
 }
 
+std::optional<Acceptance> parse_acceptance(std::string_view text) {
+	if (text == "passed") return Acceptance::Passed;
+	if (text == "failed") return Acceptance::Failed;
+	return std::nullopt;
+}
+std::string_view name_of(Acceptance value) { return value == Acceptance::Passed ? "passed" : "failed"; }
+
 void ensure_schema(lapilli::sqlite::Database& db) {
 	org::ensure_table(db, "session_run_ledger",
 		"CREATE TABLE session_run_ledger (id INTEGER PRIMARY KEY CHECK (id=1), counter INTEGER NOT NULL, epoch TEXT NOT NULL, sequence INTEGER NOT NULL, halted INTEGER NOT NULL, "
@@ -165,6 +175,10 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 	add("session_run_targets", "provider", "TEXT NOT NULL DEFAULT 'claude-cloud'");
 	add("session_run_targets", "relay_worker", "TEXT");
 	add("session_run_requests", "evidence", "TEXT");
+	add("session_run_requests", "acceptance", "TEXT");
+	add("session_run_requests", "acceptance_by", "TEXT");
+	add("session_run_requests", "acceptance_at", "INTEGER");
+	add("session_run_requests", "acceptance_note", "TEXT");
 	org::ensure_table(db, "session_run_targets",
 		"CREATE TABLE session_run_targets (id TEXT PRIMARY KEY, provider TEXT NOT NULL DEFAULT 'claude-cloud', environment_id TEXT NOT NULL, launcher_site TEXT NOT NULL, credential_hash TEXT NOT NULL UNIQUE, verified INTEGER NOT NULL, "
 		"blocked INTEGER NOT NULL, blocked_until INTEGER, updated_at INTEGER NOT NULL, updated_by TEXT NOT NULL, relay_worker TEXT)");
@@ -184,7 +198,8 @@ void ensure_schema(lapilli::sqlite::Database& db) {
 		"state TEXT NOT NULL, reason TEXT, key_state TEXT NOT NULL, issued_day INTEGER, launch_by INTEGER NOT NULL, claim_by INTEGER, lease_expires_at INTEGER, expires_at INTEGER, "
 		"holder_hash TEXT, key_hash TEXT, receipt TEXT, remote_id TEXT, report_sequence INTEGER NOT NULL, product_state TEXT, product TEXT, observed_at INTEGER, health_ok INTEGER, "
 		"outcome_hash TEXT, outcome TEXT, cleanup TEXT, remaining INTEGER, cancel_requested INTEGER NOT NULL, restored INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, "
-		"launched_at INTEGER, claimed_at INTEGER, finished_at INTEGER, resolution TEXT, resolved_by TEXT, resolved_at INTEGER, evidence TEXT, workflow_attempt TEXT);"
+		"launched_at INTEGER, claimed_at INTEGER, finished_at INTEGER, resolution TEXT, resolved_by TEXT, resolved_at INTEGER, evidence TEXT, workflow_attempt TEXT, "
+		"acceptance TEXT, acceptance_by TEXT, acceptance_at INTEGER, acceptance_note TEXT);"
 		"CREATE INDEX idx_session_run_requests_state ON session_run_requests(state, updated_at);"
 		"CREATE INDEX idx_session_run_requests_hash ON session_run_requests(request_hash, state);"
 		"CREATE INDEX idx_session_run_requests_workflow ON session_run_requests(workflow_id, issued_day)");
@@ -356,7 +371,17 @@ struct Ledger::Writing {
 };
 
 LedgerStatus Ledger::status() {
-	return Writing{*this}([](Turn& turn) { return LedgerStatus{turn.mark.epoch, turn.halted, turn.halt_reason}; });
+	return Writing{*this}([](Turn& turn) {
+		LedgerStatus out{turn.mark.epoch, turn.halted, turn.halt_reason};
+		//既定有効化の条件: 止まっていない・確認済みの起動先がある・有効なワークフローがある・
+		//人の片付けを待つ unknown が無い。1 つでも欠ければ、理由を全部返す (合格に寄せない)
+		if (turn.halted) out.readiness_reasons.push_back("ledger_halted");
+		if (!turn.tx.first("SELECT 1 AS n FROM session_run_targets WHERE verified=1 AND blocked=0 LIMIT 1")) out.readiness_reasons.push_back("no_verified_target");
+		if (!turn.tx.first("SELECT 1 AS n FROM session_run_workflow_state WHERE enabled=1 LIMIT 1")) out.readiness_reasons.push_back("no_enabled_workflow");
+		if (turn.tx.first("SELECT 1 AS n FROM session_run_requests WHERE state='unknown' AND resolved_at IS NULL LIMIT 1")) out.readiness_reasons.push_back("unresolved_unknown");
+		out.ready = out.readiness_reasons.empty();
+		return out;
+	});
 }
 
 // ---- 依頼元 ----
@@ -749,6 +774,21 @@ Ledger::Resolve Ledger::resolve(const std::string& request_id, Conclusion conclu
 	});
 }
 
+Ledger::Accept Ledger::record_acceptance(const std::string& request_id, Acceptance verdict, const std::string& note, const std::string& by) {
+	return Writing{*this}([&](Turn& turn) {
+		const auto row = row_by(turn.tx, "request_id", request_id);
+		if (!row) return Accept::NotFound;
+		const auto run = run_of(*row);
+		const bool finished = run.state == RunState::Succeeded || run.state == RunState::Failed || run.state == RunState::Cancelled ||
+			run.state == RunState::Expired || run.state == RunState::Denied || (run.state == RunState::Unknown && run.resolved);
+		if (!finished) return Accept::NotFinished;
+		turn.tx.exec("UPDATE session_run_requests SET acceptance=?, acceptance_by=?, acceptance_at=?, acceptance_note=?, updated_at=? WHERE request_id=?",
+			{std::string(name_of(verdict)), by, turn.now, note.empty() ? Json(nullptr) : Json(note), turn.now, request_id});
+		turn.event(request_id, "acceptance", name_of(verdict));
+		return Accept::Recorded;
+	});
+}
+
 LedgerStatus Ledger::declare_restored(const std::string& by) {
 	return Writing{*this}([&](Turn& turn) {
 		restart(turn, turn.mark.counter, by);
@@ -795,7 +835,14 @@ Json Ledger::admin_view() {
 			run["events"] = std::move(events);
 			runs.push_back(std::move(run));
 		}
-		return Json{{"ledger", Json{{"ledgerEpoch", turn.mark.epoch}, {"halted", turn.halted}, {"haltReason", turn.halted ? Json(turn.halt_reason) : Json(nullptr)}}}, {"targets", std::move(targets)},
+		Json reasons = Json::array();
+		if (turn.halted) reasons.push_back("ledger_halted");
+		if (!turn.tx.first("SELECT 1 AS n FROM session_run_targets WHERE verified=1 AND blocked=0 LIMIT 1")) reasons.push_back("no_verified_target");
+		if (!turn.tx.first("SELECT 1 AS n FROM session_run_workflow_state WHERE enabled=1 LIMIT 1")) reasons.push_back("no_enabled_workflow");
+		if (turn.tx.first("SELECT 1 AS n FROM session_run_requests WHERE state='unknown' AND resolved_at IS NULL LIMIT 1")) reasons.push_back("unresolved_unknown");
+		return Json{{"ledger", Json{{"ledgerEpoch", turn.mark.epoch}, {"halted", turn.halted}, {"haltReason", turn.halted ? Json(turn.halt_reason) : Json(nullptr)},
+						{"ready", reasons.empty()}, {"readinessReasons", reasons}}},
+			{"targets", std::move(targets)},
 			{"workflows", std::move(workflows)}, {"runs", std::move(runs)}};
 	});
 }

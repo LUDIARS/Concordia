@@ -97,7 +97,8 @@ ServerResponse callers(const SessionRunRouteDeps& deps, const ServerRequest& req
 	if (rest != "ledger") return error_response(404, "not_found");
 	if (!is_read(request)) return error_response(405, "method_not_allowed");
 	const auto status = deps.ledger->status();
-	return private_json(200, Json{{"ok", true}, {"ledgerEpoch", status.epoch}, {"halted", status.halted}, {"haltReason", status.halted ? Json(status.halt_reason) : Json(nullptr)}});
+	return private_json(200, Json{{"ok", true}, {"ledgerEpoch", status.epoch}, {"halted", status.halted}, {"haltReason", status.halted ? Json(status.halt_reason) : Json(nullptr)},
+		{"ready", status.ready}, {"readinessReasons", status.readiness_reasons}});
 }
 
 // ---- 起動役 ----
@@ -157,12 +158,30 @@ ServerResponse resolve(runs::Ledger& ledger, const std::string& request_id, cons
 	return error_response(404, "request_not_found");
 }
 
+//検収は人の記録。run-check の判定を見た人が合格・不合格と短い理由を書く。実行の成否は変えない
+ServerResponse acceptance(runs::Ledger& ledger, const std::string& request_id, const std::string& text, const std::string& by) {
+	const auto body = lapilli::json::try_parse(text);
+	const bool shaped = body && body->is_object() && body->contains("verdict") && body->at("verdict").is_string() &&
+		(body->size() == 1 || (body->size() == 2 && body->contains("note") && body->at("note").is_string() && body->at("note").get<std::string>().size() <= 500));
+	const auto verdict = shaped ? runs::parse_acceptance(body->at("verdict").get<std::string>()) : std::nullopt;
+	if (!verdict) return error_response(400, "invalid_body");
+	const auto note = body->contains("note") ? body->at("note").get<std::string>() : std::string();
+	using Accept = runs::Ledger::Accept;
+	switch (ledger.record_acceptance(request_id, *verdict, note, by)) {
+	case Accept::Recorded: return private_json(200, Json{{"ok", true}, {"acceptance", runs::name_of(*verdict)}});
+	case Accept::NotFinished: return error_response(409, "not_finished");
+	case Accept::NotFound: break;
+	}
+	return error_response(404, "request_not_found");
+}
+
 ServerResponse decide(runs::Ledger& ledger, const std::vector<std::string>& parts, const std::string& body, const std::string& by) {
 	const auto is = [&](std::size_t size, std::string_view first, std::string_view last) { return parts.size() == size && parts.front() == first && parts.back() == last; };
 	if (is(1, "targets", "targets")) return register_target(ledger, body, by);
 	if (is(1, "workflows", "workflows")) return register_workflow(ledger, body, by);
 	if (is(3, "targets", "state") || is(3, "workflows", "state")) return set_state(ledger, parts, body, by);
 	if (is(3, "requests", "resolve")) return resolve(ledger, parts[1], body, by);
+	if (is(3, "requests", "acceptance")) return acceptance(ledger, parts[1], body, by);
 	if (is(2, "ledger", "restored")) return private_json(200, Json{{"ok", true}, {"ledgerEpoch", ledger.declare_restored(by).epoch}});
 	if (is(2, "ledger", "resume")) return ledger.resume(by) ? private_json(200, Json{{"ok", true}}) : error_response(409, "unresolved_requests");
 	return error_response(404, "not_found");

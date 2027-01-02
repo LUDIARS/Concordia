@@ -162,6 +162,15 @@ LAPILLI_TEST("設定: 既定は切。欠けた物・DB と同じフォルダの�
 	LAPILLI_CHECK_THROWS(app::read_session_run_config(on(rooted(data.dir).string() + "/x/epoch.json"), secret, db));
 	LAPILLI_CHECK(app::read_session_run_config(on(rooted(data.dir).string() + "-other/epoch.json"), secret, db).has_value());
 	LAPILLI_CHECK_THROWS(app::read_session_run_config(env_of(Json{{"CONCORDIA_SESSION_RUNS", "yes"}}), secret, db));
+	//auto は既定有効化の形。前提が全部そろえば開き、欠ければ起動を止めず閉じたまま
+	const auto automatic = [](const std::string& path) { return env_of(Json{{"CONCORDIA_SESSION_RUNS", "auto"}, {"CONCORDIA_SESSION_RUN_EPOCH_PATH", path}}); };
+	LAPILLI_CHECK(app::read_session_run_config(automatic((rooted(outside.dir) / "epoch.json").string()), secret, db).has_value());
+	LAPILLI_CHECK(!app::read_session_run_config(automatic((rooted(outside.dir) / "epoch.json").string()), none, db));
+	LAPILLI_CHECK(!app::read_session_run_config(env_of(Json{{"CONCORDIA_SESSION_RUNS", "auto"}}), secret, db));
+	LAPILLI_CHECK(!app::read_session_run_config(automatic(rooted(data.dir).string() + "/epoch.json"), secret, db));
+	LAPILLI_CHECK(!app::read_session_run_config(automatic("epoch.json"), secret, db));
+	LAPILLI_CHECK(!app::read_session_run_config(automatic((rooted(outside.dir) / "epoch.json").string()),
+		[](std::string_view) { return std::optional(std::string("short")); }, db));
 	//短い秘密では台帳を作らない
 	const org::Clock clock{[] { return kRunStart; }, [] { return std::string("00000000-0000-4000-8000-000000000000"); }};
 	LAPILLI_CHECK_THROWS(session_runs::Ledger(data.open(), {clock, lapilli::crypto::random_bytes, "short", rooted(outside.dir) / "epoch.json"}));

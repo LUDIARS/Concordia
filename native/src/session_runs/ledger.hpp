@@ -32,7 +32,15 @@ struct LedgerStatus {
 	std::string epoch;
 	bool halted = false;
 	std::string halt_reason;
+	//既定で有効にしてよい条件 (spec 第 10 章) を今満たすか。満たさない理由を全部並べる
+	bool ready = false;
+	std::vector<std::string> readiness_reasons;
 };
+
+//人の検収の結論。実行の成否 (state) とは別で、run-check (PR #42) の段ごとの判定を人が見て書く
+enum class Acceptance { Passed, Failed };
+std::optional<Acceptance> parse_acceptance(std::string_view text);
+std::string_view name_of(Acceptance value);
 
 struct SubmitAnswer {
 	enum class Kind { Recorded, Duplicate, Conflict, StaleEpoch, Halted } kind = Kind::Recorded;
@@ -112,6 +120,10 @@ public:
 	bool set_workflow_enabled(const std::string& id, bool enabled, const std::string& by);
 	enum class Resolve { Resolved, NotUnknown, NotFound };
 	Resolve resolve(const std::string& request_id, Conclusion conclusion, const std::string& by);
+	//終わった要求の検収を人が記録する。まだ動いている・片付けていない unknown には書けない (NotFinished)。
+	//書き直しは人の訂正として許し、出来事に残す。state は変えない
+	enum class Accept { Recorded, NotFinished, NotFound };
+	Accept record_acceptance(const std::string& request_id, Acceptance verdict, const std::string& note, const std::string& by);
 	//DB を戻したと人が届ける。世代を上げて止める
 	LedgerStatus declare_restored(const std::string& by);
 	//戻したことで unknown になった要求が残っていれば false

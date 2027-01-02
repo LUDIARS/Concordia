@@ -26,16 +26,29 @@ bool inside(const std::filesystem::path& file, const std::filesystem::path& fold
 
 std::optional<SessionRunConfig> read_session_run_config(const config::Env& env, const std::function<std::optional<std::string>(std::string_view)>& take_secret,
 	const std::optional<std::string>& db_path) {
-	const bool enabled = config::read_switch(env, "CONCORDIA_SESSION_RUNS");
+	const auto flag = env.get("CONCORDIA_SESSION_RUNS");
 	auto secret = take_secret(kSecretEnv);	//切でも環境に残さない
-	if (!enabled) return std::nullopt;
+	if (!flag || *flag == "0") return std::nullopt;
+	//auto は既定有効化の形: 前提 (DB・32 バイト以上の秘密・世代の控え) が全部そろったときだけ開き、
+	//欠ければ起動を止めずに閉じたままにする。1 は明示の有効化で、欠ければ起動しない (今までどおり)
+	const bool automatic = *flag == "auto";
+	if (!automatic && *flag != "1") throw std::invalid_argument("CONCORDIA_SESSION_RUNS must be 1, 0 or auto");
 	const auto epoch = env.get(kEpochEnv);
-	if (!db_path || !secret || !epoch) throw std::runtime_error("CONCORDIA_SESSION_RUNS=1 needs CONCORDIA_DB_PATH, CONCORDIA_SESSION_RUN_SECRET and CONCORDIA_SESSION_RUN_EPOCH_PATH");
+	if (!db_path || !secret || secret->size() < 32 || !epoch) {
+		if (automatic) return std::nullopt;
+		throw std::runtime_error("CONCORDIA_SESSION_RUNS=1 needs CONCORDIA_DB_PATH, CONCORDIA_SESSION_RUN_SECRET and CONCORDIA_SESSION_RUN_EPOCH_PATH");
+	}
 	SessionRunConfig out{.secret = std::move(*secret), .epoch_file = lapilli::fs::from_utf8(*epoch)};
-	if (!out.epoch_file.is_absolute()) throw std::runtime_error("CONCORDIA_SESSION_RUN_EPOCH_PATH must be an absolute path");
+	if (!out.epoch_file.is_absolute()) {
+		if (automatic) return std::nullopt;
+		throw std::runtime_error("CONCORDIA_SESSION_RUN_EPOCH_PATH must be an absolute path");
+	}
 	//DB と一緒に戻されると、戻されたことに気づけない
 	const auto database = std::filesystem::weakly_canonical(std::filesystem::absolute(lapilli::fs::from_utf8(*db_path)));
-	if (inside(std::filesystem::weakly_canonical(out.epoch_file), database.parent_path())) throw std::runtime_error("CONCORDIA_SESSION_RUN_EPOCH_PATH must not be in the folder of CONCORDIA_DB_PATH");
+	if (inside(std::filesystem::weakly_canonical(out.epoch_file), database.parent_path())) {
+		if (automatic) return std::nullopt;	//DB と一緒に戻される場所では、既定では開かない
+		throw std::runtime_error("CONCORDIA_SESSION_RUN_EPOCH_PATH must not be in the folder of CONCORDIA_DB_PATH");
+	}
 	return out;
 }
 

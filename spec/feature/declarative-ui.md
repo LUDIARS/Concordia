@@ -1,28 +1,28 @@
 ---
 id: CC-DECLARATIVE-UI
-title: 宣言的UI の画面 (Cc 自身の画面。C++ 版)
+title: MONAD の画面 (Cc 自身の画面。C++ 版)
 type: feature
 service: concordia
 domain: declarative-ui
 status: draft
 ---
 
-# 宣言的UI の画面 (Cc 自身の画面。C++ 版)
+# MONAD の画面 (Cc 自身の画面。C++ 版)
 
 > 所属ドメイン: [`declarative-ui`](../domains/declarative-ui.domain.json)。書式は AIFormat の [`FORMAT_SCREEN.md`](https://github.com/LUDIARS/AIFormat/blob/main/FORMAT_SCREEN.md)、操作の表は [cc-interfaces](cc-interfaces.md)、個人の画面は [custom-frontend](custom-frontend.md)
 
-画面に関わる物は、リポの根の [`ui/`](../../ui/README.md) の 1 か所に置く。画面の口の C++ (`native/src/declarative_ui/`) だけは native に残す。今ある画面のどれがどのシーンかは [対応表](../../ui/今ある画面との対応.md) にある。
+画面に関わる物は、リポの根の [`monad/`](../../monad/README.md) の 1 か所に置く。画面の口の C++ (`native/src/declarative_ui/`) だけは native に残す。今ある画面のどれがどのシーンかは [対応表](../../monad/今ある画面との対応.md) にある。
 
-もとの決定は 2027-01-01 の「フロントエンドは宣言的UIでフォーマット化してカスタマイズフロントエンドにする」「Ccも宣言的UIでやる」「Ccの宣言的UIの他の画面の定義もれないか確認して全画面分作っておいて」(2027-01-02)「シーンとパーツで宣言分ける」「基本的にはパーツの組み合わせを自由にできるようにする」「各シーンを定義し、シーン内での必須パーツを宣言/定義する。これは推奨ワークフロー」と、2026-12-30 の「旧Nodeへの新規機能移植」の禁止である。
+もとの決定は 2027-01-01 の「フロントエンドは宣言的UIでフォーマット化してカスタマイズフロントエンドにする」「Ccも宣言的UIでやる」「Ccの宣言的UIの他の画面の定義もれないか確認して全画面分作っておいて」(2027-01-02)「宣言的UIはMONADにしたし、uiだけではないので、ui/ではなくmonad/にしよう」(2027-01-02)「シーンとパーツで宣言分ける」「基本的にはパーツの組み合わせを自由にできるようにする」「各シーンを定義し、シーン内での必須パーツを宣言/定義する。これは推奨ワークフロー」と、2026-12-30 の「旧Nodeへの新規機能移植」の禁止である。
 
 ## 1. 境目
 
 | 層 | 持つ物 |
 |---|---|
-| 標準の宣言 (`ui/screens/*.json`) | シーンの並び、必須パーツ、見せる項目、行う操作。個人の画面は、ここから写して変える |
-| インターフェース (`ui/interface/`) | 使える操作の一覧、答えの形、まだ C++ に口の無い操作の仕様 |
-| 画面ごとの IN/OUT (`ui/io/`) | シーンが渡す物、答えのどの欄を使うか、断りと空の時。宣言と操作の形から作る |
-| レンダラ (`ui/web/`) | 宣言を検査して描く。AIFormat の見本の写しで、Cc だけの直しは入れない。Cc だけの物は `page.js`・`draws.js`・`cc.css` に分ける |
+| 標準の宣言 (`monad/screens/*.json`) | シーンの並び、必須パーツ、見せる項目、行う操作。個人の画面は、ここから写して変える |
+| インターフェース (`monad/interface/`) | 使える操作の一覧、答えの形、まだ C++ に口の無い操作の仕様 |
+| 画面ごとの IN/OUT (`monad/io/`) | シーンが渡す物、答えのどの欄を使うか、断りと空の時。宣言と操作の形から作る |
+| レンダラ (`monad/web/`) | 宣言を検査して描く。AIFormat の見本の写しで、Cc だけの直しは入れない。Cc だけの物は `page.js`・`draws.js`・`cc.css` に分ける |
 | 画面の口 (`/ui/v1/…`) | 読む物をまとめる、変わった物だけを返す、同じ操作を 1 回だけにする |
 | 元の口 (`/v1/…`) | データ、許可、人の確かめ。今までと変わらない |
 
@@ -39,12 +39,12 @@ status: draft
 | CC-UI-INV-05 | 画面は判断を推し量らない。カードに答えられるかは、一覧の `answer` の欄が言う |
 | CC-UI-INV-06 | 標準のシーンは必須パーツを書き、全部そろえる。欠ければテストが落ちる |
 | CC-UI-INV-07 | 画面だけが使う操作 (`screen(…)`) は、CLI、MCP、道具の鍵、Cc の AI、個人の画面に出さない。読むのは `own` のパーツだけ |
-| CC-UI-INV-08 | 口の無い操作を、動くように見せない。`ui/interface/planned/` に仕様だけを書き、画面では使えないと言う |
+| CC-UI-INV-08 | 口の無い操作を、動くように見せない。`monad/interface/planned/` に仕様だけを書き、画面では使えないと言う |
 | CC-UI-INV-09 | 管理トークンは、本人が入れた時だけ付け、ページのメモリにだけ持つ。保存も記録もせず、読み直すと消える |
 
 ## 3. 操作の一覧
 
-`ui/interface/concordia.operations.json` が、宣言から使える操作の全部である。操作の表 (`interfaces/catalog`) と、個人の画面だけの `workflows.*` から作り、手で直さない。表を変えた時は、次で書き直す。ずれはテスト (`concordia.declarative_ui.operations`) が落とす。
+`monad/interface/concordia.operations.json` が、宣言から使える操作の全部である。操作の表 (`interfaces/catalog`) と、個人の画面だけの `workflows.*` から作り、手で直さない。表を変えた時は、次で書き直す。ずれはテスト (`concordia.declarative_ui.operations`) が落とす。
 
 ```sh
 CONCORDIA_UPDATE_UI=1 <ビルド先>/…/concordia_test_declarative_ui_operations
@@ -90,14 +90,14 @@ DB の表は足さない。戻す時は設定を外す。
 
 ## 7. 画面を足す・変える
 
-手順は [`ui/README.md`](../../ui/README.md)。確かめる物は次のとおりで、どれも CI で回る。
+手順は [`monad/README.md`](../../monad/README.md)。確かめる物は次のとおりで、どれも CI で回る。
 
 | 試験 | 見る物 |
 |---|---|
 | `concordia.declarative_ui.operations` | 操作の一覧が、C++ の表のとおりか。宣言の操作が表か仕様にあるか |
-| `concordia.declarative_ui.declarations` | 宣言の形、必須パーツ、入力と答えの欄の食い違い、断りの言い換え、`ui/io/` と対応表の古さ、メニューからたどれないシーン、対応表に無い今ある画面 |
-| `concordia.declarative_ui.answers_*` | 本物の Cc を見本の行で動かし、答えが `ui/interface/answers/` の形に合うか |
-| `ui/tests/browser.mjs` | 全部のシーンを、本物の Cc と本物の Chrome で、広い画面と電話の幅で開く |
+| `concordia.declarative_ui.declarations` | 宣言の形、必須パーツ、入力と答えの欄の食い違い、断りの言い換え、`monad/io/` と対応表の古さ、メニューからたどれないシーン、対応表に無い今ある画面 |
+| `concordia.declarative_ui.answers_*` | 本物の Cc を見本の行で動かし、答えが `monad/interface/answers/` の形に合うか |
+| `monad/tests/browser.mjs` | 全部のシーンを、本物の Cc と本物の Chrome で、広い画面と電話の幅で開く |
 
 ## 8. 画面の分け方
 
@@ -108,7 +108,7 @@ DB の表は足さない。戻す時は設定を外す。
 ## 9. 残る事
 
 - 今ある画面の置き換え。宣言はそろえたが、今の画面はそのまま残る。
-- C++ に口の無い操作 (`ui/interface/planned/`)。作るかどうかは、操作ごとに決める。
+- C++ に口の無い操作 (`monad/interface/planned/`)。作るかどうかは、操作ごとに決める。
 - 伏せて入れる欄が書式に無いので、秘密を入れる所は今の画面へのリンクにしてある。
 - 変わった時にすぐ届く知らせ。
 - 個人の画面が、標準の宣言を Cc から受け取る口。それまではリポから写す。

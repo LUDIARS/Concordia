@@ -83,7 +83,7 @@ try {
 	assert.equal(hello.status, 200, JSON.stringify(hello.body));
 	const { session } = hello.body;
 	assert.ok(hello.body.humans.includes('cards.answer') && hello.body.humans.includes('fronts.approve'));
-	// 設定を足さない Cc でも読める物。ほかの操作は、機能ごとに設定と見本を入れて ui/tests/answers.mjs が見る
+	// 設定を足さない Cc でも読める物。ほかの操作は、機能ごとに設定と見本を入れて monad/tests/answers.mjs が見る
 	const reads = ['cards.list', 'events.list', 'sessions.list', 'loops.list', 'fronts.list'];
 	for (const op of reads) {
 		assert.equal(operations[op].level, 'read', op);

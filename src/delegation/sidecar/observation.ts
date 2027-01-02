@@ -9,7 +9,14 @@
  */
 
 import type { DelegationRunRow } from "../../db/delegation-repo.js";
-import type { SidecarInvokeEventRow, SidecarRouteDecisionRow } from "./records-repo.js";
+import { CACHE_READ_MULTIPLIER, priceForModel } from "../../cost/price-table.js";
+import type { SidecarInvokeEventRow, SidecarRouteDecisionRow, SidecarUsageKind, SidecarUsageRow } from "./records-repo.js";
+
+export interface TokenBreakdown {
+  uncached_input_tokens: number;
+  cached_input_tokens: number;
+  output_tokens: number;
+}
 
 export interface SidecarObservation {
   parent_session_id: string;
@@ -28,7 +35,22 @@ export interface SidecarObservation {
     by_reason: Record<string, number>;
     high_uncertainty: number;
   };
-  cost: { status: "not_measured"; note: string };
+  cost:
+    | { status: "not_measured"; note: string }
+    | {
+        status: "measured";
+        /** 記録件数 (response ID で重複排除済み)。 */
+        records: number;
+        /** 種別ごとのトークン内訳。compact は通常の親/子と分けて数える。 */
+        by_kind: Record<SidecarUsageKind, TokenBreakdown>;
+        total: TokenBreakdown;
+        /** 単価表で価格付けできた分の等価 USD。単価不明モデルは含めない (0 にしない)。 */
+        priced_usd: number;
+        /** 単価不明モデルのトークン合計とモデル名。priced_usd に混ぜない。 */
+        unpriced_tokens: number;
+        unpriced_models: string[];
+        note: string;
+      };
 }
 
 export function summarizeSidecarObservation(input: {
@@ -36,6 +58,8 @@ export function summarizeSidecarObservation(input: {
   runs: readonly DelegationRunRow[];
   invokeEvents: readonly SidecarInvokeEventRow[];
   routeDecisions: readonly SidecarRouteDecisionRow[];
+  /** provider 消費記録。未指定・空なら費用は not_measured (0 ではない)。 */
+  usage?: readonly SidecarUsageRow[];
 }): SidecarObservation {
   const allowedRunIds = new Set(input.invokeEvents.filter((event) => event.outcome === "allowed" && event.run_id)
     .map((event) => event.run_id!));
@@ -74,10 +98,7 @@ export function summarizeSidecarObservation(input: {
       by_reason: countBy(input.routeDecisions, (row) => row.reason),
       high_uncertainty: input.routeDecisions.filter((row) => row.uncertainty === "high").length,
     },
-    cost: {
-      status: "not_measured",
-      note: "provider の消費記録と response ID 単位の重複排除が未接続のため費用は集計していない (0 ではない)。",
-    },
+    cost: summarizeCost(input.usage ?? []),
   };
 }
 
@@ -94,4 +115,57 @@ function median(sorted: readonly number[]): number | null {
   if (sorted.length === 0) return null;
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle]! : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2);
+}
+
+
+function emptyBreakdown(): TokenBreakdown {
+  return { uncached_input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 };
+}
+
+/**
+ * 消費記録の集計 (CC-ASTRA-COST-01)。cached input は単価表のキャッシュ係数で価格付けし、
+ * 単価不明モデルは USD に混ぜず unpriced として分ける。記録が無ければ not_measured。
+ */
+function summarizeCost(usage: readonly SidecarUsageRow[]): SidecarObservation["cost"] {
+  if (usage.length === 0) {
+    return {
+      status: "not_measured",
+      note: "provider の消費記録がまだ無いため費用は集計していない (0 ではない)。POST /v1/delegation/sidecar/usage で記録する。",
+    };
+  }
+  const byKind: Record<SidecarUsageKind, TokenBreakdown> = {
+    parent: emptyBreakdown(), sidecar: emptyBreakdown(), classifier: emptyBreakdown(), compact: emptyBreakdown(),
+  };
+  const total = emptyBreakdown();
+  let pricedUsd = 0;
+  let unpricedTokens = 0;
+  const unpricedModels = new Set<string>();
+  for (const row of usage) {
+    for (const bucket of [byKind[row.kind], total]) {
+      bucket.uncached_input_tokens += row.uncached_input_tokens;
+      bucket.cached_input_tokens += row.cached_input_tokens;
+      bucket.output_tokens += row.output_tokens;
+    }
+    const price = priceForModel(row.model);
+    if (!price) {
+      unpricedTokens += row.uncached_input_tokens + row.cached_input_tokens + row.output_tokens;
+      unpricedModels.add(row.model);
+      continue;
+    }
+    pricedUsd += (
+      row.uncached_input_tokens * price.inputPerMtok
+      + row.cached_input_tokens * price.inputPerMtok * CACHE_READ_MULTIPLIER
+      + row.output_tokens * price.outputPerMtok
+    ) / 1_000_000;
+  }
+  return {
+    status: "measured",
+    records: usage.length,
+    by_kind: byKind,
+    total,
+    priced_usd: Math.round(pricedUsd * 1e6) / 1e6,
+    unpriced_tokens: unpricedTokens,
+    unpriced_models: [...unpricedModels].sort(),
+    note: "priced_usd は単価表 (cost/price-table.ts) による等価 API 価格の推定。単価不明モデルは unpriced_tokens に分け、0 として混ぜていない。",
+  };
 }

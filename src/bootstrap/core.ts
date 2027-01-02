@@ -3203,6 +3203,8 @@ export async function startBackend(): Promise<BackendHandle> {
     delegation: delegationRepo,
     delegationService,
     sidecarRecords,
+    // 分類器の無効化は env で明示する。未指定なら規則ベース既定が配線される (register-core)。
+    sidecarClassifier: process.env.CONCORDIA_SIDECAR_CLASSIFIER === "off" ? null : undefined,
     conversations: { service: conversationService, repo: conversationRepo },
     teams: teamsRepo,
     assignTeamRole,

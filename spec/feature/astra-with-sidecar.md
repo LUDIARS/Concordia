@@ -8,7 +8,7 @@ domain:
   - chat-platforms
   - session-coordination
 status: draft
-updated: 2026-09-29
+updated: 2027-01-02
 ---
 
 # Astra With Sidecar
@@ -139,8 +139,8 @@ CC-INV-01〜08を適用する。特に対象・権限維持、依頼同一性、
 
 未実装・未確認:
 
-- 費用: provider の消費記録 (response ID 単位の重複排除、cached / 非 cached / compact の区別) は未接続。観測 API は費用を `not_measured` と返す。
-- 分類器: 口 (`SidecarRouteClassifier`) のみ。未設定のため、決定的条件で決まらない依頼は親保持になる。
+- 費用 (2027-01-02 接続、CC-ASTRA-COST-01): provider の消費は `POST /v1/delegation/sidecar/usage` で記録する (migration 191 `sidecar_usage_records`、主キー `(provider, response_id)` で重複排除、内容の違う再送は 409)。`kind` は parent / sidecar / classifier / compact を分け、トークンは cached input・非 cached input・output を分けて持つ。観測 API は記録があれば `cost.status = "measured"` で種別別内訳と単価表による等価 USD (`priced_usd`) を返し、単価不明モデルは `unpriced_tokens` / `unpriced_models` に分けて 0 に混ぜない。記録が無ければ従来どおり `not_measured`。なお provider 側の自動取り込み (セッションログ等からの吸い上げ) は未接続で、記録は呼び出し側が送る。
+- 分類器 (2027-01-02 配線): 既定は規則ベース (`rule-based-v1`、`src/delegation/sidecar/classifier.ts`)。決定的条件で決まらない large は親保持と判定し、other の small / medium は自信なしとして親保持 + `classifier_uncertain` で記録する。LLM 分類器は同じ口へ差し替え可能。無効化は env `CONCORDIA_SIDECAR_CLASSIFIER=off`。
 - テンプレートは `forum_tag` を立てていない。Session forum からの起動を有効にするのは人間の判断 (限定利用の開始)。
 - 2026-11-21 neco 指示「Delegation から Astra With Sidecar を非表示に」: seed で `call_only` を立て、Web の新規委託フォーム
   (`DelegationSpawnForm`) と Discord `/spawn` の選択肢から外す (`src/delegation/seed.ts`)。テンプレート定義・既存 run と履歴・

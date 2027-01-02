@@ -10,7 +10,8 @@
  */
 
 import { WebSocket } from "ws";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import type { FederationPreservationRepo } from "../db/federation-preservation-repo.js";
 import { reportError } from "../errors.js";
 import { createChildLogger } from "../shared/logger.js";
 import {
@@ -63,7 +64,14 @@ export interface FederationSiteClientDeps {
    * 未注入・空なら名乗らない (本社はこの拠点へ AI 実行系の指令を渡さない)。
    */
   ownerIds?: () => readonly FederationActor[];
-  onEvent?: (payload: unknown, seq: number) => void;
+  onEvent?: (payload: unknown, seq: number) => void | Promise<void>;
+  /**
+   * 情報保全台帳 (migration 192)。注入すると、本社 event は ack 前に inbox へ
+   * 永続化し処理失敗・再起動でも再処理する。egress / mirror-open は送信前に
+   * outbox へ永続化し、再接続後に同じ request_id で再送する。
+   * 未注入なら従来どおり (ack 即時・リンク断で失敗)。
+   */
+  preservation?: FederationPreservationRepo;
   /** welcome 受信 (link 確立) 通知。テスト / 起動ログ用。 */
   onLinked?: (info: { hqVersion: string; pendingEvents: number }) => void;
   /** 本社設定の更新通知。キャッシュ起動値も link 前に一度渡す。 */
@@ -139,6 +147,65 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
   const mirrorFailure = (requestId: string, error: string): FederationMirrorOpenResultFrame =>
     ({ v: FEDERATION_PROTOCOL_VERSION, type: "mirror-open-result", request_id: requestId, ok: false, error });
 
+  const preservation = deps.preservation;
+  /** inbox 処理を seq 順に直列化する (再送・再処理で順序を崩さない)。 */
+  let inboxChain: Promise<void> = Promise.resolve();
+  const inboxInFlight = new Set<number>();
+  let inboxRetryTimer: NodeJS.Timeout | null = null;
+
+  const processInboxRow = (seq: number, payload: unknown): void => {
+    if (!preservation || inboxInFlight.has(seq)) return;
+    inboxInFlight.add(seq);
+    inboxChain = inboxChain.then(async () => {
+      try {
+        await deps.onEvent?.(payload, seq);
+        await preservation.markInboxProcessed(seq);
+      } catch (e) {
+        log.warn({ err: (e as Error).message, seq }, "federation onEvent handler failed; kept in site inbox for retry");
+        await preservation.markInboxFailed(seq, (e as Error).message).catch(() => undefined);
+        scheduleInboxRetry();
+      } finally {
+        inboxInFlight.delete(seq);
+      }
+    });
+  };
+
+  const replayInbox = (): void => {
+    if (!preservation) return;
+    void preservation.listUnprocessedInbox(100).then((rows) => {
+      for (const row of rows) {
+        let payload: unknown = null;
+        try { payload = JSON.parse(row.payload); } catch { /* keep null */ }
+        processInboxRow(row.seq, payload);
+      }
+    }).catch((e) => log.warn({ err: (e as Error).message }, "federation site inbox replay failed"));
+  };
+
+  const scheduleInboxRetry = (): void => {
+    if (inboxRetryTimer || stopped) return;
+    inboxRetryTimer = setTimeout(() => { inboxRetryTimer = null; replayInbox(); }, 60_000);
+    inboxRetryTimer.unref?.();
+  };
+
+  /** outbox の未完了依頼を同じ request_id で再送する (本社台帳が重複実行を防ぐ)。 */
+  const resendOutbox = (socket: WebSocket): void => {
+    if (!preservation) return;
+    void preservation.listOutbox(100).then(async (rows) => {
+      for (const row of rows) {
+        if (socket.readyState !== WebSocket.OPEN || ws !== socket) return;
+        let frame: FederationFrameInput;
+        try { frame = JSON.parse(row.frame) as FederationFrameInput; } catch { continue; }
+        try {
+          socket.send(serializeFederationFrame(frame));
+          await preservation.markOutboxAttempt(row.request_id);
+        } catch (e) {
+          log.warn({ err: (e as Error).message, requestId: row.request_id }, "federation site outbox resend failed");
+          return;
+        }
+      }
+    }).catch((e) => log.warn({ err: (e as Error).message }, "federation site outbox resend failed"));
+  };
+
   const rejectPendingEgress = (error: string): void => {
     for (const [requestId, pending] of pendingEgress) {
       clearTimeout(pending.timer);
@@ -204,17 +271,35 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
         backoffMs = BACKOFF_INITIAL_MS;
         log.info({ hqVersion: frame.hq_version, pending: frame.pending_events, v: FEDERATION_PROTOCOL_VERSION }, "federation link established");
         deps.onLinked?.({ hqVersion: frame.hq_version, pendingEvents: frame.pending_events });
+        // 前回処理できなかった inbox と、結果が返っていない outbox をここで再開する。
+        replayInbox();
+        resendOutbox(socket);
         return;
       }
       if (frame.type === "event") {
-        try {
-          deps.onEvent?.(frame.payload, frame.seq);
-        } catch (e) {
-          log.warn({ err: (e as Error).message, seq: frame.seq }, "federation onEvent handler failed");
+        if (!preservation) {
+          try {
+            void Promise.resolve(deps.onEvent?.(frame.payload, frame.seq))
+              .catch((e) => log.warn({ err: (e as Error).message, seq: frame.seq }, "federation onEvent handler failed"));
+          } catch (e) {
+            log.warn({ err: (e as Error).message, seq: frame.seq }, "federation onEvent handler failed");
+          }
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(serializeFederationFrame({ type: "ack", seq: frame.seq }));
+          }
+          return;
         }
-        if (socket.readyState === WebSocket.OPEN) {
-          socket.send(serializeFederationFrame({ type: "ack", seq: frame.seq }));
-        }
+        // ack は inbox へ永続化できた後にだけ返す。処理に失敗しても行が残り、
+        // 再起動・再接続・定期再試行で再処理する。処理済みの再送は ack のみ。
+        void preservation.recordInbox(frame.seq, frame.payload).then(({ processed }) => {
+          if (socket.readyState === WebSocket.OPEN) {
+            socket.send(serializeFederationFrame({ type: "ack", seq: frame.seq }));
+          }
+          if (!processed) processInboxRow(frame.seq, frame.payload);
+        }).catch((e) => {
+          // 永続化できない間は ack しない (本社 outbox に残り、再接続で再送される)。
+          log.warn({ err: (e as Error).message, seq: frame.seq }, "federation site inbox record failed; not acking");
+        });
         return;
       }
       if (frame.type === "config-snapshot" || frame.type === "config-update") {
@@ -233,6 +318,8 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
         return;
       }
       if (frame.type === "egress-result") {
+        void preservation?.completeOutbox(frame.request_id)
+          .catch((e) => log.warn({ err: (e as Error).message }, "federation site outbox complete failed"));
         const pending = pendingEgress.get(frame.request_id);
         if (!pending) return;
         pendingEgress.delete(frame.request_id);
@@ -241,6 +328,8 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
         return;
       }
       if (frame.type === "mirror-open-result") {
+        void preservation?.completeOutbox(frame.request_id)
+          .catch((e) => log.warn({ err: (e as Error).message }, "federation site outbox complete failed"));
         const pending = pendingMirror.get(frame.request_id);
         if (!pending) return;
         pendingMirror.delete(frame.request_id);
@@ -290,7 +379,16 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
       }
       if (ws !== socket) return;
       linked = false;
-      rejectPendingEgress("HQ link closed before egress completed");
+      if (preservation) {
+        // 結果不明として台帳に残し、再接続後の再送で照合する。待ち合わせ中の
+        // 呼び出しは時間切れまで解かない (再送で結果が返ればそのまま解決する)。
+        for (const requestId of [...pendingEgress.keys(), ...pendingMirror.keys()]) {
+          void preservation.markOutboxUnknown(requestId, "HQ link closed before result")
+            .catch(() => undefined);
+        }
+      } else {
+        rejectPendingEgress("HQ link closed before egress completed");
+      }
       deps.onUnlinked?.();
       if (stopped) return;
       log.info({ backoffMs }, "federation link closed; reconnecting");
@@ -309,6 +407,7 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
     stop() {
       stopped = true;
       if (retryTimer) clearTimeout(retryTimer);
+      if (inboxRetryTimer) { clearTimeout(inboxRetryTimer); inboxRetryTimer = null; }
       if (idleTimer) { clearInterval(idleTimer); idleTimer = null; }
       try { ws?.close(1000, "site shutting down"); } catch { /* ignore */ }
       rejectPendingEgress("site client stopped");
@@ -329,61 +428,112 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
     getConfig() {
       return config;
     },
-    requestEgress(input) {
+    async requestEgress(input) {
       const requestId = input.requestId ?? randomUUID();
       // 同じ id を二重に走らせると、先行分の timer が後発分の pending を消して
       // どちらか一方が永久に resolve しない。呼び出し側の id 衝突はここで断る。
       if (pendingEgress.has(requestId)) {
-        return Promise.resolve({ v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: "an egress request with this id is already in flight" });
+        return { v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: "an egress request with this id is already in flight" } as FederationEgressResultFrame;
       }
-      if (!linked || !ws || ws.readyState !== WebSocket.OPEN) {
-        return Promise.resolve({ v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: "HQ link is not connected" });
+      const frame: FederationFrameInput = {
+        type: "egress-request",
+        request_id: requestId,
+        guild_id: input.guildId,
+        channel_id: input.channelId,
+        text: input.text,
+        ...(input.username ? { username: input.username } : {}),
+        ...(input.avatarUrl ? { avatar_url: input.avatarUrl } : {}),
+        ...(input.mentionRequester ? { mention_requester: true } : {}),
+        ...(input.question ? { question: input.question } : {}),
+        ...(input.ackMessageId ? { ack_message_id: input.ackMessageId } : {}),
+      };
+      if (preservation) {
+        // 送る前に永続化する。永続化できない依頼は送らない (失われる形で送らない)。
+        try {
+          await preservation.recordOutbox(requestId, "egress", frame);
+        } catch (e) {
+          return { v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: `site outbox record failed: ${(e as Error).message}` } as FederationEgressResultFrame;
+        }
+      } else if (!linked || !ws || ws.readyState !== WebSocket.OPEN) {
+        return { v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: "HQ link is not connected" } as FederationEgressResultFrame;
       }
       return new Promise((resolve) => {
         const timer = setTimeout(() => {
           pendingEgress.delete(requestId);
-          resolve({ v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: "egress request timed out after 30 seconds" });
+          if (preservation) {
+            // 呼び出し側は時間切れで解くが、依頼自体は outbox に残り再接続後に
+            // 同じ request_id で再送される (本社台帳が二重実行を防ぐ)。
+            void preservation.markOutboxUnknown(requestId, "egress request timed out").catch(() => undefined);
+            resolve({ v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: "egress request timed out after 30 seconds; queued in site outbox for resend" });
+          } else {
+            resolve({ v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: "egress request timed out after 30 seconds" });
+          }
         }, EGRESS_TIMEOUT_MS);
         timer.unref?.();
         pendingEgress.set(requestId, { resolve, timer });
-        try {
-          ws!.send(serializeFederationFrame({
-            type: "egress-request",
-            request_id: requestId,
-            guild_id: input.guildId,
-            channel_id: input.channelId,
-            text: input.text,
-            ...(input.username ? { username: input.username } : {}),
-            ...(input.avatarUrl ? { avatar_url: input.avatarUrl } : {}),
-            ...(input.mentionRequester ? { mention_requester: true } : {}),
-            ...(input.question ? { question: input.question } : {}),
-            ...(input.ackMessageId ? { ack_message_id: input.ackMessageId } : {}),
-          }));
-        } catch (e) {
-          pendingEgress.delete(requestId);
-          clearTimeout(timer);
-          resolve({ v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: (e as Error).message });
+        if (linked && ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(serializeFederationFrame(frame));
+            void preservation?.markOutboxAttempt(requestId).catch(() => undefined);
+          } catch (e) {
+            if (!preservation) {
+              pendingEgress.delete(requestId);
+              clearTimeout(timer);
+              resolve({ v: FEDERATION_PROTOCOL_VERSION, type: "egress-result", request_id: requestId, ok: false, error: (e as Error).message });
+            }
+            // preservation 時は outbox に残り、再接続後の再送に任せる。
+          }
         }
+        // 未接続でも preservation 時は待つ。再接続時の resendOutbox が送り、
+        // 結果が返ればここで解決する。時間切れでも依頼は台帳に残る。
       });
     },
-    requestMirrorOpen(input) {
-      const requestId = randomUUID();
-      if (!linked || !ws || ws.readyState !== WebSocket.OPEN) {
-        return Promise.resolve(mirrorFailure(requestId, "HQ link is not connected"));
+    async requestMirrorOpen(input) {
+      // 同じセッションの mirror は同じ request_id にする。結果が失われても
+      // 再依頼で本社台帳が保存した宛先を返し、投稿を二重に立てない。
+      const requestId = `mirror-${createHash("sha256").update(input.sessionId, "utf8").digest("hex")}`;
+      if (pendingMirror.has(requestId)) {
+        return mirrorFailure(requestId, "a mirror request for this session is already in flight");
+      }
+      const frame: FederationFrameInput = {
+        type: "mirror-open-request",
+        request_id: requestId,
+        session_id: input.sessionId,
+        title: input.title,
+        text: input.text,
+      };
+      if (preservation) {
+        try {
+          await preservation.recordOutbox(requestId, "mirror-open", frame);
+        } catch (e) {
+          return mirrorFailure(requestId, `site outbox record failed: ${(e as Error).message}`);
+        }
+      } else if (!linked || !ws || ws.readyState !== WebSocket.OPEN) {
+        return mirrorFailure(requestId, "HQ link is not connected");
       }
       return new Promise((resolve) => {
         const timer = setTimeout(() => {
           pendingMirror.delete(requestId);
-          resolve(mirrorFailure(requestId, "mirror request timed out after 30 seconds"));
+          if (preservation) {
+            void preservation.markOutboxUnknown(requestId, "mirror request timed out").catch(() => undefined);
+            resolve(mirrorFailure(requestId, "mirror request timed out after 30 seconds; queued in site outbox for resend"));
+          } else {
+            resolve(mirrorFailure(requestId, "mirror request timed out after 30 seconds"));
+          }
         }, EGRESS_TIMEOUT_MS);
         timer.unref?.();
         pendingMirror.set(requestId, { resolve, timer });
-        try {
-          ws!.send(serializeFederationFrame({ type: "mirror-open-request", request_id: requestId, session_id: input.sessionId, title: input.title, text: input.text }));
-        } catch (e) {
-          pendingMirror.delete(requestId);
-          clearTimeout(timer);
-          resolve(mirrorFailure(requestId, (e as Error).message));
+        if (linked && ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(serializeFederationFrame(frame));
+            void preservation?.markOutboxAttempt(requestId).catch(() => undefined);
+          } catch (e) {
+            if (!preservation) {
+              pendingMirror.delete(requestId);
+              clearTimeout(timer);
+              resolve(mirrorFailure(requestId, (e as Error).message));
+            }
+          }
         }
       });
     },

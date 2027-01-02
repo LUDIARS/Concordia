@@ -4,7 +4,7 @@ title: 複数拠点 Gateway の現状確認とプロセス分離案
 service: concordia
 domain: federation
 status: draft
-updated: 2026-12-02
+updated: 2027-01-02
 ---
 
 # 複数拠点 Gateway の現状確認とプロセス分離案
@@ -20,7 +20,7 @@ updated: 2026-12-02
 | プロセス | 本社 Cc が連合 listener を別ポートの WS 専用面で起動し、拠点 Cc がそこへ接続する。埋め込み Discord Bot と listener の ingress・egress・ミラーは同じ本社 Cc 内で関数を注入してつなぐ。`DiscordGatewayPool` はプロセス内で同一トークンの Client を共有する。 | 本社 Gateway を独立させ、本社 Cc と拠点 Cc の双方が接続する構成は未実装。別プロセスで動かせる `chat-worker` には現在の連合 ingress・egress・ミラーの注入がない。 [Cc の組み立て](../../src/bootstrap/core.ts) · [chat-worker](../../src/chat-worker.ts) · [Gateway pool](../../src/discord/gateway-pool.ts) · [サービス定義](../../excubitor.catalog.yaml) |
 | Discord セッション | Bot の論理ランタイムは guild で受信を絞る。連合ではスレッドの拠点指定や台帳、担当 guild で拠点を選び、セッションの実行は拠点 Cc が所有する。本社と拠点のフォーラムに写しを表示できる。egress は担当 guild または台帳に記録した同じ拠点・guild のスレッドに制限する。 | 拠点別の物理 Gateway やプロセス分離は現行の分離単位に含まれない。複数の実拠点での同時ルーティング、相互の誤配達の有無は今回未検証。 [Bot](../../src/discord/bot.ts) · [連合 runtime](../../src/federation/runtime.ts) · [担当 guild の認可](../../src/federation/department-routing.ts) · [ミラー](../../src/federation/hq-session-mirror.ts) |
 | 認証と通信路 | listener は `hello` の `site_id` とトークンを登録簿に照合し、失効済みの拠点を拒否する。トークンは SecretBox で暗号化して保存する。`ws://` は loopback または tailnet IP リテラルに限り、拠点間の暗号化は WireGuard、tailnet 外は前段で終端する `wss://` に依存する。listener の接続元制限と URL 保存時の検査は CC-FED-T1/T2/T3 に従う。 | Gateway と本社 Cc の間の認証・通信路は未実装。現行の実機での待受アドレス、tailnet ACL、TLS 終端、トークン失効後の接続状態は今回未検証。共通プロキシでは TCP 接続元単位の認証制限を複数拠点で共有し得る。 [信頼境界](federation-link.md#信頼境界-phase-0) · [登録簿](../../src/db/federation-sites-repo.ts) · [通信路ポリシー](../../src/federation/transport-policy.ts) |
-| 障害と再接続 | 拠点のリンク断では、本社 listener が受理したイベントを拠点別の SQLite outbox に保持し、再接続後に未 ack 分を再送する。保持期間・件数の上限と重複受信の可能性がある。拠点側は本社からの無応答を検知し、1 秒から最大 60 秒まで倍増する間隔で再接続を試みる。`revoked` / `auth_failed` では再試行を止める。 | 本社 Cc が停止すれば、本社の埋め込み Gateway と連合 listener を通る経路が止まる。未受理の Discord イベントは outbox に入らない。拠点から本社への直接 egress はリンク断・結果待ちの時間切れで失敗を返す。結果未受信時に Discord 側で実行されたかは別途照合が必要。実環境での切断、復旧時間、再送結果は今回未検証。 [本社 listener](../../src/federation/hq-listener.ts) · [拠点 client](../../src/federation/site-client.ts) · [outbox](../../src/db/federation-outbox-repo.ts) |
+| 障害と再接続 | 拠点のリンク断では、本社 listener が受理したイベントを拠点別の SQLite outbox に保持し、再接続後に未 ack 分を再送する。拠点は ack 前に inbox へ永続化し、処理失敗・再起動でも再処理する (処理済みの再送は ack のみ)。拠点から本社への egress / mirror-open は送信前に拠点 outbox へ永続化し、再接続後に同じ request_id で再送する。本社は受領台帳で同じ依頼を 1 回だけ実行し、再送には保存した結果を返す。実行中に落ちた依頼は再実行せず結果不明として返す。拠点側は本社からの無応答を検知し、1 秒から最大 60 秒まで倍増する間隔で再接続を試みる。`revoked` / `auth_failed` では再試行を止める。 | 本社 Cc が停止すれば、本社の埋め込み Gateway と連合 listener を通る経路が止まる。未受理の Discord イベントはどの台帳にも入らない (Gateway 独立化が残る)。inquiry / proposal 系フレームは保全対象外。実環境での切断、復旧時間、再送結果は未検証。 [本社 listener](../../src/federation/hq-listener.ts) · [拠点 client](../../src/federation/site-client.ts) · [outbox](../../src/db/federation-outbox-repo.ts) · [保全台帳](../../src/db/federation-preservation-repo.ts) |
 
 ## 検証記録の照合
 

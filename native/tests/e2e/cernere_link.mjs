@@ -5,7 +5,7 @@
 // 偽物: ブラウザ (この試験。転送・Cookie・Cernere の画面の自動の送信だけをまねる)、パスキーの機械 (ソフトウェア)、トンネル (見出しだけ)。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -27,7 +27,7 @@ const [port, front, federation, ask_port, ws_port] = await Promise.all([1, 2, 3,
 const kEntrance = 'nexus.e2e.example'; // 拠点がつなぐ公開の名前
 // 手で書く Cernere の設定は、公開の名前と Cernere の場所だけ。暗号化の鍵も、Cc が最初の起動で自分で作る
 const env = { PATH: process.env.PATH, CONCORDIA_MODE: 'org', CONCORDIA_PORT: String(port), CONCORDIA_DB_PATH: join(dir, 'cc.db'), CONCORDIA_DB_CREATE: '1', CONCORDIA_LOCAL_SECRETS_DIR: join(dir, 'keys'),
-	CONCORDIA_WEB_PUBLIC_HOST: kPublicHost, CERNERE_URL: cernere.url, CONCORDIA_FRONT_URL: 'https://front.e2e.example', CONCORDIA_FRONT_PORT: String(front),
+	CONCORDIA_WEB_PUBLIC_HOST: kPublicHost, CONCORDIA_CERNERE_OWNER_ID: cernere.alice, CERNERE_URL: cernere.url, CONCORDIA_FRONT_URL: 'https://front.e2e.example', CONCORDIA_FRONT_PORT: String(front),
 	CONCORDIA_FEDERATION_LISTEN: '1', CONCORDIA_FEDERATION_LISTEN_PORT: String(federation), CONCORDIA_FEDERATION_ENTRANCE_URL: `https://${kEntrance}`, CONCORDIA_FEDERATION_ENTRANCE_PORT: String(ask_port), CONCORDIA_FEDERATION_ENTRANCE_WS_PORT: String(ws_port), CONCORDIA_DECLARATIVE_UI: '1' };
 let said = '';
 let all_said = '';
@@ -121,6 +121,21 @@ class Browser {
 const secrets = () => [...new Set(seen.flatMap((address) => [...address.matchAll(/(?:scc_|cop_)[\w-]{43}/g)].map((found) => found[0])))];
 
 try {
+    const pageOnly = process.argv.includes('--owner-page');
+    if (pageOnly) {
+        await cernere.stop();
+        const pin = { issuer: cernere.site, userId: cernere.alice, host: kPublicHost, tenantKind: 'personal', tenantId: cernere.alice };
+        cernere.settings.CERNERE_CONNECT_CONCORDIA_PIN = JSON.stringify(pin);
+        await cernere.start();
+        const approval = { ...pin, scope: 'cc:screen:fronts', expiresAt: Math.floor(Date.now() / 1000) + 600 };
+        for (const bad of [{ scope: 'operator:identity' }, { host: 'another.example' }, { issuer: 'http://id.example' },
+                           { userId: randomUUID() }, { tenantId: randomUUID() }, { expiresAt: 1 }, { extra: true }]) {
+            const child = run({ CONCORDIA_CERNERE_SCREEN_APPROVAL: JSON.stringify({ ...approval, ...bad }) });
+            assert.equal(await child.gone, 2);
+        }
+        env.CONCORDIA_CERNERE_SCREEN_APPROVAL = JSON.stringify(approval);
+        passed('invalid, mismatched, expired and expanded page approvals refused');
+    }
 	// ── 設定 ──
 	for (const more of [{ CONCORDIA_LOCAL_SECRETS_DIR: null }, { CONCORDIA_LOCAL_SECRETS_DIR: null, CONCORDIA_SECRET_KEY: 'a', CONCORDIA_DB_PATH: null, CONCORDIA_FRONT_URL: null, CONCORDIA_FRONT_PORT: null }, ...[{ CONCORDIA_CERNERE_CLIENT_ID: 'half' }, { CERNERE_URL: null }, { CERNERE_URL: 'http://id.e2e.example' }].map((more) => ({ CONCORDIA_LOCAL_SECRETS_DIR: null, CONCORDIA_SECRET_KEY: 'a', ...more }))]) {
 		const child = run({ CONCORDIA_DB_PATH: join(dir, 'refused.db'), ...more });
@@ -155,6 +170,62 @@ try {
 	assert.deepEqual(rows(), []);
 	passed('通りすがりの人と、管理者でない人のログインでは、何も登録されない');
 
+    if (pageOnly) {
+    const other=await new Browser().sign_in(cernere.add_admin('bob'));
+    assert.equal((await other.screen(await other.to_cernere(),'link')).status,403);
+    assert.deepEqual(rows(),[]);
+    const actor=await new Browser().sign_in(cernere);
+    const back=await actor.press(await actor.to_cernere(),'link');
+    assert.equal((await new Browser().cc(back)).status,400);
+    const verdict=await actor.cc(back);
+    passed('callback status '+verdict.status);
+    assert.equal(verdict.status,303);
+    assert.equal(rows().length,1);
+    assert.equal(cernere.sql("SELECT count(*) FROM concordia_registration_reservation"),'1');
+    assert.equal(actor.jar.has('__Host-cc-sso'),true);
+    const db=new DatabaseSync(join(dir,'cc.db'),{readOnly:true});
+    const count=table=>db.prepare('SELECT count(*) AS n FROM '+table).get().n;
+    assert.equal(count('cernere_link'),1);
+    assert.equal(count('cernere_pending'),0);
+    db.close();
+    const page=await actor.cc('/fronts');
+    passed('fronts HTTP '+page.status);
+    assert.equal(page.status,200);
+    assert.ok(page.body.includes('<html'));
+    assert.equal((await actor.cc('/')).headers.location,'/fronts');
+    for (const path of ['/fronts/authorize','/fronts?x=1','/v1/projection','/v1/admin/fronts','/joins','/v1/admin/federation-joins']) {
+        assert.equal((await actor.cc(path,{page:false})).status,403);
+    }
+    assert.equal((await actor.cc('/fronts',{method:'POST'})).status,403);
+    assert.equal((await actor.cc('/fronts',{headers:{'x-concordia-admin-token':'none'}})).status,403);
+    assert.equal(await front_open(),true);
+    assert.deepEqual(await join_open(),[true,true,true]);
+    const wsStatus = (headers) => new Promise((resolve, reject) => {
+        const req=http.request({host:'127.0.0.1', port:ws_port, path:'/federation/ws', headers:{host:kEntrance,...headers}},
+            res=>{res.resume();resolve(res.statusCode);});
+        req.on('upgrade',(_,socket)=>{socket.destroy();reject(new Error('unexpected upgrade'));});
+        req.on('error',reject);
+        req.end();
+    });
+    const upgrade={connection:'Upgrade',upgrade:'websocket','sec-websocket-key':randomBytes(16).toString('base64'),'sec-websocket-version':'13'};
+    assert.equal(await wsStatus({}),404);
+    assert.equal(await wsStatus(upgrade),403);
+    assert.equal(await wsStatus({...upgrade,'cf-connecting-ip':'192.0.2.1'}),401);
+    assert.equal(await wsStatus({...upgrade,origin:'https://another.example'}),404);
+    passed('configured loopback listeners only after link, WS 404/403/401 without credentials, no join');
+    passed('page-only role, cross-route, POST, data, extra auth and listener checks');
+    const old=actor.cookie();
+    const user2=await new Browser().sign_in();
+    await user2.arrive(await user2.pass(await user2.to_cernere()));
+    assert.equal((await actor.cc('/fronts',{page:false})).status,401);
+    assert.ok(!all_said.includes(old));
+    passed('second owner login replaces old socket');
+    await cernere.stop();
+    const lost=await user2.cc('/fronts',{page:false});
+    assert.ok([401,503].includes(lost.status));
+    assert.equal((await user2.cc('/fronts',{page:false})).status,401);
+    passed('Cr outage denied and old handle invalidated');
+    } else {
 	// ── 偽の Cc ──
 	const admin = await new Browser().sign_in();
 	const real = new URL(await admin.to_cernere());
@@ -272,6 +343,7 @@ try {
 	const late = await new Browser().sign_in();
 	assert.equal((await late.screen(await late.to_cernere())).status, 403);
 	passed('管理者でなくなった人は、次の要求から入れない');
+    }
 } catch (error) {
 	console.error(said.slice(-3000));
 	throw error;

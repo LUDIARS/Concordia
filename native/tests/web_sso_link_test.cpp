@@ -22,6 +22,8 @@ namespace {
 
 constexpr std::int64_t kNow = 1800000000;
 const std::string kHost = "cc.example.com";
+const std::string kOwner = "aaaaaaaa-0000-4000-8000-000000000001";
+const std::string kOther = "aaaaaaaa-0000-4000-8000-000000000002";
 shared::SecretBox box(char fill = 'k') { return shared::SecretBox(std::string(32, fill)); }
 HeaderReader cookies(const std::string& value) {
 	return [value](std::string_view name) { return name == "cookie" ? std::optional(value) : std::nullopt; };
@@ -44,8 +46,9 @@ struct Cernere {
 	std::set<std::string> tokens;
 	std::vector<std::string> bodies;	//redeem に来た本文
 	std::string secret = "s-1";
-	std::string who = "admin-1";	//ログインする人
+	std::string who = kOwner;	//ログインする人
 	int redeem_status = 200;
+	bool identity_only = false;
 	bool lets_in = true;	//鍵を渡した後のログインを通すか
 	bool up = true, knows_link = true;
 	FakeCernere socket{[this](Ws& ws, const std::string&) {
@@ -53,7 +56,8 @@ struct Cernere {
 			const std::lock_guard lock(mutex);
 			const auto& asked = message.at("payload");
 			const auto& action = message.at("action");
-			const Json session{{"userId", who}, {"projectKey", "concordia-abc"}, {"role", "admin"}, {"authTime", kNow}, {"expiresAt", kNow + 600}};
+			Json session{{"userId", who}, {"projectKey", "concordia-abc"}, {"role", "admin"}, {"authTime", kNow}, {"expiresAt", kNow + 600}};
+			if (identity_only) session["scope"] = "operator:identity";
 			if (action == "login" && lets_in && codes.erase(asked.at("code").get<std::string>()) == 1) {
 				const auto token = "cop_" + lapilli::crypto::random_hex(8);
 				tokens.insert(token);
@@ -101,14 +105,14 @@ struct Bench {
 		std::error_code ignored;
 		for (const auto* tail : {"", "-wal", "-shm"}) std::filesystem::remove(file.string() + tail, ignored);
 	}
-	void restart(char key = 'k', const std::string& host = kHost) {
+	void restart(char key = 'k', const std::string& host = kHost, const std::string& owner = kOwner) {
 		door.reset();
 		link.reset();
 		lapilli::sqlite::OpenOptions options;
 		options.create = true;
 		options.wal = true;
 		CernereLink::Options made;
-		made.place = {cernere.socket.url(), host};
+		made.place = {cernere.socket.url(), host, owner};
 		made.timeout = 2000ms;
 		made.fetch = [this](const lapilli::http::ClientRequest& request) { return cernere.fetch(request); };
 		made.now_ms = [this] { return now * 1000; };
@@ -267,7 +271,7 @@ LAPILLI_TEST("2 回目から: 同じ Cookie で入れ、Cernere が断れば次�
 	options.client = bench.link.get();
 	const http::Access access(options);
 	const auto inside = access.resolve(Bench::visit("/", cookie));
-	LAPILLI_CHECK(!inside.denied && inside.context.public_side && inside.context.viewer.is_admin && inside.context.web_identity->user_id == "admin-1");
+	LAPILLI_CHECK(!inside.denied && inside.context.public_side && inside.context.viewer.is_admin && inside.context.web_identity->user_id == kOwner);
 	LAPILLI_CHECK_EQ(access.resolve(Bench::visit("/")).denied->status, 303);
 	//Cloudflare の印が付いていても、それだけでは入れない
 	auto asserted = Bench::visit("/v1/health");
@@ -304,9 +308,9 @@ LAPILLI_TEST("つなぎ直し: Cernere が鍵を断ったら、つながって�
 	LAPILLI_CHECK(bench.link->linked());
 }
 
-LAPILLI_TEST("つないだ本人: 最初の人を覚え、別の管理者がつなぎ直しても変わらない。分からないままつながった状態は残さない (CC-LINK-INV-07)") {
+LAPILLI_TEST("つないだ本人: 最初の人を覚え、別の管理者のつなぎ直しは断る。分からないままつながった状態は残さない (CC-LINK-INV-07)") {
 	Bench bench;
-	LAPILLI_CHECK(!bench.link->is_linker("admin-1") && !bench.link->is_linker(""));
+	LAPILLI_CHECK(!bench.link->is_linker(kOwner) && !bench.link->is_linker(""));
 	const auto set = [&](const auto& change) {
 		const std::lock_guard lock(bench.cernere.mutex);
 		change(bench.cernere);
@@ -316,26 +320,55 @@ LAPILLI_TEST("つないだ本人: 最初の人を覚え、別の管理者がつ�
 	bench.link->when_linked([&] { opened = true; });
 	set([](Cernere& cernere) { cernere.lets_in = false; });
 	LAPILLI_CHECK(bench.back(bench.start(), "lost-code", true).status >= 400);
-	LAPILLI_CHECK(!bench.link->linked() && !opened && !bench.link->is_linker("admin-1"));
+	LAPILLI_CHECK(!bench.link->linked() && !opened && !bench.link->is_linker(kOwner));
 	bench.restart();
 	LAPILLI_CHECK(!bench.link->linked());
 	set([](Cernere& cernere) { cernere.lets_in = true; });
 	bench.linked();
-	LAPILLI_CHECK(bench.link->is_linker("admin-1") && !bench.link->is_linker("admin-2") && !bench.link->is_linker(""));
+	LAPILLI_CHECK(bench.link->is_linker(kOwner) && !bench.link->is_linker(kOther) && !bench.link->is_linker(""));
 	//別の管理者の、ただのログイン
-	set([](Cernere& cernere) { cernere.who = "admin-2"; });
+	set([](Cernere& cernere) { cernere.who = kOther; });
 	LAPILLI_CHECK_EQ(bench.back(bench.start(), "second-code", false).status, 303);
-	LAPILLI_CHECK(bench.link->is_linker("admin-1") && !bench.link->is_linker("admin-2"));
-	//鍵をなくし、別の管理者がつなぎ直す
+	LAPILLI_CHECK(bench.link->is_linker(kOwner) && !bench.link->is_linker(kOther));
+	//鍵をなくしても、別の管理者ではつなぎ直せない
 	bench.restart('z');
-	LAPILLI_CHECK(!bench.link->linked() && !bench.link->is_linker("admin-1"));
+	LAPILLI_CHECK(!bench.link->linked() && !bench.link->is_linker(kOwner));
+	LAPILLI_CHECK_EQ(bench.back(bench.start(), "wrong-user", true).status, 403);
+	LAPILLI_CHECK(!bench.link->linked());
+	set([](Cernere& cernere) { cernere.who = kOwner; });
 	LAPILLI_CHECK_EQ(bench.back(bench.start(), "again-code", true).status, 303);
-	LAPILLI_CHECK(bench.link->is_linker("admin-1") && !bench.link->is_linker("admin-2"));
+	LAPILLI_CHECK(bench.link->is_linker(kOwner) && !bench.link->is_linker(kOther));
 	bench.restart('z');
-	LAPILLI_CHECK(bench.link->is_linker("admin-1") && !bench.link->is_linker("admin-2"));
+	LAPILLI_CHECK(bench.link->is_linker(kOwner) && !bench.link->is_linker(kOther));
 	//別の Cernere の利用者は、番号が同じでも別の人
 	LinkStore store(lapilli::sqlite::Database::open(bench.file.string(), {}), box());
-	LAPILLI_CHECK_EQ(store.save({"https://other.example.com", kHost}, {"p", "c", "s", "admin-2"}, kNow).linked_by, "admin-2");
+	LAPILLI_CHECK_THROWS_AS(store.save({"https://other.example.com", kHost, kOther}, {"p", "c", "s", kOther}, kNow), CernereRejected);
+	LAPILLI_CHECK_THROWS_AS(store.save({bench.cernere.socket.url(), kHost, kOther}, {"p", "c", "s", kOther}, kNow), CernereRejected);
+	LAPILLI_CHECK_THROWS_AS(store.save({bench.cernere.socket.url(), "other.example.com", kOwner}, {"p", "c", "s", kOwner}, kNow), CernereRejected);
+	bench.restart('z', kHost, "");
+	LAPILLI_CHECK(bench.link->is_linker(kOwner));
+	bench.restart('z', kHost, kOther);
+	LAPILLI_CHECK(!bench.link->linked());
+	LAPILLI_CHECK_EQ(bench.back(bench.start(), "change", true).status, 403);
+	bench.restart('z');
+	LAPILLI_CHECK(bench.link->is_linker(kOwner));
+}
+
+LAPILLI_TEST("初回登録: 本人の指定なし・不正な指定では引き換えず、別人のログインも保存しない") {
+	Bench bench;
+	for (const auto* invalid : {"", "not-a-uuid", "00000000-0000-0000-0000-000000000000"}) {
+		bench.restart('k', kHost, invalid);
+		LAPILLI_CHECK_EQ(bench.back(bench.start(), "early", true).status, 403);
+		LAPILLI_CHECK(bench.cernere.bodies.empty());
+	}
+	bench.restart();
+	{
+		const std::lock_guard lock(bench.cernere.mutex);
+		bench.cernere.who = kOther;
+	}
+	LAPILLI_CHECK_EQ(bench.back(bench.start(), "someone-else", true).status, 403);
+	bench.restart();
+	LAPILLI_CHECK(!bench.link->linked());
 }
 
 LAPILLI_TEST("戻ってきた番号: 控えの無いブラウザ・やめた人・使い終わった番号では何も起きない。Cernere の不通と古い版は 503") {
@@ -374,4 +407,24 @@ LAPILLI_TEST("回数: 同じ相手は 1 分に 30 回まで。入った直後に
 	const auto looping = bench.door->handle(Bench::visit("/auth/cernere/login?to=%2Fcontrol", carried(entered_cookie())));
 	LAPILLI_CHECK(looping.status == 409 && looping.body.contains("/auth/cernere/login?to=%2Fcontrol&amp;again=1"));
 	LAPILLI_CHECK_EQ(bench.door->handle(Bench::visit("/auth/cernere/login?to=%2Fcontrol&again=1", carried(entered_cookie()))).status, 303);
+}
+
+LAPILLI_TEST("an unknown relink outcome survives restart and prevents a second exchange") {
+	Bench bench;
+	bench.linked();
+	bench.cernere.redeem_status = 500;
+	LAPILLI_CHECK_EQ(bench.back(bench.start(), "lost", true).status, 503);
+	const auto sent = bench.cernere.bodies.size();
+	bench.restart();
+	bench.cernere.redeem_status = 200;
+	LAPILLI_CHECK_EQ(bench.back(bench.start(), "retry", true).status, 503);
+	LAPILLI_CHECK_EQ(sent, bench.cernere.bodies.size());
+	LAPILLI_CHECK(bench.link->is_linker(kOwner));
+}
+
+LAPILLI_TEST("operator identity alone does not authorize the legacy Cc admin screen") {
+	Bench bench;
+	bench.cernere.identity_only = true;
+	LAPILLI_CHECK_EQ(bench.back(bench.start(), "scoped", true).status, 503);
+	LAPILLI_CHECK(!bench.link->linked() && !bench.link->is_linker(kOwner));
 }

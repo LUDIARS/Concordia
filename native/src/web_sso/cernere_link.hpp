@@ -33,6 +33,7 @@ class CernereLink final : public SessionClient {
 public:
 	struct Options {
 		LinkPlace place;
+        std::optional<lapilli::Json> screen_approval;
 		std::chrono::milliseconds timeout{10000};
 		//テストでは偽物を渡す。既定は lapilli::http::try_fetch
 		std::function<std::optional<lapilli::http::ClientResponse>(const lapilli::http::ClientRequest&)> fetch;
@@ -66,7 +67,10 @@ private:
 	std::shared_ptr<CernereProjectChannel> channel();
 	std::shared_ptr<CernereProjectChannel> open(const LinkCredentials& credentials) const;
 	void use(const LinkCredentials& credentials, std::shared_ptr<CernereProjectChannel> next);
-	static LoginResult entered(const lapilli::Json& result, const std::string& project_key);
+    LoginResult entered(const lapilli::Json& result, const std::string& project_key, const std::shared_ptr<CernereProjectChannel>& used);
+    EnterpriseSession check_screen(const lapilli::Json& login, const lapilli::Json& current, const std::string& project_key) const;
+    struct ScreenSession { std::string cookie, token; lapilli::Json login; std::weak_ptr<CernereProjectChannel> channel; };
+    std::optional<ScreenSession> screen_;
 	LinkCredentials redeem(const std::string& code, const std::string& verifier, std::string& login_code);
 	lapilli::Json ask(const std::string& action, const lapilli::Json& payload);
 	static EnterpriseSession session_of(const lapilli::Json& value, const std::string& project_key);

@@ -54,7 +54,21 @@ AccessResult Access::resolve(const ServerRequest& request, bool allow_login) con
 		}
 		if (decision.kind == web_sso::GateDecision::Kind::Allow) {
 			result.context.public_side = true;
-			result.context.viewer.user_id = decision.session->user_id;
+			if (options_.sso->auto_link && decision.session->organization_role == "cc:screen:fronts") {
+                // A page-only session never reaches general routes, admin token logic, upgrades, or data APIs.
+                const bool get = request.method == "GET" && !request.upgrade && request.query.empty() &&
+                    request.header("host") == gate.public_host && !request.header(web_sso::kAdminTokenHeader);
+                if (get && request.path == "/fronts" && request.target == request.path) {
+                    result.context.web_identity = *decision.session;
+                    return result;
+                }
+                auto response = ServerResponse::text(get && request.target == "/" ? 303 : 403, "");
+                if (response.status == 303) response.headers.emplace_back("location", "/fronts");
+                response.headers.emplace_back("cache-control", "no-store");
+                result.denied = std::move(response);
+                return result;
+            }
+            result.context.viewer.user_id = decision.session->user_id;
 			result.context.viewer.is_admin = web_sso::role_allowed(decision.session->organization_role);
 			result.context.web_identity = *decision.session;
 			result.set_cookie = std::move(decision.set_cookie);

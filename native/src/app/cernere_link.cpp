@@ -19,12 +19,16 @@ std::unique_ptr<web_sso::CernereLink> open_cernere_link(const config::Env& env, 
 		options.create = env.get("CONCORDIA_DB_CREATE") == std::optional<std::string>("1");
 		options.wal = true;
 		web_sso::CernereLink::Options link;
-		link.place = {config.cernere_url, config.public_host};
+		link.place = {config.cernere_url, config.public_host, env.get("CONCORDIA_CERNERE_OWNER_ID").value_or("")};
 		link.now_ms = shared::now_ms;
+        if (const auto approval = env.get("CONCORDIA_CERNERE_SCREEN_APPROVAL")) {
+            try { link.screen_approval = lapilli::json::parse_strict(*approval, {{2048, 32, 3}}); }
+            catch (...) { throw std::runtime_error("Invalid Cernere screen approval"); }
+        }
 		link.log = [](const std::string& message) { std::cerr << "concordia: cernere link: " << message << "\n"; };
 		auto made = std::make_unique<web_sso::CernereLink>(lapilli::sqlite::Database::open(*path, options), shared::SecretBox(std::move(*key)), std::move(link));
 		std::cerr << "concordia: public host " << config.public_host << " is opened by the Cernere login ("
-				  << (made->linked() ? "linked" : "not linked yet: the first login of a Cernere administrator links it, and nothing else answers from outside until then") << ")\n";
+				  << (made->linked() ? "linked" : "not linked yet: only the configured Cernere owner can link it, and nothing else answers from outside until then") << ")\n";
 		return made;
 	} catch (const std::exception& error) {
 		std::cerr << "concordia: cernere link: " << error.what() << "\n";

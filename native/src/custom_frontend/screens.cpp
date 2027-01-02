@@ -110,7 +110,12 @@ ServerResponse notice(int status, const std::string& title, const std::string& t
 bool Screens::owns(std::string_view path) { return path == "/fronts" || path == kAuthorize || path == kRoot || (path.starts_with(kRoot) && path[kRoot.size()] == '/'); }
 
 ServerResponse Screens::handle(const ServerRequest& request, const http::RequestContext& context) {
-	if (request.path == kAuthorize) return authorize(request, context);
+	if (context.public_side && context.web_identity && context.web_identity->organization_role == "cc:screen:fronts") {
+        if (!context.client && !context.assistant && request.method == "GET" && request.target == "/fronts")
+            return html(200, fronts_page(false, false, false), fronts_policy());
+        return http::error_response(403, "screen_only");
+    }
+    if (request.path == kAuthorize) return authorize(request, context);
 	if (context.client || context.assistant) return http::error_response(403, "human_only");
 	if (http::is_read(request)) {
 		if (auto rejected = http::viewer_rejection(request, context)) return std::move(*rejected);

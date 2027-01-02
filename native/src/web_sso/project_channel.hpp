@@ -26,6 +26,8 @@ struct ProjectChannelOptions {
 	std::chrono::milliseconds timeout{10000};
 	//project token を取る HTTP (テストでは偽物を渡す)。既定は lapilli::http::try_fetch
 	std::function<std::optional<lapilli::http::ClientResponse>(const lapilli::http::ClientRequest&)> fetch;
+	// Dedicated operator socket. Reject a new generation, even on the same peer key.
+	bool operator_connection = false;
 };
 
 class CernereProjectChannel final : public ModuleChannel {

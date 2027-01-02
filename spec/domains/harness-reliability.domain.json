@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "^native/(src/harness/environment_policy[.](cpp|hpp)|tests/environment_policy_test[.]cpp)$"
+    },
+    {
       "pathPattern": "(^|/)src/harness/(local-prompt-analyzer|prompt-intent)(\\.test)?\\.ts$"
     },
     {
@@ -36,6 +39,7 @@
     }
   ],
   "specRefs": [
+    "spec/feature/harness-environment-policy.md",
     "spec/feature/task-branch-harness.md",
     "spec/feature/harness-reliability.md",
     "spec/ux/product.md",

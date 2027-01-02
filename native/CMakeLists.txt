@@ -167,6 +167,7 @@ add_library(concordia_core STATIC
 	src/control_cards/schema.cpp
 	src/control_cards/repository.cpp
 	src/hub/hub_status.cpp
+	src/harness/environment_policy.cpp
 	src/hub/display_state.cpp
 	src/hub/attention_tracker.cpp
 	src/hub/notify_throttle.cpp
@@ -637,6 +638,7 @@ if(CONCORDIA_NATIVE_TESTS)
 	set(CONCORDIA_PARITY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/parity/fixtures")
 
 	foreach(name
+		environment_policy
 		mode
 		iso_time
 		hub_status

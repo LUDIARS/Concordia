@@ -18,6 +18,12 @@
     },
     {
       "pathPattern": "^native/tests/(?:iso_time|secret_box|text|unicode)_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)native/src/db_migration/"
+    },
+    {
+      "pathPattern": "^native/tests/db_migration_test\\.cpp$"
     }
   ],
   "cardTemplate": "Summarise the \"persistence\" domain: Durable state and cross-cutting infrastructure: SQLite repositories for all entities plus shared config, secrets, and auth helpers.",
@@ -27,6 +33,7 @@
     "spec/feature/github-issue-workflow.md#状態",
     "spec/feature/task-branch-harness.md",
     "spec/feature/transcript-frame-async-persist.md",
-    "spec/design/db-port.md"
+    "spec/design/db-port.md",
+    "spec/feature/db-copy.md"
   ]
 }

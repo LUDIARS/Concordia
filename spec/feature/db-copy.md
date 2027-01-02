@@ -16,7 +16,7 @@ related:
 
 DB の移行計画の C-10 にあたる。Concordia の SQLite の DB (本体と 4 つの別の保管庫) を Postgres へ写し、写せたことを
 確かめる道具と、Postgres から SQLite へ戻す道具。Revisor の写しの道具 (Revisor の `spec/feature/state-db-copy.md`、R-7) と
-同じ形・同じ守りにしてある。二重書き・毎晩の比較・読み替えのフラグ・戻しの手順は C-11、切り替えは C-12 で扱う。
+同じ形・同じ守りにしてある。二重書き・毎晩の比較・読み替え・戻しの手順 (C-11) は下の「C-11: 移行の運用」で扱い、切り替えは C-12。
 毎晩の比較は、この道具の突き合わせ (`verifyStore`・正規化したハッシュ) を使える。
 
 道具は `tools/db-copy.mjs` (本体は `src/db/copy/`)。Concordia のサービスもコードもこれを呼ばない (テストが、`src/` の
@@ -183,6 +183,25 @@ SQLite だけの印と、写さないもの:
 置き換える (道具は既存のファイルを上書きしない)。意思決定の記録は Postgres に無いので、戻すときは手元の
 `concordia-blackbox.sqlite` の扱いを別に決める (C-11 の戻しの手順)。
 
+## C-11: 移行の運用 (二重書き・毎晩の比較・読み替え・戻し)
+
+判断と実行計画は native 側の `native/src/db_migration/migration_ops` が持つ (TS 新規実装を避ける。項目10)。
+実データの写し・突き合わせはこの道具 (`tools/db-copy.mjs`) が行い、運用側は計画 (`plan_for` / `nightly_verify_plan`)
+の argv を順に走らせる。接続 URL は計画に入れず、道具が env から読む。
+
+- 段階: `idle` → `dual_write` (二重書き。読みは SQLite) → `verifying` (毎晩の比較で実績を貯める) →
+  `read_switched` (読み替え済み。二重書きは戻しのため継続)。戻し (`rolling_back`) は進んでいる段階なら
+  いつでも始められるが、サービス停止の宣言が要る。`reverse` の突き合わせが通って初めて `idle` に戻る。
+- 読み替えの条件: 毎晩の比較が 3 回続けて通ること (`kVerifyPassesToSwitch`)。1 回の成功では切り替えない。
+  読み替え後に比較が落ちても自動では戻さない (戻しは人の判断)。
+- 毎晩の比較: 既定 03:00 JST (`next_nightly_ms`)。書かない `verify` だけなのでサービスを止めなくてよい。
+  同じ晩に 2 回走らせず (`nightly_due`・鍵は JST 日付の `nightly_key`)、止まっていた間の取りこぼしは
+  起動後に 1 回にまとめる。スケジューラ (Excubitor / cron) はこの判定と鍵を使って重複実行を防ぐ。
+- 書く手 (`copy` / `reverse`) は、停止宣言が無い計画には入れない (試し実行まで)。戻しのファイル置き換え
+  自体は人が行う (道具は既存ファイルを上書きしない)。
+- まだ無い物: 計画を実際に走らせるランナーの常駐接続と、二重書きそのものの書き込み経路 (C-12 の切り替えと
+  合わせて入れる)。本書の範囲は判断・時刻・計画の自動化までで、本番 DB には触らない。
+
 ## テスト
 
 | ファイル | 確かめること | 回し方 |
@@ -190,4 +209,5 @@ SQLite だけの印と、写さないもの:
 | `src/db/copy/copy-engine.test.ts` | SQLite → SQLite の写し・試し実行・断り (空でない写す先・型と NUL と範囲と順番・台帳の遅れ・知らない表)・確かめ (JSON の鍵の順番)・BLOB・GLab の時刻 | いつもの実行 |
 | `src/db/copy/copy-plan.test.ts` | 計画が凍結した Postgres の baseline と同じ表・列・型。親が先の並び。rowid と台帳の鍵の扱い | いつもの実行 |
 | `src/db/copy/copy-tool.test.ts` | 引数と URL の守り、保管庫の一覧、scan、サービスのコードから読み込まないこと | いつもの実行 |
+| `native/tests/db_migration_test.cpp` | C-11 の段階遷移の守り (読み替え条件・戻しの停止宣言)・毎晩の比較の時刻と重複防止・実行計画 (書く手の前提、URL を入れない) | native の ctest (`concordia.db_migration`) |
 | `src/db/copy/db-copy.pg.test.ts` | Postgres との間の copy・試し実行と sequence の戻し・2 回目の断り・verify (jsonb の鍵の順番)・reverse の往復・NUL の断り・別の保管庫 (bytea・timestamptz・スキーマ)・pg-test のロールの断り | `npm run test:postgres` (`TEST_DATABASE_URL`)。Augur は `candidate`・`tags: ["db"]` |

@@ -1,0 +1,61 @@
+{
+  "format": "ludiars-harmony/1",
+  "name": "card-reminder",
+  "about": "管制カードの催促。1 分ごとに呼ばれ、催促する時刻の来たカードだけを送る。",
+  "include": ["control_cards/reminder_monad.hpp"],
+  "namespace": "concordia::control_cards::monad",
+  "monads": {
+    "reminder": {
+      "about": "催促の記録を持つ。カードは見るだけ。",
+      "owns": ["control_card_reminders"],
+      "sees": ["control_cards"],
+      "acts": {
+        "find_due": { "in": ["Cards", "Reminders", "Place", "Time"], "out": "Due?" },
+        "next_wake": { "in": ["Cards", "Reminders", "Time"], "out": "Wake" },
+        "write_message": { "in": ["Cards", "Due"], "out": "Message" },
+        "complain": { "in": ["Message", "Delivery"], "out": "Warning?" },
+        "note": { "in": ["Due", "Message", "Delivery"], "out": "Reminder?" }
+      }
+    },
+    "card": {
+      "about": "カードの予定を持つ。催促の記録を見て、自分の次の予定を自分で決める。",
+      "owns": ["control_cards"],
+      "sees": ["control_card_reminders"],
+      "acts": { "put_off": { "in": ["Reminder"], "out": "Schedule" } }
+    }
+  },
+  "edges": {
+    "version": { "reads": ["control_cards", "control_card_reminders"], "out": "Version" },
+    "peek": { "reads": ["control_cards", "control_card_reminders"], "out": "Snapshot" },
+    "read": { "reads": ["control_cards", "control_card_reminders"], "out": "Snapshot" },
+    "clock": { "out": "Time" },
+    "send": { "outward": true, "in": ["Message"], "out": "Delivery" },
+    "warn": { "outward": true, "in": ["Warning"] },
+    "keep_reminder": { "writes": "control_card_reminders", "in": ["Reminder"] },
+    "keep_schedule": { "writes": "control_cards", "in": ["Schedule"] }
+  },
+  "flow": {
+    "gives": "std::string",
+    "steps": [
+      { "do": "read", "out": "seen" },
+      { "do": "clock", "out": "time" },
+      { "start": "Place", "out": "place" },
+      { "while": "reminder.find_due", "in": ["seen.cards", "seen.reminders", "place", "time"], "out": "due", "steps": [
+        { "take": "due.next", "out": "place" },
+        { "do": "reminder.write_message", "in": ["seen.cards", "due"], "out": "message" },
+        { "do": "send", "in": ["message"], "out": "delivery" },
+        { "do": "clock", "out": "time" },
+        { "do": "reminder.complain", "in": ["message", "delivery"], "out": "warning", "then": [{ "do": "warn", "in": ["warning"] }] },
+        { "do": "reminder.note", "in": ["due", "message", "delivery"], "out": "reminder", "then": [
+          { "do": "card.put_off", "in": ["reminder"], "out": "schedule" },
+          { "together": [
+            { "do": "keep_reminder", "in": ["reminder"] },
+            { "do": "keep_schedule", "in": ["schedule"] }
+          ] },
+          { "give": "reminder.card_id" }
+        ] }
+      ] }
+    ]
+  },
+  "ahead": { "version": "version", "peek": "peek", "clock": "clock", "starts": "Place", "due": "reminder.find_due", "wake": "reminder.next_wake" }
+}

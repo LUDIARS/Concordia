@@ -4,6 +4,7 @@
 #include "ana/evidence/completion.hpp"
 #include "ana/evidence/revisor_provider.hpp"
 #include "ana/surface/cards.hpp"
+#include "ana/surface/rows.hpp"
 #include "ana/wire/tls_client.hpp"
 #include "ana/wire/wire_provider.hpp"
 #include "control_view/board.hpp"
@@ -42,11 +43,6 @@ RuntimeDeps with_defaults(RuntimeDeps deps) {
 	if (!deps.now) deps.now = shared::now_ms;
 	if (!deps.log) deps.log = [](const std::string&) {};
 	return deps;
-}
-
-//表示に効く所が同じか
-bool same_item(const control_cards::CardSourceItem& a, const control_cards::CardSourceItem& b) {
-	return a.source_kind == b.source_kind && a.source_key == b.source_key && a.summary == b.summary && a.human_action == b.human_action;
 }
 
 } // namespace

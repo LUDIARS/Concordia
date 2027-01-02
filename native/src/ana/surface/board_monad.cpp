@@ -1,10 +1,9 @@
 // Domain: ana-engine
 #include "ana/surface/board_monad.hpp"
 
-#include "ana/engine/engine.hpp"
 #include "ana/surface/cards.hpp"
 #include "ana/surface/explain.hpp"
-#include "shared/text.hpp"
+#include "ana/surface/rows.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -13,28 +12,9 @@
 
 namespace concordia::ana::surface::monad {
 
-using control_cards::CardKind;
-using control_cards::CardSourceItem;
-
 namespace {
 
-constexpr std::size_t kActionLetters = 800;	//cards.cpp と同じ
 constexpr std::int64_t kCardsEveryMs = 60000;	//何も変わらなくても、自分のカードを見直す間隔 (runtime.cpp の kCardsEvery と同じ)
-
-void put(Json& out, const char* key, const std::string& value) {
-	if (!value.empty()) out[key] = value;
-}
-
-std::string shown(const Json& value) { return value.is_string() ? value.get<std::string>() : value.dump(); }
-
-Json request_rows(const Json& args) {
-	Json out = Json::array();
-	for (const auto& [name, value] : args.items()) {
-		if (!value.is_object()) out.push_back({{"name", name}, {"value", shown(value)}});
-		else for (const auto& [part, inner] : value.items()) out.push_back({{"name", name + "." + part}, {"value", shown(inner)}});
-	}
-	return out;
-}
 
 //order の順に、本文の中の 1 行ずつを足す。見る側が先に進んでいて、まだ行が無い時は飛ばす
 void add_lines(std::string& out, const auto& lines, const Rows& order, const auto& text, const auto& tail) {
@@ -50,10 +30,7 @@ void add_lines(std::string& out, const auto& lines, const Rows& order, const aut
 
 } // namespace
 
-bool operator==(const Item& a, const Item& b) {	//runtime.cpp の same_item と同じ
-	if (!a.card || !b.card) return !a.card && !b.card;
-	return a.card->source_kind == b.card->source_kind && a.card->source_key == b.card->source_key && a.card->summary == b.card->summary && a.card->human_action == b.card->human_action;
-}
+bool operator==(const Item& a, const Item& b) { return a.card && b.card ? same_item(*a.card, *b.card) : a.card.has_value() == b.card.has_value(); }
 
 Waiting judge(const Seen& seen, const Time& time) {
 	Waiting out;
@@ -74,34 +51,8 @@ Item write_item(const Seen& seen, const Waiting& waiting, const Site& site) {
 	if (!seen || (waiting.answer ? !seen->decision : !waiting.needs_person)) return {};
 	const auto* state = seen->state();
 	if (!seen->work || state == nullptr) return {};
-	const auto& run = seen->run;
-	CardSourceItem item;
-	item.project = run.project;
-	std::string summary, action;
-	if (waiting.answer) {
-		const auto& decision = *seen->decision;
-		const auto then = consequences(*seen->flow, *state, seen->action.get());
-		item.source_kind = kDecisionCards;
-		item.source_key = decision.id;
-		summary = "「" + seen->work->title + "」の判断: " + decision.command;
-		action = "止まっている理由: " + decision.reason + "。対象: " + target_text(*seen->work, decision) + "。期限: " + clock_text(decision.expires_at) + " (日本時間)。" + then.allow +
-			then.deny + "答えるのは画面からだけです。";
-		item.raised_at = decision.created_at;
-		item.link = site.web_base + "/ana#decision=" + decision.id;
-	} else {
-		const bool late = waiting.late;
-		const auto reason = late ? Reason{"予定の時間を過ぎても進んでいません", "画面で経過を確かめ、必要なら取り消してください"} : reason_of(run);
-		item.source_kind = kAttentionCards;
-		item.source_key = run.id;
-		item.card_kind = CardKind::human_action;
-		summary = "「" + seen->work->title + "」: " + reason.why;
-		action = "止まっている所: 「" + place_text(run, *state) + "」。" + reason.next + "。";
-		item.raised_at = late ? run.step.entered_at + state->stalled_after_ms : run.updated_at;
-		item.link = site.web_base + "/ana#run=" + run.id;
-	}
-	item.summary = shared::clip_text(summary, control_cards::kSummaryMaxChars);
-	item.human_action = shared::clip_text(action, kActionLetters);
-	return Item{std::move(item)};
+	if (waiting.answer) return {decision_card(*seen->decision, seen->run, *seen->work, *seen->flow, *state, seen->action.get(), site.web_base)};
+	return {attention_card(seen->run, *seen->work, *state, waiting.late, site.web_base)};
 }
 
 std::optional<Settled> due(const harmony::Mark& mark, const Settled& last, const Time& time) {
@@ -136,26 +87,8 @@ Deeds settle(const std::vector<Item>& wanted, const Rows& order, const KeptCards
 	return out;
 }
 
-std::string write_run_line(const Seen& seen, const Waiting& waiting) {	//views.cpp の summary_of と同じ 1 行
-	if (!seen) return {};
-	const auto& run = seen->run;
-	const auto* state = seen->state();
-	Json out = {{"id", run.id}, {"work", run.work}, {"title", seen->work ? seen->work->title : ""}, {"project", run.project}, {"flow", run.flow}, {"flowSummary", seen->flow ? seen->flow->summary : ""},
-		{"status", std::string(name_of(run.status))}, {"statusText", std::string(status_text(run.status))}, {"state", run.state},
-		{"stateText", state != nullptr ? place_text(run, *state) : ""}, {"stalled", waiting.late}, {"unsure", run.step.lost_at.has_value()}, {"needsPerson", waiting.needs_person},
-		{"createdAt", format_time(run.created_at)}, {"updatedAt", format_time(run.updated_at)}};
-	if (run.finished_at) out["finishedAt"] = format_time(*run.finished_at);
-	const auto visits = run.visits.find(run.state);
-	out["visits"] = visits == run.visits.end() ? 0 : visits->second;
-	if (!is_terminal(run.status)) {
-		out["enteredAt"] = format_time(run.step.entered_at);
-		const auto reason = reason_of(run);
-		put(out, "why", reason.why);
-		put(out, "next", reason.next);
-	}
-	put(out, "reason", run.reason);
-	put(out, "message", run.message);
-	return lapilli::json::stringify(out);
+std::string write_run_line(const Seen& seen, const Waiting& waiting) {
+	return seen ? lapilli::json::stringify(run_row(seen->run, seen->work ? &*seen->work : nullptr, seen->flow.get(), waiting.late)) : std::string();
 }
 
 Rows newest_first(const Rows& order, const std::vector<Seen>& seen) {
@@ -172,33 +105,10 @@ std::string join_runs(const std::vector<std::string>& text, const Rows& open, co
 	return out + "]}";
 }
 
-Question write_question(const Seen& seen, const Waiting& waiting) {	//views.cpp の decision_json と同じ 1 行
+Question write_question(const Seen& seen, const Waiting& waiting) {
 	if (!seen || !seen->decision || !waiting.answer) return {};
 	const auto& decision = *seen->decision;
-	const auto& run = seen->run;
-	Json out = {{"id", decision.id}, {"rev", decision.rev}, {"run", decision.run}, {"project", decision.project}, {"title", seen->work ? seen->work->title : ""},
-		{"command", decision.command}, {"reason", decision.reason}, {"role", decision.role}, {"status", std::string(name_of(decision.status))}, {"attempt", decision.attempt},
-		{"createdAt", format_time(decision.created_at)}, {"expiresAt", format_time(decision.expires_at)}};
-	if (seen->work) out["target"] = target_text(*seen->work, decision);
-	if (decision.choice) out["choice"] = std::string(name_of(*decision.choice));
-	put(out, "settledBy", decision.settled_by);
-	if (decision.settled_at) out["settledAt"] = format_time(*decision.settled_at);
-	put(out, "taskRevision", decision.task_revision);
-	put(out, "inputHash", decision.input_hash);
-	put(out, "idem", decision.idem);
-	if (decision.pin) out["pin"] = to_json(*decision.pin);
-	if (const auto* state = seen->state()) {
-		const auto then = consequences(*seen->flow, *state, seen->action.get());
-		out["then"] = {{"allow", then.allow}, {"deny", then.deny}, {"expire", then.expire}, {"writes", then.writes}};
-		Json asked = state->ask ? run.step.args : run.inputs;
-		if (state->ask) {
-			for (const auto& [name, binding] : state->with) {
-				if (binding.source == Binding::Source::written) asked[name] = seen->flow->texts.at(binding.name);
-			}
-		}
-		out["request"] = request_rows(asked);
-	}
-	auto line = lapilli::json::stringify(out);
+	auto line = lapilli::json::stringify(decision_row(decision, seen->run, seen->work ? &*seen->work : nullptr, seen->flow.get(), seen->action.get()));
 	line.pop_back();
 	return {std::move(line), decision.role, decision.project};
 }

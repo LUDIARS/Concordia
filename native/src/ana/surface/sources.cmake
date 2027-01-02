@@ -4,6 +4,7 @@ list(APPEND CONCORDIA_ANA_SOURCES
 	surface/explain.cpp
 	surface/runtime.cpp
 	surface/cards.cpp
+	surface/rows.cpp
 	surface/metrics.cpp
 	surface/views.cpp
 	surface/page.cpp

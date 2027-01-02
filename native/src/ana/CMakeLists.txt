@@ -74,7 +74,7 @@ if(CONCORDIA_NATIVE_TESTS AND NOT WIN32)
 	if(CMAKE_NM AND NOT APPLE)
 		#使ってよいのは、渡した値だけから文や値を作る関数。localeconv と __snprintf_chk は、JSON の数を文字にする所
 		add_test(NAME concordia.monad.board_windowless COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DOBJECTS=$<TARGET_OBJECTS:concordia_board_acts>"
-			"-DALLOW=concordia::ana::format_time;concordia::ana::judge_answer;concordia::ana::name_of;concordia::ana::to_json;concordia::ana::FlowDefinition::state;concordia::ana::surface::clock_text;concordia::ana::surface::consequences;concordia::ana::surface::needs_attention;concordia::ana::surface::place_text;concordia::ana::surface::reason_of;concordia::ana::surface::status_text;concordia::ana::surface::target_text;concordia::shared::clip_text;lapilli::json::stringify;localeconv;__snprintf_chk;snprintf"
+			"-DALLOW=concordia::ana::format_time;concordia::ana::judge_answer;concordia::ana::name_of;concordia::ana::to_json;concordia::ana::FlowDefinition::state;concordia::ana::surface::clock_text;concordia::ana::surface::consequences;concordia::ana::surface::needs_attention;concordia::ana::surface::place_text;concordia::ana::surface::reason_of;concordia::ana::surface::stalled;concordia::ana::surface::status_text;concordia::ana::surface::target_text;concordia::shared::clip_text;lapilli::json::stringify;localeconv;__snprintf_chk;snprintf"
 			-P "${PROJECT_SOURCE_DIR}/cmake/CheckWindowless.cmake")
 		add_test(NAME concordia.monad.board_windowless_refuses COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DOBJECTS=$<TARGET_OBJECTS:concordia_board_trial>" -DALLOW=
 			-P "${PROJECT_SOURCE_DIR}/cmake/CheckWindowless.cmake")

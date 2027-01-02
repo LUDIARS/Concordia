@@ -215,9 +215,9 @@ void cards(Ledger& ledger, const std::string& label, int rounds) {
 	//1 つ前の値を見る形で、判断の変化がカードに届くまで
 	std::vector<Form> reach{{"MONAD (この回の値)、カードに届くまで", [&] { monad.board.tend_cards(monad.edges); return std::size_t{1}; }},
 		{"MONAD (1 つ前の値)、カードに届くまで", [&] {
-			const auto mark = late.board.items.settled.mark;
+			const auto mark = late.board.items.settled.all.mark;
 			std::size_t n = 0;
-			do late.board.tend_cards_before(late.edges), ++n; while (late.board.items.settled.mark == mark);
+			do late.board.tend_cards_before(late.edges), ++n; while (late.board.items.settled.all.mark == mark);
 			static std::size_t told = 0;
 			if (told != n) std::printf("(カードに届くまで %zu 回り)\n", told = n);
 			return n;

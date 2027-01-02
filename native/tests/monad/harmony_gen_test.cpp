@@ -103,13 +103,18 @@ LAPILLI_TEST("まだ無い値、型の違う値、知らない項目を断る") 
 }
 
 LAPILLI_TEST("盤の値に、持ち主でない MONAD や、その表を読まない端が入れようとすると断る") {
-	constexpr int kJudge = 3, kLook = 2;
-	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kJudge]["into"] = "ended_waits"; }, "持ち主の ended_wait だけ");
-	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kLook]["into"] = "waits"; }, "持ち主の wait だけ");
-	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kJudge]["into"] = "runs"; }, "その表を読む端だけ");
-	refused(kBoard, [](Json& one) { one["edges"]["look"]["reads"] = {"control_cards"}; }, "その表を読む端だけ");
-	refused(kBoard, [](Json& one) { one["monads"]["wait"]["owns"] = Json::array(); }, "どちらかにする");
-	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kJudge]["into"] = "nothing"; }, "盤に無い");
+	constexpr int kLook = 2, kJudge = 3, kItem = 4, kDue = 5;
+	const auto step = [](Json& one, int at) -> Json& { return one["board"]["rounds"]["tend_cards"]["steps"][static_cast<std::size_t>(at)]; };
+	refused(kBoard, [&](Json& one) { step(one, kJudge)["into"] = "items.item"; }, "持ち主の card だけ");
+	refused(kBoard, [&](Json& one) { step(one, kJudge)["into"] = "runs.seen"; }, "その表を読む端だけ");
+	refused(kBoard, [&](Json& one) { step(one, kJudge)["into"] = "nothing.at_all"; }, "盤に無い");
+	refused(kBoard, [&](Json& one) { step(one, kLook)["into"] = "waits"; }, "を読む端だけ");
+	refused(kBoard, [&](Json& one) { one["edges"]["look"]["reads"] = {"control_cards"}; }, "を読む端だけ");
+	refused(kBoard, [&](Json& one) { one["monads"]["wait"]["owns"] = Json::array(); }, "どちらかにする");
+	refused(kBoard, [&](Json& one) { step(one, kDue)["then"][2]["in"] = {"items.item"}; }, "行動の出した値を渡す");
+	refused(kBoard, [&](Json& one) { step(one, kItem)["in"][1] = "runs.order"; }, "どの行を作り直すか分からない");
+	refused(kBoard, [&](Json& one) { step(one, kItem)["in"][0] = "waits.waiting"; }, "Seen を渡す");
+	refused(kBoard, [&](Json& one) { one["board"]["tables"]["waits"]["columns"]["waiting"] = "Item"; }, "は入らない");
 }
 
 LAPILLI_TEST("1 つの宣言から、この回の値を見る回りと、1 つ前の値を見る回りができる") {

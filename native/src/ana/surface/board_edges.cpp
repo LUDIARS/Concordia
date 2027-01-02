@@ -3,7 +3,7 @@
 
 #include "ana/surface/cards.hpp"
 
-#include <algorithm>
+#include <utility>
 
 namespace concordia::ana::surface::monad {
 
@@ -23,10 +23,12 @@ constexpr const char* kOpenDecisions = "SELECT r.id, r.body FROM ana_lookup l JO
 constexpr const char* kCards = "SELECT id, source_kind, source_key, summary, state = 'open', link, human_action, owner_user_id, card_kind = 'human_action' FROM control_cards WHERE source_kind IN (?, ?) AND state <> 'closed'";
 constexpr const char* kCloseReason = "source_resolved";
 
-} // namespace
+std::string_view text_of(const std::unordered_map<std::string, std::string>& texts, const std::string& key) {
+	const auto at = texts.find(key);
+	return at == texts.end() ? std::string_view() : std::string_view(at->second);
+}
 
-BoardEdges::BoardEdges(lapilli::sqlite::Database ledger, lapilli::sqlite::Database cards, BoardPorts ports)
-	: ledger_(std::move(ledger)), cards_(std::move(cards)), ports_(std::move(ports)) {}
+} // namespace
 
 std::int64_t BoardEdges::version() {
 	return ledger_.prepare("PRAGMA data_version").first([](const Statement& row) { return row.column_int64(0); }).value_or(0);
@@ -40,116 +42,101 @@ std::shared_ptr<const FlowDefinition> BoardEdges::flow(const std::string& digest
 	return flows_.emplace(digest, std::make_shared<const FlowDefinition>(std::move(*parsed))).first->second;
 }
 
-RunSeen BoardEdges::parse(Shelf& shelf, Row row, const std::unordered_map<std::string, std::string>* decisions) {
-	auto& raw = shelf.raw[row];
+RunSeen BoardEdges::parse(Raw& raw, const Texts& decisions) {
 	RunSeen out;
 	out.run = run_from(lapilli::json::parse(raw.run));
-	shelf.waiting[row] = out.run.step.decision;
-	if (decisions != nullptr) {
-		const auto at = decisions->find(shelf.waiting[row]);
-		raw.decision = at == decisions->end() ? std::string() : at->second;
-	}
+	raw.waiting = out.run.step.decision;
+	raw.decision = text_of(decisions, raw.waiting);
 	if (!raw.work.empty()) out.work = work_from(lapilli::json::parse(raw.work));
 	if (!raw.decision.empty()) out.decision = decision_from(lapilli::json::parse(raw.decision));
 	out.flow = flow(out.run.flow_digest);
 	if (out.decision && out.decision->pin) out.action = ports_.action(*out.decision->pin);
-	shelf.unread[row] = static_cast<std::uint8_t>(out.decision && out.decision->pin && !out.action);
+	raw.unread = out.decision && out.decision->pin && !out.action;
 	return out;
 }
 
-Row BoardEdges::row_of(Shelf& shelf, const std::string& id) {
-	const auto [at, fresh] = shelf.rows.try_emplace(id, 0);
+Row BoardEdges::row_of(const std::string& id) {
+	const auto [at, fresh] = rows_.try_emplace(id, 0);
 	if (!fresh) return at->second;
-	if (shelf.spare.empty()) {
-		at->second = static_cast<Row>(shelf.raw.size());
-		shelf.raw.emplace_back();
-		shelf.waiting.emplace_back();
-		shelf.unread.push_back(0);
-	} else {
-		at->second = shelf.spare.back();
-		shelf.spare.pop_back();
+	if (spare_.empty()) {
+		raw_.emplace_back();
+		return at->second = static_cast<Row>(raw_.size() - 1);
 	}
+	at->second = spare_.back();
+	spare_.pop_back();
 	return at->second;
 }
 
-void BoardEdges::compare(Shelf& shelf, Row row, std::string run, std::string work, const std::unordered_map<std::string, std::string>& decisions, RunsChange& out) {
-	auto& raw = shelf.raw[row];
-	if (raw.run == run && raw.work == work) {
-		const auto at = decisions.find(shelf.waiting[row]);
-		if (raw.decision == (at == decisions.end() ? std::string_view() : std::string_view(at->second))) return;
-	}
+Row BoardEdges::compare(const Statement& found, const Texts& decisions, RunsChange& out) {
+	const auto row = row_of(found.column_text(0));
+	auto& raw = raw_[row];
+	auto run = found.column_text(1), work = found.column_text(2);
+	if (raw.run == run && raw.work == work && raw.decision == text_of(decisions, raw.waiting)) return row;
 	raw.run = std::move(run);
 	raw.work = std::move(work);
-	out.seen.emplace_back(parse(shelf, row, &decisions));
-	out.rows.push_back(row);
+	out.seen.put(row, parse(raw, decisions));
+	return row;
 }
 
 RunsChange BoardEdges::look() {
 	RunsChange out;
 	const auto now = version();
-	if (now == open_.version) {
+	if (now == open_version_) {
 		//宣言は 1 度引ければ変わらない。まだ引けていない物だけ、聞き直す
-		for (Row row = 0; row < open_.unread.size(); ++row) {
-			if (open_.unread[row] == 0) continue;
-			auto seen = parse(open_, row, nullptr);
-			if (!seen.action) continue;
-			out.rows.push_back(row);
-			out.seen.emplace_back(std::move(seen));
+		for (Row row = 0; row < raw_.size(); ++row) {
+			auto& raw = raw_[row];
+			if (!raw.unread) continue;
+			if (auto seen = parse(raw, {{raw.waiting, raw.decision}}); seen.action) out.seen.put(row, std::move(seen));
 		}
 		return out;
 	}
 	Transaction same_time(ledger_, TransactionMode::deferred);
-	std::unordered_map<std::string, std::string> decisions;	//鍵 → 中身
+	Texts decisions;
 	std::vector<std::string> asked;
-	ledger_.prepare(kOpenDecisions).for_each([&](const Statement& row) {
-		asked.push_back(row.column_text(0));
-		decisions.emplace(asked.back(), row.column_text(1));
+	ledger_.prepare(kOpenDecisions).for_each([&](const Statement& found) {
+		asked.push_back(found.column_text(0));
+		decisions.emplace(asked.back(), found.column_text(1));
 	});
-	std::vector<std::uint8_t> here(open_.raw.size(), 0);
+	Rows order;
 	std::unordered_map<std::string_view, Row> waiting;
-	ledger_.prepare(kOpenRuns).for_each([&](const Statement& row) {
-		const auto at = row_of(open_, row.column_text(0));
-		if (here.size() <= at) here.resize(at + 1);
-		here[at] = 1;
-		out.order.push_back(at);
-		compare(open_, at, row.column_text(1), row.column_text(2), decisions, out);
+	ledger_.prepare(kOpenRuns).for_each([&](const Statement& found) {
+		const auto row = compare(found, decisions, out);
+		raw_[row].open = raw_[row].here = true;
+		order.push_back(row);
 	});
 	same_time.commit();
-	std::erase_if(open_.rows, [&](const auto& one) {
-		const auto row = one.second;
-		if (here[row] != 0) return false;
-		out.rows.push_back(row);
-		out.seen.emplace_back();
-		open_.raw[row] = {};
-		open_.waiting[row].clear();
-		open_.unread[row] = 0;
-		open_.spare.push_back(row);
+	std::erase_if(rows_, [&](const auto& one) {
+		auto& raw = raw_[one.second];
+		if (std::exchange(raw.here, false) || !raw.open) return false;
+		raw = {};
+		out.seen.put(one.second, std::nullopt);
+		spare_.push_back(one.second);
 		return true;
 	});
-	out.moved = !out.rows.empty();
-	for (const auto row : out.order) {
-		if (!open_.raw[row].decision.empty()) waiting.emplace(open_.waiting[row], row);
+	for (const auto row : order) {
+		if (!raw_[row].decision.empty()) waiting.emplace(raw_[row].waiting, row);
 	}
+	Rows questions;
 	for (const auto& key : asked) {
-		if (const auto at = waiting.find(key); at != waiting.end()) out.questions.push_back(at->second);
+		if (const auto at = waiting.find(key); at != waiting.end()) questions.push_back(at->second);
 	}
-	open_.version = now;
+	out.order = std::move(order);
+	out.questions = std::move(questions);
+	open_version_ = now;
 	return out;
 }
 
 RunsChange BoardEdges::look_ended(const std::int64_t& limit) {
 	RunsChange out;
 	const auto now = version();
-	if (now == ended_.version && limit == ended_limit_) return out;
+	if (now == ended_version_ && limit == ended_limit_) return out;
 	//件数の外に出た行も残す。広い件数でもう 1 度聞かれた時に使える
-	ledger_.prepare(kRecentRuns).bind_all(limit).for_each([&](const Statement& row) {
-		if (row.column_int64(3) != 0) return;	//まだ開いている
-		const auto at = row_of(ended_, row.column_text(0));
-		out.order.push_back(at);
-		compare(ended_, at, row.column_text(1), row.column_text(2), {}, out);
+	Rows ended;
+	ledger_.prepare(kRecentRuns).bind_all(limit).for_each([&](const Statement& found) {
+		if (found.column_int64(3) == 0) ended.push_back(compare(found, {}, out));	//0 でなければ、まだ開いている
 	});
-	out.moved = true;
-	ended_.version = now;
+	out.ended = std::move(ended);
+	ended_version_ = now;
 	ended_limit_ = limit;
 	return out;
 }
@@ -169,11 +156,11 @@ void BoardEdges::keep_cards(const Deeds& deeds) {
 	for (const auto& id : deeds.close) ports_.cards.close(id, kCloseReason, deeds.at);
 }
 
-MayAnswer BoardEdges::may_answer(const Asker& asker, const Lines& questions) {
-	MayAnswer out;
-	out.row.resize(questions.text.size());
-	if (!asker.verified) return out;
-	for (const auto row : questions.order) out.row[row] = static_cast<std::uint8_t>(ports_.has_role(asker.id, questions.role[row], questions.project[row]));
+MayAnswer BoardEdges::may_answer(const Asker& asker, const std::vector<Question>& lines, const Rows& order) {
+	MayAnswer out{std::vector<std::uint8_t>(lines.size())};
+	for (const auto row : order) {
+		if (asker.verified && row < lines.size()) out.row[row] = static_cast<std::uint8_t>(ports_.has_role(asker.id, lines[row].role, lines[row].project));
+	}
 	return out;
 }
 

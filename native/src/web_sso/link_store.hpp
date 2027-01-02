@@ -23,6 +23,7 @@ struct LinkCredentials {
 struct LinkPlace {
 	std::string cernere_url;
 	std::string public_host;
+	std::string owner_id; // 保護された運用設定。空なら既存接続の利用だけ。
 };
 
 class LinkStore {
@@ -31,7 +32,12 @@ public:
 
 	//つながっていない・場所が違う・鍵をなくして開けないなら nullopt
 	[[nodiscard]] std::optional<LinkCredentials> load(const LinkPlace& place);
-	//置いて、置いた物を返す。同じ Cernere に前につないだ人がいれば、linked_by はその人のまま
+	// 登録・再接続の引き換え前と、書き込みのトランザクション内で確かめる。
+	[[nodiscard]] bool may_link(const LinkPlace& place);
+	// Persistent single flight. A lost redeem reply must survive a process restart.
+	void begin_exchange(const LinkPlace& place);
+	void definitely_refused();
+	// 登録済みの本人、公開ホスト、Cernere の組は変えられない。
 	LinkCredentials save(const LinkPlace& place, LinkCredentials credentials, std::int64_t now_ms);
 
 	[[nodiscard]] const shared::SecretBox& box() const { return box_; }

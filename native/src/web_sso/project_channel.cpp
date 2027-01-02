@@ -52,6 +52,7 @@ public:
 };
 
 struct Target {
+	std::string operator_protocol;
 	bool tls = false;
 	std::string host;       //接続先 (IPv6 は括弧なし)
 	std::string port;
@@ -123,8 +124,16 @@ private:
 	}
 
 	void handshake() {
-		ws_.async_handshake(target_.host_header, target_.path, [self = this->shared_from_this()](beast::error_code ec) {
+		if (!target_.operator_protocol.empty()) {
+			ws_.set_option(websocket::stream_base::decorator([protocol=std::move(target_.operator_protocol)](websocket::request_type& req) {
+				req.set(beast::http::field::sec_websocket_protocol, protocol);
+			}));
+			check_protocol_ = true;
+		}
+		ws_.async_handshake(response_, target_.host_header, target_.path, [self = this->shared_from_this()](beast::error_code ec) {
 			if (ec) return self->finish_start(ec);
+			if (self->check_protocol_ && self->response_[beast::http::field::sec_websocket_protocol] != "bearer")
+				return self->finish_start(net::error::make_error_code(net::error::access_denied));
 			beast::get_lowest_layer(self->ws_).expires_never();
 			self->ws_.set_option(websocket::stream_base::timeout::suggested(beast::role_type::client));
 			self->ws_.read_message_max(1u << 20);
@@ -173,6 +182,8 @@ private:
 	net::io_context& ioc_;
 	tcp::resolver resolver_;
 	Stream ws_;
+	websocket::response_type response_;
+	bool check_protocol_ = false;
 	Target target_;
 	std::function<void(std::string)> on_message_;
 	std::function<void(const Connection*)> on_closed_;
@@ -213,6 +224,7 @@ struct CernereProjectChannel::Impl {
 	std::optional<std::pair<std::string, std::int64_t>> token; //値と期限 (秒)
 	std::int64_t token_taken = 0;
 	std::shared_ptr<Connection> connection;
+	bool opened_once = false;
 	std::map<std::string, std::shared_ptr<std::promise<Outcome>>> pending;
 	bool closed = false;
 
@@ -335,7 +347,7 @@ struct CernereProjectChannel::Impl {
 
 	std::shared_ptr<Connection> open() {
 		const std::string token_value = project_token();
-		const auto socket_url = project_socket_url(options.cernere_url, token_value);
+		const auto socket_url = project_socket_url(options.cernere_url, options.operator_connection ? std::string{} : token_value);
 		const auto parsed = socket_url ? lapilli::url::parse(*socket_url) : std::nullopt;
 		if (!parsed) throw CernereUnavailable("Cernere URL is not usable");
 		Target target;
@@ -344,6 +356,12 @@ struct CernereProjectChannel::Impl {
 		target.port = std::to_string(parsed->effective_port());
 		target.host_header = parsed->host();
 		target.path = parsed->pathname + parsed->search;
+		if (options.operator_connection) {
+			if (token_value.empty() || token_value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~") != std::string::npos)
+				throw CernereRejected("Unusable project credential");
+			target.path = "/ws/project";
+			target.operator_protocol = "bearer, " + token_value;
+		}
 
 		auto holder = std::make_shared<std::weak_ptr<Connection>>();
 		auto on_message_cb = [this, holder](std::string text) {
@@ -386,6 +404,7 @@ struct CernereProjectChannel::Impl {
 			if (closed) throw CernereUnavailable("channel closed");
 			const bool token_ok = token && token->second - kTokenMarginSeconds > now_seconds();
 			if (connection && token_ok && connection->is_open()) return connection;
+			if (options.operator_connection && opened_once) throw CernereUnavailable("Operator connection ended");
 			stale = std::move(connection);
 		}
 		if (stale) stale->close();
@@ -396,6 +415,7 @@ struct CernereProjectChannel::Impl {
 			throw CernereUnavailable("channel closed");
 		}
 		connection = conn;
+		opened_once = true;
 		return conn;
 	}
 };
@@ -411,6 +431,8 @@ Json CernereProjectChannel::request(const std::string& module, const std::string
 		std::lock_guard lock(impl_->mutex);
 		if (impl_->closed) throw CernereUnavailable("channel closed");
 	}
+	if (impl_->options.operator_connection && (module != "operator" || (action != "login" && action != "verify" && action != "logout")))
+		throw CernereRejected("Dedicated channel only accepts operator identity requests");
 	auto conn = impl_->connect();
 	const std::string request_id = lapilli::crypto::random_hex(16);
 	auto promise = std::make_shared<std::promise<Outcome>>();

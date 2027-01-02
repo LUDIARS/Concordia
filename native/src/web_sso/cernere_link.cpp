@@ -120,7 +120,7 @@ std::string CernereLink::login_url(const std::string& state, const std::string& 
 
 LinkCredentials CernereLink::redeem(const std::string& code, const std::string& verifier, std::string& login_code) {
 	const Json given = call("POST", "/api/auth/service-connect/redeem", Json{{"code", code}, {"codeVerifier", verifier}, {"host", options_.place.public_host}});
-	LinkCredentials out{text_of(given, "projectKey"), text_of(given, "clientId"), text_of(given, "clientSecret")};
+	LinkCredentials out{text_of(given, "projectKey"), text_of(given, "clientId"), text_of(given, "clientSecret"), {}};
 	login_code = text_of(given, "loginCode");
 	if (out.project_key.empty() || out.client_id.empty() || out.client_secret.empty() || login_code.empty()) throw CernereUnavailable("Cernere returned incomplete credentials");
 	return out;
@@ -130,18 +130,32 @@ LoginResult CernereLink::finish(const std::string& code, const std::string& veri
 	std::string login_code = code;
 	if (first) {
 		const std::lock_guard finish_lock(finish_mutex_);
-		auto credentials = redeem(code, verifier, login_code);
+		store_.begin_exchange(options_.place);
+		LinkCredentials credentials;
+		try {
+			credentials = redeem(code, verifier, login_code);
+		} catch (const CernereRejected&) {
+			store_.definitely_refused();
+			throw;
+		}
 		//だれがつないだかは、ログインして初めて分かる。分からないままつながった状態は残さない (次のログインでつなぎ直しになる)
 		auto next = open(credentials);
 		LoginResult result;
 		try {
 			result = entered(next->request("operator", "login", Json{{"code", login_code}, {"codeVerifier", verifier}}), credentials.project_key);
+			if (result.session.user_id != options_.place.owner_id) throw CernereRejected("Cernere login is not the link owner");
+			credentials.linked_by = result.session.user_id;
+			credentials = store_.save(options_.place, std::move(credentials), options_.now_ms());
+		} catch (const CernereRejected&) {
+			// A definite reply to both requests, not a lost commit response.
+			next->close();
+			store_.definitely_refused();
+			throw;
 		} catch (const std::exception&) {
 			next->close();
 			throw;
 		}
-		credentials.linked_by = result.session.user_id;
-		use(store_.save(options_.place, std::move(credentials), options_.now_ms()), std::move(next));
+		use(credentials, std::move(next));
 		options_.log("linked to Cernere as " + project_key());
 		const std::lock_guard start_lock(start_mutex_);
 		auto starts = std::move(waiting_);
@@ -166,6 +180,9 @@ LoginResult CernereLink::entered(const Json& result, const std::string& project_
 }
 
 EnterpriseSession CernereLink::session_of(const Json& value, const std::string& project_key) {
+	// Cr #232 proves identity only. Never translate its scope into legacy Cc admin.
+	if (value.contains("scope") || value.contains("issuer") || value.contains("tenantKind") ||
+	    value.contains("revocationGeneration")) throw CernereUnavailable("Separate Cc authorization required");
 	EnterpriseSession session;
 	session.user_id = text_of(value, "userId");
 	session.project_key = text_of(value, "projectKey");

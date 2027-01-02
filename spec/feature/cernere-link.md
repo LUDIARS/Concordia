@@ -12,9 +12,11 @@ status: implemented
 > 所属ドメイン: [`web-access`](../domains/web-access.domain.json)。資格情報を手で置く形は [web-sso](web-sso.md)。Cernere の側の約束は、Cernere の `spec/interface/service-connect.md`
 
 もとの決定は 2027-01-01 の「CcとCrの接続はCcにログインする際に勝手に行われるようにして」。
-Cernere に Concordia を登録して鍵を書き写す手順をなくす。管理者が Concordia を開き、Cernere でログインすれば、登録も鍵の受け取りも済む。
+Cernere に Concordia を登録して鍵を書き写す手順をなくす。指定した管理者が Concordia を開き、Cernere でログインすれば、登録も鍵の受け取りも済む。
 
 ## 1. ログインする人から見た流れ
+
+以下は従来の管理セッションでの流れ。Cr が `operator:identity` の本人証明を返す版では、Cc の管理権限を別途確認する必要がある。この変更では本人証明だけによる画面の利用を 503 で止め、管理者 Cookie を発行しない。初回の引き換えが Cr で確定済みの可能性がある場合は、`cernere_pending` を保持し、再起動後も再試行しない。運用者が Cr と Cc の確定状態を照合する。
 
 | いつ | する事 |
 |---|---|
@@ -34,7 +36,7 @@ Cernere に Concordia を登録して鍵を書き写す手順をなくす。管�
 | CC-LINK-INV-04 | 公開側の要求は、毎回 Cernere に確かめてから通す。届かなければ 503 で断る (手元の判定へ戻さない) |
 | CC-LINK-INV-05 | Cernere が資格情報を断ったら、つながっていない状態に戻る。勝手に登録し直さない |
 | CC-LINK-INV-06 | 資格情報を 1 つでも手で書いてあれば、この仕組みは動かない ([web-sso](web-sso.md) のまま) |
-| CC-LINK-INV-07 | 最初につないだ人を、この Concordia の本人として覚える。別の管理者がログインしても、つなぎ直しても変わらない。だれがつないだか分からないまま、つながった状態を残さない |
+| CC-LINK-INV-07 | 運用者が指定し、Cernere のログインで確かめた人だけを、この Concordia の本人として覚える。別の管理者がログインしても、つなぎ直しても変わらない。だれがつないだか分からないまま、つながった状態を残さない |
 
 loopback と Tailscale の入口は、どちらの形でも変わらない。
 
@@ -59,8 +61,10 @@ loopback と Tailscale の入口は、どちらの形でも変わらない。
 
 同じ行に、最初につないだ Cernere の利用者の番号 (`linked_by`) を置く。拠点からの接続の申請を認める・断る・取り消すのは、この人だけ ([federation-join](federation-join.md) 第 5 章)。ほかの画面は、今までどおり Cernere の管理者なら使える。
 
-- 利用者の番号は Cernere ごとの物なので、`CERNERE_URL` を別の Cernere に変えてつなぎ直せば、その時の人になる。
-- 同じ Cernere のまま本人を替える画面は無い。Concordia を止め、DB の表 `cernere_link` の行を消して起動し、新しい本人が最初にログインする (Cernere に登録が残っているので、パスキーを確かめてつなぎ直す)。
+- CC-LINK-INV-08: Cr 側は保護された設定 `CERNERE_CONNECT_CONCORDIA_PIN` を照合する。JSON は `issuer`（Cr の発行者と一致する HTTPS Origin）、`userId`（本人 UUID）、`host`（許可済みの Cc 公開ホスト名）、`tenantKind`（personal または organization）、`tenantId`（個人なら userId と同じ値、組織なら組織 UUID）の 5 項目。UUID は小文字とする。
+- Cc 側は運用者が保護された設定で指定した CONCORDIA_CERNERE_OWNER_ID と operator.login の userId が一致する場合にだけ、同一トランザクション内で既存行を照合して保存する。既存行の Cr URL、公開ホスト、本人は変更しない。
+- 従来の管理セッションでは Cc の本人指定が未設定でも登録済みの本人がいる同じ接続では他の有効な管理者も通常ログインできる。新規登録と再接続は、本人の指定がない限り拒否する。
+- Cr を先に更新する。設定と既存の本人が一致することを変更前に確かめ、不明・不一致なら作業を止める。復旧時は同じ接続先と本人指定に戻し、稼働中の行や鍵は削除しない。
 
 ## 5. 設定
 
@@ -68,6 +72,7 @@ loopback と Tailscale の入口は、どちらの形でも変わらない。
 |---|---|
 | `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名。Cernere と同じ親ドメインの下にする |
 | `CERNERE_URL` | Cernere の URL。同じ PC なら `http://127.0.0.1:<port>`、ほかは https だけ |
+| `CONCORDIA_CERNERE_OWNER_ID` | Cr 管理者の確定済み UUID (小文字)。利用者の入力やメールから決めない |
 | `CONCORDIA_DB_PATH` | 鍵を置く DB |
 | `CONCORDIA_SECRET_KEY` | 暗号化の鍵。`CONCORDIA_LOCAL_SECRETS_DIR` を使えば、最初の起動で自分で作る |
 
@@ -77,6 +82,6 @@ loopback と Tailscale の入口は、どちらの形でも変わらない。
 ## 6. 試験
 
 - `native/tests/web_sso_link_test.cpp`: 控え、入口、鍵の置き場所、つなぎ直し、本人、回数。
-- `native/tests/e2e/cernere_link.mjs`: 本物の Concordia と Cernere (C++ 版) を別のプロセスで動かし、最初のログイン、本人だけの操作、つなぎ直しまでを通す。手で動かす。
+- `native/tests/e2e/cernere_link.mjs`: 本物の Concordia と Cernere (C++ 版) を別のプロセスで動かし、最初のログイン、本人だけの操作、つなぎ直しまでを通す。従来の管理セッションを前提とした手動シナリオで、本人確認専用の Cr には対応していない。
 
 まだしていない事: 実際のブラウザと、トンネルの後ろでの確かめ。

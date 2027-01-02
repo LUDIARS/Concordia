@@ -5,6 +5,7 @@
 // 実行時に宣言を読まないので、つなぐ手間は関数の呼び出しだけになる。
 #include <lapilli/json.hpp>
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -57,7 +58,7 @@ using Values = std::map<std::string, Value>;
 class Harmony {
 public:
 	explicit Harmony(const Json& root) : root_(root) {
-		only(root, {"format", "name", "about", "include", "namespace", "monads", "edges", "flow", "ahead", "guess"}, "全体");
+		only(root, {"format", "name", "about", "include", "namespace", "monads", "edges", "flow", "ahead", "guess", "board"}, "全体");
 		if (text(root, "format", "全体") != "ludiars-harmony/1") stop("全体", "format は ludiars-harmony/1");
 		name_ = text(root, "name", "全体");
 		for (const auto& [monad, one] : root.at("monads").items()) read_monad(monad, one);
@@ -78,6 +79,7 @@ public:
 		if (root_.contains("flow")) write_flow(out);
 		if (root_.contains("ahead")) write_ahead(out);
 		if (root_.contains("guess")) write_guess(out);
+		if (root_.contains("board")) write_board(out);
 		out << "\n}\n";
 		return out.str();
 	}
@@ -258,6 +260,9 @@ private:
 	}
 
 	void write_guess(std::ostream& out);
+	void write_board(std::ostream& out) const;
+	struct Round;
+	void board_step(const Json& step, Values& values, const std::string& pad, const std::string& where, Round& round) const;
 
 	const Json& root_;
 	std::string name_;
@@ -286,6 +291,101 @@ void Harmony::write_guess(std::ostream& out) {
 	if (type != result) stop("guess", "最後の答えは " + type + "。result と違う");
 	out << "\n//答えが " << answer << " だった時の先。外に触らないので、待つ間に計算して、外れたら捨ててよい\ninline " << result << " follow(const " << seen << "& seen, const " << answer << "& answer) {\n"
 		<< body.str() << "\treturn " << last << ";\n}\nusing Followed = harmony::Guesses<&follow, " << seen << ", " << answer << ", " << version << ", " << result << ">;\n";
+}
+
+//盤の 1 回り。into の付いた段は、持ち主の値に入れる変化を作る
+struct Harmony::Round {
+	const Values& holds;
+	const std::map<std::string, std::set<std::string>>& seen;	//外の写し → 読む表
+	bool before = false;	//見るのは 1 つ前の値。変化は全部作ってから、最後にそれぞれが入れる
+	std::ostringstream body, heads, tails;
+	int number = 0;
+};
+
+void Harmony::board_step(const Json& step, Values& values, const std::string& pad, const std::string& where, Round& round) const {
+	only(step, {"do", "in", "out", "into", "then"}, where);
+	const auto& call = call_of(text(step, "do", where), where);
+	const auto body = invoke(call, texts(step, "in"), values, where);
+	if (step.contains("into")) {
+		const auto into = text(step, "into", where);
+		if (!round.holds.contains(into)) stop(where, into + " は、盤に無い");
+		if (call.maybe || call.out.empty() || step.contains("out") || step.contains("then")) stop(where, "into に入れるのは、必ずある変化 1 つだけ");
+		const auto& hold = round.holds.at(into);
+		if (const auto at = round.seen.find(into); at != round.seen.end()) {
+			const auto reads = call.edge ? texts(root_.at("edges").at(text(step, "do", where)), "reads") : std::vector<std::string>{};
+			if (reads.empty() || !std::ranges::all_of(reads, [&](const auto& table) { return at->second.contains(table); })) stop(where, into + " は外の値の写しなので、その表を読む端だけが入れる");
+		} else if (call.edge || call.owner != hold.maker) {
+			stop(where, into + " に入れられるのは、持ち主の " + hold.maker + " だけ");
+		}
+		if (!round.before) {
+			round.body << pad << into << ".take(" << body << ");\n";
+			return;
+		}
+		const auto name = "change_" + std::to_string(++round.number);
+		round.heads << "\t\tstd::optional<" << call.out << "> " << name << ";\n";
+		round.body << pad << name << " = " << body << ";\n";
+		round.tails << "\t\tif (" << name << ") " << into << ".take(std::move(*" << name << "));\n";
+		return;
+	}
+	if (call.maybe != step.contains("then")) stop(where, call.maybe ? "無い時がある物なので、あった時にする事を then に書く" : "必ずある物なので、then は書かない");
+	if (call.out.empty() == step.contains("out")) stop(where, call.out.empty() ? "返す物は無い" : "out に、受ける名前を書く");
+	if (call.out.empty()) {
+		round.body << pad << body << ";\n";
+		return;
+	}
+	const auto name = text(step, "out", where);
+	if (values.contains(name)) stop(where, name + " は、もうある");
+	if (!call.maybe) {
+		round.body << pad << "const " << call.out << " " << name << " = " << body << ";\n";
+		values.emplace(name, Value{call.out, call.owner, false});
+		return;
+	}
+	round.body << pad << "if (const auto " << name << " = " << body << ") {\n";
+	auto inner = values;
+	inner.emplace(name, Value{call.out, call.owner, true});
+	int number = 0;
+	for (const auto& next : step.at("then")) board_step(next, inner, pad + "\t", where + ".then[" + std::to_string(number++) + "]", round);
+	round.body << pad << "}\n";
+}
+
+//値を持ち続ける盤。同じ宣言から、この回の値を見る回り (名前) と、1 つ前の値を見る回り (名前_before) の両方を作る
+void Harmony::write_board(std::ostream& out) const {
+	const auto& board = root_.at("board");
+	only(board, {"holds", "rounds"}, "board");
+	Values holds;
+	std::map<std::string, std::set<std::string>> seen;
+	for (const auto& [name, one] : board.at("holds").items()) {
+		const auto where = "board.holds." + name;
+		only(one, {"type", "copies"}, where);
+		const auto at = owner_.find(name);
+		if (one.contains("copies") == (at != owner_.end())) stop(where, "MONAD が owns に書いた自分の値か、copies に書いた外の値の写しの、どちらかにする");
+		for (const auto& table : texts(one, "copies")) seen[name].insert(table);
+		holds.emplace(name, Value{text(one, "type", where), at == owner_.end() ? std::string() : at->second, false});
+	}
+	out << "\n//" << text(root_, "about", "全体") << "\ntemplate <class Edges>\nstruct Board {\n";
+	for (const auto& [name, one] : board.at("holds").items()) out << "\t" << holds.at(name).type << " " << name << ";\n";
+	for (const auto& [name, one] : board.at("rounds").items()) {
+		const auto where = "board.rounds." + name;
+		only(one, {"about", "given", "steps", "gives"}, where);
+		for (const bool before : {false, true}) {
+			Round round{holds, seen, before, {}, {}, {}};
+			auto values = holds;
+			std::string given = "Edges& edges";
+			if (one.contains("given")) for (const auto& [value, type] : one.at("given").items()) {
+				values.emplace(value, Value{type.get<std::string>(), "", false});
+				given += ", const " + type.get<std::string>() + "& " + value;
+			}
+			int number = 0;
+			for (const auto& step : one.at("steps")) board_step(step, values, "\t\t", where + "[" + std::to_string(number++) + "]", round);
+			const auto gives = one.value("gives", std::string());
+			if (!gives.empty() && !values.contains(gives)) stop(where, gives + " は、まだ無い");
+			out << "\n\t//" << text(one, "about", where) << (before ? "。1 つ前の値を見る" : "。この回の値を見る") << "\n\t" << (gives.empty() ? "void" : values.at(gives).type) << " " << name << (before ? "_before" : "") << "("
+				<< given << ") {\n" << round.heads.str() << round.body.str() << round.tails.str();
+			if (!gives.empty()) out << "\t\treturn " << gives << ";\n";
+			out << "\t}\n";
+		}
+	}
+	out << "};\n";
 }
 
 } // namespace

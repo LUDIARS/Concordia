@@ -1,0 +1,56 @@
+{
+  "format": "ludiars-harmony/1",
+  "name": "workflow-answer",
+  "about": "判断への人の答え。判断、許可、実行が、互いの値を見て、自分の次の値だけを決める",
+  "include": ["ana/engine/answer_monad.hpp"],
+  "namespace": "concordia::ana::monad",
+  "monads": {
+    "decision": {
+      "about": "判断の状態を持つ。答えと、実行が今も待っているかを見て、自分を決める。",
+      "owns": ["decision"],
+      "sees": ["run", "work"],
+      "acts": {
+        "weigh": { "in": ["Question", "Reply", "Rights", "Time"], "out": "Weighed" },
+        "retire": { "in": ["Decision", "Run"], "out": "Decision?" }
+      }
+    },
+    "approval": {
+      "about": "許可の記録を持つ。許可と付いた判断を見て、自分を作る。",
+      "owns": ["approval"],
+      "sees": ["decision"],
+      "acts": { "grant": { "in": ["Question", "Weighed", "Time"], "out": "Approval?" } }
+    },
+    "run": {
+      "about": "実行の状態を持つ。付いた判断を見て、自分の行き先を決める。",
+      "owns": ["run"],
+      "sees": ["decision"],
+      "acts": { "follow": { "in": ["Question", "Weighed"], "out": "Move?" } }
+    }
+  },
+  "edges": {
+    "read": { "reads": ["decision", "run", "work"], "out": "Question" },
+    "reply": { "out": "Reply" },
+    "rights": { "out": "Rights" },
+    "clock": { "out": "Time" },
+    "keep_decision": { "writes": "decision", "in": ["Weighed"] },
+    "keep_approval": { "writes": "approval", "in": ["Approval"] },
+    "keep_run": { "writes": "run", "in": ["Move"] },
+    "tell": { "outward": true, "in": ["Weighed"] }
+  },
+  "flow": {
+    "gives": "std::string",
+    "steps": [
+      { "do": "reply", "out": "answer" },
+      { "do": "rights", "out": "rights" },
+      { "do": "clock", "out": "time" },
+      { "together": [
+        { "do": "read", "out": "seen" },
+        { "do": "decision.weigh", "in": ["seen", "answer", "rights", "time"], "out": "weighed" },
+        { "do": "keep_decision", "in": ["weighed"] },
+        { "do": "approval.grant", "in": ["seen", "weighed", "time"], "out": "approval", "then": [{ "do": "keep_approval", "in": ["approval"] }] },
+        { "do": "run.follow", "in": ["seen", "weighed"], "out": "move", "then": [{ "do": "keep_run", "in": ["move"] }] },
+        { "do": "tell", "in": ["weighed"] }
+      ] }
+    ]
+  }
+}

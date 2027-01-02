@@ -51,12 +51,15 @@ void refused(const char* name, const std::function<void(Json&)>& change, const s
 }
 constexpr const char* kReminder = "card-reminder.harmony.json";
 constexpr const char* kAnswer = "card-answer.harmony.json";
+constexpr const char* kBoard = "workflow-board.harmony.json";
 
 } // namespace
 
 LAPILLI_TEST("置いてある宣言は、そのまま C++ になる") {
 	LAPILLI_CHECK_EQ(generate(declared(kReminder)).exit, 0);
 	LAPILLI_CHECK_EQ(generate(declared(kAnswer)).exit, 0);
+	LAPILLI_CHECK_EQ(generate(declared(kBoard)).exit, 0);
+	LAPILLI_CHECK_EQ(generate(declared("workflow-answer.harmony.json")).exit, 0);
 }
 
 LAPILLI_TEST("投機の対象に、送る・書く・読む端を書くと断る") {
@@ -97,4 +100,20 @@ LAPILLI_TEST("まだ無い値、型の違う値、知らない項目を断る") 
 	refused(kReminder, [](Json& one) { one["flow"]["steps"][3]["in"][0] = "nothing"; }, "まだ無い");
 	refused(kReminder, [](Json& one) { one["flow"]["steps"][3]["in"][2] = "time"; }, "を渡す");
 	refused(kReminder, [](Json& one) { one["hurry"] = true; }, "知らない項目 hurry");
+}
+
+LAPILLI_TEST("盤の値に、持ち主でない MONAD や、その表を読まない端が入れようとすると断る") {
+	constexpr int kJudge = 3, kLook = 2;
+	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kJudge]["into"] = "ended_waits"; }, "持ち主の ended_wait だけ");
+	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kLook]["into"] = "waits"; }, "持ち主の wait だけ");
+	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kJudge]["into"] = "runs"; }, "その表を読む端だけ");
+	refused(kBoard, [](Json& one) { one["edges"]["look"]["reads"] = {"control_cards"}; }, "その表を読む端だけ");
+	refused(kBoard, [](Json& one) { one["monads"]["wait"]["owns"] = Json::array(); }, "どちらかにする");
+	refused(kBoard, [](Json& one) { one["board"]["rounds"]["tend_cards"]["steps"][kJudge]["into"] = "nothing"; }, "盤に無い");
+}
+
+LAPILLI_TEST("1 つの宣言から、この回の値を見る回りと、1 つ前の値を見る回りができる") {
+	const auto made = generate(declared(kBoard));
+	LAPILLI_CHECK(made.code.find("void tend_cards(Edges& edges)") != std::string::npos);
+	LAPILLI_CHECK(made.code.find("void tend_cards_before(Edges& edges)") != std::string::npos);
 }

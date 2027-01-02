@@ -14,13 +14,19 @@
     { "pathPattern": "(^|/)web/src/pages/Control(\\.test)?\\.tsx$" },
     { "pathPattern": "(^|/)web/src/pages/control/[^/]+\\.tsx?$" },
     { "pathPattern": "(^|/)native/src/control_cards/" },
-    { "pathPattern": "^native/tests/(?:control_cards|reminders)_test\\.cpp$" }
+    { "pathPattern": "^native/tests/(?:control_cards|reminders)_test\\.cpp$" },
+    { "pathPattern": "^native/tests/monad/" },
+    { "pathPattern": "^native/bench/reminder_bench\\.cpp$" },
+    { "pathPattern": "^native/src/harmony/" },
+    { "pathPattern": "^native/tools/harmony/" },
+    { "pathPattern": "^native/cmake/(?:Harmony|CheckWindowless)\\.cmake$" }
   ],
   "cardTemplate": "Explain which human actions and judgments are open as control cards, where each came from and why it stays open or was closed, how dots or a human triaged it (priority, assignee, next reminder), which reminders were sent and why others were skipped.",
   "specRefs": [
     "spec/feature/control-cards.md",
     "spec/plan/2026-11-24-control-session-to-dots.md",
     "spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md",
+    "spec/plan/2027-01-02-monad-reminder-trial.md",
     "spec/feature/approval-inbox.md",
     "spec/feature/agent-instructions-bridge.md",
     "spec/ux/product.md",

@@ -1,0 +1,116 @@
+name: Concordia PR 64 Linux ARM64 verification
+on:
+  push:
+    branches: ['ci/final-arm64-940add46ada3127f2732de42a50357071d0d2423']
+    paths: ['.github/workflows/final-arm64.yml']
+permissions:
+  contents: read
+jobs:
+  bundle:
+    if: github.repository == 'LUDIARS/Concordia' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      REVIEW_HEAD_SHA: '940add46ada3127f2732de42a50357071d0d2423'
+      LC_ALL: C.UTF-8
+      CONCORDIA_DISABLE_CLAUDE: '1'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: '940add46ada3127f2732de42a50357071d0d2423'
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify ARM64 and install build dependencies
+        run: |
+          test "$RUNNER_ARCH" = ARM64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libssl-dev libsqlite3-dev binutils jq
+      - name: Build once and verify both packages
+        shell: bash
+        run: |
+          #!/usr/bin/env bash
+          # Reviewed, clean checkout on an isolated native ARM64 builder only. No deployment.
+          set -euo pipefail
+          : "${REVIEW_HEAD_SHA:?set the fixed PR head SHA}"
+          test "$(git rev-parse HEAD)" = "$REVIEW_HEAD_SHA"
+          echo "main at the start: $(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          test "$(git rev-parse HEAD^{tree})" = 2ad681e8695f4fa3c59b652ac0be315381b24a32
+          test -z "$(git status --porcelain)"
+          test "$(uname -m)" = aarch64
+          test "$(node -p process.arch)" = arm64
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 24
+          rev="$REVIEW_HEAD_SHA"
+          out="release-$rev"
+          test ! -e "$out"
+          test ! -e build/native
+          git submodule update --init --depth 1 lib/lapilli
+          test "$(git rev-parse HEAD:lib/lapilli)" = 1e0376759104bdffce5defeb1cf0125c59a135cc
+          test "$(git -C lib/lapilli rev-parse HEAD)" = "$(git rev-parse HEAD:lib/lapilli)"
+          cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCONCORDIA_NATIVE_TESTS=ON
+          cmake --build build/native --parallel "${BUILD_JOBS:-3}"
+          ctest --test-dir build/native --no-tests=error --output-on-failure --timeout 300 --parallel 2
+          npm --prefix web ci --no-audit --no-fund
+          (cd web && npx --no-install vite build)
+          node --test native/tools/package.selftest.mjs
+          for service in concordia concordia-worker; do
+            extra=()
+            if [[ $service == concordia ]]; then extra=(--web web/dist); fi
+            dest="$out/$service"
+            stage="$out/check-$service"
+            node native/tools/package.mjs make --service "$service" --build build/native --revision "$rev" "${extra[@]}" --out "$dest"
+            node native/tools/package.mjs check --from "$dest" --revision "$rev" --to "$stage"
+            jq -e --arg rev "$rev" --arg name "$service" '.service==$name and .revision==$rev and .arch=="arm64" and .platform=="linux" and .web==($name=="concordia")' "$dest/MANIFEST.json"
+            bins=(concordia-worker)
+            if [[ $service == concordia ]]; then
+              bins=(concordia concordia-cli concordia-mcp concordia-management-mcp)
+              test ! -e "$stage/concordia-worker"
+              test -s "$stage/web/index.html"
+            else
+              for other in concordia concordia-cli concordia-management-mcp concordia-mcp; do test ! -e "$stage/$other"; done
+              test ! -e "$stage/web"
+            fi
+            for bin in "${bins[@]}";do
+              readelf -h "$stage/$bin" | grep -E 'Machine:.*AArch64'
+              (cd "$stage"; ldd "./$bin") >>"$dest/ELF.txt"
+              (cd "$stage"; sha256sum "$bin") >>"$dest/ELF.sha256"
+            done
+            cat "$dest/ELF.sha256"
+            if grep -Fq 'not found' "$dest/ELF.txt";then exit 1;fi
+            node native/tools/package.mjs smoke --dir "$stage"
+            (cd "$dest";sha256sum "$service.tar.gz" MANIFEST.json ELF.txt ELF.sha256 >SHA256SUMS;sha256sum -c SHA256SUMS;cat SHA256SUMS;ls -l;du -sm "../check-$service")
+          done
+          ulimit -c 0
+          python3 native/tests/local_secrets.py "$out/check-concordia/concordia"
+          node native/tests/e2e/worker_control.mjs "$out/check-concordia/concordia" "$out/check-concordia-worker/concordia-worker" |
+            jq -cs -e '
+             def seen($name): any(.[]; .event==$name);
+             if (seen("control authenticated; wrong id 403; wrong bearer 401; forwarded and unsigned enrollment denied")
+               and seen("ACK and duplicate launch rejected")
+               and seen("WSS reconnected; duplicate still refused")
+               and seen("rotation and revocation passed")
+               and any(.[]; .event=="parent result and duplicate result" and .state=="succeeded")
+               and any(.[]; .event=="cleanup" and .leaks==false and .remaining==0))
+             then map({event,ms,utc,code,remaining,leaks}) else error("worker gate smoke failed") end' >"$out/acceptance.json"
+          node native/tests/e2e/worker_control.mjs "$out/check-concordia/concordia" "$out/check-concordia-worker/concordia-worker" --local-secrets |
+            jq -cs -e 'if any(.[]; .event=="cleanup" and .leaks==false and .remaining==0) and any(.[]; .event=="parent result and duplicate result" and .state=="succeeded") then map({event,ms,utc,code,remaining,leaks}) else error("local secrets smoke failed") end' >"$out/keys.json"
+          echo "main at the end: $(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          jq -c '.[]|{event,ms,code,remaining,leaks}' "$out/keys.json"
+          for service in concordia concordia-worker;do
+            cp "$out/keys.json" "$out/acceptance.json" "$out/$service/"
+            (cd "$out/$service"; sha256sum keys.json acceptance.json >> SHA256SUMS; sha256sum -c SHA256SUMS)
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: review-concordia-linux-arm64-940add46ada3127f2732de42a50357071d0d2423
+          path: release-940add46ada3127f2732de42a50357071d0d2423/concordia/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: review-concordia-worker-linux-arm64-940add46ada3127f2732de42a50357071d0d2423
+          path: release-940add46ada3127f2732de42a50357071d0d2423/concordia-worker/
+          if-no-files-found: error
+          retention-days: 7
+

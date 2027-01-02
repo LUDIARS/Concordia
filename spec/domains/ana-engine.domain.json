@@ -7,6 +7,8 @@
     },
     { "pathPattern": "(^|/)native/src/ana/" },
     { "pathPattern": "(^|/)native/tests/ana/" },
+    { "pathPattern": "^native/tests/monad/workflow_board_test\\.cpp$" },
+    { "pathPattern": "^native/bench/workflow_bench\\.cpp$" },
     { "pathPattern": "(^|/)spec/feature/ana-(cc|workflow-studio|workflow-live)\\.md$" }
   ],
   "specRefs": [
@@ -17,7 +19,8 @@
     "spec/feature/ana-workflow-studio.md",
     "spec/ux/product.md",
     "spec/architecture/ddd.md",
-    "spec/feature/control-cards.md"
+    "spec/feature/control-cards.md",
+    "spec/plan/2027-01-02-monad-workflow-trial.md"
   ],
   "presetRules": [],
   "templateRules": [],

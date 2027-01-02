@@ -844,7 +844,7 @@ add_subdirectory(src/custom_frontend)
 # まだ登録の無い拠点からの接続の申請
 add_subdirectory(src/federation_join)
 
-# Cc 自身の画面を、宣言的UI の宣言から描いて出す所
+# Cc 自身の画面を、MONAD の画面の宣言から描いて出す所
 add_subdirectory(src/declarative_ui)
 
 # 外から届く入力の読み取りの fuzz とコーパス回帰 (RULE_CODE_CPP §C3.8)

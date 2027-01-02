@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// 画面の資源。リポの ui/ と native/examples/custom_frontend/cc-front.js を、組み立ての時に入れる (cmake/EmbedText.cmake)。
+// 画面の資源。リポの monad/ と native/examples/custom_frontend/cc-front.js を、組み立ての時に入れる (cmake/EmbedText.cmake)。
 #pragma once
 #include <string>
 

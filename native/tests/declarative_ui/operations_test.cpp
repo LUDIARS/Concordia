@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// 操作の一覧と、リポの ui/ の宣言が、Cc の操作の表と食い違わないこと。
+// 操作の一覧と、リポの monad/ の宣言が、Cc の操作の表と食い違わないこと。
 #include "declarative_ui/assets.hpp"
 #include "declarative_ui/operations.hpp"
 #include "interfaces/catalog_parts.hpp"
@@ -23,7 +23,7 @@ using lapilli::Json;
 
 namespace {
 
-const std::filesystem::path kUi = CONCORDIA_UI_DIR;
+const std::filesystem::path kMonad = CONCORDIA_MONAD_DIR;
 
 std::string file_text(const std::filesystem::path& path) {
 	std::ifstream file(path, std::ios::binary);
@@ -58,8 +58,8 @@ Declarations read_embedded() {
 
 } // namespace
 
-LAPILLI_TEST("ui/interface の操作の一覧は、操作の表から作った物と同じ (CONCORDIA_UPDATE_UI=1 で書き直す)") {
-	const auto path = kUi / "interface" / "concordia.operations.json";
+LAPILLI_TEST("monad/interface の操作の一覧は、操作の表から作った物と同じ (CONCORDIA_UPDATE_UI=1 で書き直す)") {
+	const auto path = kMonad / "interface" / "concordia.operations.json";
 	const auto* update = std::getenv("CONCORDIA_UPDATE_UI");
 	if (update != nullptr && std::string(update) == "1") std::ofstream(path, std::ios::binary) << declarative_ui::operations_text();
 	LAPILLI_CHECK(file_text(path) == declarative_ui::operations_text());
@@ -84,7 +84,7 @@ LAPILLI_TEST("操作の一覧は、段と入力の形を持つ") {
 
 LAPILLI_TEST("実行ファイルに入る宣言は、フォルダの宣言の全部") {
 	std::set<std::string> files;
-	for (const auto& entry : std::filesystem::directory_iterator(kUi / "screens")) {
+	for (const auto& entry : std::filesystem::directory_iterator(kMonad / "screens")) {
 		const auto name = entry.path().filename().string();
 		if (!name.ends_with(".json")) continue;
 		const auto one = lapilli::json::try_parse(file_text(entry.path()));

@@ -6,9 +6,9 @@ name: native
 on:
   push:
     branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8, claude/cpp-p8-rest, "cpp/**"]
-    paths: ["native/**", "ui/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+    paths: ["native/**", "monad/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   pull_request:
-    paths: ["native/**", "ui/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+    paths: ["native/**", "monad/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   workflow_dispatch:
 
 permissions:
@@ -97,7 +97,7 @@ jobs:
           compression-level: 0
 
   screens:
-    # 宣言的な画面 (ui/) を、本物の Cc と、ランナーに入っている Chrome で全部開く。全部の組み立てと CTest を待たずに分かるよう、分けて走らせる
+    # 宣言的な画面 (monad/) を、本物の Cc と、ランナーに入っている Chrome で全部開く。全部の組み立てと CTest を待たずに分かるよう、分けて走らせる
     name: Declarative screens in Chrome
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -124,7 +124,7 @@ jobs:
           cmake --build build/native --target concordia
 
       - name: 画面を全部開く
-        run: node --no-warnings ui/tests/browser.mjs --concordia build/native/concordia --chrome "$(command -v google-chrome)" --out out/ui-screens
+        run: node --no-warnings monad/tests/browser.mjs --concordia build/native/concordia --chrome "$(command -v google-chrome)" --out out/ui-screens
 
       - name: 画面の写しを残す
         if: ${{ !cancelled() }}

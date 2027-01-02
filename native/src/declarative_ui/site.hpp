@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// @spec 宣言的UI の画面 / 2. 道
+// @spec MONAD の画面 / 2. 道
 //   GET  /ui                                  外枠の HTML。値は入れない
 //   GET  /ui/{page.js|declaration.js|screen.js|screen.css|cc-front.js|draws.js|cc.css}   レンダラ
 //   GET  /ui/declarations.json・/ui/operations.json・/ui/planned.json     宣言と、操作の一覧と、まだ口の無い操作

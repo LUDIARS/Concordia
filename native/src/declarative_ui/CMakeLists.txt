@@ -1,11 +1,11 @@
-# Cc 自身の画面を、宣言 (リポの根の ui/) から描いて出す所。説明: spec/feature/declarative-ui.md。
+# Cc 自身の画面を、宣言 (リポの根の monad/) から描いて出す所。説明: spec/feature/declarative-ui.md。
 include("${PROJECT_SOURCE_DIR}/cmake/EmbedText.cmake")
-get_filename_component(ui "${PROJECT_SOURCE_DIR}/../ui" ABSOLUTE)
-file(GLOB declarations CONFIGURE_DEPENDS "${ui}/screens/*.app.json" "${ui}/screens/*.scene.json" "${ui}/screens/*.part.json")
+get_filename_component(monad "${PROJECT_SOURCE_DIR}/../monad" ABSOLUTE)
+file(GLOB declarations CONFIGURE_DEPENDS "${monad}/screens/*.app.json" "${monad}/screens/*.scene.json" "${monad}/screens/*.part.json")
 list(SORT declarations)
 concordia_embed_text("${CMAKE_CURRENT_BINARY_DIR}/assets.cpp" NAMESPACE concordia::declarative_ui::assets
-	TEXT page_html=${ui}/web/index.html page_script=${ui}/web/page.js declaration_script=${ui}/web/declaration.js screen_script=${ui}/web/screen.js screen_style=${ui}/web/screen.css
-		draws_script=${ui}/web/draws.js own_style=${ui}/web/cc.css planned_operations=${ui}/interface/concordia.planned.json
+	TEXT page_html=${monad}/web/index.html page_script=${monad}/web/page.js declaration_script=${monad}/web/declaration.js screen_script=${monad}/web/screen.js screen_style=${monad}/web/screen.css
+		draws_script=${monad}/web/draws.js own_style=${monad}/web/cc.css planned_operations=${monad}/interface/concordia.planned.json
 		front_script=${PROJECT_SOURCE_DIR}/examples/custom_frontend/cc-front.js
 	JSON_LIST_NAME declarations JSON_LIST ${declarations})
 
@@ -23,16 +23,16 @@ if(CONCORDIA_NATIVE_TESTS)
 		concordia_place_runtime_dlls(concordia_test_declarative_ui_${name})
 		add_test(NAME concordia.declarative_ui.${name} COMMAND concordia_test_declarative_ui_${name})
 	endforeach()
-	target_compile_definitions(concordia_test_declarative_ui_operations PRIVATE CONCORDIA_UI_DIR="${ui}")
+	target_compile_definitions(concordia_test_declarative_ui_operations PRIVATE CONCORDIA_MONAD_DIR="${monad}")
 	#宣言の全体の検査 (形・宣言どうし・必須パーツ・画面ごとの IN/OUT・今ある画面の数え落とし)。Node があれば回す。無くても、C++ の側の検査は上で回る
 	find_program(CONCORDIA_NODE node)
 	if(CONCORDIA_NODE)
-		add_test(NAME concordia.declarative_ui.declarations COMMAND "${CONCORDIA_NODE}" "${ui}/tools/build.mjs")
+		add_test(NAME concordia.declarative_ui.declarations COMMAND "${CONCORDIA_NODE}" "${monad}/tools/build.mjs")
 		#本物の Cc の答えが、書いた形に合うか。見本の行を SQLite に直に書くので、node:sqlite のある版だけ
 		execute_process(COMMAND "${CONCORDIA_NODE}" -e "import('node:sqlite')" RESULT_VARIABLE without_sqlite OUTPUT_QUIET ERROR_QUIET)
 		if(without_sqlite EQUAL 0)
 			foreach(name IN ITEMS base control review talk org settings)
-				add_test(NAME concordia.declarative_ui.answers_${name} COMMAND "${CONCORDIA_NODE}" "${ui}/tests/answers.mjs" --concordia "$<TARGET_FILE:concordia>" --group ${name})
+				add_test(NAME concordia.declarative_ui.answers_${name} COMMAND "${CONCORDIA_NODE}" "${monad}/tests/answers.mjs" --concordia "$<TARGET_FILE:concordia>" --group ${name})
 			endforeach()
 		endif()
 	endif()

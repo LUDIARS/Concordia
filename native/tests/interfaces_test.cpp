@@ -138,7 +138,7 @@ LAPILLI_TEST("操作の一覧: どの道も C++ 版の口にある") {
 	const auto routes = f.routes();
 	std::string missing;
 	//組み立てていないと道ごと消える機能 (組織モードだけの物・DB が要る物)。サーバーを立てて確かめる
-	//画面だけの操作 (web_only) は、本物の Cc を動かす ui/tests/answers.mjs が、1 つずつ呼んで確かめる
+	//画面だけの操作 (web_only) は、本物の Cc を動かす monad/tests/answers.mjs が、1 つずつ呼んで確かめる
 	const std::set<std::string> kNeedsServer = {"desk", "testing", "confirms", "services", "teams", "dictionary", "changes", "rules"};
 	for (const auto& operation : interfaces::catalog()) {
 		if (kNeedsServer.contains(operation.group) || !operation.web_only.empty() || operation.name() == "clients.revoke") continue;

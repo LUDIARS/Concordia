@@ -1,0 +1,160 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "bounty-list",
+  "title": "バグの報告の一覧",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": {
+    "all": {
+      "op": "bounty.reports",
+      "input": {
+        "status": "{$state.status}",
+        "project": "{$state.project}",
+        "company": "{$state.company}",
+        "event": "{$state.event}",
+        "limit": 50,
+        "offset": "{$state.from|num}"
+      }
+    },
+    "companies": { "op": "subsidiaries.list" },
+    "events": { "op": "bounty.events" }
+  },
+  "state": { "status": "", "project": "", "company": "", "event": "", "from": "0" },
+  "words": {
+    "status": {
+      "received": "受付 (仕分け待ち)",
+      "needs_info": "情報が足りない",
+      "rejected": "対象外",
+      "duplicate": "重複",
+      "accepted": "採用 (タスクは未作成)",
+      "fix_pending": "修正待ち",
+      "fixing": "急ぎの修正中",
+      "fix_submitted": "PR を出しました",
+      "deployed": "反映しました",
+      "withdrawn": "取り下げ"
+    },
+    "tone": {
+      "received": "accent",
+      "needs_info": "warn",
+      "accepted": "warn",
+      "fix_pending": "warn",
+      "fixing": "accent",
+      "fix_submitted": "accent",
+      "deployed": "good",
+      "rejected": "soft",
+      "duplicate": "soft",
+      "withdrawn": "soft"
+    },
+    "severity": { "s1": "S1", "s2": "S2", "s3": "S3", "s4": "S4" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "status",
+          "label": "状態で絞る",
+          "as": "select",
+          "options": [
+            { "value": "received", "label": "受付 (仕分け待ち)" },
+            { "value": "needs_info", "label": "情報が足りない" },
+            { "value": "rejected", "label": "対象外" },
+            { "value": "duplicate", "label": "重複" },
+            { "value": "accepted", "label": "採用 (タスクは未作成)" },
+            { "value": "fix_pending", "label": "修正待ち" },
+            { "value": "fixing", "label": "急ぎの修正中" },
+            { "value": "fix_submitted", "label": "PR を出しました" },
+            { "value": "deployed", "label": "反映しました" },
+            { "value": "withdrawn", "label": "取り下げ" }
+          ],
+          "all": "すべて"
+        },
+        { "type": "filter", "state": "project", "label": "プロジェクトのコードで絞る", "as": "text" },
+        {
+          "type": "filter",
+          "state": "company",
+          "label": "会社で絞る",
+          "as": "select",
+          "all": "すべて",
+          "options": [{ "value": "hq", "label": "本社" }],
+          "optionsFrom": { "from": "$reads.companies.subsidiaries", "value": "{id}", "label": "{display_name??name}" }
+        },
+        {
+          "type": "filter",
+          "state": "event",
+          "label": "企画で絞る",
+          "as": "select",
+          "all": "すべて",
+          "options": [{ "value": "none", "label": "企画外" }],
+          "optionsFrom": { "from": "$reads.events.events", "value": "{id}", "label": "{title}" }
+        },
+        {
+          "type": "filter",
+          "state": "from",
+          "label": "どこから",
+          "as": "select",
+          "options": [
+            { "value": "0", "label": "1 件めから" },
+            { "value": "50", "label": "51 件めから" },
+            { "value": "100", "label": "101 件めから" },
+            { "value": "150", "label": "151 件めから" },
+            { "value": "200", "label": "201 件めから" },
+            { "value": "250", "label": "251 件めから" },
+            { "value": "300", "label": "301 件めから" },
+            { "value": "350", "label": "351 件めから" },
+            { "value": "400", "label": "401 件めから" },
+            { "value": "450", "label": "451 件めから" },
+            { "value": "500", "label": "501 件めから" },
+            { "value": "550", "label": "551 件めから" },
+            { "value": "600", "label": "601 件めから" },
+            { "value": "650", "label": "651 件めから" },
+            { "value": "700", "label": "701 件めから" },
+            { "value": "750", "label": "751 件めから" },
+            { "value": "800", "label": "801 件めから" },
+            { "value": "850", "label": "851 件めから" },
+            { "value": "900", "label": "901 件めから" },
+            { "value": "950", "label": "951 件めから" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "when": { "path": "$reads.all.reports", "empty": false },
+      "value": "当たる報告は全部で {$reads.all.total} 件。急ぎの修正は、プロジェクトごとに 1 日 {$reads.all.hotfix_daily_limit} 件までです。",
+      "tone": "soft"
+    },
+    {
+      "type": "list",
+      "from": "$reads.all.reports",
+      "key": "id",
+      "empty": "当たる報告はありません。",
+      "title": "{public_title|or:題名の無い報告}",
+      "badges": [
+        { "value": "{status|words:status}", "tone": "{status|words:tone}" },
+        { "value": "深刻度 {severity|words:severity}", "when": { "path": "severity", "empty": false } },
+        { "value": "タスクを作れませんでした", "tone": "bad", "when": [{ "path": "actio_task_ref", "empty": true }, { "path": "actio_task_error", "empty": false }] }
+      ],
+      "lines": [
+        "{id}、{received_at|datetime}、プロジェクト {project|or:未特定}、会社 {company|or:本社}",
+        "報告した人 {reporter}、受け取る人 {recipient|or:なし}",
+        "タスク {actio_task_ref|or:なし}、修正の PR {fix_pr|or:なし}、反映 {deployed_at|datetime|or:まだ}",
+        { "value": "手が要ります: {needs_attention}", "tone": "warn", "when": { "path": "needs_attention", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "list",
+          "when": { "path": "event_id", "empty": false },
+          "from": "$reads.events.events",
+          "key": "id",
+          "where": { "path": "id", "is": "{$up.event_id}" },
+          "empty": "企画は見つかりません。",
+          "title": "企画: {title}"
+        },
+        { "type": "link", "label": "開く", "emit": { "event": "open", "with": { "id": "{id}" } } }
+      ]
+    }
+  ]
+}

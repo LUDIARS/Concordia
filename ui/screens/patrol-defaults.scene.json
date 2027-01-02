@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "patrol-defaults",
+  "title": "子会社の、巡回の初めの決まり",
+  "own": true,
+  "about": "C++ 版の Cc は巡回を動かさないので、決まりを変えられません。",
+  "state": { "id": "" },
+  "needs": [{ "part": "patrol-company-pick", "why": "どの子会社の決まりを見るかを選びます。" }, { "part": "patrol-company-defaults", "why": "その子会社のルール全部に効く決まりを変えます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "ルール", "go": "rules" },
+        { "type": "link", "label": "ルールを足す", "go": "rule-new" },
+        { "type": "link", "label": "直した記録", "go": "rule-log" },
+        { "type": "link", "label": "巡回の素材と知識", "go": "patrol" },
+        { "type": "link", "label": "巡回の走った記録", "go": "patrol-runs" },
+        { "type": "link", "label": "子会社の初めの決まり", "go": "patrol-defaults" }
+      ]
+    },
+    { "type": "part", "part": "patrol-company-pick", "on": { "pick": { "set": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "patrol-company-defaults", "with": { "id": "{$state.id}" }, "when": { "path": "$state.id", "empty": false } }
+  ]
+}

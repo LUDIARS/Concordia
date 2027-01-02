@@ -1,0 +1,128 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "org-budget",
+ "title": "AI の予算",
+ "about": "会社の鍵で呼ぶ AI の上限です。組織と Cc 自身の、どちらかが足りなければ止まります。日と月は日本の時刻で区切ります。",
+ "address": "/ui#org-budget",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"budget-switch","why":"会社の AI を、全部止めるか動かします。"},{"part":"budget-org","why":"会社の上限と、使った分を見ます。"},{"part":"budget-self","why":"Cc 自身の上限を見ます。"}],
+ "parts": ["budget-org","budget-org-form","budget-self","budget-self-form","budget-switch","budget-usage"],
+ "reads": [],
+ "acts": [
+  {
+   "op": "budget.switch",
+   "level": "human",
+   "about": "Cc の AI を止めているか",
+   "input": {},
+   "confirm": false,
+   "output": {"reason":{"type":"string","text":"文字","required":true},"stopped":{"type":"boolean","text":"真偽","required":true},"updated_at":{"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true}},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","ai_budget_unavailable":"この Cc では、AI の予算を使っていません。"},
+   "parts": ["budget-switch"]
+  },
+  {
+   "op": "budget.stop",
+   "level": "human",
+   "about": "Cc の AI を止める・動かす",
+   "input": {"stopped":{"type":"boolean","required":true,"from":["true","false"]},"reason":{"type":"string","maxLength":500,"required":false,"from":["{$state.reason}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "ai_budget_unavailable": "この Cc では、AI の予算を使っていません。",
+    "ai_disabled": "この Cc では AI を頼む仕組みを切ってあるので、上限は変えられません。",
+    "invalid_body": "入れた中身の形が違います。"
+   },
+   "parts": ["budget-switch"]
+  },
+  {
+   "op": "budget.org",
+   "level": "human",
+   "about": "Cc の AI の予算と使った分 (組織)",
+   "input": {},
+   "confirm": false,
+   "output": {
+    "orgs[].config": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "orgs[].config.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "orgs[].config.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "orgs[].config.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "orgs[].config.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "orgs[].config.reserve_usd": {"type":"number","text":"数","required":false},
+    "orgs[].reserve_ok": {"type":"boolean","text":"真偽","required":true},
+    "orgs[].usage.day.reserved.usd": {"type":"number","text":"数","required":true},
+    "orgs[].usage.day.settled.turns": {"type":"integer","text":"整数","required":true},
+    "orgs[].usage.day.settled.usd": {"type":"number","text":"数","required":true},
+    "orgs[].usage.month.reserved.usd": {"type":"number","text":"数","required":true},
+    "orgs[].usage.month.settled.turns": {"type":"integer","text":"整数","required":true},
+    "orgs[].usage.month.settled.usd": {"type":"number","text":"数","required":true},
+    "orgs[].vendor": {"type":"string","enum":["anthropic","openai"],"text":"`anthropic` `openai`","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","ai_budget_unavailable":"この Cc では、AI の予算を使っていません。"},
+   "parts": ["budget-org"]
+  },
+  {
+   "op": "budget.set-org",
+   "level": "human",
+   "about": "組織の上限を変える。day と month は {usd, turns}",
+   "input": {
+    "vendor": {"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.org.vendor}"]},
+    "day": {"required":true,"from":["{\"usd\":\"{$state.dayUsd??$props.none.empty|num}\",\"turns\":\"{$state.dayTurns??$props.none.empty|num}\"}"]},
+    "month": {"required":true,"from":["{\"usd\":\"{$state.monthUsd??$props.none.empty|num}\",\"turns\":\"{$state.monthTurns??$props.none.empty|num}\"}"]},
+    "reserve_usd": {"type":"number","minimum":0,"maximum":1000000,"description":"取り置き (USD)","required":true,"from":["{$state.reserve|or:0|num}"]},
+    "reason": {"type":"string","maxLength":500,"description":"記録に残る理由","required":false,"from":["{$state.reason}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "ai_budget_unavailable": "この Cc では、AI の予算を使っていません。",
+    "ai_disabled": "この Cc では AI を頼む仕組みを切ってあるので、上限は変えられません。",
+    "invalid_body": "入れた中身の形が違います。",
+    "invalid_config": "上限が合いません。月の USD は必ず入れ、取り置きは月の USD 以下にしてください。"
+   },
+   "parts": ["budget-org-form"]
+  },
+  {
+   "op": "budget.self",
+   "level": "human",
+   "about": "Cc の AI の予算と使った分 (Cc 自身)",
+   "input": {},
+   "confirm": false,
+   "output": {
+    "config.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "config.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "config.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "config.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "usage.day.reserved.usd": {"type":"number","text":"数","required":true},
+    "usage.day.settled.turns": {"type":"integer","text":"整数","required":true},
+    "usage.day.settled.usd": {"type":"number","text":"数","required":true},
+    "usage.month.reserved.usd": {"type":"number","text":"数","required":true},
+    "usage.month.settled.turns": {"type":"integer","text":"整数","required":true},
+    "usage.month.settled.usd": {"type":"number","text":"数","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","ai_budget_unavailable":"この Cc では、AI の予算を使っていません。"},
+   "parts": ["budget-self"]
+  },
+  {
+   "op": "budget.set-self",
+   "level": "human",
+   "about": "Cc 自身の上限を変える。day と month は {usd, turns}",
+   "input": {
+    "day": {"required":true,"from":["{\"usd\":\"{$state.dayUsd??$props.none.empty|num}\",\"turns\":\"{$state.dayTurns??$props.none.empty|num}\"}"]},
+    "month": {"required":true,"from":["{\"usd\":\"{$state.monthUsd??$props.none.empty|num}\",\"turns\":\"{$state.monthTurns??$props.none.empty|num}\"}"]},
+    "reason": {"type":"string","maxLength":500,"description":"記録に残る理由","required":false,"from":["{$state.reason}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "ai_budget_unavailable": "この Cc では、AI の予算を使っていません。",
+    "ai_disabled": "この Cc では AI を頼む仕組みを切ってあるので、上限は変えられません。",
+    "invalid_body": "入れた中身の形が違います。"
+   },
+   "parts": ["budget-self-form"]
+  }
+ ],
+ "links": ["#org-budget-companies","#org-budget-keys","#org-budget-people","#org-budget-records","/org-budget"]
+}

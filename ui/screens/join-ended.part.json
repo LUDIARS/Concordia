@@ -1,0 +1,40 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "join-ended",
+  "title": "終わった接続の申請",
+  "own": true,
+  "reads": { "joins": { "op": "joins.list" } },
+  "words": {
+    "end": {
+      "pending": "待っている",
+      "approved": "認めた",
+      "claimed": "受け取った",
+      "denied": "断った",
+      "cancelled": "申請した側がやめた",
+      "expired": "期限切れ",
+      "unused": "渡した後つながらず、取り消した",
+      "replaced": "新しい申請に替わった",
+      "revoked": "取り消した"
+    }
+  },
+  "body": [
+    {
+      "type": "fold",
+      "title": "終わった申請",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.joins.joins",
+          "key": "id",
+          "where": { "path": "state", "notIn": ["pending", "approved", "claimed"] },
+          "empty": "ありません。",
+          "title": "{name}",
+          "badges": [{ "value": "{state|words:end}" }],
+          "lines": ["拠点の名前 {siteId}", "{endedAt|datetime|or:時刻は不明}、{endedBy|or:自動}"]
+        }
+      ]
+    },
+    { "type": "text", "when": { "path": "$reads.joins.url", "empty": false }, "value": "つなぐ先: {$reads.joins.url}", "tone": "soft" }
+  ]
+}

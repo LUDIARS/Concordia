@@ -1,0 +1,36 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "machine-list",
+  "title": "機械ごとの報告と、つながり",
+  "reads": { "machines": { "op": "machines.list" } },
+  "words": { "silent": { "report_stale": "報告が 15 分より長く届いていません", "never_reported": "まだ 1 度も報告がありません" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "機械",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.machines.machines",
+          "key": "host",
+          "empty": "登録した機械はありません。",
+          "sort": [{ "by": "connected" }],
+          "badges": [
+            { "value": "つながっている", "tone": "good", "when": { "path": "connected", "is": true } },
+            { "value": "つながっていない", "tone": "warn", "when": { "path": "connected", "is": false } },
+            { "value": "報告が届いている", "tone": "good", "when": { "path": "state", "is": "reporting" } },
+            { "value": "様子は不明", "tone": "warn", "when": { "path": "state", "is": "unknown" } }
+          ],
+          "lines": [
+            { "value": "{reason|words:silent}", "when": { "path": "reason", "empty": false } },
+            { "value": "動いている {active}、途絶えた {lost}、終わった {ended}", "tone": "plain", "when": { "path": "active", "empty": false } },
+            { "value": "最後に見えた時刻 {last_seen_at|seconds|datetime}", "when": { "path": "last_seen_at", "empty": false } },
+            { "value": "最後の報告 {last_report_at|seconds|ago}前", "when": { "path": "last_report_at", "empty": false } }
+          ],
+          "title": "{name??host}"
+        }
+      ]
+    }
+  ]
+}

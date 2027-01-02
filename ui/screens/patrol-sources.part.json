@@ -1,0 +1,23 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-sources",
+  "title": "巡回の素材を取る所の様子",
+  "reads": { "sources": { "op": "patrol.sources" } },
+  "words": { "ready": { "ready": "使える", "unavailable": "使えない" }, "tone": { "ready": "good", "unavailable": "bad" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.sources.sources",
+      "key": "sourceId",
+      "title": "{label}",
+      "empty": "素材を取る所はありません。",
+      "badges": [{ "value": "{status|words:ready}", "tone": "{status|words:tone}" }],
+      "lines": [
+        { "value": "使えない訳: {reason}", "when": { "path": "reason", "empty": false }, "tone": "warn" },
+        "最後に取れた時 {lastFetchedAt|datetime|or:まだ無い}",
+        { "value": "最後の失敗 {lastError}", "when": { "path": "lastError", "empty": false }, "tone": "bad" }
+      ]
+    }
+  ]
+}

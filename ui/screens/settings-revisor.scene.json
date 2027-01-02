@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-revisor",
+  "title": "Revisor の設定",
+  "own": true,
+  "needs": [{ "part": "revisor-connection", "why": "審査に出せない時に、トークンがあるかを確かめます。" }],
+  "body": [{ "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] }, { "type": "part", "part": "revisor-connection" }]
+}

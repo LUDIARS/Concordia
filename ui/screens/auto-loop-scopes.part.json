@@ -1,0 +1,55 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "auto-loop-scopes",
+  "title": "オートループの対象のプロジェクトとカテゴリ",
+  "reads": { "loop": { "op": "auto-loop.status" } },
+  "words": { "onoff": { "true": "入", "false": "切" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "プロジェクト",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.loop.projects",
+          "key": "code",
+          "empty": "登録したプロジェクトがありません。",
+          "columns": [
+            { "label": "略号", "value": "{code}" },
+            { "label": "名前", "value": "{project}" },
+            { "label": "対象", "value": "{enabled|words:onoff}" },
+            { "label": "待ち", "value": "{counts.waiting}" },
+            { "label": "処理中", "value": "{counts.processing}" },
+            { "label": "返事待ち", "value": "{counts.humanReply}" },
+            { "label": "確認待ち", "value": "{counts.implementedReview}" },
+            { "label": "失敗", "value": "{counts.failed}" },
+            { "label": "打ち切り", "value": "{counts.timedOut}" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Actio のカテゴリ",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.loop.categories",
+          "key": "label",
+          "empty": "カテゴリはありません。",
+          "columns": [
+            { "label": "カテゴリ", "value": "{label}" },
+            { "label": "対象", "value": "{enabled|words:onoff}" },
+            { "label": "待ち", "value": "{counts.waiting}" },
+            { "label": "処理中", "value": "{counts.processing}" },
+            { "label": "返事待ち", "value": "{counts.humanReply}" },
+            { "label": "確認待ち", "value": "{counts.implementedReview}" },
+            { "label": "失敗", "value": "{counts.failed}" },
+            { "label": "打ち切り", "value": "{counts.timedOut}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

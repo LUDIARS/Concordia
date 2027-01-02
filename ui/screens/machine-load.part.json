@@ -1,0 +1,81 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "machine-load",
+  "title": "機械の CPU とメモリ",
+  "emits": { "open": ["id"] },
+  "reads": { "load": { "op": "machines.load" } },
+  "state": { "order": "rss" },
+  "words": { "runState": { "active": "動いている", "lost": "途絶えた", "abandoned": "置き去り", "ended": "終わった" } },
+  "body": [
+    {
+      "type": "text",
+      "value": "まだ計っていません。",
+      "tone": "soft",
+      "when": [{ "path": "$reads.load", "empty": false }, { "path": "$reads.load.snapshot", "empty": true }]
+    },
+    {
+      "type": "detail",
+      "when": { "path": "$reads.load.snapshot", "empty": false },
+      "rows": [
+        { "label": "計った時刻", "value": "{$reads.load.snapshot.sampled_at|datetime}" },
+        {
+          "label": "メモリ",
+          "value": "{$reads.load.snapshot.host.usedMemText} / {$reads.load.snapshot.host.totalMemText} ({$reads.load.snapshot.host.usedMemPct}%)"
+        },
+        { "label": "CPU", "value": "{$reads.load.snapshot.host.loadPct|or:不明}% ({$reads.load.snapshot.host.cpuCount} コア)" }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "走行ごとのメモリ",
+      "body": [
+        {
+          "type": "filter",
+          "state": "order",
+          "label": "並べ方",
+          "options": [{ "value": "rss", "label": "メモリの多い順" }, { "value": "label", "label": "名前順" }]
+        },
+        {
+          "type": "list",
+          "from": "$reads.load.snapshot.sessions",
+          "key": "session_id",
+          "when": { "path": "$state.order", "is": "rss" },
+          "sort": [{ "by": "rss", "down": true }],
+          "empty": "走行はありません。",
+          "badges": [{ "value": "{rssText}" }, { "value": "{status|words:runState}" }],
+          "lines": ["プログラム {procCount} 個、番号 {pid}"],
+          "body": [{ "type": "link", "label": "この走行を見る", "emit": { "event": "open", "with": { "id": "{session_id}" } } }],
+          "title": "{label}"
+        },
+        {
+          "type": "list",
+          "from": "$reads.load.snapshot.sessions",
+          "key": "session_id",
+          "when": { "path": "$state.order", "is": "label" },
+          "sort": [{ "by": "label" }],
+          "empty": "走行はありません。",
+          "badges": [{ "value": "{rssText}" }, { "value": "{status|words:runState}" }],
+          "lines": ["プログラム {procCount} 個、番号 {pid}"],
+          "body": [{ "type": "link", "label": "この走行を見る", "emit": { "event": "open", "with": { "id": "{session_id}" } } }],
+          "title": "{label}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "メモリを多く使っているプログラム",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.load.snapshot.topProcesses",
+          "key": "name",
+          "limit": 10,
+          "sort": [{ "by": "rss", "down": true }],
+          "empty": "ありません。",
+          "columns": [{ "label": "名前", "value": "{name}" }, { "label": "メモリ", "value": "{rssText}" }, { "label": "数", "value": "{count}" }]
+        }
+      ]
+    }
+  ]
+}

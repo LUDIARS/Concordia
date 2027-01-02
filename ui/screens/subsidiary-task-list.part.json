@@ -1,0 +1,97 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-task-list",
+  "title": "子会社の委託の写し",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "委託の写し",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.delegations",
+          "key": "call_name",
+          "empty": "委託の写しはありません。",
+          "title": "{title??call_name}",
+          "badges": [{ "value": "既定", "tone": "accent", "when": { "path": "is_default", "is": true } }],
+          "lines": [
+            "呼び名 {call_name}、{target_provider}、モデル {model|or:既定}",
+            "プロジェクト {project|or:なし}、作業フォルダ {default_cwd|or:なし}",
+            { "value": "{description}", "when": { "path": "description", "empty": false } }
+          ],
+          "body": [
+            { "type": "fold", "title": "頼む文を見る", "body": [{ "type": "text", "value": "{prompt_template|or:空です。}" }] },
+            { "type": "fold", "title": "写し用の JSON を見る", "body": [{ "type": "text", "value": "{$item|json}" }] },
+            {
+              "type": "fold",
+              "title": "直す",
+              "body": [
+                {
+                  "type": "form",
+                  "fields": [
+                    {
+                      "name": "target_provider",
+                      "label": "AI の種類",
+                      "input": "select",
+                      "required": true,
+                      "options": [
+                        { "value": "claude", "label": "claude" },
+                        { "value": "codex", "label": "codex" },
+                        { "value": "codex-sdk", "label": "codex-sdk" },
+                        { "value": "gemini", "label": "gemini" },
+                        { "value": "agy", "label": "agy" },
+                        { "value": "grok", "label": "grok" },
+                        { "value": "gemma4-12", "label": "gemma4-12" }
+                      ],
+                      "value": "{target_provider}"
+                    },
+                    { "name": "title", "label": "題名", "input": "text", "max": 200, "value": "{title}" },
+                    { "name": "description", "label": "説明", "input": "textarea", "max": 2000, "value": "{description}" },
+                    { "name": "model", "label": "モデル", "input": "text", "max": 200, "value": "{model}" },
+                    { "name": "prompt_template", "label": "頼む文", "input": "textarea", "max": 50000, "value": "{prompt_template}" },
+                    { "name": "default_cwd", "label": "作業フォルダ", "input": "text", "max": 1000, "value": "{default_cwd}" },
+                    { "name": "project", "label": "プロジェクト", "input": "text", "max": 120, "value": "{project}" },
+                    { "name": "emoji", "label": "絵文字", "input": "text", "max": 20, "value": "{emoji}" }
+                  ],
+                  "submit": {
+                    "label": "保存する",
+                    "op": "subsidiaries.put-task",
+                    "input": { "id": "{$props.id}", "call_name": "{call_name}" },
+                    "look": "main",
+                    "done": "保存しました。"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": { "path": "is_default", "is": false },
+                  "label": "既定にする",
+                  "op": "subsidiaries.set-default-task",
+                  "input": { "id": "{$props.id}", "call_name": "{call_name}" },
+                  "done": "既定にしました。"
+                },
+                {
+                  "type": "action",
+                  "label": "消す",
+                  "op": "subsidiaries.remove-task",
+                  "input": { "id": "{$props.id}", "call_name": "{call_name}" },
+                  "look": "danger",
+                  "confirm": "委託「{title??call_name}」を消します。戻せません。",
+                  "done": "消しました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

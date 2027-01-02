@@ -1,0 +1,81 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-company-defaults",
+  "title": "子会社の、巡回の初めの決まり",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "one": { "op": "patrol.defaults", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "text",
+      "value": "この子会社のルールで、決めていない項目に使います。最後に直した人 {$reads.one.updated_by|or:いない}、{$reads.one.updated_at|seconds|datetime}",
+      "tone": "soft"
+    },
+    {
+      "type": "form",
+      "fields": [
+        { "name": "paused", "label": "この子会社の巡回を全部止める (返事も)", "input": "checkbox", "value": "{$reads.one.defaults.paused}" },
+        {
+          "name": "quiet",
+          "label": "新しく投稿しない時間帯",
+          "input": "select",
+          "required": true,
+          "value": "none",
+          "options": [{ "value": "none", "label": "時間帯を決めない" }, { "value": "set", "label": "時間帯を決める" }]
+        },
+        {
+          "name": "quiet_start",
+          "label": "始まり",
+          "input": "text",
+          "required": true,
+          "when": { "path": "$input.quiet", "is": "set" },
+          "value": "{$reads.one.defaults.quiet_hours.start|or:22:00}",
+          "hint": "時:分"
+        },
+        {
+          "name": "quiet_end",
+          "label": "終わり",
+          "input": "text",
+          "required": true,
+          "when": { "path": "$input.quiet", "is": "set" },
+          "value": "{$reads.one.defaults.quiet_hours.end|or:09:30}",
+          "hint": "時:分"
+        },
+        {
+          "name": "root_limit_per_day",
+          "label": "1 日に投稿する数の上限",
+          "input": "number",
+          "value": "{$reads.one.defaults.root_limit_per_day}",
+          "blank": null,
+          "hint": "1 から 48 まで。空なら 8 です。"
+        },
+        {
+          "name": "discord_channel_id",
+          "label": "投稿する Discord のチャンネルの ID",
+          "input": "text",
+          "value": "{$reads.one.defaults.discord_channel_id}",
+          "blank": null
+        },
+        {
+          "name": "persona_hint",
+          "label": "名前の雰囲気",
+          "input": "text",
+          "max": 80,
+          "value": "{$reads.one.defaults.persona_hint}",
+          "blank": null,
+          "hint": "例: 学校らしく"
+        },
+        {
+          "name": "topic_keywords",
+          "label": "気にしている言葉",
+          "input": "textarea",
+          "value": "{$reads.one.defaults.topic_keywords|join:,}",
+          "blank": "",
+          "hint": "「,」で区切ります。近い話題ほど選ばれ、3 日のうちに話した話題は選ばれにくくなります。"
+        }
+      ],
+      "submit": { "label": "保存する", "op": "patrol.set-defaults", "input": { "id": "{$props.id}" }, "look": "main", "done": "保存しました。" }
+    }
+  ]
+}

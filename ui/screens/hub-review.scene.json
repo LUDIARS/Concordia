@@ -1,0 +1,185 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "hub-review",
+  "title": "審査",
+  "about": "出来た物を見て、確かめる画面です。",
+  "body": [
+    {
+      "type": "section",
+      "title": "PR と確かめ",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "PR の列",
+                  "go": "prs"
+                },
+                {
+                  "type": "text",
+                  "value": "開いている PR と審査の様子を見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "確認チェックシート",
+                  "go": "checksheet"
+                },
+                {
+                  "type": "text",
+                  "value": "人が確かめた結果を残す",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "Issue から始めた作業",
+                  "go": "issue-runs"
+                },
+                {
+                  "type": "text",
+                  "value": "承認する、却下する、やり直す",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "頼んだ仕事",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "頼んだ仕事",
+                  "go": "session-runs"
+                },
+                {
+                  "type": "text",
+                  "value": "クラウドに頼んだ仕事と答えを見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "拠点のパートタイマー",
+                  "go": "delegation-sites"
+                },
+                {
+                  "type": "text",
+                  "value": "拠点ごとの既定を決める",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "クラウドへの委託",
+                  "go": "cloud-work"
+                },
+                {
+                  "type": "text",
+                  "value": "クラウドに仕事を出す",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "まだ動かない画面",
+      "body": [
+        {
+          "type": "text",
+          "value": "今の Cc (C++ 版) に口が無いので、開いても中身は出ません。",
+          "tone": "soft"
+        },
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "日報",
+                  "go": "reports"
+                },
+                {
+                  "type": "text",
+                  "value": "その日の報告を読む",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "委託のテンプレート",
+                  "go": "delegation-templates"
+                },
+                {
+                  "type": "text",
+                  "value": "頼み方のひな形を直す",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "委託の走行",
+                  "go": "delegation-runs"
+                },
+                {
+                  "type": "text",
+                  "value": "動いている委託を見る",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

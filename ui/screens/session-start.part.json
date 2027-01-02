@@ -1,0 +1,79 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-start",
+  "title": "新しいセッションを起こす所",
+  "about": "ひな形ごとの引数と実行時の設定は、欄の名前が決まらないので、ここには出せない",
+  "own": true,
+  "reads": {
+    "templates": { "op": "delegation.templates" },
+    "companies": { "op": "subsidiaries.list" },
+    "departments": { "op": "departments.list", "input": { "subsidiary_id": "{$state.company}" } }
+  },
+  "state": { "company": "" },
+  "body": [
+    {
+      "type": "fold",
+      "title": "新しいセッションを起こす",
+      "body": [
+        {
+          "type": "filter",
+          "state": "company",
+          "label": "会社",
+          "as": "select",
+          "all": "本社",
+          "optionsFrom": { "from": "$reads.companies.subsidiaries", "value": "{id}", "label": "{display_name??name}" }
+        },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "template",
+              "label": "委託のひな形",
+              "input": "select",
+              "optionsFrom": { "from": "$reads.templates.templates", "value": "{call_name}", "label": "{title??call_name}" },
+              "hint": "選ばなければ、下の AI で始めます。"
+            },
+            { "name": "inject_prompt", "label": "ひな形の文も送る", "input": "checkbox", "when": { "path": "$input.template", "empty": false } },
+            {
+              "name": "provider",
+              "label": "AI",
+              "input": "select",
+              "value": "claude",
+              "when": { "path": "$input.template", "empty": true },
+              "options": [
+                { "value": "claude", "label": "Claude" },
+                { "value": "codex", "label": "Codex" },
+                { "value": "gemini", "label": "Gemini" },
+                { "value": "agy", "label": "Antigravity" },
+                { "value": "grok", "label": "Grok" },
+                { "value": "gemma4-12", "label": "Gemma" }
+              ]
+            },
+            {
+              "name": "department",
+              "label": "部署",
+              "input": "select",
+              "optionsFrom": { "from": "$reads.departments.departments", "value": "{id}", "label": "{name}" },
+              "hint": "選ばなければ、会社の既定の部署で始めます。書いていない項目には、部署の既定の値が入ります。"
+            },
+            { "name": "project", "label": "プロジェクト", "input": "text", "max": 100 },
+            { "name": "cwd", "label": "作業フォルダ", "input": "text", "max": 1000, "when": { "path": "$input.project", "empty": true }, "hint": "書かなければ、起こす先の既定のフォルダで始めます。" },
+            { "name": "branch", "label": "ブランチ", "input": "text", "max": 300 },
+            { "name": "worktree", "label": "専用の作業フォルダを作る", "input": "checkbox", "value": true, "when": { "path": "$input.branch", "empty": false } },
+            { "name": "mode", "label": "開き方", "input": "select", "value": "tab", "options": [{ "value": "tab", "label": "タブ" }, { "value": "window", "label": "別の窓" }] },
+            { "name": "prompt", "label": "初めに送る文", "input": "textarea", "max": 20000 }
+          ],
+          "submit": {
+            "label": "起こす",
+            "op": "session-talk.start",
+            "input": { "subsidiary_id": "{$state.company}" },
+            "look": "main",
+            "confirm": "新しいセッションを起こします。AI が動き、使用量がかかります。\n{$input.project}\n{$input.prompt}",
+            "done": "起こしました。"
+          }
+        }
+      ]
+    }
+  ]
+}

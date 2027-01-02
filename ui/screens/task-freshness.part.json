@@ -1,0 +1,45 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "task-freshness",
+  "title": "タスクの一覧が新しいか",
+  "reads": { "tasks": { "op": "taskflow.overview" } },
+  "words": {
+    "taskFailure": {
+      "actio_unavailable": "タスク管理サービス (Actio) につながりません。動いているかを Excubitor で確かめてください。",
+      "actio_read_timeout": "Actio の読み取りが時間切れになりました。",
+      "actio_unreachable": "Actio につながりませんでした。",
+      "actio_configuration_invalid": "Actio への接続と認証の設定を確かめてください。",
+      "actio_binding_invalid": "作業と、Actio のプロジェクト・組織の対応を確かめてください。",
+      "actio_project_ambiguous": "Actio のプロジェクトかチームを 1 つに決められません。登録の中身を確かめてください。",
+      "actio_team_invalid": "選んだチームがプロジェクトに登録されているか確かめてください。",
+      "actio_scope_denied": "読む権限を確かめられません。持ち主・組織・認証の設定を確かめてください。",
+      "actio_response_invalid": "Actio から思わぬ形の答えが返りました。版と記録を確かめてください。",
+      "actio_request_rejected": "Actio が受け付けませんでした。権限と記録を確かめてください。",
+      "actio_outcome_unknown": "Actio の結果を確かめられません。",
+      "actio_service_lookup_failed": "Actio の場所が分かりません。動いているかを Excubitor で確かめてください。"
+    }
+  },
+  "body": [
+    { "type": "text", "when": { "path": "$reads.tasks.refreshing", "is": true }, "value": "Actio から読んでいる途中です。", "tone": "soft" },
+    {
+      "type": "text",
+      "when": { "path": "$reads.tasks.partial_reason", "empty": false },
+      "value": "一部だけを読めました。件数は、読めた分です。{$reads.tasks.partial_reason|words:taskFailure}",
+      "tone": "warn"
+    },
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.tasks.refresh_error", "empty": false }, { "path": "$reads.tasks.partial_reason", "empty": true }],
+      "value": "タスクの一覧を新しくできませんでした。{$reads.tasks.refresh_error|words:taskFailure}",
+      "tone": "warn"
+    },
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.tasks.fetched_at", "empty": true }, { "path": "$reads.tasks", "empty": false }],
+      "value": "まだ 1 度も読めていないので、件数は分かりません。",
+      "tone": "warn"
+    },
+    { "type": "text", "when": { "path": "$reads.tasks.fetched_at", "empty": false }, "value": "{$reads.tasks.fetched_at|datetime} に読んだ物です。", "tone": "soft" }
+  ]
+}

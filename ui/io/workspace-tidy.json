@@ -1,0 +1,64 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "workspace-tidy",
+ "title": "作業フォルダの整理",
+ "about": "使い終わった作業フォルダとブランチを片づけます。整理するのは各自の PC の物なので、C++ 版の Cc では動きません。",
+ "address": "/ui#workspace-tidy",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"workspace-tidy-plan","why":"消す前に、何が消えて何が残るかを見ます。"},{"part":"workspace-tidy-run","why":"安全な物だけを、まとめて片づけます。"}],
+ "parts": ["workspace-tidy-plan","workspace-tidy-run"],
+ "reads": [
+  {
+   "op": "workspace-tidy.preview",
+   "level": "read",
+   "about": "作業フォルダの整理で、何をするか。何も変えない",
+   "planned": {"route":"GET /v1/admin/ws-cleanup","why":"Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"},
+   "input": {},
+   "output": {
+    "repos[].actions": {"type":"array","text":"文字の並び","required":true},
+    "repos[].current_branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].default_branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].deferred": {"type":"array","text":"文字の並び","required":true},
+    "repos[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].name": {"type":"string","text":"文字","required":true},
+    "repos[].path": {"type":"string","text":"文字","required":true},
+    "summary": {"type":"object","text":"組","required":true},
+    "summary.actions": {"type":"integer","text":"整数","required":true},
+    "summary.deferred": {"type":"integer","text":"整数","required":true},
+    "summary.errors": {"type":"integer","text":"整数","required":true},
+    "summary.repos": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["整理する物も、残してある物もありません。"],
+   "errors": {},
+   "parts": ["workspace-tidy-plan"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "workspace-tidy.apply",
+   "level": "human",
+   "about": "作業フォルダの整理のうち、安全な物だけを行う",
+   "planned": {"route":"POST /v1/admin/ws-cleanup","why":"Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"},
+   "input": {},
+   "confirm": true,
+   "output": {
+    "repos[].actions": {"type":"array","text":"文字の並び","required":true},
+    "repos[].current_branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].default_branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].deferred": {"type":"array","text":"文字の並び","required":true},
+    "repos[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].name": {"type":"string","text":"文字","required":true},
+    "repos[].path": {"type":"string","text":"文字","required":true},
+    "summary.actions": {"type":"integer","text":"整数","required":true},
+    "summary.deferred": {"type":"integer","text":"整数","required":true},
+    "summary.errors": {"type":"integer","text":"整数","required":true},
+    "summary.repos": {"type":"integer","text":"整数","required":true}
+   },
+   "errors": {},
+   "parts": ["workspace-tidy-run"]
+  }
+ ],
+ "links": []
+}

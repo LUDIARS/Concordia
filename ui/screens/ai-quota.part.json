@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "ai-quota",
+  "title": "AI ごとの、1 週間の残り",
+  "reads": { "quota": { "op": "usage.quotas" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.quota.providers",
+      "key": "key",
+      "empty": "計っている AI はありません。",
+      "lines": [
+        { "value": [{ "when": { "path": "remainWeeklyPct", "empty": false }, "value": "残り {remainWeeklyPct}%" }, "計っていません"], "tone": "plain" },
+        { "value": "{plan}", "when": { "path": "plan", "empty": false } },
+        { "value": "戻る時刻 {resetWeeklyAt|seconds|datetime}", "when": { "path": "resetWeeklyAt", "empty": false } }
+      ],
+      "title": "{label}"
+    }
+  ]
+}

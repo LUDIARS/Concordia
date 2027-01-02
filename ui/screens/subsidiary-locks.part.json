@@ -1,0 +1,37 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-locks",
+  "title": "受付を止められた人",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } } },
+  "words": { "app": { "discord": "Discord", "slack": "Slack" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "止めた人",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.locks",
+          "key": "id",
+          "empty": "止めた人はいません。",
+          "title": "{user_label??platform_user_id}",
+          "badges": [{ "value": "{platform|words:app}" }],
+          "lines": ["{reason|or:訳の記録がありません}", "{locked_at|datetime} に止めました。ID {platform_user_id}"],
+          "body": [
+            {
+              "type": "action",
+              "label": "解く",
+              "op": "subsidiaries.unlock",
+              "input": { "id": "{$props.id}", "platform": "{platform}", "platform_user_id": "{platform_user_id}" },
+              "confirm": "「{user_label??platform_user_id}」が、また依頼できるようになります。",
+              "done": "解きました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

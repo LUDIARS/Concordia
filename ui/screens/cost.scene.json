@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "cost",
+  "title": "使用量",
+  "about": "AI の使用量です。報告の無い拠点は、0 ではなく「不明」と出します。C++ 版では、利用制限の割合・チームごと・ほかのサービスの費用は出ません。",
+  "needs": [
+    { "part": "usage-by-org", "why": "どの拠点がどれだけ使ったかを、今日と 1 週間で見ます。" },
+    { "part": "usage-timeline", "why": "急に増えた時刻を見つけます。" },
+    { "part": "usage-limits", "why": "利用制限に近づいていないかを見ます。" }
+  ],
+  "own": true,
+  "body": [
+    { "type": "part", "part": "usage-by-org" },
+    { "type": "part", "part": "usage-timeline" },
+    { "type": "part", "part": "usage-sessions" },
+    { "type": "part", "part": "usage-by-team" },
+    { "type": "part", "part": "usage-limits" },
+    { "type": "part", "part": "usage-by-service" }
+  ]
+}

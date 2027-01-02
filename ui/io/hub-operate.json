@@ -1,0 +1,15 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "hub-operate",
+ "title": "運用",
+ "about": "Cc と、つながっている物の面倒を見る画面です。",
+ "address": "/ui#hub-operate",
+ "menu": true,
+ "own": false,
+ "state": {},
+ "needs": [],
+ "parts": [],
+ "reads": [],
+ "acts": [],
+ "links": ["#agent-instructions","#cost","#federation","#front-people","#fronts","#guard-log","#joins","#library","#monitor","#worker-tokens","#workspace-tidy"]
+}

@@ -6,9 +6,9 @@ name: native
 on:
   push:
     branches: [main, feat/cpp-rewrite, feat/cpp-p7i-p8, claude/cpp-p8-rest, "cpp/**"]
-    paths: ["native/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+    paths: ["native/**", "ui/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   pull_request:
-    paths: ["native/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
+    paths: ["native/**", "ui/**", "web/**", "lib/lapilli", ".gitmodules", ".github/workflows/native.yml"]
   workflow_dispatch:
 
 permissions:
@@ -36,6 +36,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ninja-build libssl-dev libsqlite3-dev
 
+      # 画面の宣言の検査 (CTest の concordia.declarative_ui) も、この Node を使う
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
       - name: Configure
         run: |
           cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -56,12 +63,6 @@ jobs:
 
       - name: CTest
         run: ctest --test-dir build/native --output-on-failure --timeout 300 --parallel 4
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       # 画面も同じコミットの物を 1 組に入れる
       - name: 画面を作る (web/dist)
@@ -94,6 +95,45 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 7 }}
           compression-level: 0
+
+  screens:
+    # 宣言的な画面 (ui/) を、本物の Cc と、ランナーに入っている Chrome で全部開く。全部の組み立てと CTest を待たずに分かるよう、分けて走らせる
+    name: Declarative screens in Chrome
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Lapilli (固定した版)
+        run: git submodule update --init --depth 1 lib/lapilli
+
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ninja-build libssl-dev libsqlite3-dev fonts-noto-cjk
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Build (管制の Cc だけ)
+        run: |
+          cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/native --target concordia
+
+      - name: 画面を全部開く
+        run: node --no-warnings ui/tests/browser.mjs --concordia build/native/concordia --chrome "$(command -v google-chrome)" --out out/ui-screens
+
+      - name: 画面の写しを残す
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-screens-${{ github.sha }}
+          path: out/ui-screens
+          if-no-files-found: ignore
+          retention-days: 14
 
   web:
     # C++ の組み立てを待たずに分かるよう、分けて走らせる

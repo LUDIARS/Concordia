@@ -1,0 +1,921 @@
+{
+  "session-talk.list": {
+    "level": "read",
+    "about": "会話のあるセッションの一覧。動いている物と途絶えた物",
+    "input": {},
+    "output": {
+      "sessions": [
+        {
+          "id": "text",
+          "provider": "text",
+          "repo_path": "text",
+          "branch": "text?",
+          "host": "text",
+          "category": "=taskflow|conversation",
+          "company": "text?",
+          "department": "text?",
+          "status": "=active|ended|lost|abandoned",
+          "started_at": "sec",
+          "last_seen_at": "sec",
+          "current_task": "text?",
+          "work_phase": {
+            "phase": "=design|confirmation|implementation|adjustment|unknown",
+            "reason": "text"
+          },
+          "unread": "integer"
+        }
+      ]
+    },
+    "errors": [],
+    "route": "GET /v1/sessions",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。",
+    "note": "C++ の口は、いつも空の並びを返す。今の画面は、会社と部署の名前、未読の数を別の口 (/v1/departments、/v1/subsidiaries、/v1/sessions/:id/messages/unread) から 1 件ずつ集めて合わせている。宣言ではできないので、この答えに入れる (company は会社の名前で、本社は null、department は部署の名前、unread は見ている人の未読の数)。"
+  },
+  "session-talk.get": {
+    "level": "read",
+    "about": "セッション 1 件の様子と、進み具合、答えを待つ質問、出来事",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "session": {
+        "id": "text",
+        "provider": "text",
+        "repo_path": "text",
+        "repo_origin": "text?",
+        "branch": "text?",
+        "host": "text",
+        "department": "text?",
+        "status": "=active|ended|lost|abandoned",
+        "started_at": "sec",
+        "ended_at": "sec?",
+        "last_seen_at": "sec",
+        "current_task": "text?",
+        "work_phase": {
+          "phase": "=design|confirmation|implementation|adjustment|unknown",
+          "design_summary": "text",
+          "reason": "text",
+          "approval_reference": "text?",
+          "updated_at": "sec?"
+        },
+        "stoppable": "flag"
+      },
+      "progress": {
+        "?": true,
+        "label": "text",
+        "design_summary": "text",
+        "plan_status": "text?",
+        "steps": [
+          {
+            "content": "text",
+            "status": "=pending|in_progress|completed"
+          }
+        ],
+        "recap": "text?"
+      },
+      "failure": {
+        "?": true,
+        "observed_at": "sec",
+        "operation": "=interactive-completion|revisor-notice|session-assignment|other",
+        "reason": "text"
+      },
+      "questions": [
+        {
+          "question_id": "integer",
+          "question": "text",
+          "options": [
+            {
+              "index": "integer",
+              "label": "text",
+              "description?": "text"
+            }
+          ],
+          "multi_select": "flag",
+          "ts": "sec"
+        }
+      ],
+      "events": [
+        {
+          "id": "integer",
+          "ts": "sec",
+          "kind": "text",
+          "payload": "any"
+        }
+      ]
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/sessions/:id",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。",
+    "note": "今の口は session と events (新しい 200 件) だけを返し、進み具合 (progress_status)、答えの無い質問 (pending_question)、タスクの直近の失敗 (metadata.taskflow_last_failure) は画面が events と metadata から取り出している。宣言ではできないので、progress・questions・failure にして返す。stoppable は、止める相手のプロセスが分かっているか。"
+  },
+  "session-talk.messages": {
+    "level": "read",
+    "about": "セッションの会話",
+    "input": {
+      "id": "text:200",
+      "after?": "integer"
+    },
+    "output": {
+      "messages": [
+        {
+          "id": "integer",
+          "ts": "sec",
+          "author_type": "=user|assistant|thinking|tool|task|system|delegation|question|permission|summary",
+          "author_label": "text",
+          "content": "text",
+          "components": [
+            {
+              "kind": "text",
+              "multi_select?": "flag",
+              "options?": [
+                {
+                  "index": "integer",
+                  "label": "text",
+                  "description?": "text"
+                }
+              ]
+            },
+            "?"
+          ],
+          "metadata": {
+            "?": true,
+            "question_id?": "integer",
+            "answer_text?": "text",
+            "answered?": "flag",
+            "resolved?": "flag",
+            "request_id?": "text",
+            "is_error?": "flag",
+            "failure?": {
+              "tool?": "text",
+              "command?": "text",
+              "error?": "text"
+            },
+            "child_session_id?": "text",
+            "parent_session_id?": "text",
+            "phase?": "text",
+            "inject_is_cc?": "flag"
+          }
+        }
+      ]
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/sessions/:id/messages",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.attachments": {
+    "level": "read",
+    "about": "会話に付いたファイルの一覧",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "messages": [
+        {
+          "id": "integer",
+          "ts": "sec",
+          "author_label": "text",
+          "content": "text",
+          "files": [
+            {
+              "index": "integer",
+              "name": "text"
+            }
+          ]
+        }
+      ]
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/sessions/:id/chat-attachments",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.file": {
+    "level": "read",
+    "about": "会話に付いたファイル 1 つの中身",
+    "input": {
+      "id": "text:200",
+      "message": "text:20",
+      "index": "text:2"
+    },
+    "output": {
+      "kind": "=text|image",
+      "content?": "text",
+      "media_type?": "text",
+      "data?": "text"
+    },
+    "errors": [
+      "not_found",
+      "not_a_file"
+    ],
+    "route": "GET /v1/sessions/:id/chat-attachments/:message/:index",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.read": {
+    "level": "write",
+    "about": "会話を、いちばん新しい所まで読んだ事にする",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "ok": "flag",
+      "last_read_id": "integer"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "POST /v1/sessions/:id/messages/read",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。",
+    "note": "今の口は、ブラウザの印 (client_id) と最後の文の番号を受ける。宣言は並びの最後を指せないので、番号は省けるようにし、見ている人ごとに覚える。"
+  },
+  "session-talk.send": {
+    "level": "human",
+    "about": "セッションへ文を送る",
+    "input": {
+      "id": "text:200",
+      "text": "text:4000"
+    },
+    "output": {
+      "ok": "flag",
+      "ts": "sec"
+    },
+    "errors": [
+      "not_found",
+      "session_not_connected",
+      "admin_token_required"
+    ],
+    "route": "POST /v1/sessions/:id/inject",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.enter": {
+    "level": "human",
+    "about": "セッションへ Enter だけを送る",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "ok": "flag",
+      "ts": "sec"
+    },
+    "errors": [
+      "not_found",
+      "session_not_connected",
+      "admin_token_required"
+    ],
+    "route": "POST /v1/sessions/:id/inject",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.answer": {
+    "level": "human",
+    "about": "セッションの質問に答える",
+    "input": {
+      "id": "text:200",
+      "question_id": "integer",
+      "answer_index?": "integer",
+      "answer_indices?": [
+        "integer"
+      ],
+      "other_text?": "text:2000"
+    },
+    "output": {
+      "ok": "flag",
+      "answer_text": "text"
+    },
+    "errors": [
+      "not_found",
+      "question_closed",
+      "already_answered",
+      "admin_token_required"
+    ],
+    "route": "POST /v1/sessions/:id/answer-question",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.settle": {
+    "level": "human",
+    "about": "質問を、ほかの所で答え終わった事にする",
+    "input": {
+      "id": "text:200",
+      "question_id": "integer"
+    },
+    "output": {
+      "ok": "flag",
+      "already?": "flag"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "POST /v1/sessions/:id/pending-question/:question_id/resolve",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.permit": {
+    "level": "human",
+    "about": "道具を使ってよいかの確認に答える",
+    "input": {
+      "id": "text:200",
+      "request_id": "text:128",
+      "decision": "=allow|deny",
+      "reason?": "text:2000"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "not_found",
+      "admin_token_required"
+    ],
+    "route": "POST /v1/sessions/:id/permission-response",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.rename": {
+    "level": "human",
+    "about": "セッションの題を変える",
+    "input": {
+      "id": "text:200",
+      "text": "text:200"
+    },
+    "output": {
+      "ok": "flag",
+      "ts": "sec"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "POST /v1/sessions/:id/title",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.ask-title": {
+    "level": "human",
+    "about": "AI に、今の作業を短い題にしてもらう",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "ok": "flag",
+      "enqueued": "flag",
+      "reason?": "text"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "POST /v1/sessions/:id/request-title",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.ask-state": {
+    "level": "human",
+    "about": "AI に、今の作業の様子を書いてもらう",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "ok": "flag",
+      "enqueued": "flag",
+      "reason?": "text"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "POST /v1/sessions/:id/request-stat",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.fork": {
+    "level": "human",
+    "about": "会話の途中から、新しいセッションを分ける",
+    "input": {
+      "id": "text:200",
+      "claude_uuid": "text:128",
+      "cwd?": "text",
+      "mode?": "=tab|window"
+    },
+    "output": {
+      "ok": "flag",
+      "pid": "integer?",
+      "command": [
+        "text"
+      ]
+    },
+    "errors": [
+      "not_found",
+      "admin_token_required"
+    ],
+    "route": "POST /v1/sessions/:id/fork",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.start": {
+    "level": "human",
+    "about": "新しいセッションを起こす",
+    "input": {
+      "provider?": "=claude|codex|gemini|agy|grok|gemma4-12",
+      "template?": "text:200",
+      "inject_prompt?": "flag",
+      "args?": "any",
+      "options?": "any",
+      "cwd?": "text:1000",
+      "branch?": "text:300",
+      "worktree?": "flag",
+      "mode?": "=tab|window",
+      "subsidiary_id?": "text:120",
+      "department?": "text:120",
+      "project?": "text:100",
+      "prompt?": "text:20000",
+      "model_tier?": "=ultra|high|medium|low"
+    },
+    "output": {
+      "ok": "flag",
+      "pid": "integer?",
+      "branch?": "text?",
+      "worktree_path?": "text?",
+      "injected_prompt?": "flag",
+      "run_id?": "text",
+      "cwd?": "text?"
+    },
+    "errors": [
+      "admin_token_required",
+      "invalid_body",
+      "not_found"
+    ],
+    "route": "POST /v1/admin/spawn-session",
+    "why": "Cc はセッションを起こさない決まりなので、各自の Nexus の側で始める。作業を頼む時は「依頼窓口」を使う。",
+    "note": "args はひな形の引数、options は実行時の設定で、どちらも欄の名前がひな形で決まる ({名前: 値})。宣言の画面からは渡さない。"
+  },
+  "session-talk.tasks": {
+    "level": "read",
+    "about": "セッションが持つ作業の段取り",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "items": [
+        {
+          "id": "integer",
+          "task_text": "text",
+          "status": "=pending|in_progress|completed"
+        }
+      ]
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/sessions/:id/tasks",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.state": {
+    "level": "read",
+    "about": "AI が書いた、今の作業の様子",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "latest": {
+        "?": true,
+        "id": "integer",
+        "ts": "sec",
+        "payload": {
+          "todos_summary?": "any",
+          "recent_work?": "any",
+          "open_prs?": "any",
+          "unmerged_branches?": "any",
+          "active_repos?": "any",
+          "context_tokens?": "any",
+          "cost_tokens?": "any",
+          "cost_usd?": "any",
+          "note?": "any"
+        }
+      }
+    },
+    "errors": [
+      "session not found"
+    ],
+    "route": "GET /v1/stat/:id",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"
+  },
+  "session-talk.transcript": {
+    "level": "read",
+    "about": "セッションの作業の記録 (新しい所から)",
+    "input": {
+      "id": "text:200",
+      "limit?": "text:4",
+      "tail?": "=1"
+    },
+    "output": {
+      "total": "integer",
+      "entries": [
+        {
+          "id": "integer",
+          "seq": "integer",
+          "ts": "sec",
+          "kind": "text",
+          "payload": {
+            "role?": "text",
+            "phase?": "text",
+            "text?": "text",
+            "summary?": "text",
+            "preview?": "text",
+            "name?": "text",
+            "type?": "text",
+            "claude_uuid?": "text"
+          }
+        }
+      ],
+      "next_since_id": "integer"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/sessions/:id/transcript",
+    "why": "Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。",
+    "note": "payload の中身は kind で違う。宣言が見るのは、ここに書いた項目だけ。画像 (media_type と data) は今の画面だけで見せる。"
+  },
+  "session-guard.get": {
+    "level": "read",
+    "about": "セッションに、決まりがどう効いているか",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "coverage": "text",
+      "configured": {
+        "ddd": "flag?",
+        "work_contract": "flag?",
+        "tests_required": "flag?",
+        "ontime_tests_required": "flag?",
+        "classifier": "flag",
+        "guidance_revision": "text"
+      },
+      "observations": [
+        {
+          "name": "text",
+          "at": "ms",
+          "status": "text",
+          "reason": "text"
+        }
+      ],
+      "mcp": [
+        {
+          "name": "text",
+          "at": "ms",
+          "status": "text",
+          "reason": "text"
+        }
+      ],
+      "ontime": {
+        "since": "ms",
+        "contracts": [
+          {
+            "key": "text",
+            "contract": "text",
+            "observed": "integer",
+            "violations": "integer",
+            "predicate_errors": "integer"
+          }
+        ]
+      },
+      "samples": [
+        {
+          "id": "text",
+          "stage": "text",
+          "status": "text",
+          "advice": "text?",
+          "model": "text?"
+        }
+      ],
+      "report": {
+        "?": true,
+        "status": "text",
+        "text?": "text"
+      }
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/harness/reliability/:id/status",
+    "why": "フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。",
+    "note": "今の口は observations と mcp を、名前を鍵にした組で返す。宣言は組の鍵を見せられないので、並びにする。"
+  },
+  "session-guard.acceptance": {
+    "level": "read",
+    "about": "コードの受け入れ条件と、その証跡",
+    "input": {
+      "id": "text:200"
+    },
+    "output": "any",
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/harness/reliability/:id/acceptance",
+    "why": "フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。"
+  },
+  "session-guard.checkpoint": {
+    "level": "read",
+    "about": "保存した引き継ぎ",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "checkpoint": "any"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/harness/reliability/:id/checkpoint",
+    "why": "フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。"
+  },
+  "session-guard.advise": {
+    "level": "human",
+    "about": "このセッションの頼み方への助言を作り、お知らせとして出す",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "status": "text",
+      "text?": "text"
+    },
+    "errors": [
+      "not_found",
+      "scoped_system_delivery_unavailable",
+      "report_unavailable_or_budget_exhausted"
+    ],
+    "route": "POST /v1/harness/reliability/:id/approach",
+    "why": "フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。"
+  },
+  "work-logs.list": {
+    "level": "read",
+    "about": "作業ログの一覧と、プロジェクトごとの件数",
+    "input": {
+      "project?": "text:200",
+      "q?": "text:200",
+      "limit?": "text:4"
+    },
+    "output": {
+      "root": "text?",
+      "total": "integer",
+      "total_matched": "integer",
+      "projects": [
+        {
+          "name": "text",
+          "count": "integer"
+        }
+      ],
+      "entries": [
+        {
+          "id": "text",
+          "date": "text",
+          "seq": "integer",
+          "title": "text",
+          "projects": [
+            "text"
+          ],
+          "sections": [
+            "text"
+          ],
+          "size_bytes": "integer",
+          "mtime": "sec",
+          "excerpt": "text"
+        }
+      ]
+    },
+    "errors": [],
+    "route": "GET /v1/session-logs",
+    "why": "作業ログは各自の PC のフォルダにあり、Cc は個人の PC を読まない決まりなので、各自の Nexus の側にある。",
+    "note": "C++ の口は、いつも空の並びを返す。"
+  },
+  "work-logs.get": {
+    "level": "read",
+    "about": "作業ログ 1 件の全文",
+    "input": {
+      "id": "text:200"
+    },
+    "output": {
+      "id": "text",
+      "date": "text",
+      "seq": "integer",
+      "title": "text",
+      "projects": [
+        "text"
+      ],
+      "sections": [
+        "text"
+      ],
+      "size_bytes": "integer",
+      "mtime": "sec",
+      "excerpt": "text",
+      "content_md": "text"
+    },
+    "errors": [
+      "not_found",
+      "no_session_logs_dir"
+    ],
+    "route": "GET /v1/session-logs/:id",
+    "why": "作業ログは各自の PC のフォルダにあり、Cc は個人の PC を読まない決まりなので、各自の Nexus の側にある。"
+  },
+  "workspace-tidy.preview": {
+    "level": "read",
+    "about": "作業フォルダの整理で、何をするか。何も変えない",
+    "input": {},
+    "output": {
+      "apply": "flag",
+      "repos": [
+        {
+          "name": "text",
+          "path": "text",
+          "default_branch": "text?",
+          "current_branch": "text?",
+          "actions": [
+            "text"
+          ],
+          "deferred": [
+            "text"
+          ],
+          "error": "text?"
+        }
+      ],
+      "summary": {
+        "repos": "integer",
+        "actions": "integer",
+        "deferred": "integer",
+        "errors": "integer"
+      }
+    },
+    "errors": [],
+    "route": "GET /v1/admin/ws-cleanup",
+    "why": "Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"
+  },
+  "workspace-tidy.apply": {
+    "level": "human",
+    "about": "作業フォルダの整理のうち、安全な物だけを行う",
+    "input": {
+      "fetch?": "flag",
+      "delete_merged_remote_gone?": "flag"
+    },
+    "output": {
+      "apply": "flag",
+      "repos": [
+        {
+          "name": "text",
+          "path": "text",
+          "default_branch": "text?",
+          "current_branch": "text?",
+          "actions": [
+            "text"
+          ],
+          "deferred": [
+            "text"
+          ],
+          "error": "text?"
+        }
+      ],
+      "summary": {
+        "repos": "integer",
+        "actions": "integer",
+        "deferred": "integer",
+        "errors": "integer"
+      }
+    },
+    "errors": [],
+    "route": "POST /v1/admin/ws-cleanup",
+    "why": "Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"
+  },
+  "library.analyze": {
+    "level": "human",
+    "about": "置き場の中の食い違いと、まとめ方を AI に見てもらう。何も変えない",
+    "input": {
+      "home": "text:300"
+    },
+    "output": {
+      "disabled": "flag",
+      "model": "text",
+      "suggestions": [
+        {
+          "kind": "=contradiction|merge|archive|shorten|split",
+          "message": "text",
+          "blockIds": [
+            "text"
+          ],
+          "rationale?": "text"
+        }
+      ]
+    },
+    "errors": [
+      "source not found",
+      "claude_failed"
+    ],
+    "route": "POST /v1/library/analyze",
+    "why": "Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"
+  },
+  "library.archive": {
+    "level": "human",
+    "about": "メモリかスキルを退避する。apply が無ければ、何をするかだけを返す",
+    "input": {
+      "blocks": [
+        {
+          "sourceId": "text",
+          "name": "text"
+        }
+      ],
+      "apply?": "flag",
+      "reason?": "text:500"
+    },
+    "output": {
+      "applied": "flag",
+      "items": [
+        {
+          "blockId": "text",
+          "name": "text",
+          "action": "=move-and-deindex|deindex-only|move",
+          "from": "text?",
+          "to": "text?",
+          "indexLineRemoved": "flag",
+          "warnings": [
+            "text"
+          ],
+          "ok": "flag"
+        }
+      ],
+      "notFound": [
+        {
+          "sourceId": "text",
+          "name": "text"
+        }
+      ]
+    },
+    "errors": [
+      "no resolvable blocks"
+    ],
+    "route": "POST /v1/library/archive",
+    "why": "Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"
+  },
+  "library.restore": {
+    "level": "human",
+    "about": "退避した物を、元の所へ戻す",
+    "input": {
+      "blocks": [
+        {
+          "sourceId": "text",
+          "blockId": "text"
+        }
+      ]
+    },
+    "output": {
+      "results": [
+        {
+          "ok": "flag",
+          "name": "text",
+          "restoredTo": "text?",
+          "indexLineRestored": "flag",
+          "warnings": [
+            "text"
+          ]
+        }
+      ]
+    },
+    "errors": [],
+    "route": "POST /v1/library/restore",
+    "why": "Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"
+  },
+  "io.status": {
+    "level": "read",
+    "about": "イオ (声で話す AI) の様子",
+    "input": {},
+    "output": {
+      "awake": "flag",
+      "microphone": "flag",
+      "speaker": "flag",
+      "audio_source": "=device|remote",
+      "avatar": "=sleeping|listening|thinking|speaking|confirming|unavailable",
+      "proposal_id": "text?",
+      "persona": {
+        "enabled": "flag",
+        "source": "=histrio|fallback",
+        "reason": "text"
+      },
+      "wake_names": [
+        "text"
+      ]
+    },
+    "errors": [
+      "io_unconfigured"
+    ],
+    "route": "GET /v1/io/status",
+    "why": "イオは手元の PC で動く別のサービスで、C++ 版の Cc はまだつないでいない。"
+  },
+  "io.cancel": {
+    "level": "human",
+    "about": "イオが読み上げて確かめている依頼を、出さない",
+    "input": {
+      "id": "text:40"
+    },
+    "output": {
+      "ok?": "flag"
+    },
+    "errors": [
+      "io_unconfigured",
+      "invalid_proposal_id"
+    ],
+    "route": "POST /v1/io/proposals/:id/cancel",
+    "why": "イオは手元の PC で動く別のサービスで、C++ 版の Cc はまだつないでいない。",
+    "note": "行えた時の答えは 204 で、中身が無い。"
+  }
+}

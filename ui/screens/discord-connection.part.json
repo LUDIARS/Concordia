@@ -1,0 +1,82 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "discord-connection",
+  "title": "Discord とのつなぎの設定",
+  "own": true,
+  "reads": { "discord": { "op": "discord-bot.status" } },
+  "words": {
+    "onoff": { "true": "入", "false": "切" },
+    "isSet": { "true": "設定済み", "false": "まだ無い" },
+    "source": { "db": "ここで決めた値", "env": "環境変数の値", "default": "初めの値", "none": "決めていない" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "今の設定",
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "Discord を使う", "value": "{$reads.discord.enabled|words:onoff} ({$reads.discord.source.enabled|words:source})" },
+            { "label": "サーバーの ID", "value": "{$reads.discord.guild_id|or:決めていない} ({$reads.discord.source.guild_id|words:source})" },
+            { "label": "アプリの ID", "value": "{$reads.discord.application_id|or:決めていない} ({$reads.discord.source.application_id|words:source})" },
+            {
+              "label": "許可の確認を Discord に出す",
+              "value": "{$reads.discord.permission_requests_enabled|words:onoff} ({$reads.discord.source.permission_requests_enabled|words:source})"
+            },
+            {
+              "label": "会話は要約だけを流す",
+              "value": "{$reads.discord.message_optimization_enabled|words:onoff} ({$reads.discord.source.message_optimization_enabled|words:source})"
+            },
+            { "label": "Bot のトークン", "value": "{$reads.discord.token_set|words:isSet} ({$reads.discord.source.token|words:source})" }
+          ]
+        },
+        { "type": "link", "label": "トークンを今の画面で入れる・替える", "screen": "/settings" }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "変える",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "enabled", "label": "Discord を使う", "input": "checkbox", "value": "{$reads.discord.enabled}" },
+            {
+              "name": "permission_requests_enabled",
+              "label": "許可の確認を Discord に出す",
+              "input": "checkbox",
+              "value": "{$reads.discord.permission_requests_enabled}"
+            },
+            {
+              "name": "message_optimization_enabled",
+              "label": "会話は要約だけを流す",
+              "input": "checkbox",
+              "value": "{$reads.discord.message_optimization_enabled}"
+            },
+            {
+              "name": "guild_id",
+              "label": "サーバーの ID",
+              "input": "text",
+              "max": 64,
+              "value": "{$reads.discord.guild_id}",
+              "blank": null,
+              "hint": "空にすると消えます。"
+            },
+            {
+              "name": "application_id",
+              "label": "アプリの ID",
+              "input": "text",
+              "max": 64,
+              "value": "{$reads.discord.application_id}",
+              "blank": null,
+              "hint": "コマンドの登録に使います。空にすると消えます。"
+            }
+          ],
+          "submit": { "label": "保存する", "op": "discord-bot.save", "look": "main", "done": "保存しました。Cc を起動し直すと効きます。" }
+        }
+      ]
+    }
+  ]
+}

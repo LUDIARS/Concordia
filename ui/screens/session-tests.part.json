@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-tests",
+  "title": "セッションが宣言した動作確認",
+  "props": { "id": { "type": "text" } },
+  "reads": { "tests": { "op": "testing.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "いま動作確認しているサービス",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.tests.claims",
+          "key": "id",
+          "where": { "path": "session_id", "is": "{$props.id}" },
+          "empty": "動作確認の宣言はありません。",
+          "title": "{service}",
+          "lines": ["{note|or:動作確認中}"]
+        }
+      ]
+    }
+  ]
+}

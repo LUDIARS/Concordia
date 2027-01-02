@@ -1,0 +1,72 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "teams",
+ "title": "チーム",
+ "about": "本社のチームです。子会社のチームは、子会社の画面にあります。C++ 版の Cc では、動いているセッションと使用量の数は出ません。",
+ "address": "/ui#teams",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"team-list","why":"どのチームが、いくつのリポジトリを持つかを見ます。"},{"part":"team-create","why":"足りないチームを作ります。"},{"part":"team-numbers","why":"チームごとの忙しさを見比べます。"}],
+ "parts": ["team-create","team-list","team-numbers"],
+ "reads": [
+  {
+   "op": "teams.list",
+   "level": "read",
+   "about": "チームの一覧",
+   "input": {"subsidiary_id":{"type":"string","minLength":1,"maxLength":100,"required":false,"from":["{$props.company}"]}},
+   "output": {
+    "teams[].id": {"type":"string","text":"文字","required":true},
+    "teams[].name": {"type":"string","text":"文字","required":true},
+    "teams[].repos": {"type":"array","text":"文字の並び","required":true},
+    "teams[].settings_error": {"type":"string","text":"文字","required":false},
+    "teams[].slug": {"type":"string","text":"文字","required":true},
+    "teams[].suspended": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["チームはまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["team-list"]
+  },
+  {
+   "op": "teams.numbers",
+   "level": "read",
+   "about": "チームごとの、目標・進行中の目標・動いているセッション・今日の使用量の数",
+   "planned": {"route":"GET /v1/teams/numbers","why":"動いているセッションと使用量は、Cc が起こしたセッションの記録から数えていた。C++ 版の Cc はセッションを起こさないので、数える元が無い。"},
+   "input": {},
+   "output": {
+    "teams[].active_case_count": {"type":"integer","text":"整数","required":true},
+    "teams[].active_session_count": {"type":"integer","text":"整数","required":true},
+    "teams[].goal_count": {"type":"integer","text":"整数","required":true},
+    "teams[].id": {"type":"string","text":"文字","required":true},
+    "teams[].name": {"type":"string","text":"文字","required":true},
+    "teams[].today_cost_tokens": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["チームはまだありません。"],
+   "errors": {},
+   "parts": ["team-numbers"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "teams.create",
+   "level": "human",
+   "about": "チームを作る",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「名前」"]},
+    "slug": {"type":"string","minLength":1,"maxLength":100,"description":"小文字の英数字と - だけの短い名前","required":true,"from":["入力欄「短い名前」"]},
+    "subsidiary_id": {"type":"string","minLength":1,"maxLength":120,"required":false,"from":["{$props.company??$props.none.skip}"]}
+   },
+   "confirm": true,
+   "output": {"team.id":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "invalid_team": "チームの中身の形が違います。短い名前は小文字の英数字と - だけです。",
+    "team_slug_taken": "その短い名前は、ほかのチームが使っています。",
+    "subsidiary_not_found": "子会社が見つかりません。"
+   },
+   "parts": ["team-create"]
+  }
+ ],
+ "links": ["#team","#team-settings","/teams"]
+}

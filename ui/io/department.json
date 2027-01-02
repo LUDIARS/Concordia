@@ -1,0 +1,126 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "department",
+ "title": "部署の設定",
+ "address": "/ui#department",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [
+  {"part":"department-editor","why":"1 つの部署の設定を、まとまりごとに直します。"},
+  {"part":"department-base","why":"名前・使い方・既定の部署を決めます。"},
+  {"part":"department-launch","why":"セッションを起こす時の既定を決めます。"},
+  {"part":"department-output","why":"相談の場所に何を見せるかを決めます。"},
+  {"part":"department-rules","why":"その部署だけのルールを書きます。"}
+ ],
+ "parts": ["department-base","department-editor","department-launch","department-output","department-rules","department-talk"],
+ "reads": [
+  {
+   "op": "departments.get",
+   "level": "read",
+   "about": "部署 1 件の設定",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "department.archived": {"type":"boolean","text":"真偽","required":true},
+    "department.description": {"type":"string","text":"文字","required":true},
+    "department.discord_forum_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "department.id": {"type":"string","text":"文字","required":true},
+    "department.is_default": {"type":"boolean","text":"真偽","required":true},
+    "department.name": {"type":"string","text":"文字","required":true},
+    "department.rules_text": {"type":"string","text":"文字","required":true},
+    "department.settings": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "department.settings.audience": {"type":"string","enum":["standard","non-engineer"],"text":"`standard` `non-engineer`","required":false},
+    "department.settings.auto_check": {"type":"string","enum":["on","off"],"text":"`on` `off`","required":false},
+    "department.settings.consult_roles": {"type":"array","text":"並び","required":false},
+    "department.settings.consult_tools": {"type":"string","enum":["restricted","all"],"text":"`restricted` `all`","required":false},
+    "department.settings.launch": {"type":"object","text":"組","required":false},
+    "department.settings.launch.model": {"type":"string","text":"文字","required":false},
+    "department.settings.launch.project": {"type":"string","text":"文字","required":false},
+    "department.settings.launch.provider": {"type":"string","text":"文字","required":false},
+    "department.settings.launch.reasoning_effort": {"type":"string","text":"文字","required":false},
+    "department.settings.launch.template": {"type":"string","text":"文字","required":false},
+    "department.settings.output": {"type":"object","text":"組","required":false},
+    "department.settings.output.context_usage": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.cost_report": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.inject_transcript": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.intermediate": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.session_end_report": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.session_info_card": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.status_card": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.thinking": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.output.working_post": {"type":"string","enum":["inherit","on","off"],"text":"`inherit` `on` `off`","required":false},
+    "department.settings.private": {"type":"object","text":"組","required":false},
+    "department.settings.private.approver_min_role": {"type":"string","enum":["manager","executive"],"text":"`manager` `executive`","required":false},
+    "department.settings.private.enabled": {"type":"boolean","text":"真偽","required":false},
+    "department.settings.projects": {"type":"array","text":"文字の並び","required":false},
+    "department.settings.startup_inject": {"type":"string","enum":["full","initial-only"],"text":"`full` `initial-only`","required":false},
+    "department.settings_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "department.slug": {"type":"string","text":"文字","required":true},
+    "department.sort_order": {"type":"integer","text":"整数","required":true},
+    "department.use_case_id": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。","department_not_found":"部署が見つかりません。"},
+   "parts": ["department-editor"]
+  },
+  {
+   "op": "use-cases.list",
+   "level": "read",
+   "about": "使い方 (部署のセッションが何をするか) の一覧",
+   "input": {},
+   "output": {
+    "use_cases": {"type":"array","text":"並び","required":true},
+    "use_cases[].format_name": {"type":"string","text":"文字","required":true},
+    "use_cases[].id": {"type":"string","text":"文字","required":true},
+    "use_cases[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["department-editor"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "departments.update",
+   "level": "human",
+   "about": "部署の名前・設定・ルールを変える。settings は全部を入れ替える",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":false,"from":["入力欄「名前」"]},
+    "slug": {"type":"string","minLength":1,"maxLength":100,"required":false,"from":["入力欄「短い名前」"]},
+    "description": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「説明」"]},
+    "sort_order": {"type":"integer","minimum":-1000000,"maximum":1000000,"required":false,"from":["入力欄「並び順」"]},
+    "use_case_id": {"type":["string","null"],"minLength":1,"maxLength":120,"required":false,"from":["入力欄「使い方」"]},
+    "is_default": {"type":"boolean","required":false,"from":["入力欄「この会社の既定の部署にする」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.department.id}"]},
+    "settings": {
+     "required": false,
+     "from": [
+      "{\"launch\":{\"template\":\"{$state.template}\",\"model\":\"{$state.model??$props.none.skip}\",\"reasoning_effort\":\"{$state.effort??$props.none.skip}\",\"project\":\"{$state.project??$props.none.skip}\"},\"projects\":\"{$props.department.settings.projects}\",\"output\":\"{$props.department.settings.output}\",\"private\":\"{$props.department.settings.private}\",\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$props.department.settings.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}",
+      "{\"launch\":{\"provider\":\"{$state.provider??$props.none.skip}\",\"model\":\"{$state.model??$props.none.skip}\",\"reasoning_effort\":\"{$state.effort??$props.none.skip}\",\"project\":\"{$state.project??$props.none.skip}\"},\"projects\":\"{$props.department.settings.projects}\",\"output\":\"{$props.department.settings.output}\",\"private\":\"{$props.department.settings.private}\",\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$props.department.settings.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}",
+      "{\"launch\":\"{$props.department.settings.launch}\",\"projects\":\"{$props.department.settings.projects}\",\"output\":{\"thinking\":\"{$state.thinking}\",\"status_card\":\"{$state.status_card}\",\"session_info_card\":\"{$state.session_info_card}\",\"cost_report\":\"{$state.cost_report}\",\"intermediate\":\"{$state.intermediate}\",\"inject_transcript\":\"{$state.inject_transcript}\",\"context_usage\":\"{$state.context_usage}\",\"session_end_report\":\"{$state.session_end_report}\",\"working_post\":\"{$state.working_post}\"},\"private\":\"{$props.department.settings.private}\",\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$props.department.settings.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}",
+      "{\"launch\":\"{$props.department.settings.launch}\",\"projects\":\"{$props.department.settings.projects}\",\"output\":{\"thinking\":\"off\",\"status_card\":\"{$state.status_card}\",\"session_info_card\":\"{$state.session_info_card}\",\"cost_report\":\"{$state.cost_report}\",\"intermediate\":\"off\",\"inject_transcript\":\"off\",\"context_usage\":\"off\",\"session_end_report\":\"{$state.session_end_report}\",\"working_post\":\"{$state.working_post}\"},\"private\":\"{$props.department.settings.private}\",\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$props.department.settings.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}",
+      "{\"launch\":\"{$props.department.settings.launch}\",\"projects\":\"{$props.department.settings.projects}\",\"output\":{\"thinking\":\"on\",\"status_card\":\"{$state.status_card}\",\"session_info_card\":\"{$state.session_info_card}\",\"cost_report\":\"{$state.cost_report}\",\"intermediate\":\"on\",\"inject_transcript\":\"on\",\"context_usage\":\"on\",\"session_end_report\":\"{$state.session_end_report}\",\"working_post\":\"{$state.working_post}\"},\"private\":\"{$props.department.settings.private}\",\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$props.department.settings.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}",
+      "{\"launch\":\"{$props.department.settings.launch}\",\"projects\":\"{$props.department.settings.projects}\",\"output\":\"{$props.department.settings.output}\",\"private\":{\"enabled\":\"{$props.department.settings.private.enabled}\",\"approver_min_role\":\"{$state.approver}\"},\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$state.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}",
+      "{\"launch\":\"{$props.department.settings.launch}\",\"projects\":\"{$props.department.settings.projects}\",\"output\":\"{$props.department.settings.output}\",\"private\":{\"enabled\":true,\"approver_min_role\":\"{$state.approver}\"},\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$state.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}",
+      "{\"launch\":\"{$props.department.settings.launch}\",\"projects\":\"{$props.department.settings.projects}\",\"output\":\"{$props.department.settings.output}\",\"private\":{\"enabled\":false,\"approver_min_role\":\"{$state.approver}\"},\"startup_inject\":\"{$props.department.settings.startup_inject}\",\"auto_check\":\"{$props.department.settings.auto_check}\",\"consult_tools\":\"{$props.department.settings.consult_tools}\",\"audience\":\"{$state.audience}\",\"consult_roles\":\"{$props.department.settings.consult_roles}\"}"
+     ]
+    },
+    "rules_text": {"type":"string","maxLength":50000,"required":false,"from":["入力欄「ルール」"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "invalid_department": "部署の中身の形が違います。短い名前、起動の既定、担当プロジェクトを確かめてください。",
+    "department_not_found": "部署が見つかりません。",
+    "department_slug_taken": "その短い名前は、ほかの部署が使っています。",
+    "department_archived": "廃止した部署は既定にできません。",
+    "department_projects_outside_subsidiary_scope": "担当プロジェクトに、この子会社の関係プロジェクトでない物があります。",
+    "use_case_not_assignable": "その使い方は選べません。廃止した物かもしれません。"
+   },
+   "parts": ["department-base","department-launch","department-output","department-rules","department-talk"]
+  }
+ ],
+ "links": ["#departments","/departments"]
+}

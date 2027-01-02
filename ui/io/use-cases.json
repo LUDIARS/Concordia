@@ -1,0 +1,73 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "use-cases",
+ "title": "使い方",
+ "about": "部署のセッションが何をするかを決めます。「読むだけ」の使い方を選んだ部署の AI は、ファイルも git も変えられません。どの部署が使うかは、部署の画面で選びます。",
+ "address": "/ui#use-cases",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"use-case-list","why":"部署の AI が何をするかを確かめます。"},{"part":"use-case-add","why":"新しい仕事のさせ方を作ります。"}],
+ "parts": ["use-case-add","use-case-list"],
+ "reads": [
+  {
+   "op": "use-cases.list",
+   "level": "read",
+   "about": "使い方 (部署のセッションが何をするか) の一覧",
+   "input": {"include_archived":{"type":"string","enum":["1"],"required":false,"from":["1"]}},
+   "output": {
+    "use_cases[].archived": {"type":"boolean","text":"真偽","required":true},
+    "use_cases[].format_name": {"type":"string","text":"文字","required":true},
+    "use_cases[].id": {"type":"string","text":"文字","required":true},
+    "use_cases[].intake_enabled": {"type":"boolean","text":"真偽","required":true},
+    "use_cases[].name": {"type":"string","text":"文字","required":true},
+    "use_cases[].summary": {"type":"string","text":"文字","required":true},
+    "use_cases[].work_mode": {"type":"string","enum":["edit","read-only"],"text":"`edit` `read-only`","required":true}
+   },
+   "empty": ["使い方はまだありません。下で、雛形から作ります。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["use-case-list"]
+  },
+  {
+   "op": "use-cases.formats",
+   "level": "read",
+   "about": "使い方の雛形",
+   "input": {},
+   "output": {
+    "formats": {"type":"array","text":"並び","required":true},
+    "formats[].intake": {"type":"boolean","text":"真偽","required":true},
+    "formats[].key": {"type":"string","text":"文字","required":true},
+    "formats[].name": {"type":"string","text":"文字","required":true},
+    "formats[].summary": {"type":"string","text":"文字","required":true},
+    "formats[].useRequesterProfile": {"type":"boolean","text":"真偽","required":true},
+    "formats[].workMode": {"type":"string","enum":["edit","read-only"],"text":"`edit` `read-only`","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["use-case-add"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "use-cases.add",
+   "level": "human",
+   "about": "雛形から使い方を作る",
+   "input": {
+    "format": {"type":"string","enum":["chores","qa","sparring","research-report","planning-adjustment"],"required":true,"from":["入力欄「雛形」"]},
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「名前」"]},
+    "slug": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「短い名前」"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "invalid_use_case": "名前か短い名前の形が違います。短い名前は、英小文字、数字、- で書きます。",
+    "use_case_slug_taken": "同じ短い名前の物が、もうあります。"
+   },
+   "parts": ["use-case-add"]
+  }
+ ],
+ "links": ["#harness-rules","#inject-manuals","#inject-sources","#use-case"]
+}

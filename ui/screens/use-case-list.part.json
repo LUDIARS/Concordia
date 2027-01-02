@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "use-case-list",
+  "title": "使い方の一覧",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": { "uses": { "op": "use-cases.list", "input": { "include_archived": "1" } } },
+  "words": { "mode": { "edit": "直してよい", "read-only": "読むだけ" }, "modeTone": { "edit": "plain", "read-only": "accent" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.uses.use_cases",
+      "key": "id",
+      "sort": [{ "by": "archived" }, { "by": "name" }],
+      "empty": "使い方はまだありません。下で、雛形から作ります。",
+      "title": "{name}",
+      "badges": [
+        { "value": "{format_name}" },
+        { "value": "{work_mode|words:mode}", "tone": "{work_mode|words:modeTone}" },
+        { "value": "先に聞き取りをする", "when": { "path": "intake_enabled", "is": true } },
+        { "value": "廃止", "tone": "soft", "when": { "path": "archived", "is": true } }
+      ],
+      "lines": [{ "value": "{summary}", "when": { "path": "summary", "empty": false } }],
+      "body": [{ "type": "link", "label": "読む・直す", "emit": { "event": "open", "with": { "id": "{id}" } } }]
+    }
+  ]
+}

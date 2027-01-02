@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inject-version",
+  "title": "差し込みの文の 1 つの版を読む所",
+  "own": true,
+  "props": { "id": { "type": "text" }, "version": { "type": "text" } },
+  "reads": {
+    "one": { "op": "inject-sources.get", "input": { "id": "{$props.id}" } },
+    "then": { "op": "inject-sources.version", "input": { "id": "{$props.id}", "version": "{$props.version}" } }
+  },
+  "body": [{ "type": "part", "part": "inject-version-view", "with": { "then": "{$reads.then}", "now": "{$reads.one.source}" } }]
+}

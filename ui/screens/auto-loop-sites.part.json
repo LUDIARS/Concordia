@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "auto-loop-sites",
+  "title": "Nexus ごとのオートループの様子",
+  "reads": { "loop": { "op": "auto-loop.status" } },
+  "words": {
+    "site": { "reporting": "報告あり", "unknown": "報告が途絶えた" },
+    "siteTone": { "reporting": "good", "unknown": "warn" },
+    "running": { "true": "動いている", "false": "止まっている" },
+    "tone": { "true": "good", "false": "soft" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.loop.sites",
+      "key": "siteId",
+      "title": "{siteName??siteId}",
+      "empty": "様子を知らせている Nexus はありません。",
+      "badges": [
+        { "value": "{state|words:site}", "tone": "{state|words:siteTone}" },
+        { "value": "{running|words:running}", "tone": "{running|words:tone}", "when": { "path": "state", "is": "reporting" } },
+        { "value": "まとめて始める", "when": { "path": "stampede", "is": true } }
+      ],
+      "lines": ["最後の報告 {receivedAt|datetime}、同時に {slots.used} 件 (上限 {slots.limit} 件)"],
+      "body": [{ "type": "list", "from": "stopReasons", "key": "code", "title": "{text}", "when": { "path": "stopReasons", "empty": false } }]
+    }
+  ]
+}

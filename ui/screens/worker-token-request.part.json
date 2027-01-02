@@ -1,0 +1,42 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "worker-token-request",
+  "title": "端末からのトークンの頼み 1 件",
+  "own": true,
+  "props": { "code": { "type": "text" } },
+  "reads": { "asked": { "op": "worker-tokens.request", "input": { "code": "{$props.code}" } } },
+  "words": { "tokenAction": { "issue": "新しく出す", "rotate": "入れ替える", "revoke": "取り消す" } },
+  "body": [
+    {
+      "type": "detail",
+      "when": { "path": "$reads.asked", "empty": false },
+      "rows": [
+        { "label": "すること", "value": "{$reads.asked.action|words:tokenAction}" },
+        { "label": "ワーカー", "value": "{$reads.asked.worker}" },
+        { "label": "拠点", "value": "{$reads.asked.sites|join}", "when": { "path": "$reads.asked.sites", "empty": false } },
+        { "label": "使える日数", "value": "{$reads.asked.days} 日", "when": { "path": "$reads.asked.days", "empty": false } },
+        { "label": "考える仕事", "value": "任せる", "when": { "path": "$reads.asked.thinking", "is": true } },
+        { "label": "審査の頼み", "value": "任せる", "when": { "path": "$reads.asked.reviews", "is": true } },
+        { "label": "オートループを任せる拠点", "value": "{$reads.asked.loopSite}", "when": { "path": "$reads.asked.loopSite", "empty": false } }
+      ]
+    },
+    { "type": "text", "when": { "path": "$reads.asked", "empty": true }, "value": "{$reads.asked.worker|or:読んでいるか、その合言葉の頼みがありません。}", "tone": "soft" },
+    {
+      "type": "row",
+      "when": { "path": "$reads.asked", "empty": false },
+      "body": [
+        {
+          "type": "action",
+          "label": "許す",
+          "op": "worker-tokens.approve-request",
+          "input": { "code": "{$props.code}" },
+          "look": "main",
+          "confirm": "{$reads.asked.worker} のトークンを{$reads.asked.action|words:tokenAction}ことを許します。\n合言葉 {$props.code}",
+          "done": [{ "when": { "path": "$result.state", "is": "failed" }, "value": "できませんでした。名前が重なっているか、拠点がもう任せてあります。下の一覧で確かめてください。" }, "許しました。結果は、頼んだ端末に出ます。"]
+        },
+        { "type": "action", "label": "断る", "op": "worker-tokens.decline-request", "input": { "code": "{$props.code}" }, "done": "断りました。何も変えていません。" }
+      ]
+    }
+  ]
+}

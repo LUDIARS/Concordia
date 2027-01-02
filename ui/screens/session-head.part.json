@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-head",
+  "title": "セッション 1 件の様子を読む所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "talk": { "op": "session-talk.get", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "session-head-view", "with": { "session": "{$reads.talk.session}" } }]
+}

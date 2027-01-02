@@ -1,0 +1,61 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-talks",
+  "title": "会話のあるセッションの一覧",
+  "emits": { "open": ["id"] },
+  "reads": { "talks": { "op": "session-talk.list" } },
+  "state": { "find": "" },
+  "words": {
+    "status": { "active": "動いている", "ended": "終わった", "lost": "途絶えた", "abandoned": "片づけ済み" },
+    "statusTone": { "active": "good", "ended": "soft", "lost": "bad", "abandoned": "soft" },
+    "phase": { "design": "設計", "confirmation": "始めてよいかの確認", "implementation": "実装", "adjustment": "調整", "unknown": "未確認" },
+    "phaseTone": { "design": "plain", "confirmation": "warn", "implementation": "accent", "adjustment": "plain", "unknown": "soft" }
+  },
+  "body": [
+    { "type": "filter", "state": "find", "label": "題、ID、ブランチで探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.talks.sessions",
+      "where": [
+        { "path": "category", "is": "conversation" },
+        { "any": [{ "path": "current_task", "has": "{$state.find}" }, { "path": "id", "has": "{$state.find}" }, { "path": "branch", "has": "{$state.find}" }] }
+      ],
+      "group": { "by": "{company|or:本社}、{department|or:未配属}", "title": "{group} {size} 件" },
+      "empty": "当たる会話はありません。",
+      "key": "id",
+      "title": "{current_task??id}",
+      "badges": [
+        { "value": "{status|words:status}", "tone": "{status|words:statusTone}" },
+        { "value": "未読 {unread}", "tone": "accent", "when": [{ "path": "unread", "empty": false }, { "path": "unread", "not": 0 }] },
+        { "value": "{work_phase.phase|words:phase}", "tone": "{work_phase.phase|words:phaseTone}" }
+      ],
+      "lines": ["{branch??provider}、{last_seen_at|seconds|ago}前に報告"],
+      "body": [{ "type": "link", "label": "会話を開く", "emit": { "event": "open", "with": { "id": "{id}" } } }]
+    },
+    {
+      "type": "fold",
+      "title": "タスクワークフローが動かしているセッション",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.talks.sessions",
+          "where": [
+            { "path": "category", "is": "taskflow" },
+            { "any": [{ "path": "current_task", "has": "{$state.find}" }, { "path": "id", "has": "{$state.find}" }, { "path": "branch", "has": "{$state.find}" }] }
+          ],
+          "empty": "当たるセッションはありません。",
+          "key": "id",
+          "title": "{current_task??id}",
+          "badges": [
+            { "value": "{status|words:status}", "tone": "{status|words:statusTone}" },
+            { "value": "未読 {unread}", "tone": "accent", "when": [{ "path": "unread", "empty": false }, { "path": "unread", "not": 0 }] },
+            { "value": "{work_phase.phase|words:phase}", "tone": "{work_phase.phase|words:phaseTone}" }
+          ],
+          "lines": ["{branch??provider}、{last_seen_at|seconds|ago}前に報告"],
+          "body": [{ "type": "link", "label": "会話を開く", "emit": { "event": "open", "with": { "id": "{id}" } } }]
+        }
+      ]
+    }
+  ]
+}

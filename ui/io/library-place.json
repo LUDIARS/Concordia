@@ -1,0 +1,123 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "library-place",
+ "title": "置き場の中",
+ "about": "C++ 版の Cc は各自の PC を読まないので、組織の辞書のスキルだけを出し、退避と整理は動きません。",
+ "address": "/ui#library-place",
+ "menu": false,
+ "own": true,
+ "state": {"source":""},
+ "needs": [{"part":"library-blocks","why":"使わない物を見つけて退避します。"},{"part":"library-archived","why":"退避した物を、要る時に戻します。"}],
+ "parts": ["library-advice","library-archived","library-blocks"],
+ "reads": [
+  {
+   "op": "library.list",
+   "level": "read",
+   "about": "メモリとスキルの置き場と、その中身の一覧",
+   "input": {"source":{"type":"string","minLength":1,"maxLength":300,"required":false,"from":["{$props.source}"]}},
+   "output": {
+    "sources[].blocks[].description": {"type":"string","text":"文字","required":true},
+    "sources[].blocks[].flags.duplicateName": {"type":"boolean","text":"真偽","required":false},
+    "sources[].blocks[].flags.orphanFile": {"type":"boolean","text":"真偽","required":false},
+    "sources[].blocks[].flags.orphanIndex": {"type":"boolean","text":"真偽","required":false},
+    "sources[].blocks[].flags.oversize": {"type":"boolean","text":"真偽","required":false},
+    "sources[].blocks[].flags.poison": {"type":"array","text":"文字の並び","required":false},
+    "sources[].blocks[].flags.stale": {"type":"boolean","text":"真偽","required":false},
+    "sources[].blocks[].id": {"type":"string","text":"文字","required":true},
+    "sources[].blocks[].line_count": {"type":"integer","text":"整数","required":true},
+    "sources[].blocks[].mtime": {"type":"integer","text":"時刻 (秒)","required":true},
+    "sources[].blocks[].name": {"type":"string","text":"文字","required":true},
+    "sources[].blocks[].relPath": {"type":"string","text":"文字","required":true},
+    "sources[].blocks[].size_bytes": {"type":"integer","text":"整数","required":true},
+    "sources[].blocks[].sourceId": {"type":"string","text":"文字","required":true},
+    "sources[].blocks[].title": {"type":"string","text":"文字","required":true},
+    "sources[].id": {"type":"string","text":"文字","required":true},
+    "sources[].label": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["この置き場はありません。","当たる物はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "note": "C++ 版の Cc は、各自の PC を読まない。返すのは、組織の辞書にあるスキルだけ。",
+   "parts": ["library-blocks"]
+  },
+  {
+   "op": "library.archived",
+   "level": "read",
+   "about": "置き場の、退避した物の控え",
+   "input": {"source":{"type":"string","minLength":1,"maxLength":300,"required":true,"from":["{$props.source}"]}},
+   "output": {
+    "archived[].archivedAs": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "archived[].blockId": {"type":"string","text":"文字","required":true},
+    "archived[].name": {"type":"string","text":"文字","required":true},
+    "archived[].reason": {"type":"string","text":"文字","required":false},
+    "archived[].ts": {"type":"integer","text":"時刻 (秒)","required":true}
+   },
+   "empty": ["退避した物はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","source not found":"この置き場は見つかりません。"},
+   "parts": ["library-archived"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "library.analyze",
+   "level": "human",
+   "about": "置き場の中の食い違いと、まとめ方を AI に見てもらう。何も変えない",
+   "planned": {"route":"POST /v1/library/analyze","why":"Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"},
+   "input": {"home":{"type":"string","maxLength":300,"required":true,"from":["{$props.source}"]}},
+   "confirm": true,
+   "output": {
+    "disabled": {"type":"boolean","text":"真偽","required":true},
+    "suggestions[].blockIds": {"type":"array","text":"文字の並び","required":true},
+    "suggestions[].kind": {"type":"string","enum":["contradiction","merge","archive","shorten","split"],"text":"`contradiction` `merge` `archive` `shorten` `split`","required":true},
+    "suggestions[].message": {"type":"string","text":"文字","required":true},
+    "suggestions[].rationale": {"type":"string","text":"文字","required":false}
+   },
+   "errors": {"source not found":"この置き場は見つかりません。","claude_failed":"AI の返事を読めませんでした。少し待って、もう一度行ってください。"},
+   "parts": ["library-advice"]
+  },
+  {
+   "op": "library.archive",
+   "level": "human",
+   "about": "メモリかスキルを退避する。apply が無ければ、何をするかだけを返す",
+   "planned": {"route":"POST /v1/library/archive","why":"Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"},
+   "input": {
+    "blocks": {
+     "type": "array",
+     "items": {"type":"object","properties":{"sourceId":{"type":"string"},"name":{"type":"string"}},"required":["sourceId","name"]},
+     "required": true,
+     "from": ["[{\"sourceId\":\"{sourceId}\",\"name\":\"{name}\"}]"]
+    },
+    "apply": {"type":"boolean","required":false,"from":["false","true"]},
+    "reason": {"type":"string","maxLength":500,"required":false,"from":["入力欄「退避する訳」"]}
+   },
+   "confirm": true,
+   "output": {
+    "items[].action": {"type":"string","enum":["move-and-deindex","deindex-only","move"],"text":"`move-and-deindex` `deindex-only` `move`","required":true},
+    "items[].blockId": {"type":"string","text":"文字","required":true},
+    "items[].name": {"type":"string","text":"文字","required":true},
+    "items[].ok": {"type":"boolean","text":"真偽","required":true},
+    "items[].warnings": {"type":"array","text":"文字の並び","required":true}
+   },
+   "errors": {"no resolvable blocks":"退避する物が見つかりません。"},
+   "parts": ["library-blocks"]
+  },
+  {
+   "op": "library.restore",
+   "level": "human",
+   "about": "退避した物を、元の所へ戻す",
+   "planned": {"route":"POST /v1/library/restore","why":"Cc は個人の PC の物を読まず、動かさない決まりなので、整理は各自の Nexus の側で行う。"},
+   "input": {
+    "blocks": {
+     "type": "array",
+     "items": {"type":"object","properties":{"sourceId":{"type":"string"},"blockId":{"type":"string"}},"required":["sourceId","blockId"]},
+     "required": true,
+     "from": ["[{\"sourceId\":\"{$props.source}\",\"blockId\":\"{blockId}\"}]"]
+    }
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {},
+   "parts": ["library-archived"]
+  }
+ ],
+ "links": ["#library","#library-file"]
+}

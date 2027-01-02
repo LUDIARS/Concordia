@@ -1,0 +1,40 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "requester-add",
+  "title": "依頼者メモを足す所",
+  "own": true,
+  "props": {
+    "company": { "type": "text", "default": "", "about": "会社の ID。空なら本社" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "body": [
+    {
+      "type": "fold",
+      "title": "人を足す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "platform",
+              "label": "入口",
+              "input": "select",
+              "required": true,
+              "value": "discord",
+              "options": [{ "value": "discord", "label": "Discord" }, { "value": "slack", "label": "Slack" }]
+            },
+            { "name": "platform_user_id", "label": "ユーザー ID", "input": "text", "required": true, "max": 64 }
+          ],
+          "submit": {
+            "label": "足す",
+            "op": "requesters.save",
+            "input": { "subsidiary_id": "{$props.company??$props.none.skip}" },
+            "look": "main",
+            "done": "足しました。一覧から中身を書けます。"
+          }
+        }
+      ]
+    }
+  ]
+}

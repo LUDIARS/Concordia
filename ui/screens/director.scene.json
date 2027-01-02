@@ -1,0 +1,12 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "director",
+  "title": "案件",
+  "about": "目標ごとに、工程がどこまで進んだかを見ます。ここから工程は動かせません。",
+  "needs": [{ "part": "case-blocked", "why": "どの工程が何で止まっているかを、先に見ます。" }, { "part": "case-list", "why": "案件ごとの進み方を見比べます。" }],
+  "body": [
+    { "type": "part", "part": "case-blocked", "on": { "open": { "go": "director-case", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "case-list", "on": { "open": { "go": "director-case", "with": { "id": "{$event.id}" } } } }
+  ]
+}

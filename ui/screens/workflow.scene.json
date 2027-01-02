@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "workflow",
+  "title": "ワークフロー 1 件",
+  "own": true,
+  "needs": [{ "part": "workflow-detail", "why": "動かす版を決めて、1 件始めます。" }, { "part": "operation-runs", "why": "この仕事の、これまでの実行を見ます。" }],
+  "state": { "uid": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "workflows" },
+    {
+      "type": "part",
+      "part": "workflow-detail",
+      "with": { "uid": "{$state.uid}" },
+      "on": { "started": { "go": "operation-run", "with": { "id": "{$event.id}" } } }
+    },
+    {
+      "type": "part",
+      "part": "operation-runs",
+      "with": { "flow": "{$state.uid}" },
+      "on": { "open": { "go": "operation-run", "with": { "id": "{$event.id}" } } }
+    },
+    { "type": "link", "label": "編集する、値を入れて始める (今の画面)", "screen": "/ana/workflows" }
+  ]
+}

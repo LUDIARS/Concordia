@@ -1,0 +1,34 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "desk-submit",
+  "title": "依頼を出す所",
+  "emits": { "sent": ["id"] },
+  "reads": { "desk": { "op": "desk.list", "input": { "limit": 50 } } },
+  "body": [
+    {
+      "type": "form",
+      "title": "頼む",
+      "fields": [
+        { "name": "body", "label": "頼む内容", "input": "textarea", "required": true, "max": 7000, "hint": "先頭に [略号] を書くと、対象のプロジェクトが決まります。" },
+        {
+          "name": "provider",
+          "label": "使う AI",
+          "input": "select",
+          "required": true,
+          "value": "claude",
+          "options": [{ "value": "claude", "label": "Claude Code" }, { "value": "codex", "label": "Codex" }]
+        }
+      ],
+      "submit": {
+        "label": "頼む",
+        "op": "desk.submit",
+        "input": { "client_request_id": "ui-{$reads.desk.requests.0.id|or:first-request}" },
+        "confirm": "次の内容で、AI の作業を頼みます。\n{$input.body}",
+        "look": "main",
+        "done": [{ "when": { "path": "$result.existing", "is": true }, "value": "同じ依頼を、もう受けています。" }, "依頼を受けました。"],
+        "emit": { "event": "sent", "with": { "id": "{$result.request.id}" } }
+      }
+    }
+  ]
+}

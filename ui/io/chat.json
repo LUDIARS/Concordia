@@ -1,0 +1,169 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "chat",
+ "title": "会話 1 件",
+ "about": "自分の Nexus で動いているセッションとの会話です。文は Nexus が持ち、Cc には残りません。",
+ "address": "/ui#chat",
+ "menu": false,
+ "own": true,
+ "state": {"site":"","run":"","mark":"","sent":"","turn":""},
+ "needs": [{"part":"chat-head","why":"だれと話しているかと、いまの様子を見ます。"},{"part":"chat-log","why":"やりとりを読み、質問と許可の確認に答えます。"},{"part":"chat-send","why":"次に頼む事を送ります。"},{"part":"chat-control","why":"違う方へ進んでいる時に止めます。"}],
+ "parts": ["chat-control","chat-head","chat-log","chat-message","chat-send","chat-sent","chat-sent-told"],
+ "reads": [
+  {
+   "op": "chat.peers",
+   "level": "read",
+   "about": "話せる相手の一覧 (自分の Nexus で動いているセッションと、Cc の AI との会話)",
+   "input": {},
+   "output": {
+    "items[].assistant": {"type":"boolean","text":"真偽","required":true},
+    "items[].connected": {"type":"boolean","text":"真偽","required":true},
+    "items[].observed_at": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "items[].opened_at": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "items[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].provider": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].run_id": {"type":"string","text":"文字","required":true},
+    "items[].site_id": {"type":"string","text":"文字","required":true},
+    "items[].state": {"type":"string","enum":["active","open","idle","waiting","ended","archived","unknown"],"text":"`active` `open` `idle` `waiting` `ended` `archived` `unknown`","required":true},
+    "items[].title": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["この会話は、いまの一覧にありません。終わったか、Nexus が報告をやめています。"],
+   "errors": {"session_chat_disabled":"この Cc では、セッションとの会話を使えません。設定で切ってあります。","owner_only":"持ち主本人だけができます。"},
+   "parts": ["chat-head"]
+  },
+  {
+   "op": "chat.talk",
+   "level": "read",
+   "about": "1 つのセッションとの会話。読んでいる間だけ、Nexus から文が届く",
+   "input": {
+    "site": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.site}"]},
+    "run": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.run}"]},
+    "after": {"type":"string","minLength":1,"maxLength":200,"description":"前の答えの cursor。その後に変わった文だけが返る。知らない値なら全部が返る","required":false,"from":["{$props.turn}"]}
+   },
+   "output": {
+    "closed_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cursor": {"type":"string","text":"文字","required":true},
+    "messages[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "messages[].id": {"type":"string","text":"文字","required":true},
+    "messages[].prompt.answered": {"type":"boolean","text":"真偽","required":false},
+    "messages[].prompt.id": {"type":"string","text":"文字","required":false},
+    "messages[].prompt.multiple": {"type":"boolean","text":"真偽","required":false},
+    "messages[].prompt.options[]": {"type":"string","text":"文字","required":false},
+    "messages[].role": {
+     "type": "string",
+     "enum": ["user","assistant","thinking","tool","task","question","permission","system"],
+     "text": "`user` `assistant` `thinking` `tool` `task` `question` `permission` `system`",
+     "required": true
+    },
+    "messages[].seq": {"type":"integer","text":"整数","required":true},
+    "messages[].text": {"type":"string","text":"文字","required":true},
+    "messages[].tool": {"type":"object","text":"組","required":false},
+    "messages[].tool.error": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "messages[].tool.ok": {"type":["boolean","null"],"text":"真偽 (空あり)","required":false},
+    "status": {"type":"string","enum":["connecting","live","unsupported","closed"],"text":"`connecting` `live` `unsupported` `closed`","required":true},
+    "truncated": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["まだ文がありません。"],
+   "errors": {
+    "session_chat_disabled": "この Cc では、セッションとの会話を使えません。設定で切ってあります。",
+    "owner_only": "持ち主本人だけができます。",
+    "not_found": "見つかりません。",
+    "site_offline": "自分の Nexus とつながっていません。",
+    "too_many_sessions": "開いている会話が多すぎます。使わない会話を終えてください。"
+   },
+   "note": "文は Nexus が持ち、Cc はメモリにだけ置く。読まれなくなって 30 秒たつと Cc は文を捨てるので、それより短い間で読み続ける。",
+   "parts": ["chat-control","chat-log","chat-send"]
+  },
+  {
+   "op": "chat.result",
+   "level": "read",
+   "about": "送った物が届いたか。送ってから 10 分だけ残る",
+   "input": {"request_id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{$props.request}"]}},
+   "output": {
+    "kind": {"type":"string","enum":["send","reply","control","open"],"text":"`send` `reply` `control` `open`","required":false},
+    "reason": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "result": {"type":"string","enum":["pending","accepted","rejected","unknown"],"text":"`pending` `accepted` `rejected` `unknown`","required":true}
+   },
+   "empty": [],
+   "errors": {"session_chat_disabled":"この Cc では、セッションとの会話を使えません。設定で切ってあります。","owner_only":"持ち主本人だけができます。","not_found":"見つかりません。"},
+   "parts": ["chat-sent"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "chat.reply",
+   "level": "human",
+   "about": "セッションの質問と許可の確認に答える",
+   "input": {
+    "site": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.site}"]},
+    "run": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.run}"]},
+    "request_id": {"type":"string","minLength":1,"maxLength":100,"description":"送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す","required":true,"from":["{$props.number}"]},
+    "prompt_id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.message.prompt.id}"]},
+    "choices": {"description":"選んだ番号 (0 から) の並び。12 個まで","required":false,"from":["[0]","[1]","[2]","[3]","[4]","[5]","[6]","[7]","[8]","[9]","[10]","[11]"]},
+    "text": {"type":"string","minLength":1,"maxLength":8000,"required":false,"from":["入力欄「ほかの答えを文で書く」"]}
+   },
+   "confirm": true,
+   "output": {"requestId":{"type":"string","text":"文字","required":false},"request_id":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "session_chat_disabled": "この Cc では、セッションとの会話を使えません。設定で切ってあります。",
+    "owner_only": "持ち主本人だけができます。",
+    "not_found": "見つかりません。",
+    "site_offline": "自分の Nexus とつながっていません。",
+    "session_ended": "このセッションは終わっています。",
+    "request_id_reused": "前に送った物への返事が、まだ届いていません。少し待って読み直してから、もう一度送ってください。",
+    "too_many_requests": "返事を待っている物が多すぎます。少し待ってください。"
+   },
+   "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。",
+   "parts": ["chat-message"]
+  },
+  {
+   "op": "chat.send",
+   "level": "human",
+   "about": "セッションへ文を送る",
+   "input": {
+    "text": {"type":"string","minLength":1,"maxLength":8000,"required":true,"from":["入力欄「送る文」"]},
+    "site": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.site}"]},
+    "run": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.run}"]},
+    "request_id": {"type":"string","minLength":1,"maxLength":100,"description":"送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す","required":true,"from":["ui-{$props.mark??$reads.talk.cursor}"]}
+   },
+   "confirm": false,
+   "output": {"requestId":{"type":"string","text":"文字","required":false},"request_id":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "session_chat_disabled": "この Cc では、セッションとの会話を使えません。設定で切ってあります。",
+    "owner_only": "持ち主本人だけができます。",
+    "not_found": "見つかりません。",
+    "site_offline": "自分の Nexus とつながっていません。",
+    "session_ended": "このセッションは終わっています。",
+    "request_id_reused": "前に送った物への返事が、まだ届いていません。少し待って読み直してから、もう一度送ってください。",
+    "too_many_requests": "返事を待っている物が多すぎます。少し待ってください。"
+   },
+   "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。",
+   "parts": ["chat-send"]
+  },
+  {
+   "op": "chat.control",
+   "level": "human",
+   "about": "セッションの今の作業を止める (interrupt)・セッションを終える (end)",
+   "input": {
+    "site": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.site}"]},
+    "run": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.run}"]},
+    "request_id": {"type":"string","minLength":1,"maxLength":100,"description":"送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す","required":true,"from":["ui-{$props.mark??$reads.talk.cursor}"]},
+    "action": {"type":"string","enum":["interrupt","end"],"required":true,"from":["interrupt","end"]}
+   },
+   "confirm": true,
+   "output": {"requestId":{"type":"string","text":"文字","required":false},"request_id":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "session_chat_disabled": "この Cc では、セッションとの会話を使えません。設定で切ってあります。",
+    "owner_only": "持ち主本人だけができます。",
+    "not_found": "見つかりません。",
+    "site_offline": "自分の Nexus とつながっていません。",
+    "session_ended": "このセッションは終わっています。",
+    "request_id_reused": "前に送った物への返事が、まだ届いていません。少し待って読み直してから、もう一度送ってください。",
+    "too_many_requests": "返事を待っている物が多すぎます。少し待ってください。"
+   },
+   "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。",
+   "parts": ["chat-control"]
+  }
+ ],
+ "links": ["#chats","/chat/session/{$props.site}/{$props.run}"]
+}

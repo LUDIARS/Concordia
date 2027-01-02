@@ -1,0 +1,69 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-add",
+  "title": "委託のテンプレートを作る所",
+  "own": true,
+  "body": [
+    {
+      "type": "fold",
+      "title": "新しく作る",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "call_name", "label": "呼び名", "input": "text", "max": 64, "hint": "小文字の英字で始め、英数字と - と _。空なら、題から付けます。" },
+            { "name": "title", "label": "題", "input": "text", "max": 200 },
+            { "name": "description", "label": "説明", "input": "text", "max": 2000 },
+            {
+              "name": "target_provider",
+              "label": "動かす AI",
+              "input": "select",
+              "required": true,
+              "options": [
+                { "value": "claude", "label": "Claude" },
+                { "value": "codex", "label": "Codex" },
+                { "value": "codex-sdk", "label": "Codex (画面なし)" },
+                { "value": "gemini", "label": "Gemini" },
+                { "value": "agy", "label": "Antigravity (指定が無ければ Neon)" },
+                { "value": "grok", "label": "Grok" },
+                { "value": "gemma4-12", "label": "手元の LLM (Gemma)" }
+              ],
+              "value": "codex"
+            },
+            { "name": "model", "label": "モデル", "input": "text", "max": 120, "hint": "空なら、動かす AI に任せます。" },
+            { "name": "default_cwd", "label": "作業の場所", "input": "text", "max": 1000 },
+            { "name": "project", "label": "プロジェクト", "input": "text", "max": 200 },
+            {
+              "name": "category",
+              "label": "役割",
+              "input": "select",
+              "required": true,
+              "options": [
+                { "value": "employee", "label": "従業員: 画面から始める作業" },
+                { "value": "freelancer", "label": "フリーランサー: ほかの AI が呼ぶ専門の作業" },
+                { "value": "parttimer", "label": "パートタイマー: 時刻で始まる作業" },
+                { "value": "test-qa", "label": "テスト・QA: 試験の掲示に投稿があると始まる確認" }
+              ],
+              "value": "employee"
+            },
+            { "name": "sort_order", "label": "並び順", "input": "number", "value": "1000" },
+            { "name": "prompt_template", "label": "頼む文", "input": "textarea", "max": 20000, "hint": "値を入れる欄の印は、今の画面と同じ書き方です。" },
+            { "name": "emoji", "label": "絵文字", "input": "text", "max": 8 },
+            { "name": "is_active", "label": "使える", "input": "checkbox", "value": true },
+            { "name": "call_only", "label": "ほかの AI から呼ぶだけにする", "input": "checkbox", "hint": "チャットで選ぶ一覧に出しません。" },
+            { "name": "forum_tag", "label": "Discord のフォーラムの投稿から始められる", "input": "checkbox", "hint": "10 個まで" }
+          ],
+          "submit": {
+            "label": "作る",
+            "op": "delegation.add-template",
+            "look": "main",
+            "done": "「{$result.template.title}」を作りました。呼び名は {$result.template.call_name} です。"
+          }
+        },
+        { "type": "text", "value": "入力の定義、実行時の設定、ほかから写した定義の貼り付けは、今の画面で行います。", "tone": "soft" },
+        { "type": "link", "label": "今の画面を開く", "screen": "/delegation" }
+      ]
+    }
+  ]
+}

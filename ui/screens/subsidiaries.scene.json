@@ -1,0 +1,18 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "subsidiaries",
+  "title": "子会社と窓口",
+  "about": "別の Discord や Slack へ出向く子会社と、本社の中の軽い窓口です。C++ 版の Cc は、子会社の Bot を動かしません。",
+  "needs": [{ "part": "subsidiary-list", "why": "どの子会社と窓口が動いているか、止めた人がいるかを見ます。" }, { "part": "subsidiary-create", "why": "新しい子会社か、本社内の窓口を足します。" }],
+  "own": true,
+  "body": [
+    { "type": "link", "label": "AI の制止の記録を見る", "go": "guard-log" },
+    { "type": "part", "part": "subsidiary-list", "on": { "open": { "go": "subsidiary", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "subsidiary-create", "on": { "made": { "go": "subsidiary", "with": { "id": "{$event.id}" } } } },
+    {
+      "type": "row",
+      "body": [{ "type": "text", "value": "Bot の鍵は、本社の物を使います。" }, { "type": "link", "label": "今の画面を開く", "screen": "/subsidiaries" }]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "dev-mcp-tools",
+  "title": "開発の道具",
+  "about": "AI とつなぐ道具です。載っていても、つながっている、動かせるという意味ではありません。C++ 版の Cc では、組織の辞書にある物を出します。",
+  "own": true,
+  "needs": [{ "part": "dev-mcp-list", "why": "使える道具と、要る準備を調べます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "共通コマンド", "go": "dev-commands" }, { "type": "link", "label": "スクリプト", "go": "dev-scripts" }] },
+    { "type": "part", "part": "dev-mcp-list" }
+  ]
+}

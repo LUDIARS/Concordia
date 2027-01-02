@@ -1,0 +1,69 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "use-case-edit",
+  "title": "使い方 1 つを直す所",
+  "own": true,
+  "props": { "use": { "type": "object" } },
+  "words": { "mode": { "edit": "直してよい", "read-only": "読むだけ" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.use.name}",
+      "body": [
+        { "type": "text", "value": "{$props.use.format_name}、{$props.use.slug}、{$props.use.updated_at|datetime} に直した", "tone": "soft" },
+        { "type": "text", "when": { "path": "$props.use.archived", "is": true }, "tone": "warn", "value": "廃止にしてあります。新しく選べません。" },
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100, "value": "{$props.use.name}" },
+            {
+              "name": "work_mode",
+              "label": "AI がしてよい事",
+              "input": "select",
+              "required": true,
+              "value": "{$props.use.work_mode}",
+              "options": [{ "value": "edit", "label": "ファイルを直してよい" }, { "value": "read-only", "label": "読むだけ" }]
+            },
+            { "name": "summary", "label": "何をするか", "input": "text", "max": 2000, "value": "{$props.use.summary}", "blank": "" },
+            { "name": "pre_data", "label": "先に渡す文", "input": "textarea", "max": 50000, "value": "{$props.use.pre_data}", "blank": "", "hint": "答え方の方針、見る資料、答えの形など" },
+            { "name": "use_requester_profile", "label": "始める時に、依頼者メモ (技術の経験、していること) を渡す", "input": "checkbox", "value": "{$props.use.use_requester_profile}" },
+            { "name": "intake_enabled", "label": "答える前に、知りたい事、技術の経験、役職、目的を聞く", "input": "checkbox", "value": "{$props.use.intake_enabled}" }
+          ],
+          "submit": { "label": "保存する", "op": "use-cases.edit", "input": { "id": "{$props.use.id}" }, "look": "main", "done": "保存しました。次に始まるセッションから効きます。" }
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "$props.use.archived", "is": false },
+              "label": "廃止にする",
+              "op": "use-cases.retire",
+              "input": { "id": "{$props.use.id}" },
+              "confirm": "「{$props.use.name}」を廃止にします。新しく選べなくなります。あとで戻せます。",
+              "done": "廃止にしました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$props.use.archived", "is": true },
+              "label": "戻す",
+              "op": "use-cases.bring-back",
+              "input": { "id": "{$props.use.id}" },
+              "done": "戻しました。"
+            },
+            {
+              "type": "action",
+              "label": "消す",
+              "op": "use-cases.remove",
+              "input": { "id": "{$props.use.id}" },
+              "look": "danger",
+              "confirm": "「{$props.use.name}」を消します。元に戻せません。部署が使っている間は消せません。",
+              "done": "消しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

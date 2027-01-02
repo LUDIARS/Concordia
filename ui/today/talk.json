@@ -1,0 +1,120 @@
+{
+  "routes": {
+    "/chat": [
+      "chats",
+      "chat"
+    ],
+    "/chat/session/:site/:run": [
+      "chat"
+    ],
+    "/workplace": [
+      "workplace"
+    ],
+    "/workplace/:id": [
+      "session",
+      "session-work",
+      "session-files"
+    ],
+    "/sessions/:id": [
+      "session",
+      "session-work",
+      "session-files"
+    ],
+    "/sessions/:id/logs": [
+      "session-record"
+    ],
+    "/session-logs": [
+      "work-logs",
+      "work-log"
+    ],
+    "/voice": [
+      "voice-buddy"
+    ],
+    "/ws-cleanup": [
+      "workspace-tidy"
+    ],
+    "/library": [
+      "library",
+      "library-place",
+      "library-file"
+    ],
+    "/skills": [
+      "skill-records",
+      "skill-record"
+    ],
+    "/developer-tools": [
+      "dev-mcp-tools",
+      "dev-commands",
+      "dev-scripts"
+    ],
+    "/manuals": [
+      "harness-rules",
+      "inject-manuals",
+      "inject-sources",
+      "inject-source",
+      "inject-version",
+      "use-cases",
+      "use-case"
+    ]
+  },
+  "files": {
+    "Chat.tsx": [
+      "chats",
+      "chat"
+    ],
+    "SessionLogs.tsx": [
+      "work-logs",
+      "work-log"
+    ],
+    "Voice.tsx": [
+      "voice-buddy"
+    ],
+    "WsCleanup.tsx": [
+      "workspace-tidy"
+    ],
+    "Library.tsx": [
+      "library",
+      "library-place",
+      "library-file"
+    ],
+    "Skills.tsx": [
+      "skill-records",
+      "skill-record"
+    ],
+    "DeveloperTools.tsx": [
+      "dev-mcp-tools",
+      "dev-commands",
+      "dev-scripts"
+    ],
+    "CommonCommandsPanel.tsx": [
+      "dev-commands"
+    ],
+    "GeneratedScriptsPanel.tsx": [
+      "dev-scripts"
+    ],
+    "Manuals.tsx": [
+      "harness-rules",
+      "inject-manuals",
+      "inject-sources",
+      "inject-source",
+      "inject-version",
+      "use-cases",
+      "use-case"
+    ]
+  },
+  "notes": {
+    "/chat": "つなぎっぱなしの通信は使わず、30 秒ごとの読み直しと「いま読み直す」で新しい文を出す。ファイルを付ける欄と、絵文字を選ぶ窓は無い。",
+    "/chat/session/:site/:run": "住所の中の拠点と実行の番号は、シーンの値で渡す。会話を開くのは自動でなく、「会話を開く」を押す。",
+    "/workplace": "セッションは会社と部署で絞って選ぶ。同じ画面の右に会話を並べず、押すと別のシーンで開く。",
+    "/workplace/:id": "会話、作業の中身、送ったファイルを 3 つのシーンに分けた。ファイルを付ける欄、絵文字を選ぶ窓、画像と動画の中身を見る窓は無い。",
+    "/sessions/:id": "会話、作業の中身、送ったファイルを 3 つのシーンに分けた。1 つの質問で複数を選ぶ答えは、番号でなく文で送る。",
+    "/sessions/:id/logs": "流れ続ける記録は、30 秒ごとの読み直しで出す。",
+    "/session-logs": "一覧と 1 件の中身を、別のシーンに分けた。",
+    "/voice": "マイクで話す所と、読み上げは無い。文で送る所と、状態の表示だけ。",
+    "/ws-cleanup": "まず下見をして、消える物を見てから行う。今と同じで、残した変更がある作業場所は消さない。",
+    "/library": "まとめて選んで退避する所は無く、1 つずつ退避する。置き場と 1 つのファイルは、別のシーンで開く。",
+    "/skills": "一覧と 1 件の移り変わりを、別のシーンに分けた。危なさと変わり方の点は、百分率でなく元の数で出す。",
+    "/developer-tools": "3 つの切り替えを、3 つのシーンに分けた。",
+    "/manuals": "切り替えを、シーンに分けた。文の版の違いは色を付けて並べず、この版と前の版の文を続けて出す。保存には管理者の鍵が要り、この画面にはまだ鍵を渡す所が無い。"
+  }
+}

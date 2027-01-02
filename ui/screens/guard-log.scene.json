@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "guard-log",
+  "title": "AI の制止の記録",
+  "about": "AI の操作が、決まりの関所をどう通ったかの記録です。各自の Nexus から届いた分だけが出ます。",
+  "needs": [{ "part": "guard-log-list", "why": "制止が本当に働いたかを、1 件ずつ確かめます。" }],
+  "body": [{ "type": "part", "part": "guard-log-list" }]
+}

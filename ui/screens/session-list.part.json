@@ -1,0 +1,114 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-list",
+  "title": "AI の走行の一覧",
+  "reads": {
+    "runs": {
+      "op": "sessions.list"
+    }
+  },
+  "state": {
+    "project": "",
+    "provider": ""
+  },
+  "words": {
+    "sessionGroup": {
+      "lost": "途絶えた",
+      "active": "動いている",
+      "ended": "最近終わった"
+    }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "project",
+          "label": "プロジェクト",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": {
+            "from": [
+              "$reads.runs.active",
+              "$reads.runs.lost",
+              "$reads.runs.recent_ended"
+            ],
+            "value": "{metadata.project}"
+          }
+        },
+        {
+          "type": "filter",
+          "state": "provider",
+          "label": "AI",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": {
+            "from": [
+              "$reads.runs.active",
+              "$reads.runs.lost",
+              "$reads.runs.recent_ended"
+            ],
+            "value": "{provider}"
+          }
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "from": [
+        "$reads.runs.lost",
+        "$reads.runs.active",
+        "$reads.runs.recent_ended"
+      ],
+      "key": "id",
+      "where": [
+        {
+          "path": "metadata.project",
+          "is": "{$state.project}"
+        },
+        {
+          "path": "provider",
+          "is": "{$state.provider}"
+        }
+      ],
+      "group": {
+        "by": "{status}",
+        "order": [
+          "lost",
+          "active",
+          "ended"
+        ],
+        "title": "{group|words:sessionGroup} {size} 件"
+      },
+      "empty": "当たるセッションはありません。",
+      "title": "{metadata.project|or:プロジェクト不明}",
+      "badges": [
+        {
+          "value": "{provider}"
+        }
+      ],
+      "lines": [
+        "{last_seen_at|seconds|ago}前に報告。{host}"
+      ],
+      "body": [
+        {
+          "type": "link",
+          "label": "この走行を見る",
+          "emit": {
+            "event": "open",
+            "with": {
+              "id": "{id}"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "emits": {
+    "open": [
+      "id"
+    ]
+  }
+}

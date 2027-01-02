@@ -1,0 +1,131 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "cost",
+ "title": "使用量",
+ "about": "AI の使用量です。報告の無い拠点は、0 ではなく「不明」と出します。C++ 版では、利用制限の割合・チームごと・ほかのサービスの費用は出ません。",
+ "address": "/ui#cost",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"usage-by-org","why":"どの拠点がどれだけ使ったかを、今日と 1 週間で見ます。"},{"part":"usage-timeline","why":"急に増えた時刻を見つけます。"},{"part":"usage-limits","why":"利用制限に近づいていないかを見ます。"}],
+ "parts": ["team-usage-lines","usage-by-org","usage-by-service","usage-by-team","usage-limits","usage-org-table","usage-sessions","usage-timeline"],
+ "reads": [
+  {
+   "op": "usage.overview",
+   "level": "read",
+   "about": "今日と直近 7 日の使用量",
+   "input": {},
+   "output": {
+    "channels[].costTokens": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "channels[].provider": {"type":"string","text":"文字","required":true},
+    "channels[].sessionId": {"type":"string","text":"文字","required":true},
+    "windows": {"type":"object","text":"組","required":true},
+    "windows.daily.headOffice.tokens": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "windows.daily.label": {"type":"string","text":"文字","required":true},
+    "windows.daily.subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "windows.daily.subsidiaries[].name": {"type":"string","text":"文字","required":true},
+    "windows.daily.subsidiaries[].state": {"type":"string","enum":["reported","stale","tasks_only","unreported"],"text":"`reported` `stale` `tasks_only` `unreported`","required":true},
+    "windows.daily.subsidiaries[].tokens": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "windows.daily.totalTokens": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "windows.weekly.headOffice.tokens": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "windows.weekly.label": {"type":"string","text":"文字","required":true},
+    "windows.weekly.subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "windows.weekly.subsidiaries[].name": {"type":"string","text":"文字","required":true},
+    "windows.weekly.subsidiaries[].state": {"type":"string","enum":["reported","stale","tasks_only","unreported"],"text":"`reported` `stale` `tasks_only` `unreported`","required":true},
+    "windows.weekly.subsidiaries[].tokens": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "windows.weekly.totalTokens": {"type":["integer","null"],"text":"整数 (空あり)","required":true}
+   },
+   "empty": ["拠点はまだありません。","動いている走行はありません。"],
+   "errors": {"nexus_usage_unavailable":"この Cc は使用量を集めていません。"},
+   "parts": ["usage-by-org","usage-sessions"]
+  },
+  {
+   "op": "usage.timeseries",
+   "level": "read",
+   "about": "使用量の時系列。since は始まりの時刻 (秒)、bucket は 1 つの升の長さ (秒)",
+   "input": {"bucket":{"type":"integer","minimum":1,"maximum":31536000,"required":false,"from":["{$state.bucket|num}"]}},
+   "output": {
+    "points": {"type":"array","text":"並び","required":true},
+    "providerPoints": {"type":"array","text":"並び","required":true},
+    "providerPoints[].provider": {"type":"string","text":"文字","required":true},
+    "providerPoints[].sessions": {"type":"integer","text":"整数","required":true},
+    "providerPoints[].spentTokens": {"type":"integer","text":"整数","required":true},
+    "providerPoints[].ts": {"type":"integer","text":"時刻 (秒)","required":true}
+   },
+   "empty": ["この間の使用量はありません。"],
+   "errors": {"nexus_usage_unavailable":"この Cc は使用量を集めていません。"},
+   "note": "contextTokens も返るが、C++ 版では集めていないのでいつも 0。見せない。",
+   "parts": ["usage-timeline"]
+  },
+  {
+   "op": "teams.list",
+   "level": "read",
+   "about": "チームの一覧",
+   "input": {},
+   "output": {"teams":{"type":"array","text":"並び","required":true},"teams[].id":{"type":"string","text":"文字","required":true},"teams[].name":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["usage-by-team"]
+  },
+  {
+   "op": "usage.by-team",
+   "level": "read",
+   "about": "チームの使用量の時系列",
+   "planned": {"route":"GET /v1/teams/:team_id/cost","why":"C++ 版の使用量は拠点ごとに集めていて、どのチームの分かをまだ持たない。"},
+   "input": {"team_id":{"type":"string","maxLength":100,"required":true,"from":["{$props.team}"]},"bucket":{"type":"integer","required":false,"from":["3600"]}},
+   "output": {"points":{"type":"array","text":"並び","required":true},"points[].at":{"type":"integer","text":"時刻 (ミリ秒)","required":true},"points[].cost_tokens":{"type":"integer","text":"整数","required":true}},
+   "empty": ["このチームの使用量の記録は、まだありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "note": "Node 版の時刻は秒 (ts)。折れ線はミリ秒か ISO の時刻しか読めないので、ミリ秒の at で返す。",
+   "parts": ["team-usage-lines"]
+  },
+  {
+   "op": "usage.limits",
+   "level": "read",
+   "about": "提供元ごとの利用制限の、使った割合の時系列",
+   "planned": {"route":"GET /v1/cost/limit-timeseries","why":"各提供元の制限の割合は各自の PC にしか無く、C++ 版の同じ口は、いつも空を返す。Nexus が割合も報告すれば出せる。"},
+   "input": {},
+   "output": {
+    "points": {"type":"array","text":"並び","required":true},
+    "points[].at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "points[].plan": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "points[].provider": {"type":"string","text":"文字","required":true},
+    "points[].used5hPct": {"type":["number","null"],"text":"数 (空あり)","required":true},
+    "points[].usedWeeklyPct": {"type":["number","null"],"text":"数 (空あり)","required":true}
+   },
+   "empty": ["まだ記録がありません。"],
+   "errors": {},
+   "note": "Node 版の時刻は秒 (ts)。折れ線はミリ秒か ISO の時刻しか読めないので、ミリ秒の at で返す。",
+   "parts": ["usage-limits"]
+  },
+  {
+   "op": "usage.by-service",
+   "level": "read",
+   "about": "ほかのサービスが送った AI の費用の集計",
+   "planned": {"route":"GET /v1/cost-feed","why":"ほかのサービスの費用を Cc に集めるのは、C++ 版ではやめると決まっている。"},
+   "input": {},
+   "output": {
+    "byModel": {"type":"array","text":"並び","required":true},
+    "byModel[].cacheReadTokens": {"type":"integer","text":"整数","required":true},
+    "byModel[].calls": {"type":"integer","text":"整数","required":true},
+    "byModel[].costUsd": {"type":"number","text":"数","required":true},
+    "byModel[].key": {"type":"string","text":"文字","required":true},
+    "byModel[].sessions": {"type":"integer","text":"整数","required":true},
+    "byService[].cacheReadTokens": {"type":"integer","text":"整数","required":true},
+    "byService[].calls": {"type":"integer","text":"整数","required":true},
+    "byService[].costUsd": {"type":"number","text":"数","required":true},
+    "byService[].key": {"type":"string","text":"文字","required":true},
+    "byService[].sessions": {"type":"integer","text":"整数","required":true},
+    "total": {"type":"object","text":"組","required":true},
+    "total.calls": {"type":"integer","text":"整数","required":true},
+    "total.costUsd": {"type":"number","text":"数","required":true},
+    "total.sessions": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["ほかのサービスからは、まだ届いていません。"],
+   "errors": {},
+   "parts": ["usage-by-service"]
+  }
+ ],
+ "acts": [],
+ "links": []
+}

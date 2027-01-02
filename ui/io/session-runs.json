@@ -1,0 +1,49 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "session-runs",
+ "title": "頼んだ仕事",
+ "about": "クラウドや各環境に頼んだ仕事の、新しい 200 件です。「終わった」は、中身の合格ではありません。",
+ "address": "/ui#session-runs",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"session-run-list","why":"終わった仕事の答えと、始まらなかったわけを見ます。"}],
+ "parts": ["session-run-list"],
+ "reads": [
+  {
+   "op": "session-runs.status",
+   "level": "read",
+   "about": "クラウドのセッションで 1 回だけ動かす台帳 (世代・起動先・登録したワークフロー・最近の要求と理由)",
+   "input": {},
+   "output": {
+    "runs[].answer.problem": {"type":"string","text":"文字","required":false},
+    "runs[].answer.state": {"type":"string","enum":["kept","expired","problem"],"text":"`kept` `expired` `problem`","required":false},
+    "runs[].createdAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "runs[].evidence": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "runs[].evidence.commit": {"type":"string","text":"文字","required":false},
+    "runs[].evidence.files.commit": {"type":"string","text":"文字","required":false},
+    "runs[].evidence.files.ref": {"type":"string","text":"文字","required":false},
+    "runs[].evidence.ref": {"type":"string","text":"文字","required":false},
+    "runs[].evidence.repository": {"type":"string","text":"文字","required":false},
+    "runs[].finishedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "runs[].operation": {"type":"string","text":"文字","required":true},
+    "runs[].reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].requestId": {"type":"string","text":"文字","required":true},
+    "runs[].service": {"type":"string","text":"文字","required":true},
+    "runs[].state": {
+     "type": "string",
+     "enum": ["denied","reserved","launching","claimed","running","succeeded","failed","cancelled","expired","unknown"],
+     "text": "`denied` `reserved` `launching` `claimed` `running` `succeeded` `failed` `cancelled` `expired` `unknown`",
+     "required": true
+    },
+    "runs[].target": {"type":"string","text":"文字","required":true},
+    "runs[].workflow.id": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["当たる仕事はありません。"],
+   "errors": {"session_runs_disabled":"この Cc は、クラウドに仕事を頼む機能を使わない設定です。","loopback_only":"ログインした管理者だけが見られます。","ledger_unavailable":"仕事の記録を読めません。Cc の記録を確かめてください。"},
+   "parts": ["session-run-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#session-run"]
+}

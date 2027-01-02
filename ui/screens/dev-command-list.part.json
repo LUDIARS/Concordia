@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dev-command-list",
+  "title": "共通コマンドの一覧",
+  "own": true,
+  "reads": { "commands": { "op": "dev-tools.commands" } },
+  "state": { "find": "" },
+  "body": [
+    { "type": "filter", "state": "find", "label": "名前と説明で探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.commands.commands",
+      "key": "name",
+      "where": { "any": [{ "path": "name", "has": "{$state.find}" }, { "path": "usage", "has": "{$state.find}" }, { "path": "description", "has": "{$state.find}" }] },
+      "empty": "当たるコマンドはありません。",
+      "title": "{name}",
+      "lines": ["{description}", "使い方 {usage}"]
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-run-list",
+  "title": "クラウドや各環境に頼んだ仕事",
+  "emits": { "open": ["id"] },
+  "reads": { "runs": { "op": "session-runs.status" } },
+  "state": { "state": "" },
+  "words": {
+    "runState": {
+      "denied": "受けられなかった",
+      "reserved": "始まるのを待っている",
+      "launching": "始めている",
+      "claimed": "始まった",
+      "running": "動いている",
+      "succeeded": "終わった",
+      "failed": "できなかった",
+      "cancelled": "取り消した",
+      "expired": "期限が切れた",
+      "unknown": "結果が分からない"
+    },
+    "runTone": {
+      "denied": "bad",
+      "reserved": "soft",
+      "launching": "accent",
+      "claimed": "accent",
+      "running": "accent",
+      "succeeded": "good",
+      "failed": "bad",
+      "cancelled": "soft",
+      "expired": "warn",
+      "unknown": "warn"
+    },
+    "answerProblem": { "not_text": "文字のファイルではありませんでした", "unreadable": "読み取れませんでした" },
+    "runReason": {
+      "cancelled": "人が取り消した",
+      "launch_timeout": "始まるのが期限に間に合わなかった",
+      "claim_timeout": "始まったという届けが期限に間に合わなかった",
+      "workflow_disabled": "ワークフローを止めてある",
+      "launch_refused:usage_limit": "利用制限で始められなかった",
+      "launch_refused:rejected": "起動先に断られた",
+      "launch_refused:unavailable": "起動先が使えなかった"
+    }
+  },
+  "body": [
+    {
+      "type": "filter",
+      "state": "state",
+      "label": "様子",
+      "as": "select",
+      "all": "すべて",
+      "options": [
+        { "value": "denied", "label": "受けられなかった" },
+        { "value": "reserved", "label": "始まるのを待っている" },
+        { "value": "launching", "label": "始めている" },
+        { "value": "claimed", "label": "始まった" },
+        { "value": "running", "label": "動いている" },
+        { "value": "succeeded", "label": "終わった" },
+        { "value": "failed", "label": "できなかった" },
+        { "value": "cancelled", "label": "取り消した" },
+        { "value": "expired", "label": "期限が切れた" },
+        { "value": "unknown", "label": "結果が分からない" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.runs.runs",
+      "key": "requestId",
+      "where": { "path": "state", "is": "{$state.state}" },
+      "empty": "当たる仕事はありません。",
+      "title": "{workflow.id}",
+      "badges": [{ "value": "{state|words:runState}", "tone": "{state|words:runTone}" }],
+      "lines": [
+        "{service}、{operation}、{target}",
+        "頼んだ時刻 {createdAt|datetime}",
+        { "value": "終わった時刻 {finishedAt|datetime}", "when": { "path": "finishedAt", "empty": false } },
+        { "value": "わけ: {reason|words:runReason}", "when": { "path": "reason", "empty": false } },
+        { "value": "答えの文は、30 日が過ぎたので消しました。", "when": { "path": "answer.state", "is": "expired" } },
+        { "value": "答えの文は残せませんでした。{answer.problem|words:answerProblem}。GitHub で確かめてください。", "tone": "warn", "when": { "path": "answer.state", "is": "problem" } }
+      ],
+      "body": [
+        {
+          "type": "text",
+          "when": { "path": "evidence", "empty": false },
+          "value": "GitHub の場所: {evidence.repository} / {evidence.files.ref??evidence.ref} / {evidence.files.commit??evidence.commit}",
+          "tone": "soft"
+        },
+        { "type": "link", "when": { "path": "answer.state", "is": "kept" }, "label": "答えを読む", "emit": { "event": "open", "with": { "id": "{requestId}" } } }
+      ]
+    }
+  ]
+}

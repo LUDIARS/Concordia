@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "run",
+  "title": "走行 1 件",
+  "about": "C++ 版の Cc からは走行を止められません。各自の Nexus で止めます。",
+  "own": true,
+  "needs": [{ "part": "run-detail", "why": "どの機械の、どの作業の走行かを確かめます。" }],
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "稼働の様子へ戻る", "go": "monitor" },
+    {
+      "type": "part",
+      "part": "run-detail",
+      "with": { "id": "{$state.id}" },
+      "on": { "chat": { "go": "chat", "with": { "site": "{$event.site}", "run": "{$event.run}" } } }
+    }
+  ]
+}

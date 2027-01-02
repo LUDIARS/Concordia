@@ -1,0 +1,77 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "colab-targets",
+  "title": "Colab の実行先と、始める所",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "targets": { "op": "cloud-colab.targets", "input": { "session_id": "{$props.session}" } } },
+  "words": {
+    "colabReason": {
+      "cloud_colab_site_not_registered": "本社の Excubitor に拠点が登録されていません。",
+      "cloud_colab_site_mesh_not_ready": "拠点の間の認証の設定を確かめてください。",
+      "cloud_colab_site_unreachable": "拠点につながりません。Excubitor の接続と、拠点の間の認証を確かめてください。",
+      "cloud_colab_site_cli_unready": "拠点で、Colab の道具のログインと接続を確かめてください。",
+      "cloud_colab_site_busy": "拠点で同時に動かせる数を使い切っています。",
+      "cloud_colab_site_program_mismatch": "拠点に登録したプログラムの番号、版、GPU を確かめてください。",
+      "cloud_colab_site_start_refused": "拠点が断りました。動かす人、期限、拠点の設定を確かめてください。",
+      "cloud_colab_credentials_unavailable": "成果を確かめるための資格が設定されていません。",
+      "cloud_colab_site_submission_unknown": "拠点に届いたか分かりません。送り直さず、持ち主が拠点で確かめてください。",
+      "cloud_colab_site_stop_unconfirmed": "拠点で止まったかを確かめられません。",
+      "cloud_colab_site_observation_unavailable": "拠点の様子を読めません。"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "登録した実行先",
+      "body": [
+        { "type": "text", "value": "前に動かした分の資源が空くまで、次は始められません。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.targets.targets",
+          "key": "id",
+          "empty": "登録した実行先はありません。",
+          "title": "{label}",
+          "badges": [
+            { "value": "使える", "tone": "good", "when": { "path": "ready", "is": true } },
+            { "value": "準備待ち", "tone": "warn", "when": { "path": "ready", "is": false } }
+          ],
+          "lines": [
+            "送り先 {destination}、GPU {gpu}、長くて {maxSeconds} 秒",
+            { "value": "{reason|words:colabReason}", "tone": "warn", "when": { "path": "reason", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "fold",
+              "when": { "path": "ready", "is": true },
+              "title": "ここで動かす",
+              "body": [
+                {
+                  "type": "form",
+                  "fields": [
+                    { "name": "taskReference", "label": "Actio のタスク", "input": "text", "required": true, "max": 200, "hint": "actio: で始まる番号" },
+                    { "name": "seconds", "label": "動かす長さ (秒)", "input": "number", "required": true, "value": "300", "hint": "30 秒から {maxSeconds} 秒" },
+                    { "name": "ownerApproved", "label": "公開してよいコードと、秘密でないデータだけを、上の送り先で動かす", "input": "checkbox", "required": true }
+                  ],
+                  "submit": {
+                    "label": "Colab で始める",
+                    "op": "cloud-colab.start",
+                    "input": {
+                      "session_id": "{$props.session}",
+                      "targetId": "{id}",
+                      "evidence": { "code": "public", "data": "non_confidential", "destination": "{destination}" }
+                    },
+                    "look": "main",
+                    "confirm": "{label} ({destination}) で、{$input.seconds} 秒まで動かします。本人がその場で見ている時だけ使ってください。",
+                    "done": "受け付けました。依頼の番号 {$result.attemptId}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

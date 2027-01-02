@@ -1,0 +1,180 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "hub-org",
+  "title": "組織",
+  "about": "人と組織、予算の画面です。",
+  "body": [
+    {
+      "type": "section",
+      "title": "人と組織",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "チーム",
+                  "go": "teams"
+                },
+                {
+                  "type": "text",
+                  "value": "目標と決まりを見て直す",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "部署",
+                  "go": "departments"
+                },
+                {
+                  "type": "text",
+                  "value": "会社ごとの部署を決める",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "社員名簿",
+                  "go": "staff"
+                },
+                {
+                  "type": "text",
+                  "value": "役職を見て直す",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "子会社と窓口",
+                  "go": "subsidiaries"
+                },
+                {
+                  "type": "text",
+                  "value": "子会社の窓口を見て直す",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "依頼者メモ",
+                  "go": "requester-profiles"
+                },
+                {
+                  "type": "text",
+                  "value": "依頼した人のメモを直す",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "予算と任せる仕事",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "AI の予算",
+                  "go": "org-budget"
+                },
+                {
+                  "type": "text",
+                  "value": "上限を決め、全部を止める",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "dots に任せる任務",
+                  "go": "missions"
+                },
+                {
+                  "type": "text",
+                  "value": "依頼を承認し、任務を見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "バグの報告",
+                  "go": "bounty"
+                },
+                {
+                  "type": "text",
+                  "value": "報告を読んで判定する",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "プロジェクト",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "プロジェクトの登録",
+                  "go": "projects"
+                },
+                {
+                  "type": "text",
+                  "value": "略称、場所、担当を決める",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

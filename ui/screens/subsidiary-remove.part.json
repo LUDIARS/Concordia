@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-remove",
+  "title": "子会社を消す所",
+  "own": true,
+  "props": { "subsidiary": { "type": "object", "about": "subsidiaries.get の subsidiary" }, "teams": { "type": "list", "about": "subsidiaries.get の teams" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "やめる時",
+      "body": [
+        { "type": "text", "value": "ふだんは、有効の印を外します。チームを持つ子会社は消せません。", "tone": "soft" },
+        {
+          "type": "action",
+          "when": { "path": "$props.teams", "empty": true },
+          "label": "この子会社を消す",
+          "op": "subsidiaries.remove",
+          "input": { "id": "{$props.subsidiary.id}" },
+          "look": "danger",
+          "confirm": "「{$props.subsidiary.display_name??$props.subsidiary.name}」を消します。設定・止めた人・依頼の記録も消え、戻せません。",
+          "done": "消しました。一覧へ戻ってください。"
+        }
+      ]
+    }
+  ]
+}

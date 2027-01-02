@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-phase-view",
+  "title": "作業の段と設計の中身",
+  "props": { "phase": { "type": "object" } },
+  "words": { "phase": { "design": "設計", "confirmation": "始めてよいかの確認", "implementation": "実装", "adjustment": "調整", "unknown": "未確認" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "作業の段: {$props.phase.phase|words:phase}",
+      "body": [
+        { "type": "text", "value": "{$props.phase.design_summary|or:設計のあらましは、まだ書かれていません。}" },
+        { "type": "text", "when": { "path": "$props.phase.reason", "empty": false }, "value": "{$props.phase.reason}", "tone": "soft" },
+        { "type": "text", "when": { "path": "$props.phase.phase", "is": "confirmation" }, "tone": "warn", "value": "この設計で始めてよいかを、会話で答えてください。" },
+        { "type": "text", "when": { "path": "$props.phase.approval_reference", "empty": false }, "value": "始めてよいと言った所: {$props.phase.approval_reference}", "tone": "soft" }
+      ]
+    }
+  ]
+}

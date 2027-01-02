@@ -1,0 +1,100 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "rule-list",
+  "title": "間隔か出来事で動くルールの一覧",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": { "rules": { "op": "chat-rules.list" }, "companies": { "op": "subsidiaries.list" } },
+  "state": { "owner": "", "mode": "", "find": "" },
+  "words": {
+    "target": { "chitchat": "雑談", "consultation": "相談", "報告": "報告", "ぼやき": "ぼやき", "system": "システム", "genius": "Genius" },
+    "trigger": { "tick": "決まった間隔", "event": "出来事" },
+    "mode": { "patrol": "巡回 (話題を選んで投稿する)", "legacy-observe": "見るだけ (投稿しない)" },
+    "event": {
+      "*": "どの出来事でも",
+      "session.started": "走行が始まった",
+      "session.ended": "走行が終わった",
+      "session.lost": "走行が途絶えた",
+      "session.event": "走行で何かが起きた",
+      "chat.posted": "チャットに投稿があった",
+      "task.enqueued": "作業が列に入った",
+      "skill.snapshot": "スキルが変わった",
+      "report.generated": "報告ができた",
+      "rule.changed": "ルールが変わった",
+      "service.event": "サービスで何かが起きた"
+    },
+    "onoff": { "true": "有効", "false": "無効" },
+    "onoffTone": { "true": "good", "false": "soft" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "owner",
+          "label": "持ち主",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.companies.subsidiaries", "value": "{id}", "label": "{display_name}" }
+        },
+        {
+          "type": "filter",
+          "state": "mode",
+          "label": "動き方",
+          "as": "select",
+          "all": "すべて",
+          "options": [{ "value": "patrol", "label": "巡回 (話題を選んで投稿する)" }, { "value": "legacy-observe", "label": "見るだけ (投稿しない)" }]
+        },
+        { "type": "filter", "state": "find", "label": "文字で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.rules.rules",
+      "key": "id",
+      "title": "{description??id}",
+      "where": [
+        { "path": "removed_at", "is": "" },
+        { "path": "subsidiary_id", "is": "{$state.owner}" },
+        { "path": "execution_mode", "is": "{$state.mode}" },
+        {
+          "any": [
+            { "path": "id", "has": "{$state.find}" },
+            { "path": "description", "has": "{$state.find}" },
+            { "path": "instructions", "has": "{$state.find}" }
+          ]
+        }
+      ],
+      "empty": "ルールはありません。",
+      "badges": [
+        { "value": "{enabled|words:onoff}", "tone": "{enabled|words:onoffTone}" },
+        { "value": "{execution_mode|words:mode}" },
+        { "value": "子会社のルール", "when": { "path": "subsidiary_id", "empty": false } }
+      ],
+      "lines": [
+        { "value": "{tick_sec} 秒ごと", "when": { "path": "trigger_type", "is": "tick" } },
+        { "value": "きっかけ: {event_kind|words:event|or:どの出来事でも}", "when": { "path": "trigger_type", "is": "event" } },
+        "投稿先: {target|words:target|or:決めていない}",
+        "ID {id}、{revision} 版"
+      ],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "詳しく見る・直す", "emit": { "event": "open", "with": { "id": "{id}" } } },
+            {
+              "type": "action",
+              "label": "有効と無効を切り替える",
+              "op": "chat-rules.toggle",
+              "input": { "id": "{id}" },
+              "confirm": [{ "when": { "path": "enabled", "is": true }, "value": "ルール「{id}」を無効にします。" }, "ルール「{id}」を有効にします。"],
+              "done": "切り替えました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

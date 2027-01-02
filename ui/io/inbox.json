@@ -1,0 +1,68 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "inbox",
+ "title": "未回答",
+ "about": "C++ 版の Cc は、質問や工程の記録を持たないので、ここはまだ動きません。待っている判断は、判断カードで答えます。",
+ "address": "/ui#inbox",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"inbox-list","why":"答えを待っている物を、古い順に見ます。"}],
+ "parts": ["inbox-list"],
+ "reads": [
+  {
+   "op": "inbox.list",
+   "level": "read",
+   "about": "人の答えを待っている物の一覧 (質問、判断待ち、止まった工程、承認待ち)",
+   "planned": {"route":"GET /v1/inbox","why":"C++ 版の /v1/inbox は、いつも 0 件を返す。質問や工程の記録を Cc が持っていないためで、判断は判断カードに集めている。"},
+   "input": {},
+   "output": {
+    "items[].key": {"type":"string","text":"文字","required":true},
+    "items[].kind": {
+     "type": "string",
+     "enum": ["design-plan-approval","ask-card","inquiry-ask-human","director-blocked","confirm-pending"],
+     "text": "`design-plan-approval` `ask-card` `inquiry-ask-human` `director-blocked` `confirm-pending`",
+     "required": true
+    },
+    "items[].pr_number": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "items[].raised_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "items[].read_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "items[].repo_origin": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].session_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].snoozed": {"type":"boolean","text":"真偽","required":true},
+    "items[].snoozed_until": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "items[].summary": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["未回答はありません。"],
+   "errors": {},
+   "note": "既読と後回しは、今の画面ではブラウザごとに持つ。C++ 版では、ログインした人ごとに持つ形にする。",
+   "parts": ["inbox-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "inbox.read",
+   "level": "write",
+   "about": "未回答の 1 件に、自分が見た印を付ける、外す",
+   "planned": {"route":"POST /v1/inbox/:key/read","why":"C++ 版の口は、印を覚える所が無いので、いつも断る。"},
+   "input": {"key":{"type":"string","maxLength":500,"required":true,"from":["{key}"]},"read":{"type":"boolean","required":true,"from":["true","false"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["inbox-list"]
+  },
+  {
+   "op": "inbox.snooze",
+   "level": "write",
+   "about": "未回答の 1 件を、決めた時刻まで隠す。時刻を null にすると、すぐ戻す",
+   "planned": {"route":"POST /v1/inbox/:key/snooze","why":"C++ 版の口は、時刻を覚える所が無いので、いつも断る。"},
+   "input": {"key":{"type":"string","maxLength":500,"required":true,"from":["{key}"]},"until":{"type":["string","null"],"required":true,"from":["null","入力欄「いつまで隠すか」"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "note": "until は ISO 8601 の文字で受ける。",
+   "parts": ["inbox-list"]
+  }
+ ],
+ "links": ["#cards","/prs","/sessions/{session_id}"]
+}

@@ -1,0 +1,58 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "requester-list",
+  "title": "依頼者メモの一覧",
+  "own": true,
+  "props": { "company": { "type": "text", "default": "", "about": "会社の ID。空なら本社" } },
+  "reads": { "all": { "op": "requesters.list", "input": { "subsidiary_id": "{$props.company}" } } },
+  "state": { "find": "" },
+  "words": { "app": { "discord": "Discord", "slack": "Slack" } },
+  "body": [
+    { "type": "filter", "state": "find", "label": "名前で探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.all.profiles",
+      "key": "id",
+      "where": { "any": [{ "path": "display_name", "has": "{$state.find}" }, { "path": "platform_user_id", "has": "{$state.find}" }] },
+      "empty": "当たる依頼者メモはありません。",
+      "title": "{display_name??platform_user_id}",
+      "badges": [{ "value": "{platform|words:app}" }],
+      "lines": ["ID {platform_user_id}", "技術の程度 {skill_level|or:未記入}、役職 {role_title|or:未記入}", "{updated_at|datetime} に更新"],
+      "body": [
+        {
+          "type": "fold",
+          "title": "メモを直す",
+          "body": [
+            {
+              "type": "form",
+              "fields": [
+                { "name": "display_name", "label": "表示名", "input": "text", "max": 100, "value": "{display_name}", "blank": "" },
+                { "name": "skill_level", "label": "技術の程度", "input": "text", "max": 200, "value": "{skill_level}", "blank": "", "hint": "例: 初級、中級、上級" },
+                { "name": "role_title", "label": "役職", "input": "text", "max": 200, "value": "{role_title}", "blank": "", "hint": "例: エンジニア、デザイナー" },
+                { "name": "activities", "label": "やっていること", "input": "textarea", "max": 4000, "value": "{activities}", "blank": "" },
+                { "name": "notes", "label": "前もって知っておいてほしい事", "input": "textarea", "max": 8000, "value": "{notes}", "blank": "" }
+              ],
+              "submit": {
+                "label": "保存する",
+                "op": "requesters.save",
+                "input": { "subsidiary_id": "{subsidiary_id}", "platform": "{platform}", "platform_user_id": "{platform_user_id}" },
+                "look": "main",
+                "done": "保存しました。"
+              }
+            },
+            {
+              "type": "action",
+              "label": "このメモを消す",
+              "op": "requesters.remove",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "「{display_name??platform_user_id}」のメモを消します。戻せません。",
+              "done": "消しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

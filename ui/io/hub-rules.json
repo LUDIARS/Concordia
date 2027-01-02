@@ -1,0 +1,15 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "hub-rules",
+ "title": "決まりと設定",
+ "about": "AI に渡す決まりと、Cc の設定の画面です。",
+ "address": "/ui#hub-rules",
+ "menu": true,
+ "own": false,
+ "state": {},
+ "needs": [],
+ "parts": [],
+ "reads": [],
+ "acts": [],
+ "links": ["#dev-mcp-tools","#device-keys","#dictionary","#dictionary-changes","#harness-rules","#inject-manuals","#inject-sources","#knowledge","#rules","#settings","#setup","#skill-records","#use-cases"]
+}

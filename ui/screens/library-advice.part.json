@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "library-advice",
+  "title": "置き場の整理の提案",
+  "own": true,
+  "props": { "source": { "type": "text" } },
+  "words": { "advice": { "contradiction": "食い違い", "merge": "まとめる", "archive": "退避する", "shorten": "短くする", "split": "分ける" } },
+  "body": [
+    {
+      "type": "action",
+      "label": "食い違いと、まとめ方を AI に聞く",
+      "op": "library.analyze",
+      "input": { "home": "{$props.source}" },
+      "confirm": "置き場の中身を AI に読ませます。使用量がかかります。何も変えません。",
+      "done": "提案です。何も変えていません。",
+      "show": [
+        { "type": "text", "when": { "path": "$result.disabled", "is": true }, "value": "AI を使わない設定なので、提案はありません。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$result.suggestions",
+          "key": "message",
+          "empty": "提案はありません。",
+          "title": "{message}",
+          "badges": [{ "value": "{kind|words:advice}" }],
+          "lines": ["当たる物 {blockIds|join}", { "value": "{rationale}", "when": { "path": "rationale", "empty": false } }]
+        }
+      ]
+    }
+  ]
+}

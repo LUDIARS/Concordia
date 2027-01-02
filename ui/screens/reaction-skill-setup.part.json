@@ -1,0 +1,79 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "reaction-skill-setup",
+  "title": "スキルの割り当てをまとめて用意する所",
+  "own": true,
+  "reads": { "skills": { "op": "reactions.skills" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "初めの割り当て",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.skills.presets",
+          "key": "emoji",
+          "title": "{emoji} {label}",
+          "lines": ["スキル {skill}", { "value": "このスキルは、まだ入っていません。入れてから、足してください。", "when": { "path": "available", "is": false }, "tone": "warn" }]
+        },
+        {
+          "type": "action",
+          "label": "初めの割り当てを足す",
+          "op": "reactions.add-presets",
+          "confirm": "まだ割り当ての無い絵文字にだけ、初めの割り当てを足します。今ある物は変えません。",
+          "done": "足しました。",
+          "show": [
+            {
+              "type": "text",
+              "when": { "path": "$result.missing_skills", "empty": false },
+              "value": "スキルが無いので足せなかった物: {$result.missing_skills|join}",
+              "tone": "warn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "組み込みの割り当てをスキルへ移す",
+      "body": [
+        {
+          "type": "action",
+          "label": "移す",
+          "op": "reactions.migrate",
+          "confirm": "スキルが自分で名乗っている絵文字を読み、割り当てに書き出します。",
+          "done": "{$result.migrated} 件を書き出しました。",
+          "show": [
+            {
+              "type": "text",
+              "when": { "path": "$result.uncovered", "empty": false },
+              "value": "まだスキルの無い絵文字 (始まりません): {$result.uncovered|join}",
+              "tone": "warn"
+            },
+            {
+              "type": "text",
+              "when": { "path": "$result.added", "empty": false },
+              "value": "スキルの側だけが名乗っている絵文字: {$result.added|join}",
+              "tone": "soft"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "選べるスキル",
+      "body": [
+        { "type": "text", "value": "今、{$reads.skills.skills|count} 件から選べます。" },
+        { "type": "action", "label": "一覧を読み直す", "op": "reactions.rescan-skills", "done": "読み直しました。" }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "読み取りの気付き ({$reads.skills.notes|count} 件)",
+      "when": { "path": "$reads.skills.notes", "empty": false },
+      "body": [{ "type": "steps", "from": "$reads.skills.notes", "label": "{$item}", "at": "-1" }]
+    }
+  ]
+}

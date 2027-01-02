@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "projects",
+  "title": "プロジェクトの登録",
+  "about": "プロジェクトの略称と、対応するリポジトリの元の記録です。",
+  "needs": [{ "part": "project-list", "why": "略称と、対応する場所を引きます。" }, { "part": "project-register", "why": "新しいプロジェクトを登録します。" }],
+  "own": true,
+  "body": [
+    { "type": "part", "part": "project-list", "on": { "open": { "go": "project", "with": { "code": "{$event.code}" } } } },
+    { "type": "part", "part": "project-register", "on": { "made": { "go": "project", "with": { "code": "{$event.code}" } } } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/projects" }] }
+  ]
+}

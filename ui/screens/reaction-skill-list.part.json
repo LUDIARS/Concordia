@@ -1,0 +1,36 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "reaction-skill-list",
+  "title": "絵文字とスキルの割り当ての一覧",
+  "own": true,
+  "reads": { "skills": { "op": "reactions.skills" } },
+  "words": { "mode": { "inject": "動いている走行に渡す", "headless": "新しく始める" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.skills.entries",
+      "key": "emoji",
+      "title": "{emoji} {skill}",
+      "empty": "割り当てはまだありません。",
+      "badges": [{ "value": "{mode|words:mode}" }],
+      "lines": [
+        { "value": "{label}", "when": { "path": "label", "empty": false } },
+        { "value": "引数 {args}", "when": { "path": "args", "empty": false } },
+        "モデル {model|or:初めの物}、動かす場所 {cwd|or:リポジトリ}",
+        { "value": "権限は「{action}」で確かめる", "when": { "path": "action", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "action",
+          "label": "外す",
+          "op": "reactions.unassign-skill",
+          "input": { "emoji": "{emoji}" },
+          "look": "danger",
+          "confirm": "{emoji} から、スキル {skill} を外します。",
+          "done": "外しました。"
+        }
+      ]
+    }
+  ]
+}

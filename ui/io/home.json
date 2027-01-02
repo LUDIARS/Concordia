@@ -1,0 +1,90 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "home",
+ "title": "管制",
+ "about": "自分を待っている判断と、起きた事だけを見ます。",
+ "address": "/ui#home",
+ "menu": true,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"card-list","why":"自分を待っている判断と作業を、急ぎから順に見ます。"},{"part":"event-log","why":"留守の間に何が起きたかを、新しい順に見ます。"}],
+ "parts": ["card-answer","card-list","event-log"],
+ "reads": [
+  {
+   "op": "cards.list",
+   "level": "read",
+   "about": "管制カード (人の判断と作業) の一覧",
+   "input": {"state":{"type":"string","enum":["open","closed","all","discarded"],"required":false,"from":["open"]}},
+   "output": {
+    "cards": {"type":"array","text":"並び","required":true},
+    "cards[].answer.kind": {"type":"string","enum":["text","options","none"],"text":"`text` `options` `none`","required":true},
+    "cards[].answer.options[].confirm": {"type":"string","text":"文字","required":false},
+    "cards[].answer.options[].label": {"type":"string","text":"文字","required":false},
+    "cards[].answer.who": {"type":"string","text":"文字","required":false},
+    "cards[].answer.why": {"type":"string","text":"文字","required":false},
+    "cards[].assignee": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].card_kind": {"type":"string","enum":["human_judgment","human_action"],"text":"`human_judgment` `human_action`","required":true},
+    "cards[].human_action": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].id": {"type":"string","text":"文字","required":true},
+    "cards[].link": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].priority": {"type":"string","enum":["high","normal","low"],"text":"`high` `normal` `low`","required":true},
+    "cards[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].raised_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "cards[].remind_at": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "cards[].summary": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["人の判断や作業が要るカードはありません。"],
+   "errors": {},
+   "parts": ["card-list"]
+  },
+  {
+   "op": "events.list",
+   "level": "read",
+   "about": "出来事の一覧 (走行の始まりと終わり・PR のマージ・サービスの停止と復帰・カード・ループの段・AI の制止)。after に前の cursor を渡すと、その後の分だけ",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["100"]},"after":{"type":"string","minLength":1,"maxLength":60,"required":false,"from":["前の答えの cursor"]}},
+   "output": {
+    "continued": {"type":"boolean","text":"真偽","required":true},
+    "cursor": {"type":"string","text":"文字","required":true},
+    "events": {"type":"array","text":"並び","required":true},
+    "events[].at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "events[].exact": {"type":"boolean","text":"真偽","required":true},
+    "events[].group": {"type":"any","text":"形の決まらない値","required":false},
+    "events[].id": {"type":"string","text":"文字","required":true},
+    "events[].kind": {
+     "type": "string",
+     "enum": ["session.started","session.ended","session.lost","pr.merged","service.stopped","service.unreachable","service.recovered","card.raised","card.closed","loop.moved","guard.denied","guard.warned"],
+     "text": "`session.started` `session.ended` `session.lost` `pr.merged` `service.stopped` `service.unreachable` `service.recovered` `card.raised` `card.closed` `loop.moved` `guard.denied` `guard.warned`",
+     "required": true
+    },
+    "events[].origin": {
+     "type": "string",
+     "enum": ["nexus","cloud","github","revisor","excubitor","hub","cards","loops","hooks"],
+     "text": "`nexus` `cloud` `github` `revisor` `excubitor` `hub` `cards` `loops` `hooks`",
+     "required": true
+    },
+    "events[].subject": {"type":"string","text":"文字","required":true},
+    "events[].title": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "more": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["当たる出来事はありません。"],
+   "errors": {"event_feed_unavailable":"この Cc は出来事を記録していません。"},
+   "parts": ["event-log"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "cards.answer",
+   "level": "human",
+   "about": "判断カードに答える",
+   "input": {
+    "answer": {"type":"string","minLength":1,"maxLength":2000,"required":true,"from":["入力欄「答え」","{label}"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.card.id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"owner_only":"持ち主本人だけができます。","card_not_open":"このカードはもう閉じています。","card_not_found":"カードが見つかりません。","not_nexus_card":"このカードは、元の所で片づけます。"},
+   "parts": ["card-answer"]
+  }
+ ],
+ "links": ["#card","#cards","#events"]
+}

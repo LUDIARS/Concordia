@@ -1,0 +1,64 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-question",
+  "title": "質問 1 つに答える所",
+  "props": {
+    "session": { "type": "text" },
+    "question": { "type": "number", "default": 0 },
+    "options": { "type": "list", "default": [] },
+    "many": { "type": "flag", "default": false }
+  },
+  "body": [
+    {
+      "type": "list",
+      "when": { "path": "$props.many", "not": "true" },
+      "from": "$props.options",
+      "key": "index",
+      "title": "",
+      "empty": "選ぶ物はありません。文で答えます。",
+      "body": [
+        {
+          "type": "action",
+          "label": "{label}",
+          "op": "session-talk.answer",
+          "input": { "id": "{$props.session}", "question_id": "{$props.question}", "answer_index": "{index}" },
+          "confirm": "「{label}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "screen": "/sessions/{$props.session}"
+        },
+        { "type": "text", "when": { "path": "description", "empty": false }, "value": "{description}", "tone": "soft" }
+      ]
+    },
+    {
+      "type": "list",
+      "when": { "path": "$props.many", "is": true },
+      "from": "$props.options",
+      "key": "index",
+      "title": "{label}",
+      "lines": [{ "value": "{description}", "when": { "path": "description", "empty": false } }]
+    },
+    { "type": "text", "when": { "path": "$props.many", "is": true }, "tone": "soft", "value": "いくつも選べる質問です。文で答えるか、今の画面で選びます。" },
+    { "type": "link", "when": { "path": "$props.many", "is": true }, "label": "今の画面で選ぶ", "screen": "/sessions/{$props.session}" },
+    {
+      "type": "form",
+      "fields": [{ "name": "other_text", "label": "ほかの答えを文で書く", "input": "textarea", "required": true, "max": 2000 }],
+      "submit": {
+        "label": "この文で答える",
+        "op": "session-talk.answer",
+        "input": { "id": "{$props.session}", "question_id": "{$props.question}" },
+        "done": "答えを送りました。",
+        "screen": "/sessions/{$props.session}"
+      }
+    },
+    {
+      "type": "action",
+      "label": "ほかの所で答えた",
+      "op": "session-talk.settle",
+      "input": { "id": "{$props.session}", "question_id": "{$props.question}" },
+      "confirm": "この質問を、答え終わった物として消します。AI に答えは送りません。",
+      "done": "消しました。",
+      "screen": "/sessions/{$props.session}"
+    }
+  ]
+}

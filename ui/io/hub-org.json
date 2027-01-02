@@ -1,0 +1,15 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "hub-org",
+ "title": "組織",
+ "about": "人と組織、予算の画面です。",
+ "address": "/ui#hub-org",
+ "menu": true,
+ "own": false,
+ "state": {},
+ "needs": [],
+ "parts": [],
+ "reads": [],
+ "acts": [],
+ "links": ["#bounty","#departments","#missions","#org-budget","#projects","#requester-profiles","#staff","#subsidiaries","#teams"]
+}

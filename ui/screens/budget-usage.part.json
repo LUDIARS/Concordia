@@ -1,0 +1,23 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-usage",
+  "title": "使った分と上限",
+  "own": true,
+  "props": {
+    "usage": { "type": "object", "about": "usage" },
+    "day": { "type": "object", "default": {}, "about": "日の上限。無ければ上限なし" },
+    "month": { "type": "object", "default": {}, "about": "月の上限。無ければ上限なし" }
+  },
+  "body": [
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "今日使った分", "value": "USD {$props.usage.day.settled.usd}、回数 {$props.usage.day.settled.turns} (ほかに予約中の USD {$props.usage.day.reserved.usd})" },
+        { "label": "今日の上限", "value": "USD {$props.day.usd|or:上限なし}、回数 {$props.day.turns|or:上限なし}" },
+        { "label": "今月使った分", "value": "USD {$props.usage.month.settled.usd}、回数 {$props.usage.month.settled.turns} (ほかに予約中の USD {$props.usage.month.reserved.usd})" },
+        { "label": "今月の上限", "value": "USD {$props.month.usd|or:上限なし}、回数 {$props.month.turns|or:上限なし}" }
+      ]
+    }
+  ]
+}

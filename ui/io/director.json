@@ -1,0 +1,45 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "director",
+ "title": "案件",
+ "about": "目標ごとに、工程がどこまで進んだかを見ます。ここから工程は動かせません。",
+ "address": "/ui#director",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"case-blocked","why":"どの工程が何で止まっているかを、先に見ます。"},{"part":"case-list","why":"案件ごとの進み方を見比べます。"}],
+ "parts": ["case-blocked","case-list"],
+ "reads": [
+  {
+   "op": "cases.list",
+   "level": "read",
+   "about": "Director の案件と状態",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["200"]}},
+   "output": {
+    "cases": {"type":"array","text":"並び","required":true},
+    "cases[].case": {"type":"object","text":"組","required":true},
+    "cases[].case.goal": {"type":"string","text":"文字","required":true},
+    "cases[].case.id": {"type":"string","text":"文字","required":true},
+    "cases[].case.project": {"type":"string","text":"文字","required":true},
+    "cases[].case.title": {"type":"string","text":"文字","required":true},
+    "cases[].case.updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "cases[].steps[].blocked_reason": {
+     "type": ["string","null"],
+     "enum": ["run-missing","run-failed","human-decision","internal-note","not-recorded",null],
+     "text": "`run-missing` `run-failed` `human-decision` `internal-note` `not-recorded` (空あり)",
+     "required": true
+    },
+    "cases[].steps[].id": {"type":"string","text":"文字","required":true},
+    "cases[].steps[].kind": {"type":"string","enum":["plan","decompose","delegate","implement","review","confirm","complete"],"text":"`plan` `decompose` `delegate` `implement` `review` `confirm` `complete`","required":true},
+    "cases[].steps[].sequence": {"type":"integer","text":"整数","required":true},
+    "cases[].steps[].status": {"type":"string","enum":["pending","active","blocked","completed","cancelled"],"text":"`pending` `active` `blocked` `completed` `cancelled`","required":true},
+    "cases[].steps[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["止まっている工程はありません。","案件はまだありません。","工程はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","director_unavailable":"この Cc では、案件の記録を使えません。"},
+   "parts": ["case-blocked","case-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#director-case"]
+}

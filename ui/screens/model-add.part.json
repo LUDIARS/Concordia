@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "model-add",
+  "title": "モデルを足す所",
+  "body": [
+    {
+      "type": "fold",
+      "title": "モデルを足す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "provider",
+              "label": "AI",
+              "input": "select",
+              "required": true,
+              "value": "any",
+              "options": [
+                { "value": "any", "label": "どれでも" },
+                { "value": "claude", "label": "Claude" },
+                { "value": "codex", "label": "Codex" },
+                { "value": "gemini", "label": "Gemini" },
+                { "value": "grok", "label": "Grok" },
+                { "value": "gemma4-12", "label": "Gemma" }
+              ]
+            },
+            { "name": "model_id", "label": "渡す名前", "input": "text", "required": true, "max": 120, "hint": "AI の会社が出している名前を、そのまま入れます。" },
+            { "name": "label", "label": "見せる名前", "input": "text", "max": 120 },
+            { "name": "sort_order", "label": "並び順", "input": "number", "value": "0" }
+          ],
+          "submit": { "label": "足す", "op": "models.create", "look": "main", "done": "足しました。", "screen": "/settings" }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "session-run",
+ "title": "頼んだ仕事の答え",
+ "address": "/ui#session-run",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"session-run-answer","why":"答えの文を読み、GitHub の元の所で確かめます。"}],
+ "parts": ["session-run-answer","session-run-answer-text"],
+ "reads": [
+  {
+   "op": "session-runs.answer",
+   "level": "read",
+   "about": "頼んだ仕事の答えの文 (残っている物だけ)",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "answer.bytes": {"type":"integer","text":"整数","required":true},
+    "answer.cut": {"type":"boolean","text":"真偽","required":true},
+    "answer.text": {"type":"string","text":"文字","required":true},
+    "evidence": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "evidence.commit": {"type":"string","text":"文字","required":false},
+    "evidence.files.commit": {"type":"string","text":"文字","required":false},
+    "evidence.files.ref": {"type":"string","text":"文字","required":false},
+    "evidence.ref": {"type":"string","text":"文字","required":false},
+    "evidence.repository": {"type":"string","text":"文字","required":false}
+   },
+   "empty": [],
+   "errors": {
+    "session_runs_disabled": "この Cc は、クラウドに仕事を頼む機能を使わない設定です。",
+    "loopback_only": "ログインした管理者だけが見られます。",
+    "human_only": "人だけができます。",
+    "request_not_found": "その番号か合言葉の頼みはありません。打ち間違いか、期限が過ぎています。",
+    "answer_not_kept": "答えの文は残っていません。",
+    "ledger_unavailable": "仕事の記録を読めません。Cc の記録を確かめてください。"
+   },
+   "parts": ["session-run-answer"]
+  }
+ ],
+ "acts": [],
+ "links": ["#session-runs"]
+}

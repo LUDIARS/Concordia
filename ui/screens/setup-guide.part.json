@@ -1,0 +1,72 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "setup-guide",
+  "title": "AI の道具に入れる、スキルと設定の中身",
+  "own": true,
+  "reads": { "guide": { "op": "setup.guide", "input": { "provider": "{$state.provider}", "repo_path": "{$state.repo}" } } },
+  "state": { "provider": "claude-code", "repo": "" },
+  "words": {
+    "place": { "user-level": "自分の全部のリポジトリ", "per-repo": "このリポジトリだけ" },
+    "hook": { "requires-client-hook-support": "使える", "unsupported": "この AI では使えない" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "AI に頼む文",
+      "body": [
+        {
+          "type": "text",
+          "value": "「Concordia の {$reads.guide.url}/v1/setup につないで、install.skills の中身を、それぞれの target_path に書いてください。install.settings_merge.hooks は、今の設定を残したまま足してください。終わったら、skill_version を控えて、セッションを 1 回始め直してください。」"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "使う AI と、入れる所",
+      "body": [
+        {
+          "type": "filter",
+          "state": "provider",
+          "label": "使う AI",
+          "options": [
+            { "value": "claude-code", "label": "Claude Code" },
+            { "value": "gemini-cli", "label": "Gemini CLI" },
+            { "value": "codex-cli", "label": "Codex CLI" }
+          ]
+        },
+        { "type": "filter", "state": "repo", "label": "1 つのリポジトリだけに入れる時は、そのフォルダ", "as": "text" },
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "入れる所", "value": "{$reads.guide.placement|words:place}" },
+            { "label": "スキルの版", "value": "{$reads.guide.skill_version}" },
+            { "label": "フック", "value": "{$reads.guide.hook_support|words:hook}" },
+            { "label": "フックを書くファイル", "value": "{$reads.guide.hook_settings_target}" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "スキルの中身",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.guide.install.skills",
+          "key": "name",
+          "title": "{name}",
+          "empty": "配っているスキルはありません。",
+          "lines": ["{version} 版。入れる所 {target_path}"],
+          "body": [{ "type": "fold", "title": "中身", "body": [{ "type": "custom", "draw": "markdown", "with": { "text": "{content}" } }] }]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "フックの設定",
+      "body": [{ "type": "fold", "title": "設定に足す中身", "body": [{ "type": "text", "value": "{$reads.guide.install.settings_merge|json}" }] }]
+    },
+    { "type": "section", "title": "やり方", "body": [{ "type": "text", "value": "{$reads.guide.instructions}" }] }
+  ]
+}

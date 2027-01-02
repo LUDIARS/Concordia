@@ -1,0 +1,42 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "library",
+ "title": "メモリとスキルの整理",
+ "about": "置き場ごとのメモリとスキルを見直し、使わない物を退避します。C++ 版の Cc は各自の PC を読まないので、組織の辞書のスキルだけを出し、退避と整理は動きません。",
+ "address": "/ui#library",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"library-summary","why":"多すぎる物と、目次からもれた物に気付きます。"},{"part":"library-places","why":"見直す置き場を選びます。"}],
+ "parts": ["library-places","library-summary"],
+ "reads": [
+  {
+   "op": "library.list",
+   "level": "read",
+   "about": "メモリとスキルの置き場と、その中身の一覧",
+   "input": {},
+   "output": {
+    "findings[].level": {"type":"string","enum":["warn","info"],"text":"`warn` `info`","required":true},
+    "findings[].message": {"type":"string","text":"文字","required":true},
+    "sources[].blocks": {"type":"array","text":"並び","required":true},
+    "sources[].id": {"type":"string","text":"文字","required":true},
+    "sources[].indexBytes": {"type":"integer","text":"整数","required":false},
+    "sources[].indexLineCount": {"type":"integer","text":"整数","required":false},
+    "sources[].kind": {"type":"string","enum":["memory","skill"],"text":"`memory` `skill`","required":true},
+    "sources[].label": {"type":"string","text":"文字","required":true},
+    "sources[].sourceKind": {"type":"string","enum":["central-memory","project-memory","global-skill","project-skill"],"text":"`central-memory` `project-memory` `global-skill` `project-skill`","required":true},
+    "summary": {"type":"object","text":"組","required":true},
+    "summary.memoryBlocks": {"type":"integer","text":"整数","required":true},
+    "summary.skillBlocks": {"type":"integer","text":"整数","required":true},
+    "summary.totalBytes": {"type":"integer","text":"整数","required":true},
+    "summary.totalSources": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["気になる所はありません。","置き場がありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "note": "C++ 版の Cc は、各自の PC を読まない。返すのは、組織の辞書にあるスキルだけ。",
+   "parts": ["library-places","library-summary"]
+  }
+ ],
+ "acts": [],
+ "links": ["#library-place"]
+}

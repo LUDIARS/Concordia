@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-state-view",
+  "title": "AI が書いた今の様子の中身",
+  "props": { "state": { "type": "object" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "AI が書いた今の様子",
+      "body": [
+        {
+          "type": "detail",
+          "when": { "path": "$props.state.latest", "empty": false },
+          "rows": [
+            { "label": "書いた時刻", "value": "{$props.state.latest.ts|seconds|datetime}" },
+            { "label": "残りの作業", "value": "{$props.state.latest.payload.todos_summary}" },
+            { "label": "最近した事", "value": "{$props.state.latest.payload.recent_work}" },
+            { "label": "審査中の物", "value": "{$props.state.latest.payload.open_prs}" },
+            { "label": "マージしていないブランチ", "value": "{$props.state.latest.payload.unmerged_branches}" },
+            { "label": "触っているリポジトリ", "value": "{$props.state.latest.payload.active_repos}" },
+            { "label": "文脈の長さ", "value": "{$props.state.latest.payload.context_tokens}" },
+            { "label": "使った量", "value": "{$props.state.latest.payload.cost_tokens??$props.state.latest.payload.cost_usd}" },
+            { "label": "ひとこと", "value": "{$props.state.latest.payload.note}" }
+          ]
+        },
+        { "type": "text", "when": { "path": "$props.state.latest", "empty": true }, "value": "まだ書かれていません。セッションの画面から、書いてもらえます。", "tone": "soft" }
+      ]
+    }
+  ]
+}

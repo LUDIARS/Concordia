@@ -1,0 +1,42 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "rule-change-log",
+  "title": "ルールを足した・直した・外した記録",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": { "log": { "op": "chat-rules.log", "input": { "limit": 200 } } },
+  "state": { "action": "" },
+  "words": {
+    "action": { "add": "足した・直した・切り替えた", "remove": "外した", "error": "断った", "propose": "提案した", "fire": "動いた" },
+    "tone": { "error": "bad", "remove": "warn" },
+    "actor": { "human": "人", "system": "Cc" }
+  },
+  "body": [
+    {
+      "type": "filter",
+      "state": "action",
+      "label": "した事",
+      "all": "すべて",
+      "options": [{ "value": "add", "label": "足した・直した" }, { "value": "remove", "label": "外した" }, { "value": "error", "label": "断った" }]
+    },
+    {
+      "type": "list",
+      "from": "$reads.log.logs",
+      "key": "id",
+      "title": "{rule_id|or:ルール全体}",
+      "where": { "path": "action", "is": "{$state.action}" },
+      "empty": "記録はありません。",
+      "badges": [{ "value": "{action|words:action}", "tone": "{action|words:tone}" }],
+      "lines": ["{ts|seconds|datetime}、{actor|words:actor|or:Cc}", "{detail}"],
+      "body": [
+        {
+          "type": "link",
+          "when": { "path": "rule_id", "empty": false },
+          "label": "このルールを開く",
+          "emit": { "event": "open", "with": { "id": "{rule_id}" } }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-bot",
+  "title": "子会社の Bot を起こす・止める所",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "Bot",
+      "body": [
+        {
+          "type": "text",
+          "when": { "path": "$reads.one.subsidiary", "empty": false },
+          "value": [
+            { "when": { "path": "$reads.one.subsidiary.mode", "is": "desk" }, "value": "窓口は、本社の Bot が受けます。" },
+            { "when": { "path": "$reads.one.subsidiary.running", "is": true }, "value": "動いています。" },
+            "動いていません。"
+          ]
+        },
+        {
+          "type": "row",
+          "when": { "path": "$reads.one.subsidiary.mode", "is": "subsidiary" },
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "$reads.one.subsidiary.running", "is": false },
+              "label": "起こす",
+              "op": "subsidiaries.start",
+              "input": { "id": "{$props.id}" },
+              "confirm": "この子会社の Bot を起こし、受付を始めます。",
+              "done": "起こしました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$reads.one.subsidiary.running", "is": true },
+              "label": "起こし直す",
+              "op": "subsidiaries.restart",
+              "input": { "id": "{$props.id}" },
+              "confirm": "この子会社の Bot を起こし直します。短い間、受付が止まります。",
+              "done": "起こし直しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$reads.one.subsidiary.running", "is": true },
+              "label": "止める",
+              "op": "subsidiaries.stop",
+              "input": { "id": "{$props.id}" },
+              "look": "danger",
+              "confirm": "この子会社の Bot を止めます。依頼を受けなくなります。",
+              "done": "止めました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

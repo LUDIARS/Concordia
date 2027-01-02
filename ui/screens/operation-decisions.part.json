@@ -1,0 +1,78 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "operation-decisions",
+  "title": "答えを待っている運営の判断",
+  "own": true,
+  "props": { "run": { "type": "text", "default": "", "about": "渡すと、この実行の判断だけにする" } },
+  "emits": { "run": ["id"], "reply": ["run", "execution"], "job": ["request"] },
+  "reads": { "waiting": { "op": "ana.decisions" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "あなたが答える物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.waiting.decisions",
+          "key": "id",
+          "where": [{ "path": "canAnswer", "is": true }, { "path": "run", "is": "{$props.run}" }],
+          "sort": [{ "by": "expiresAt" }],
+          "empty": "あなたの答えを待っている物はありません。",
+          "lines": ["{title}、{project}"],
+          "body": [
+            {
+              "type": "part",
+              "part": "operation-decision",
+              "with": { "decision": "{$item}", "verified": "{$reads.waiting.viewer.verified}" },
+              "on": {
+                "reply": { "emit": { "event": "reply", "with": { "run": "{$event.run}", "execution": "{$event.execution}" } } },
+                "job": { "emit": { "event": "job", "with": { "request": "{$event.request}" } } }
+              }
+            },
+            {
+              "type": "link",
+              "when": { "path": "$props.run", "empty": true },
+              "label": "この実行の経過を見る",
+              "emit": { "event": "run", "with": { "id": "{run}" } }
+            }
+          ],
+          "title": "{command}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "ほかの人が答える物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.waiting.decisions",
+          "key": "id",
+          "where": [{ "path": "canAnswer", "is": false }, { "path": "run", "is": "{$props.run}" }],
+          "sort": [{ "by": "expiresAt" }],
+          "empty": "ありません。",
+          "lines": ["{title}、{project}"],
+          "body": [
+            {
+              "type": "part",
+              "part": "operation-decision",
+              "with": { "decision": "{$item}", "verified": "{$reads.waiting.viewer.verified}" },
+              "on": {
+                "reply": { "emit": { "event": "reply", "with": { "run": "{$event.run}", "execution": "{$event.execution}" } } },
+                "job": { "emit": { "event": "job", "with": { "request": "{$event.request}" } } }
+              }
+            },
+            {
+              "type": "link",
+              "when": { "path": "$props.run", "empty": true },
+              "label": "この実行の経過を見る",
+              "emit": { "event": "run", "with": { "id": "{run}" } }
+            }
+          ],
+          "title": "{command}"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-prs",
+  "title": "セッションのブランチの審査",
+  "about": "同じブランチの物を出す。main などは、ほかの人の物も混ざるので出さない",
+  "props": { "id": { "type": "text" } },
+  "reads": { "talk": { "op": "session-talk.get", "input": { "id": "{$props.id}" } }, "prs": { "op": "prs.local" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "審査",
+      "body": [
+        {
+          "type": "list",
+          "when": [{ "path": "$reads.talk.session.branch", "empty": false }, { "path": "$reads.talk.session.branch", "notIn": ["main", "master", "develop"] }],
+          "from": "$reads.prs.pull_requests",
+          "key": "id",
+          "where": { "path": "headRef", "is": "{$reads.talk.session.branch}" },
+          "empty": "このブランチの審査はありません。",
+          "title": "#{number} {title}",
+          "lines": ["{repository}、{headRef}"],
+          "badges": [{ "value": "{status}" }, { "value": "{checkStatus}" }]
+        },
+        {
+          "type": "text",
+          "when": { "path": "$reads.talk.session.branch", "in": ["main", "master", "develop"] },
+          "value": "共通のブランチ ({$reads.talk.session.branch}) なので、ほかの人の審査と分けられません。PR の一覧で見てください。",
+          "tone": "soft"
+        },
+        { "type": "text", "when": { "path": "$reads.talk.session.branch", "empty": true }, "value": "セッションのブランチが分からないので、審査を絞れません。", "tone": "soft" },
+        { "type": "text", "when": { "path": "$reads.prs.configured", "is": false }, "tone": "soft", "value": "Revisor は、まだつないでいません。" }
+      ]
+    }
+  ]
+}

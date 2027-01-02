@@ -1,0 +1,104 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "library-blocks",
+  "title": "置き場の中のメモリとスキル",
+  "own": true,
+  "props": { "source": { "type": "text" } },
+  "emits": { "open": ["path"] },
+  "reads": { "library": { "op": "library.list", "input": { "source": "{$props.source}" } } },
+  "state": { "find": "" },
+  "words": { "move": { "move-and-deindex": "退避して、目次の行も消します。", "deindex-only": "目次の行だけを消します。", "move": "退避します。" } },
+  "body": [
+    { "type": "filter", "state": "find", "label": "名前で探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.library.sources",
+      "key": "id",
+      "empty": "この置き場はありません。",
+      "title": "{label}",
+      "body": [
+        {
+          "type": "list",
+          "from": "blocks",
+          "key": "id",
+          "where": { "path": "title", "has": "{$state.find}" },
+          "empty": "当たる物はありません。",
+          "title": "{title}",
+          "badges": [
+            { "value": "目次にだけある", "tone": "warn", "when": { "path": "flags.orphanIndex", "is": true } },
+            { "value": "目次に無い", "tone": "warn", "when": { "path": "flags.orphanFile", "is": true } },
+            { "value": "同じ名前がある", "tone": "bad", "when": { "path": "flags.duplicateName", "is": true } },
+            { "value": "大きい", "tone": "warn", "when": { "path": "flags.oversize", "is": true } },
+            { "value": "古い", "tone": "soft", "when": { "path": "flags.stale", "is": true } },
+            { "value": "中身に注意", "tone": "bad", "when": { "path": "flags.poison", "empty": false } }
+          ],
+          "lines": [
+            { "value": "{description}", "when": { "path": "description", "empty": false } },
+            { "value": "{name}、{size_bytes|number} バイト、{line_count} 行、{mtime|seconds|date}", "when": { "path": "flags.orphanIndex", "not": "true" } }
+          ],
+          "body": [
+            { "type": "link", "when": { "path": "flags.orphanIndex", "not": "true" }, "label": "中身を見る", "emit": { "event": "open", "with": { "path": "{relPath}" } } },
+            {
+              "type": "fold",
+              "title": "退避する",
+              "body": [
+                {
+                  "type": "action",
+                  "label": "何が起きるかを見る",
+                  "op": "library.archive",
+                  "input": { "blocks": [{ "sourceId": "{sourceId}", "name": "{name}" }], "apply": false },
+                  "done": "まだ何も変えていません。",
+                  "show": [
+                    {
+                      "type": "list",
+                      "from": "$result.items",
+                      "key": "blockId",
+                      "empty": "退避する物はありません。",
+                      "title": "{name}",
+                      "badges": [
+                        {
+                          "value": [{ "when": { "path": "ok", "is": true }, "value": "できます" }, "できません"],
+                          "tone": [{ "when": { "path": "ok", "is": true }, "value": "good" }, "bad"]
+                        }
+                      ],
+                      "lines": ["{action|words:move}", { "value": "{warnings|join}", "tone": "warn", "when": { "path": "warnings", "empty": false } }]
+                    }
+                  ]
+                },
+                {
+                  "type": "form",
+                  "fields": [{ "name": "reason", "label": "退避する訳", "input": "text", "max": 500, "hint": "控えに残ります。" }],
+                  "submit": {
+                    "label": "退避する",
+                    "op": "library.archive",
+                    "input": { "blocks": [{ "sourceId": "{sourceId}", "name": "{name}" }], "apply": true },
+                    "look": "danger",
+                    "confirm": "「{title}」を退避の置き場へ移します。AI は読まなくなります。中身は消えず、あとで戻せます。",
+                    "done": "退避しました。",
+                    "show": [
+                      {
+                        "type": "list",
+                        "from": "$result.items",
+                        "key": "blockId",
+                        "empty": "退避する物はありません。",
+                        "title": "{name}",
+                        "badges": [
+                          {
+                            "value": [{ "when": { "path": "ok", "is": true }, "value": "できます" }, "できません"],
+                            "tone": [{ "when": { "path": "ok", "is": true }, "value": "good" }, "bad"]
+                          }
+                        ],
+                        "lines": ["{action|words:move}", { "value": "{warnings|join}", "tone": "warn", "when": { "path": "warnings", "empty": false } }]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

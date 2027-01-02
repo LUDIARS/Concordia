@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "task-counts",
+  "title": "タスクの数",
+  "reads": { "tasks": { "op": "taskflow.overview" } },
+  "body": [
+    {
+      "type": "row",
+      "when": { "path": "$reads.tasks.fetched_at", "empty": false },
+      "body": [
+        { "type": "stat", "label": "全部", "value": "{$reads.tasks.counts.total}" },
+        { "type": "stat", "label": "まだ", "value": "{$reads.tasks.counts.pending}" },
+        { "type": "stat", "label": "担当中", "value": "{$reads.tasks.counts.delegated}", "tone": "accent" },
+        { "type": "stat", "label": "済んだ", "value": "{$reads.tasks.counts.done}", "tone": "good" },
+        { "type": "stat", "label": "やめた", "value": "{$reads.tasks.counts.cancelled}", "tone": "soft" },
+        { "type": "stat", "label": "自動テスト失敗", "value": "{$reads.tasks.counts.ci_failure}" },
+        { "type": "stat", "label": "自動テスト中", "value": "{$reads.tasks.counts.ci_pending}" }
+      ]
+    }
+  ]
+}

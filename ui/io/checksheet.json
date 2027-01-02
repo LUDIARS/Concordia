@@ -1,0 +1,77 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "checksheet",
+ "title": "確認チェックシート",
+ "about": "朝の棚卸しが見つけた、人の確認を待つタスクです。",
+ "address": "/ui#checksheet",
+ "menu": false,
+ "own": true,
+ "state": {"date":"","project":""},
+ "needs": [{"part":"checksheet-day","why":"その日に人が確かめる物が、どのプロジェクトにあるかを見ます。"},{"part":"checksheet-items","why":"動いたかどうかを人が確かめて、結果を残します。"}],
+ "parts": ["checksheet-day","checksheet-items","checksheet-problem"],
+ "reads": [
+  {
+   "op": "checksheet.get",
+   "level": "read",
+   "about": "確認チェックシートの 1 日分 (プロジェクトごとの件数)",
+   "input": {"date":{"type":"string","minLength":10,"maxLength":10,"required":false,"from":["{$props.date}"]}},
+   "output": {
+    "sheet": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "sheet.date": {"type":"string","text":"文字","required":false},
+    "sheet.discoveryFailed": {"type":"boolean","text":"真偽","required":false},
+    "sheet.projects[].error": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "sheet.projects[].id": {"type":"integer","text":"整数","required":false},
+    "sheet.projects[].total": {"type":"integer","text":"整数","required":false},
+    "sheet.status": {"type":"string","enum":["ready","scanning","interrupted"],"text":"`ready` `scanning` `interrupted`","required":false}
+   },
+   "empty": ["確かめる物はありません。"],
+   "errors": {},
+   "parts": ["checksheet-day"]
+  },
+  {
+   "op": "checksheet.items",
+   "level": "read",
+   "about": "確認チェックシートの項目。25 件ずつで、page は 0 から",
+   "input": {
+    "date": {"type":"string","minLength":1,"maxLength":10,"required":true,"from":["{$props.date}"]},
+    "project": {"type":"string","minLength":1,"maxLength":16,"required":true,"from":["{$props.project}"]},
+    "page": {"type":"string","minLength":1,"maxLength":15,"required":false,"from":["{$state.page}"]}
+   },
+   "output": {
+    "items[].note": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].outcome": {"type":["string","null"],"enum":["queued","done","problem","changed","unknown",null],"text":"`queued` `done` `problem` `changed` `unknown` (空あり)","required":true},
+    "items[].prs": {"type":"array","text":"文字の並び","required":true},
+    "items[].prs[]": {"type":"string","text":"文字","required":true},
+    "items[].revision": {"type":"string","text":"文字","required":true},
+    "items[].taskId": {"type":"string","text":"文字","required":true},
+    "items[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["この頁に、確かめる物はありません。"],
+   "errors": {},
+   "parts": ["checksheet-items"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "checksheet.submit",
+   "level": "human",
+   "about": "確認の結果を送る。selections は [{taskId, revision, action, note}]",
+   "input": {
+    "date": {"type":"string","minLength":1,"maxLength":10,"required":true,"from":["{$props.date}"]},
+    "project": {"type":"string","minLength":1,"maxLength":16,"required":true,"from":["{$props.project}"]},
+    "selections": {
+     "required": true,
+     "from": [
+      "[{\"taskId\":\"{taskId}\",\"revision\":\"{revision}\",\"action\":\"confirmed\",\"note\":\"\"}]",
+      "[{\"taskId\":\"{$props.item.taskId}\",\"revision\":\"{$props.item.revision}\",\"action\":\"problem\",\"note\":\"{$state.note}\"}]"
+     ]
+    }
+   },
+   "confirm": true,
+   "output": {"accepted":{"type":"integer","text":"整数","required":true}},
+   "errors": {},
+   "parts": ["checksheet-items","checksheet-problem"]
+  }
+ ],
+ "links": ["#checksheet"]
+}

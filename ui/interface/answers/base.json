@@ -1,0 +1,69 @@
+{
+  "cards.list": {
+    "output": { "cards": [{
+      "id": "text", "source_kind": "text", "source_key": "text", "card_kind": "=human_judgment|human_action", "summary": "text", "human_action": "text?", "session_id": "text?", "project": "text?", "link": "text?",
+      "state": "=open|closed|discarded", "raised_at": "ms", "closed_at": "ms?", "close_reason": "text?", "discarded_at": "ms?", "discard_reason": "text?", "priority": "=high|normal|low", "assignee": "text?", "remind_at": "iso?", "reminder_text": "text?",
+      "card_group": "text?", "triaged_by": "text?", "triaged_at": "ms?", "owner_user_id": "text?", "created_at": "ms", "updated_at": "ms",
+      "answer": { "kind": "=text|options|none", "who?": "text", "why?": "text", "options?": [{ "label": "text", "confirm?": "text" }] }
+    }] }
+  },
+  "cards.answer": {
+    "output": { "ok": "flag", "answer_id?": "text", "answered_at?": "iso", "answer_text?": "text" },
+    "errors": ["owner_only", "card_not_open", "card_not_found", "not_nexus_card"]
+  },
+  "cards.triage": { "output": { "card": { "id": "text", "priority": "=high|normal|low", "assignee": "text?", "remind_at": "iso?" } }, "errors": ["card_closed", "not_found"] },
+  "cards.done": { "output": { "card": { "id": "text", "state": "=open|closed" } }, "errors": ["card_closed", "not_found", "resolve_at_source"] },
+  "events.list": {
+    "output": {
+      "events": [{
+        "id": "text", "at": "ms", "exact": "flag",
+        "kind": "=session.started|session.ended|session.lost|pr.merged|service.stopped|service.unreachable|service.recovered|card.raised|card.closed|loop.moved|guard.denied|guard.warned",
+        "origin": "=nexus|cloud|github|revisor|excubitor|hub|cards|loops|hooks", "project": "text?", "site": "text?", "subject": "text", "title": "text?", "detail": "any"
+      }],
+      "cursor": "text", "more": "flag", "continued": "flag", "keepDays": "integer",
+      "sources": [{ "origin": "=nexus|cloud|github|revisor|excubitor|hub|cards|loops|hooks", "state": "=on|off|not_granted|not_yours|unreadable", "grant": "text", "kinds": ["text"] }]
+    },
+    "errors": ["event_feed_unavailable"]
+  },
+  "sessions.list": {
+    "output": {
+      "active": [{ "id": "text", "provider": "text", "repo_path": "text", "host": "text", "status": "=active|lost|ended", "last_seen_at": "sec", "metadata": { "project?": "text", "source": "text", "nexus": { "site_id": "text", "state": "text", "environment": "text", "lictor": "any", "task_keys": ["text"], "pr_url": "text?", "received_at": "iso", "stale": "flag" } } }],
+      "lost": [{ "id": "text", "provider": "text", "repo_path": "text", "host": "text", "status": "=active|lost|ended", "last_seen_at": "sec", "metadata": { "project?": "text", "source": "text", "nexus": { "site_id": "text", "state": "text", "environment": "text", "lictor": "any", "task_keys": ["text"], "pr_url": "text?", "received_at": "iso", "stale": "flag" } } }],
+      "recent_ended": [{ "id": "text", "provider": "text", "repo_path": "text", "host": "text", "status": "=active|lost|ended", "last_seen_at": "sec", "metadata": { "project?": "text", "source": "text", "nexus": { "site_id": "text", "state": "text", "environment": "text", "lictor": "any", "task_keys": ["text"], "pr_url": "text?", "received_at": "iso", "stale": "flag" } } }],
+      "repos": [{ "key": "text", "count": "integer" }]
+    },
+    "errors": ["nexus_unavailable"]
+  },
+  "loops.list": {
+    "output": {
+      "view": "=items|counts", "maySeeItems": "flag", "now": "ms",
+      "loops": [{
+        "id": "text", "title": "text", "steps": [{ "label": "text", "code": "text", "next": "text" }], "person?": "integer", "ordered": "flag", "lapUnit": "text", "lapAbout": "text", "back": "text", "source": "text",
+        "link?": { "href": "text", "label": "text", "item": "text" }, "warning?": "text", "detour?": { "from": "integer", "to": "integer", "label": "text" }, "counts": ["integer"],
+        "items": [{ "key": "text", "project": "text", "label": "text", "step": "integer?", "code": "text", "condition": "=human|late|moving|unknown|resting", "who": "text", "what": "text", "lap": "integer", "lapCountedHere": "flag", "enteredAt": "ms?", "enteredExactly": "flag", "dueAt": "ms?" }],
+        "used": "flag", "readable": "flag", "readAt": "ms?"
+      }],
+      "paths": [{ "id": "text", "title": "text", "steps": [{ "label": "text", "code": "text", "next": "text" }], "person?": "integer", "counts": ["integer"], "asides": [{ "label": "text", "count": "integer" }], "used": "flag", "readable": "flag", "readAt": "ms?" }]
+    },
+    "errors": ["loops_unavailable"]
+  },
+  "fronts.list": {
+    "output": {
+      "contract": "text", "url": "text", "connector": { "url": "text", "clientId": "text" }, "me": "text?", "grants": ["text"],
+      "fronts": [{ "id": "text", "name": "text", "kind": "=artifact|site|relay", "owner": "text", "shared": "flag", "origin": "text?", "redirect": "text?", "grants": ["text"], "state": "=waiting|approved|stopped", "keyed": "flag", "createdAt": "iso", "decidedBy": "text?", "decidedAt": "iso?" }],
+      "connections": [{ "id": "text", "user": "text", "front": "text", "name": "text", "kind": "=artifact|site|relay", "origin": "text?", "page": "text?", "selfDeclared": "flag", "grants": ["text"], "connectedAt": "iso", "lastSeenAt": "iso", "state": "=live|recent|idle" }],
+      "ended": [{ "id": "text", "user": "text", "name": "text?", "connectedAt": "iso", "endedAt": "iso", "reason": "text", "by": "text" }],
+      "people": [{ "user": "text", "passes": "integer", "lastUsedAt": "iso?" }],
+      "drafts": [{ "id": "text", "front": "text", "name": "text?", "user": "text", "body": "any", "state": "=open|adopted|declined", "problems": "integer", "createdAt": "iso", "decidedBy": "text?", "decidedAt": "iso?", "uid": "text?", "rev": "integer?" }],
+      "now": "iso"
+    },
+    "errors": ["not_found"]
+  },
+  "fronts.register": { "output": { "front": { "id": "text", "state": "=waiting|approved|stopped" } }, "errors": ["cernere_login_required", "too_many_fronts", "invalid_body"] },
+  "fronts.approve": { "output": { "ok": "flag" }, "errors": ["cernere_login_required", "not_found_or_done"] },
+  "fronts.stop": { "output": { "ok": "flag" }, "errors": ["cernere_login_required", "not_found_or_done"] },
+  "fronts.key": { "output": { "key": "text" }, "errors": ["cernere_login_required", "not_found_or_done"], "note": "鍵の平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。" },
+  "connections.disconnect": { "output": { "ok": "flag" }, "errors": ["cernere_login_required", "not_found_or_done"] },
+  "drafts.adopt": { "output": { "ok": "flag", "uid": "text", "rev": "integer" }, "errors": ["cernere_login_required", "not_found_or_done", "has_problems", "workflows_not_open"] },
+  "drafts.decline": { "output": { "ok": "flag" }, "errors": ["cernere_login_required", "not_found_or_done"] }
+}

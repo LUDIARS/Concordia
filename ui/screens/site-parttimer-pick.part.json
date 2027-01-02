@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "site-parttimer-pick",
+  "title": "拠点を選ぶ所",
+  "own": true,
+  "props": { "site": { "type": "text", "default": "" } },
+  "emits": { "pick": ["site"] },
+  "reads": { "sites": { "op": "federation.sites" } },
+  "state": { "site": "{$props.site}" },
+  "body": [
+    {
+      "type": "filter",
+      "state": "site",
+      "label": "拠点",
+      "as": "select",
+      "all": "選んでください",
+      "optionsFrom": { "from": "$reads.sites.sites", "value": "{site_id}", "label": "{name??site_id}" },
+      "emit": { "event": "pick", "with": { "site": "{$state.site}" } }
+    }
+  ]
+}

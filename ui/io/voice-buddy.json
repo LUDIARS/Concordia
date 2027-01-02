@@ -1,0 +1,46 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "voice-buddy",
+ "title": "イオ",
+ "about": "声で話す AI の様子です。声で話すのは、マイクとスピーカーが要るので、今の画面で行います。イオは手元の PC で動くので、C++ 版の Cc ではつながりません。",
+ "address": "/ui#voice-buddy",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"voice-state","why":"聞いているかと、出そうとしている依頼を見ます。"}],
+ "parts": ["voice-state","voice-state-view"],
+ "reads": [
+  {
+   "op": "io.status",
+   "level": "read",
+   "about": "イオ (声で話す AI) の様子",
+   "planned": {"route":"GET /v1/io/status","why":"イオは手元の PC で動く別のサービスで、C++ 版の Cc はまだつないでいない。"},
+   "input": {},
+   "output": {
+    "audio_source": {"type":"string","enum":["device","remote"],"text":"`device` `remote`","required":true},
+    "avatar": {"type":"string","enum":["sleeping","listening","thinking","speaking","confirming","unavailable"],"text":"`sleeping` `listening` `thinking` `speaking` `confirming` `unavailable`","required":true},
+    "persona.source": {"type":"string","enum":["histrio","fallback"],"text":"`histrio` `fallback`","required":true},
+    "proposal_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "wake_names": {"type":"array","text":"文字の並び","required":true}
+   },
+   "empty": [],
+   "errors": {"io_unconfigured":"この Cc は、イオとつながっていません。"},
+   "parts": ["voice-state"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "io.cancel",
+   "level": "human",
+   "about": "イオが読み上げて確かめている依頼を、出さない",
+   "planned": {"route":"POST /v1/io/proposals/:id/cancel","why":"イオは手元の PC で動く別のサービスで、C++ 版の Cc はまだつないでいない。"},
+   "input": {"id":{"type":"string","maxLength":40,"required":true,"from":["{$props.io.proposal_id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"io_unconfigured":"この Cc は、イオとつながっていません。","invalid_proposal_id":"この依頼は、もうありません。"},
+   "note": "行えた時の答えは 204 で、中身が無い。",
+   "parts": ["voice-state-view"]
+  }
+ ],
+ "links": ["/voice"]
+}

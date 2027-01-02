@@ -1,0 +1,102 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "rule-edit",
+  "title": "ルールを直す所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "rules": { "op": "chat-rules.list" }, "kinds": { "op": "chat-rules.event-kinds" }, "companies": { "op": "subsidiaries.list" } },
+  "words": {
+    "event": {
+      "*": "どの出来事でも",
+      "session.started": "走行が始まった",
+      "session.ended": "走行が終わった",
+      "session.lost": "走行が途絶えた",
+      "session.event": "走行で何かが起きた",
+      "chat.posted": "チャットに投稿があった",
+      "task.enqueued": "作業が列に入った",
+      "skill.snapshot": "スキルが変わった",
+      "report.generated": "報告ができた",
+      "rule.changed": "ルールが変わった",
+      "service.event": "サービスで何かが起きた"
+    }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.rules.rules",
+      "key": "id",
+      "title": "今の版は {revision} です",
+      "where": [{ "path": "id", "is": "{$props.id}" }, { "path": "execution_mode", "is": "legacy-observe" }, { "path": "removed_at", "is": "" }],
+      "empty": "ここで直せるのは、投稿しないルールだけです。",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "description", "label": "説明", "input": "text", "max": 1000, "blank": null, "value": "{$item.description}" },
+            {
+              "name": "trigger_type",
+              "label": "きっかけ",
+              "input": "select",
+              "required": true,
+              "value": "{$item.trigger_type}",
+              "options": [{ "value": "tick", "label": "決まった間隔" }, { "value": "event", "label": "出来事" }]
+            },
+            {
+              "name": "tick_sec",
+              "label": "間隔 (秒)",
+              "input": "number",
+              "required": true,
+              "when": { "path": "$input.trigger_type", "is": "tick" },
+              "value": "{$item.tick_sec}",
+              "hint": "5 から 86400 まで"
+            },
+            {
+              "name": "event_kind",
+              "label": "どの出来事か",
+              "input": "select",
+              "required": true,
+              "when": { "path": "$input.trigger_type", "is": "event" },
+              "value": "{$item.event_kind}",
+              "optionsFrom": { "from": "$reads.kinds.event_kinds", "value": "{value}", "label": "{value|words:event}" }
+            },
+            { "name": "instructions", "label": "何をするか", "input": "textarea", "required": true, "max": 4000, "value": "{$item.instructions}" },
+            {
+              "name": "target",
+              "label": "投稿先",
+              "input": "select",
+              "blank": null,
+              "value": "{$item.target}",
+              "options": [
+                { "value": "chitchat", "label": "雑談" },
+                { "value": "consultation", "label": "相談" },
+                { "value": "報告", "label": "報告" },
+                { "value": "ぼやき", "label": "ぼやき" },
+                { "value": "system", "label": "システム" },
+                { "value": "genius", "label": "Genius" }
+              ]
+            },
+            { "name": "cooldown_sec", "label": "次まで空ける時間 (秒)", "input": "number", "value": "{$item.cooldown_sec}", "hint": "0 から 86400 まで" },
+            {
+              "name": "subsidiary_id",
+              "label": "持ち主の子会社",
+              "input": "select",
+              "blank": null,
+              "value": "{$item.subsidiary_id}",
+              "optionsFrom": { "from": "$reads.companies.subsidiaries", "value": "{id}", "label": "{display_name}" },
+              "hint": "選ばなければ、本社の物になります。"
+            }
+          ],
+          "submit": {
+            "label": "保存する",
+            "op": "chat-rules.edit",
+            "input": { "id": "{id}", "expected_revision": "{revision}" },
+            "look": "main",
+            "confirm": "ルール「{$props.id}」を直して、新しい版にします。",
+            "done": "保存しました。"
+          }
+        }
+      ]
+    }
+  ]
+}

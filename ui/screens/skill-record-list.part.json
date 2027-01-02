@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "skill-record-list",
+  "title": "リポジトリごとのスキルの記録",
+  "own": true,
+  "emits": { "open": ["repo", "skill"] },
+  "reads": { "skills": { "op": "skills.records" } },
+  "state": { "find": "" },
+  "body": [
+    { "type": "filter", "state": "find", "label": "リポジトリの場所で探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.skills.skills",
+      "key": "id",
+      "where": { "path": "repo_path", "has": "{$state.find}" },
+      "empty": "スキルの記録はありません。セッションのフックが、起動した時に送ってきます。",
+      "title": "{skill_name}",
+      "badges": [
+        { "value": "危なさ {poison_score}", "tone": [{ "when": { "path": "poison_reasons", "empty": false }, "value": "warn" }, "good"] },
+        { "value": "育ち {growth_score}", "tone": "accent" }
+      ],
+      "lines": [
+        "{repo_path}",
+        "{ts|seconds|datetime}、{size_bytes|number} バイト、{line_count} 行",
+        { "value": "{poison_reasons|join|truncate:120}", "tone": "warn", "when": { "path": "poison_reasons", "empty": false } }
+      ],
+      "body": [{ "type": "link", "label": "くわしく見る", "emit": { "event": "open", "with": { "repo": "{repo_path}", "skill": "{skill_name}" } } }]
+    }
+  ]
+}

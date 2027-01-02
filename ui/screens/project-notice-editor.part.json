@@ -1,0 +1,24 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-notice-editor",
+  "title": "プロジェクト 1 件の知らせの設定",
+  "own": true,
+  "props": { "code": { "type": "text", "about": "プロジェクトの略称" } },
+  "reads": { "all": { "op": "projects.settings" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.all.entries",
+      "key": "code",
+      "where": { "path": "code", "is": "{$props.code}" },
+      "empty": "このプロジェクトは見つかりません。",
+      "title": "{code}: {project}",
+      "body": [
+        { "type": "part", "part": "project-deploy-notice", "with": { "entry": "{$item}" } },
+        { "type": "part", "part": "project-release-notice", "with": { "entry": "{$item}" } },
+        { "type": "part", "part": "project-notice-extra", "with": { "entry": "{$item}" } }
+      ]
+    }
+  ]
+}

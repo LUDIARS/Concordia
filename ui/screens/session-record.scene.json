@@ -1,0 +1,17 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "session-record",
+  "title": "セッションの作業の記録",
+  "about": "記録はセッションの動いている PC にあるので、C++ 版の Cc では出ません。",
+  "state": { "id": "" },
+  "needs": [{ "part": "session-progress", "why": "どこまで進んだかと、止まった訳を見ます。" }, { "part": "session-transcript", "why": "何をしたかを、後からたどります。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "会話へ戻る", "go": "session", "with": { "id": "{$state.id}" } }] },
+    { "type": "part", "part": "session-head", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-progress", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-state", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-transcript", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-events", "with": { "id": "{$state.id}" } }
+  ]
+}

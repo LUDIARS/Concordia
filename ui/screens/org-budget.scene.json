@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "org-budget",
+  "title": "AI の予算",
+  "about": "会社の鍵で呼ぶ AI の上限です。組織と Cc 自身の、どちらかが足りなければ止まります。日と月は日本の時刻で区切ります。",
+  "needs": [
+    { "part": "budget-switch", "why": "会社の AI を、全部止めるか動かします。" },
+    { "part": "budget-org", "why": "会社の上限と、使った分を見ます。" },
+    { "part": "budget-self", "why": "Cc 自身の上限を見ます。" }
+  ],
+  "own": true,
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "使った記録", "go": "org-budget-records" },
+        { "type": "link", "label": "会社ごと", "go": "org-budget-companies" },
+        { "type": "link", "label": "人ごと", "go": "org-budget-people" },
+        { "type": "link", "label": "ID を隠す鍵", "go": "org-budget-keys" }
+      ]
+    },
+    { "type": "part", "part": "budget-switch" },
+    { "type": "part", "part": "budget-org" },
+    { "type": "part", "part": "budget-self" },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/org-budget" }] }
+  ]
+}

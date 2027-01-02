@@ -1,0 +1,76 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "dictionary-item",
+ "title": "辞書の 1 件",
+ "address": "/ui#dictionary-item",
+ "menu": false,
+ "own": false,
+ "state": {"kind":"","name":""},
+ "needs": [{"part":"dictionary-content","why":"何が書いてあるかを読み、困った時は前の版に戻します。"},{"part":"dictionary-item-sites","why":"新しい版が行き渡ったかを見ます。"}],
+ "parts": ["dictionary-content","dictionary-item-sites"],
+ "reads": [
+  {
+   "op": "dictionary.get",
+   "level": "read",
+   "about": "辞書の 1 件の中身と版の履歴",
+   "input": {"kind":{"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.kind}"]},"name":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.name}"]}},
+   "output": {
+    "item.content": {"type":"string","text":"文字","required":true},
+    "item.created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "item.executable": {"type":"boolean","text":"真偽","required":true},
+    "item.kind": {"type":"string","enum":["hook","inject","rule","setting","skill","template","tool"],"text":"`hook` `inject` `rule` `setting` `skill` `template` `tool`","required":true},
+    "item.removed": {"type":"boolean","text":"真偽","required":true},
+    "item.size_bytes": {"type":"integer","text":"整数","required":true},
+    "item.summary": {"type":"string","text":"文字","required":true},
+    "item.title": {"type":"string","text":"文字","required":true},
+    "item.version": {"type":"integer","text":"整数","required":true},
+    "versions[].actor": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "versions[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "versions[].kind": {"type":"string","enum":["hook","inject","rule","setting","skill","template","tool"],"text":"`hook` `inject` `rule` `setting` `skill` `template` `tool`","required":true},
+    "versions[].note": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "versions[].removed": {"type":"boolean","text":"真偽","required":true},
+    "versions[].version": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": [],
+   "errors": {"dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","not_found":"見つかりません。"},
+   "parts": ["dictionary-content"]
+  },
+  {
+   "op": "dictionary.installs",
+   "level": "read",
+   "about": "誰がどの版を入れているか",
+   "input": {"kind":{"type":"string","minLength":1,"maxLength":20,"required":false,"from":["{$props.kind}"]},"name":{"type":"string","minLength":1,"maxLength":200,"required":false,"from":["{$props.name}"]}},
+   "output": {
+    "sites[].items[].declined_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sites[].items[].declined_version": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "sites[].items[].installed_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "sites[].items[].installed_version": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "sites[].items[].name": {"type":"string","text":"文字","required":true},
+    "sites[].items[].state": {"type":"string","enum":["current","outdated","orphaned","declined","removed"],"text":"`current` `outdated` `orphaned` `declined` `removed`","required":true},
+    "sites[].name": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sites[].site_id": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["まだ、だれも返事をしていません。"],
+   "errors": {"dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["dictionary-item-sites"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "dictionary.restore",
+   "level": "human",
+   "about": "前の版へ戻す",
+   "input": {
+    "kind": {"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.kind}"]},
+    "name": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.name}"]},
+    "version": {"type":"integer","minimum":1,"maximum":1000000,"required":true,"from":["{version}"]},
+    "expected_version": {"type":"integer","minimum":0,"maximum":1000000,"required":true,"from":["{$reads.one.item.version}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","version_conflict":"ほかの人が先に新しい版を出しました。読み直してください。","edit_elsewhere":"この物は、元の画面で直します。","version_not_found":"この版は残っていません。"},
+   "parts": ["dictionary-content"]
+  }
+ ],
+ "links": ["#dictionary","#dictionary-changes"]
+}

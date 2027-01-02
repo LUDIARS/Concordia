@@ -1,0 +1,78 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "inject-version",
+ "title": "差し込みの文の版",
+ "address": "/ui#inject-version",
+ "menu": false,
+ "own": true,
+ "state": {"id":"","version":""},
+ "needs": [{"part":"inject-version","why":"何が変わったかを読んでから、戻すかを決めます。"}],
+ "parts": ["inject-version","inject-version-view"],
+ "reads": [
+  {
+   "op": "inject-sources.get",
+   "level": "read",
+   "about": "差し込みの文 1 件",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "source.history_version_id": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "source.id": {"type":"string","text":"文字","required":true},
+    "source.label": {"type":"string","text":"文字","required":true},
+    "source.revision": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","unknown_target":"相手が見つかりません。"},
+   "parts": ["inject-version"]
+  },
+  {
+   "op": "inject-sources.version",
+   "level": "read",
+   "about": "差し込みの文の 1 つの版と、その前の版",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},"version":{"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.version}"]}},
+   "output": {
+    "parent.content": {"type":"string","text":"文字","required":false},
+    "version.change_kind": {
+     "type": "string",
+     "enum": ["baseline","external_import","edit","restore_default","restore_version","resolve_file_outcome"],
+     "text": "`baseline` `external_import` `edit` `restore_default` `restore_version` `resolve_file_outcome`",
+     "required": true
+    },
+    "version.content": {"type":"string","text":"文字","required":true},
+    "version.created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "version.revision": {"type":"string","text":"文字","required":true},
+    "version.version_id": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","unknown_target":"相手が見つかりません。","unknown_version":"この版は見つかりません。"},
+   "parts": ["inject-version"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "inject-sources.restore-version",
+   "level": "human",
+   "about": "前の版の文に戻す。新しい版になる",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.now.id}"]},
+    "version": {"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.then.version.version_id|truncate:20}"]},
+    "expected_revision": {"type":"string","minLength":64,"maxLength":64,"description":"読んだ時の revision","required":true,"from":["{$props.now.revision}"]},
+    "expected_version_id": {"type":["integer","null"],"minimum":1,"maximum":9007199254740991,"description":"読んだ時の history_version_id","required":false,"from":["{$props.now.history_version_id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "unknown_target": "相手が見つかりません。",
+    "revision_conflict": "開いた後に、別の所で直されています。最新の文を読み直してから、もう一度直してください。",
+    "file_outcome_unknown": "前の書き込みが終わったか分からないので、直せません。先に、止まっている書き込みを片づけてください。",
+    "content_too_large": "文が長すぎます。短くしてください。",
+    "invalid_placeholders": "使えない変数があるか、必要な変数が抜けています。",
+    "unknown_version": "この版は見つかりません。"
+   },
+   "parts": ["inject-version-view"]
+  }
+ ],
+ "links": ["#inject-source"]
+}

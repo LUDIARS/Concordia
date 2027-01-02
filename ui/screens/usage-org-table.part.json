@@ -1,0 +1,34 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "usage-org-table",
+  "title": "1 つの期間の、本社と拠点ごとの使用量",
+  "props": { "title": { "type": "text" }, "report": { "type": "object" } },
+  "words": { "report": { "reported": "届いている", "stale": "しばらく届いていない", "tasks_only": "配った仕事の分だけ", "unreported": "届いていない" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.title} ({$props.report.label})",
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "本社 (Cc 自身の AI)", "value": "{$props.report.headOffice.tokens|number|or:不明}" },
+            { "label": "合計", "value": "{$props.report.totalTokens|number|or:不明}" }
+          ]
+        },
+        {
+          "type": "table",
+          "from": "$props.report.subsidiaries",
+          "key": "id",
+          "empty": "拠点はまだありません。",
+          "columns": [
+            { "label": "拠点", "value": "{name}" },
+            { "label": "トークン", "value": "{tokens|number|or:不明}" },
+            { "label": "報告", "value": "{state|words:report}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

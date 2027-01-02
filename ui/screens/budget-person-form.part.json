@@ -1,0 +1,78 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-person-form",
+  "title": "人の上限を上書きする所",
+  "own": true,
+  "props": {
+    "person": { "type": "object", "about": "budget.people の 1 件" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "state": {
+    "dayUsd": "{$props.person.override.day.usd}",
+    "dayTurns": "{$props.person.override.day.turns}",
+    "monthUsd": "{$props.person.override.month.usd}",
+    "monthTurns": "{$props.person.override.month.turns}",
+    "sessionUsd": "{$props.person.override.session.usd}",
+    "sessionTurns": "{$props.person.override.session.turns}",
+    "reason": ""
+  },
+  "body": [
+    {
+      "type": "fold",
+      "title": "上限と名前を変える",
+      "body": [
+        {
+          "type": "form",
+          "fields": [{ "name": "display_name", "label": "表示名", "input": "text", "max": 100, "value": "{$props.person.display_name}", "blank": "" }],
+          "submit": { "label": "名前を保存する", "op": "budget.set-person", "input": { "id": "{$props.person.id}" }, "done": "保存しました。" }
+        },
+        {
+          "type": "grid",
+          "columns": 2,
+          "body": [
+            { "type": "filter", "state": "dayUsd", "label": "1 日の USD", "as": "text" },
+            { "type": "filter", "state": "dayTurns", "label": "1 日の回数", "as": "text" },
+            { "type": "filter", "state": "monthUsd", "label": "1 か月の USD", "as": "text" },
+            { "type": "filter", "state": "monthTurns", "label": "1 か月の回数", "as": "text" },
+            { "type": "filter", "state": "sessionUsd", "label": "1 つのセッションの USD", "as": "text" },
+            { "type": "filter", "state": "sessionTurns", "label": "1 つのセッションの回数", "as": "text" },
+            { "type": "filter", "state": "reason", "label": "理由 (記録に残ります)", "as": "text" }
+          ]
+        },
+        { "type": "text", "value": "空の欄は、上限なしになります。会社の既定に戻す時は、上書きを外してください。", "tone": "soft" },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "label": "上書きを保存する",
+              "op": "budget.set-person",
+              "input": {
+                "id": "{$props.person.id}",
+                "override": {
+                  "day": { "usd": "{$state.dayUsd??$props.none.empty|num}", "turns": "{$state.dayTurns??$props.none.empty|num}" },
+                  "month": { "usd": "{$state.monthUsd??$props.none.empty|num}", "turns": "{$state.monthTurns??$props.none.empty|num}" },
+                  "session": { "usd": "{$state.sessionUsd??$props.none.empty|num}", "turns": "{$state.sessionTurns??$props.none.empty|num}" }
+                },
+                "reason": "{$state.reason}"
+              },
+              "look": "main",
+              "confirm": "「{$props.person.display_name|or:名前なし}」の上限を、1 日 {$state.dayUsd|or:上限なし} USD、1 か月 {$state.monthUsd|or:上限なし} USD にします。",
+              "done": "保存しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$props.person.override", "empty": false },
+              "label": "上書きを外す",
+              "op": "budget.set-person",
+              "input": { "id": "{$props.person.id}", "override": "{$props.none.empty}", "reason": "{$state.reason}" },
+              "confirm": "「{$props.person.display_name|or:名前なし}」の上書きを外し、会社の既定に戻します。",
+              "done": "外しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

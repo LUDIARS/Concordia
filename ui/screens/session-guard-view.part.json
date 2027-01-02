@@ -1,0 +1,137 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-guard-view",
+  "title": "セッションへの決まりの効き方",
+  "props": { "guard": { "type": "object" }, "id": { "type": "text" } },
+  "words": {
+    "guard": {
+      "compaction": "会話のまとめ直し",
+      "completion": "完了の証跡",
+      "mcp_auth": "MCP の認証",
+      "mcp_injection": "MCP の答えへの助言",
+      "guidance": "公式の書き方の指針",
+      "official_config": "公式の設定との食い違い",
+      "prompt_source": "文の出所",
+      "workflow_guidance": "勧めるスキルの案内",
+      "notification": "知らせの受け付け",
+      "tool_retry": "道具の続けての失敗",
+      "mutation_result": "外を変えた結果が分からない",
+      "tool_use_praeforma": "Praeforma の利用",
+      "tool_use_pf": "Praeforma の利用",
+      "tool_use_anatomia": "Anatomia の利用",
+      "tool_use_an": "Anatomia の利用",
+      "tool_use_actio": "Actio の利用",
+      "tool_use_memoria": "Memoria の利用"
+    },
+    "stage": { "initial": "初め", "middle": "途中" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "決まりの効き方",
+      "body": [
+        { "type": "text", "value": "{$props.guard.coverage}", "tone": "soft" },
+        {
+          "type": "detail",
+          "rows": [
+            {
+              "label": "DDD",
+              "value": [
+                { "when": { "path": "$props.guard.configured.ddd", "is": true }, "value": "有効" },
+                { "when": { "path": "$props.guard.configured.ddd", "is": false }, "value": "無効" },
+                "不明"
+              ]
+            },
+            {
+              "label": "作業の契約",
+              "value": [
+                { "when": { "path": "$props.guard.configured.work_contract", "is": true }, "value": "有効" },
+                { "when": { "path": "$props.guard.configured.work_contract", "is": false }, "value": "無効" },
+                "不明"
+              ]
+            },
+            {
+              "label": "テストが必須",
+              "value": [
+                { "when": { "path": "$props.guard.configured.tests_required", "is": true }, "value": "有効" },
+                { "when": { "path": "$props.guard.configured.tests_required", "is": false }, "value": "無効" },
+                "不明"
+              ]
+            },
+            {
+              "label": "動かしながらの確かめが必須",
+              "value": [
+                { "when": { "path": "$props.guard.configured.ontime_tests_required", "is": true }, "value": "有効" },
+                { "when": { "path": "$props.guard.configured.ontime_tests_required", "is": false }, "value": "無効" },
+                "不明"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "from": "$props.guard.observations",
+          "key": "name",
+          "empty": "フックからの記録はありません。正常という意味ではありません。",
+          "title": "{name|words:guard}",
+          "badges": [{ "value": "{status}" }],
+          "lines": ["{at|datetime}。{reason}"]
+        },
+        {
+          "type": "fold",
+          "title": "動かしながらの契約の確かめ",
+          "body": [
+            { "type": "text", "value": "{$props.guard.ontime.since|datetime} から。Cc 全体の分で、再起動すると数え直します。", "tone": "soft" },
+            {
+              "type": "table",
+              "from": "$props.guard.ontime.contracts",
+              "key": "key",
+              "empty": "まだ見ていません。",
+              "columns": [
+                { "label": "契約", "value": "{contract}" },
+                { "label": "満たした", "value": "{observed}" },
+                { "label": "破った", "value": "{violations}" },
+                { "label": "確かめの失敗", "value": "{predicate_errors}" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "MCP の道具",
+          "body": [
+            { "type": "list", "from": "$props.guard.mcp", "key": "name", "empty": "記録はありません。", "title": "{name}", "badges": [{ "value": "{status}" }], "lines": ["{at|datetime}"] }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "頼み方の見本と助言",
+          "body": [
+            {
+              "type": "list",
+              "from": "$props.guard.samples",
+              "key": "id",
+              "empty": "まだ見本がありません。",
+              "title": "{stage|words:stage}",
+              "badges": [{ "value": "{status}" }],
+              "lines": ["モデル {model|or:不明}"],
+              "body": [{ "type": "text", "value": "{advice|or:まだ助言はありません。}" }]
+            },
+            {
+              "type": "action",
+              "when": [{ "path": "$props.guard.configured.classifier", "is": true }, { "path": "$props.guard.samples", "empty": false }],
+              "label": "頼み方への助言を作って、お知らせに出す",
+              "op": "session-guard.advise",
+              "input": { "id": "{$props.id}" },
+              "confirm": "AI で助言を作り、Discord のお知らせに出します。使用量がかかります。",
+              "done": "お知らせに出すように頼みました。届いたかは、まだ分かりません。",
+              "screen": "/sessions/{$props.id}"
+            },
+            { "type": "text", "when": { "path": "$props.guard.report.text", "empty": false }, "value": "{$props.guard.report.text}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

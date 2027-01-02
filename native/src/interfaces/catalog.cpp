@@ -46,6 +46,7 @@ const Operation* find_operation(std::string_view name) {
 std::vector<std::string> groups() {
 	std::vector<std::string> out;
 	for (const auto& operation : catalog()) {
+		if (!operation.web_only.empty()) continue;	//鍵にも CLI にも出ない
 		if (std::find(out.begin(), out.end(), operation.group) == out.end()) out.push_back(operation.group);
 	}
 	return out;

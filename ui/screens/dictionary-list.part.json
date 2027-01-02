@@ -1,0 +1,69 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dictionary-list",
+  "title": "組織の辞書で配っている物の一覧",
+  "emits": { "open": ["kind", "name"] },
+  "reads": { "dictionary": { "op": "dictionary.list" } },
+  "state": { "kind": "", "find": "" },
+  "words": {
+    "kind": { "skill": "スキル", "memory": "メモリ", "rule": "ルール", "inject": "差し込みの文", "hook": "フック", "setting": "設定", "template": "委託の型", "tool": "道具" },
+    "withheld": { "private key": "秘密鍵の形の値がある", "JSON Web Token": "サインインのトークンの形の値がある", "secret-looking value": "合言葉か鍵に見える値がある" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "kind",
+          "label": "種類",
+          "as": "select",
+          "all": "すべて",
+          "options": [
+            { "value": "skill", "label": "スキル" },
+            { "value": "rule", "label": "ルール" },
+            { "value": "inject", "label": "差し込みの文" },
+            { "value": "hook", "label": "フック" },
+            { "value": "setting", "label": "設定" },
+            { "value": "template", "label": "委託の型" },
+            { "value": "tool", "label": "道具" }
+          ]
+        },
+        { "type": "filter", "state": "find", "label": "文字で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "鍵の形が入っているので、配っていない物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.dictionary.withheld",
+          "key": "name",
+          "title": "{name}",
+          "badges": [{ "value": "{kind|words:kind}" }],
+          "lines": [{ "value": "{reason|words:withheld}", "tone": "warn" }]
+        }
+      ],
+      "when": { "path": "$reads.dictionary.withheld", "empty": false }
+    },
+    {
+      "type": "list",
+      "from": "$reads.dictionary.items",
+      "key": "seq",
+      "title": "{title??name}",
+      "where": [
+        { "path": "kind", "is": "{$state.kind}" },
+        {
+          "any": [{ "path": "name", "has": "{$state.find}" }, { "path": "title", "has": "{$state.find}" }, { "path": "summary", "has": "{$state.find}" }]
+        }
+      ],
+      "sort": [{ "by": "kind" }, { "by": "name" }],
+      "empty": "配っている物はありません。",
+      "badges": [{ "value": "{kind|words:kind}" }, { "value": "PC の中で動く物", "when": { "path": "executable", "is": true }, "tone": "warn" }],
+      "lines": ["{version} 版。最新を入れた拠点 {installs.current}、古い版の拠点 {installs.outdated}", "{summary}", "名前 {name}"],
+      "body": [{ "type": "link", "label": "中身と版を見る", "emit": { "event": "open", "with": { "kind": "{kind}", "name": "{name}" } } }]
+    }
+  ]
+}

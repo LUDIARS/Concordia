@@ -1,0 +1,16 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "federation",
+  "title": "拠点",
+  "about": "この Cc につながる、各自の Nexus の一覧です。組織の会社の一覧とは別の物です。",
+  "needs": [{ "part": "federation-site-list", "why": "どの拠点が切れているかを見て、要らない拠点を止めます。" }],
+  "own": true,
+  "body": [
+    { "type": "text", "value": "登録と失効には管理トークンが要ります。画面の上の「管理トークン」に入れます。", "tone": "soft" },
+    { "type": "link", "label": "今の画面を開く", "screen": "/federation" },
+    { "type": "link", "label": "接続の申請を見る", "go": "joins" },
+    { "type": "part", "part": "federation-site-list" },
+    { "type": "part", "part": "federation-site-add" }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-slack",
+ "title": "Slack の設定",
+ "address": "/ui#settings-slack",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"slack-connection","why":"Slack とつなぐ物がそろっているかを見て、直します。"},{"part":"slack-bot-switch","why":"つながらない時に、つなぎ直します。"},{"part":"slack-members","why":"始めた人が招かれない時に、表を確かめます。"}],
+ "parts": ["slack-bot-switch","slack-connection","slack-members"],
+ "reads": [
+  {
+   "op": "slack-bot.status",
+   "level": "read",
+   "about": "Slack とのつなぎの設定と、Bot の様子。秘密は、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "app_token_set": {"type":"boolean","text":"真偽","required":true},
+    "bot_token_set": {"type":"boolean","text":"真偽","required":true},
+    "channel_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "enabled": {"type":"boolean","text":"真偽","required":true},
+    "runtime": {"type":"object","text":"組","required":true},
+    "runtime.last_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runtime.last_status": {
+     "type": "string",
+     "enum": ["not_started","started","restarted","stopped","already_running","already_stopped","disabled","error"],
+     "text": "`not_started` `started` `restarted` `stopped` `already_running` `already_stopped` `disabled` `error`",
+     "required": true
+    },
+    "runtime.running": {"type":"boolean","text":"真偽","required":true},
+    "source.app_token": {"type":"string","enum":["db","env","default","none"],"text":"`db` `env` `default` `none`","required":true},
+    "source.bot_token": {"type":"string","enum":["db","env","default","none"],"text":"`db` `env` `default` `none`","required":true},
+    "source.channel_id": {"type":"string","enum":["db","env","default","none"],"text":"`db` `env` `default` `none`","required":true},
+    "source.enabled": {"type":"string","enum":["db","env","default","none"],"text":"`db` `env` `default` `none`","required":true}
+   },
+   "empty": [],
+   "errors": {"slack_admin_not_ready":"Slack の Bot の用意がまだできていません。"},
+   "parts": ["slack-bot-switch","slack-connection"]
+  },
+  {
+   "op": "slack-bot.members",
+   "level": "read",
+   "about": "Discord の ID から Slack の ID を引く対応表",
+   "input": {},
+   "output": {"entries[].discord_user_id":{"type":"string","text":"文字","required":true},"entries[].slack_user_id":{"type":"string","text":"文字","required":true}},
+   "empty": ["対応はまだありません。"],
+   "errors": {},
+   "parts": ["slack-members"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "slack-bot.start",
+   "level": "human",
+   "about": "Slack の Bot を動かす",
+   "input": {},
+   "confirm": false,
+   "output": {
+    "status": {
+     "type": "string",
+     "enum": ["started","restarted","stopped","already_running","already_stopped","disabled","error"],
+     "text": "`started` `restarted` `stopped` `already_running` `already_stopped` `disabled` `error`",
+     "required": true
+    }
+   },
+   "errors": {},
+   "parts": ["slack-bot-switch"]
+  },
+  {
+   "op": "slack-bot.restart",
+   "level": "human",
+   "about": "Slack の Bot をつなぎ直す",
+   "input": {},
+   "confirm": true,
+   "output": {
+    "status": {
+     "type": "string",
+     "enum": ["started","restarted","stopped","already_running","already_stopped","disabled","error"],
+     "text": "`started` `restarted` `stopped` `already_running` `already_stopped` `disabled` `error`",
+     "required": true
+    }
+   },
+   "errors": {},
+   "parts": ["slack-bot-switch"]
+  },
+  {
+   "op": "slack-bot.stop",
+   "level": "human",
+   "about": "Slack の Bot を止める",
+   "input": {},
+   "confirm": true,
+   "output": {
+    "status": {
+     "type": "string",
+     "enum": ["started","restarted","stopped","already_running","already_stopped","disabled","error"],
+     "text": "`started` `restarted` `stopped` `already_running` `already_stopped` `disabled` `error`",
+     "required": true
+    }
+   },
+   "errors": {},
+   "parts": ["slack-bot-switch"]
+  },
+  {
+   "op": "slack-bot.save",
+   "level": "human",
+   "about": "Slack とのつなぎの設定を変える。秘密は変えない",
+   "input": {"enabled":{"type":"boolean","required":false,"from":["入力欄「Slack を使う」"]},"channel_id":{"type":["string","null"],"maxLength":64,"required":false,"from":["入力欄「一覧を置くチャンネルの ID」"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"admin_settings_disabled":"この Cc では、設定の書き込みを開いていません。"},
+   "parts": ["slack-connection"]
+  }
+ ],
+ "links": ["#settings","/settings"]
+}

@@ -1,0 +1,70 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "card-handling",
+ "title": "カードの担当と催促",
+ "address": "/ui#card-handling",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"card-handling-list","why":"だれが、いつまでに動くかを決めます。"},{"part":"discarded-cards","why":"破棄されたカードに、まだ要る物が無いかを確かめます。"}],
+ "parts": ["card-handling-list","discarded-cards"],
+ "reads": [
+  {
+   "op": "cards.list",
+   "level": "read",
+   "about": "管制カード (人の判断と作業) の一覧",
+   "input": {"state":{"type":"string","enum":["open","closed","all","discarded"],"required":false,"from":["open","discarded"]}},
+   "output": {
+    "cards[].assignee": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].card_group": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].card_kind": {"type":"string","enum":["human_judgment","human_action"],"text":"`human_judgment` `human_action`","required":true},
+    "cards[].discard_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].discarded_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "cards[].human_action": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].id": {"type":"string","text":"文字","required":true},
+    "cards[].priority": {"type":"string","enum":["high","normal","low"],"text":"`high` `normal` `low`","required":true},
+    "cards[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].raised_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "cards[].remind_at": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "cards[].reminder_text": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].session_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].source_kind": {"type":"string","text":"文字","required":true},
+    "cards[].summary": {"type":"string","text":"文字","required":true},
+    "cards[].triaged_by": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["人の判断や作業が要るカードはありません。","破棄したカードはありません。"],
+   "errors": {},
+   "parts": ["card-handling-list","discarded-cards"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "cards.triage",
+   "level": "write",
+   "about": "カードの優先度・担当・催促を決める",
+   "input": {
+    "priority": {"type":"string","enum":["high","normal","low"],"required":false,"from":["入力欄「優先度」"]},
+    "assignee": {"type":"string","maxLength":100,"required":false,"from":["入力欄「担当」"]},
+    "remind_at": {"type":"string","minLength":1,"maxLength":40,"required":false,"from":["入力欄「次の催促」"]},
+    "reminder_text": {"type":"string","maxLength":400,"required":false,"from":["入力欄「催促の文」"]},
+    "group": {"type":"string","maxLength":100,"required":false,"from":["入力欄「まとめ先」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"card_closed":"このカードはもう閉じています。","not_found":"見つかりません。"},
+   "parts": ["card-handling-list"]
+  },
+  {
+   "op": "cards.done",
+   "level": "human",
+   "about": "人の作業のカードを「済み」にする",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"card_closed":"このカードはもう閉じています。","not_found":"見つかりません。","resolve_at_source":"このカードは、元の所で片づけます。"},
+   "parts": ["card-handling-list"]
+  }
+ ],
+ "links": ["#cards","/sessions/{session_id}"]
+}

@@ -1,0 +1,18 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-slack",
+  "title": "Slack の設定",
+  "own": true,
+  "needs": [
+    { "part": "slack-connection", "why": "Slack とつなぐ物がそろっているかを見て、直します。" },
+    { "part": "slack-bot-switch", "why": "つながらない時に、つなぎ直します。" },
+    { "part": "slack-members", "why": "始めた人が招かれない時に、表を確かめます。" }
+  ],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "slack-bot-switch" },
+    { "type": "part", "part": "slack-connection" },
+    { "type": "section", "title": "始めた人を招くための対応表", "body": [{ "type": "part", "part": "slack-members" }] }
+  ]
+}

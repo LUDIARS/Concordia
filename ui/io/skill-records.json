@@ -1,0 +1,36 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "skill-records",
+ "title": "スキルの見張り",
+ "about": "リポジトリに置いたスキルの中身を、書き換わるたびに記録し、危なさと育ちの点を付けます。点は 0 から 1 までです。",
+ "address": "/ui#skill-records",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"skill-record-list","why":"おかしな指示が混ざったスキルに気付きます。"}],
+ "parts": ["skill-record-list"],
+ "reads": [
+  {
+   "op": "skills.records",
+   "level": "read",
+   "about": "リポジトリごとのスキルの今の記録と、危なさ・育ちの点",
+   "input": {},
+   "output": {
+    "skills[].growth_score": {"type":"number","text":"数","required":true},
+    "skills[].id": {"type":"integer","text":"整数","required":true},
+    "skills[].line_count": {"type":"integer","text":"整数","required":true},
+    "skills[].poison_reasons": {"type":"array","text":"文字の並び","required":true},
+    "skills[].poison_score": {"type":"number","text":"数","required":true},
+    "skills[].repo_path": {"type":"string","text":"文字","required":true},
+    "skills[].size_bytes": {"type":"integer","text":"整数","required":true},
+    "skills[].skill_name": {"type":"string","text":"文字","required":true},
+    "skills[].ts": {"type":"integer","text":"時刻 (秒)","required":true}
+   },
+   "empty": ["スキルの記録はありません。セッションのフックが、起動した時に送ってきます。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["skill-record-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#skill-record"]
+}

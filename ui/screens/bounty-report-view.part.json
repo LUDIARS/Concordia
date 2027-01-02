@@ -1,0 +1,167 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "bounty-report-view",
+  "title": "報告の中身と、仕分け・修正の様子",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "報告の ID" } },
+  "reads": { "one": { "op": "bounty.report", "input": { "id": "{$props.id}" } } },
+  "words": {
+    "status": {
+      "received": "受付 (仕分け待ち)",
+      "needs_info": "情報が足りない",
+      "rejected": "対象外",
+      "duplicate": "重複",
+      "accepted": "採用 (タスクは未作成)",
+      "fix_pending": "修正待ち",
+      "fixing": "急ぎの修正中",
+      "fix_submitted": "PR を出しました",
+      "deployed": "反映しました",
+      "withdrawn": "取り下げ"
+    },
+    "tone": {
+      "received": "accent",
+      "needs_info": "warn",
+      "accepted": "warn",
+      "fix_pending": "warn",
+      "fixing": "accent",
+      "fix_submitted": "accent",
+      "deployed": "good",
+      "rejected": "soft",
+      "duplicate": "soft",
+      "withdrawn": "soft"
+    },
+    "verdict": { "accepted": "採用", "duplicate": "重複", "rejected": "対象外", "needs_info": "情報が足りない" },
+    "severity": { "s1": "S1", "s2": "S2", "s3": "S3", "s4": "S4" },
+    "yes": { "true": "はい", "false": "いいえ" },
+    "via": { "discord": "Discord", "session": "セッション", "cocoiru": "Cocoiru" },
+    "kind": {
+      "received": "受付",
+      "amended": "追記",
+      "withdrawn": "取り下げ",
+      "triage_result": "仕分け",
+      "verdict_changed": "判定の変更",
+      "appeal": "再審",
+      "task_created": "タスクの作成",
+      "hotfix_started": "急ぎの修正",
+      "pr_recorded": "PR の記録",
+      "deployed": "反映",
+      "reward": "報奨 (前の仕組み)",
+      "notified": "知らせ"
+    },
+    "actor": { "ai": "AI", "human": "人", "system": "Cc" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "when": { "path": "$reads.one.report", "empty": false },
+      "title": "{$reads.one.report.public_title|or:題名の無い報告}",
+      "body": [
+        { "type": "text", "value": "{$reads.one.report.status|words:status}", "tone": "{$reads.one.report.status|words:tone}" },
+        {
+          "type": "text",
+          "when": { "path": "$reads.one.report.needs_attention", "empty": false },
+          "value": "手が要ります: {$reads.one.report.needs_attention}",
+          "tone": "warn"
+        },
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "報告", "value": "{$reads.one.report.id}" },
+            { "label": "受付", "value": "{$reads.one.report.received_at|datetime} ({$reads.one.report.intake_platform|words:via})" },
+            { "label": "プロジェクト", "value": "{$reads.one.report.project|or:未特定}" },
+            { "label": "会社", "value": "{$reads.one.report.company|or:本社}" },
+            { "label": "報告した人", "value": "{$reads.one.report.reporter}" },
+            { "label": "受け取る人", "value": "{$reads.one.report.recipient|or:なし}" }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "元の文を読む",
+          "body": [
+            { "type": "text", "value": "担当の人だけが見る文です。", "tone": "soft" },
+            { "type": "text", "value": "{$reads.one.report.what_happened|or:空です。}" },
+            { "type": "text", "value": "再現の手順", "tone": "accent" },
+            { "type": "text", "value": "{$reads.one.report.repro_steps|or:なし}" }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "仕分け",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "判定", "value": "{$reads.one.report.verdict|words:verdict|or:未判定}" },
+                { "label": "深刻度", "value": "{$reads.one.report.severity|words:severity|or:なし}" },
+                { "label": "人に見せない方がよい中身", "value": "{$reads.one.report.sensitive|words:yes|or:未定}" },
+                { "label": "自分で起こした物", "value": "{$reads.one.report.self_inflicted|words:yes|or:未定}" },
+                { "label": "急ぎの修正に出せる", "value": "{$reads.one.report.hotfix_eligible|words:yes|or:未定}" },
+                { "label": "重複先", "value": "{$reads.one.report.duplicate_of}", "when": { "path": "$reads.one.report.duplicate_of", "empty": false } },
+                { "label": "訳", "value": "{$reads.one.report.verdict_reason|or:なし}" },
+                { "label": "外へ見せる題名", "value": "{$reads.one.report.public_title|or:なし}" },
+                { "label": "外へ見せる要約", "value": "{$reads.one.report.public_summary|or:なし}" },
+                { "label": "仕分けの失敗", "value": "{$reads.one.report.triage.failures} 回" },
+                {
+                  "label": "権限のある人へ回した時",
+                  "value": "{$reads.one.report.triage.escalated_at|datetime}",
+                  "when": { "path": "$reads.one.report.triage.escalated_at", "empty": false }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "修正と反映",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "タスク", "value": "{$reads.one.report.actio_task_ref|or:なし}" },
+                { "label": "タスクを作れなかった訳", "value": "{$reads.one.report.actio_task_error}", "when": { "path": "$reads.one.report.actio_task_error", "empty": false } },
+                {
+                  "label": "急ぎの修正",
+                  "value": "実行 {$reads.one.report.hotfix.run_id}、{$reads.one.report.hotfix.started_at|datetime} から",
+                  "when": { "path": "$reads.one.report.hotfix.run_id", "empty": false }
+                },
+                { "label": "修正の PR", "value": "{$reads.one.report.fix_pr|or:なし}" },
+                { "label": "反映", "value": "{$reads.one.report.deployed_at|datetime|or:まだ}" },
+                {
+                  "label": "反映した版",
+                  "value": "{$reads.one.report.deploy.code} の {$reads.one.report.deploy.hash}",
+                  "when": { "path": "$reads.one.report.deploy.hash", "empty": false }
+                },
+                {
+                  "label": "手で閉じた訳",
+                  "value": "{$reads.one.report.deploy.evidence} ({$reads.one.report.deploy.closed_by})",
+                  "when": { "path": "$reads.one.report.deploy.evidence", "empty": false }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "これまでの記録",
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.one.report.events",
+              "key": "id",
+              "empty": "記録はありません。",
+              "title": "{kind|words:kind}",
+              "lines": [
+                "{created_at|datetime}、{actor_kind|words:actor} {actor_id}",
+                {
+                  "value": "{from_value|words:status|or:なし} から {to_value|words:status|or:なし} へ",
+                  "when": { "any": [{ "path": "from_value", "empty": false }, { "path": "to_value", "empty": false }] }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

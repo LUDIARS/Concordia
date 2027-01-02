@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "reports",
+  "title": "日報",
+  "about": "セッションが終わるたびに AI が書く日報です。C++ 版では作らないので、ここは空です。",
+  "needs": [{ "part": "report-list", "why": "終わったセッションが何をしたかを、後から読み返します。" }],
+  "own": true,
+  "body": [{ "type": "part", "part": "report-list", "on": { "open": { "go": "report", "with": { "id": "{$event.id}" } } } }]
+}

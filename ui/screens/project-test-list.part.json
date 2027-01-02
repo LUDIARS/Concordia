@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-test-list",
+  "title": "審査で回すテスト",
+  "own": true,
+  "props": { "code": { "type": "text", "about": "プロジェクトの略称" } },
+  "reads": { "tests": { "op": "projects.review-tests", "input": { "code": "{$props.code}" } } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.tests.test_cases",
+      "key": "name",
+      "empty": "登録したテストはありません。",
+      "title": "{name}",
+      "badges": [{ "value": "いつも回す", "tone": "accent", "when": { "path": "always", "is": true } }, { "value": "動かして確かめる", "when": { "path": "runtime", "is": true } }],
+      "lines": ["コマンド {command}、引数 {args|join|or:なし}", "場所 {cwd}、上限 {timeout_ms|number} ミリ秒", { "value": "種類 {kinds|join}", "when": { "path": "kinds", "empty": false } }],
+      "body": [
+        {
+          "type": "action",
+          "label": "消す",
+          "op": "projects.remove-review-test",
+          "input": { "code": "{$props.code}", "name": "{name}" },
+          "look": "danger",
+          "confirm": "審査のテスト「{name}」を消します。次の審査から回しません。",
+          "done": "消しました。"
+        }
+      ]
+    }
+  ]
+}

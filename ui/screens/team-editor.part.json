@@ -1,0 +1,26 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-editor",
+  "title": "チーム 1 件の設定",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "チームの ID" }, "company": { "type": "text", "default": "", "about": "子会社のチームなら、その会社の ID" } },
+  "reads": { "all": { "op": "teams.list", "input": { "subsidiary_id": "{$props.company}" } }, "projects": { "op": "projects.settings" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.all.teams",
+      "key": "id",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "チームが見つかりません。",
+      "title": "{name}",
+      "lines": ["{slug}"],
+      "body": [
+        { "type": "part", "part": "team-base", "with": { "team": "{$item}", "projects": "{$reads.projects.entries}" } },
+        { "type": "text", "when": { "path": "settings_error", "empty": false }, "value": "このチームの設定は壊れていて、読めません。直すまで、決まりは保存できません。", "tone": "bad" },
+        { "type": "part", "when": { "path": "settings_error", "empty": true }, "part": "team-policy", "with": { "team": "{$item}" } },
+        { "type": "part", "part": "team-rules-text", "with": { "team": "{$item}" } }
+      ]
+    }
+  ]
+}

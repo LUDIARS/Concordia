@@ -1,0 +1,90 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-company-form",
+  "title": "会社の上限を変える所",
+  "own": true,
+  "props": {
+    "company": { "type": "object", "about": "budget.companies の 1 件" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "state": {
+    "dayUsd": "{$props.company.config.day.usd}",
+    "dayTurns": "{$props.company.config.day.turns}",
+    "monthUsd": "{$props.company.config.month.usd}",
+    "monthTurns": "{$props.company.config.month.turns}",
+    "sessionUsd": "{$props.company.config.session.usd}",
+    "sessionTurns": "{$props.company.config.session.turns}",
+    "knownDayUsd": "{$props.company.config.verified_person.day.usd}",
+    "knownDayTurns": "{$props.company.config.verified_person.day.turns}",
+    "knownMonthUsd": "{$props.company.config.verified_person.month.usd}",
+    "knownMonthTurns": "{$props.company.config.verified_person.month.turns}",
+    "newDayUsd": "{$props.company.config.newcomer_person.day.usd}",
+    "newDayTurns": "{$props.company.config.newcomer_person.day.turns}",
+    "newMonthUsd": "{$props.company.config.newcomer_person.month.usd}",
+    "newMonthTurns": "{$props.company.config.newcomer_person.month.turns}",
+    "max": "{$props.company.config.max_sessions}",
+    "perPerson": "{$props.company.config.max_sessions_per_person}",
+    "newPerDay": "{$props.company.config.max_new_requesters_per_day}",
+    "reason": ""
+  },
+  "body": [
+    {
+      "type": "fold",
+      "title": "上限を変える",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 2,
+          "body": [
+            { "type": "filter", "state": "dayUsd", "label": "会社の 1 日 (USD)", "as": "text" },
+            { "type": "filter", "state": "dayTurns", "label": "会社の 1 日 (回数)", "as": "text" },
+            { "type": "filter", "state": "monthUsd", "label": "会社の 1 か月 (USD)", "as": "text" },
+            { "type": "filter", "state": "monthTurns", "label": "会社の 1 か月 (回数)", "as": "text" },
+            { "type": "filter", "state": "sessionUsd", "label": "1 つのセッション (USD)", "as": "text" },
+            { "type": "filter", "state": "sessionTurns", "label": "1 つのセッション (回数)", "as": "text" },
+            { "type": "filter", "state": "knownDayUsd", "label": "確認した人の 1 日 (USD)", "as": "text" },
+            { "type": "filter", "state": "knownDayTurns", "label": "確認した人の 1 日 (回数)", "as": "text" },
+            { "type": "filter", "state": "knownMonthUsd", "label": "確認した人の 1 か月 (USD)", "as": "text" },
+            { "type": "filter", "state": "knownMonthTurns", "label": "確認した人の 1 か月 (回数)", "as": "text" },
+            { "type": "filter", "state": "newDayUsd", "label": "新しい人の 1 日 (USD)", "as": "text" },
+            { "type": "filter", "state": "newDayTurns", "label": "新しい人の 1 日 (回数)", "as": "text" },
+            { "type": "filter", "state": "newMonthUsd", "label": "新しい人の 1 か月 (USD)", "as": "text" },
+            { "type": "filter", "state": "newMonthTurns", "label": "新しい人の 1 か月 (回数)", "as": "text" },
+            { "type": "filter", "state": "max", "label": "同時に動かす数", "as": "text" },
+            { "type": "filter", "state": "perPerson", "label": "1 人が同時に動かす数", "as": "text" },
+            { "type": "filter", "state": "newPerDay", "label": "1 日に受ける新しい人", "as": "text" },
+            { "type": "filter", "state": "reason", "label": "理由 (記録に残ります)", "as": "text" }
+          ]
+        },
+        { "type": "text", "value": "空の欄は上限なしです。子会社は、1 か月の USD を入れるまで呼びません。", "tone": "soft" },
+        {
+          "type": "action",
+          "label": "上限を保存する",
+          "op": "budget.set-company",
+          "input": {
+            "company_id": "{$props.company.company_id}",
+            "day": { "usd": "{$state.dayUsd??$props.none.empty|num}", "turns": "{$state.dayTurns??$props.none.empty|num}" },
+            "month": { "usd": "{$state.monthUsd??$props.none.empty|num}", "turns": "{$state.monthTurns??$props.none.empty|num}" },
+            "session": { "usd": "{$state.sessionUsd??$props.none.empty|num}", "turns": "{$state.sessionTurns??$props.none.empty|num}" },
+            "verified_person": {
+              "day": { "usd": "{$state.knownDayUsd??$props.none.empty|num}", "turns": "{$state.knownDayTurns??$props.none.empty|num}" },
+              "month": { "usd": "{$state.knownMonthUsd??$props.none.empty|num}", "turns": "{$state.knownMonthTurns??$props.none.empty|num}" }
+            },
+            "newcomer_person": {
+              "day": { "usd": "{$state.newDayUsd??$props.none.empty|num}", "turns": "{$state.newDayTurns??$props.none.empty|num}" },
+              "month": { "usd": "{$state.newMonthUsd??$props.none.empty|num}", "turns": "{$state.newMonthTurns??$props.none.empty|num}" }
+            },
+            "max_sessions": "{$state.max??$props.none.empty|num}",
+            "max_sessions_per_person": "{$state.perPerson??$props.none.empty|num}",
+            "max_new_requesters_per_day": "{$state.newPerDay??$props.none.empty|num}",
+            "reason": "{$state.reason}"
+          },
+          "look": "main",
+          "confirm": "「{$props.company.name}」の上限を、1 か月 {$state.monthUsd|or:上限なし} USD にします。",
+          "done": "保存しました。"
+        }
+      ]
+    }
+  ]
+}

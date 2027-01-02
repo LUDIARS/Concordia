@@ -1,0 +1,61 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "run-detail",
+  "title": "走行 1 件の様子と、止める所",
+  "own": true,
+  "emits": { "chat": ["site", "run"] },
+  "props": { "id": { "type": "text" } },
+  "reads": { "runs": { "op": "sessions.list" } },
+  "words": {
+    "runStatus": { "active": "動いている", "lost": "途絶えた", "ended": "終わった" },
+    "runTone": { "active": "good", "lost": "warn", "ended": "soft" },
+    "environment": { "pc": "機械の中", "cloud": "クラウド", "unknown": "不明" },
+    "lictor": { "connected": "つながっている", "disconnected": "切れている", "unknown": "不明" },
+    "observed": { "active": "作業中", "idle": "動いていない", "waiting": "人か結果を待っている", "ended": "終わった", "archived": "しまった", "unknown": "不明" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": ["$reads.runs.active", "$reads.runs.lost", "$reads.runs.recent_ended"],
+      "key": "id",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "この走行は、もう一覧にありません。",
+      "badges": [{ "value": "{status|words:runStatus}", "tone": "{status|words:runTone}" }, { "value": "{provider}" }],
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "様子", "value": "{metadata.nexus.state|words:observed}" },
+            { "label": "機械", "value": "{host}" },
+            { "label": "動いている所", "value": "{metadata.nexus.environment|words:environment}" },
+            { "label": "Lictor", "value": "{metadata.nexus.lictor|words:lictor}" },
+            { "label": "作業", "value": "{metadata.nexus.task_keys|join}" },
+            { "label": "最後に見えた時刻", "value": "{last_seen_at|seconds|datetime}" },
+            { "label": "報告が届いた時刻", "value": "{metadata.nexus.received_at|datetime}" },
+            { "label": "ID", "value": "{id}" }
+          ]
+        },
+        { "type": "text", "value": "報告が 15 分より長く届いていないので、今の様子は分かりません。", "when": { "path": "metadata.nexus.stale", "is": true }, "tone": "warn" },
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "PR を開く", "when": { "path": "metadata.nexus.pr_url", "empty": false }, "to": "{metadata.nexus.pr_url}" },
+            { "type": "link", "label": "会話を開く", "emit": { "event": "chat", "with": { "site": "{host}", "run": "{id}" } } }
+          ]
+        },
+        {
+          "type": "action",
+          "when": { "path": "status", "is": "active" },
+          "label": "走行を止める",
+          "op": "sessions.stop",
+          "input": { "id": "{id}" },
+          "look": "danger",
+          "confirm": "{host} の「{metadata.project|or:プロジェクト不明}」の走行 {id} を、すぐに止めます。途中の作業は失われることがあります。",
+          "done": "止めるよう頼みました。"
+        }
+      ],
+      "title": "{metadata.project|or:プロジェクト不明}"
+    }
+  ]
+}

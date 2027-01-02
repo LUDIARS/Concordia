@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "joins",
+  "title": "接続の申請",
+  "about": "クラウドなどで動く Nexus が、この Cc につなぎたいと言ってきた時に、ここで認めます。認めるまで、その Nexus には何も渡りません。",
+  "needs": [{ "part": "join-requests", "why": "番号を人が見比べて、知っている Nexus だけを認めます。" }, { "part": "join-sites", "why": "認めた拠点がつながっているかを見て、要らなくなれば取り消します。" }],
+  "own": true,
+  "body": [{ "type": "part", "part": "join-requests" }, { "type": "part", "part": "join-sites" }, { "type": "part", "part": "join-ended" }]
+}

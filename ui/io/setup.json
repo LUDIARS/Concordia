@@ -1,0 +1,51 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "setup",
+ "title": "初めの設定",
+ "about": "AI の道具を Cc につなぐ時に、1 回だけ行います。",
+ "address": "/ui#setup",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"setup-guide","why":"何を、どこに入れるかを見ます。"},{"part":"setup-powershell","why":"Windows で文字が壊れるのを防ぎます。"}],
+ "parts": ["project-short-names","setup-guide","setup-powershell"],
+ "reads": [
+  {
+   "op": "setup.guide",
+   "level": "read",
+   "about": "AI の道具に入れる、スキルと設定の中身",
+   "input": {
+    "provider": {"type":"string","enum":["claude-code","gemini-cli","codex-cli"],"required":false,"from":["{$state.provider}"]},
+    "repo_path": {"type":"string","minLength":1,"maxLength":1000,"required":false,"from":["{$state.repo}"]}
+   },
+   "output": {
+    "hook_settings_target": {"type":"string","text":"文字","required":true},
+    "hook_support": {"type":"string","enum":["requires-client-hook-support","unsupported"],"text":"`requires-client-hook-support` `unsupported`","required":true},
+    "install.settings_merge": {"type":"object","text":"組","required":true},
+    "install.skills[].content": {"type":"string","text":"文字","required":true},
+    "install.skills[].name": {"type":"string","text":"文字","required":true},
+    "install.skills[].target_path": {"type":"string","text":"文字","required":true},
+    "install.skills[].version": {"type":"integer","text":"整数","required":true},
+    "instructions": {"type":"string","text":"文字","required":true},
+    "placement": {"type":"string","enum":["user-level","per-repo"],"text":"`user-level` `per-repo`","required":true},
+    "skill_version": {"type":"string","text":"文字","required":true},
+    "url": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["配っているスキルはありません。"],
+   "errors": {"dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["setup-guide"]
+  },
+  {
+   "op": "projects.list",
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {},
+   "output": {"project_codes[].code":{"type":"string","text":"文字","required":true},"project_codes[].project":{"type":"string","text":"文字","required":true}},
+   "empty": ["登録したプロジェクトはありません。"],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。"},
+   "parts": ["project-short-names"]
+  }
+ ],
+ "acts": [],
+ "links": ["/projects"]
+}

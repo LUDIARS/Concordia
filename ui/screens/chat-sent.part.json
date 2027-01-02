@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-sent",
+  "title": "直前に送った物が届いたか",
+  "own": true,
+  "props": { "request": { "type": "text" } },
+  "reads": { "told": { "op": "chat.result", "input": { "request_id": "{$props.request}" } } },
+  "body": [{ "type": "part", "part": "chat-sent-told", "with": { "told": "{$reads.told}" } }]
+}

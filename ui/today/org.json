@@ -1,0 +1,40 @@
+{
+  "routes": {
+    "/teams": ["teams", "team", "team-settings"],
+    "/departments": ["departments", "department"],
+    "/staff": ["staff"],
+    "/requester-profiles": ["requester-profiles"],
+    "/subsidiaries": ["subsidiaries", "subsidiary", "subsidiary-teams", "subsidiary-tasks", "subsidiary-people", "subsidiary-notices", "guard-log"],
+    "/org-budget": ["org-budget", "org-budget-records", "org-budget-companies", "org-budget-people", "org-budget-keys"],
+    "/bounty": ["bounty", "bounty-report", "bounty-events"],
+    "/management": ["missions"],
+    "/projects": ["projects", "project", "project-notices", "project-tests"]
+  },
+  "files": {
+    "Teams.tsx": ["teams", "team", "team-settings"],
+    "Departments.tsx": ["departments", "department"],
+    "Staff.tsx": ["staff"],
+    "RequesterProfiles.tsx": ["requester-profiles"],
+    "Subsidiaries.tsx": ["subsidiaries", "subsidiary", "subsidiary-teams", "subsidiary-tasks", "subsidiary-people", "subsidiary-notices", "guard-log"],
+    "OrgBudget.tsx": ["org-budget", "org-budget-records", "org-budget-companies", "org-budget-people", "org-budget-keys"],
+    "Bounty.tsx": ["bounty"],
+    "BountyDetail.tsx": ["bounty-report"],
+    "BountyEvents.tsx": ["bounty-events"],
+    "BountySettings.tsx": ["bounty"],
+    "Management.tsx": ["missions"],
+    "ProjectCodes.tsx": ["projects", "project"],
+    "ProjectNotificationSettings.tsx": ["project-notices"],
+    "ProjectRevisorTests.tsx": ["project-tests"]
+  },
+  "notes": {
+    "/teams": "チームごとのセッションと使用量の数は、C++ 版に口が無い。目標の看板は、並びの列で出す。画面の上のチームの絞り込みは、各シーンの会社の選びに替えた。変える操作には、画面の上で入れる管理トークンが要る。",
+    "/departments": "担当プロジェクトを直す事は、文字を並びに分ける書き方が無いので、今の画面に残す。変える操作には、画面の上で入れる管理トークンが要る。",
+    "/staff": "変える操作には、画面の上で入れる管理トークンが要る。",
+    "/requester-profiles": "変える操作には、画面の上で入れる管理トークンが要る。",
+    "/subsidiaries": "1 枚の画面を、基本・チーム・委託・依頼と止めた人・知らせに分けた。Bot を動かす事、委託の写しを変える事、セッションを起こす事は、C++ 版に口が無い。配備の知らせの送り先は、並びをそのまま送る口を C++ の操作の表に書けないので、見せるだけにした。JSON を貼る取り込みは、今の画面に残す。変える操作には、画面の上で入れる管理トークンが要る。",
+    "/org-budget": "会社ごと・人ごと・ID を隠す鍵は、C++ 版では作らない決まり。読む口も人だけの物なので、ボタンを押すと見える形にした。変える操作には、画面の上で入れる管理トークンが要る。",
+    "/bounty": "企画を作る事と期間を変える事は、時刻をミリ秒で送る書き方が無いので今の画面に残す。Cocoiru の鍵は秘密なので、設定済みかだけを見せる。変える操作には、画面の上で入れる管理トークンが要る。",
+    "/management": "任務の種類は 3 つから選ぶ。ほかの種類は、今の画面で入れる。変える操作には、画面の上で入れる管理トークンが要る。",
+    "/projects": "1 枚の表を、一覧と 1 件に分けた。知らせる子会社を 1 つずつ選ぶ事と、引数の付いたテストを足す事は、今の画面に残す。チームと子会社は、今の選びに印を付けられないので、選び直して置き換える形にした。変える操作には、画面の上で入れる管理トークンが要る。"
+  }
+}

@@ -1,0 +1,89 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "team",
+ "title": "チーム 1 件",
+ "about": "C++ 版の Cc では、セッションと使用量は出ません。",
+ "address": "/ui#team",
+ "menu": false,
+ "own": false,
+ "state": {"id":"","company":""},
+ "needs": [{"part":"team-summary","why":"どのチームを見ているかを確かめます。"},{"part":"team-goals","why":"目標ごとに、どの工程で止まっているかを見ます。"},{"part":"team-sessions","why":"チームのセッションを見ます。"},{"part":"team-cost","why":"使用量の移り変わりを見ます。"}],
+ "parts": ["team-cost","team-goals","team-sessions","team-summary"],
+ "reads": [
+  {
+   "op": "teams.list",
+   "level": "read",
+   "about": "チームの一覧",
+   "input": {"subsidiary_id":{"type":"string","minLength":1,"maxLength":100,"required":false,"from":["{$props.company}"]}},
+   "output": {
+    "teams[].id": {"type":"string","text":"文字","required":true},
+    "teams[].name": {"type":"string","text":"文字","required":true},
+    "teams[].repos": {"type":"array","text":"文字の並び","required":true},
+    "teams[].slug": {"type":"string","text":"文字","required":true},
+    "teams[].suspended": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["チームが見つかりません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["team-summary"]
+  },
+  {
+   "op": "cases.list",
+   "level": "read",
+   "about": "Director の案件と状態",
+   "input": {"team_id":{"type":"string","minLength":1,"maxLength":200,"required":false,"from":["{$props.id}"]}},
+   "output": {
+    "cases[].case": {"type":"object","text":"組","required":true},
+    "cases[].case.goal": {"type":"string","text":"文字","required":true},
+    "cases[].case.project": {"type":"string","text":"文字","required":true},
+    "cases[].case.title": {"type":"string","text":"文字","required":true},
+    "cases[].case.updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "cases[].steps[].blocked_reason": {
+     "type": ["string","null"],
+     "enum": ["run-missing","run-failed","human-decision","internal-note","not-recorded",null],
+     "text": "`run-missing` `run-failed` `human-decision` `internal-note` `not-recorded` (空あり)",
+     "required": true
+    },
+    "cases[].steps[].id": {"type":"string","text":"文字","required":true},
+    "cases[].steps[].kind": {"type":"string","enum":["plan","decompose","delegate","implement","review","confirm","complete"],"text":"`plan` `decompose` `delegate` `implement` `review` `confirm` `complete`","required":true},
+    "cases[].steps[].sequence": {"type":"integer","text":"整数","required":true},
+    "cases[].steps[].status": {"type":"string","enum":["pending","active","blocked","completed","cancelled"],"text":"`pending` `active` `blocked` `completed` `cancelled`","required":true},
+    "cases[].steps[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["このチームの目標はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","director_unavailable":"この Cc では、案件の記録を使えません。"},
+   "parts": ["team-goals"]
+  },
+  {
+   "op": "teams.sessions",
+   "level": "read",
+   "about": "チームのセッション",
+   "planned": {"route":"GET /v1/sessions?team_id=","why":"Cc が起こしたセッションの台帳は C++ 版に無く、この口はいつも空を返す。Nexus から届く走行には、チームの欄がまだ無い。"},
+   "input": {"team_id":{"type":"string","required":true,"from":["{$props.id}"]}},
+   "output": {
+    "sessions[].branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sessions[].current_task": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sessions[].id": {"type":"string","text":"文字","required":true},
+    "sessions[].provider": {"type":"string","text":"文字","required":true},
+    "sessions[].started_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "sessions[].status": {"type":"string","enum":["active","lost","ended"],"text":"`active` `lost` `ended`","required":true}
+   },
+   "empty": ["このチームのセッションはまだありません。"],
+   "errors": {},
+   "parts": ["team-sessions"]
+  },
+  {
+   "op": "teams.cost",
+   "level": "read",
+   "about": "チームの使用量の移り変わり。1 時間ごと、7 日分",
+   "planned": {"route":"GET /v1/teams/:id/cost","why":"C++ 版の Cc にも口はあるが、数える元 (Cc が起こしたセッションの記録) が無いので、いつも断る。"},
+   "input": {"id":{"type":"string","required":true,"from":["{$props.id}"]},"bucket":{"type":"integer","required":false,"from":["3600"]}},
+   "output": {"points":{"type":"array","text":"並び","required":true},"points[].at":{"type":"integer","text":"時刻 (ミリ秒)","required":true},"points[].cost_tokens":{"type":"integer","text":"整数","required":true}},
+   "empty": ["使用量の記録はまだありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "note": "今の TS 版は、時刻を秒の ts で返す。線の図はミリ秒を読むので、作る時は at にミリ秒で返す。",
+   "parts": ["team-cost"]
+  }
+ ],
+ "acts": [],
+ "links": ["#team-settings","#teams"]
+}

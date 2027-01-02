@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "loops",
+  "title": "ループ",
+  "needs": [
+    {
+      "part": "loop-board",
+      "why": "だれの番で止まっているかを見ます。"
+    }
+  ],
+  "body": [
+    {
+      "type": "part",
+      "part": "loop-board",
+      "on": {
+        "open": {
+          "go": "loop",
+          "with": {
+            "workflow": "{$event.workflow}",
+            "key": "{$event.key}"
+          }
+        }
+      }
+    }
+  ]
+}

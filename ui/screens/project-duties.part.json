@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-duties",
+  "title": "作業の時に必ず行う事",
+  "own": true,
+  "props": { "entry": { "type": "object", "about": "projects.settings の entries の 1 件" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "作業の決まり",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "domain_review", "label": "ドメインの情報を Discord へ出す", "input": "checkbox", "value": "{$props.entry.domain_review}" },
+            { "name": "ddd_enabled", "label": "ドメインの定義を必ず書く", "input": "checkbox", "value": "{$props.entry.ddd_enabled}" },
+            { "name": "contract_enabled", "label": "作業の契約を使う", "input": "checkbox", "value": "{$props.entry.contract_enabled}" },
+            { "name": "tests_required", "label": "テストを必ず書く", "input": "checkbox", "value": "{$props.entry.tests_required}" },
+            { "name": "ontime_tests_required", "label": "作業しながらのテストを必ず行う", "input": "checkbox", "value": "{$props.entry.ontime_tests_required}" },
+            { "name": "conflux_flow", "label": "Conflux の流れを使う", "input": "checkbox", "value": "{$props.entry.conflux_flow}" }
+          ],
+          "submit": { "label": "決まりを保存する", "op": "projects.update", "input": { "target": "{$props.entry.code}" }, "look": "main", "done": "保存しました。" }
+        },
+        { "type": "text", "value": "ここは設定だけです。本当に行われたかは、セッションの記録で確かめます。", "tone": "soft" }
+      ]
+    }
+  ]
+}

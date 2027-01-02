@@ -1,0 +1,103 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-people",
+  "title": "人ごとの上限",
+  "own": true,
+  "props": { "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" } },
+  "state": { "company": "", "from": "0" },
+  "body": [
+    {
+      "type": "section",
+      "title": "人の一覧",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "filter", "state": "company", "label": "会社の ID で絞る", "as": "text" },
+            {
+              "type": "filter",
+              "state": "from",
+              "label": "どこから",
+              "as": "select",
+              "options": [
+                { "value": "0", "label": "1 件めから" },
+                { "value": "50", "label": "51 件めから" },
+                { "value": "100", "label": "101 件めから" },
+                { "value": "150", "label": "151 件めから" },
+                { "value": "200", "label": "201 件めから" },
+                { "value": "250", "label": "251 件めから" },
+                { "value": "300", "label": "301 件めから" },
+                { "value": "350", "label": "351 件めから" },
+                { "value": "400", "label": "401 件めから" },
+                { "value": "450", "label": "451 件めから" },
+                { "value": "500", "label": "501 件めから" },
+                { "value": "550", "label": "551 件めから" },
+                { "value": "600", "label": "601 件めから" },
+                { "value": "650", "label": "651 件めから" },
+                { "value": "700", "label": "701 件めから" },
+                { "value": "750", "label": "751 件めから" },
+                { "value": "800", "label": "801 件めから" },
+                { "value": "850", "label": "851 件めから" },
+                { "value": "900", "label": "901 件めから" },
+                { "value": "950", "label": "951 件めから" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "action",
+          "label": "人の一覧を見る",
+          "op": "budget.people",
+          "input": { "company_id": "{$state.company??$props.none.skip}", "limit": 50, "offset": "{$state.from|num}" },
+          "done": "全部で {$result.total} 人います。",
+          "show": [
+            {
+              "type": "list",
+              "from": "$result.people",
+              "key": "id",
+              "empty": "人の行はまだありません。依頼が来ると、ここに並びます。",
+              "title": "{display_name|or:名前なし}",
+              "badges": [{ "value": "{company_name}" }],
+              "body": [{ "type": "part", "part": "budget-person", "with": { "person": "{$item}" } }]
+            },
+            {
+              "type": "fold",
+              "title": "同じ人の行をまとめる",
+              "body": [
+                { "type": "text", "value": "同じ会社の行だけをまとめられます。名前が同じでも、自動ではまとめません。", "tone": "soft" },
+                {
+                  "type": "form",
+                  "fields": [
+                    {
+                      "name": "from",
+                      "label": "まとめる元",
+                      "input": "select",
+                      "required": true,
+                      "optionsFrom": { "from": "$result.people", "value": "{id}", "label": "{display_name??id} ({company_name})" }
+                    },
+                    {
+                      "name": "into",
+                      "label": "まとめる先",
+                      "input": "select",
+                      "required": true,
+                      "optionsFrom": { "from": "$result.people", "value": "{id}", "label": "{display_name??id} ({company_name})" }
+                    },
+                    { "name": "reason", "label": "理由", "input": "text", "max": 500 }
+                  ],
+                  "submit": {
+                    "label": "まとめる",
+                    "op": "budget.merge-people",
+                    "look": "danger",
+                    "confirm": "{$input.from} を {$input.into} へまとめます。元の行は無くなり、戻せません。",
+                    "done": "まとめました。"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

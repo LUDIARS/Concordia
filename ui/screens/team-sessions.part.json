@@ -1,0 +1,26 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-sessions",
+  "title": "チームのセッション",
+  "props": { "id": { "type": "text", "about": "チームの ID" } },
+  "reads": { "runs": { "op": "teams.sessions", "input": { "team_id": "{$props.id}" } } },
+  "words": { "runState": { "active": "動いている", "lost": "途絶えた", "ended": "終わった" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "セッション",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.sessions",
+          "key": "id",
+          "empty": "このチームのセッションはまだありません。",
+          "title": "{current_task??id}",
+          "badges": [{ "value": "{status|words:runState}" }],
+          "lines": ["{provider}、{branch|or:枝なし}、{started_at|seconds|datetime} に開始"]
+        }
+      ]
+    }
+  ]
+}

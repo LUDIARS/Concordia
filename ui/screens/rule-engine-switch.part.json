@@ -1,0 +1,41 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "rule-engine-switch",
+  "title": "ルールを動かす・止める所",
+  "reads": { "state": { "op": "settings.state" } },
+  "words": { "running": { "true": "動いている", "false": "止まっている" }, "tone": { "true": "good", "false": "soft" } },
+  "body": [
+    {
+      "type": "stat",
+      "label": "決まった間隔や出来事で動くルール",
+      "value": "{$reads.state.rules_enabled|words:running}",
+      "tone": "{$reads.state.rules_enabled|words:tone}"
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$reads.state.rules_enabled", "is": false },
+          "label": "動かす",
+          "op": "settings.set",
+          "input": { "updates": { "runtime.rules_enabled": true } },
+          "screen": "/settings",
+          "done": "動かしました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.state.rules_enabled", "is": true },
+          "label": "止める",
+          "op": "settings.set",
+          "input": { "updates": { "runtime.rules_enabled": false } },
+          "screen": "/settings",
+          "look": "danger",
+          "confirm": "ルールを全部止めます。動かすまで、どのルールも動きません。",
+          "done": "止めました。"
+        }
+      ]
+    }
+  ]
+}

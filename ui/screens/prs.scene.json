@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "prs",
+  "title": "PR の列",
+  "about": "開いている PR の全部です。セッションから出していない PR も入ります。",
+  "needs": [{ "part": "pr-queue", "why": "マージできる物と、直しを待っている物を分けて見ます。" }, { "part": "local-pr-list", "why": "Revisor の審査で止まっている物に気づきます。" }],
+  "body": [{ "type": "part", "part": "local-pr-list" }, { "type": "part", "part": "pr-queue" }]
+}

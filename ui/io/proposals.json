@@ -1,0 +1,48 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "proposals",
+ "title": "起動の提案",
+ "about": "AI の作業を始めてよいかを、人が決めます。見るにも決めるにも、管理トークンが要ります。画面の上の「管理トークン」に入れます。",
+ "address": "/ui#proposals",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"proposal-list","why":"返事を待っている提案を、種類ごとに見ます。"}],
+ "parts": ["proposal-list"],
+ "reads": [
+  {
+   "op": "proposals.list",
+   "level": "read",
+   "about": "起動の提案の一覧",
+   "input": {},
+   "output": {
+    "proposals[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "proposals[].dismiss_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].expires_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "proposals[].group": {"type":"any","text":"形の決まらない値","required":false},
+    "proposals[].id": {"type":"string","text":"文字","required":true},
+    "proposals[].issuer": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].kind": {"type":"string","enum":["owner-task","kaizen-fix","agent-request"],"text":"`owner-task` `kaizen-fix` `agent-request`","required":true},
+    "proposals[].launch_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].launched_session_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].size": {"type":"any","text":"形の決まらない値","required":false},
+    "proposals[].state": {
+     "type": "string",
+     "enum": ["pending","site_pending","approved","launched","launch_failed","dismissed","expired"],
+     "text": "`pending` `site_pending` `approved` `launched` `launch_failed` `dismissed` `expired`",
+     "required": true
+    },
+    "proposals[].target_site_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].task_reference": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].title": {"type":"string","text":"文字","required":true},
+    "proposals[].updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true}
+   },
+   "empty": ["返事を待っている提案はありません。","ありません。"],
+   "errors": {"launch_proposal_unavailable":"起動の提案を、いま読めません。","launch_proposals_disabled":"この Cc では、起動の提案を受けていません。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["proposal-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#proposal","/control"]
+}

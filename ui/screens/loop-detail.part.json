@@ -1,0 +1,154 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "loop-detail",
+  "title": "1 件のループの、今の段・前の周・段の移り",
+  "props": { "workflow": { "type": "text" }, "key": { "type": "text" } },
+  "reads": { "one": { "op": "loops.show", "input": { "workflow": "{$props.workflow}", "key": "{$props.key}" } } },
+  "words": {
+    "condition": { "human": "人を待っている", "moving": "進んでいる", "late": "遅れている", "unknown": "不明", "resting": "休み" },
+    "conditionTone": { "human": "warn", "moving": "accent", "late": "bad", "unknown": "soft", "resting": "soft" },
+    "moved": { "first_seen": "見つけた", "advanced": "進んだ", "went_back": "戻った", "new_lap": "次の周に入った", "changed": "変わった" },
+    "code": {
+      "1": "遊ぶ",
+      "2": "感想",
+      "3": "議論",
+      "4": "提案",
+      "5": "試作",
+      "6": "自走",
+      "7": "実装・審査",
+      "8": "再試遊",
+      "waiting": "待ち",
+      "humanReply": "人の返事",
+      "claim": "届け出",
+      "held": "作業",
+      "unknown": "不明",
+      "completed": "終わった",
+      "already_done": "もう済んでいた",
+      "failed": "失敗",
+      "timed_out": "時間切れ",
+      "returned": "返した",
+      "released": "空けた",
+      "queued": "順番待ち",
+      "running": "動いている",
+      "action_required": "直しが要る",
+      "test_ok": "合格",
+      "merged": "マージ",
+      "closed": "閉じた",
+      "planning": "計画",
+      "implementation": "実装",
+      "acceptance": "受入確認",
+      "retrospective": "振り返り",
+      "next_planning": "次の計画",
+      "draft": "投稿",
+      "stopping": "まとめ中",
+      "summarized": "まとめた",
+      "journaled": "記録した",
+      "posted": "知らせた",
+      "scheduled": "時刻待ち",
+      "collecting": "材料を集める",
+      "pending": "返事待ち",
+      "acked": "受領",
+      "done": "済み",
+      "reading": "読む",
+      "classified": "分類",
+      "approved": "承認",
+      "applying": "反映中",
+      "finished": "終わり",
+      "ask": "頼む",
+      "probe": "確かめる",
+      "person": "人の判断",
+      "waiting_person": "人の判断",
+      "blocked": "止まっている",
+      "paused": "一時停止",
+      "cancelled": "取消"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$reads.one.workflow.title}",
+      "body": [
+        { "type": "text", "value": "{$reads.one.item.label}" },
+        { "type": "steps", "from": "$reads.one.workflow.steps", "label": "{label}", "at": "{$reads.one.item.step}" },
+        {
+          "type": "text",
+          "value": "{$reads.one.item.condition|words:condition}。{$reads.one.item.who}。{$reads.one.item.what}",
+          "tone": "{$reads.one.item.condition|words:conditionTone}"
+        },
+        {
+          "type": "text",
+          "value": "{$reads.one.workflow.warning}",
+          "when": { "path": "$reads.one.workflow.warning", "empty": false },
+          "tone": "warn"
+        },
+        {
+          "type": "detail",
+          "rows": [
+            {
+              "label": "この段に入った時刻",
+              "value": [
+                { "when": { "path": "$reads.one.item.enteredExactly", "is": false }, "value": "{$reads.one.item.enteredAt|datetime} より前" },
+                "{$reads.one.item.enteredAt|datetime}"
+              ],
+              "when": { "path": "$reads.one.item.enteredAt", "empty": false }
+            },
+            { "label": "遅れとみなす時刻", "value": "{$reads.one.item.dueAt|datetime}", "when": { "path": "$reads.one.item.dueAt", "empty": false } },
+            {
+              "label": "何周めか",
+              "value": "{$reads.one.workflow.lapAbout}の {$reads.one.item.lap} {$reads.one.workflow.lapUnit}",
+              "when": { "path": "$reads.one.workflow.lapUnit", "empty": false }
+            },
+            {
+              "label": "数え始めた時刻",
+              "value": "{$reads.one.recordedFrom|datetime}",
+              "when": [{ "path": "$reads.one.item.lapCountedHere", "is": true }, { "path": "$reads.one.recordedFrom", "empty": false }]
+            },
+            { "label": "戻る時", "value": "{$reads.one.workflow.back}" },
+            { "label": "元のデータ", "value": "{$reads.one.workflow.source}" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "前の周",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.laps",
+          "key": "number",
+          "sort": [{ "by": "number", "down": true }],
+          "empty": "終わった周は、まだありません。",
+          "lines": ["{startedAt|datetime} から {endedAt|datetime} まで"],
+          "title": "{number} {$reads.one.workflow.lapUnit}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "段の移り",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.steps",
+          "key": "at",
+          "sort": [{ "by": "at", "down": true }],
+          "limit": 100,
+          "empty": "段の移りの記録は、まだありません。",
+          "badges": [{ "value": "{reason|words:moved}" }],
+          "lines": [
+            "{at|datetime}",
+            { "value": "{lap} {$reads.one.workflow.lapUnit}", "when": { "path": "$reads.one.workflow.lapUnit", "empty": false } }
+          ],
+          "title": "{code|words:code}"
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "段の一覧と、次へ進む条件",
+      "body": [{ "type": "list", "from": "$reads.one.workflow.steps", "key": "label", "lines": ["次へ: {next}"], "title": "{label}" }]
+    }
+  ]
+}

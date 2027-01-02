@@ -1,0 +1,49 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "session-files",
+ "title": "会話に付いたファイル",
+ "about": "ファイルはセッションの動いている PC にあるので、C++ 版の Cc では出ません。",
+ "address": "/ui#session-files",
+ "menu": false,
+ "own": false,
+ "state": {"id":"","message":"","index":""},
+ "needs": [{"part":"session-attachments","why":"人が渡した絵と文書を確かめます。"}],
+ "parts": ["session-attachments","session-file","session-file-view"],
+ "reads": [
+  {
+   "op": "session-talk.attachments",
+   "level": "read",
+   "about": "会話に付いたファイルの一覧",
+   "planned": {"route":"GET /v1/sessions/:id/chat-attachments","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "messages[].author_label": {"type":"string","text":"文字","required":true},
+    "messages[].content": {"type":"string","text":"文字","required":true},
+    "messages[].files[].index": {"type":"integer","text":"整数","required":true},
+    "messages[].files[].name": {"type":"string","text":"文字","required":true},
+    "messages[].id": {"type":"integer","text":"整数","required":true},
+    "messages[].ts": {"type":"integer","text":"時刻 (秒)","required":true}
+   },
+   "empty": ["付いたファイルはありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-attachments"]
+  },
+  {
+   "op": "session-talk.file",
+   "level": "read",
+   "about": "会話に付いたファイル 1 つの中身",
+   "planned": {"route":"GET /v1/sessions/:id/chat-attachments/:message/:index","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {
+    "id": {"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]},
+    "message": {"type":"string","maxLength":20,"required":true,"from":["{$props.message}"]},
+    "index": {"type":"string","maxLength":2,"required":true,"from":["{$props.index}"]}
+   },
+   "output": {"content":{"type":"string","text":"文字","required":false},"kind":{"type":"string","enum":["text","image"],"text":"`text` `image`","required":true}},
+   "empty": [],
+   "errors": {"not_found":"見つかりません。","not_a_file":"これはファイルではありません。"},
+   "parts": ["session-file"]
+  }
+ ],
+ "acts": [],
+ "links": ["#session","/sessions/{$props.id}"]
+}

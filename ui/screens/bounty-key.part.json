@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "bounty-key",
+  "title": "Cocoiru の鍵の様子",
+  "own": true,
+  "reads": { "key": { "op": "bounty.key" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "Cocoiru からの報告",
+      "body": [
+        {
+          "type": "text",
+          "when": { "path": "$reads.key.configured", "empty": false },
+          "value": [{ "when": { "path": "$reads.key.configured", "is": true }, "value": "Cocoiru の鍵は設定済みです。" }, "Cocoiru の鍵が未設定なので、Cocoiru からの報告は受けられません。"]
+        },
+        { "type": "link", "label": "鍵を今の画面で入れる・消す", "screen": "/bounty" }
+      ]
+    }
+  ]
+}

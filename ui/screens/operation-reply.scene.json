@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "operation-reply",
+  "title": "返事の全文",
+  "own": true,
+  "needs": [{ "part": "operation-reply-text", "why": "判断に答える前に、返事を全部読みます。" }],
+  "state": { "run": "", "execution": "" },
+  "body": [
+    { "type": "link", "label": "実行へ戻る", "go": "operation-run", "with": { "id": "{$state.run}" } },
+    { "type": "part", "part": "operation-reply-text", "with": { "run": "{$state.run}", "execution": "{$state.execution}" } }
+  ]
+}

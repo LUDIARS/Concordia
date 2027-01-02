@@ -1,0 +1,257 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "hub-work",
+  "title": "仕事",
+  "about": "頼む、決める、進み具合を見る画面です。",
+  "body": [
+    {
+      "type": "section",
+      "title": "頼む・決める",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "依頼窓口",
+                  "go": "desk"
+                },
+                {
+                  "type": "text",
+                  "value": "作業を頼み、止まっていないかを見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "起動の提案",
+                  "go": "proposals"
+                },
+                {
+                  "type": "text",
+                  "value": "AI の作業を始めてよいかを決める",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "カードの担当と催促",
+                  "go": "card-handling"
+                },
+                {
+                  "type": "text",
+                  "value": "だれが持ち、次にいつ催促するかを決める",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "進み具合",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "オーバービュー",
+                  "go": "overview"
+                },
+                {
+                  "type": "text",
+                  "value": "プロジェクトごとの進みとスプリントを見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "プロジェクトごとの作業",
+                  "go": "work"
+                },
+                {
+                  "type": "text",
+                  "value": "拠点が報告した作業を見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "作業の一覧",
+                  "go": "work-items"
+                },
+                {
+                  "type": "text",
+                  "value": "自分の作業と、組織の件数を見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "タスクの流れ",
+                  "go": "taskflow"
+                },
+                {
+                  "type": "text",
+                  "value": "Actio のタスクを一覧で見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "案件",
+                  "go": "director"
+                },
+                {
+                  "type": "text",
+                  "value": "止まっている工程を見つける",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "流れを回す",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "ループ",
+                  "go": "loops"
+                },
+                {
+                  "type": "text",
+                  "value": "だれの番で止まっているかを見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "運営",
+                  "go": "operations"
+                },
+                {
+                  "type": "text",
+                  "value": "運営の判断に答え、実行を見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "ワークフロー",
+                  "go": "workflows"
+                },
+                {
+                  "type": "text",
+                  "value": "版を選び、始める、止める",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "まだ動かない画面",
+      "body": [
+        {
+          "type": "text",
+          "value": "今の Cc (C++ 版) に口が無いので、開いても中身は出ません。",
+          "tone": "soft"
+        },
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "未回答",
+                  "go": "inbox"
+                },
+                {
+                  "type": "text",
+                  "value": "答えを待っている質問を見る",
+                  "tone": "soft"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "body": [
+                {
+                  "type": "link",
+                  "label": "過去の雑務",
+                  "go": "chores"
+                },
+                {
+                  "type": "text",
+                  "value": "前の雑務の記録を見る",
+                  "tone": "soft"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

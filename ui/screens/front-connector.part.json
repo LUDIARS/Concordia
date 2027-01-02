@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-connector",
+  "title": "Claude のコネクタのつなぎ先",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "Claude のコネクタ",
+      "body": [
+        { "type": "text", "value": "Claude の設定でコネクタを足す時に、次の 2 つを入れます。どちらも秘密ではありません。", "tone": "soft" },
+        {
+          "type": "detail",
+          "when": { "path": "$reads.fronts.connector", "empty": false },
+          "rows": [{ "label": "URL", "value": "{$reads.fronts.connector.url}" }, { "label": "クライアント ID", "value": "{$reads.fronts.connector.clientId}" }]
+        }
+      ]
+    }
+  ]
+}

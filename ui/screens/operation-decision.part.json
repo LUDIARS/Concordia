@@ -1,0 +1,116 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "operation-decision",
+  "title": "運営の判断 1 件と、答える所",
+  "own": true,
+  "props": { "decision": { "type": "object" }, "verified": { "type": "flag", "default": true } },
+  "emits": { "reply": ["run", "execution"], "job": ["request"] },
+  "words": {
+    "asked": {
+      "answer": "前の仕事の答えがある所",
+      "reply": "前の返事",
+      "agent": "頼む相手",
+      "item": "対象",
+      "task": "頼む文",
+      "previous": "前の返事",
+      "build": "対象の版",
+      "service": "サービス",
+      "operation": "動作",
+      "profile": "設定",
+      "target": "相手"
+    }
+  },
+  "body": [
+    { "type": "text", "value": "{$props.decision.reason}" },
+    {
+      "type": "detail",
+      "rows": [{ "label": "対象", "value": "{$props.decision.target}" }, { "label": "期限", "value": "{$props.decision.expiresAt|datetime}" }]
+    },
+    {
+      "type": "list",
+      "from": "$props.decision.request",
+      "key": "name",
+      "when": { "path": "$props.decision.request", "empty": false },
+      "where": { "path": "name", "notIn": ["pin", "digest-a", "digest-b"] },
+      "lines": [{ "value": "{value}", "tone": "plain" }],
+      "body": [
+        {
+          "type": "link",
+          "when": [{ "path": "replyOf", "empty": false }, { "path": "readable", "is": true }],
+          "label": "返事の全文を読む",
+          "emit": { "event": "reply", "with": { "run": "{$props.decision.run}", "execution": "{replyOf}" } }
+        },
+        {
+          "type": "link",
+          "when": { "path": "answerOf", "empty": false },
+          "label": "答えを読む",
+          "emit": { "event": "job", "with": { "request": "{answerOf}" } }
+        }
+      ],
+      "title": "{name|words:asked}"
+    },
+    {
+      "type": "detail",
+      "when": { "path": "$props.decision.then", "empty": false },
+      "rows": [
+        { "label": "許可すると", "value": "{$props.decision.then.allow}" },
+        { "label": "拒否すると", "value": "{$props.decision.then.deny}" },
+        { "label": "期限が過ぎると", "value": "{$props.decision.then.expire}" }
+      ]
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "label": "許可する",
+          "op": "ana.answer",
+          "input": { "id": "{$props.decision.id}", "rev": "{$props.decision.rev}", "choice": "allow" },
+          "look": "main",
+          "confirm": "「{$props.decision.command}」を許可します。\n{$props.decision.then.allow}",
+          "done": "{$result.message}。"
+        },
+        {
+          "type": "action",
+          "label": "拒否する",
+          "op": "ana.answer",
+          "input": { "id": "{$props.decision.id}", "rev": "{$props.decision.rev}", "choice": "deny" },
+          "look": "plain",
+          "confirm": "「{$props.decision.command}」を拒否します。\n{$props.decision.then.deny}",
+          "done": "{$result.message}。"
+        },
+        {
+          "type": "action",
+          "label": "保留する",
+          "op": "ana.answer",
+          "input": { "id": "{$props.decision.id}", "rev": "{$props.decision.rev}", "choice": "hold" },
+          "look": "plain",
+          "done": "{$result.message}。"
+        },
+        {
+          "type": "action",
+          "label": "取消を頼む",
+          "op": "ana.answer",
+          "input": { "id": "{$props.decision.id}", "rev": "{$props.decision.rev}", "choice": "request-cancel" },
+          "look": "danger",
+          "confirm": "この実行の取消を頼みます。もう頼んだ作業は、止まったと確かめられるまで取消になりません。",
+          "done": "{$result.message}。"
+        }
+      ],
+      "when": { "path": "$props.decision.canAnswer", "is": true }
+    },
+    {
+      "type": "text",
+      "value": "あなたの役割では答えられません。要る役割は {$props.decision.role} です。",
+      "tone": "soft",
+      "when": [{ "path": "$props.decision.canAnswer", "is": false }, { "path": "$props.verified", "is": true }]
+    },
+    {
+      "type": "text",
+      "value": "答えるには、ログインした人の確かめが要ります。",
+      "tone": "soft",
+      "when": [{ "path": "$props.decision.canAnswer", "is": false }, { "path": "$props.verified", "is": false }]
+    }
+  ]
+}

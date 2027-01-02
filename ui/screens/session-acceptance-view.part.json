@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-acceptance-view",
+  "title": "受け入れ条件と引き継ぎの中身",
+  "props": { "acceptance": { "type": "object" }, "kept": { "type": "object" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "コードの受け入れ条件と証跡",
+      "body": [{ "type": "text", "value": "条件の中身です。動かして確かめた結果は、別に見ます。", "tone": "soft" }, { "type": "text", "value": "{$props.acceptance|json}" }]
+    },
+    { "type": "fold", "title": "保存した引き継ぎ", "body": [{ "type": "text", "value": "{$props.kept.checkpoint|json|or:まだありません。}" }] }
+  ]
+}

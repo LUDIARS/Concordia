@@ -1,0 +1,83 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "operation-figures",
+  "title": "運営の数 (直近 7 日)",
+  "own": true,
+  "reads": { "sum": { "op": "ana.metrics", "input": { "sinceHours": 168 } } },
+  "body": [
+    {
+      "type": "grid",
+      "columns": 2,
+      "body": [
+        {
+          "type": "section",
+          "title": "実行",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "始めた", "value": "{$reads.sum.runs.started|number}" },
+                { "label": "終わった", "value": "{$reads.sum.runs.completed|number}" },
+                { "label": "失敗", "value": "{$reads.sum.runs.failed|number}" },
+                { "label": "取り消した", "value": "{$reads.sum.runs.cancelled|number}" },
+                { "label": "期限切れ", "value": "{$reads.sum.runs.timedOut|number}" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "サービスへの頼み",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "成功", "value": "{$reads.sum.results.succeeded|number}" },
+                { "label": "失敗", "value": "{$reads.sum.results.failed|number}" },
+                { "label": "取消", "value": "{$reads.sum.results.cancelled|number}" },
+                { "label": "期限切れ", "value": "{$reads.sum.results.timedOut|number}" },
+                { "label": "受け付けられなかった", "value": "{$reads.sum.requests.notAccepted|number}" },
+                { "label": "出し直した", "value": "{$reads.sum.requests.reissued|number}" },
+                { "label": "失敗の後にもう一度試した", "value": "{$reads.sum.requests.retried|number}" },
+                { "label": "結果を問い合わせた", "value": "{$reads.sum.requests.queries|number}" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "人の判断",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "許可", "value": "{$reads.sum.decisions.allowed|number}" },
+                { "label": "拒否", "value": "{$reads.sum.decisions.denied|number}" },
+                { "label": "期限切れ", "value": "{$reads.sum.decisions.expired|number}" },
+                { "label": "答えた件数", "value": "{$reads.sum.personWait.count|number}" },
+                { "label": "答えるまで (中央、ミリ秒)", "value": "{$reads.sum.personWait.medianMs|number}" },
+                { "label": "答えるまで (最長、ミリ秒)", "value": "{$reads.sum.personWait.maxMs|number}" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "処理の時間",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "数えた件数", "value": "{$reads.sum.processing.count|number}" },
+                { "label": "中央 (ミリ秒)", "value": "{$reads.sum.processing.medianMs|number}" },
+                { "label": "最長 (ミリ秒)", "value": "{$reads.sum.processing.maxMs|number}" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    { "type": "text", "value": "AI の使用量と費用は計っていません。", "tone": "soft" }
+  ]
+}

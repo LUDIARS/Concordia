@@ -1,0 +1,304 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "operation-run-detail",
+  "title": "実行 1 件の工程・頼み・履歴と、止める所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "emits": { "reply": ["run", "execution"], "job": ["request"], "open": ["id"] },
+  "reads": { "one": { "op": "ana.run", "input": { "id": "{$props.id}" } }, "runs": { "op": "ana.runs", "input": { "limit": 100 } } },
+  "words": {
+    "runTone": {
+      "running": "accent",
+      "waiting_person": "warn",
+      "blocked": "bad",
+      "paused": "soft",
+      "cancelling": "warn",
+      "completed": "good",
+      "failed": "bad",
+      "cancelled": "soft",
+      "timed_out": "warn"
+    },
+    "asked": {
+      "answer": "前の仕事の答えがある所",
+      "reply": "前の返事",
+      "agent": "頼む相手",
+      "item": "対象",
+      "task": "頼む文",
+      "previous": "前の返事",
+      "build": "対象の版",
+      "service": "サービス",
+      "operation": "動作",
+      "profile": "設定",
+      "target": "相手"
+    },
+    "call": { "Describe": "宣言の確かめ", "Execute": "頼み", "GetStatus": "様子の問い合わせ", "GetResult": "結果の問い合わせ", "Cancel": "取消の頼み", "ReportEvent": "知らせ" },
+    "gap": { "unconfirmed": "まだ確かめていない", "contradiction": "食い違い" },
+    "gapTone": { "unconfirmed": "warn", "contradiction": "bad" },
+    "startedBy": { "person": "人", "event": "知らせ", "schedule": "周期" },
+    "outcome": {
+      "answered": "返事が来た",
+      "not-received": "受け取られなかった",
+      "no-reply": "返事が無い",
+      "task-failed": "できなかったと返った",
+      "finished": "終わった",
+      "failed": "失敗",
+      "job-failed": "動いて失敗",
+      "launch-refused": "始めるのを断られた",
+      "not-allowed": "許していない物だった",
+      "not-started": "始まる前に終わった"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$reads.one.run.title}",
+      "body": [
+        { "type": "text", "value": "{$reads.one.run.statusText}。{$reads.one.run.stateText}", "tone": "{$reads.one.run.status|words:runTone}" },
+        { "type": "text", "value": "結果がまだ分からないので、確かめています。", "when": { "path": "$reads.one.run.unsure", "is": true }, "tone": "warn" },
+        { "type": "text", "value": "予定の時間を過ぎても進んでいません。", "when": { "path": "$reads.one.run.stalled", "is": true }, "tone": "warn" },
+        {
+          "type": "text",
+          "value": "{$reads.one.run.why}。{$reads.one.run.next}",
+          "when": [{ "path": "$reads.one.run.why", "empty": false }, { "path": "$reads.one.run.status", "not": "running" }]
+        },
+        {
+          "type": "text",
+          "value": "{$reads.one.run.message}",
+          "when": [{ "path": "$reads.one.run.message", "empty": false }, { "path": "$reads.one.run.reason", "not": "decision" }]
+        },
+        { "type": "text", "value": "取消: {$reads.one.cancel.text}", "when": { "path": "$reads.one.cancel.text", "empty": false }, "tone": "warn" },
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "プロジェクト", "value": "{$reads.one.run.project}" },
+            { "label": "フロー", "value": "{$reads.one.run.flowSummary} (版 {$reads.one.run.flowRev})" },
+            { "label": "始めた時刻", "value": "{$reads.one.run.createdAt|datetime}" },
+            { "label": "終わった時刻", "value": "{$reads.one.run.finishedAt|datetime}", "when": { "path": "$reads.one.run.finishedAt", "empty": false } },
+            { "label": "始まり方", "value": "{$reads.one.run.startedBy|words:startedBy}" }
+          ]
+        },
+        {
+          "type": "link",
+          "when": { "path": "$reads.one.run.replayOf", "empty": false },
+          "label": "元の実行を見る",
+          "emit": { "event": "open", "with": { "id": "{$reads.one.run.replayOf}" } }
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": [
+                { "path": "$reads.one.run.needsPerson", "is": true },
+                { "path": "$reads.one.run.reason", "not": "reauth" },
+                { "path": "$reads.one.run.stalled", "is": false }
+              ],
+              "label": "確かめ直す",
+              "op": "ana.recheck",
+              "input": { "id": "{$props.id}" },
+              "done": "確かめ直しています。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$reads.one.run.reason", "is": "reauth" },
+              "label": "認証し直したので続ける",
+              "op": "ana.reauthenticate",
+              "input": { "id": "{$props.id}" },
+              "done": "続きを始めました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$reads.one.run.status", "is": "paused" },
+              "label": "再開する",
+              "op": "ana.resume",
+              "input": { "id": "{$props.id}" },
+              "look": "main",
+              "done": "再開しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$reads.one.run.status", "not": "paused" },
+              "label": "一時停止する",
+              "op": "ana.pause",
+              "input": { "id": "{$props.id}" },
+              "done": "一時停止しました。"
+            },
+            {
+              "type": "action",
+              "label": "取り消す",
+              "op": "ana.cancel",
+              "input": { "id": "{$props.id}" },
+              "look": "danger",
+              "confirm": "「{$reads.one.run.title}」の取消を頼みます。もう頼んだ作業は、止まったと確かめられるまで取消になりません。",
+              "done": "取消を受け付けました。"
+            }
+          ],
+          "when": [
+            { "path": "$reads.one.run.id", "empty": false },
+            { "path": "$reads.one.run.finishedAt", "empty": true },
+            { "path": "$reads.one.run.status", "not": "cancelling" }
+          ]
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.one.canReplay", "is": true },
+          "label": "同じ入力でもう一度始める",
+          "op": "ana.again",
+          "input": { "id": "{$props.id}", "startKey": "again-{$reads.runs.runs.0.id|or:none}-{$reads.runs.runs|count}" },
+          "confirm": "「{$reads.one.run.title}」を、同じ版と同じ入力で新しく 1 件始めます。前の実行はそのまま残ります。",
+          "done": [{ "when": { "path": "$result.existing", "is": true }, "value": "もう始まっている物があります。" }, "始めました。"],
+          "emit": { "event": "open", "with": { "id": "{$result.run.id}" } }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "工程",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.steps",
+          "key": "id",
+          "badges": [
+            { "value": "ここで終わった", "tone": "accent", "when": [{ "path": "current", "is": true }, { "path": "end", "is": true }] },
+            { "value": "いまここ", "tone": "accent", "when": [{ "path": "current", "is": true }, { "path": "end", "is": false }] },
+            { "value": "通った", "tone": "good", "when": [{ "path": "current", "is": false }, { "path": "visits", "not": 0 }] },
+            { "value": "まだ", "tone": "soft", "when": [{ "path": "current", "is": false }, { "path": "visits", "is": 0 }] },
+            { "value": "{visits} 回", "when": { "path": "visits", "notIn": [0, 1] } }
+          ],
+          "title": "{text}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "返した値",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.outputs",
+          "key": "name",
+          "empty": "返した値はありません。",
+          "lines": [{ "value": "{value}", "tone": "plain" }],
+          "title": "{name}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "when": { "path": "$reads.one.publication", "empty": false },
+      "title": "公開の証跡",
+      "body": [
+        { "type": "text", "value": "正規の公開まで確かめられています。", "when": { "path": "$reads.one.publication.complete", "is": true }, "tone": "good" },
+        {
+          "type": "list",
+          "from": "$reads.one.publication.gaps",
+          "key": "code",
+          "when": { "path": "$reads.one.publication.complete", "is": false },
+          "badges": [{ "value": "{kind|words:gap}", "tone": "{kind|words:gapTone}" }],
+          "title": "{message}"
+        },
+        { "type": "fold", "title": "証跡の中身", "body": [{ "type": "text", "value": "{$reads.one.publication.record|json}" }] }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "サービスへの頼み",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.kicks",
+          "key": "id",
+          "empty": "まだ何も頼んでいません。",
+          "badges": [
+            { "value": "{text}" },
+            { "value": "{outcome|words:outcome}", "when": { "path": "outcome", "empty": false } },
+            { "value": "{error|words:outcome}", "tone": "bad", "when": { "path": "error", "empty": false } },
+            { "value": "{attempt} 回目", "when": { "path": "attempt", "notIn": [0, 1] } }
+          ],
+          "lines": [
+            "{service}、{sentAt??createdAt|datetime}",
+            { "value": "終わった時刻 {finishedAt|datetime}", "when": { "path": "finishedAt", "empty": false } },
+            { "value": "残った結果: {effectText}", "when": { "path": "effectText", "empty": false } },
+            { "value": "断られた理由 {refused}", "tone": "bad", "when": { "path": "refused", "empty": false } },
+            { "value": "{agentSummary}", "tone": "plain", "when": { "path": "agentSummary", "empty": false } },
+            { "value": "不明: {agentUnknown}", "tone": "warn", "when": { "path": "agentUnknown", "empty": false } },
+            { "value": "答えがある所 {answerPlace}", "when": { "path": "answerPlace", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "link",
+                  "when": { "path": "replyOf", "empty": false },
+                  "label": "返事の全文を読む",
+                  "emit": { "event": "reply", "with": { "run": "{$props.id}", "execution": "{replyOf}" } }
+                },
+                {
+                  "type": "link",
+                  "when": { "path": "request", "empty": false },
+                  "label": "頼んだ仕事を見る",
+                  "emit": { "event": "job", "with": { "request": "{request}" } }
+                },
+                { "type": "link", "when": { "path": "agentUrl", "empty": false }, "label": "結果を開く", "to": "{agentUrl}" }
+              ]
+            }
+          ],
+          "title": "{actionText??stateText}"
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "履歴",
+      "body": [
+        { "type": "text", "value": "古い履歴は省いています。", "tone": "soft", "when": { "path": "$reads.one.historyCut", "is": true } },
+        {
+          "type": "list",
+          "from": "$reads.one.history",
+          "key": "kind",
+          "group": { "by": "{at}", "title": "{at|datetime}" },
+          "empty": "履歴はありません。",
+          "title": "{text}"
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "呼び出しの道すじ",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.trace",
+          "key": "operation",
+          "group": { "by": "{at}", "title": "{at|datetime}" },
+          "empty": "まだ呼び出しはありません。",
+          "badges": [
+            { "value": "断られた", "tone": "bad", "when": { "path": "error", "empty": false } },
+            { "value": "返事あり", "tone": "good", "when": [{ "path": "error", "empty": true }, { "path": "observed", "is": true }] },
+            { "value": "返事なし、届いたかは不明", "tone": "warn", "when": [{ "path": "error", "empty": true }, { "path": "observed", "not": true }] }
+          ],
+          "lines": [{ "value": "この先の呼び出しは、全部は見えていません。", "when": [{ "path": "observed", "is": true }, { "path": "chainState", "not": "complete" }] }],
+          "body": [
+            {
+              "type": "list",
+              "from": "below",
+              "key": "operation",
+              "when": { "path": "below", "empty": false },
+              "badges": [
+                { "value": "失敗", "tone": "bad", "when": { "path": "error", "empty": false } },
+                { "value": "返事あり", "tone": "good", "when": [{ "path": "error", "empty": true }, { "path": "observed", "is": true }] },
+                { "value": "返事なし", "tone": "warn", "when": [{ "path": "error", "empty": true }, { "path": "observed", "not": true }] }
+              ],
+              "lines": [{ "value": [{ "when": { "path": "redacted", "is": true }, "value": "中身は伏せてあります。" }, "{summary}"] }],
+              "title": "{from} から {to} へ、{operation|words:call}"
+            }
+          ],
+          "title": "{service} へ、{operation|words:call}"
+        }
+      ]
+    }
+  ]
+}

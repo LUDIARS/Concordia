@@ -1,0 +1,11 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-file-view",
+  "title": "付いたファイルの中身",
+  "props": { "file": { "type": "object" } },
+  "body": [
+    { "type": "text", "when": { "path": "$props.file.kind", "is": "text" }, "value": "{$props.file.content}" },
+    { "type": "text", "when": { "path": "$props.file.kind", "is": "image" }, "value": "画像です。ここでは出せません。", "tone": "soft" }
+  ]
+}

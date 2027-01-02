@@ -1,0 +1,40 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "work-logs",
+ "title": "作業ログ",
+ "about": "セッションの終わりと引き継ぎの時に書かれた記録です。作業ログは各自の PC のフォルダにあるので、C++ 版の Cc では出ません。",
+ "address": "/ui#work-logs",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"work-log-list","why":"前の仕事の続きをする前に、何をしたかを探します。"}],
+ "parts": ["work-log-list"],
+ "reads": [
+  {
+   "op": "work-logs.list",
+   "level": "read",
+   "about": "作業ログの一覧と、プロジェクトごとの件数",
+   "planned": {"route":"GET /v1/session-logs","why":"作業ログは各自の PC のフォルダにあり、Cc は個人の PC を読まない決まりなので、各自の Nexus の側にある。"},
+   "input": {"project":{"type":"string","maxLength":200,"required":false,"from":["{$state.project}"]},"limit":{"type":"string","maxLength":4,"required":false,"from":["500"]}},
+   "output": {
+    "entries[].excerpt": {"type":"string","text":"文字","required":true},
+    "entries[].id": {"type":"string","text":"文字","required":true},
+    "entries[].mtime": {"type":"integer","text":"時刻 (秒)","required":true},
+    "entries[].projects": {"type":"array","text":"文字の並び","required":true},
+    "entries[].sections": {"type":"array","text":"文字の並び","required":true},
+    "entries[].title": {"type":"string","text":"文字","required":true},
+    "projects": {"type":"array","text":"並び","required":true},
+    "projects[].count": {"type":"integer","text":"整数","required":true},
+    "projects[].name": {"type":"string","text":"文字","required":true},
+    "root": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "total": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["当たる作業ログはありません。"],
+   "errors": {},
+   "note": "C++ の口は、いつも空の並びを返す。",
+   "parts": ["work-log-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#work-log"]
+}

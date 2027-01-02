@@ -47,7 +47,7 @@ struct Operation {
 
 const std::vector<Operation>& catalog();
 const Operation* find_operation(std::string_view name);
-//グループの名前 (表の順)
+//グループの名前 (表の順)。画面からだけ使う物しか無いグループは入れない
 std::vector<std::string> groups();
 
 //Cc へ送る要求。input は検査を通った物

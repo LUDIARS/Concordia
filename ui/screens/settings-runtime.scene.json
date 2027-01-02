@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-runtime",
+  "title": "運転のスイッチ",
+  "about": "すぐ効き、起動し直しても残ります。",
+  "own": true,
+  "needs": [
+    { "part": "chat-mute-switch", "why": "投稿を急いで止めます。" },
+    { "part": "rule-engine-switch", "why": "ルールを急いで止めます。" },
+    { "part": "discord-bot-switch", "why": "Discord とのつなぎだけを、つなぎ直します。" }
+  ],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "grid", "columns": 2, "body": [{ "type": "part", "part": "chat-mute-switch" }, { "type": "part", "part": "rule-engine-switch" }] },
+    { "type": "part", "part": "discord-bot-switch" },
+    { "type": "fold", "title": "運転のほかの項目", "body": [{ "type": "part", "part": "setting-list", "with": { "section": "runtime" } }] }
+  ]
+}

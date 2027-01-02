@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "cloud-work",
+  "title": "クラウドへの委託",
+  "about": "セッションから、クラウドの環境へ作業を出します。C++ 版の Cc は作業のセッションを持たないので、ここは動きません。登録したワークフローの仕事は「頼んだ仕事」で見られます。",
+  "needs": [{ "part": "cloud-run-start", "why": "手元では重い作業を、クラウドへ頼みます。" }, { "part": "cloud-run-list", "why": "届いたか分からない依頼を、送り直さずに確かめます。" }],
+  "own": true,
+  "state": { "session": "" },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "標準のクラウド", "with": { "session": "{$state.session}" }, "go": "cloud-work" },
+        { "type": "link", "label": "Colab", "with": { "session": "{$state.session}" }, "go": "cloud-colab" },
+        { "type": "link", "label": "AWS", "with": { "session": "{$state.session}" }, "go": "cloud-aws" }
+      ]
+    },
+    {
+      "type": "part",
+      "part": "cloud-session",
+      "with": { "session": "{$state.session}" },
+      "on": { "pick": { "go": "cloud-work", "with": { "session": "{$event.session}" } } }
+    },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "cloud-run-start", "with": { "session": "{$state.session}" } },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "cloud-run-list", "with": { "session": "{$state.session}" } },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "cloud-batch-list", "with": { "session": "{$state.session}" } }
+  ]
+}

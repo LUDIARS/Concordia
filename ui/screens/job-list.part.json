@@ -1,0 +1,82 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "job-list",
+  "title": "決まった時刻に頼む仕事の一覧",
+  "own": true,
+  "reads": { "jobs": { "op": "jobs.list" } },
+  "words": {
+    "job": {
+      "ludiars-status-daily": "公開サービスの稼働の日報",
+      "ludiars-review-weekly": "リポジトリの週次の見直し",
+      "ai-note-biweekly-review": "「AIノート」記事の隔週の見直し",
+      "deps-sweep-daily": "依存している部品の点検",
+      "quaestor-mail-sweep": "Quaestor のメールの見回り",
+      "kaizen-daily": "日次の改善の提案"
+    },
+    "agent": { "dots": "dots", "duet": "Duet", "muse": "Muse", "grok": "Grok", "gemini": "Gemini" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.jobs.jobs",
+      "key": "name",
+      "title": "{name|words:job}",
+      "badges": [
+        { "value": "{agent|words:agent} に頼む", "when": { "path": "agent", "empty": false }, "tone": "good" },
+        { "value": "動かしていない", "when": { "path": "agent", "empty": true }, "tone": "soft" }
+      ],
+      "lines": ["予定 {cron} (日本時間。分 時 日 月 曜日)", "名前 {name}"],
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "agent",
+              "label": "頼む相手",
+              "input": "select",
+              "value": "{agent}",
+              "blank": "",
+              "options": [
+                { "value": "dots", "label": "dots" },
+                { "value": "duet", "label": "Duet" },
+                { "value": "muse", "label": "Muse" },
+                { "value": "grok", "label": "Grok" },
+                { "value": "gemini", "label": "Gemini" }
+              ],
+              "hint": "選ばずに保存すると、動かしません。"
+            }
+          ],
+          "submit": {
+            "label": "保存する",
+            "op": "jobs.set-agent",
+            "input": { "name": "{name}" },
+            "confirm": "「{name|words:job}」を頼む相手を変えます。次の予定から効きます。",
+            "done": "保存しました。次の予定から効きます。"
+          }
+        },
+        {
+          "type": "fold",
+          "title": "始める委託の型を替える",
+          "body": [
+            { "type": "text", "value": "今の型: {call_name}", "tone": "soft" },
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "call_name",
+                  "label": "型の名前",
+                  "input": "text",
+                  "value": "{call_name}",
+                  "blank": null,
+                  "hint": "空にすると、初めの型 ({default_call_name}) に戻ります。"
+                }
+              ],
+              "submit": { "label": "型を保存する", "op": "jobs.set-template", "input": { "name": "{name}" }, "done": "保存しました。次の予定から効きます。" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

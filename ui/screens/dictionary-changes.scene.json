@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "dictionary-changes",
+  "title": "辞書を直す提案",
+  "about": "各自の Nexus から出た、スキルや決まりを直す提案です。",
+  "needs": [{ "part": "change-list", "why": "待っている提案を見つけます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [{ "type": "link", "label": "配っている版", "go": "dictionary" }, { "type": "link", "label": "直す提案", "go": "dictionary-changes" }]
+    },
+    { "type": "part", "part": "change-list", "on": { "open": { "go": "dictionary-change", "with": { "id": "{$event.id}" } } } }
+  ]
+}

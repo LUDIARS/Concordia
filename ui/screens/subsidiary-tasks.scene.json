@@ -1,0 +1,34 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "subsidiary-tasks",
+  "title": "子会社の委託",
+  "about": "C++ 版の Cc は、委託の写しを見るだけです。写しを変える事と、セッションを起こす事はできません。",
+  "needs": [
+    { "part": "subsidiary-title", "why": "どの子会社を見ているかを確かめます。" },
+    { "part": "subsidiary-task-list", "why": "子会社が持つ委託の写しを見て、既定を決めます。" },
+    { "part": "subsidiary-task-add", "why": "委託を写すか、自分で書いて足します。" },
+    { "part": "subsidiary-launch", "why": "子会社のセッションを起こします。" }
+  ],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "subsidiaries" },
+    { "type": "text", "when": { "path": "$state.id", "empty": true }, "value": "一覧から選んでください。" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-title", "with": { "id": "{$state.id}" } },
+    {
+      "type": "row",
+      "when": { "path": "$state.id", "empty": false },
+      "body": [
+        { "type": "link", "label": "基本の設定", "go": "subsidiary", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "チーム", "go": "subsidiary-teams", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "依頼と止めた人", "go": "subsidiary-people", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "知らせと、見せるサービス", "go": "subsidiary-notices", "with": { "id": "{$state.id}" } }
+      ]
+    },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-task-list", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-task-add", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-launch", "with": { "id": "{$state.id}" } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/subsidiaries" }] }
+  ]
+}

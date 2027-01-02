@@ -1,0 +1,81 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "rules",
+ "title": "ルール",
+ "about": "決まった間隔や出来事で動くルールです。C++ 版の Cc では、話題を選んで投稿する巡回は動かず、定義を直して配るだけです。",
+ "address": "/ui#rules",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"rule-engine-switch","why":"おかしな投稿が続く時に、全部を止めます。"},{"part":"rule-list","why":"どのルールが有効かを見て、切り替えます。"}],
+ "parts": ["rule-engine-switch","rule-list"],
+ "reads": [
+  {"op":"settings.state","level":"read","about":"運転の設定のまとめ","input":{},"output":{"rules_enabled":{"type":"boolean","text":"真偽","required":true}},"empty":[],"errors":{},"parts":["rule-engine-switch"]},
+  {
+   "op": "chat-rules.list",
+   "level": "read",
+   "about": "間隔か出来事で動くルールの一覧",
+   "input": {},
+   "output": {
+    "rules[].description": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "rules[].event_kind": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].execution_mode": {"type":"string","enum":["legacy-observe","patrol"],"text":"`legacy-observe` `patrol`","required":true},
+    "rules[].id": {"type":"string","text":"文字","required":true},
+    "rules[].instructions": {"type":"string","text":"文字","required":true},
+    "rules[].removed_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "rules[].revision": {"type":"integer","text":"整数","required":true},
+    "rules[].subsidiary_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].target": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].tick_sec": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "rules[].trigger_type": {"type":"string","enum":["tick","event"],"text":"`tick` `event`","required":true}
+   },
+   "empty": ["ルールはありません。"],
+   "errors": {"dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["rule-list"]
+  },
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "subsidiaries": {"type":"array","text":"並び","required":true},
+    "subsidiaries[].display_name": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].id": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["rule-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "settings.set",
+   "level": "human",
+   "about": "設定を変える。updates は {キー: 値}",
+   "input": {"updates":{"required":true,"from":["{\"runtime.rules_enabled\":true}","{\"runtime.rules_enabled\":false}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"rejected":"入れた値が決まりに合わないので、何も保存していません。","admin_settings_disabled":"この Cc では、設定の書き込みを開いていません。","persistence_failed":"保存できませんでした。Cc の記録を確かめてください。"},
+   "parts": ["rule-engine-switch"]
+  },
+  {
+   "op": "chat-rules.toggle",
+   "level": "human",
+   "about": "ルールの入と切を入れ替える",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "rule_review_failed": "ルールの中身が決まりに合わないので、保存していません。",
+    "patrol_unavailable": "C++ 版の Cc は、巡回のルールを動かせません。",
+    "not_found": "見つかりません。"
+   },
+   "parts": ["rule-list"]
+  }
+ ],
+ "links": ["#patrol","#patrol-defaults","#patrol-runs","#rule","#rule-log","#rule-new","#rules"]
+}

@@ -1,0 +1,86 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "delegation-runs",
+ "title": "委託の走行",
+ "about": "テンプレートから頼んだ作業の様子です。C++ 版の Cc はセッションを起こさないので、ここは動きません。各自の Nexus の側にあります。",
+ "address": "/ui#delegation-runs",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"delegation-queue","why":"始まらない作業が、順番待ちなのかを見ます。"},{"part":"delegation-run-list","why":"頼んだ作業がどこで動き、なぜ失敗したかを見ます。"}],
+ "parts": ["delegation-queue","delegation-run-list","delegation-run-view"],
+ "reads": [
+  {
+   "op": "delegation.queue",
+   "level": "read",
+   "about": "同時に動かす数と、待っている数",
+   "planned": {"route":"GET /v1/delegation/queue","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {},
+   "output": {"active":{"type":"integer","text":"整数","required":true},"max_concurrency":{"type":"integer","text":"整数","required":true},"queued":{"type":"integer","text":"整数","required":true}},
+   "empty": [],
+   "errors": {"queue_not_configured":"同時に動かす数の管理を使っていません。"},
+   "parts": ["delegation-queue"]
+  },
+  {
+   "op": "delegation.runs",
+   "level": "read",
+   "about": "委託の走行 (新しい順)",
+   "planned": {"route":"GET /v1/delegation/runs","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"limit":{"type":"integer","required":false,"from":["200"]}},
+   "output": {
+    "runs[].args.context_extra": {"type":"string","text":"文字","required":false},
+    "runs[].args.cwd": {"type":"string","text":"文字","required":false},
+    "runs[].args.design_path": {"type":"string","text":"文字","required":false},
+    "runs[].args.repo_path": {"type":"string","text":"文字","required":false},
+    "runs[].args.target_repo": {"type":"string","text":"文字","required":false},
+    "runs[].args.task": {"type":"string","text":"文字","required":false},
+    "runs[].call_name": {"type":"string","text":"文字","required":true},
+    "runs[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "runs[].effective_model": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].effort_level": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].fast_mode": {"type":"integer","text":"整数","required":true},
+    "runs[].id": {"type":"string","text":"文字","required":true},
+    "runs[].prompt_file_path": {"type":"string","text":"文字","required":true},
+    "runs[].queue_position": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "runs[].sessions": {"type":"array","text":"並び","required":true},
+    "runs[].sessions[].branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].sessions[].current_task": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].sessions[].ended_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "runs[].sessions[].id": {"type":"string","text":"文字","required":true},
+    "runs[].sessions[].provider": {"type":"string","text":"文字","required":true},
+    "runs[].sessions[].repo_path": {"type":"string","text":"文字","required":true},
+    "runs[].sessions[].started_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "runs[].sessions[].status": {"type":"string","enum":["active","blocked","lost","ended"],"text":"`active` `blocked` `lost` `ended`","required":true},
+    "runs[].spawn_branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].spawn_cwd": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].spawn_pid": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "runs[].spawn_worktree_path": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].status": {
+     "type": "string",
+     "enum": ["queued","pending","spawned","spawn_failed","running","completed","failed"],
+     "text": "`queued` `pending` `spawned` `spawn_failed` `running` `completed` `failed`",
+     "required": true
+    },
+    "runs[].triggered_by": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["待っている作業はありません。","動いている作業はありません。","ひも付いたセッションはありません。","終わった作業はありません。","走行はまだありません。"],
+   "errors": {},
+   "parts": ["delegation-queue","delegation-run-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "delegation.set-queue",
+   "level": "human",
+   "about": "同時に動かす数の上限を変える。0 で上限なし",
+   "planned": {"route":"PATCH /v1/delegation/queue","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"max_concurrency":{"type":"integer","required":true,"from":["入力欄「上限」"]}},
+   "confirm": true,
+   "output": {"max_concurrency":{"type":"integer","text":"整数","required":true}},
+   "errors": {"queue_not_configured":"同時に動かす数の管理を使っていません。","invalid_body":"入れた中身の形が違います。"},
+   "parts": ["delegation-queue"]
+  }
+ ],
+ "links": []
+}

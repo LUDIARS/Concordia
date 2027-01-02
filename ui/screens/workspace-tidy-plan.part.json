@@ -1,0 +1,35 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "workspace-tidy-plan",
+  "title": "作業フォルダの整理の予定",
+  "reads": { "plan": { "op": "workspace-tidy.preview" } },
+  "body": [
+    {
+      "type": "grid",
+      "columns": 4,
+      "body": [
+        { "type": "stat", "when": { "path": "$reads.plan.summary", "empty": false }, "label": "フォルダ", "value": "{$reads.plan.summary.repos}" },
+        { "type": "stat", "when": { "path": "$reads.plan.summary", "empty": false }, "label": "行う事", "value": "{$reads.plan.summary.actions}" },
+        { "type": "stat", "when": { "path": "$reads.plan.summary", "empty": false }, "label": "残す物", "value": "{$reads.plan.summary.deferred}" },
+        { "type": "stat", "when": { "path": "$reads.plan.summary", "empty": false }, "label": "失敗", "value": "{$reads.plan.summary.errors}" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.plan.repos",
+      "key": "path",
+      "where": { "any": [{ "path": "actions", "empty": false }, { "path": "deferred", "empty": false }, { "path": "error", "empty": false }] },
+      "sort": [{ "by": "name" }],
+      "empty": "整理する物も、残してある物もありません。",
+      "title": "{name}",
+      "badges": [{ "value": "{current_branch|or:ブランチなし}" }],
+      "lines": [{ "value": "いつものブランチ {default_branch}", "when": { "path": "default_branch", "empty": false } }],
+      "body": [
+        { "type": "text", "when": { "path": "actions", "empty": false }, "tone": "good", "value": "行う事: {actions|join}" },
+        { "type": "text", "when": { "path": "deferred", "empty": false }, "tone": "warn", "value": "残して人に任せる事: {deferred|join}" },
+        { "type": "text", "when": { "path": "error", "empty": false }, "tone": "bad", "value": "失敗: {error}" }
+      ]
+    }
+  ]
+}

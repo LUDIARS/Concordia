@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "slack-members",
+  "title": "Discord の人と Slack の人の対応表",
+  "own": true,
+  "reads": { "members": { "op": "slack-bot.members" } },
+  "body": [
+    { "type": "text", "value": "走行のチャンネルを作ると、始めた人を招きます。Discord から始めた時は、この表で Slack の人を引きます。表に無い人は招かれません。", "tone": "soft" },
+    {
+      "type": "table",
+      "from": "$reads.members.entries",
+      "key": "discord_user_id",
+      "empty": "対応はまだありません。",
+      "columns": [{ "label": "Discord の利用者 ID", "value": "{discord_user_id}" }, { "label": "Slack のメンバー ID", "value": "{slack_user_id}" }]
+    },
+    { "type": "link", "label": "今の画面で足す・直す・消す", "screen": "/settings" }
+  ]
+}

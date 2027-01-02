@@ -1,0 +1,52 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-tasks",
+  "title": "セッションのタスク",
+  "props": { "id": { "type": "text" } },
+  "reads": { "steps": { "op": "session-talk.tasks", "input": { "id": "{$props.id}" } }, "flow": { "op": "taskflow.overview" } },
+  "words": {
+    "step": { "pending": "まだ", "in_progress": "いま", "completed": "済み" },
+    "stepTone": { "pending": "soft", "in_progress": "accent", "completed": "good" },
+    "task": { "pending": "待っている", "delegated": "委託した", "done": "済み", "cancelled": "やめた" },
+    "ci": { "success": "テスト合格", "failure": "テスト失敗", "pending": "テスト中", "unknown": "テスト未確認" },
+    "pr": { "draft": "下書き", "open": "審査中", "merged": "マージ済み", "closed": "閉じた" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "タスク",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.steps.items",
+          "key": "id",
+          "empty": "このセッションの段取りはありません。",
+          "title": "{task_text}",
+          "badges": [{ "value": "{status|words:step}", "tone": "{status|words:stepTone}" }]
+        },
+        {
+          "type": "list",
+          "from": "$reads.flow.tasks",
+          "key": "path",
+          "where": {
+            "any": [{ "path": "source_session", "is": "{$props.id}" }, { "path": "parent_session_id", "is": "{$props.id}" }, { "path": "child_session_id", "is": "{$props.id}" }]
+          },
+          "empty": "関わるタスクはありません。",
+          "title": "{title}",
+          "badges": [{ "value": "{status|words:task}" }],
+          "lines": [{ "value": "PR {pr.number} {pr.state|words:pr}、{ci_status|words:ci}", "when": { "path": "pr", "empty": false } }]
+        },
+        { "type": "text", "when": { "path": "$reads.flow.refreshing", "is": true }, "value": "タスクの一覧を読み直しています。", "tone": "soft" },
+        {
+          "type": "text",
+          "when": {
+            "any": [{ "path": "$reads.flow.stale", "is": true }, { "path": "$reads.flow.partial_reason", "empty": false }, { "path": "$reads.flow.refresh_error", "empty": false }]
+          },
+          "tone": "warn",
+          "value": "タスクの一覧が古いか、一部だけです。ほかにもあるかもしれません。"
+        }
+      ]
+    }
+  ]
+}

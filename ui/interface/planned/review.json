@@ -1,0 +1,1247 @@
+{
+  "reports.list": {
+    "level": "read",
+    "about": "セッションごとの日報の一覧 (新しい順)",
+    "input": {
+      "limit?": "integer"
+    },
+    "output": {
+      "reports": [
+        {
+          "session_id": "text",
+          "generated_at": "sec",
+          "duration_sec": "integer",
+          "outcome": "text?",
+          "event_counts": [
+            {
+              "kind": "text",
+              "count": "integer"
+            }
+          ],
+          "summary_preview": "text"
+        }
+      ]
+    },
+    "route": "GET /v1/reports",
+    "why": "セッションごとの日報は、C++ 版では作らないと決まっている。セッションを持つのは各自の Nexus で、Cc には元になる記録が無い。",
+    "note": "Node 版は bullets の中に outcome と events を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。"
+  },
+  "reports.get": {
+    "level": "read",
+    "about": "日報 1 件の全文",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "session_id": "text",
+      "generated_at": "sec",
+      "duration_sec": "integer",
+      "outcome": "text?",
+      "event_counts": [
+        {
+          "kind": "text",
+          "count": "integer"
+        }
+      ],
+      "summary_md": "text"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/reports/:session_id",
+    "why": "セッションごとの日報は、C++ 版では作らないと決まっている。セッションを持つのは各自の Nexus で、Cc には元になる記録が無い。",
+    "note": "Node 版は bullets の中に outcome と events を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。"
+  },
+  "reports.remove": {
+    "level": "human",
+    "about": "日報を 1 件消す",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "DELETE /v1/reports/:session_id",
+    "why": "セッションごとの日報は、C++ 版では作らないと決まっている。セッションを持つのは各自の Nexus で、Cc には元になる記録が無い。"
+  },
+  "usage.limits": {
+    "level": "read",
+    "about": "提供元ごとの利用制限の、使った割合の時系列",
+    "input": {
+      "since?": "integer"
+    },
+    "output": {
+      "points": [
+        {
+          "at": "ms",
+          "provider": "text",
+          "plan": "text?",
+          "used5hPct": "number?",
+          "usedWeeklyPct": "number?"
+        }
+      ]
+    },
+    "route": "GET /v1/cost/limit-timeseries",
+    "why": "各提供元の制限の割合は各自の PC にしか無く、C++ 版の同じ口は、いつも空を返す。Nexus が割合も報告すれば出せる。",
+    "note": "Node 版の時刻は秒 (ts)。折れ線はミリ秒か ISO の時刻しか読めないので、ミリ秒の at で返す。"
+  },
+  "usage.by-service": {
+    "level": "read",
+    "about": "ほかのサービスが送った AI の費用の集計",
+    "output": {
+      "total": {
+        "key": "text",
+        "sessions": "integer",
+        "calls": "integer",
+        "inputTokens": "integer",
+        "outputTokens": "integer",
+        "cacheReadTokens": "integer",
+        "cacheCreationTokens": "integer",
+        "costUsd": "number"
+      },
+      "byService": [
+        {
+          "key": "text",
+          "sessions": "integer",
+          "calls": "integer",
+          "inputTokens": "integer",
+          "outputTokens": "integer",
+          "cacheReadTokens": "integer",
+          "cacheCreationTokens": "integer",
+          "costUsd": "number"
+        }
+      ],
+      "byModel": [
+        {
+          "key": "text",
+          "sessions": "integer",
+          "calls": "integer",
+          "inputTokens": "integer",
+          "outputTokens": "integer",
+          "cacheReadTokens": "integer",
+          "cacheCreationTokens": "integer",
+          "costUsd": "number"
+        }
+      ],
+      "updatedAt": "ms?"
+    },
+    "route": "GET /v1/cost-feed",
+    "why": "ほかのサービスの費用を Cc に集めるのは、C++ 版ではやめると決まっている。"
+  },
+  "usage.by-team": {
+    "level": "read",
+    "about": "チームの使用量の時系列",
+    "input": {
+      "team_id": "text:100",
+      "bucket?": "integer"
+    },
+    "output": {
+      "team_id": "text",
+      "bucketSec": "integer",
+      "points": [
+        {
+          "at": "ms",
+          "cost_tokens": "integer"
+        }
+      ]
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/teams/:team_id/cost",
+    "why": "C++ 版の使用量は拠点ごとに集めていて、どのチームの分かをまだ持たない。",
+    "note": "Node 版の時刻は秒 (ts)。折れ線はミリ秒か ISO の時刻しか読めないので、ミリ秒の at で返す。"
+  },
+  "agent-instructions.history": {
+    "level": "read",
+    "about": "外部エージェントへ出した指令と、受領と回答 (新しい順)",
+    "input": {
+      "agent?": "=dots|duet|muse|grok|gemini",
+      "status?": "=pending|acked|done|failed",
+      "limit?": "integer"
+    },
+    "output": {
+      "instructions": [
+        {
+          "id": "text",
+          "agent": "=dots|duet|muse|grok|gemini",
+          "type": "text",
+          "title": "text",
+          "status": "=pending|acked|done|failed",
+          "createdAt": "iso",
+          "ackedAt": "iso?",
+          "finishedAt": "iso?",
+          "resultSummary": "text?",
+          "body": "text",
+          "params": "any",
+          "resultDetail": "any",
+          "relay?": {
+            "?": true,
+            "voluptasState": "=pending|saved|failed|skipped",
+            "voluptasId": "text?",
+            "announceState": "=pending|announcing|delivered|failed|skipped",
+            "announce": {
+              "?": true,
+              "duplicate": "flag",
+              "unconfigured": "flag",
+              "delivered": "integer",
+              "failed": "integer",
+              "tabula": "=posted|failed?"
+            },
+            "error": "text?",
+            "attempts": "integer"
+          },
+          "delivery?": {
+            "sends": "integer",
+            "maxSends": "integer",
+            "lastSentAt": "iso"
+          }
+        }
+      ]
+    },
+    "errors": [
+      "loopback_only"
+    ],
+    "route": "GET /v1/instructions/history",
+    "why": "C++ 版の指令の記録は、同じ機械の道具だけが読む別の入口にあり、画面の口からは読めない。",
+    "note": "今ある口は答えを data の中に入れて返す。relay は Node 版だけ、delivery は C++ 版だけが付ける。"
+  },
+  "delegation.templates": {
+    "level": "read",
+    "about": "委託のテンプレートの一覧。止めた物も入る",
+    "input": {
+      "category?": "=employee|freelancer|parttimer|test-qa"
+    },
+    "output": {
+      "templates": [
+        {
+          "id": "text",
+          "call_name": "text",
+          "title": "text",
+          "description": "text",
+          "target_provider": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+          "model": "text?",
+          "default_cwd": "text?",
+          "project": "text?",
+          "is_active": "flag",
+          "emoji": "text",
+          "call_only": "flag",
+          "forum_tag": "flag",
+          "category": "=employee|freelancer|parttimer|test-qa",
+          "sort_order": "integer",
+          "created_at": "ms",
+          "updated_at": "ms"
+        }
+      ]
+    },
+    "errors": [
+      "invalid_category"
+    ],
+    "route": "GET /v1/delegation/templates/all",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.template": {
+    "level": "read",
+    "about": "委託のテンプレート 1 件",
+    "input": {
+      "id": "text:128"
+    },
+    "output": {
+      "template": {
+        "id": "text",
+        "call_name": "text",
+        "title": "text",
+        "description": "text",
+        "target_provider": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+        "model": "text?",
+        "default_cwd": "text?",
+        "project": "text?",
+        "is_active": "flag",
+        "emoji": "text",
+        "call_only": "flag",
+        "forum_tag": "flag",
+        "category": "=employee|freelancer|parttimer|test-qa",
+        "sort_order": "integer",
+        "created_at": "ms",
+        "updated_at": "ms",
+        "prompt_template": "text",
+        "input_schema": [
+          {
+            "name": "text",
+            "type": "=string|number|boolean",
+            "required": "flag",
+            "description?": "text",
+            "default?": "any"
+          }
+        ],
+        "default_options": "any"
+      }
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/delegation/templates/:id",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.add-template": {
+    "level": "human",
+    "about": "委託のテンプレートを作る。呼び名を省くと、題から付ける",
+    "input": {
+      "call_name?": "text:64",
+      "target_provider": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+      "title?": "text:200",
+      "description?": "text:2000",
+      "model?": "text:120?",
+      "prompt_template?": "text:20000",
+      "default_cwd?": "text:1000?",
+      "project?": "text:200?",
+      "is_active?": "flag",
+      "emoji?": "text:8",
+      "call_only?": "flag",
+      "forum_tag?": "flag",
+      "category?": "=employee|freelancer|parttimer|test-qa",
+      "sort_order?": "integer"
+    },
+    "output": {
+      "template": {
+        "id": "text",
+        "call_name": "text",
+        "title": "text",
+        "description": "text",
+        "target_provider": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+        "model": "text?",
+        "default_cwd": "text?",
+        "project": "text?",
+        "is_active": "flag",
+        "emoji": "text",
+        "call_only": "flag",
+        "forum_tag": "flag",
+        "category": "=employee|freelancer|parttimer|test-qa",
+        "sort_order": "integer",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": [
+      "invalid_body",
+      "invalid_forum_tag"
+    ],
+    "route": "POST /v1/delegation/templates",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。",
+    "note": "入力の定義 (input_schema) と実行時の設定 (runtime_options) は、形の決まらない組なので、この入力には入れていない。"
+  },
+  "delegation.edit-template": {
+    "level": "human",
+    "about": "委託のテンプレートを直す",
+    "input": {
+      "id": "text:128",
+      "target_provider?": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+      "title?": "text:200",
+      "description?": "text:2000",
+      "model?": "text:120?",
+      "prompt_template?": "text:20000",
+      "default_cwd?": "text:1000?",
+      "project?": "text:200?",
+      "is_active?": "flag",
+      "emoji?": "text:8",
+      "call_only?": "flag",
+      "forum_tag?": "flag",
+      "category?": "=employee|freelancer|parttimer|test-qa",
+      "sort_order?": "integer"
+    },
+    "output": {
+      "template": {
+        "id": "text",
+        "call_name": "text",
+        "title": "text",
+        "description": "text",
+        "target_provider": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+        "model": "text?",
+        "default_cwd": "text?",
+        "project": "text?",
+        "is_active": "flag",
+        "emoji": "text",
+        "call_only": "flag",
+        "forum_tag": "flag",
+        "category": "=employee|freelancer|parttimer|test-qa",
+        "sort_order": "integer",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": [
+      "not_found",
+      "invalid_body",
+      "invalid_forum_tag"
+    ],
+    "route": "PATCH /v1/delegation/templates/:id",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。",
+    "note": "入力の定義 (input_schema) と実行時の設定 (runtime_options) は、形の決まらない組なので、この入力には入れていない。"
+  },
+  "delegation.duplicate-template": {
+    "level": "human",
+    "about": "テンプレートの写しを作る。呼び名は重ならないように付け直す",
+    "input": {
+      "id": "text:128"
+    },
+    "output": {
+      "template": {
+        "id": "text",
+        "call_name": "text",
+        "title": "text",
+        "description": "text",
+        "target_provider": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+        "model": "text?",
+        "default_cwd": "text?",
+        "project": "text?",
+        "is_active": "flag",
+        "emoji": "text",
+        "call_only": "flag",
+        "forum_tag": "flag",
+        "category": "=employee|freelancer|parttimer|test-qa",
+        "sort_order": "integer",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "POST /v1/delegation/templates/:id/duplicate",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.stop-template": {
+    "level": "human",
+    "about": "委託のテンプレートを使えなくする",
+    "input": {
+      "id": "text:128"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "DELETE /v1/delegation/templates/:id",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.portable-template": {
+    "level": "read",
+    "about": "テンプレートを、ほかの Cc へ写せる形で読む",
+    "input": {
+      "id": "text:128"
+    },
+    "output": {
+      "delegation": "any"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/delegation/templates/:id/export",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.sync-forum-tags": {
+    "level": "human",
+    "about": "Discord のフォーラムのタグを、テンプレートに合わせる",
+    "input": {},
+    "output": {
+      "ok": "flag",
+      "tags": [
+        "text"
+      ]
+    },
+    "errors": [
+      "discord_forum_sync_unavailable",
+      "discord_forum_sync_failed"
+    ],
+    "route": "POST /v1/delegation/forum-tags/sync",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.overrides": {
+    "level": "read",
+    "about": "テンプレートの、機械の種類や拠点ごとの上書き",
+    "input": {
+      "id": "text:128"
+    },
+    "output": {
+      "overrides": [
+        {
+          "id": "text",
+          "scope_kind": "=platform|site",
+          "scope_key": "text",
+          "patch": "any",
+          "is_active": "flag"
+        }
+      ]
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/delegation/templates/:id/overrides",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.put-override": {
+    "level": "human",
+    "about": "上書きを保存する。同じ対象の前の上書きと入れ替える",
+    "input": {
+      "id": "text:128",
+      "scope_kind": "=platform|site",
+      "scope_key": "text:128",
+      "target_provider?": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+      "model?": "text:120",
+      "default_cwd?": "text:1000",
+      "active?": "=on|off"
+    },
+    "output": {
+      "override": {
+        "id": "text"
+      }
+    },
+    "errors": [
+      "not_found",
+      "invalid_body",
+      "invalid_override"
+    ],
+    "route": "PUT /v1/delegation/templates/:id/overrides",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。",
+    "note": "Node 版は patch の組で受ける。画面の空の欄を「変えない」として送れるように、欄ごとに受ける。"
+  },
+  "delegation.remove-override": {
+    "level": "human",
+    "about": "上書きを 1 つ消す",
+    "input": {
+      "id": "text:128",
+      "override_id": "text:128"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "DELETE /v1/delegation/templates/:id/overrides/:override_id",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.runs": {
+    "level": "read",
+    "about": "委託の走行 (新しい順)",
+    "input": {
+      "limit?": "integer",
+      "status?": "=queued|pending|spawned|spawn_failed|running|completed|failed"
+    },
+    "output": {
+      "runs": [
+        {
+          "id": "text",
+          "call_name": "text",
+          "status": "=queued|pending|spawned|spawn_failed|running|completed|failed",
+          "args": {
+            "context_extra?": "text",
+            "task?": "text",
+            "design_path?": "text",
+            "target_repo?": "text",
+            "repo_path?": "text",
+            "cwd?": "text"
+          },
+          "effective_model": "text?",
+          "effort_level": "text?",
+          "fast_mode": "integer",
+          "spawn_pid": "integer?",
+          "spawn_branch": "text?",
+          "spawn_cwd": "text?",
+          "spawn_worktree_path": "text?",
+          "spawn_worktree_created": "integer",
+          "prompt_file_path": "text",
+          "triggered_by": "text?",
+          "error": "text?",
+          "queue_position": "integer?",
+          "created_at": "ms",
+          "sessions": [
+            {
+              "id": "text",
+              "provider": "text",
+              "status": "=active|blocked|lost|ended",
+              "repo_path": "text",
+              "branch": "text?",
+              "current_task": "text?",
+              "started_at": "sec",
+              "ended_at": "sec?"
+            }
+          ]
+        }
+      ],
+      "limit": "integer"
+    },
+    "route": "GET /v1/delegation/runs",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.queue": {
+    "level": "read",
+    "about": "同時に動かす数と、待っている数",
+    "input": {},
+    "output": {
+      "max_concurrency": "integer",
+      "active": "integer",
+      "queued": "integer"
+    },
+    "errors": [
+      "queue_not_configured"
+    ],
+    "route": "GET /v1/delegation/queue",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.set-queue": {
+    "level": "human",
+    "about": "同時に動かす数の上限を変える。0 で上限なし",
+    "input": {
+      "max_concurrency": "integer"
+    },
+    "output": {
+      "max_concurrency": "integer",
+      "active": "integer",
+      "queued": "integer"
+    },
+    "errors": [
+      "queue_not_configured",
+      "invalid_body"
+    ],
+    "route": "PATCH /v1/delegation/queue",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.site-defaults": {
+    "level": "read",
+    "about": "拠点ごとの、パートタイマーを動かすかの既定と例外",
+    "input": {
+      "site": "text:64"
+    },
+    "output": {
+      "site": "text",
+      "default_active": "flag",
+      "default_configured": "flag",
+      "templates": [
+        {
+          "id": "text",
+          "call_name": "text",
+          "title": "text",
+          "template_active": "flag",
+          "exception": "flag?",
+          "effective_active": "flag"
+        }
+      ]
+    },
+    "errors": [
+      "invalid_scope"
+    ],
+    "route": "GET /v1/delegation/site-category-defaults/:site/parttimer",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.set-site-default": {
+    "level": "human",
+    "about": "拠点の既定を変える。null で組み込みの既定に戻す",
+    "input": {
+      "site": "text:64",
+      "is_active": "flag?"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "invalid_body"
+    ],
+    "route": "PUT /v1/delegation/site-category-defaults/:site/parttimer",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "delegation.set-site-template": {
+    "level": "human",
+    "about": "その拠点だけの例外を決める。null で既定に従う",
+    "input": {
+      "site": "text:64",
+      "id": "text:128",
+      "enabled": "flag?"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "invalid_body",
+      "not_found"
+    ],
+    "route": "PUT /v1/delegation/site-category-defaults/:site/parttimer/templates/:id",
+    "why": "Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"
+  },
+  "cloud.targets": {
+    "level": "read",
+    "about": "その作業から使えるクラウドの環境",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "targets": [
+        {
+          "id": "text",
+          "label": "text",
+          "provider": "text",
+          "transferMode": "=git|s3|drive",
+          "ready": "flag"
+        }
+      ]
+    },
+    "errors": [
+      "cloud_active_session_required"
+    ],
+    "route": "GET /v1/delegation/cloud/targets",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud.runs": {
+    "level": "read",
+    "about": "その作業からクラウドへ出した仕事",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "runs": [
+        {
+          "attemptId": "text",
+          "targetId": "text",
+          "state": "text",
+          "receipt": {
+            "state": "text",
+            "remoteId?": "text"
+          },
+          "reconciliation": {
+            "?": true,
+            "remoteId": "text"
+          },
+          "verified": {
+            "?": true,
+            "artifacts?": [
+              {
+                "name": "text"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "errors": [
+      "cloud_active_session_required"
+    ],
+    "route": "GET /v1/delegation/cloud/runs",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud.start": {
+    "level": "human",
+    "about": "クラウドへ仕事を出す",
+    "input": {
+      "session_id": "text:200",
+      "targetId": "text:100",
+      "taskReference": "text:200",
+      "instruction": "text:12000",
+      "computeReason": "text:1000",
+      "llmReason": "text:1000",
+      "gpuRequired?": "flag"
+    },
+    "output": {
+      "attemptId": "text",
+      "state": "text"
+    },
+    "errors": [
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/runs",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。",
+    "note": "Node 版は依頼の番号 (attemptId) を画面が作って送る。宣言の画面は番号を作れないので、口が決めて返す。送り直しは、画面の口の requestId で 1 度だけにする。"
+  },
+  "cloud.collect": {
+    "level": "human",
+    "about": "成果物を回収する",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100"
+    },
+    "output": {
+      "attemptId": "text",
+      "state": "text"
+    },
+    "errors": [
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/runs/:id/collect",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud.reconcile": {
+    "level": "human",
+    "about": "届いたか分からない依頼を、提供元の作業と照らす。送り直しはしない",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100",
+      "remoteId?": "text:206"
+    },
+    "output": {
+      "attemptId": "text",
+      "state": "text"
+    },
+    "errors": [
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/runs/:id/reconcile",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-batches.list": {
+    "level": "read",
+    "about": "まとめて出した仕事の一覧",
+    "input": {
+      "session_id": "text:200",
+      "limit?": "integer"
+    },
+    "output": {
+      "batches": [
+        {
+          "batchId": "text",
+          "targetId": "text",
+          "stopped": "flag",
+          "finished": "flag",
+          "lastError": "text?",
+          "counts": [
+            {
+              "phase": "=queued|unknown|running|remote_ready|remote_error|collected",
+              "count": "integer"
+            }
+          ],
+          "shards": [
+            {
+              "attemptId": "text",
+              "phase": "=queued|unknown|running|remote_ready|remote_error|collected",
+              "remoteId": "text?"
+            }
+          ]
+        }
+      ]
+    },
+    "errors": [
+      "cloud_batch_unavailable",
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "GET /v1/delegation/cloud/batches",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。",
+    "note": "Node 版は counts を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。"
+  },
+  "cloud-batches.stop": {
+    "level": "human",
+    "about": "まとめて出した仕事の、残りを出すのを止める",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:90"
+    },
+    "output": {
+      "batchId": "text",
+      "stopped": "flag"
+    },
+    "errors": [
+      "cloud_batch_unavailable",
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/batches/:id/stop",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-colab.targets": {
+    "level": "read",
+    "about": "登録してある Colab の実行先",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "targets": [
+        {
+          "id": "text",
+          "label": "text",
+          "destination": "text",
+          "gpu": "text",
+          "maxSeconds": "integer",
+          "ready": "flag",
+          "transport?": "text",
+          "reason?": "text?"
+        }
+      ]
+    },
+    "errors": [
+      "cloud_colab_owner_required"
+    ],
+    "route": "GET /v1/delegation/cloud/colab/targets",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-colab.runs": {
+    "level": "read",
+    "about": "Colab で動かした仕事",
+    "input": {
+      "session_id": "text:200",
+      "refresh_site?": "=1"
+    },
+    "output": {
+      "runs": [
+        {
+          "attemptId": "text",
+          "targetId": "text",
+          "providerTerminal": "=unknown|running|succeeded|failed|cancelled",
+          "resourceRelease": "text",
+          "qualityAcceptance": "=pending|accepted|rejected",
+          "error": "text?",
+          "stopReason": "text?",
+          "deadlineAt": "ms",
+          "siteDeadlineAt?": "ms?",
+          "sitePhase?": "text?",
+          "stopProgress?": "=none|requested|confirmed",
+          "canCollectSite?": "flag",
+          "workerReport": {
+            "?": true,
+            "exitCode": "integer",
+            "tests?": {
+              "total": "integer",
+              "failed": "integer",
+              "skipped": "integer"
+            },
+            "metrics?": [
+              {
+                "name": "text",
+                "value": "number"
+              }
+            ]
+          },
+          "receipt?": {
+            "state": "text",
+            "requestId?": "text"
+          },
+          "artifactVerification": {
+            "?": true,
+            "checkpoints": [
+              {
+                "name": "text",
+                "uri": "text",
+                "sha256": "text"
+              }
+            ],
+            "siteFiles?": [
+              {
+                "name": "text",
+                "bytes": "integer",
+                "sha256": "text"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "errors": [
+      "cloud_colab_owner_required"
+    ],
+    "route": "GET /v1/delegation/cloud/colab/runs",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。",
+    "note": "Node 版は metrics を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。"
+  },
+  "cloud-colab.start": {
+    "level": "human",
+    "about": "本人が同席して、Colab で動かす",
+    "input": {
+      "session_id": "text:200",
+      "targetId": "text:100",
+      "taskReference": "text:200",
+      "seconds": "integer",
+      "ownerApproved": "flag",
+      "evidence": {
+        "code": "=public",
+        "data": "=non_confidential",
+        "destination": "text:100"
+      }
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_colab_owner_required",
+      "invalid_cloud_request",
+      "cloud_colab_site_not_registered",
+      "cloud_colab_site_mesh_not_ready",
+      "cloud_colab_site_unreachable"
+    ],
+    "route": "POST /v1/delegation/cloud/colab/runs",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。",
+    "note": "Node 版は依頼の番号 (attemptId) を画面が作って送る。宣言の画面は番号を作れないので、口が決めて返す。送り直しは、画面の口の requestId で 1 度だけにする。"
+  },
+  "cloud-colab.stop": {
+    "level": "human",
+    "about": "Colab の実行を止めるように頼む",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100"
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_colab_owner_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/colab/runs/:id/stop",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-colab.collect": {
+    "level": "human",
+    "about": "Colab の成果を確かめる",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100"
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_colab_owner_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/colab/runs/:id/collect",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-colab.quality": {
+    "level": "human",
+    "about": "Colab の成果を、合格か不合格に決める",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100",
+      "quality": "=accepted|rejected"
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_colab_owner_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/colab/runs/:id/quality",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-aws.targets": {
+    "level": "read",
+    "about": "AWS の実行先と、動かせる物",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "targets": [
+        {
+          "id": "text",
+          "name": "text",
+          "kind": "=ec2|fargate",
+          "runners": [
+            {
+              "id": "text",
+              "destination": "text",
+              "inputKeys": [
+                "text"
+              ],
+              "maxSeconds": "integer",
+              "ready": "flag"
+            }
+          ]
+        }
+      ]
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required"
+    ],
+    "route": "GET /v1/delegation/cloud/aws/targets",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-aws.proposals": {
+    "level": "read",
+    "about": "道具が出した、AWS の開始の案",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "proposals": [
+        {
+          "attemptId": "text",
+          "taskReference": "text",
+          "targetId": "text",
+          "runner": "text",
+          "deadline": "iso",
+          "inputs": [
+            {
+              "name": "text",
+              "value": "text"
+            }
+          ],
+          "evidence": {
+            "code": "text",
+            "data": "text",
+            "destination": "text"
+          },
+          "expiresAt": "ms"
+        }
+      ]
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required"
+    ],
+    "route": "GET /v1/delegation/cloud/aws/proposals",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。",
+    "note": "Node 版は inputs を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。"
+  },
+  "cloud-aws.runs": {
+    "level": "read",
+    "about": "AWS で動かした仕事",
+    "input": {
+      "session_id": "text:200"
+    },
+    "output": {
+      "runs": [
+        {
+          "attemptId": "text",
+          "targetId": "text",
+          "runner": "text",
+          "submission": "=unknown|queued|submitting|accepted|rejected|discarded|refused",
+          "providerState": "text?",
+          "providerTerminal": "=unknown|running|succeeded|failed|cancelled",
+          "deadline": "iso",
+          "exitCode": "integer?",
+          "resourceRelease": "text",
+          "stopProgress": "=none|requested|confirmed",
+          "artifactCollectionConfigured": "flag",
+          "qualityAcceptance": "=pending|accepted|rejected",
+          "issue": "text?",
+          "artifactVerification": [
+            {
+              "name": "text",
+              "uri": "text",
+              "sha256": "text"
+            },
+            "?"
+          ],
+          "receipt": {
+            "operationId?": "text"
+          }
+        }
+      ]
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required"
+    ],
+    "route": "GET /v1/delegation/cloud/aws/runs",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-aws.start": {
+    "level": "human",
+    "about": "AWS で動かす",
+    "input": {
+      "session_id": "text:200",
+      "targetId": "text:100",
+      "runner": "text:100",
+      "taskReference": "text:200",
+      "seconds": "integer",
+      "ownerApproved": "flag",
+      "evidence": {
+        "code": "=public",
+        "data": "=non_confidential",
+        "destination": "text:100"
+      }
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/aws/runs",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。",
+    "note": "Node 版は依頼の番号 (attemptId) を画面が作って送る。宣言の画面は番号を作れないので、口が決めて返す。送り直しは、画面の口の requestId で 1 度だけにする。期限も、時刻ではなく長さ (seconds) で受ける。動かす物が入力を求める時は、欄の名前が決まらないので、この形では送れない。"
+  },
+  "cloud-aws.accept": {
+    "level": "human",
+    "about": "道具が出した開始の案を認めて、AWS で動かす",
+    "input": {
+      "session_id": "text:200",
+      "proposalId": "text:100",
+      "ownerApproved": "flag"
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required",
+      "invalid_cloud_request",
+      "cloud_aws_proposal_expired"
+    ],
+    "route": "POST /v1/delegation/cloud/aws/runs",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。",
+    "note": "Node 版は案の中身を全部送り返す。口が持っている案を番号で指す形にする。"
+  },
+  "cloud-aws.stop": {
+    "level": "human",
+    "about": "AWS の実行を止めるように頼む",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100"
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/aws/runs/:id/stop",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-aws.collect": {
+    "level": "human",
+    "about": "Drive に置いた成果を確かめる",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100"
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/aws/runs/:id/collect",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  },
+  "cloud-aws.quality": {
+    "level": "human",
+    "about": "AWS の成果を、合格か不合格に決める",
+    "input": {
+      "session_id": "text:200",
+      "id": "text:100",
+      "quality": "=accepted|rejected"
+    },
+    "output": {
+      "attemptId": "text"
+    },
+    "errors": [
+      "cloud_aws_owner_required",
+      "cloud_active_session_required",
+      "invalid_cloud_request"
+    ],
+    "route": "POST /v1/delegation/cloud/aws/runs/:id/quality",
+    "why": "Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"
+  }
+}

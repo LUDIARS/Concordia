@@ -1,0 +1,68 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "client-key-list",
+  "title": "クライアントの鍵の一覧",
+  "own": true,
+  "body": [
+    {
+      "type": "action",
+      "label": "鍵の一覧を見る",
+      "op": "clients.list",
+      "done": "読みました。",
+      "show": [
+        { "type": "text", "when": { "path": "$result.enabled", "is": false }, "value": "この Cc では、クライアントの鍵を切っています。", "tone": "warn" },
+        {
+          "type": "list",
+          "from": "$result.clients",
+          "key": "id",
+          "title": "{name}",
+          "empty": "作った鍵はありません。",
+          "badges": [
+            { "value": "使える", "when": { "path": "revoked_at", "empty": true }, "tone": "good" },
+            { "value": "失効した", "when": { "path": "revoked_at", "empty": false }, "tone": "soft" }
+          ],
+          "lines": [
+            "できる事 {grants|join}",
+            "作った日 {created_at|datetime}、最後に使った日 {last_used_at|datetime|or:まだ使っていない}",
+            { "value": "失効した日 {revoked_at|datetime}", "when": { "path": "revoked_at", "empty": false } },
+            { "value": "持ち主 {owner_user_id}", "when": { "path": "owner_user_id", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "revoked_at", "empty": true },
+              "label": "失効させる",
+              "op": "clients.revoke",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "「{name}」の鍵を失効させます。この鍵を使う道具や AI は、すぐ使えなくなります。",
+              "done": "失効させました。一覧を見直すには、もう一度「鍵の一覧を見る」を押します。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "action",
+      "label": "鍵で書いた記録を見る",
+      "op": "clients.calls",
+      "input": { "limit": 100 },
+      "done": "読みました。",
+      "show": [
+        {
+          "type": "table",
+          "from": "$result.calls",
+          "key": "called_at",
+          "empty": "記録はありません。",
+          "columns": [
+            { "label": "いつ", "value": "{called_at|datetime}" },
+            { "label": "鍵", "value": "{name|or:消えた鍵}" },
+            { "label": "操作", "value": "{operation}" },
+            { "label": "答えの番号", "value": "{status}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

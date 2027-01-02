@@ -1,0 +1,90 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "workplace",
+ "title": "職場",
+ "about": "会話のあるセッションの一覧です。会話はセッションの動いている PC にあるので、C++ 版の Cc では一覧も会話も出ません。動いている自分のセッションとは「会話」で話せます。",
+ "address": "/ui#workplace",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"session-talks","why":"話の続きをするセッションを選びます。"},{"part":"session-start","why":"新しい仕事を始めます。"}],
+ "parts": ["session-start","session-talks"],
+ "reads": [
+  {
+   "op": "session-talk.list",
+   "level": "read",
+   "about": "会話のあるセッションの一覧。動いている物と途絶えた物",
+   "planned": {"route":"GET /v1/sessions","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {},
+   "output": {
+    "sessions[].branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sessions[].category": {"type":"string","enum":["taskflow","conversation"],"text":"`taskflow` `conversation`","required":true},
+    "sessions[].current_task": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sessions[].id": {"type":"string","text":"文字","required":true},
+    "sessions[].unread": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["当たる会話はありません。","当たるセッションはありません。"],
+   "errors": {},
+   "note": "C++ の口は、いつも空の並びを返す。今の画面は、会社と部署の名前、未読の数を別の口 (/v1/departments、/v1/subsidiaries、/v1/sessions/:id/messages/unread) から 1 件ずつ集めて合わせている。宣言ではできないので、この答えに入れる (company は会社の名前で、本社は null、department は部署の名前、unread は見ている人の未読の数)。",
+   "parts": ["session-talks"]
+  },
+  {
+   "op": "delegation.templates",
+   "level": "read",
+   "about": "委託のテンプレートの一覧。止めた物も入る",
+   "planned": {"route":"GET /v1/delegation/templates/all","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {},
+   "output": {"templates":{"type":"array","text":"並び","required":true},"templates[].call_name":{"type":"string","text":"文字","required":true},"templates[].title":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"invalid_category":"その役割はありません。"},
+   "parts": ["session-start"]
+  },
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {"subsidiaries":{"type":"array","text":"並び","required":true}},
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["session-start"]
+  },
+  {
+   "op": "departments.list",
+   "level": "read",
+   "about": "会社ごとの部署の一覧",
+   "input": {"subsidiary_id":{"type":"string","minLength":1,"maxLength":120,"description":"会社の ID。省くか、空白だけなら本社","required":false,"from":["{$state.company}"]}},
+   "output": {"departments":{"type":"array","text":"並び","required":true},"departments[].id":{"type":"string","text":"文字","required":true},"departments[].name":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["session-start"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "session-talk.start",
+   "level": "human",
+   "about": "新しいセッションを起こす",
+   "planned": {"route":"POST /v1/admin/spawn-session","why":"Cc はセッションを起こさない決まりなので、各自の Nexus の側で始める。作業を頼む時は「依頼窓口」を使う。"},
+   "input": {
+    "template": {"type":"string","maxLength":200,"required":false,"from":["入力欄「委託のひな形」"]},
+    "inject_prompt": {"type":"boolean","required":false,"from":["入力欄「ひな形の文も送る」"]},
+    "provider": {"type":"string","enum":["claude","codex","gemini","agy","grok","gemma4-12"],"required":false,"from":["入力欄「AI」"]},
+    "department": {"type":"string","maxLength":120,"required":false,"from":["入力欄「部署」"]},
+    "project": {"type":"string","maxLength":100,"required":false,"from":["入力欄「プロジェクト」"]},
+    "cwd": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「作業フォルダ」"]},
+    "branch": {"type":"string","maxLength":300,"required":false,"from":["入力欄「ブランチ」"]},
+    "worktree": {"type":"boolean","required":false,"from":["入力欄「専用の作業フォルダを作る」"]},
+    "mode": {"type":"string","enum":["tab","window"],"required":false,"from":["入力欄「開き方」"]},
+    "prompt": {"type":"string","maxLength":20000,"required":false,"from":["入力欄「初めに送る文」"]},
+    "subsidiary_id": {"type":"string","maxLength":120,"required":false,"from":["{$state.company}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","invalid_body":"入れた中身の形が違います。","not_found":"見つかりません。"},
+   "note": "args はひな形の引数、options は実行時の設定で、どちらも欄の名前がひな形で決まる ({名前: 値})。宣言の画面からは渡さない。",
+   "parts": ["session-start"]
+  }
+ ],
+ "links": ["#chats","#session"]
+}

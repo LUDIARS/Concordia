@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "issue-flow-settings",
+  "title": "Issue から始める作業の決まり",
+  "own": true,
+  "reads": { "github": { "op": "issue-webhook.status" } },
+  "body": [
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "始める合図のラベル", "value": "{$reads.github.label}" },
+        { "label": "PR の向き先", "value": "{$reads.github.base_branch}" },
+        { "label": "始める委託の型", "value": "{$reads.github.fix_call_name}" },
+        { "label": "見落としを拾う間隔", "value": "{$reads.github.poll_interval_min} 分ごと" }
+      ]
+    }
+  ]
+}

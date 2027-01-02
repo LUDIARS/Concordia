@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "work-log",
+  "title": "作業ログ 1 件",
+  "about": "作業ログは各自の PC のフォルダにあるので、C++ 版の Cc では出ません。",
+  "state": { "id": "" },
+  "needs": [{ "part": "work-log", "why": "何をして、何が残っているかを読みます。" }],
+  "body": [{ "type": "link", "label": "一覧へ戻る", "go": "work-logs" }, { "type": "part", "part": "work-log", "with": { "id": "{$state.id}" } }]
+}

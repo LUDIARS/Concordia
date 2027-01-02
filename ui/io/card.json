@@ -1,0 +1,70 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "card",
+ "title": "カード 1 件",
+ "address": "/ui#card",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [{"part":"card-detail","why":"決める前に、理由と期限を全部見ます。"}],
+ "parts": ["card-answer","card-detail","card-triage"],
+ "reads": [
+  {
+   "op": "cards.list",
+   "level": "read",
+   "about": "管制カード (人の判断と作業) の一覧",
+   "input": {"state":{"type":"string","enum":["open","closed","all","discarded"],"required":false,"from":["open"]}},
+   "output": {
+    "cards[].answer.kind": {"type":"string","enum":["text","options","none"],"text":"`text` `options` `none`","required":true},
+    "cards[].answer.options[].confirm": {"type":"string","text":"文字","required":false},
+    "cards[].answer.options[].label": {"type":"string","text":"文字","required":false},
+    "cards[].answer.who": {"type":"string","text":"文字","required":false},
+    "cards[].answer.why": {"type":"string","text":"文字","required":false},
+    "cards[].assignee": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].card_kind": {"type":"string","enum":["human_judgment","human_action"],"text":"`human_judgment` `human_action`","required":true},
+    "cards[].human_action": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].id": {"type":"string","text":"文字","required":true},
+    "cards[].link": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].priority": {"type":"string","enum":["high","normal","low"],"text":"`high` `normal` `low`","required":true},
+    "cards[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].raised_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "cards[].remind_at": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "cards[].summary": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["このカードはもう閉じています。"],
+   "errors": {},
+   "parts": ["card-detail"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "cards.answer",
+   "level": "human",
+   "about": "判断カードに答える",
+   "input": {
+    "answer": {"type":"string","minLength":1,"maxLength":2000,"required":true,"from":["入力欄「答え」","{label}"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.card.id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"owner_only":"持ち主本人だけができます。","card_not_open":"このカードはもう閉じています。","card_not_found":"カードが見つかりません。","not_nexus_card":"このカードは、元の所で片づけます。"},
+   "parts": ["card-answer"]
+  },
+  {
+   "op": "cards.triage",
+   "level": "write",
+   "about": "カードの優先度・担当・催促を決める",
+   "input": {
+    "priority": {"type":"string","enum":["high","normal","low"],"required":false,"from":["入力欄「優先度」"]},
+    "assignee": {"type":"string","maxLength":100,"required":false,"from":["入力欄「担当」"]},
+    "remind_at": {"type":"string","minLength":1,"maxLength":40,"required":false,"from":["入力欄「次の催促」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.card.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"card_closed":"このカードはもう閉じています。","not_found":"見つかりません。"},
+   "parts": ["card-triage"]
+  }
+ ],
+ "links": ["#cards"]
+}

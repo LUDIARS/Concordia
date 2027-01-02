@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-ended",
+  "title": "終わった接続",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "words": {
+    "endReason": {
+      "disconnected": "管理者が切断",
+      "front_stopped": "画面を停止",
+      "person_revoked": "人の資格を取り消し",
+      "closed": "画面が終了",
+      "idle": "使われず終了",
+      "replaced": "開き直しで入れ替え",
+      "expired": "資格の期限切れ",
+      "signed_out": "画面がログアウト",
+      "refresh_reused": "古い資格が使われたので停止",
+      "key_replaced": "鍵を作り直した"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "終わった接続",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.fronts.ended",
+          "key": "id",
+          "empty": "ありません。",
+          "title": "{name|or:消えた画面}",
+          "lines": ["利用者 {user}", "{connectedAt|datetime} から {endedAt|datetime} まで", "{reason|words:endReason}"]
+        }
+      ]
+    }
+  ]
+}

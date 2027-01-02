@@ -1,0 +1,61 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "reaction-skill-add",
+  "title": "絵文字にスキルを割り当てる所",
+  "own": true,
+  "reads": { "skills": { "op": "reactions.skills" }, "policies": { "op": "reactions.policies" } },
+  "body": [
+    {
+      "type": "form",
+      "fields": [
+        { "name": "emoji", "label": "絵文字", "input": "text", "required": true, "max": 32 },
+        {
+          "name": "skill",
+          "label": "スキル",
+          "input": "select",
+          "required": true,
+          "optionsFrom": { "from": "$reads.skills.skills", "value": "{name}", "label": "{name}: {description|truncate:60}" }
+        },
+        {
+          "name": "mode",
+          "label": "渡し方",
+          "input": "select",
+          "required": true,
+          "value": "inject",
+          "options": [{ "value": "inject", "label": "動いている走行に渡す" }, { "value": "headless", "label": "新しく始める" }]
+        },
+        { "name": "args", "label": "引数", "input": "text", "max": 200 },
+        {
+          "name": "model",
+          "label": "モデル",
+          "input": "select",
+          "options": [{ "value": "opus", "label": "opus" }, { "value": "sonnet", "label": "sonnet" }, { "value": "haiku", "label": "haiku" }],
+          "hint": "選ばなければ、初めの物を使います。"
+        },
+        {
+          "name": "cwd",
+          "label": "動かす場所",
+          "input": "select",
+          "options": [{ "value": "repo", "label": "リポジトリ" }, { "value": "memoria", "label": "Memoria" }, { "value": "castra", "label": "Castra" }],
+          "hint": "選ばなければ、リポジトリで動きます。"
+        },
+        {
+          "name": "action",
+          "label": "権限を確かめる動き",
+          "input": "select",
+          "optionsFrom": { "from": "$reads.policies.actions", "value": "{action}", "label": "{help.label} ({action})" },
+          "hint": "選ばなければ、絵文字の初めからの割り当てで決まります。"
+        },
+        { "name": "label", "label": "見せる名前", "input": "text", "max": 80 }
+      ],
+      "submit": {
+        "label": "割り当てる",
+        "op": "reactions.assign-skill",
+        "look": "main",
+        "confirm": "{$input.emoji} を付けると、スキル {$input.skill} が始まるようにします。同じ絵文字の前の割り当ては、上書きします。",
+        "done": "割り当てました。"
+      }
+    }
+  ]
+}

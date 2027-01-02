@@ -1,0 +1,490 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "setting-text",
+  "title": "文字の設定を変える所",
+  "props": { "setting": { "type": "object", "about": "設定の一覧の 1 件" } },
+  "body": [
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "workspace.primary_root" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "プライマリルート (旧キー)",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "workspace.primary_root": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "workspace.github_org" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "GitHub Organization",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "workspace.github_org": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.release_notify_channel_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "リリース通知チャンネル",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.release_notify_channel_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.playtest_notify_channel_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "AI プレイテスト通知チャンネル",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.playtest_notify_channel_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.deploy_notify_channel_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "デプロイ通知チャンネル",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.deploy_notify_channel_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.bounty_authority_channel_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "バグバウンティの権限者チャンネル",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.bounty_authority_channel_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.guild_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Guild ID",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.guild_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.application_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Application ID",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.application_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "slack.channel_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Hub チャンネル ID",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "slack.channel_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "desk.department_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "依頼窓口から起動するセッションの部署",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "desk.department_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.invoice_skill_command" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "請求書スキルのコマンド名",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "頭の / を付けない、英数字の名前。空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.invoice_skill_command": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.partner_display_name" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "取引先の表示名",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 行、100 文字まで。空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.partner_display_name": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "daily_goal.day_boundary" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "デイリーゴールの業務日の境界 (締切)",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "時:分 (24 時間)。空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "daily_goal.day_boundary": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "daily_goal.reminder_time" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "デイリーゴールの通知時刻",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "時:分 (24 時間)。空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "daily_goal.reminder_time": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "services.tabula_url" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Tabula の接続先",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "http:// か https:// から。空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.tabula_url": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "services.voluptas_url" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Voluptas の接続先",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "http:// か https:// から。空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.voluptas_url": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "playtest_notify.slack_channel_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "AI プレイテスト動画の Slack チャンネル",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "playtest_notify.slack_channel_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "github.issue_label" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "起動ラベル",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "github.issue_label": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "github.base_branch" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "GitHub PR の base",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "github.base_branch": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "github.fix_call_name" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "起動する委託テンプレ",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "github.fix_call_name": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "runtime.lictor_dev_path" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Lictor dev パス",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "runtime.lictor_dev_path": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "runtime.lictor_prod_exe" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Lictor prod 実行ファイル",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "runtime.lictor_prod_exe": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "runtime.mention_user_id" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "メンション先ユーザ ID",
+          "input": "text",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "空で保存すると、初めの値に戻ります。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "runtime.mention_user_id": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "runtime.lictor_mode" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Lictor 実行モード",
+          "input": "select",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "options": [{ "value": "auto", "label": "自動" }, { "value": "dev", "label": "開発用" }, { "value": "prod", "label": "本番用" }]
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "runtime.lictor_mode": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    }
+  ]
+}

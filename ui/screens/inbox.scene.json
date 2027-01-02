@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "inbox",
+  "title": "未回答",
+  "about": "C++ 版の Cc は、質問や工程の記録を持たないので、ここはまだ動きません。待っている判断は、判断カードで答えます。",
+  "needs": [{ "part": "inbox-list", "why": "答えを待っている物を、古い順に見ます。" }],
+  "body": [{ "type": "link", "label": "判断カードへ", "go": "cards" }, { "type": "part", "part": "inbox-list" }]
+}

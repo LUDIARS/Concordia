@@ -1,0 +1,80 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "discord-bot-switch",
+  "title": "Discord の Bot を動かす・止める所",
+  "own": true,
+  "reads": { "bot": { "op": "discord-bot.status" } },
+  "words": {
+    "acted": {
+      "started": "動かしました。",
+      "restarted": "つなぎ直しました。",
+      "stopped": "止めました。",
+      "already_running": "もう動いています。",
+      "already_stopped": "もう止まっています。",
+      "disabled": "この Cc では、Bot を使う設定になっていません。",
+      "error": "できませんでした。"
+    },
+    "running": { "true": "動いている", "false": "止まっている" },
+    "runningTone": { "true": "good", "false": "soft" },
+    "last": {
+      "started": "動かしました。",
+      "restarted": "つなぎ直しました。",
+      "stopped": "止めました。",
+      "already_running": "もう動いています。",
+      "already_stopped": "もう止まっています。",
+      "disabled": "この Cc では、Bot を使う設定になっていません。",
+      "error": "できませんでした。",
+      "not_started": "まだ動かしていません。"
+    }
+  },
+  "body": [
+    {
+      "type": "stat",
+      "label": "Discord の Bot",
+      "value": "{$reads.bot.runtime.running|words:running}",
+      "tone": "{$reads.bot.runtime.running|words:runningTone}"
+    },
+    {
+      "type": "text",
+      "when": { "path": "$reads.bot.runtime.last_status", "empty": false },
+      "value": "最後の操作: {$reads.bot.runtime.last_status|words:last}",
+      "tone": "soft"
+    },
+    {
+      "type": "text",
+      "when": { "path": "$reads.bot.runtime.last_error", "empty": false },
+      "value": "最後の失敗: {$reads.bot.runtime.last_error}",
+      "tone": "warn"
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$reads.bot.runtime.running", "is": false },
+          "label": "動かす",
+          "op": "discord-bot.start",
+          "done": "{$result.status|words:acted}"
+        },
+        {
+          "type": "action",
+          "label": "つなぎ直す",
+          "op": "discord-bot.restart",
+          "confirm": "Discord の Bot を切って、つなぎ直します。その間の投稿は受けられません。",
+          "done": "{$result.status|words:acted}"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.bot.runtime.running", "is": true },
+          "label": "止める",
+          "op": "discord-bot.stop",
+          "look": "danger",
+          "confirm": "Discord の Bot を止めます。動かすまで、Discord からは何も受けず、何も出しません。",
+          "done": "{$result.status|words:acted}"
+        }
+      ],
+      "when": { "path": "$reads.bot.runtime", "empty": false }
+    }
+  ]
+}

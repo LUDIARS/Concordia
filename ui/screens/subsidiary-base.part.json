@@ -1,0 +1,72 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-base",
+  "title": "子会社の基本の設定を直す所",
+  "own": true,
+  "props": { "subsidiary": { "type": "object", "about": "subsidiaries.get の subsidiary" }, "projects": { "type": "list", "about": "projects.list の project_codes" } },
+  "words": { "own": { "true": "この子会社だけの物です", "false": "本社の物を使います" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "基本の設定",
+      "body": [
+        { "type": "text", "value": "名前 {$props.subsidiary.name}、Bot の鍵は {$props.subsidiary.bot_token_set|words:own}" },
+        {
+          "type": "form",
+          "fields": [
+            { "name": "display_name", "label": "見せる名前", "input": "text", "max": 120, "value": "{$props.subsidiary.display_name}", "blank": "" },
+            {
+              "name": "mode",
+              "label": "種類",
+              "input": "select",
+              "required": true,
+              "options": [{ "value": "subsidiary", "label": "子会社" }, { "value": "desk", "label": "本社内の窓口" }],
+              "value": "{$props.subsidiary.mode}",
+              "hint": "窓口は専用の Bot を立てず、本社に依頼のチャンネルを 1 つ作ります。迷う時は、こちらにします"
+            },
+            {
+              "name": "platform",
+              "label": "出向く先",
+              "input": "select",
+              "required": true,
+              "options": [{ "value": "discord", "label": "Discord" }, { "value": "slack", "label": "Slack" }],
+              "value": "{$props.subsidiary.platform}"
+            },
+            {
+              "name": "guild_id",
+              "label": "サーバの ID",
+              "input": "text",
+              "max": 64,
+              "value": "{$props.subsidiary.guild_id}",
+              "blank": null,
+              "when": { "path": "$input.mode", "not": "desk" }
+            },
+            { "name": "channel_id", "label": "受付のチャンネルの ID", "input": "text", "max": 64, "value": "{$props.subsidiary.channel_id}", "blank": null, "hint": "空なら自動で作ります" },
+            { "name": "guard_model", "label": "受付を見張る AI", "input": "text", "max": 64, "value": "{$props.subsidiary.guard_model}", "blank": "" },
+            {
+              "name": "guard_scope",
+              "label": "受けてよい作業",
+              "input": "textarea",
+              "max": 8000,
+              "value": "{$props.subsidiary.guard_scope}",
+              "blank": "",
+              "hint": "ふつうの文で書きます。ここに無い作業は断ります"
+            },
+            {
+              "name": "projects",
+              "label": "関係プロジェクト",
+              "input": "checks",
+              "optionsFrom": { "from": "$props.projects", "value": "{project}" },
+              "value": "{$props.subsidiary.projects}",
+              "hint": "ここに入れたプロジェクトの PR だけを、この子会社に見せます。空なら 1 つも見せません"
+            },
+            { "name": "enabled", "label": "有効にする", "input": "checkbox", "value": "{$props.subsidiary.enabled}" }
+          ],
+          "submit": { "label": "保存する", "op": "subsidiaries.update", "input": { "id": "{$props.subsidiary.id}" }, "look": "main", "done": "保存しました。" }
+        },
+        { "type": "text", "value": "同時に動かす数と AI の上限は、AI の予算の画面で決めます。", "tone": "soft" }
+      ]
+    }
+  ]
+}

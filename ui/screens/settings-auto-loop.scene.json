@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-auto-loop",
+  "title": "オートループ",
+  "needs": [
+    { "part": "auto-loop-state", "why": "動いているか、止まっているならなぜかを見ます。" },
+    { "part": "auto-loop-claims", "why": "結果の分からない作業を空けます。" },
+    { "part": "auto-loop-sites", "why": "どの Nexus から報告が来ているかを見ます。" },
+    { "part": "auto-loop-scopes", "why": "何が対象かを見ます。" }
+  ],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "auto-loop-state" },
+    { "type": "section", "title": "持っている作業", "body": [{ "type": "part", "part": "auto-loop-claims" }] },
+    { "type": "section", "title": "Nexus ごとの様子", "body": [{ "type": "part", "part": "auto-loop-sites" }] },
+    { "type": "part", "part": "auto-loop-scopes" }
+  ]
+}

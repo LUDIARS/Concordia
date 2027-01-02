@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "bounty",
+  "title": "バグの報告",
+  "about": "受け付けたバグの報告と、AI の仕分けの結果です。",
+  "needs": [{ "part": "bounty-list", "why": "どの報告が手を待っているかを見ます。" }, { "part": "bounty-key", "why": "Cocoiru からの報告を受けられるかを確かめます。" }],
+  "own": true,
+  "body": [
+    { "type": "link", "label": "報告を集める企画を見る", "go": "bounty-events" },
+    { "type": "part", "part": "bounty-list", "on": { "open": { "go": "bounty-report", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "bounty-key" },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/bounty" }] }
+  ]
+}

@@ -1,0 +1,208 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "session",
+ "title": "セッション 1 件",
+ "about": "会話はセッションの動いている PC にあるので、C++ 版の Cc では開けません。動いている自分のセッションとは「会話」で話せます。",
+ "address": "/ui#session",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [
+  {"part":"session-head","why":"どの仕事か、いまどの段かを見ます。"},
+  {"part":"session-messages","why":"やりとりを読み、質問と許可の確認に答えます。"},
+  {"part":"session-input","why":"次に頼む事を送ります。"},
+  {"part":"session-actions","why":"題を直し、違う方へ進んでいる時に止めます。"}
+ ],
+ "parts": ["session-actions","session-head","session-head-view","session-input","session-message","session-messages","session-question"],
+ "reads": [
+  {
+   "op": "session-talk.get",
+   "level": "read",
+   "about": "セッション 1 件の様子と、進み具合、答えを待つ質問、出来事",
+   "planned": {"route":"GET /v1/sessions/:id","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "session.branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "session.current_task": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "session.department": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "session.id": {"type":"string","text":"文字","required":true},
+    "session.last_seen_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "session.provider": {"type":"string","text":"文字","required":true},
+    "session.repo_path": {"type":"string","text":"文字","required":true},
+    "session.started_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "session.status": {"type":"string","enum":["active","ended","lost","abandoned"],"text":"`active` `ended` `lost` `abandoned`","required":true},
+    "session.stoppable": {"type":"boolean","text":"真偽","required":true},
+    "session.work_phase.phase": {"type":"string","enum":["design","confirmation","implementation","adjustment","unknown"],"text":"`design` `confirmation` `implementation` `adjustment` `unknown`","required":true}
+   },
+   "empty": [],
+   "errors": {"not_found":"見つかりません。"},
+   "note": "今の口は session と events (新しい 200 件) だけを返し、進み具合 (progress_status)、答えの無い質問 (pending_question)、タスクの直近の失敗 (metadata.taskflow_last_failure) は画面が events と metadata から取り出している。宣言ではできないので、progress・questions・failure にして返す。stoppable は、止める相手のプロセスが分かっているか。",
+   "parts": ["session-actions","session-head","session-input"]
+  },
+  {
+   "op": "session-talk.messages",
+   "level": "read",
+   "about": "セッションの会話",
+   "planned": {"route":"GET /v1/sessions/:id/messages","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "messages[].author_label": {"type":"string","text":"文字","required":true},
+    "messages[].author_type": {
+     "type": "string",
+     "enum": ["user","assistant","thinking","tool","task","system","delegation","question","permission","summary"],
+     "text": "`user` `assistant` `thinking` `tool` `task` `system` `delegation` `question` `permission` `summary`",
+     "required": true
+    },
+    "messages[].components": {"type":["array","null"],"text":"並び (空あり)","required":true},
+    "messages[].components[].kind": {"type":"string","text":"文字","required":true},
+    "messages[].components[].multi_select": {"type":"boolean","text":"真偽","required":false},
+    "messages[].components[].options[].description": {"type":"string","text":"文字","required":false},
+    "messages[].components[].options[].index": {"type":"integer","text":"整数","required":false},
+    "messages[].components[].options[].label": {"type":"string","text":"文字","required":false},
+    "messages[].content": {"type":"string","text":"文字","required":true},
+    "messages[].id": {"type":"integer","text":"整数","required":true},
+    "messages[].metadata.answer_text": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.answered": {"type":"boolean","text":"真偽","required":false},
+    "messages[].metadata.child_session_id": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.failure": {"type":"object","text":"組","required":false},
+    "messages[].metadata.failure.command": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.failure.error": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.failure.tool": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.inject_is_cc": {"type":"boolean","text":"真偽","required":false},
+    "messages[].metadata.is_error": {"type":"boolean","text":"真偽","required":false},
+    "messages[].metadata.parent_session_id": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.phase": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.question_id": {"type":"integer","text":"整数","required":false},
+    "messages[].metadata.request_id": {"type":"string","text":"文字","required":false},
+    "messages[].metadata.resolved": {"type":"boolean","text":"真偽","required":false},
+    "messages[].ts": {"type":"integer","text":"時刻 (秒)","required":true}
+   },
+   "empty": ["まだ会話がありません。","選ぶ物はありません。文で答えます。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-messages"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "session-talk.answer",
+   "level": "human",
+   "about": "セッションの質問に答える",
+   "planned": {"route":"POST /v1/sessions/:id/answer-question","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {
+    "id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "question_id": {"type":"integer","required":true,"from":["{$props.question}"]},
+    "answer_index": {"type":"integer","required":false,"from":["{index}"]},
+    "other_text": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「ほかの答えを文で書く」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。","question_closed":"この質問は、もう閉じています。","already_answered":"もう答えが済んでいます。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["session-question"]
+  },
+  {
+   "op": "session-talk.settle",
+   "level": "human",
+   "about": "質問を、ほかの所で答え終わった事にする",
+   "planned": {"route":"POST /v1/sessions/:id/pending-question/:question_id/resolve","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},"question_id":{"type":"integer","required":true,"from":["{$props.question}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-question"]
+  },
+  {
+   "op": "session-talk.permit",
+   "level": "human",
+   "about": "道具を使ってよいかの確認に答える",
+   "planned": {"route":"POST /v1/sessions/:id/permission-response","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {
+    "id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "request_id": {"type":"string","maxLength":128,"required":true,"from":["{$props.message.metadata.request_id}"]},
+    "decision": {"type":"string","enum":["allow","deny"],"required":true,"from":["allow","deny"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["session-message"]
+  },
+  {
+   "op": "session-talk.read",
+   "level": "write",
+   "about": "会話を、いちばん新しい所まで読んだ事にする",
+   "planned": {"route":"POST /v1/sessions/:id/messages/read","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "note": "今の口は、ブラウザの印 (client_id) と最後の文の番号を受ける。宣言は並びの最後を指せないので、番号は省けるようにし、見ている人ごとに覚える。",
+   "parts": ["session-messages"]
+  },
+  {
+   "op": "session-talk.send",
+   "level": "human",
+   "about": "セッションへ文を送る",
+   "planned": {"route":"POST /v1/sessions/:id/inject","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"text":{"type":"string","maxLength":4000,"required":true,"from":["入力欄「送る文」"]},"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。","session_not_connected":"このセッションとは、つながっていません。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["session-input"]
+  },
+  {
+   "op": "session-talk.enter",
+   "level": "human",
+   "about": "セッションへ Enter だけを送る",
+   "planned": {"route":"POST /v1/sessions/:id/inject","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。","session_not_connected":"このセッションとは、つながっていません。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["session-input"]
+  },
+  {
+   "op": "session-talk.rename",
+   "level": "human",
+   "about": "セッションの題を変える",
+   "planned": {"route":"POST /v1/sessions/:id/title","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"text":{"type":"string","maxLength":200,"required":true,"from":["入力欄「新しい題」"]},"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-actions"]
+  },
+  {
+   "op": "session-talk.ask-title",
+   "level": "human",
+   "about": "AI に、今の作業を短い題にしてもらう",
+   "planned": {"route":"POST /v1/sessions/:id/request-title","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {"enqueued":{"type":"boolean","text":"真偽","required":true}},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-actions"]
+  },
+  {
+   "op": "session-talk.ask-state",
+   "level": "human",
+   "about": "AI に、今の作業の様子を書いてもらう",
+   "planned": {"route":"POST /v1/sessions/:id/request-stat","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {"enqueued":{"type":"boolean","text":"真偽","required":true}},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-actions"]
+  },
+  {
+   "op": "sessions.stop",
+   "level": "human",
+   "about": "走行 1 つを、すぐに止める",
+   "planned": {"route":"POST /v1/admin/stop-session/:id","why":"Cc はセッションを起こさず、止めもしない決まりなので、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-actions"]
+  }
+ ],
+ "links": ["#session","#session-files","#session-record","#session-work","#workplace","/sessions/{$props.session}"]
+}

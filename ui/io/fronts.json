@@ -1,0 +1,134 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "fronts",
+ "title": "個人の画面の承認",
+ "about": "ここで確かめた画面だけが、Cc につながります。",
+ "address": "/ui#fronts",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"front-connections","why":"だれが、どの画面でつないでいるかを見ます。"},{"part":"front-list","why":"確かめた画面だけを承認し、要らない物を止めます。"},{"part":"front-drafts","why":"個人の画面が出した下書きを、人が見てから採用します。"}],
+ "parts": ["front-connections","front-drafts","front-list","front-register"],
+ "reads": [
+  {
+   "op": "fronts.list",
+   "level": "read",
+   "about": "個人の画面の登録・接続・下書きと、資格を持つ人",
+   "input": {},
+   "output": {
+    "connections[].connectedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "connections[].grants": {"type":"array","text":"文字の並び","required":true},
+    "connections[].id": {"type":"string","text":"文字","required":true},
+    "connections[].kind": {"type":"string","enum":["artifact","site","relay"],"text":"`artifact` `site` `relay`","required":true},
+    "connections[].lastSeenAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "connections[].name": {"type":"string","text":"文字","required":true},
+    "connections[].selfDeclared": {"type":"boolean","text":"真偽","required":true},
+    "connections[].state": {"type":"string","enum":["live","recent","idle"],"text":"`live` `recent` `idle`","required":true},
+    "connections[].user": {"type":"string","text":"文字","required":true},
+    "drafts[].body": {"type":"any","text":"形の決まらない値","required":true},
+    "drafts[].body.title": {"type":"any","text":"形の決まらない値","required":true},
+    "drafts[].createdAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "drafts[].id": {"type":"string","text":"文字","required":true},
+    "drafts[].name": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "drafts[].problems": {"type":"integer","text":"整数","required":true},
+    "drafts[].state": {"type":"string","enum":["open","adopted","declined"],"text":"`open` `adopted` `declined`","required":true},
+    "drafts[].user": {"type":"string","text":"文字","required":true},
+    "fronts[].grants": {"type":"array","text":"文字の並び","required":true},
+    "fronts[].id": {"type":"string","text":"文字","required":true},
+    "fronts[].kind": {"type":"string","enum":["artifact","site","relay"],"text":"`artifact` `site` `relay`","required":true},
+    "fronts[].name": {"type":"string","text":"文字","required":true},
+    "fronts[].origin": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "fronts[].owner": {"type":"string","text":"文字","required":true},
+    "fronts[].redirect": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "fronts[].shared": {"type":"boolean","text":"真偽","required":true},
+    "fronts[].state": {"type":"string","enum":["waiting","approved","stopped"],"text":"`waiting` `approved` `stopped`","required":true},
+    "grants": {"type":"array","text":"文字の並び","required":true},
+    "me": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["いまつながっている画面はありません。","まだ登録がありません。","下書きはありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["front-connections","front-drafts","front-list","front-register"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "connections.disconnect",
+   "level": "human",
+   "about": "個人の画面の接続を 1 つ切る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。"},
+   "parts": ["front-connections"]
+  },
+  {
+   "op": "fronts.approve",
+   "level": "human",
+   "about": "登録された画面を承認する",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。"},
+   "parts": ["front-list"]
+  },
+  {
+   "op": "fronts.key",
+   "level": "human",
+   "about": "サーバ側のある画面の鍵を作り直す。平文はこの答えにだけ出る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {"key":{"type":"string","text":"文字","required":true}},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。"},
+   "note": "鍵の平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。",
+   "parts": ["front-list"]
+  },
+  {
+   "op": "fronts.stop",
+   "level": "human",
+   "about": "画面を止め、接続を全部切る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。"},
+   "parts": ["front-list"]
+  },
+  {
+   "op": "fronts.register",
+   "level": "human",
+   "about": "個人の画面を登録する。承認待ちになる",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":60,"required":true,"from":["入力欄「名前」"]},
+    "kind": {"type":"string","enum":["artifact","site","relay"],"required":true,"from":["入力欄「種類」"]},
+    "origin": {"type":"string","minLength":1,"maxLength":300,"required":false,"from":["入力欄「発信元」"]},
+    "redirect": {"type":"string","minLength":1,"maxLength":600,"required":false,"from":["入力欄「ログインの戻り先」"]},
+    "grants": {"type":"array","items":{"type":"string","minLength":1,"maxLength":60},"minItems":1,"maxItems":100,"required":true,"from":["入力欄「使わせる範囲」"]},
+    "shared": {"type":"boolean","description":"ほかの owner と admin も使えるようにする","required":false,"from":["入力欄「ほかの owner と admin も使えるようにする」"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","too_many_fronts":"登録できる数を超えています。使わない画面を止めてください。","invalid_body":"入れた中身の形が違います。"},
+   "parts": ["front-register"]
+  },
+  {
+   "op": "drafts.adopt",
+   "level": "human",
+   "about": "個人の画面から出たワークフローの下書きを、新しい版として保存する",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。","has_problems":"直す所がある定義なので、採用できません。","workflows_not_open":"この Cc では、ワークフローの登録を開いていません。"},
+   "parts": ["front-drafts"]
+  },
+  {
+   "op": "drafts.decline",
+   "level": "human",
+   "about": "下書きを見送る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。"},
+   "parts": ["front-drafts"]
+  }
+ ],
+ "links": ["#front-people"]
+}

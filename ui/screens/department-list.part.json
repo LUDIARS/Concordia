@@ -1,0 +1,62 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-list",
+  "title": "会社の部署の一覧",
+  "own": true,
+  "props": { "company": { "type": "text", "default": "", "about": "会社の ID。空なら本社" } },
+  "emits": { "open": ["id"] },
+  "reads": { "all": { "op": "departments.list", "input": { "subsidiary_id": " {$props.company}", "include_archived": "1" } }, "uses": { "op": "use-cases.list" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.all.departments",
+      "key": "id",
+      "sort": [{ "by": "archived" }, { "by": "sort_order" }],
+      "empty": "この会社の部署はまだありません。",
+      "title": "{name}",
+      "badges": [
+        { "value": "既定", "tone": "accent", "when": { "path": "is_default", "is": true } },
+        { "value": "廃止", "tone": "soft", "when": { "path": "archived", "is": true } },
+        { "value": "設定が壊れています", "tone": "bad", "when": { "path": "settings_error", "empty": false } }
+      ],
+      "lines": ["{slug}", { "value": "{description}", "when": { "path": "description", "empty": false } }],
+      "body": [
+        {
+          "type": "list",
+          "when": { "path": "use_case_id", "empty": false },
+          "from": "$reads.uses.use_cases",
+          "key": "id",
+          "where": { "path": "id", "is": "{$up.use_case_id}" },
+          "empty": "使い方は廃止されています。",
+          "title": "使い方: {name}"
+        },
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "設定を見る", "emit": { "event": "open", "with": { "id": "{id}" } } },
+            {
+              "type": "action",
+              "when": { "path": "archived", "is": false },
+              "label": "廃止する",
+              "op": "departments.archive",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "「{name}」を廃止します。新しい相談は入らなくなります。後で戻せます。",
+              "done": "廃止しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "archived", "is": true },
+              "label": "戻す",
+              "op": "departments.restore",
+              "input": { "id": "{id}" },
+              "confirm": "「{name}」を、また使えるようにします。",
+              "done": "戻しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

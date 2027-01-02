@@ -1,0 +1,92 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings",
+  "title": "設定",
+  "about": "Cc の設定の入口。下に全部の項目があり、値がどこから来ているかを見て、ここで変えられます。",
+  "needs": [{ "part": "setting-list", "why": "どの設定が、どこから来た値で動いているかを見て、変えます。" }],
+  "body": [
+    {
+      "type": "section",
+      "title": "つなぐ先",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "Slack", "go": "settings-slack" },
+            { "type": "link", "label": "Discord", "go": "settings-discord" },
+            { "type": "link", "label": "Revisor", "go": "settings-revisor" },
+            { "type": "link", "label": "記事を受ける場所", "go": "knowledge-channels" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "動かし方",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "運転のスイッチ", "go": "settings-runtime" },
+            { "type": "link", "label": "オートループ", "go": "settings-auto-loop" },
+            { "type": "link", "label": "Nexus の設定", "go": "settings-nexus" },
+            { "type": "link", "label": "定期実行", "go": "settings-jobs" },
+            { "type": "link", "label": "コストの上限", "go": "settings-cost" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "リアクション",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "リアクションの作業", "go": "settings-reactions" },
+            { "type": "link", "label": "絵文字と動き", "go": "settings-reaction-emoji" },
+            { "type": "link", "label": "絵文字とスキル", "go": "settings-reaction-skills" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "GitHub と作業の場所",
+      "body": [
+        {
+          "type": "row",
+          "body": [{ "type": "link", "label": "GitHub の Issue", "go": "settings-issues" }, { "type": "link", "label": "作業の場所", "go": "settings-workspace" }]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "外のサービスへの中継",
+      "body": [
+        {
+          "type": "row",
+          "body": [{ "type": "link", "label": "LINE の中継", "go": "settings-line" }, { "type": "link", "label": "Discord の中継", "go": "settings-discord-relay" }]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "AI の道具",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "クライアントの鍵", "go": "settings-clients" },
+            { "type": "link", "label": "モデル", "go": "settings-models" },
+            { "type": "link", "label": "Lictor", "go": "settings-lictor" },
+            { "type": "link", "label": "画面を開くホスト", "go": "settings-web-hosts" },
+            { "type": "link", "label": "初めの設定", "go": "setup" }
+          ]
+        }
+      ]
+    },
+    { "type": "section", "title": "すべての項目", "body": [{ "type": "part", "part": "setting-list" }] }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-learning-log",
+  "title": "巡回のルールが学んだ記録",
+  "props": { "id": { "type": "text" } },
+  "reads": { "learning": { "op": "patrol.learning", "input": { "id": "{$props.id}" } } },
+  "words": {
+    "learn": { "applied": "決まりに入れた", "skipped": "見送った", "rejected": "断った", "failed": "失敗した" },
+    "tone": { "applied": "good", "skipped": "soft", "rejected": "warn", "failed": "bad" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.learning.runs",
+      "key": "run_id",
+      "title": "{day}",
+      "empty": "まだ学んでいません。毎日 4 時を過ぎると、1 回学びます。",
+      "badges": [{ "value": "{status|words:learn}", "tone": "{status|words:tone}" }],
+      "lines": [
+        "使った会話の切れ端 {fragment_count} 件",
+        { "value": "{revision} 版になった", "when": { "path": "revision", "empty": false } },
+        "{proposal.summary}",
+        { "value": "訳: {reason}", "when": { "path": "reason", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "section",
+          "title": "変えた決まり",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "先に選ぶジャンル", "value": "{applied.prefer_genres|join}", "when": { "path": "applied.prefer_genres", "empty": false } },
+                { "label": "先に選ぶ割合", "value": "{applied.prefer_ratio}", "when": { "path": "applied.prefer_ratio", "empty": false } },
+                { "label": "間隔 (秒)", "value": "{applied.tick_sec}", "when": { "path": "applied.tick_sec", "empty": false } },
+                { "label": "1 日に投稿する数の上限", "value": "{applied.root_limit_per_day}", "when": { "path": "applied.root_limit_per_day", "empty": false } },
+                { "label": "学んだ方針", "value": "{applied.learned_instructions}", "when": { "path": "applied.learned_instructions", "empty": false } },
+                { "label": "気にしている言葉", "value": "{applied.learned_keywords|join}", "when": { "path": "applied.learned_keywords", "empty": false } },
+                { "label": "話題の言葉", "value": "{applied.topic_keywords|join}", "when": { "path": "applied.topic_keywords", "empty": false } }
+              ]
+            }
+          ],
+          "when": { "path": "status", "is": "applied" }
+        },
+        {
+          "type": "fold",
+          "title": "学ぶのに使った会話 ({sources|count} 件)",
+          "when": { "path": "sources", "empty": false },
+          "body": [
+            {
+              "type": "list",
+              "from": "sources",
+              "key": "created_at",
+              "title": "{text|or:発言は残っていません}",
+              "lines": [
+                { "value": "返事の先: {reply_to_text}", "when": { "path": "reply_to_text", "empty": false } },
+                {
+                  "value": "返事 {signal.replies} 件、反応 {signal.reactors} 人、良い {signal.fine}、悪い {signal.bad}",
+                  "when": { "path": "kind", "is": "conversation" }
+                },
+                { "value": "受けた返事: {replies|join}", "when": { "path": "replies", "empty": false } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

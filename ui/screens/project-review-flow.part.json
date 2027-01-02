@@ -1,0 +1,116 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-review-flow",
+  "title": "審査のやり方と、Issue の流れ",
+  "own": true,
+  "props": { "entry": { "type": "object", "about": "projects.settings の entries の 1 件" }, "ready": { "type": "flag", "about": "Revisor につながっているか" } },
+  "words": { "mode": { "revisor": "GitHub の App とリリースの管理", "github": "ふつうの push" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "審査と Issue",
+      "body": [
+        {
+          "type": "text",
+          "value": [
+            { "when": { "path": "$props.ready", "empty": true }, "value": "Revisor につながらないので、審査のやり方は変えられません。" },
+            { "when": { "path": "$props.ready", "is": false }, "value": "Revisor につながらないので、審査のやり方は変えられません。" },
+            { "when": { "path": "$props.entry.revisor.registered", "is": true }, "value": "審査のやり方: {$props.entry.revisor.workflow|words:mode|or:未定}" },
+            "Revisor に登録が無いので、審査のやり方は変えられません。"
+          ]
+        },
+        { "type": "text", "value": "Cc が覚えているやり方: {$props.entry.revisor_workflow|words:mode|or:まだ確かめていません}", "tone": "soft" },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": [
+                { "path": "$props.ready", "is": true },
+                { "path": "$props.entry.revisor.registered", "is": true },
+                { "path": "$props.entry.revisor.workflow", "not": "revisor" }
+              ],
+              "label": "App とリリースの管理にする",
+              "op": "projects.set-review-mode",
+              "input": { "code": "{$props.entry.code}", "workflow": "revisor" },
+              "confirm": "「{$props.entry.code}」の審査のやり方を「GitHub の App とリリースの管理」にします。",
+              "done": "変えました。"
+            },
+            {
+              "type": "action",
+              "when": [
+                { "path": "$props.ready", "is": true },
+                { "path": "$props.entry.revisor.registered", "is": true },
+                { "path": "$props.entry.revisor.workflow", "not": "github" }
+              ],
+              "label": "ふつうの push にする",
+              "op": "projects.set-review-mode",
+              "input": { "code": "{$props.entry.code}", "workflow": "github" },
+              "confirm": "「{$props.entry.code}」の審査のやり方を「ふつうの push」にします。",
+              "done": "変えました。"
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "text",
+              "value": [
+                { "when": { "path": "$props.entry.github_issue_workflow", "is": true }, "value": "Cc の印の付いた Issue を自動で直す仕組みは、入っています。" },
+                "Cc の印の付いた Issue を自動で直す仕組みは、切れています。"
+              ]
+            },
+            {
+              "type": "action",
+              "when": [{ "path": "$props.entry.github_issue_workflow", "not": true }, { "path": "$props.entry.repo_origin", "empty": false }],
+              "label": "使う",
+              "op": "projects.set-issue-flow",
+              "input": { "code": "{$props.entry.code}", "enabled": true },
+              "confirm": "Cc の印の付いた Issue を、AI が自動で直し始めます。",
+              "done": "入れました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$props.entry.github_issue_workflow", "is": true },
+              "label": "使うのをやめる",
+              "op": "projects.set-issue-flow",
+              "input": { "code": "{$props.entry.code}", "enabled": false },
+              "confirm": "Issue からの自動の修正をやめます。",
+              "done": "切りました。"
+            }
+          ]
+        },
+        { "type": "text", "when": { "path": "$props.entry.repo_origin", "empty": true }, "value": "GitHub の場所が無いので、Issue は引けません。", "tone": "soft" },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "text",
+              "value": [{ "when": { "path": "$props.entry.public_issues", "is": true }, "value": "採用したバグの報告と Issue の公開は、入っています。" }, "採用したバグの報告と Issue の公開は、切れています。"]
+            },
+            {
+              "type": "action",
+              "when": [{ "path": "$props.entry.public_issues", "not": true }],
+              "label": "公開する",
+              "op": "projects.set-public-issues",
+              "input": { "code": "{$props.entry.code}", "enabled": true },
+              "confirm": "書き直した要約と公開の名前を、だれでも見られる所に出します。",
+              "done": "入れました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$props.entry.public_issues", "is": true },
+              "label": "公開をやめる",
+              "op": "projects.set-public-issues",
+              "input": { "code": "{$props.entry.code}", "enabled": false },
+              "confirm": "公開をやめます。",
+              "done": "切りました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

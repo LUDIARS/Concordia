@@ -1,0 +1,52 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-find-person",
+  "title": "ID で人を探す所",
+  "own": true,
+  "body": [
+    {
+      "type": "section",
+      "title": "ID で探す",
+      "body": [
+        { "type": "text", "value": "ID は照らし合わせるだけで、どこにも残しません。", "tone": "soft" },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "platform",
+              "label": "入口",
+              "input": "select",
+              "required": true,
+              "value": "discord",
+              "options": [{ "value": "discord", "label": "Discord" }, { "value": "slack", "label": "Slack" }]
+            },
+            { "name": "requester_id", "label": "ID", "input": "text", "required": true, "max": 64 }
+          ],
+          "submit": {
+            "label": "探す",
+            "op": "budget.find-person",
+            "look": "main",
+            "done": "{$result.people|count} 件見つかりました。",
+            "show": [
+              {
+                "type": "text",
+                "when": { "path": "$result.missing_versions", "empty": false },
+                "value": "鍵の版 {$result.missing_versions|join} を読めていないので、その版で書いた行は探せていません。",
+                "tone": "warn"
+              },
+              {
+                "type": "list",
+                "from": "$result.people",
+                "key": "id",
+                "empty": "この ID の行はありません。まだ相談していないか、別の ID です。",
+                "title": "{display_name|or:名前なし}",
+                "body": [{ "type": "part", "part": "budget-person", "with": { "person": "{$item}" } }]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 // Domain: declarative-ui
 // @spec 宣言的UI の画面 / 2. 道
 //   GET  /ui                                  外枠の HTML。値は入れない
-//   GET  /ui/{page.js|declaration.js|screen.js|screen.css|cc-front.js}   レンダラ
-//   GET  /ui/declarations.json・/ui/operations.json                      宣言と、操作の一覧
+//   GET  /ui/{page.js|declaration.js|screen.js|screen.css|cc-front.js|draws.js|cc.css}   レンダラ
+//   GET  /ui/declarations.json・/ui/operations.json・/ui/planned.json     宣言と、操作の一覧と、まだ口の無い操作
 //   POST /ui/v1/{connect|sync|act|close}      画面の口 (service.hpp)
 // 中身は実行ファイルに入っている物だけで、データは画面の口からだけ出る。
 // Thread-safety: thread-safe

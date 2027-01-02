@@ -1,0 +1,79 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-nexus",
+ "title": "Nexus の設定",
+ "about": "各自の Nexus の設定を緩める変更は、持ち主が認めるまで効きません。",
+ "address": "/ui#settings-nexus",
+ "menu": false,
+ "own": true,
+ "state": {"site":""},
+ "needs": [{"part":"nexus-approvals","why":"自分の Nexus の変更を、中身を読んでから認めます。"}],
+ "parts": ["nexus-approvals"],
+ "reads": [
+  {
+   "op": "nexus-settings.list",
+   "level": "read",
+   "about": "各自の Nexus の設定のうち、持ち主が認めるまで効かない変更と、認めた分",
+   "input": {},
+   "output": {
+    "enabled": {"type":"boolean","text":"真偽","required":true},
+    "sites[].approved": {"type":"array","text":"文字の並び","required":true},
+    "sites[].approvedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "sites[].approved[]": {"type":"string","text":"文字","required":true},
+    "sites[].canDecide": {"type":"boolean","text":"真偽","required":true},
+    "sites[].ownerUserId": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sites[].request.added": {"type":"array","text":"文字の並び","required":false},
+    "sites[].request.added[]": {"type":"string","text":"文字","required":false},
+    "sites[].request.removed": {"type":"array","text":"文字の並び","required":false},
+    "sites[].request.removed[]": {"type":"string","text":"文字","required":false},
+    "sites[].request.requestId": {"type":"string","text":"文字","required":false},
+    "sites[].request.since": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "sites[].request.state": {"type":"string","enum":["waiting","declined"],"text":"`waiting` `declined`","required":false},
+    "sites[].siteId": {"type":"string","text":"文字","required":true},
+    "sites[].siteName": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["見られる Nexus はありません。"],
+   "errors": {"nexus_settings_unavailable":"この Cc では、Nexus の設定を認められません。"},
+   "parts": ["nexus-approvals"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "nexus-settings.approve",
+   "level": "human",
+   "about": "待っている変更を認める",
+   "input": {
+    "site": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{siteId}"]},
+    "requestId": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{request.requestId}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"nexus_settings_disabled":"この Cc では、Nexus の設定を認める機能を切っています。","request_changed":"見ている間に中身が変わりました。もう一度、中身を確かめてください。"},
+   "parts": ["nexus-approvals"]
+  },
+  {
+   "op": "nexus-settings.decline",
+   "level": "human",
+   "about": "待っている変更を断る",
+   "input": {
+    "site": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{siteId}"]},
+    "requestId": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{request.requestId}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"nexus_settings_disabled":"この Cc では、Nexus の設定を認める機能を切っています。","request_changed":"見ている間に中身が変わりました。もう一度、中身を確かめてください。"},
+   "parts": ["nexus-approvals"]
+  },
+  {
+   "op": "nexus-settings.revoke",
+   "level": "human",
+   "about": "認めた分を全部取り消す",
+   "input": {"site":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{siteId}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"nexus_settings_disabled":"この Cc では、Nexus の設定を認める機能を切っています。","site_not_found":"この Nexus からは、まだ設定が届いていません。"},
+   "parts": ["nexus-approvals"]
+  }
+ ],
+ "links": ["#settings"]
+}

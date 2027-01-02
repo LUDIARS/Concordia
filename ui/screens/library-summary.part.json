@@ -1,0 +1,30 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "library-summary",
+  "title": "メモリとスキルの数と、気になる所",
+  "own": true,
+  "reads": { "library": { "op": "library.list" } },
+  "words": { "level": { "warn": "注意", "info": "お知らせ" }, "levelTone": { "warn": "warn", "info": "soft" } },
+  "body": [
+    {
+      "type": "grid",
+      "columns": 4,
+      "body": [
+        { "type": "stat", "when": { "path": "$reads.library.summary", "empty": false }, "label": "置き場", "value": "{$reads.library.summary.totalSources|number}" },
+        { "type": "stat", "when": { "path": "$reads.library.summary", "empty": false }, "label": "メモリ", "value": "{$reads.library.summary.memoryBlocks|number}" },
+        { "type": "stat", "when": { "path": "$reads.library.summary", "empty": false }, "label": "スキル", "value": "{$reads.library.summary.skillBlocks|number}" },
+        { "type": "stat", "when": { "path": "$reads.library.summary", "empty": false }, "label": "大きさ (バイト)", "value": "{$reads.library.summary.totalBytes|number}" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.library.findings",
+      "key": "message",
+      "sort": [{ "by": "level", "order": ["warn", "info"] }],
+      "empty": "気になる所はありません。",
+      "title": "{message}",
+      "badges": [{ "value": "{level|words:level}", "tone": "{level|words:levelTone}" }]
+    }
+  ]
+}

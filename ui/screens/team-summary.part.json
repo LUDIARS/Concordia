@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-summary",
+  "title": "チームの名前とリポジトリ",
+  "props": { "id": { "type": "text", "about": "チームの ID" }, "company": { "type": "text", "default": "", "about": "子会社のチームなら、その会社の ID" } },
+  "reads": { "all": { "op": "teams.list", "input": { "subsidiary_id": "{$props.company}" } } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.all.teams",
+      "key": "id",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "チームが見つかりません。",
+      "title": "{name}",
+      "badges": [{ "value": "一時停止", "tone": "warn", "when": { "path": "suspended", "is": true } }],
+      "lines": ["{slug}", { "value": "リポジトリ {repos|join|or:なし}" }]
+    }
+  ]
+}

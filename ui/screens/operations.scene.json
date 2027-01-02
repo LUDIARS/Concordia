@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "operations",
+  "title": "運営",
+  "about": "運営エンジンが進めている仕事と、人の答えを待っている所です。答えられるのは、役割を持つ人だけです。",
+  "own": true,
+  "needs": [{ "part": "operation-decisions", "why": "自分が答える判断を、期限の早い順に片づけます。" }, { "part": "operation-runs", "why": "人の手が要る所で止まっている仕事を見つけます。" }],
+  "body": [
+    {
+      "type": "part",
+      "part": "operation-decisions",
+      "on": {
+        "run": { "go": "operation-run", "with": { "id": "{$event.id}" } },
+        "reply": { "go": "operation-reply", "with": { "run": "{$event.run}", "execution": "{$event.execution}" } },
+        "job": { "go": "session-run", "with": { "id": "{$event.request}" } }
+      }
+    },
+    { "type": "part", "part": "operation-runs", "on": { "open": { "go": "operation-run", "with": { "id": "{$event.id}" } } } },
+    { "type": "fold", "title": "数 (直近 7 日)", "body": [{ "type": "part", "part": "operation-figures" }] },
+    { "type": "fold", "title": "頼める相手", "body": [{ "type": "part", "part": "operation-services" }] },
+    {
+      "type": "row",
+      "body": [{ "type": "link", "label": "審査と子の様子", "go": "operation-board" }, { "type": "link", "label": "ワークフロー", "go": "workflows" }]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "hub-work",
+ "title": "仕事",
+ "about": "頼む、決める、進み具合を見る画面です。",
+ "address": "/ui#hub-work",
+ "menu": true,
+ "own": false,
+ "state": {},
+ "needs": [],
+ "parts": [],
+ "reads": [],
+ "acts": [],
+ "links": ["#card-handling","#chores","#desk","#director","#inbox","#loops","#operations","#overview","#proposals","#taskflow","#work","#work-items","#workflows"]
+}

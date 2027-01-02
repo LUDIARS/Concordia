@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "inject-manuals",
+  "title": "作業の手引き",
+  "about": "委託で始めるセッションに、作業の種類に合わせて渡す文です。種類は、ひな形の名前と題から決まります。",
+  "own": true,
+  "needs": [{ "part": "inject-manual-list", "why": "種類ごとの仕事の進め方を直します。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "共通ルール", "go": "harness-rules" },
+        { "type": "link", "label": "差し込みの文", "go": "inject-sources" },
+        { "type": "link", "label": "使い方", "go": "use-cases" }
+      ]
+    },
+    { "type": "part", "part": "inject-manual-list" }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "delegation-run-view",
+  "title": "委託の走行 1 件",
+  "props": { "run": { "type": "object" } },
+  "words": {
+    "delegationRun": {
+      "queued": "順番待ち",
+      "pending": "始める前",
+      "spawned": "始まった",
+      "spawn_failed": "始められなかった",
+      "running": "動いている",
+      "completed": "終わった",
+      "failed": "できなかった"
+    },
+    "delegationTone": {
+      "queued": "soft",
+      "pending": "soft",
+      "spawned": "accent",
+      "spawn_failed": "bad",
+      "running": "accent",
+      "completed": "good",
+      "failed": "bad"
+    },
+    "linked": { "active": "動いている", "blocked": "待っている", "lost": "途絶えた", "ended": "終わった" }
+  },
+  "body": [
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "モデル", "value": "{$props.run.effective_model|or:不明}、考える深さ {$props.run.effort_level|or:不明}" },
+        { "label": "速いモード", "value": "使う", "when": { "path": "$props.run.fast_mode", "is": 1 } },
+        { "label": "枝", "value": "{$props.run.spawn_branch}" },
+        { "label": "対象", "value": "{$props.run.args.target_repo??$props.run.args.repo_path??$props.run.args.cwd}" },
+        { "label": "作業の場所", "value": "{$props.run.spawn_cwd}" },
+        { "label": "分けた作業フォルダ", "value": "{$props.run.spawn_worktree_path}", "when": { "path": "$props.run.spawn_worktree_path", "empty": false } },
+        { "label": "プロセス", "value": "{$props.run.spawn_pid}" },
+        { "label": "頼んだ物", "value": "{$props.run.triggered_by}" },
+        { "label": "頼んだ文のファイル", "value": "{$props.run.prompt_file_path}" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$props.run.sessions",
+      "key": "id",
+      "empty": "ひも付いたセッションはありません。",
+      "title": "{id}",
+      "badges": [{ "value": "{status|words:linked}" }],
+      "lines": [
+        "{provider}、{repo_path}、枝 {branch|or:なし}",
+        { "value": "{current_task}", "when": { "path": "current_task", "empty": false } },
+        "{started_at|seconds|datetime} に始まった",
+        { "value": "{ended_at|seconds|datetime} に終わった", "when": { "path": "ended_at", "empty": false } }
+      ]
+    }
+  ]
+}

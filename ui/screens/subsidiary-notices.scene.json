@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "subsidiary-notices",
+  "title": "子会社の知らせと、見せるサービス",
+  "needs": [
+    { "part": "subsidiary-title", "why": "どの子会社を見ているかを確かめます。" },
+    { "part": "subsidiary-deploy-notices", "why": "配備の知らせを、どこへ、どのプロジェクトの分だけ送るかを決めます。" },
+    { "part": "subsidiary-open-services", "why": "子会社に見せるサービスを選びます。" }
+  ],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "subsidiaries" },
+    { "type": "text", "when": { "path": "$state.id", "empty": true }, "value": "一覧から選んでください。" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-title", "with": { "id": "{$state.id}" } },
+    {
+      "type": "row",
+      "when": { "path": "$state.id", "empty": false },
+      "body": [
+        { "type": "link", "label": "基本の設定", "go": "subsidiary", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "チーム", "go": "subsidiary-teams", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "委託", "go": "subsidiary-tasks", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "依頼と止めた人", "go": "subsidiary-people", "with": { "id": "{$state.id}" } }
+      ]
+    },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-deploy-notices", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-open-services", "with": { "id": "{$state.id}" } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/subsidiaries" }] }
+  ]
+}

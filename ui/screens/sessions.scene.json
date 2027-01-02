@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "sessions",
+  "title": "セッション",
+  "about": "AI の走行です。15 分より長く報告が無い物は「途絶えた」に入ります。",
+  "needs": [
+    {
+      "part": "session-list",
+      "why": "途絶えた走行を先に見つけます。"
+    }
+  ],
+  "body": [
+    {
+      "type": "part",
+      "part": "session-list",
+      "on": {
+        "open": {
+          "go": "run",
+          "with": {
+            "id": "{$event.id}"
+          }
+        }
+      }
+    }
+  ]
+}

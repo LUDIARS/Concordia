@@ -1,0 +1,72 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "client-key-create",
+  "title": "クライアントの鍵を作る所",
+  "own": true,
+  "body": [
+    {
+      "type": "form",
+      "fields": [
+        { "name": "name", "label": "鍵の名前", "input": "text", "required": true, "max": 60, "hint": "例: 自分の PC の AI" },
+        { "name": "owner_user_id", "label": "持ち主の利用者 ID", "input": "text", "max": 200, "hint": "入れると、その人の分も読めます。" },
+        {
+          "name": "grants",
+          "label": "できる事 (要る分だけ)",
+          "input": "checks",
+          "required": true,
+          "options": [
+            { "value": "*:read", "label": "全部を読む" },
+            { "value": "*:write", "label": "全部に書く" },
+            { "value": "cards:read", "label": "カードを読む" },
+            { "value": "cards:write", "label": "カードに書く" },
+            { "value": "work:read", "label": "作業を読む" },
+            { "value": "work:write", "label": "作業に書く" },
+            { "value": "sessions:read", "label": "走行を読む" },
+            { "value": "machines:read", "label": "機械を読む" },
+            { "value": "tasks:read", "label": "台帳を読む" },
+            { "value": "desk:read", "label": "依頼窓口を読む" },
+            { "value": "desk:write", "label": "依頼窓口に書く" },
+            { "value": "proposals:read", "label": "起動の提案を読む" },
+            { "value": "prs:read", "label": "PRを読む" },
+            { "value": "prs:write", "label": "PRに書く" },
+            { "value": "testing:read", "label": "動作確認の宣言を読む" },
+            { "value": "testing:write", "label": "動作確認の宣言に書く" },
+            { "value": "confirms:read", "label": "確認待ちを読む" },
+            { "value": "issues:read", "label": "Issueを読む" },
+            { "value": "auto-loop:read", "label": "オートループを読む" },
+            { "value": "session-runs:read", "label": "クラウドの走行を読む" },
+            { "value": "review-relay:read", "label": "審査の取り次ぎを読む" },
+            { "value": "loops:read", "label": "ループを読む" },
+            { "value": "projects:read", "label": "プロジェクトを読む" },
+            { "value": "services:read", "label": "サービスを読む" },
+            { "value": "teams:read", "label": "チームを読む" },
+            { "value": "sprints:read", "label": "スプリントを読む" },
+            { "value": "taskflow:read", "label": "タスクを読む" },
+            { "value": "usage:read", "label": "使用量を読む" },
+            { "value": "events:read", "label": "出来事を読む" },
+            { "value": "hooks:read", "label": "フックの記録を読む" },
+            { "value": "goals:read", "label": "デイリーゴールを読む" },
+            { "value": "cases:read", "label": "案件を読む" },
+            { "value": "cases:write", "label": "案件に書く" },
+            { "value": "jobs:read", "label": "定時ジョブを読む" },
+            { "value": "knowledge:read", "label": "ナレッジを読む" },
+            { "value": "dictionary:read", "label": "辞書を読む" },
+            { "value": "changes:read", "label": "辞書の提案を読む" },
+            { "value": "rules:read", "label": "共通ルールを読む" },
+            { "value": "settings:read", "label": "設定を読む" },
+            { "value": "notices:write", "label": "知らせに書く" }
+          ]
+        }
+      ],
+      "submit": {
+        "label": "鍵を作る",
+        "op": "clients.create",
+        "look": "main",
+        "confirm": "「{$input.name}」に、次の事を許します。\n{$input.grants|join}",
+        "done": "鍵を作りました。ここでしか見られません。使う側の環境変数 CONCORDIA_CLIENT_TOKEN に入れてください。会話やファイルには貼らないでください。",
+        "show": [{ "type": "text", "value": "{$result.token}" }]
+      }
+    }
+  ]
+}

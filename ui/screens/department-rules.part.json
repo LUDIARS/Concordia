@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-rules",
+  "title": "部署だけのルール",
+  "own": true,
+  "props": { "department": { "type": "object", "about": "departments.get の department" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "部署のルール",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "rules_text",
+              "label": "ルール",
+              "input": "textarea",
+              "max": 50000,
+              "value": "{$props.department.rules_text}",
+              "blank": "",
+              "hint": "作業の前に渡すルールで、全体のルールの後、チームのルールの前に並びます"
+            }
+          ],
+          "submit": { "label": "ルールを保存する", "op": "departments.update", "input": { "id": "{$props.department.id}" }, "look": "main", "done": "保存しました。" }
+        }
+      ]
+    }
+  ]
+}

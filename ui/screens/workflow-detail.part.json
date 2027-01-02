@@ -1,0 +1,111 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "workflow-detail",
+  "title": "ワークフロー 1 件を始める所と、版を切り替える所",
+  "own": true,
+  "props": { "uid": { "type": "text" } },
+  "emits": { "started": ["id"] },
+  "reads": { "one": { "op": "ana.workflow", "input": { "uid": "{$props.uid}" } }, "runs": { "op": "ana.runs", "input": { "limit": 100 } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$reads.one.workflow.title}",
+      "body": [
+        { "type": "text", "value": "{$reads.one.workflow.group}、{$reads.one.workflow.project}", "tone": "soft" },
+        { "type": "text", "value": "動かせる版はまだありません。下の版から 1 つを選びます。", "when": { "path": "$reads.one.workflow.active", "is": 0 }, "tone": "warn" },
+        { "type": "text", "value": "いま動くのは、版 {$reads.one.workflow.active} です。", "when": { "path": "$reads.one.workflow.active", "not": 0 } },
+        {
+          "type": "list",
+          "from": "$reads.one.workflow.problems",
+          "key": "path",
+          "when": { "path": "$reads.one.workflow.problems", "empty": false },
+          "badges": [{ "value": "直す所", "tone": "bad" }],
+          "title": "{message}"
+        },
+        {
+          "type": "list",
+          "from": "$reads.one.workflow.notices",
+          "key": "path",
+          "when": { "path": "$reads.one.workflow.notices", "empty": false },
+          "badges": [{ "value": "注意", "tone": "warn" }],
+          "title": "{message}"
+        },
+        {
+          "type": "form",
+          "when": [{ "path": "$reads.one.workflow.startable", "is": true }, { "path": "$reads.one.workflow.canStart", "is": true }],
+          "title": "1 件始める",
+          "fields": [
+            { "name": "title", "label": "この実行の名前", "input": "text", "required": true, "max": 80, "value": "{$reads.one.workflow.title}" },
+            { "name": "entity", "label": "対象", "input": "text", "max": 96, "hint": "同じ対象では同時に 1 件だけ動く物で使います。" }
+          ],
+          "submit": {
+            "label": "始める",
+            "op": "ana.start",
+            "input": {
+              "project": "{$reads.one.workflow.project}",
+              "flow": "{$props.uid}",
+              "flowDigest": "{$reads.one.workflow.activeDigest}",
+              "startKey": "start-{$reads.runs.runs.0.id|or:none}-{$reads.runs.runs|count}"
+            },
+            "look": "main",
+            "confirm": "「{$input.title}」を、版 {$reads.one.workflow.active} で始めます。人の判断が要る所で止まり、答えを待ちます。",
+            "done": [{ "when": { "path": "$result.existing", "is": true }, "value": "もう始まっている物があります。" }, "始めました。"],
+            "emit": { "event": "started", "with": { "id": "{$result.run.id}" } }
+          }
+        },
+        { "type": "text", "value": "始める時に値を入れる物は、今の画面から始めます。", "tone": "soft", "when": { "path": "$reads.one.workflow.canStart", "is": true } },
+        {
+          "type": "action",
+          "when": [{ "path": "$reads.one.workflow.active", "not": 0 }, { "path": "$reads.one.workflow.canPublish", "is": true }],
+          "label": "新しい実行を止める",
+          "op": "ana.stop",
+          "input": { "uid": "{$props.uid}" },
+          "look": "danger",
+          "confirm": "「{$reads.one.workflow.title}」の新しい実行を受けなくします。進んでいる実行は続きます。",
+          "done": "止めました。"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "版",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.versions",
+          "key": "rev",
+          "badges": [{ "value": "動かせる版", "tone": "good", "when": { "path": "rev", "is": "{$reads.one.workflow.active}" } }],
+          "lines": ["{at|datetime}"],
+          "body": [
+            {
+              "type": "fold",
+              "title": "工程",
+              "body": [
+                {
+                  "type": "list",
+                  "from": "flow.states",
+                  "key": "id",
+                  "where": { "path": "end", "empty": true },
+                  "lines": [{ "value": [{ "when": { "path": "ask", "empty": false }, "value": "サービスに頼む ({ask})" }, "{decision.role} が決める"] }],
+                  "title": "{summary}"
+                }
+              ]
+            },
+            {
+              "type": "action",
+              "when": [{ "path": "$reads.one.workflow.canPublish", "is": true }, { "path": "rev", "not": "{$reads.one.workflow.active}" }],
+              "label": "この版を動かせるようにする",
+              "op": "ana.activate",
+              "input": { "uid": "{$props.uid}", "rev": "{rev}", "digest": "{digest}" },
+              "look": "main",
+              "confirm": "次に始める 1 件から、版 {rev} を使います。進んでいる実行は、前の版のまま続きます。",
+              "done": "版 {rev} を動かせるようにしました。"
+            }
+          ],
+          "title": "版 {rev} {title}"
+        }
+      ]
+    }
+  ]
+}

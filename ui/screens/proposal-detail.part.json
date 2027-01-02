@@ -1,0 +1,141 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "proposal-detail",
+  "title": "提案 1 件を読んで、始めるか見送る所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "offers": { "op": "proposals.list" } },
+  "words": {
+    "proposalKind": { "owner-task": "本人のタスク", "kaizen-fix": "カイゼン", "agent-request": "AI からの頼み" },
+    "proposalState": {
+      "pending": "確認待ち",
+      "site_pending": "拠点で承認待ち",
+      "approved": "承認済み",
+      "launched": "始まった",
+      "launch_failed": "始められなかった",
+      "dismissed": "見送り",
+      "expired": "期限切れ"
+    },
+    "proposalTone": {
+      "pending": "warn",
+      "site_pending": "warn",
+      "approved": "accent",
+      "launched": "good",
+      "launch_failed": "bad",
+      "dismissed": "soft",
+      "expired": "soft"
+    }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.offers.proposals",
+      "key": "id",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "この提案は見つかりません。",
+      "badges": [
+        { "value": "{kind|words:proposalKind}" },
+        { "value": "{state|words:proposalState}", "tone": "{state|words:proposalTone}" },
+        { "value": "本社から届いた", "when": { "path": "hq_proposal_id", "empty": false } }
+      ],
+      "lines": [
+        "{project|or:プロジェクトなし}、{created_at|datetime} に届いた",
+        { "value": "出した人 {issuer}", "when": { "path": "issuer", "empty": false } },
+        { "value": "タスク {task_reference}", "when": { "path": "task_reference", "empty": false } }
+      ],
+      "body": [
+        { "type": "text", "value": "始められませんでした。{launch_error|or:理由は不明です。}", "when": { "path": "state", "is": "launch_failed" }, "tone": "bad" },
+        { "type": "section", "title": "頼む内容", "body": [{ "type": "custom", "draw": "markdown", "with": { "text": "{body}" } }] },
+        {
+          "type": "form",
+          "when": { "path": "state", "is": "pending" },
+          "title": "始める",
+          "fields": [
+            {
+              "name": "stages",
+              "label": "行う工程",
+              "input": "checks",
+              "required": true,
+              "value": ["design", "implement", "refute"],
+              "options": [
+                { "value": "design", "label": "設計 (仕様書だけを書く)" },
+                { "value": "implement", "label": "実装 (コードを書いて PR にする)" },
+                { "value": "refute", "label": "反証 (別の AI が確かめる)" }
+              ]
+            },
+            {
+              "name": "commander",
+              "label": "まとめ役の AI",
+              "input": "select",
+              "required": true,
+              "value": "claude",
+              "options": [{ "value": "claude", "label": "Claude" }, { "value": "neon", "label": "Neon" }]
+            },
+            { "name": "note", "label": "足す指示", "input": "textarea", "max": 2000, "value": "{run_note}" }
+          ],
+          "submit": {
+            "label": "実行する",
+            "op": "proposals.run",
+            "input": { "id": "{id}" },
+            "look": "main",
+            "confirm": "「{title}」を承認して、AI の作業を始めます。{project|or:プロジェクトなし}、まとめ役は {$input.commander} です。",
+            "done": "始めました。",
+            "screen": "/control"
+          }
+        },
+        {
+          "type": "form",
+          "when": { "path": "state", "is": "launch_failed" },
+          "title": "やり直す",
+          "fields": [
+            {
+              "name": "stages",
+              "label": "行う工程",
+              "input": "checks",
+              "required": true,
+              "value": "{selected_stages}",
+              "options": [
+                { "value": "design", "label": "設計 (仕様書だけを書く)" },
+                { "value": "implement", "label": "実装 (コードを書いて PR にする)" },
+                { "value": "refute", "label": "反証 (別の AI が確かめる)" }
+              ]
+            },
+            {
+              "name": "commander",
+              "label": "まとめ役の AI",
+              "input": "select",
+              "required": true,
+              "value": "{selected_commander}",
+              "options": [{ "value": "claude", "label": "Claude" }, { "value": "neon", "label": "Neon" }]
+            },
+            { "name": "note", "label": "足す指示", "input": "textarea", "max": 2000, "value": "{run_note}" }
+          ],
+          "submit": {
+            "label": "もう一度実行する",
+            "op": "proposals.run",
+            "input": { "id": "{id}" },
+            "look": "main",
+            "confirm": "「{title}」を承認して、AI の作業を始めます。{project|or:プロジェクトなし}、まとめ役は {$input.commander} です。",
+            "done": "始めました。",
+            "screen": "/control"
+          }
+        },
+        {
+          "type": "form",
+          "when": { "path": "state", "is": "pending" },
+          "title": "見送る",
+          "fields": [{ "name": "reason", "label": "見送る理由", "input": "text", "max": 1000 }],
+          "submit": {
+            "label": "見送る",
+            "op": "proposals.dismiss",
+            "input": { "id": "{id}" },
+            "confirm": "「{title}」を見送ります。この提案からは、もう始められません。",
+            "done": "見送りました。",
+            "screen": "/control"
+          }
+        }
+      ],
+      "title": "{title}"
+    }
+  ]
+}

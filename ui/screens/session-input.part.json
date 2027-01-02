@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-input",
+  "title": "セッションに文を送る所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "talk": { "op": "session-talk.get", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "form",
+      "when": { "path": "$reads.talk.session.status", "is": "active" },
+      "fields": [{ "name": "text", "label": "送る文", "input": "textarea", "required": true, "max": 4000, "hint": "4,000 文字まで" }],
+      "submit": { "label": "送る", "op": "session-talk.send", "input": { "id": "{$props.id}" }, "look": "main", "done": "送りました。", "screen": "/sessions/{$props.id}" }
+    },
+    {
+      "type": "action",
+      "when": { "path": "$reads.talk.session.status", "is": "active" },
+      "label": "Enter だけを送る",
+      "op": "session-talk.enter",
+      "input": { "id": "{$props.id}" },
+      "done": "送りました。",
+      "screen": "/sessions/{$props.id}"
+    },
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.talk.session.status", "empty": false }, { "path": "$reads.talk.session.status", "not": "active" }],
+      "value": "動いていないセッションには、文を送れません。",
+      "tone": "soft"
+    }
+  ]
+}

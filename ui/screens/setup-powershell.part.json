@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "setup-powershell",
+  "title": "Windows の PowerShell で文字が壊れない書き方",
+  "state": { "codepage": "codepage", "file": "file", "native": "native" },
+  "words": {
+    "snippet": {
+      "codepage": "chcp 65001 > $null\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n$OutputEncoding = [System.Text.Encoding]::UTF8",
+      "file": "$body = '{\"channel\":\"chitchat\",\"session_id\":\"...\",\"author_label\":\"...\",\"text\":\"日本語\"}'\n[System.IO.File]::WriteAllText(\"$env:TEMP\\concordia-body.json\", $body, [System.Text.UTF8Encoding]::new($false))\ncurl -s -X POST http://127.0.0.1:11111/v1/chat -H \"content-type: application/json\" --data-binary \"@$env:TEMP\\concordia-body.json\"",
+      "native": "$body = @{ channel=\"chitchat\"; session_id=\"...\"; author_label=\"...\"; text=\"日本語\" } | ConvertTo-Json -Compress\nInvoke-RestMethod -Uri http://127.0.0.1:11111/v1/chat -Method Post -ContentType \"application/json; charset=utf-8\" -Body ([System.Text.Encoding]::UTF8.GetBytes($body))"
+    }
+  },
+  "body": [
+    { "type": "text", "value": "PowerShell 5.1 は、そのままだと日本語が壊れて保存されます。次のどれかを使ってください。ほかの端末では要りません。", "tone": "soft" },
+    { "type": "fold", "title": "すすめる書き方: 初めに UTF-8 に切り替える", "body": [{ "type": "text", "value": "{$state.codepage|words:snippet}" }] },
+    { "type": "fold", "title": "ファイルを通して送る", "body": [{ "type": "text", "value": "{$state.file|words:snippet}" }] },
+    { "type": "fold", "title": "PowerShell の命令で送る", "body": [{ "type": "text", "value": "{$state.native|words:snippet}" }] }
+  ]
+}

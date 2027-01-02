@@ -1,0 +1,115 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "operation-runs",
+  "title": "運営エンジンの実行の一覧",
+  "own": true,
+  "props": { "flow": { "type": "text", "default": "", "about": "渡すと、このフローの実行だけにする" } },
+  "emits": { "open": ["id"] },
+  "reads": { "runs": { "op": "ana.runs", "input": { "limit": 100 } } },
+  "words": {
+    "runTone": {
+      "running": "accent",
+      "waiting_person": "warn",
+      "blocked": "bad",
+      "paused": "soft",
+      "cancelling": "warn",
+      "completed": "good",
+      "failed": "bad",
+      "cancelled": "soft",
+      "timed_out": "warn"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "人の手が要る物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "id",
+          "where": [
+            { "path": "finishedAt", "empty": true },
+            { "any": [{ "path": "needsPerson", "is": true }, { "path": "status", "is": "paused" }] },
+            { "path": "flow", "is": "{$props.flow}" }
+          ],
+          "sort": [{ "by": "updatedAt", "down": true }],
+          "limit": 30,
+          "empty": "止まっている物はありません。",
+          "badges": [
+            { "value": "{statusText}", "tone": "{status|words:runTone}" },
+            { "value": "結果は不明、確かめている", "tone": "warn", "when": { "path": "unsure", "is": true } },
+            { "value": "予定より長く止まっている", "tone": "warn", "when": { "path": "stalled", "is": true } }
+          ],
+          "lines": [
+            "{stateText}",
+            { "value": "{why}。{next}", "tone": "warn", "when": [{ "path": "why", "empty": false }, { "path": "status", "not": "running" }] },
+            "{project}、{flowSummary}、{updatedAt|datetime}"
+          ],
+          "body": [{ "type": "link", "label": "経過を見る", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{title}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "進んでいる物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "id",
+          "where": [
+            { "path": "finishedAt", "empty": true },
+            { "path": "needsPerson", "is": false },
+            { "path": "status", "not": "paused" },
+            { "path": "flow", "is": "{$props.flow}" }
+          ],
+          "sort": [{ "by": "updatedAt", "down": true }],
+          "limit": 30,
+          "empty": "進んでいる物はありません。",
+          "badges": [
+            { "value": "{statusText}", "tone": "{status|words:runTone}" },
+            { "value": "結果は不明、確かめている", "tone": "warn", "when": { "path": "unsure", "is": true } },
+            { "value": "予定より長く止まっている", "tone": "warn", "when": { "path": "stalled", "is": true } }
+          ],
+          "lines": [
+            "{stateText}",
+            { "value": "{why}。{next}", "tone": "warn", "when": [{ "path": "why", "empty": false }, { "path": "status", "not": "running" }] },
+            "{project}、{flowSummary}、{updatedAt|datetime}"
+          ],
+          "body": [{ "type": "link", "label": "経過を見る", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{title}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "最近終わった物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "id",
+          "where": [{ "path": "finishedAt", "empty": false }, { "path": "flow", "is": "{$props.flow}" }],
+          "sort": [{ "by": "updatedAt", "down": true }],
+          "limit": 30,
+          "empty": "終わった物はまだありません。",
+          "badges": [
+            { "value": "{statusText}", "tone": "{status|words:runTone}" },
+            { "value": "結果は不明、確かめている", "tone": "warn", "when": { "path": "unsure", "is": true } },
+            { "value": "予定より長く止まっている", "tone": "warn", "when": { "path": "stalled", "is": true } }
+          ],
+          "lines": [
+            "{stateText}",
+            { "value": "{why}。{next}", "tone": "warn", "when": [{ "path": "why", "empty": false }, { "path": "status", "not": "running" }] },
+            "{project}、{flowSummary}、{updatedAt|datetime}"
+          ],
+          "body": [{ "type": "link", "label": "経過を見る", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{title}"
+        }
+      ]
+    }
+  ]
+}

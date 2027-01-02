@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "library-file",
+  "title": "メモリとスキルの中身",
+  "own": true,
+  "state": { "source": "", "path": "", "archived": "" },
+  "needs": [{ "part": "library-file", "why": "退避してよいかを、中身を読んで決めます。" }],
+  "body": [
+    { "type": "link", "label": "置き場へ戻る", "go": "library-place", "with": { "source": "{$state.source}" } },
+    { "type": "part", "part": "library-file", "with": { "source": "{$state.source}", "path": "{$state.path}", "archived": "{$state.archived}" } }
+  ]
+}

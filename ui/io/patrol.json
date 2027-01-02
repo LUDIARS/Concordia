@@ -1,0 +1,76 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "patrol",
+ "title": "巡回の素材と知識",
+ "about": "巡回が話題を選ぶ元です。C++ 版の Cc は巡回を動かさないので、ここは動きません。",
+ "address": "/ui#patrol",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"patrol-sources","why":"投稿されない時に、素材が取れているかを見ます。"},{"part":"patrol-knowledge","why":"文の元になる知識が新しいかを見ます。"}],
+ "parts": ["patrol-knowledge","patrol-sources"],
+ "reads": [
+  {
+   "op": "patrol.sources",
+   "level": "read",
+   "about": "巡回の素材を取る所と、使えるか",
+   "planned": {"route":"GET /v1/rules/sources","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {},
+   "output": {
+    "sources[].label": {"type":"string","text":"文字","required":true},
+    "sources[].lastError": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sources[].lastFetchedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "sources[].reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sources[].sourceId": {"type":"string","text":"文字","required":true},
+    "sources[].status": {"type":"string","enum":["ready","unavailable"],"text":"`ready` `unavailable`","required":true}
+   },
+   "empty": ["素材を取る所はありません。"],
+   "errors": {},
+   "parts": ["patrol-sources"]
+  },
+  {
+   "op": "patrol.knowledge",
+   "level": "read",
+   "about": "巡回が使う知識の取り込みの様子",
+   "planned": {"route":"GET /v1/rules/knowledge","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {},
+   "output": {
+    "notion_roots": {"type":"array","text":"並び","required":false},
+    "notion_roots[].excluded": {"type":"integer","text":"整数","required":false},
+    "notion_roots[].has_summary": {"type":"boolean","text":"真偽","required":false},
+    "notion_roots[].last_error": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "notion_roots[].last_success_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":false},
+    "notion_roots[].pages": {"type":"integer","text":"整数","required":false},
+    "notion_roots[].pending_analyses": {"type":"integer","text":"整数","required":false},
+    "notion_roots[].root_id": {"type":"string","text":"文字","required":false},
+    "notion_roots[].title": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "sources[].configured": {"type":"boolean","text":"真偽","required":true},
+    "sources[].counts[].chunks": {"type":"integer","text":"整数","required":true},
+    "sources[].counts[].doc_type": {"type":"string","text":"文字","required":true},
+    "sources[].counts[].docs": {"type":"integer","text":"整数","required":true},
+    "sources[].counts[].scope": {"type":"string","enum":["hq","public"],"text":"`hq` `public`","required":true},
+    "sources[].kind": {"type":"string","enum":["ludiars","revisor","notion"],"text":"`ludiars` `revisor` `notion`","required":true},
+    "sources[].last_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sources[].last_success_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "sources[].running": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["知識を取る所はありません。","まだ 1 件もありません。"],
+   "errors": {"knowledge_unavailable":"この Cc では、知識の取り込みを動かしていません。"},
+   "parts": ["patrol-knowledge"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "patrol.refresh-knowledge",
+   "level": "human",
+   "about": "巡回が使う知識を取り直す。kinds を省くと全部",
+   "planned": {"route":"POST /v1/rules/knowledge/refresh","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {"kinds":{"type":"array","items":{"type":"string","enum":["ludiars","revisor","notion"]},"required":false,"from":["[\"{kind}\"]"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"knowledge_unavailable":"この Cc では、知識の取り込みを動かしていません。"},
+   "parts": ["patrol-knowledge"]
+  }
+ ],
+ "links": ["#patrol","#patrol-defaults","#patrol-runs","#rule-log","#rule-new","#rules"]
+}

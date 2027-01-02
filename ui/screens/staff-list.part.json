@@ -1,0 +1,107 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "staff-list",
+  "title": "社員の一覧と、役職・メモの変更",
+  "reads": { "all": { "op": "teams.staff" } },
+  "state": { "platform": "", "role": "" },
+  "words": {
+    "role": { "staff": "ヒラ社員", "manager": "管理職", "executive": "執行役員" },
+    "roleTone": { "staff": "soft", "manager": "accent", "executive": "warn" },
+    "app": { "discord": "Discord", "slack": "Slack" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "platform",
+          "label": "入口で絞る",
+          "options": [{ "value": "discord", "label": "Discord" }, { "value": "slack", "label": "Slack" }],
+          "all": "すべて"
+        },
+        {
+          "type": "filter",
+          "state": "role",
+          "label": "役職で絞る",
+          "options": [{ "value": "staff", "label": "ヒラ社員" }, { "value": "manager", "label": "管理職" }, { "value": "executive", "label": "執行役員" }],
+          "all": "すべて",
+          "as": "buttons"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "when": { "path": "$reads.all.counts", "empty": false },
+      "value": "Discord: ヒラ {$reads.all.counts.discord.staff} 人、管理職 {$reads.all.counts.discord.manager} 人、執行役員 {$reads.all.counts.discord.executive} 人。Slack: ヒラ {$reads.all.counts.slack.staff} 人、管理職 {$reads.all.counts.slack.manager} 人、執行役員 {$reads.all.counts.slack.executive} 人。",
+      "tone": "soft"
+    },
+    {
+      "type": "list",
+      "from": "$reads.all.members",
+      "key": "platform_user_id",
+      "where": [{ "path": "platform", "is": "{$state.platform}" }, { "path": "role", "is": "{$state.role}" }],
+      "sort": [{ "by": "role", "order": ["executive", "manager", "staff"] }, { "by": "last_seen_at", "down": true }],
+      "empty": "当たる人はいません。役職を付けて足した人だけが載ります。",
+      "title": "{profile_name??display_name|or:名前を取れていません}",
+      "badges": [{ "value": "{role|words:role}", "tone": "{role|words:roleTone}" }, { "value": "{platform|words:app}" }],
+      "lines": [
+        "ID {platform_user_id}、最後に見たのは {last_seen_at|datetime}",
+        { "value": "全体での名前 {display_name}", "when": [{ "path": "profile_name", "empty": false }, { "path": "display_name", "empty": false }] },
+        { "value": "メモ: {note}", "when": { "path": "note", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "fold",
+          "title": "役職とメモを変える",
+          "body": [
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "role",
+                  "label": "役職",
+                  "input": "select",
+                  "required": true,
+                  "value": "{role}",
+                  "options": [{ "value": "staff", "label": "ヒラ社員" }, { "value": "manager", "label": "管理職" }, { "value": "executive", "label": "執行役員" }]
+                }
+              ],
+              "submit": {
+                "label": "役職を変える",
+                "op": "staff.update",
+                "input": { "platform": "{platform}", "platform_user_id": "{platform_user_id}" },
+                "look": "main",
+                "screen": "/staff",
+                "confirm": "「{profile_name??display_name??platform_user_id}」の役職を変えます。できる事がすぐ変わります。",
+                "done": "変えました。"
+              }
+            },
+            {
+              "type": "form",
+              "fields": [{ "name": "note", "label": "メモ", "input": "text", "max": 2000, "value": "{note}", "blank": "" }],
+              "submit": {
+                "label": "メモを保存する",
+                "op": "staff.update",
+                "input": { "platform": "{platform}", "platform_user_id": "{platform_user_id}" },
+                "screen": "/staff",
+                "done": "保存しました。"
+              }
+            },
+            {
+              "type": "action",
+              "label": "名簿から外す",
+              "op": "staff.remove",
+              "input": { "platform": "{platform}", "platform_user_id": "{platform_user_id}" },
+              "look": "danger",
+              "screen": "/staff",
+              "confirm": "「{profile_name??display_name??platform_user_id}」({role|words:role}) を名簿から外します。役職の権限はすぐ無くなり、話しても自動では戻りません。",
+              "done": "外しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

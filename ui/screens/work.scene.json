@@ -1,0 +1,12 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "work",
+  "title": "プロジェクトごとの作業",
+  "about": "各自の Nexus が報告した作業です。C++ 版の Cc には、枝と作業フォルダが届きません。題が見えるのは、自分の拠点の作業だけです。",
+  "needs": [{ "part": "work-by-project", "why": "どのプロジェクトで、何が動き、何が止まっているかを見ます。" }],
+  "body": [
+    { "type": "part", "part": "work-by-project", "on": { "open": { "go": "run", "with": { "id": "{$event.id}" } } } },
+    { "type": "link", "label": "自分の作業と、組織全体の件数へ", "go": "work-items" }
+  ]
+}

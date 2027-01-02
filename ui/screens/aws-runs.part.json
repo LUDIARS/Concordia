@@ -1,0 +1,114 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "aws-runs",
+  "title": "AWS で動かした仕事",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "runs": { "op": "cloud-aws.runs", "input": { "session_id": "{$props.session}" } } },
+  "words": {
+    "terminal": { "unknown": "不明", "running": "動いている", "succeeded": "終わった", "failed": "できなかった", "cancelled": "止めた" },
+    "terminalTone": { "unknown": "warn", "running": "accent", "succeeded": "good", "failed": "bad", "cancelled": "soft" },
+    "quality": { "pending": "まだ見ていない", "accepted": "合格", "rejected": "不合格" },
+    "submission": {
+      "unknown": "届いたか分からない",
+      "queued": "入れるのを待っている",
+      "submitting": "入れている",
+      "accepted": "入った",
+      "rejected": "入れられなかった",
+      "discarded": "入れる前に止めた",
+      "refused": "断られた"
+    },
+    "stopping": { "none": "止めていない", "requested": "止めるように頼んだ", "confirmed": "止まったと確かめた" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "動かした仕事",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "attemptId",
+          "empty": "まだありません。",
+          "title": "{attemptId}",
+          "badges": [
+            { "value": "{submission|words:submission}" },
+            { "value": "{providerTerminal|words:terminal}", "tone": "{providerTerminal|words:terminalTone}" },
+            { "value": "資源は空いた", "tone": "soft", "when": { "path": "resourceRelease", "is": "released" } },
+            { "value": "資源が空いたか分からない", "tone": "warn", "when": { "path": "resourceRelease", "not": "released" } }
+          ],
+          "lines": [
+            "{targetId}、{runner}、期限 {deadline|datetime}",
+            { "value": "AWS の様子 {providerState}", "when": { "path": "providerState", "empty": false } },
+            { "value": "{stopProgress|words:stopping}", "when": { "path": "stopProgress", "in": ["requested", "confirmed"] } },
+            { "value": "Excubitor の操作の番号 {receipt.operationId}", "when": { "path": "receipt.operationId", "empty": false } },
+            { "value": "終了コード {exitCode}", "when": { "path": "exitCode", "empty": false } },
+            { "value": "{issue}", "tone": "warn", "when": { "path": "issue", "empty": false } },
+            { "value": "検収: {qualityAcceptance|words:quality}", "when": { "path": "artifactVerification", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "list",
+              "when": { "path": "artifactVerification", "empty": false },
+              "from": "artifactVerification",
+              "key": "name",
+              "title": "{name}",
+              "lines": ["SHA-256 {sha256}"],
+              "body": [{ "type": "link", "label": "開く", "to": "{uri}" }]
+            },
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": { "path": "resourceRelease", "not": "released" },
+                  "label": "止めるように頼む",
+                  "op": "cloud-aws.stop",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}" },
+                  "look": "danger",
+                  "confirm": "依頼 {attemptId} の AWS の実行を止めるように頼みます。途中の結果は残らないことがあります。",
+                  "done": "頼みました。"
+                },
+                {
+                  "type": "action",
+                  "when": [
+                    { "path": "resourceRelease", "is": "released" },
+                    { "path": "artifactCollectionConfigured", "is": true },
+                    { "path": "artifactVerification", "empty": true }
+                  ],
+                  "label": "Drive の成果を確かめる",
+                  "op": "cloud-aws.collect",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}" },
+                  "done": "確かめました。"
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "when": [{ "path": "artifactVerification", "empty": false }, { "path": "qualityAcceptance", "is": "pending" }],
+              "body": [
+                {
+                  "type": "action",
+                  "label": "合格にする",
+                  "op": "cloud-aws.quality",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}", "quality": "accepted" },
+                  "confirm": "依頼 {attemptId} の成果を合格にします。",
+                  "done": "合格にしました。"
+                },
+                {
+                  "type": "action",
+                  "label": "不合格にする",
+                  "op": "cloud-aws.quality",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}", "quality": "rejected" },
+                  "confirm": "依頼 {attemptId} の成果を不合格にします。",
+                  "done": "不合格にしました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

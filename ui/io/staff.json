@@ -1,0 +1,99 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "staff",
+ "title": "社員名簿",
+ "about": "役職で、できる事が決まります。名簿に無い人は、ヒラ社員と同じ扱いです。",
+ "address": "/ui#staff",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [
+  {"part":"staff-warnings","why":"権限のある人がいなくて止まる事を防ぎます。"},
+  {"part":"staff-list","why":"だれがどの役職かを見て、変えます。"},
+  {"part":"staff-add","why":"まだ話していない人に、先に役職を付けます。"},
+  {"part":"staff-roles","why":"役職で何ができるかを確かめます。"}
+ ],
+ "parts": ["staff-add","staff-list","staff-roles","staff-warnings"],
+ "reads": [
+  {
+   "op": "teams.staff",
+   "level": "read",
+   "about": "社員名簿",
+   "input": {},
+   "output": {
+    "capabilities[].capability": {"type":"string","text":"文字","required":true},
+    "capabilities[].label": {"type":"string","text":"文字","required":true},
+    "capabilities[].min_role_label": {"type":"string","text":"文字","required":true},
+    "counts": {"type":"object","text":"組","required":true},
+    "counts.discord.executive": {"type":"integer","text":"整数","required":true},
+    "counts.discord.manager": {"type":"integer","text":"整数","required":true},
+    "counts.discord.staff": {"type":"integer","text":"整数","required":true},
+    "counts.slack.executive": {"type":"integer","text":"整数","required":true},
+    "counts.slack.manager": {"type":"integer","text":"整数","required":true},
+    "counts.slack.staff": {"type":"integer","text":"整数","required":true},
+    "has_executive": {"type":"boolean","text":"真偽","required":true},
+    "members[].display_name": {"type":"string","text":"文字","required":true},
+    "members[].last_seen_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "members[].note": {"type":"string","text":"文字","required":true},
+    "members[].platform": {"type":"string","enum":["discord","slack"],"text":"`discord` `slack`","required":true},
+    "members[].platform_user_id": {"type":"string","text":"文字","required":true},
+    "members[].profile_name": {"type":"string","text":"文字","required":true},
+    "members[].role": {"type":"string","enum":["staff","manager","executive"],"text":"`staff` `manager` `executive`","required":true},
+    "roles[].capabilities[].capability": {"type":"string","text":"文字","required":true},
+    "roles[].capabilities[].label": {"type":"string","text":"文字","required":true},
+    "roles[].label": {"type":"string","text":"文字","required":true},
+    "roles[].role": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["当たる人はいません。役職を付けて足した人だけが載ります。"],
+   "errors": {"staff_unavailable":"この Cc では、社員名簿を読めません。"},
+   "parts": ["staff-list","staff-roles","staff-warnings"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "staff.update",
+   "level": "human",
+   "about": "社員の役職かメモを変える",
+   "input": {
+    "role": {"type":"string","enum":["staff","manager","executive"],"required":false,"from":["入力欄「役職」"]},
+    "platform": {"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{platform}"]},
+    "platform_user_id": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{platform_user_id}"]},
+    "note": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「メモ」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","invalid_body":"入れた中身の形が違います。","not_found":"見つかりません。"},
+   "parts": ["staff-list"]
+  },
+  {
+   "op": "staff.remove",
+   "level": "human",
+   "about": "社員名簿から外す",
+   "input": {
+    "platform": {"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{platform}"]},
+    "platform_user_id": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{platform_user_id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["staff-list"]
+  },
+  {
+   "op": "staff.add",
+   "level": "human",
+   "about": "社員名簿へ人を足す",
+   "input": {
+    "platform": {"type":"string","enum":["discord","slack"],"required":true,"from":["入力欄「入口」"]},
+    "platform_user_id": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["入力欄「ユーザー ID」"]},
+    "display_name": {"type":"string","maxLength":200,"required":false,"from":["入力欄「名前」"]},
+    "role": {"type":"string","enum":["staff","manager","executive"],"required":true,"from":["入力欄「役職」"]},
+    "note": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「メモ」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","invalid_body":"入れた中身の形が違います。","invalid_user_id":"ユーザー ID の形が違います。"},
+   "parts": ["staff-add"]
+  }
+ ],
+ "links": ["/staff"]
+}

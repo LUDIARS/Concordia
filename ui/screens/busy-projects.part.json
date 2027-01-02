@@ -1,0 +1,49 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "busy-projects",
+  "title": "動いているプロジェクトと、重なっている走行",
+  "emits": { "open": ["id"] },
+  "reads": { "runs": { "op": "sessions.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "同じプロジェクトで重なっている走行",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.repos",
+          "key": "key",
+          "where": { "path": "count", "not": 1 },
+          "empty": "重なっている走行はありません。",
+          "badges": [{ "value": "{count} 件が動いている", "tone": "warn" }],
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.runs.active",
+              "key": "id",
+              "where": { "path": "repo_path", "is": "{$up.key}" },
+              "lines": ["{host}、{last_seen_at|seconds|ago}前に報告"],
+              "body": [{ "type": "link", "label": "この走行を見る", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+              "title": "{provider}"
+            }
+          ],
+          "title": "{key}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "動いているプロジェクト",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.runs.repos",
+          "key": "key",
+          "empty": "動いている走行はありません。",
+          "columns": [{ "label": "プロジェクト", "value": "{key}" }, { "label": "動いている走行", "value": "{count}" }]
+        }
+      ]
+    }
+  ]
+}

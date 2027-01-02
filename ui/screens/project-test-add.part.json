@@ -1,0 +1,34 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-test-add",
+  "title": "審査で回すテストを足す所",
+  "own": true,
+  "props": { "code": { "type": "text", "about": "プロジェクトの略称" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "テストを足す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100, "hint": "例: cpp-unit" },
+            { "name": "command", "label": "コマンド", "input": "text", "required": true, "max": 200, "hint": "引数の無い物だけを足せます" },
+            { "name": "cwd", "label": "場所", "input": "text", "max": 500, "value": "." },
+            { "name": "timeout_ms", "label": "上限 (ミリ秒)", "input": "number", "value": "600000", "hint": "600000 で 10 分。1 分から 60 分まで" }
+          ],
+          "submit": {
+            "label": "足す",
+            "op": "projects.add-review-test",
+            "input": { "code": "{$props.code}" },
+            "look": "main",
+            "confirm": "審査のたびに「{$input.command}」を回すようにします。",
+            "done": "足しました。"
+          }
+        },
+        { "type": "row", "body": [{ "type": "text", "value": "引数の要るテストは、今の画面で足せます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/projects" }] }
+      ]
+    }
+  ]
+}

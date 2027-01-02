@@ -28,7 +28,7 @@
 namespace concordia::nexus {
 
 struct SessionChatLimits {
-	std::int64_t idle_ms = 30'000;	//読まれなくなってから捨てるまで
+	std::int64_t idle_ms = 90'000;	//読まれなくなってから捨てるまで。30 秒ごとに読む画面 (/ui) が、1 回抜けても続く長さ
 	std::int64_t watch_answer_ms = 10'000;	//chat-watch の答えを待つ長さ
 	int snapshot_messages = 100;	//chat-watch の limit
 	std::size_t messages_per_run = 400;

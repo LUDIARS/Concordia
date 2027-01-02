@@ -1,0 +1,81 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-run-list",
+  "title": "巡回の走った記録の一覧",
+  "props": { "rule": { "type": "text", "default": "" }, "cursor": { "type": "text", "default": "", "about": "前の答えの続きの印" } },
+  "emits": { "open": ["id"], "more": ["cursor"] },
+  "state": { "rule": "{$props.rule}", "status": "" },
+  "words": {
+    "run": {
+      "claimed": "受けた",
+      "material_selected": "素材を選んだ",
+      "rendering": "文を作っている",
+      "rendered": "文ができた (まだ投稿していない)",
+      "delivery_pending": "Cc に投稿した。届いたかを待っている",
+      "delivered": "Discord に届いた",
+      "delivery_unknown": "届いたか分からない",
+      "skipped": "見送った",
+      "failed": "失敗した"
+    },
+    "tone": { "delivered": "good", "delivery_unknown": "warn", "failed": "bad", "skipped": "soft" },
+    "action": { "pick": "決まった間隔の話題", "event": "サービスの報告", "reply": "返事への返事", "followup": "反応を受けた、もう 1 回" }
+  },
+  "reads": { "runs": { "op": "patrol.runs", "input": { "rule_id": "{$state.rule}", "status": "{$state.status}", "cursor": "{$props.cursor}", "limit": 30 } } },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "filter", "state": "rule", "label": "ルールの ID", "as": "text" },
+        {
+          "type": "filter",
+          "state": "status",
+          "label": "どうなったか",
+          "as": "select",
+          "all": "すべて",
+          "options": [
+            { "value": "claimed", "label": "受けた" },
+            { "value": "material_selected", "label": "素材を選んだ" },
+            { "value": "rendering", "label": "文を作っている" },
+            { "value": "rendered", "label": "文ができた (まだ投稿していない)" },
+            { "value": "delivery_pending", "label": "Cc に投稿した。届いたかを待っている" },
+            { "value": "delivered", "label": "Discord に届いた" },
+            { "value": "delivery_unknown", "label": "届いたか分からない" },
+            { "value": "skipped", "label": "見送った" },
+            { "value": "failed", "label": "失敗した" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.runs.runs",
+      "key": "run_id",
+      "title": "{rendered_text??reason|or:中身はまだ無い}",
+      "empty": "走った記録はまだありません。",
+      "badges": [{ "value": "{status|words:run}", "tone": "{status|words:tone}" }, { "value": "{action_kind|words:action}" }],
+      "lines": [
+        "{created_at|seconds|datetime}、{rule_id} の {rule_revision} 版",
+        { "value": "素材: {material.title}", "when": { "path": "material.title", "empty": false } }
+      ],
+      "body": [{ "type": "link", "label": "詳しく見る", "emit": { "event": "open", "with": { "id": "{run_id}" } } }]
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "link",
+          "when": { "path": "$reads.runs.next_cursor", "empty": false },
+          "label": "続きの 30 件を見る",
+          "emit": { "event": "more", "with": { "cursor": "{$reads.runs.next_cursor}" } }
+        },
+        {
+          "type": "link",
+          "when": { "path": "$props.cursor", "empty": false },
+          "label": "初めの 30 件に戻る",
+          "emit": { "event": "more", "with": { "cursor": "" } }
+        }
+      ]
+    }
+  ]
+}

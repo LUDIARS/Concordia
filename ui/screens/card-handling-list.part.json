@@ -1,0 +1,76 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "card-handling-list",
+  "title": "カードの担当・催促・まとめ先を決める所",
+  "reads": { "cards": { "op": "cards.list", "input": { "state": "open" } } },
+  "state": { "find": "" },
+  "words": {
+    "cardKind": { "human_judgment": "判断", "human_action": "作業" },
+    "priority": { "high": "急ぎ", "normal": "ふつう", "low": "後でよい" },
+    "priorityTone": { "high": "bad", "normal": "plain", "low": "soft" }
+  },
+  "body": [
+    { "type": "filter", "state": "find", "label": "文字で探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.cards.cards",
+      "key": "id",
+      "where": {
+        "any": [
+          { "path": "summary", "has": "{$state.find}" },
+          { "path": "project", "has": "{$state.find}" },
+          { "path": "assignee", "has": "{$state.find}" }
+        ]
+      },
+      "sort": [{ "by": "priority", "order": ["high", "normal", "low"] }, { "by": "raised_at" }],
+      "empty": "人の判断や作業が要るカードはありません。",
+      "badges": [{ "value": "{card_kind|words:cardKind}" }, { "value": "{priority|words:priority}", "tone": "{priority|words:priorityTone}" }],
+      "lines": [
+        "{project|or:プロジェクト不明}、{raised_at|ago}前から",
+        { "value": "担当 {assignee}", "when": { "path": "assignee", "empty": false } },
+        { "value": "次の催促 {remind_at|datetime}", "when": { "path": "remind_at", "empty": false } },
+        { "value": "まとめ先 {card_group}", "when": { "path": "card_group", "empty": false } },
+        { "value": "決めた人 {triaged_by}", "when": { "path": "triaged_by", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "fold",
+          "title": "担当と催促を決める",
+          "body": [
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "priority",
+                  "label": "優先度",
+                  "input": "select",
+                  "required": true,
+                  "value": "{priority}",
+                  "options": [{ "value": "high", "label": "急ぎ" }, { "value": "normal", "label": "ふつう" }, { "value": "low", "label": "後でよい" }]
+                },
+                { "name": "assignee", "label": "担当", "input": "text", "max": 100, "value": "{assignee}", "blank": "" },
+                { "name": "remind_at", "label": "次の催促", "input": "datetime", "value": "{remind_at}" },
+                { "name": "reminder_text", "label": "催促の文", "input": "text", "max": 400, "value": "{reminder_text}", "blank": "" },
+                { "name": "group", "label": "まとめ先", "input": "text", "max": 100, "value": "{card_group}", "blank": "" }
+              ],
+              "submit": { "label": "保存する", "op": "cards.triage", "input": { "id": "{id}" }, "done": "保存しました。" }
+            }
+          ]
+        },
+        {
+          "type": "action",
+          "when": { "path": "source_kind", "in": ["human-command", "kaizen-proposal"] },
+          "label": "済みにする",
+          "op": "cards.done",
+          "input": { "id": "{id}" },
+          "confirm": "「{human_action??summary}」を済みにして、カードを閉じます。",
+          "done": "済みにしました。",
+          "screen": "/control?card={id}"
+        },
+        { "type": "link", "label": "走行を見る", "when": { "path": "session_id", "empty": false }, "screen": "/sessions/{session_id}" }
+      ],
+      "title": "{human_action??summary}"
+    }
+  ]
+}

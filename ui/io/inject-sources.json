@@ -1,0 +1,38 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "inject-sources",
+ "title": "差し込みの文",
+ "about": "セッションと委託の始まりに、AI へ渡す文の全部です。いつも渡す文に、条件に合う文が足されます。",
+ "address": "/ui#inject-sources",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"inject-source-list","why":"直したい文を探します。"}],
+ "parts": ["inject-source-list"],
+ "reads": [
+  {
+   "op": "inject-sources.list",
+   "level": "read",
+   "about": "差し込みの文の一覧 (本文は無い)",
+   "input": {},
+   "output": {
+    "sources[].apply_when": {"type":"string","text":"文字","required":false},
+    "sources[].group": {"type":"any","text":"形の決まらない値","required":false},
+    "sources[].id": {"type":"string","text":"文字","required":true},
+    "sources[].label": {"type":"string","text":"文字","required":true},
+    "sources[].scope_kind": {"type":"string","enum":["basic","extension"],"text":"`basic` `extension`","required":false},
+    "sources[].size": {"type":"any","text":"形の決まらない値","required":false},
+    "sources[].source_path": {"type":"string","text":"文字","required":false},
+    "sources[].workflow": {"type":"string","enum":["session","delegation","rules"],"text":"`session` `delegation` `rules`","required":true},
+    "workflows": {"type":"array","text":"並び","required":true},
+    "workflows[].id": {"type":"string","text":"文字","required":true},
+    "workflows[].label": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["当たる文はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["inject-source-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#harness-rules","#inject-manuals","#inject-source","#use-cases"]
+}

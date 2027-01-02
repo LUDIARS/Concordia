@@ -1,0 +1,36 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-create",
+  "title": "部署を作る所",
+  "own": true,
+  "props": {
+    "company": { "type": "text", "default": "", "about": "作る会社の ID。空なら本社" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "emits": { "made": ["id"] },
+  "body": [
+    {
+      "type": "fold",
+      "title": "部署を作る",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100 },
+            { "name": "slug", "label": "短い名前", "input": "text", "required": true, "max": 100, "hint": "小文字の英数字と - だけ。例: tech-qa" }
+          ],
+          "submit": {
+            "label": "作る",
+            "op": "departments.create",
+            "input": { "subsidiary_id": "{$props.company??$props.none.skip}" },
+            "look": "main",
+            "done": "作りました。",
+            "emit": { "event": "made", "with": { "id": "{$result.department.id}" } }
+          }
+        },
+        { "type": "text", "value": "会社は、作った後に変えられません。", "tone": "soft" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-sessions",
+  "title": "1 つのプロジェクトの走行と、計画の進み具合",
+  "own": true,
+  "props": { "project": { "type": "text" } },
+  "reads": { "now": { "op": "sessions.progress" } },
+  "words": {
+    "doing": {
+      "working": "作業中",
+      "awaiting_result": "結果待ち",
+      "human_wait": "人を待っている",
+      "stalled": "動いていない",
+      "unresponsive": "応答なし",
+      "end_candidate": "終わりそう"
+    },
+    "doingTone": {
+      "working": "good",
+      "awaiting_result": "plain",
+      "human_wait": "warn",
+      "stalled": "warn",
+      "unresponsive": "bad",
+      "end_candidate": "soft"
+    },
+    "step": { "pending": "予定", "in_progress": "進行中", "completed": "済み" },
+    "stepTone": { "pending": "soft", "in_progress": "accent", "completed": "good" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.now.items",
+      "key": "session_id",
+      "where": { "path": "project", "is": "{$props.project}" },
+      "empty": "このプロジェクトに、動いている走行はありません。",
+      "badges": [{ "value": "{status|words:doing|or:分からない}", "tone": "{status|words:doingTone}" }],
+      "lines": [
+        { "value": "{status_reason}", "when": [{ "path": "status", "empty": true }, { "path": "status_reason", "empty": false }] },
+        { "value": "最後の動き {last_activity_at|seconds|datetime}", "when": { "path": "last_activity_at", "empty": false } },
+        { "value": "枝 {branch}", "when": { "path": "branch", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "作業の段", "value": "{plan.work_phase.label}" },
+            { "label": "計画", "value": "{plan.desktop_plan_status}", "when": { "path": "plan.desktop_plan_status", "empty": false } },
+            {
+              "label": "終わったステップ",
+              "value": "{progress.steps_completed} / {progress.steps_total}",
+              "when": { "path": "progress.steps_total", "not": 0 }
+            },
+            { "label": "自動の確かめ", "value": "{progress.followup_rate}%", "when": { "path": "progress.followup_rate", "empty": false } }
+          ]
+        },
+        { "type": "text", "value": "{plan.work_phase.design_summary}", "when": { "path": "plan.work_phase.design_summary", "empty": false } },
+        {
+          "type": "fold",
+          "title": "計画のステップ",
+          "body": [
+            {
+              "type": "list",
+              "from": "plan.steps",
+              "key": "text",
+              "empty": "ステップはまだありません。",
+              "badges": [{ "value": "{status|words:step}", "tone": "{status|words:stepTone}" }],
+              "title": "{text}"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "from": "progress.tasks.items",
+          "key": "reference",
+          "when": { "path": "progress.tasks.state", "is": "ok" },
+          "empty": "結び付いたタスクはありません。",
+          "badges": [
+            { "value": "様子は不明", "tone": "soft", "when": { "path": "state", "is": "unknown" } },
+            { "value": "{status}", "when": { "path": "status", "empty": false } }
+          ],
+          "title": "{reference}"
+        },
+        { "type": "text", "value": "結び付いたタスクは読めませんでした。", "when": { "path": "progress.tasks.state", "is": "unavailable" }, "tone": "warn" }
+      ],
+      "title": "{current_task|or:作業の中身は届いていません}"
+    }
+  ]
+}

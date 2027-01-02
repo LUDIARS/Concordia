@@ -1,0 +1,130 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-rule-list",
+  "title": "AI の制止に使うチームのルール",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "チームの ID" } },
+  "reads": { "rules": { "op": "harness-rules.list", "input": { "all": "1", "team_id": "{$props.id}" } } },
+  "words": { "ruleKind": { "allow": "許す", "block": "止める" }, "ruleTone": { "allow": "good", "block": "bad" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "AI の制止に使うルール",
+      "body": [
+        { "type": "text", "value": "依頼や操作を許すか止めるかを決める時に、番号の小さい順に読みます。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.rules.rules",
+          "key": "id",
+          "where": { "path": "team_id", "is": "{$props.id}" },
+          "empty": "このチームだけのルールはまだありません。",
+          "title": "{title|or:題名なし}",
+          "badges": [
+            { "value": "{kind|words:ruleKind}", "tone": "{kind|words:ruleTone}" },
+            { "value": "切ってあります", "tone": "soft", "when": { "path": "enabled", "is": false } }
+          ],
+          "lines": ["{description}", "並び {sort_order}、{updated_at|datetime} に更新"],
+          "body": [
+            {
+              "type": "fold",
+              "title": "直す",
+              "body": [
+                {
+                  "type": "form",
+                  "fields": [
+                    {
+                      "name": "kind",
+                      "label": "種類",
+                      "input": "select",
+                      "required": true,
+                      "value": "{kind}",
+                      "options": [{ "value": "allow", "label": "許す" }, { "value": "block", "label": "止める" }]
+                    },
+                    { "name": "title", "label": "題名", "input": "text", "max": 120, "value": "{title}", "blank": "" },
+                    { "name": "description", "label": "ルール", "input": "textarea", "required": true, "max": 8000, "value": "{description}" },
+                    { "name": "sort_order", "label": "並び", "input": "number", "value": "{sort_order}" }
+                  ],
+                  "submit": { "label": "保存する", "op": "harness-rules.edit", "input": { "id": "{id}" }, "look": "main", "done": "保存しました。" }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": { "path": "enabled", "is": true },
+                  "label": "切る",
+                  "op": "harness-rules.edit",
+                  "input": { "id": "{id}", "enabled": false },
+                  "done": "切りました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "enabled", "is": false },
+                  "label": "使う",
+                  "op": "harness-rules.edit",
+                  "input": { "id": "{id}", "enabled": true },
+                  "done": "使うようにしました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "builtin", "is": false },
+                  "label": "消す",
+                  "op": "harness-rules.remove",
+                  "input": { "id": "{id}" },
+                  "look": "danger",
+                  "confirm": "このルールを消します。戻せません。\n{description}",
+                  "done": "消しました。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "チームのルールを足す",
+          "body": [
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "kind",
+                  "label": "種類",
+                  "input": "select",
+                  "required": true,
+                  "value": "block",
+                  "options": [{ "value": "allow", "label": "許す" }, { "value": "block", "label": "止める" }]
+                },
+                { "name": "title", "label": "題名", "input": "text", "max": 120 },
+                { "name": "description", "label": "ルール", "input": "textarea", "required": true, "max": 8000, "hint": "例: 鍵の入ったファイルに触れる依頼は断る" },
+                { "name": "sort_order", "label": "並び", "input": "number", "value": "0" }
+              ],
+              "submit": { "label": "足す", "op": "harness-rules.add", "input": { "team_id": "{$props.id}" }, "look": "main", "done": "足しました。" }
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "全体のルールを見る",
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.rules.rules",
+              "key": "id",
+              "where": { "path": "team_id", "empty": true },
+              "empty": "全体のルールはありません。",
+              "title": "{title|or:題名なし}",
+              "badges": [
+                { "value": "{kind|words:ruleKind}", "tone": "{kind|words:ruleTone}" },
+                { "value": "切ってあります", "tone": "soft", "when": { "path": "enabled", "is": false } }
+              ],
+              "lines": ["{description}"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

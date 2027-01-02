@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "harness-rules",
+  "title": "共通ルール",
+  "about": "AI への依頼を受けてよいかを判断する時に、いつも読む文です。「許す」は受けてよい事、「止める」は断る事を書きます。初めからある物は、直すか無効にするかだけができます。",
+  "own": true,
+  "needs": [{ "part": "harness-rule-list", "why": "いま何を止め、何を許しているかを確かめます。" }, { "part": "harness-rule-add", "why": "止めたい事が起きた時に、すぐ足します。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "作業の手引き", "go": "inject-manuals" },
+        { "type": "link", "label": "差し込みの文", "go": "inject-sources" },
+        { "type": "link", "label": "使い方", "go": "use-cases" }
+      ]
+    },
+    { "type": "part", "part": "harness-rule-list" },
+    { "type": "part", "part": "harness-rule-add" }
+  ]
+}

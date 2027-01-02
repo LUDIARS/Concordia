@@ -1,0 +1,80 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-start",
+  "title": "テンプレートから作業を始める所",
+  "own": true,
+  "props": { "template": { "type": "object" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "この頼み方で始める",
+      "body": [
+        {
+          "type": "text",
+          "when": { "path": "$props.template.input_schema", "empty": false },
+          "value": "値を入れる欄のあるテンプレートは、欄がテンプレートごとに違うので、ここからは入れられません。今の画面から始めてください。",
+          "tone": "warn"
+        },
+        {
+          "type": "form",
+          "when": { "path": "$props.template.input_schema", "empty": true },
+          "fields": [
+            {
+              "name": "model_tier",
+              "label": "モデルの水準",
+              "input": "select",
+              "options": [
+                { "value": "ultra", "label": "超高" },
+                { "value": "high", "label": "高" },
+                { "value": "medium", "label": "中" },
+                { "value": "low", "label": "低" }
+              ],
+              "hint": "選ばなければ、決めてあるモデルを先に使います。"
+            },
+            { "name": "project", "label": "プロジェクト", "input": "text", "max": 100, "value": "{$props.template.project}" },
+            { "name": "branch", "label": "枝", "input": "text", "max": 100 },
+            { "name": "worktree", "label": "別の作業フォルダに分ける", "input": "checkbox", "value": true, "when": { "path": "$input.branch", "empty": false } },
+            {
+              "name": "cwd",
+              "label": "作業の場所",
+              "input": "text",
+              "max": 1000,
+              "value": "{$props.template.default_cwd}",
+              "hint": "プロジェクトを書いた時は、そのフォルダで始まります。",
+              "when": { "path": "$input.project", "empty": true }
+            },
+            { "name": "prompt", "label": "足して頼むこと", "input": "textarea", "max": 20000 },
+            {
+              "name": "mode",
+              "label": "開き方",
+              "input": "select",
+              "required": true,
+              "value": "tab",
+              "options": [{ "value": "tab", "label": "タブ" }, { "value": "window", "label": "別の窓" }]
+            }
+          ],
+          "submit": {
+            "label": "始める",
+            "op": "session-talk.start",
+            "input": { "template": "{$props.template.call_name}", "inject_prompt": true },
+            "look": "main",
+            "confirm": "「{$props.template.title}」を始めます。AI のセッションが 1 つ動きます。",
+            "done": "始めました。",
+            "show": [
+              {
+                "type": "detail",
+                "rows": [
+                  { "label": "走行", "value": "{$result.run_id}" },
+                  { "label": "枝", "value": "{$result.branch}" },
+                  { "label": "作業の場所", "value": "{$result.cwd}" }
+                ]
+              }
+            ]
+          }
+        },
+        { "type": "link", "when": { "path": "$props.template.input_schema", "empty": false }, "label": "今の画面を開く", "screen": "/delegation" }
+      ]
+    }
+  ]
+}

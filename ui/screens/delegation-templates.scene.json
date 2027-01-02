@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "delegation-templates",
+  "title": "委託のテンプレート",
+  "about": "AI に作業を頼む時の、決まった頼み方の一覧です。C++ 版の Cc はセッションを起こさないので、ここは動きません。各自の Nexus の側にあります。",
+  "needs": [{ "part": "template-list", "why": "繰り返し頼む作業を、決まった頼み方で始めます。" }],
+  "own": true,
+  "body": [
+    { "type": "part", "part": "template-list", "on": { "open": { "go": "delegation-template", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "template-add" },
+    { "type": "part", "part": "template-forum-tags" }
+  ]
+}

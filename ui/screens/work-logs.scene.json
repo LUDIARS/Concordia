@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "work-logs",
+  "title": "作業ログ",
+  "about": "セッションの終わりと引き継ぎの時に書かれた記録です。作業ログは各自の PC のフォルダにあるので、C++ 版の Cc では出ません。",
+  "needs": [{ "part": "work-log-list", "why": "前の仕事の続きをする前に、何をしたかを探します。" }],
+  "body": [{ "type": "part", "part": "work-log-list", "on": { "open": { "go": "work-log", "with": { "id": "{$event.id}" } } } }]
+}

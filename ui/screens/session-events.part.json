@@ -1,0 +1,44 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-events",
+  "title": "セッションの出来事",
+  "props": { "id": { "type": "text" } },
+  "reads": { "talk": { "op": "session-talk.get", "input": { "id": "{$props.id}" } } },
+  "words": {
+    "event": {
+      "start": "始まった",
+      "end": "終わった",
+      "lost": "途絶えた",
+      "edit": "ファイルを直した",
+      "compact": "会話をまとめ直した",
+      "inject": "文を差し込んだ",
+      "title_renamed": "題を変えた",
+      "fork_requested": "分けるように頼んだ",
+      "permission_requested": "許可を聞いた",
+      "permission_answered": "許可に答えた",
+      "pending_question": "質問した",
+      "question_answered": "質問に答えた",
+      "question_resolved": "質問が片づいた",
+      "progress_status": "進み具合を書いた"
+    }
+  },
+  "body": [
+    {
+      "type": "fold",
+      "title": "出来事の一覧",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.talk.events",
+          "key": "id",
+          "sort": [{ "by": "id", "down": true }],
+          "empty": "出来事はありません。",
+          "title": "{kind|words:event}",
+          "lines": ["{ts|seconds|datetime}"],
+          "body": [{ "type": "fold", "title": "中身", "when": { "path": "payload", "empty": false }, "body": [{ "type": "text", "value": "{payload|json}" }] }]
+        }
+      ]
+    }
+  ]
+}

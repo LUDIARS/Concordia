@@ -1,0 +1,110 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "proposal-list",
+  "title": "起動の提案の一覧",
+  "emits": { "open": ["id"] },
+  "reads": { "offers": { "op": "proposals.list" } },
+  "words": {
+    "proposalKind": { "owner-task": "本人のタスク", "kaizen-fix": "カイゼン", "agent-request": "AI からの頼み" },
+    "proposalState": {
+      "pending": "確認待ち",
+      "site_pending": "拠点で承認待ち",
+      "approved": "承認済み",
+      "launched": "始まった",
+      "launch_failed": "始められなかった",
+      "dismissed": "見送り",
+      "expired": "期限切れ"
+    },
+    "proposalTone": {
+      "pending": "warn",
+      "site_pending": "warn",
+      "approved": "accent",
+      "launched": "good",
+      "launch_failed": "bad",
+      "dismissed": "soft",
+      "expired": "soft"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "返事を待っている提案",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.offers.proposals",
+          "key": "id",
+          "where": { "path": "state", "is": "pending" },
+          "group": { "by": "{kind}", "order": ["owner-task", "kaizen-fix", "agent-request"], "title": "{group|words:proposalKind} {size} 件" },
+          "empty": "返事を待っている提案はありません。",
+          "lines": [
+            "{project|or:プロジェクトなし}、{created_at|ago}前から",
+            { "value": "出した人 {issuer}", "when": { "path": "issuer", "empty": false } },
+            { "value": "タスク {task_reference}", "when": { "path": "task_reference", "empty": false } },
+            "返事の期限 {expires_at|datetime}"
+          ],
+          "body": [{ "type": "link", "label": "読んで決める", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{title}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "始められなかった提案",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.offers.proposals",
+          "key": "id",
+          "where": { "path": "state", "is": "launch_failed" },
+          "empty": "ありません。",
+          "badges": [{ "value": "{kind|words:proposalKind}" }],
+          "lines": [{ "value": "{launch_error|or:理由は不明}", "tone": "bad" }, "{project|or:プロジェクトなし}"],
+          "body": [{ "type": "link", "label": "やり直す", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{title}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "拠点で承認待ちの提案",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.offers.proposals",
+          "key": "id",
+          "where": { "path": "state", "is": "site_pending" },
+          "empty": "ありません。",
+          "lines": [
+            "{project|or:プロジェクトなし}",
+            { "value": "拠点 {target_site_id}", "when": { "path": "target_site_id", "empty": false } },
+            "拠点の持ち主が承認すると始まります。"
+          ],
+          "title": "{title}"
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "片づいた提案",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.offers.proposals",
+          "key": "id",
+          "where": { "path": "state", "in": ["approved", "launched", "dismissed", "expired"] },
+          "sort": [{ "by": "updated_at", "down": true }],
+          "empty": "ありません。",
+          "badges": [{ "value": "{state|words:proposalState}", "tone": "{state|words:proposalTone}" }, { "value": "{kind|words:proposalKind}" }],
+          "lines": [
+            "{project|or:プロジェクトなし}、{updated_at|datetime}",
+            { "value": "見送った理由 {dismiss_reason}", "when": { "path": "dismiss_reason", "empty": false } },
+            { "value": "始めた作業 {launched_session_id}", "when": { "path": "launched_session_id", "empty": false } }
+          ],
+          "title": "{title}"
+        }
+      ]
+    }
+  ]
+}

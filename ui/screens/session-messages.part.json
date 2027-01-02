@@ -1,0 +1,77 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-messages",
+  "title": "セッションの会話",
+  "props": { "id": { "type": "text" } },
+  "emits": { "open": ["id"] },
+  "reads": { "said": { "op": "session-talk.messages", "input": { "id": "{$props.id}" } } },
+  "state": { "show": "" },
+  "words": {
+    "author": {
+      "user": "人",
+      "assistant": "AI",
+      "thinking": "AI の考え",
+      "tool": "道具",
+      "task": "作業",
+      "system": "お知らせ",
+      "delegation": "委託",
+      "question": "質問",
+      "permission": "許可の確認",
+      "summary": "AI のまとめ"
+    }
+  },
+  "body": [
+    { "type": "filter", "state": "show", "label": "見せる物", "all": "会話だけ", "options": [{ "value": "all", "label": "途中の作業も見せる" }] },
+    {
+      "type": "list",
+      "when": { "path": "$state.show", "empty": true },
+      "from": "$reads.said.messages",
+      "where": { "any": [{ "path": "author_type", "in": ["user", "assistant", "summary", "question", "permission", "system"] }, { "path": "metadata.is_error", "is": true }] },
+      "empty": "まだ会話がありません。",
+      "key": "id",
+      "sort": [{ "by": "id" }],
+      "limit": 500,
+      "title": "{author_type|words:author}",
+      "badges": [
+        { "value": "失敗", "tone": "bad", "when": { "path": "metadata.is_error", "is": true } },
+        { "value": "Cc が差し込んだ文", "tone": "soft", "when": { "path": "metadata.inject_is_cc", "is": true } },
+        { "value": "まとめの答え", "tone": "good", "when": { "path": "metadata.phase", "is": "final_answer" } }
+      ],
+      "lines": ["{author_label}、{ts|seconds|datetime}"],
+      "body": [
+        {
+          "type": "part",
+          "part": "session-message",
+          "with": { "message": "{$item}", "session": "{$props.id}" },
+          "on": { "open": { "emit": { "event": "open", "with": { "id": "{$event.id}" } } } }
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "when": { "path": "$state.show", "empty": false },
+      "from": "$reads.said.messages",
+      "empty": "まだ会話がありません。",
+      "key": "id",
+      "sort": [{ "by": "id" }],
+      "limit": 500,
+      "title": "{author_type|words:author}",
+      "badges": [
+        { "value": "失敗", "tone": "bad", "when": { "path": "metadata.is_error", "is": true } },
+        { "value": "Cc が差し込んだ文", "tone": "soft", "when": { "path": "metadata.inject_is_cc", "is": true } },
+        { "value": "まとめの答え", "tone": "good", "when": { "path": "metadata.phase", "is": "final_answer" } }
+      ],
+      "lines": ["{author_label}、{ts|seconds|datetime}"],
+      "body": [
+        {
+          "type": "part",
+          "part": "session-message",
+          "with": { "message": "{$item}", "session": "{$props.id}" },
+          "on": { "open": { "emit": { "event": "open", "with": { "id": "{$event.id}" } } } }
+        }
+      ]
+    },
+    { "type": "action", "label": "ここまで読んだ", "op": "session-talk.read", "input": { "id": "{$props.id}" }, "done": "未読を消しました。" }
+  ]
+}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Concordia</title>
+<link rel="stylesheet" href="/ui/screen.css">
+<link rel="stylesheet" href="/ui/cc.css">
+</head>
+<body>
+<div class="ui-sample cc-bar">
+<nav aria-label="ほかの画面"><a href="/control">今までの画面へ</a></nav>
+<details>
+<summary>管理トークン</summary>
+<form id="admin" autocomplete="off">
+<label>管理トークン <input type="password" name="admin" autocomplete="off" required></label>
+<button>使う</button> <button type="button" hidden>消す</button>
+<span role="status"></span>
+</form>
+</details>
+</div>
+<div id="root"></div>
+<script src="/ui/declaration.js"></script>
+<script src="/ui/screen.js"></script>
+<script src="/ui/cc-front.js"></script>
+<script src="/ui/draws.js"></script>
+<script src="/ui/page.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "worker-tokens",
+  "title": "ワーカー",
+  "about": "各環境に置く Cc が、この管制につなぐためのトークンです。1 台に 1 つ出します。Cernere でログインした組織の管理者だけが出せます。",
+  "needs": [{ "part": "worker-token-list", "why": "どの環境がつながっていて、いつ期限が切れるかを見ます。" }, { "part": "worker-token-code", "why": "端末からの頼みを、中身を見てから許します。" }],
+  "own": true,
+  "body": [{ "type": "part", "part": "worker-token-list" }, { "type": "part", "part": "worker-token-issue" }, { "type": "part", "part": "worker-token-code" }]
+}

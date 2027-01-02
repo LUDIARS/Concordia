@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "voice-buddy",
+  "title": "イオ",
+  "about": "声で話す AI の様子です。声で話すのは、マイクとスピーカーが要るので、今の画面で行います。イオは手元の PC で動くので、C++ 版の Cc ではつながりません。",
+  "needs": [{ "part": "voice-state", "why": "聞いているかと、出そうとしている依頼を見ます。" }],
+  "body": [{ "type": "part", "part": "voice-state" }, { "type": "link", "label": "声で話す (今の画面)", "screen": "/voice" }]
+}

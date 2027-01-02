@@ -1,0 +1,183 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "use-case",
+ "title": "使い方 1 件",
+ "address": "/ui#use-case",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"use-case","why":"AI がしてよい事と、先に渡す文を直します。"},{"part":"use-case-fix-list","why":"同じ間違いを繰り返していないかを見ます。"},{"part":"use-case-fix-add","why":"間違えた答えを、正しい内容で直します。"}],
+ "parts": ["use-case","use-case-edit","use-case-fix-add","use-case-fix-list"],
+ "reads": [
+  {
+   "op": "use-cases.get",
+   "level": "read",
+   "about": "使い方 1 件",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "use_case.archived": {"type":"boolean","text":"真偽","required":true},
+    "use_case.format_name": {"type":"string","text":"文字","required":true},
+    "use_case.id": {"type":"string","text":"文字","required":true},
+    "use_case.intake_enabled": {"type":"boolean","text":"真偽","required":true},
+    "use_case.name": {"type":"string","text":"文字","required":true},
+    "use_case.pre_data": {"type":"string","text":"文字","required":true},
+    "use_case.slug": {"type":"string","text":"文字","required":true},
+    "use_case.summary": {"type":"string","text":"文字","required":true},
+    "use_case.updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "use_case.use_requester_profile": {"type":"boolean","text":"真偽","required":true},
+    "use_case.work_mode": {"type":"string","enum":["edit","read-only"],"text":"`edit` `read-only`","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","use_case_not_found":"この使い方は見つかりません。"},
+   "parts": ["use-case"]
+  },
+  {
+   "op": "use-case-fixes.list",
+   "level": "read",
+   "about": "使い方への、人の訂正 (新しい順)",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},"include_inactive":{"type":"string","enum":["1"],"required":false,"from":["1"]}},
+   "output": {
+    "corrections[].active": {"type":"integer","text":"整数","required":true},
+    "corrections[].author": {"type":"string","text":"文字","required":true},
+    "corrections[].correction": {"type":"string","text":"文字","required":true},
+    "corrections[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "corrections[].id": {"type":"string","text":"文字","required":true},
+    "corrections[].question": {"type":"string","text":"文字","required":true},
+    "corrections[].source": {"type":"string","enum":["discord","webui","api"],"text":"`discord` `webui` `api`","required":true},
+    "corrections[].subsidiary_id": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["訂正はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","use_case_not_found":"この使い方は見つかりません。"},
+   "parts": ["use-case-fix-list"]
+  },
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "subsidiaries": {"type":"array","text":"並び","required":true},
+    "subsidiaries[].display_name": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["use-case-fix-add"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "use-cases.edit",
+   "level": "human",
+   "about": "使い方を直す",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":false,"from":["入力欄「名前」"]},
+    "work_mode": {"type":"string","enum":["edit","read-only"],"required":false,"from":["入力欄「AI がしてよい事」"]},
+    "summary": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「何をするか」"]},
+    "pre_data": {"type":"string","maxLength":50000,"required":false,"from":["入力欄「先に渡す文」"]},
+    "use_requester_profile": {"type":"boolean","required":false,"from":["入力欄「始める時に、依頼者メモ (技術の経験、していること) を渡す」"]},
+    "intake_enabled": {"type":"boolean","required":false,"from":["入力欄「答える前に、知りたい事、技術の経験、役職、目的を聞く」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.use.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "invalid_use_case": "名前か短い名前の形が違います。短い名前は、英小文字、数字、- で書きます。",
+    "use_case_slug_taken": "同じ短い名前の物が、もうあります。",
+    "use_case_not_found": "この使い方は見つかりません。"
+   },
+   "parts": ["use-case-edit"]
+  },
+  {
+   "op": "use-cases.retire",
+   "level": "human",
+   "about": "使い方を廃止にする",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.use.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","use_case_not_found":"この使い方は見つかりません。"},
+   "parts": ["use-case-edit"]
+  },
+  {
+   "op": "use-cases.bring-back",
+   "level": "human",
+   "about": "廃止にした使い方を戻す",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.use.id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","use_case_not_found":"この使い方は見つかりません。"},
+   "parts": ["use-case-edit"]
+  },
+  {
+   "op": "use-cases.remove",
+   "level": "human",
+   "about": "使い方を消す。部署が使っている物は消せない",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.use.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "use_case_not_found": "この使い方は見つかりません。",
+    "use_case_in_use": "部署が使っているので、消せません。"
+   },
+   "parts": ["use-case-edit"]
+  },
+  {
+   "op": "use-case-fixes.edit",
+   "level": "human",
+   "about": "人の訂正を直す・有効と無効を切り替える",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "fix": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "active": {"type":"boolean","required":false,"from":["false","true"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "invalid_correction": "訂正の中身の形が違います。",
+    "correction_not_found": "この訂正は、もうありません。"
+   },
+   "parts": ["use-case-fix-list"]
+  },
+  {
+   "op": "use-case-fixes.remove",
+   "level": "human",
+   "about": "人の訂正を消す",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},"fix":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","correction_not_found":"この訂正は、もうありません。"},
+   "parts": ["use-case-fix-list"]
+  },
+  {
+   "op": "use-case-fixes.add",
+   "level": "human",
+   "about": "人の訂正を足す",
+   "input": {
+    "subsidiary_id": {"type":["string","null"],"minLength":1,"maxLength":120,"required":false,"from":["入力欄「会社」"]},
+    "question": {"type":"string","maxLength":4000,"required":false,"from":["入力欄「何についての訂正か」"]},
+    "correction": {"type":"string","minLength":1,"maxLength":8000,"required":true,"from":["入力欄「正しい内容」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "invalid_correction": "訂正の中身の形が違います。",
+    "use_case_not_found": "この使い方は見つかりません。"
+   },
+   "parts": ["use-case-fix-add"]
+  }
+ ],
+ "links": ["#use-cases"]
+}

@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "library-file",
+  "title": "メモリかスキル 1 つを読む所",
+  "own": true,
+  "props": { "source": { "type": "text" }, "path": { "type": "text" }, "archived": { "type": "text", "default": "" } },
+  "reads": { "file": { "op": "library.content", "input": { "source": "{$props.source}", "path": "{$props.path}", "archived": "{$props.archived}" } } },
+  "body": [{ "type": "part", "part": "library-file-view", "with": { "file": "{$reads.file}" } }]
+}

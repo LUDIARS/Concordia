@@ -1,0 +1,305 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "setting-switch",
+  "title": "入か切かの設定を変える所",
+  "about": "設定の鍵は宣言に書き並べる。鍵の名前を値から決める事はできない",
+  "props": { "setting": { "type": "object", "about": "設定の一覧の 1 件" } },
+  "body": [
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.enabled" },
+      "fields": [{ "name": "updates", "label": "Discord bot を有効化", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.permission_requests_enabled" },
+      "fields": [{ "name": "updates", "label": "権限確認を Discord へ流す", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.permission_requests_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "discord.message_optimization_enabled" },
+      "fields": [{ "name": "updates", "label": "メッセージ最適化", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "discord.message_optimization_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "slack.enabled" },
+      "fields": [{ "name": "updates", "label": "Slack bot を有効化", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "slack.enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.thinking_messages_enabled" },
+      "fields": [{ "name": "updates", "label": "thinking をチャットへ流す", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.thinking_messages_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.enforce_session_secret" },
+      "fields": [{ "name": "updates", "label": "セッション秘密と本人印の検証を強制する", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.enforce_session_secret": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.language_guard_enabled" },
+      "fields": [{ "name": "updates", "label": "英語化したら日本語へ戻す", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.language_guard_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.goal_stop_question_guard_enabled" },
+      "fields": [{ "name": "updates", "label": "ゴールを止める質問に答える", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.goal_stop_question_guard_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.control_session_enabled" },
+      "fields": [{ "name": "updates", "label": "管制セッションを動かす", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.control_session_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.control_session_reaper_enabled" },
+      "fields": [{ "name": "updates", "label": "管制が子セッションを片付ける", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.control_session_reaper_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.control_session_body_enabled" },
+      "fields": [{ "name": "updates", "label": "Cc 内の管制セッション本体を起動する", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.control_session_body_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "desk.enabled" },
+      "fields": [{ "name": "updates", "label": "依頼窓口で新しい依頼を受け付ける", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "desk.enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "control_cards.dots_triage_enabled" },
+      "fields": [{ "name": "updates", "label": "管制カードの捌きを dots に頼む", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "control_cards.dots_triage_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "control_session.dots_report_enabled" },
+      "fields": [{ "name": "updates", "label": "動いているセッションを dots に定期報告する", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "control_session.dots_report_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.watchdog_enabled" },
+      "fields": [{ "name": "updates", "label": "委託 watchdog", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.watchdog_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.finished_run_scan_enabled" },
+      "fields": [{ "name": "updates", "label": "終了済み run のプロセス残留を走査する", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.finished_run_scan_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.finished_run_auto_reap" },
+      "fields": [{ "name": "updates", "label": "残ったプロセスを自動停止する", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.finished_run_auto_reap": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "workflow.reaction_enabled" },
+      "fields": [{ "name": "updates", "label": "リアクションワークフロー", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "workflow.reaction_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "workflow.cc_enabled" },
+      "fields": [{ "name": "updates", "label": "Cc ワークフロー", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "workflow.cc_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "workflow.revisor_auto_submit_enabled" },
+      "fields": [{ "name": "updates", "label": "Revisor 自動提出", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "workflow.revisor_auto_submit_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "playtest_notify.tabula_enabled" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "AI プレイテスト感想を Tabula にも投稿する",
+          "input": "checkbox",
+          "value": "{$props.setting.storedValue??$props.setting.value}"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "playtest_notify.tabula_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "playtest_notify.muse_relay_enabled" },
+      "fields": [{ "name": "updates", "label": "Muse の試遊結果を中継する", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "playtest_notify.muse_relay_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "runtime.chat_muted" },
+      "fields": [{ "name": "updates", "label": "チャット投稿をミュート", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "runtime.chat_muted": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "runtime.rules_enabled" },
+      "fields": [{ "name": "updates", "label": "rule engine を有効化", "input": "checkbox", "value": "{$props.setting.storedValue??$props.setting.value}" }],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "runtime.rules_enabled": "{$input.updates}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    }
+  ]
+}

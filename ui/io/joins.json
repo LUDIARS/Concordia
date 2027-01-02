@@ -1,0 +1,93 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "joins",
+ "title": "接続の申請",
+ "about": "クラウドなどで動く Nexus が、この Cc につなぎたいと言ってきた時に、ここで認めます。認めるまで、その Nexus には何も渡りません。",
+ "address": "/ui#joins",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"join-requests","why":"番号を人が見比べて、知っている Nexus だけを認めます。"},{"part":"join-sites","why":"認めた拠点がつながっているかを見て、要らなくなれば取り消します。"}],
+ "parts": ["join-ended","join-requests","join-sites"],
+ "reads": [
+  {
+   "op": "joins.list",
+   "level": "read",
+   "about": "拠点からの接続の申請と、認めた拠点。確認の番号は出ない",
+   "input": {},
+   "output": {
+    "decides": {"type":"boolean","text":"真偽","required":true},
+    "joins[].capacity": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "joins[].connected": {"type":"boolean","text":"真偽","required":true},
+    "joins[].createdAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "joins[].decidedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "joins[].decidedBy": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "joins[].endedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "joins[].endedBy": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "joins[].expiresAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "joins[].firstConnectedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "joins[].id": {"type":"string","text":"文字","required":true},
+    "joins[].name": {"type":"string","text":"文字","required":true},
+    "joins[].platform": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "joins[].replaces": {"type":"boolean","text":"真偽","required":true},
+    "joins[].scope": {"type":"string","text":"文字","required":true},
+    "joins[].siteId": {"type":"string","text":"文字","required":true},
+    "joins[].state": {
+     "type": "string",
+     "enum": ["pending","approved","claimed","denied","cancelled","expired","unused","replaced","revoked"],
+     "text": "`pending` `approved` `claimed` `denied` `cancelled` `expired` `unused` `replaced` `revoked`",
+     "required": true
+    },
+    "joins[].taken": {"type":"boolean","text":"真偽","required":true},
+    "joins[].version": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "me": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "organization": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "url": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["ありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","not_found":"見つかりません。"},
+   "parts": ["join-ended","join-requests","join-sites"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "joins.approve",
+   "level": "human",
+   "about": "接続の申請を認める。申請した側に出ている番号を、人が入れる",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":12,"required":true,"from":["入力欄「Nexus の側に出ている番号」"]},"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "cernere_login_required": "公開ホストで Cernere にログインした人だけができます。",
+    "other_organization": "この Cc の組織の owner か admin だけができます。",
+    "owner_only": "持ち主本人だけができます。",
+    "wrong_code": "確認の番号が違います。申請した側に出ている番号と見比べてください。",
+    "site_taken": "その拠点の名前は、もう使われています。",
+    "not_found_or_done": "もう終わっているか、見つかりません。"
+   },
+   "note": "番号は、申請した Nexus の側にだけ出る。Cc の答えには入らないので、画面は見せない。人が見比べて打つ。",
+   "parts": ["join-requests"]
+  },
+  {
+   "op": "joins.deny",
+   "level": "human",
+   "about": "接続の申請を断る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","other_organization":"この Cc の組織の owner か admin だけができます。","owner_only":"持ち主本人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。"},
+   "parts": ["join-requests"]
+  },
+  {
+   "op": "joins.revoke",
+   "level": "human",
+   "about": "認めた拠点の資格を取り消し、接続も切る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","other_organization":"この Cc の組織の owner か admin だけができます。","owner_only":"持ち主本人だけができます。","not_found_or_done":"もう終わっているか、見つかりません。"},
+   "parts": ["join-sites"]
+  }
+ ],
+ "links": []
+}

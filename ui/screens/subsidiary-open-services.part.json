@@ -1,0 +1,73 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-open-services",
+  "title": "子会社に見せるサービス",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": {
+    "now": { "op": "subsidiaries.open-services", "input": { "id": "{$props.id}" } },
+    "choices": { "op": "subsidiaries.service-choices", "input": { "id": "{$props.id}" } }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "子会社に見せるサービス",
+      "body": [
+        { "type": "text", "value": "選んだ物だけが子会社に見えます。何も選ばなければ、見えません。", "tone": "soft" },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "sites",
+              "label": "見せる拠点",
+              "input": "checks",
+              "blank": [],
+              "value": "{$reads.now.selection.sites}",
+              "optionsFrom": { "from": "$reads.choices.sites", "value": "{id}", "label": "{name}" },
+              "hint": "拠点を変えると、サービスは選び直しになります"
+            }
+          ],
+          "submit": {
+            "label": "拠点を保存する",
+            "op": "subsidiaries.set-open-services",
+            "input": { "id": "{$props.id}", "services": [] },
+            "confirm": "見せる拠点を「{$input.sites|join|or:なし}」にします。サービスは選び直しになり、選ぶまで見えません。",
+            "done": "保存しました。続けてサービスを選んでください。"
+          }
+        },
+        {
+          "type": "form",
+          "when": { "path": "$reads.now.selection.sites", "empty": false },
+          "fields": [
+            {
+              "name": "services",
+              "label": "見せるサービス",
+              "input": "checks",
+              "blank": [],
+              "value": "{$reads.now.selection.services}",
+              "optionsFrom": { "from": "$reads.choices.services", "value": "{key}", "label": "{siteName}: {name} ({code})" }
+            }
+          ],
+          "submit": {
+            "label": "サービスを保存する",
+            "op": "subsidiaries.set-open-services",
+            "input": { "id": "{$props.id}", "sites": "{$reads.now.selection.sites}" },
+            "look": "main",
+            "confirm": "選んだ {$input.services|count} 件のサービスの様子を、この子会社に見せます。",
+            "done": "保存しました。"
+          }
+        },
+        {
+          "type": "list",
+          "when": { "path": "$reads.choices.sites", "empty": true },
+          "from": "$reads.choices.sites",
+          "key": "id",
+          "limit": 1,
+          "empty": "選べる拠点がありません。",
+          "title": "{name}"
+        }
+      ]
+    }
+  ]
+}

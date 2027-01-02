@@ -1,0 +1,62 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "guard-log-list",
+  "title": "AI の制止の記録の一覧",
+  "reads": { "log": { "op": "hooks.list", "input": { "decision": "{$state.decision}", "event": "{$state.event}", "limit": 100 } } },
+  "state": { "decision": "", "event": "" },
+  "words": {
+    "decision": { "deny": "止めた", "warn": "注意した", "allow": "通した" },
+    "decisionTone": { "deny": "bad", "warn": "warn", "allow": "good" },
+    "event": { "gate": "判定", "block": "遮断", "inject": "ルールを渡した", "override": "続けさせた", "start_prompt": "作業の始まり" }
+  },
+  "body": [
+    {
+      "type": "table",
+      "from": "$reads.log.summary",
+      "key": "decision",
+      "empty": "記録がまだありません。",
+      "columns": [{ "label": "結果", "value": "{decision|words:decision}" }, { "label": "件数", "value": "{count|number}" }]
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "decision",
+          "label": "結果で絞る",
+          "options": [{ "value": "deny", "label": "止めた" }, { "value": "warn", "label": "注意した" }, { "value": "allow", "label": "通した" }],
+          "all": "すべて"
+        },
+        {
+          "type": "filter",
+          "state": "event",
+          "label": "出来事で絞る",
+          "as": "select",
+          "options": [
+            { "value": "gate", "label": "判定" },
+            { "value": "block", "label": "遮断" },
+            { "value": "inject", "label": "ルールを渡した" },
+            { "value": "override", "label": "続けさせた" },
+            { "value": "start_prompt", "label": "作業の始まり" }
+          ],
+          "all": "すべて"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.log.audit",
+      "key": "id",
+      "empty": "当たる記録はありません。",
+      "title": "{tool|or:道具なし}",
+      "badges": [{ "value": "{decision|words:decision}", "tone": "{decision|words:decisionTone}" }, { "value": "{event|words:event}" }],
+      "lines": [
+        "{created_at|datetime}、{project|or:プロジェクト不明}、{site_id}",
+        { "value": "決まり {rule}", "when": { "path": "rule", "empty": false } },
+        { "value": "対象 {action}", "when": { "path": "action", "empty": false } },
+        { "value": "{reason}", "when": { "path": "reason", "empty": false } }
+      ]
+    }
+  ]
+}

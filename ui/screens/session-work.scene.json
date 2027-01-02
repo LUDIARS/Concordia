@@ -1,0 +1,24 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "session-work",
+  "title": "セッションのタスクと審査",
+  "about": "セッションの段取りと決まりの効き方は、セッションの動いている PC にあるので、C++ 版の Cc では出ません。タスク、動作確認、審査は出ます。",
+  "state": { "id": "" },
+  "needs": [
+    { "part": "session-phase", "why": "始めてよいかの確認を待っていないかを見ます。" },
+    { "part": "session-tasks", "why": "残りの仕事を見ます。" },
+    { "part": "session-tests", "why": "動かしているサービスがぶつからないかを見ます。" },
+    { "part": "session-prs", "why": "審査まで進んだかを見ます。" },
+    { "part": "session-guard", "why": "決まりが実際に効いているかを見ます。" }
+  ],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "会話へ戻る", "go": "session", "with": { "id": "{$state.id}" } }] },
+    { "type": "part", "part": "session-phase", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-tasks", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-tests", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-prs", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-guard", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-acceptance", "with": { "id": "{$state.id}" } }
+  ]
+}

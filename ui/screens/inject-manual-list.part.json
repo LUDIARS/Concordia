@@ -1,0 +1,35 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inject-manual-list",
+  "title": "作業の種類ごとの手引き",
+  "own": true,
+  "reads": { "manuals": { "op": "inject-manuals.list" } },
+  "words": {
+    "hint": {
+      "実装": "ひな形の名前か題に impl、fix、refactor が入る時。どれにも当たらない時も、これを渡します。",
+      "レビュー": "ひな形の名前か題に review が入る時",
+      "設計相談": "ひな形の名前か題に design が入る時",
+      "テスト": "ひな形の名前か題に test が入る時",
+      "雑用": "雑務のひな形に、この種類を選んだ時"
+    }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.manuals.manuals",
+      "key": "kind",
+      "empty": "手引きはまだありません。",
+      "title": "{kind}",
+      "badges": [{ "value": "初めの文のまま", "when": { "path": "updated_at", "is": 0 } }],
+      "lines": ["渡す時: {kind|words:hint}", { "value": "{updated_at|datetime} に直した", "when": { "path": "updated_at", "not": "0" } }],
+      "body": [
+        {
+          "type": "form",
+          "fields": [{ "name": "content", "label": "渡す文", "input": "textarea", "value": "{content}", "blank": "", "max": 32768 }],
+          "submit": { "label": "保存する", "op": "inject-manuals.put", "input": { "kind": "{kind}" }, "done": "保存しました。次に始める委託から渡します。" }
+        }
+      ]
+    }
+  ]
+}

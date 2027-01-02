@@ -1,0 +1,12 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "director-case",
+  "title": "案件 1 件",
+  "needs": [{ "part": "case-detail", "why": "止まったわけを知るために、工程と判断の記録を全部見ます。" }],
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "director" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "case-detail", "with": { "id": "{$state.id}" } }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-line",
+  "title": "LINE の中継",
+  "own": true,
+  "about": "1 つの LINE のチャネルを、いくつものサービスで使います。発言は、紐付けと呼びかけの言葉で振り分けます。",
+  "needs": [
+    { "part": "line-channels", "why": "LINE からの知らせを受け取れるかを確かめます。" },
+    { "part": "line-services", "why": "どのサービスに、どの言葉で回すかを決めます。" },
+    { "part": "line-talks", "why": "どのトークが、どのサービスにつながっているかを見ます。" }
+  ],
+  "body": [
+    {
+      "type": "row",
+      "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }, { "type": "link", "label": "Discord の中継", "go": "settings-discord-relay" }]
+    },
+    { "type": "section", "title": "チャネル", "body": [{ "type": "part", "part": "line-channels" }] },
+    { "type": "section", "title": "サービス", "body": [{ "type": "part", "part": "line-services" }] },
+    { "type": "section", "title": "トークごとの紐付け", "body": [{ "type": "part", "part": "line-talks" }] }
+  ]
+}

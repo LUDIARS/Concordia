@@ -1,0 +1,429 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "setting-number",
+  "title": "数の設定を変える所",
+  "props": { "setting": { "type": "object", "about": "設定の一覧の 1 件" } },
+  "body": [
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "session.reaper_session_end_grace_sec" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "session-end 回収猶予 (秒)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "session.reaper_session_end_grace_sec": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "launch_proposals.expire_days" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "起動の提案の有効期限 (日)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "launch_proposals.expire_days": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "launch_proposals.morning_digest_hour" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "朝のまとめの配信時刻 (時)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "0 から 23 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "launch_proposals.morning_digest_hour": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "control_session.dots_report_interval_minutes" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "dots への定期報告の間隔 (分)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "10 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "control_session.dots_report_interval_minutes": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.max_concurrency" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "委託の同時実行上限",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "0 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.max_concurrency": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.auto_loop_max_concurrency" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "オートループの同時処理上限",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.auto_loop_max_concurrency": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.auto_loop_regression_max_days" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "期限付き回帰テストの保持日数",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 から 365 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.auto_loop_regression_max_days": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.auto_loop_regression_max_runs" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "期限付き回帰テストの実行回数",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 から 365 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.auto_loop_regression_max_runs": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.watchdog_idle_sec" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "watchdog の無応答判定 (秒)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.watchdog_idle_sec": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.watchdog_max_nudges" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "watchdog の最大 nudge 回数",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.watchdog_max_nudges": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.watchdog_unstarted_sec" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "委託プロンプト未達の判定 (秒)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.watchdog_unstarted_sec": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "delegation.finished_run_grace_sec" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "残留とみなすまでの猶予 (秒)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "delegation.finished_run_grace_sec": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "daily_goal.checkpoint_minutes" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "デイリーゴールの確認間隔 (分)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "5 から 1440 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "daily_goal.checkpoint_minutes": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "services.notion_map_max_depth" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Notion 記事マップの深さの上限",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 から 12 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.notion_map_max_depth": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "services.notion_map_max_pages" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Notion 記事マップの起点ごとのページ数の上限",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 から 2000 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.notion_map_max_pages": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "services.notion_map_page_bytes" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Notion 記事マップのページごとの本文バイトの上限",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "500 から 50000 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.notion_map_page_bytes": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "github.poll_interval_min" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "取りこぼしポーリング間隔 (分)",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 から 1440 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "github.poll_interval_min": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "scheduler.kaizen_cloud_max_per_run" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "日次カイゼンの Cloud 投入上限",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "1 から 10 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "scheduler.kaizen_cloud_max_per_run": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "runtime.daily_token_budget" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "1 日のトークン予算",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "0 以上"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "runtime.daily_token_budget": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    },
+    {
+      "type": "form",
+      "when": { "path": "$props.setting.key", "is": "bounty.hotfix_daily_limit" },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "バグ報告の hotfix の 1 日の上限",
+          "input": "number",
+          "required": true,
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "hint": "0 から 100 まで"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "bounty.hotfix_daily_limit": "{$input.updates|num}" } },
+        "done": "保存しました。",
+        "screen": "/settings"
+      }
+    }
+  ]
+}

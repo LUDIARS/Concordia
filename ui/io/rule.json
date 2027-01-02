@@ -1,0 +1,231 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "rule",
+ "title": "ルール 1 件",
+ "address": "/ui#rule",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"rule-detail","why":"直す前に、今の中身を全部読みます。"},{"part":"rule-edit","why":"間隔や、する事を直します。"},{"part":"rule-versions","why":"直して困った時に、前の版に戻します。"}],
+ "parts": ["patrol-rule-edit","patrol-try","rule-detail","rule-edit","rule-versions"],
+ "reads": [
+  {
+   "op": "chat-rules.list",
+   "level": "read",
+   "about": "間隔か出来事で動くルールの一覧",
+   "input": {},
+   "output": {
+    "rules[].action_config.discord_channel_id": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "rules[].action_config.filters.genres": {"type":"array","text":"文字の並び","required":false},
+    "rules[].action_config.filters.service_codes": {"type":"array","text":"文字の並び","required":false},
+    "rules[].action_config.followup.later_message_threshold": {"type":"integer","text":"整数","required":false},
+    "rules[].action_config.followup.max_replies": {"type":"integer","text":"整数","required":false},
+    "rules[].action_config.followup.reaction_threshold": {"type":"integer","text":"整数","required":false},
+    "rules[].action_config.llm_limit_per_day": {"type":"integer","text":"整数","required":false},
+    "rules[].action_config.quiet_hours.end": {"type":"string","text":"文字","required":false},
+    "rules[].action_config.quiet_hours.start": {"type":"string","text":"文字","required":false},
+    "rules[].action_config.renderer": {"type":"string","enum":["oneshot","template"],"text":"`oneshot` `template`","required":false},
+    "rules[].action_config.root_limit_per_day": {"type":"integer","text":"整数","required":false},
+    "rules[].action_config.scope_key": {"type":"string","enum":["hq","public"],"text":"`hq` `public`","required":false},
+    "rules[].action_config.source_ids": {"type":"array","text":"文字の並び","required":false},
+    "rules[].added_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "rules[].added_by": {"type":"string","text":"文字","required":true},
+    "rules[].cooldown_sec": {"type":"integer","text":"整数","required":true},
+    "rules[].description": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "rules[].event_kind": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].execution_mode": {"type":"string","enum":["legacy-observe","patrol"],"text":"`legacy-observe` `patrol`","required":true},
+    "rules[].id": {"type":"string","text":"文字","required":true},
+    "rules[].instructions": {"type":"string","text":"文字","required":true},
+    "rules[].last_posted_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "rules[].next_due_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "rules[].removed_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "rules[].removed_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].revision": {"type":"integer","text":"整数","required":true},
+    "rules[].subsidiary_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].target": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].tick_sec": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "rules[].trigger_type": {"type":"string","enum":["tick","event"],"text":"`tick` `event`","required":true}
+   },
+   "empty": ["このルールはありません。","ここで直せるのは、投稿しないルールだけです。","このルールは直せません。"],
+   "errors": {"dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["patrol-rule-edit","rule-detail","rule-edit","rule-versions"]
+  },
+  {"op":"chat-rules.event-kinds","level":"read","about":"きっかけに選べる出来事","input":{},"output":{"event_kinds":{"type":"array","text":"文字の並び","required":true}},"empty":[],"errors":{},"parts":["rule-edit"]},
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "subsidiaries": {"type":"array","text":"並び","required":true},
+    "subsidiaries[].display_name": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].id": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["patrol-rule-edit","rule-edit"]
+  },
+  {
+   "op": "patrol.sources",
+   "level": "read",
+   "about": "巡回の素材を取る所と、使えるか",
+   "planned": {"route":"GET /v1/rules/sources","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {},
+   "output": {"sources":{"type":"array","text":"並び","required":true},"sources[].label":{"type":"string","text":"文字","required":true},"sources[].sourceId":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {},
+   "parts": ["patrol-rule-edit"]
+  },
+  {
+   "op": "chat-rules.versions",
+   "level": "read",
+   "about": "ルール 1 件の版",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "versions[].actor": {"type":"string","text":"文字","required":true},
+    "versions[].created_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "versions[].note": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "versions[].revision": {"type":"integer","text":"整数","required":true},
+    "versions[].snapshot.instructions": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["版はまだありません。"],
+   "errors": {},
+   "parts": ["rule-versions"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "chat-rules.toggle",
+   "level": "human",
+   "about": "ルールの入と切を入れ替える",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "rule_review_failed": "ルールの中身が決まりに合わないので、保存していません。",
+    "patrol_unavailable": "C++ 版の Cc は、巡回のルールを動かせません。",
+    "not_found": "見つかりません。"
+   },
+   "parts": ["rule-detail"]
+  },
+  {
+   "op": "chat-rules.remove",
+   "level": "human",
+   "about": "ルールを外す",
+   "input": {"reason":{"type":"string","maxLength":2000,"required":false,"from":["入力欄「外す訳」"]},"id":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","secret_in_content":"鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。","not_found":"見つかりません。"},
+   "parts": ["rule-detail"]
+  },
+  {
+   "op": "chat-rules.edit",
+   "level": "human",
+   "about": "ルールを直す。新しい版になる",
+   "input": {
+    "description": {"type":["string","null"],"maxLength":1000,"required":false,"from":["入力欄「説明」"]},
+    "trigger_type": {"type":"string","enum":["tick","event"],"required":false,"from":["入力欄「きっかけ」"]},
+    "tick_sec": {"type":["integer","null"],"minimum":5,"maximum":86400,"required":false,"from":["入力欄「間隔 (秒)」"]},
+    "event_kind": {"type":["string","null"],"minLength":1,"maxLength":100,"required":false,"from":["入力欄「どの出来事か」"]},
+    "instructions": {"type":"string","minLength":1,"maxLength":4000,"required":false,"from":["入力欄「何をするか」"]},
+    "target": {"type":["string","null"],"minLength":1,"maxLength":100,"required":false,"from":["入力欄「投稿先」"]},
+    "cooldown_sec": {"type":"integer","minimum":0,"maximum":86400,"required":false,"from":["入力欄「次まで空ける時間 (秒)」"]},
+    "subsidiary_id": {"type":["string","null"],"minLength":1,"maxLength":64,"required":false,"from":["入力欄「持ち主の子会社」"]},
+    "id": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{id}"]},
+    "expected_revision": {"type":"integer","minimum":1,"maximum":1000000000,"required":false,"from":["{revision}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "rule_review_failed": "ルールの中身が決まりに合わないので、保存していません。",
+    "revision_conflict": "開いた後に、別の所で直されています。最新の文を読み直してから、もう一度直してください。",
+    "invalid_subsidiary": "この子会社は登録されていません。",
+    "not_found": "見つかりません。"
+   },
+   "parts": ["rule-edit"]
+  },
+  {
+   "op": "patrol.edit",
+   "level": "human",
+   "about": "巡回のルールを直す。新しい版になる",
+   "planned": {"route":"PATCH /v1/rules/:id","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {
+    "description": {"type":["string","null"],"maxLength":1000,"required":false,"from":["入力欄「説明」"]},
+    "subsidiary_id": {"type":["string","null"],"maxLength":64,"required":false,"from":["入力欄「持ち主の子会社」"]},
+    "trigger_type": {"type":"string","enum":["tick","event"],"required":true,"from":["入力欄「きっかけ」"]},
+    "tick_sec": {"type":["integer","null"],"required":false,"from":["入力欄「間隔 (秒)」"]},
+    "target": {"type":"string","enum":["chitchat","報告","ぼやき"],"required":true,"from":["入力欄「投稿先」"]},
+    "instructions": {"type":"string","maxLength":4000,"required":true,"from":["入力欄「文を作る時の方針」"]},
+    "source_ids": {"type":"array","items":{"type":"string"},"required":false,"from":["入力欄「素材を取る所」"]},
+    "discord_channel": {"type":["string","null"],"maxLength":300,"required":false,"from":["入力欄「投稿する Discord のチャンネル」"]},
+    "scope_key": {"type":"string","enum":["hq","public"],"required":true,"from":["入力欄「見せてよい範囲」"]},
+    "genres": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「ジャンル」"]},
+    "service_codes": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「サービス (出来事の時)」"]},
+    "renderer": {"type":"string","enum":["oneshot","template"],"required":true,"from":["入力欄「文の作り方」"]},
+    "quiet": {"type":"string","enum":["inherit","none","set"],"required":true,"from":["入力欄「新しく投稿しない時間帯」"]},
+    "quiet_start": {"type":"string","maxLength":5,"required":false,"from":["入力欄「始まり」"]},
+    "quiet_end": {"type":"string","maxLength":5,"required":false,"from":["入力欄「終わり」"]},
+    "root_limit_per_day": {"type":["integer","null"],"required":false,"from":["入力欄「1 日に投稿する数の上限」"]},
+    "llm_limit_per_day": {"type":"integer","required":true,"from":["入力欄「1 日に AI で文を作る数の上限」"]},
+    "reaction_threshold": {"type":"integer","required":true,"from":["入力欄「何人の反応で、もう 1 回投稿するか」"]},
+    "later_message_threshold": {"type":"integer","required":true,"from":["入力欄「何件の発言が続いたら、もう 1 回投稿するか」"]},
+    "max_replies": {"type":"integer","required":true,"from":["入力欄「1 つの会話で返事をする数の上限」"]},
+    "id": {"type":"string","maxLength":64,"required":true,"from":["{id}"]},
+    "expected_revision": {"type":"integer","required":true,"from":["{revision}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"rule_review_failed":"ルールの中身が決まりに合わないので、保存していません。","revision_conflict":"開いた後に、別の所で直されています。最新の文を読み直してから、もう一度直してください。","not_found":"見つかりません。"},
+   "note": "決まりは入れ子にせず、欄ごとに受ける。genres と service_codes は「,」で区切った文字で受け、口の側で並びにする。quiet は inherit なら持ち主の決まりを継ぎ、none なら時間帯なし、set なら quiet_start と quiet_end を使う。",
+   "parts": ["patrol-rule-edit"]
+  },
+  {
+   "op": "patrol.preview",
+   "level": "human",
+   "about": "巡回のルールを、投稿せずに試す",
+   "planned": {"route":"POST /v1/rules/preview","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {"rule_id":{"type":"string","maxLength":64,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {
+    "preview.candidateCount": {"type":"integer","text":"整数","required":true},
+    "preview.ok": {"type":"boolean","text":"真偽","required":true},
+    "preview.picked.excerpt": {"type":"string","text":"文字","required":false},
+    "preview.picked.title": {"type":"string","text":"文字","required":false},
+    "preview.picked.url": {"type":"string","text":"文字","required":false},
+    "preview.reason": {"type":"string","text":"文字","required":true},
+    "preview.sourceErrors[].message": {"type":"string","text":"文字","required":true},
+    "preview.sourceErrors[].sourceId": {"type":"string","text":"文字","required":true}
+   },
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["patrol-try"]
+  },
+  {
+   "op": "chat-rules.rollback",
+   "level": "human",
+   "about": "前の版の中身に戻す。新しい版になる",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.id}"]},
+    "expected_revision": {"type":"integer","minimum":1,"maximum":1000000000,"required":true,"from":["{$up.revision}"]},
+    "to_revision": {"type":"integer","minimum":1,"maximum":1000000000,"required":true,"from":["{revision}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "rule_review_failed": "ルールの中身が決まりに合わないので、保存していません。",
+    "revision_conflict": "開いた後に、別の所で直されています。最新の文を読み直してから、もう一度直してください。",
+    "revision_not_found": "この版は残っていません。",
+    "patrol_unavailable": "C++ 版の Cc は、巡回のルールを動かせません。",
+    "not_found": "見つかりません。"
+   },
+   "parts": ["rule-versions"]
+  }
+ ],
+ "links": ["#patrol","#patrol-defaults","#patrol-learning","#patrol-runs","#rule-log","#rule-new","#rules"]
+}

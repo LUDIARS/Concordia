@@ -1,0 +1,64 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "device-keys",
+ "title": "端末の鍵",
+ "about": "電話のウィジェットから書き込むための鍵です。管理トークンが要ります。",
+ "address": "/ui#device-keys",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"device-key-list","why":"使わない端末の鍵を失効させます。"}],
+ "parts": ["device-key-list"],
+ "reads": [
+  {
+   "op": "device-keys.list",
+   "level": "read",
+   "about": "持ち主の端末の鍵の一覧。鍵の値は出ない",
+   "input": {},
+   "output": {
+    "keys[].id": {"type":"string","text":"文字","required":true},
+    "keys[].issued_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "keys[].last_used_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "keys[].name": {"type":"string","text":"文字","required":true},
+    "keys[].revoked_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true}
+   },
+   "empty": ["鍵はありません。鍵が無い間、ウィジェットからの書き込みは全部断ります。"],
+   "errors": {"owner_device_key_unavailable":"端末の鍵を、いま読めません。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["device-key-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "device-keys.issue",
+   "level": "human",
+   "about": "持ち主の端末の鍵を作る。平文はこの答えにだけ出る",
+   "input": {"name":{"type":"string","minLength":1,"maxLength":80,"required":true,"from":["入力欄「端末の名前」"]}},
+   "confirm": false,
+   "output": {"device_key":{"type":"string","text":"文字","required":true},"key.name":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "owner_device_key_unavailable": "端末の鍵を、いま読めません。",
+    "launch_proposals_disabled": "この Cc では、起動の提案を受けていません。",
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "invalid_owner_device_key_input": "端末の名前は、80 文字までで入れてください。"
+   },
+   "note": "鍵の平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。",
+   "parts": ["device-key-list"]
+  },
+  {
+   "op": "device-keys.revoke",
+   "level": "human",
+   "about": "端末の鍵を失効させる",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "owner_device_key_unavailable": "端末の鍵を、いま読めません。",
+    "launch_proposals_disabled": "この Cc では、起動の提案を受けていません。",
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "owner_device_key_not_found": "この鍵は見つかりません。"
+   },
+   "parts": ["device-key-list"]
+  }
+ ],
+ "links": ["/control"]
+}

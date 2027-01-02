@@ -1,0 +1,113 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "article-review",
+  "title": "記事 1 件の評価を読んで決める所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "knowledge": { "op": "knowledge.articles" } },
+  "words": {
+    "state": { "open": "調べている", "review": "決めるのを待っている", "done": "決まった" },
+    "tone": { "review": "warn", "done": "good" },
+    "decision": { "adopt": "採用した", "skill": "AI スキルとしても採用した", "skip": "見送った" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.knowledge.articles",
+      "key": "id",
+      "title": "{title}",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "この記事はありません。",
+      "badges": [
+        { "value": "{state|words:state}", "tone": "{state|words:tone}", "when": { "path": "held", "is": false } },
+        { "value": "止まっている", "when": { "path": "held", "is": true }, "tone": "bad" },
+        { "value": "{decision|words:decision}", "when": { "path": "decision", "empty": false }, "tone": "good" }
+      ],
+      "lines": [
+        "分野 {category|or:まだ分けていない}、評価 {verdict|or:まだ無い}、調べた回数 {attempts}",
+        { "value": "{error}", "when": { "path": "error", "empty": false }, "tone": "bad" }
+      ],
+      "body": [
+        { "type": "link", "label": "元の記事を開く", "to": "{url}" },
+        { "type": "custom", "draw": "markdown", "with": { "text": "{report}" }, "when": { "path": "report", "empty": false } },
+        { "type": "text", "when": { "path": "report", "empty": true }, "value": "評価はまだありません。", "tone": "soft" },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "adopt" },
+              "label": "採用する",
+              "op": "knowledge.adopt",
+              "input": { "id": "{id|truncate:20}" },
+              "look": "main",
+              "confirm": "「{title}」を採用し、ナレッジとして残します。",
+              "done": "採用しました。",
+              "screen": "/v1/knowledge-flow/review"
+            },
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "skill" },
+              "label": "AI スキルとしても採用する",
+              "op": "knowledge.skill",
+              "input": { "id": "{id|truncate:20}" },
+              "confirm": "「{title}」を採用し、手順を AI のスキルとしても残します。",
+              "done": "採用しました。",
+              "screen": "/v1/knowledge-flow/review"
+            },
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "skip" },
+              "label": "見送る",
+              "op": "knowledge.skip",
+              "input": { "id": "{id|truncate:20}" },
+              "confirm": "「{title}」を見送ります。",
+              "done": "見送りました。",
+              "screen": "/v1/knowledge-flow/review"
+            },
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "retry" },
+              "label": "調べ直す",
+              "op": "knowledge.retry",
+              "input": { "id": "{id|truncate:20}" },
+              "confirm": "「{title}」を初めから調べ直します。今の評価は消えます。",
+              "done": "調べ直します。",
+              "screen": "/v1/knowledge-flow/review"
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "採用した物を保存する",
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "link",
+                  "when": { "path": "documents", "has": "knowledge" },
+                  "label": "ナレッジ",
+                  "screen": "/v1/knowledge-flow/articles/{id}/knowledge.md"
+                },
+                {
+                  "type": "link",
+                  "when": { "path": "documents", "has": "procedure" },
+                  "label": "手順書",
+                  "screen": "/v1/knowledge-flow/articles/{id}/procedure.md"
+                },
+                {
+                  "type": "link",
+                  "when": { "path": "documents", "has": "skill" },
+                  "label": "AI スキル",
+                  "screen": "/v1/knowledge-flow/articles/{id}/skill.md"
+                }
+              ]
+            }
+          ],
+          "when": { "path": "documents", "empty": false }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "agent-instructions",
+  "title": "外部エージェントへの指令",
+  "about": "dots・Duet・Muse・Grok・Gemini へ出した指令の、新しい 50 件です。C++ 版では、この記録を画面から読む口がまだありません。",
+  "needs": [{ "part": "instruction-list", "why": "出した指令が受け取られ、答えが返ったかを見ます。" }],
+  "own": true,
+  "body": [{ "type": "part", "part": "instruction-list" }]
+}

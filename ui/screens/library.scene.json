@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "library",
+  "title": "メモリとスキルの整理",
+  "about": "置き場ごとのメモリとスキルを見直し、使わない物を退避します。C++ 版の Cc は各自の PC を読まないので、組織の辞書のスキルだけを出し、退避と整理は動きません。",
+  "own": true,
+  "needs": [{ "part": "library-summary", "why": "多すぎる物と、目次からもれた物に気付きます。" }, { "part": "library-places", "why": "見直す置き場を選びます。" }],
+  "body": [
+    { "type": "part", "part": "library-summary" },
+    { "type": "part", "part": "library-places", "on": { "open": { "go": "library-place", "with": { "source": "{$event.source}" } } } }
+  ]
+}

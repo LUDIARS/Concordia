@@ -13,5 +13,5 @@
 #define CONCORDIA_FAKE_GH "concordia_fake_gh"
 #endif
 #ifndef CONCORDIA_UI_DIR
-#define CONCORDIA_UI_DIR "native/ui"
+#define CONCORDIA_UI_DIR "ui"
 #endif

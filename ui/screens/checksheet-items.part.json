@@ -1,0 +1,100 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "checksheet-items",
+  "title": "確認する項目",
+  "own": true,
+  "props": { "date": { "type": "text" }, "project": { "type": "text" } },
+  "reads": { "page": { "op": "checksheet.items", "input": { "date": "{$props.date}", "project": "{$props.project}", "page": "{$state.page}" } } },
+  "state": { "page": "0" },
+  "words": {
+    "outcome": { "queued": "受付済み", "done": "確認済み", "problem": "問題あり", "changed": "中身が変わっていた", "unknown": "結果が分からない" },
+    "outcomeTone": { "queued": "accent", "done": "good", "problem": "warn", "changed": "soft", "unknown": "bad" },
+    "person": { "local-admin": "手元の管理者" }
+  },
+  "body": [
+    { "type": "text", "value": "どれも、あなたの名前で Actio のタスクに書き込みます。受け付けた後、少し遅れて反映されます。", "tone": "soft" },
+    {
+      "type": "filter",
+      "state": "page",
+      "label": "頁 (25 件ずつ)",
+      "as": "select",
+      "options": [
+        { "value": "0", "label": "1 頁" },
+        { "value": "1", "label": "2 頁" },
+        { "value": "2", "label": "3 頁" },
+        { "value": "3", "label": "4 頁" },
+        { "value": "4", "label": "5 頁" },
+        { "value": "5", "label": "6 頁" },
+        { "value": "6", "label": "7 頁" },
+        { "value": "7", "label": "8 頁" },
+        { "value": "8", "label": "9 頁" },
+        { "value": "9", "label": "10 頁" },
+        { "value": "10", "label": "11 頁" },
+        { "value": "11", "label": "12 頁" },
+        { "value": "12", "label": "13 頁" },
+        { "value": "13", "label": "14 頁" },
+        { "value": "14", "label": "15 頁" },
+        { "value": "15", "label": "16 頁" },
+        { "value": "16", "label": "17 頁" },
+        { "value": "17", "label": "18 頁" },
+        { "value": "18", "label": "19 頁" },
+        { "value": "19", "label": "20 頁" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.page.items",
+      "key": "taskId",
+      "empty": "この頁に、確かめる物はありません。",
+      "title": "{title}",
+      "badges": [{ "value": "{outcome|words:outcome}", "tone": "{outcome|words:outcomeTone}", "when": { "path": "outcome", "empty": false } }],
+      "lines": [
+        "タスク {taskId}",
+        { "value": "対応する PR は書かれていません。", "when": { "path": "prs", "empty": true } },
+        { "value": "{actor|words:person}、{at|datetime}", "when": { "path": "outcome", "empty": false } },
+        { "value": "メモ: {note}", "when": { "path": "note", "empty": false } },
+        { "value": "Actio の本文と状態を確かめてください。操作の番号 {decisionId}", "tone": "warn", "when": { "path": "outcome", "is": "unknown" } }
+      ],
+      "body": [
+        { "type": "text", "when": { "path": "prs", "empty": false }, "value": "対応する PR: {prs|join}" },
+        {
+          "type": "row",
+          "when": { "path": "prs", "empty": false },
+          "body": [
+            { "type": "link", "when": { "path": "prs.0", "has": "https://github.com/" }, "label": "1 つめの PR を開く", "to": "{prs.0}" },
+            { "type": "link", "when": { "path": "prs.1", "has": "https://github.com/" }, "label": "2 つめの PR を開く", "to": "{prs.1}" },
+            { "type": "link", "when": { "path": "prs.2", "has": "https://github.com/" }, "label": "3 つめの PR を開く", "to": "{prs.2}" },
+            { "type": "link", "when": { "path": "prs.3", "has": "https://github.com/" }, "label": "4 つめの PR を開く", "to": "{prs.3}" },
+            { "type": "link", "when": { "path": "prs.4", "has": "https://github.com/" }, "label": "5 つめの PR を開く", "to": "{prs.4}" }
+          ]
+        },
+        {
+          "type": "row",
+          "when": { "path": "outcome", "empty": true },
+          "body": [
+            {
+              "type": "action",
+              "label": "確認した",
+              "op": "checksheet.submit",
+              "input": {
+                "date": "{$props.date}",
+                "project": "{$props.project}",
+                "selections": [{ "taskId": "{taskId}", "revision": "{revision}", "action": "confirmed", "note": "" }]
+              },
+              "look": "main",
+              "confirm": "「{title}」を確認済みにします。Actio のタスクが完了になります。",
+              "done": [{ "when": { "path": "$result.accepted", "is": 0 }, "value": "もう受け付けた物か、中身が変わっています。" }, "受け付けました。"]
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "when": { "path": "outcome", "empty": true },
+          "title": "問題がある時",
+          "body": [{ "type": "part", "part": "checksheet-problem", "with": { "date": "{$props.date}", "project": "{$props.project}", "item": "{$item}" } }]
+        }
+      ]
+    }
+  ]
+}

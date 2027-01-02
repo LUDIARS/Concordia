@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-list",
+  "title": "プロジェクトの一覧",
+  "own": true,
+  "emits": { "open": ["code"] },
+  "reads": { "all": { "op": "projects.settings" } },
+  "state": { "find": "" },
+  "body": [
+    { "type": "filter", "state": "find", "label": "略称か名前で探す", "as": "text" },
+    { "type": "text", "when": { "path": "$reads.all.revisor_available", "is": false }, "value": "審査の Revisor につながらないので、審査の様子は分かりません。", "tone": "warn" },
+    {
+      "type": "list",
+      "from": "$reads.all.entries",
+      "key": "code",
+      "where": [{ "any": [{ "path": "code", "has": "{$state.find}" }, { "path": "project", "has": "{$state.find}" }] }],
+      "empty": "当たるプロジェクトはありません。",
+      "title": "{code}: {project}",
+      "badges": [
+        { "value": "審査に未登録", "tone": "warn", "when": { "path": "revisor.registered", "is": false } },
+        { "value": "Issue から直す", "tone": "accent", "when": { "path": "github_issue_workflow", "is": true } },
+        { "value": "Issue を公開中", "tone": "warn", "when": { "path": "public_issues", "is": true } }
+      ],
+      "lines": ["{repo_path}", "{repo_origin|or:GitHub の場所はありません}"],
+      "body": [
+        { "type": "text", "value": "チーム {teams|count} 件、子会社 {subsidiaries|count} 件", "tone": "soft" },
+        { "type": "link", "label": "設定を開く", "emit": { "event": "open", "with": { "code": "{code}" } } }
+      ]
+    }
+  ]
+}

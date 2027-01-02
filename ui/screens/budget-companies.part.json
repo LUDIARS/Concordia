@@ -1,0 +1,39 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-companies",
+  "title": "会社ごとの上限と使った分",
+  "own": true,
+  "body": [
+    {
+      "type": "action",
+      "label": "会社ごとの上限を見る",
+      "op": "budget.companies",
+      "done": "今の上限です。",
+      "show": [
+        {
+          "type": "list",
+          "from": "$result.companies",
+          "key": "company_id",
+          "sort": [{ "by": "required_missing", "down": true }],
+          "empty": "会社はまだありません。",
+          "title": "{name}",
+          "badges": [
+            { "value": "本社", "when": { "path": "head_office", "is": true } },
+            { "value": "上限が無いので呼びません", "tone": "bad", "when": { "path": "required_missing", "is": true } },
+            { "value": "同時の数が上限です", "tone": "warn", "when": { "path": "sessions.reached", "is": true } }
+          ],
+          "lines": [
+            "同時に動いている数 {sessions.active}、上限 {sessions.max|or:なし}、1 人では {sessions.max_per_person|or:上限なし}",
+            "確認した人の既定: 1 日 USD {config.verified_person.day.usd|or:上限なし}、回数 {config.verified_person.day.turns|or:上限なし}、1 か月 USD {config.verified_person.month.usd|or:上限なし}、回数 {config.verified_person.month.turns|or:上限なし}",
+            "新しい人の既定: 1 日 USD {config.newcomer_person.day.usd|or:上限なし}、回数 {config.newcomer_person.day.turns|or:上限なし}、1 か月 USD {config.newcomer_person.month.usd|or:上限なし}、回数 {config.newcomer_person.month.turns|or:上限なし}"
+          ],
+          "body": [
+            { "type": "part", "part": "budget-usage", "with": { "usage": "{usage}", "day": "{config.day}", "month": "{config.month}" } },
+            { "type": "part", "part": "budget-company-form", "with": { "company": "{$item}" } }
+          ]
+        }
+      ]
+    }
+  ]
+}

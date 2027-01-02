@@ -1,0 +1,84 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "proposal",
+ "title": "提案 1 件",
+ "address": "/ui#proposal",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [{"part":"proposal-detail","why":"頼む内容を全部読んでから、始めるか見送るかを決めます。"}],
+ "parts": ["proposal-detail"],
+ "reads": [
+  {
+   "op": "proposals.list",
+   "level": "read",
+   "about": "起動の提案の一覧",
+   "input": {},
+   "output": {
+    "proposals[].body": {"type":"string","text":"文字","required":true},
+    "proposals[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "proposals[].hq_proposal_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].id": {"type":"string","text":"文字","required":true},
+    "proposals[].issuer": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].kind": {"type":"string","enum":["owner-task","kaizen-fix","agent-request"],"text":"`owner-task` `kaizen-fix` `agent-request`","required":true},
+    "proposals[].launch_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].run_note": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].selected_commander": {"type":["string","null"],"enum":["claude","neon",null],"text":"`claude` `neon` (空あり)","required":true},
+    "proposals[].selected_stages": {"type":["array","null"],"text":"文字の並び (空あり)","required":true},
+    "proposals[].state": {
+     "type": "string",
+     "enum": ["pending","site_pending","approved","launched","launch_failed","dismissed","expired"],
+     "text": "`pending` `site_pending` `approved` `launched` `launch_failed` `dismissed` `expired`",
+     "required": true
+    },
+    "proposals[].task_reference": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["この提案は見つかりません。"],
+   "errors": {"launch_proposal_unavailable":"起動の提案を、いま読めません。","launch_proposals_disabled":"この Cc では、起動の提案を受けていません。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["proposal-detail"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "proposals.run",
+   "level": "human",
+   "about": "提案を承認して始める",
+   "input": {
+    "stages": {"type":"array","items":{"type":"string","minLength":1,"maxLength":40},"minItems":1,"maxItems":3,"description":"design・implement・refute から選ぶ。省くと全部","required":false,"from":["入力欄「行う工程」"]},
+    "commander": {"type":"string","enum":["claude","neon"],"required":true,"from":["入力欄「まとめ役の AI」"]},
+    "note": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「足す指示」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "launch_proposal_unavailable": "起動の提案を、いま読めません。",
+    "launch_proposals_disabled": "この Cc では、起動の提案を受けていません。",
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "launch_proposal_not_found": "この提案は見つかりません。",
+    "launch_proposal_state_conflict": "この提案は、もう決まっています。",
+    "launch_brief_too_long": "頼む内容と足す指示が長すぎます。足す指示を短くしてください。"
+   },
+   "parts": ["proposal-detail"]
+  },
+  {
+   "op": "proposals.dismiss",
+   "level": "human",
+   "about": "提案を見送る",
+   "input": {"reason":{"type":"string","maxLength":1000,"required":false,"from":["入力欄「見送る理由」"]},"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "launch_proposal_unavailable": "起動の提案を、いま読めません。",
+    "launch_proposals_disabled": "この Cc では、起動の提案を受けていません。",
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "launch_proposal_not_found": "この提案は見つかりません。",
+    "launch_proposal_state_conflict": "この提案は、もう決まっています。"
+   },
+   "parts": ["proposal-detail"]
+  }
+ ],
+ "links": ["#proposals","/control"]
+}

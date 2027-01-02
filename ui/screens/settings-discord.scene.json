@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-discord",
+  "title": "Discord の設定",
+  "own": true,
+  "needs": [{ "part": "discord-connection", "why": "Discord とつなぐ物がそろっているかを見て、直します。" }, { "part": "discord-bot-switch", "why": "つながらない時に、つなぎ直します。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "discord-bot-switch" },
+    { "type": "part", "part": "discord-connection" },
+    { "type": "fold", "title": "知らせの先など、Discord のほかの項目", "body": [{ "type": "part", "part": "setting-list", "with": { "section": "discord" } }] },
+    { "type": "row", "body": [{ "type": "link", "label": "記事を受ける場所", "go": "knowledge-channels" }] }
+  ]
+}

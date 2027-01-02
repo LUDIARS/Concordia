@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dev-script-pick",
+  "title": "スクリプトを見るプロジェクトを選ぶ所",
+  "own": true,
+  "props": { "code": { "type": "text", "default": "" } },
+  "emits": { "pick": ["code"] },
+  "reads": { "projects": { "op": "dev-tools.script-projects" } },
+  "state": { "code": "{$props.code}" },
+  "body": [
+    {
+      "type": "filter",
+      "state": "code",
+      "label": "プロジェクト",
+      "as": "select",
+      "all": "選んでください",
+      "optionsFrom": { "from": "$reads.projects.projects", "value": "{code}", "label": "{project} ({code})" },
+      "emit": { "event": "pick", "with": { "code": "{$state.code}" } }
+    },
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.projects", "empty": false }, { "path": "$reads.projects.projects", "empty": true }],
+      "tone": "soft",
+      "value": "登録されたプロジェクトがありません。"
+    }
+  ]
+}

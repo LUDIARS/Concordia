@@ -1,0 +1,73 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "local-pr-list",
+  "title": "Revisor の審査中の PR",
+  "reads": { "local": { "op": "prs.local" } },
+  "words": {
+    "check": { "test_ok": "合格", "failed": "不合格", "action_required": "直す所がある", "running": "審査中", "queued": "順番待ち", "unknown": "不明" },
+    "checkTone": { "test_ok": "good", "failed": "bad", "action_required": "bad", "running": "warn", "queued": "warn", "unknown": "soft" },
+    "state": { "open": "審査中", "merged": "マージ済み", "closed": "取り下げ" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "when": { "path": "$reads.local.configured", "not": false },
+      "title": "Revisor の審査",
+      "body": [
+        { "type": "text", "value": "手元の枝をそのまま審査してマージする PR です。GitHub の PR とは別の物です。", "tone": "soft" },
+        {
+          "type": "text",
+          "when": [{ "path": "$reads.local.base_url", "empty": true }, { "path": "$reads.local.configured", "is": true }],
+          "value": "Revisor から読めません。止まっているかもしれません。",
+          "tone": "warn"
+        },
+        { "type": "text", "when": { "path": "$reads.local.base_url", "empty": false }, "value": "Revisor の画面: {$reads.local.base_url}", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.local.pull_requests",
+          "key": "id",
+          "where": { "path": "status", "is": "open" },
+          "empty": "審査中の PR はありません。",
+          "title": "{title|or:題なし}",
+          "badges": [
+            { "value": "{checkStatus|words:check}", "tone": "{checkStatus|words:checkTone}" },
+            { "value": "{status|words:state}", "when": { "path": "status", "not": "open" } },
+            { "value": "下書き", "tone": "soft", "when": { "path": "draft", "is": true } }
+          ],
+          "lines": [
+            "{repository} #{number}、{updatedAt|ago}前に更新",
+            "{headRef} から {baseRef} へ。作り手 {author|or:不明}",
+            { "value": "直す所: {reasons|join}", "tone": "warn", "when": { "path": "reasons", "empty": false } },
+            { "value": "人に聞いていること: {humanQuestion}", "tone": "warn", "when": { "path": "humanQuestion", "empty": false } }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "マージしたか取り下げた物",
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.local.pull_requests",
+              "key": "id",
+              "where": { "path": "status", "not": "open" },
+              "empty": "ありません。",
+              "title": "{title|or:題なし}",
+              "badges": [
+                { "value": "{checkStatus|words:check}", "tone": "{checkStatus|words:checkTone}" },
+                { "value": "{status|words:state}", "when": { "path": "status", "not": "open" } },
+                { "value": "下書き", "tone": "soft", "when": { "path": "draft", "is": true } }
+              ],
+              "lines": [
+                "{repository} #{number}、{updatedAt|ago}前に更新",
+                "{headRef} から {baseRef} へ。作り手 {author|or:不明}",
+                { "value": "直す所: {reasons|join}", "tone": "warn", "when": { "path": "reasons", "empty": false } },
+                { "value": "人に聞いていること: {humanQuestion}", "tone": "warn", "when": { "path": "humanQuestion", "empty": false } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "inject-source",
+  "title": "差し込みの文 1 件",
+  "about": "AI に渡す文です。保存すると新しい版になり、前の版にも戻せます。",
+  "own": true,
+  "state": { "id": "", "before": "" },
+  "needs": [{ "part": "inject-source", "why": "文を直します。" }, { "part": "inject-history", "why": "直してよくなかった時に、前の版へ戻します。" }],
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "inject-sources" },
+    { "type": "part", "part": "inject-source", "with": { "id": "{$state.id}" } },
+    {
+      "type": "part",
+      "part": "inject-history",
+      "with": { "id": "{$state.id}", "before": "{$state.before}" },
+      "on": { "open": { "go": "inject-version", "with": { "id": "{$state.id}", "version": "{$event.version}" } }, "older": { "set": { "before": "{$event.before}" } } }
+    }
+  ]
+}

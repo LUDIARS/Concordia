@@ -1,0 +1,33 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-register",
+  "title": "プロジェクトを登録する所",
+  "own": true,
+  "emits": { "made": ["code"] },
+  "body": [
+    {
+      "type": "fold",
+      "title": "プロジェクトを登録する",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "code", "label": "略称", "input": "text", "required": true, "max": 20, "hint": "例: Cc" },
+            { "name": "repo_path", "label": "リポジトリの場所", "input": "text", "required": true, "max": 1000, "hint": "作業場所の中にある git のリポジトリ" },
+            { "name": "project", "label": "名前", "input": "text", "max": 64, "hint": "空ならフォルダの名前" },
+            { "name": "repo_origin", "label": "GitHub の場所", "input": "text", "max": 500, "hint": "空なら git の記録から取ります" }
+          ],
+          "submit": {
+            "label": "登録する",
+            "op": "projects.register",
+            "look": "main",
+            "done": "登録しました。",
+            "emit": { "event": "made", "with": { "code": "{$result.project_code.code}" } }
+          }
+        },
+        { "type": "text", "value": "審査のやり方・チーム・子会社は、登録した後に決めます。", "tone": "soft" }
+      ]
+    }
+  ]
+}

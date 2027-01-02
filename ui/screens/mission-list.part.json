@@ -1,0 +1,143 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "mission-list",
+  "title": "任務の一覧",
+  "own": true,
+  "reads": { "all": { "op": "missions.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "任務",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.all.missions",
+          "key": "id",
+          "empty": "任務はまだありません。",
+          "title": "{name}",
+          "badges": [
+            { "value": "動いています", "tone": "good", "when": { "path": "status", "is": "active" } },
+            { "value": "止めています", "tone": "soft", "when": { "path": "status", "is": "stopped" } }
+          ],
+          "lines": [
+            "{goal}",
+            "プロジェクト {project_codes|join}",
+            "同時に {max_open_requests} 件、1 日 {daily_request_limit} 件まで",
+            { "value": "受け入れた後に、効果を確かめます。", "when": { "path": "requires_effect_check", "is": true } }
+          ],
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                { "type": "text", "value": "すぐ頼める種類", "tone": "soft" },
+                { "type": "text", "when": { "path": "allowed_kinds", "has": "discussion" }, "value": "相談" },
+                { "type": "text", "when": { "path": "allowed_kinds", "has": "investigation" }, "value": "調査" },
+                { "type": "text", "when": { "path": "allowed_kinds", "has": "spec_change" }, "value": "仕様の変更" },
+                { "type": "text", "when": { "path": "allowed_kinds", "empty": true }, "value": "なし" }
+              ]
+            },
+            {
+              "type": "row",
+              "body": [
+                { "type": "text", "value": "人の承認が要る種類", "tone": "soft" },
+                { "type": "text", "when": { "path": "human_gate_kinds", "has": "discussion" }, "value": "相談" },
+                { "type": "text", "when": { "path": "human_gate_kinds", "has": "investigation" }, "value": "調査" },
+                { "type": "text", "when": { "path": "human_gate_kinds", "has": "spec_change" }, "value": "仕様の変更" },
+                { "type": "text", "when": { "path": "human_gate_kinds", "empty": true }, "value": "なし" }
+              ]
+            },
+            {
+              "type": "fold",
+              "title": "種類の元の名前を見る",
+              "body": [{ "type": "text", "value": "すぐ頼める種類: {allowed_kinds|join|or:なし}" }, { "type": "text", "value": "人の承認が要る種類: {human_gate_kinds|join|or:なし}" }]
+            },
+            {
+              "type": "row",
+              "body": [
+                { "type": "text", "value": [{ "when": { "path": "allow_ai_only_evidence", "is": true }, "value": "する: AI が出した根拠だけの依頼も受ける" }, "しない: AI が出した根拠だけの依頼も受ける"] },
+                {
+                  "type": "action",
+                  "when": { "path": "allow_ai_only_evidence", "is": false },
+                  "label": "受ける",
+                  "op": "missions.update",
+                  "input": { "id": "{id}", "allow_ai_only_evidence": true },
+                  "confirm": "任務「{name}」で、AI が出した根拠だけの依頼も受けるようにします。",
+                  "done": "変えました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "allow_ai_only_evidence", "is": true },
+                  "label": "やめる",
+                  "op": "missions.update",
+                  "input": { "id": "{id}", "allow_ai_only_evidence": false },
+                  "done": "変えました。"
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "text",
+                  "value": [{ "when": { "path": "autonomous_evaluation", "is": true }, "value": "する: 受け入れと効果の確かめを dots に任せる" }, "しない: 受け入れと効果の確かめを dots に任せる"]
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "autonomous_evaluation", "is": false },
+                  "label": "任せる",
+                  "op": "missions.update",
+                  "input": { "id": "{id}", "autonomous_evaluation": true },
+                  "confirm": "任務「{name}」で、受け入れと効果の確かめを dots に任せるようにします。",
+                  "done": "変えました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "autonomous_evaluation", "is": true },
+                  "label": "やめる",
+                  "op": "missions.update",
+                  "input": { "id": "{id}", "autonomous_evaluation": false },
+                  "done": "変えました。"
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": { "path": "status", "is": "active" },
+                  "label": "止める",
+                  "op": "missions.stop",
+                  "input": { "id": "{id}" },
+                  "look": "danger",
+                  "confirm": "任務「{name}」を止めます。dots は、この任務で頼めなくなります。",
+                  "done": "止めました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "status", "is": "stopped" },
+                  "label": "再開する",
+                  "op": "missions.resume",
+                  "input": { "id": "{id}" },
+                  "confirm": "任務「{name}」を再開します。",
+                  "done": "再開しました。"
+                },
+                {
+                  "type": "action",
+                  "label": "つなぐ鍵を作り直す",
+                  "op": "missions.renew-token",
+                  "input": { "id": "{id}" },
+                  "look": "danger",
+                  "confirm": "任務「{name}」の鍵を作り直します。今の鍵は使えなくなります。",
+                  "done": "作り直しました。",
+                  "show": [{ "type": "text", "value": "{$result.token}" }, { "type": "text", "value": "この画面を離れると、もう見られません。dots の接続先の設定に入れてください。", "tone": "warn" }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

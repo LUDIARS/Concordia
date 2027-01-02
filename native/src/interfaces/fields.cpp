@@ -11,6 +11,12 @@ Field optional(Field field) {
 	return field;
 }
 
+Field nullable(Field field) {
+	field.type = field.type.nullable();
+	if (field.schema.contains("type") && field.schema.at("type").is_string()) field.schema["type"] = Json::array({field.schema.at("type"), "null"});
+	return field;
+}
+
 Field described(Field field, const char* description) {
 	field.schema["description"] = description;
 	return field;

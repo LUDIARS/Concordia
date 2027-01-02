@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-deploy-notices",
+  "title": "配備の知らせの先",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } }, "projects": { "op": "projects.list" } },
+  "body": [{ "type": "part", "part": "subsidiary-deploy-form", "with": { "subsidiary": "{$reads.one.subsidiary}", "projects": "{$reads.projects.project_codes}" } }]
+}

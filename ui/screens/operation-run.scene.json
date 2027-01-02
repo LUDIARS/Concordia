@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "operation-run",
+  "title": "実行 1 件",
+  "own": true,
+  "needs": [{ "part": "operation-run-detail", "why": "どの工程で、なぜ止まっているかを見ます。" }, { "part": "operation-decisions", "why": "この実行が待っている判断に答えます。" }],
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "運営へ戻る", "go": "operations" },
+    {
+      "type": "part",
+      "part": "operation-decisions",
+      "with": { "run": "{$state.id}" },
+      "on": {
+        "reply": { "go": "operation-reply", "with": { "run": "{$event.run}", "execution": "{$event.execution}" } },
+        "job": { "go": "session-run", "with": { "id": "{$event.request}" } }
+      }
+    },
+    {
+      "type": "part",
+      "part": "operation-run-detail",
+      "with": { "id": "{$state.id}" },
+      "on": {
+        "reply": { "go": "operation-reply", "with": { "run": "{$event.run}", "execution": "{$event.execution}" } },
+        "job": { "go": "session-run", "with": { "id": "{$event.request}" } },
+        "open": { "go": "operation-run", "with": { "id": "{$event.id}" } }
+      }
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-rule-create",
+  "title": "巡回のルールを足す所",
+  "own": true,
+  "emits": { "made": ["id"] },
+  "reads": { "sources": { "op": "patrol.sources" }, "companies": { "op": "subsidiaries.list" } },
+  "body": [
+    {
+      "type": "form",
+      "fields": [
+        { "name": "id", "label": "ID", "input": "text", "required": true, "max": 64, "hint": "英数字で始め、英数字と . _ - だけ。後から変えられません。" },
+        { "name": "description", "label": "説明", "input": "text", "max": 1000, "blank": null },
+        {
+          "name": "subsidiary_id",
+          "label": "持ち主の子会社",
+          "input": "select",
+          "blank": null,
+          "optionsFrom": { "from": "$reads.companies.subsidiaries", "value": "{id}", "label": "{display_name}" },
+          "hint": "子会社の物は、その子会社の初めの決まりを使い、その子会社のサーバーにだけ投稿します。"
+        },
+        {
+          "name": "trigger_type",
+          "label": "きっかけ",
+          "input": "select",
+          "required": true,
+          "value": "tick",
+          "options": [{ "value": "tick", "label": "決まった間隔 (素材から話題を選ぶ)" }, { "value": "event", "label": "サービスの出来事 (短い報告)" }]
+        },
+        {
+          "name": "tick_sec",
+          "label": "間隔 (秒)",
+          "input": "number",
+          "required": true,
+          "when": { "path": "$input.trigger_type", "is": "tick" },
+          "value": "1800",
+          "hint": "60 から 86400 まで"
+        },
+        {
+          "name": "target",
+          "label": "投稿先",
+          "input": "select",
+          "required": true,
+          "value": "chitchat",
+          "options": [{ "value": "chitchat", "label": "雑談" }, { "value": "報告", "label": "報告" }, { "value": "ぼやき", "label": "ぼやき" }]
+        },
+        { "name": "instructions", "label": "文を作る時の方針", "input": "textarea", "required": true, "max": 4000, "value": "素材から一つ、短い感想と出典を添える。" },
+        {
+          "name": "source_ids",
+          "label": "素材を取る所",
+          "input": "checks",
+          "optionsFrom": { "from": "$reads.sources.sources", "value": "{sourceId}", "label": "{label}" }
+        },
+        {
+          "name": "discord_channel",
+          "label": "投稿する Discord のチャンネル",
+          "input": "text",
+          "blank": null,
+          "hint": "URL か ID。空なら、持ち主の初めの決まり、それも無ければ上の投稿先です。"
+        },
+        {
+          "name": "scope_key",
+          "label": "見せてよい範囲",
+          "input": "select",
+          "required": true,
+          "value": "hq",
+          "options": [{ "value": "hq", "label": "本社だけ" }, { "value": "public", "label": "公開してよい" }]
+        },
+        { "name": "genres", "label": "ジャンル", "input": "text", "blank": "", "hint": "「,」で区切ります。" },
+        { "name": "service_codes", "label": "サービス (出来事の時)", "input": "text", "blank": "", "hint": "「,」で区切ります。" },
+        {
+          "name": "renderer",
+          "label": "文の作り方",
+          "input": "select",
+          "required": true,
+          "value": "oneshot",
+          "options": [{ "value": "oneshot", "label": "AI が短い文を作る (1 回)" }, { "value": "template", "label": "決まった型の文" }]
+        },
+        {
+          "name": "quiet",
+          "label": "新しく投稿しない時間帯",
+          "input": "select",
+          "required": true,
+          "value": "inherit",
+          "options": [{ "value": "inherit", "label": "持ち主の初めの決まりに合わせる" }, { "value": "none", "label": "時間帯を決めない" }, { "value": "set", "label": "時間帯を決める" }]
+        },
+        {
+          "name": "quiet_start",
+          "label": "始まり",
+          "input": "text",
+          "required": true,
+          "when": { "path": "$input.quiet", "is": "set" },
+          "value": "22:00",
+          "hint": "時:分。返事はします。"
+        },
+        {
+          "name": "quiet_end",
+          "label": "終わり",
+          "input": "text",
+          "required": true,
+          "when": { "path": "$input.quiet", "is": "set" },
+          "value": "09:30",
+          "hint": "時:分"
+        },
+        { "name": "root_limit_per_day", "label": "1 日に投稿する数の上限", "input": "number", "blank": null, "hint": "空なら、持ち主の初めの決まりです。" },
+        { "name": "llm_limit_per_day", "label": "1 日に AI で文を作る数の上限", "input": "number", "required": true, "value": "16" },
+        { "name": "reaction_threshold", "label": "何人の反応で、もう 1 回投稿するか", "input": "number", "required": true, "value": "3" },
+        { "name": "later_message_threshold", "label": "何件の発言が続いたら、もう 1 回投稿するか", "input": "number", "required": true, "value": "4" },
+        { "name": "max_replies", "label": "1 つの会話で返事をする数の上限", "input": "number", "required": true, "value": "4" }
+      ],
+      "submit": {
+        "label": "巡回のルールを足す",
+        "op": "patrol.create",
+        "look": "main",
+        "done": "足しました。",
+        "emit": { "event": "made", "with": { "id": "{$result.rule.id}" } }
+      }
+    }
+  ]
+}

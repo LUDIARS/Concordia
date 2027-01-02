@@ -1,0 +1,37 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dev-script-list",
+  "title": "1 つのプロジェクトのスクリプト",
+  "own": true,
+  "props": { "code": { "type": "text" } },
+  "reads": { "scripts": { "op": "dev-tools.scripts", "input": { "code": "{$props.code}" } } },
+  "state": { "find": "" },
+  "body": [
+    { "type": "filter", "state": "find", "label": "名前と説明で探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.scripts.scripts",
+      "key": "id",
+      "where": { "any": [{ "path": "id", "has": "{$state.find}" }, { "path": "description", "has": "{$state.find}" }] },
+      "empty": "当たるスクリプトはありません。",
+      "title": "{id}",
+      "badges": [
+        {
+          "value": [{ "when": { "path": "verified", "is": true }, "value": "いまの中身を確かめ済み" }, "いまの中身は未確認"],
+          "tone": [{ "when": { "path": "verified", "is": true }, "value": "good" }, "soft"]
+        }
+      ],
+      "lines": ["{description}", "要る許し {requiredPermissions|join|or:なし}"],
+      "body": [
+        {
+          "type": "table",
+          "when": { "path": "arguments", "empty": false },
+          "from": "arguments",
+          "key": "name",
+          "columns": [{ "label": "引数", "value": "{name}" }, { "label": "必要か", "value": [{ "when": { "path": "required", "is": true }, "value": "必須" }, "任意"] }]
+        }
+      ]
+    }
+  ]
+}

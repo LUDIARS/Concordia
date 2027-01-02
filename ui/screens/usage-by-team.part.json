@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "usage-by-team",
+  "title": "チームを選んで、使用量を見る",
+  "reads": { "teams": { "op": "teams.list" } },
+  "state": { "team": "" },
+  "body": [
+    {
+      "type": "section",
+      "title": "チームの使用量",
+      "body": [
+        {
+          "type": "filter",
+          "state": "team",
+          "label": "チーム",
+          "as": "select",
+          "all": "選んでください",
+          "optionsFrom": { "from": "$reads.teams.teams", "value": "{id}", "label": "{name}" }
+        },
+        { "type": "part", "when": { "path": "$state.team", "empty": false }, "part": "team-usage-lines", "with": { "team": "{$state.team}" } }
+      ]
+    }
+  ]
+}

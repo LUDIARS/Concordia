@@ -1,0 +1,84 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "chats",
+ "title": "会話",
+ "about": "Cc の AI には、様子を聞いたり作業を頼んだりできます。動いている自分のセッションには、文を送れます。",
+ "address": "/ui#chats",
+ "menu": false,
+ "own": true,
+ "state": {"asked":"","mark":""},
+ "needs": [{"part":"chat-peers","why":"話せる相手を選びます。"},{"part":"chat-open","why":"Cc の AI との会話を始めます。"}],
+ "parts": ["chat-open","chat-opening","chat-opening-told","chat-peers"],
+ "reads": [
+  {
+   "op": "chat.assistant",
+   "level": "read",
+   "about": "Cc の AI との会話を、自分の Nexus に開いてもらえるか",
+   "input": {},
+   "output": {"available":{"type":"boolean","text":"真偽","required":true},"sites[].connected":{"type":"boolean","text":"真偽","required":true},"sites[].site_id":{"type":"string","text":"文字","required":true}},
+   "empty": ["自分の Nexus がありません。"],
+   "errors": {"session_chat_disabled":"この Cc では、セッションとの会話を使えません。設定で切ってあります。","assistant_chat_disabled":"この Cc では、Cc の AI との会話を使えません。設定で切ってあります。","owner_only":"持ち主本人だけができます。"},
+   "parts": ["chat-open"]
+  },
+  {
+   "op": "chat.peers",
+   "level": "read",
+   "about": "話せる相手の一覧 (自分の Nexus で動いているセッションと、Cc の AI との会話)",
+   "input": {},
+   "output": {
+    "items[].assistant": {"type":"boolean","text":"真偽","required":true},
+    "items[].connected": {"type":"boolean","text":"真偽","required":true},
+    "items[].observed_at": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "items[].opened_at": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "items[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].provider": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].run_id": {"type":"string","text":"文字","required":true},
+    "items[].site_id": {"type":"string","text":"文字","required":true},
+    "items[].title": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["開いている会話も、動いている自分のセッションもありません。"],
+   "errors": {"session_chat_disabled":"この Cc では、セッションとの会話を使えません。設定で切ってあります。","owner_only":"持ち主本人だけができます。"},
+   "parts": ["chat-open","chat-peers"]
+  },
+  {
+   "op": "chat.result",
+   "level": "read",
+   "about": "送った物が届いたか。送ってから 10 分だけ残る",
+   "input": {"request_id":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{$props.request}"]}},
+   "output": {
+    "reason": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "result": {"type":"string","enum":["pending","accepted","rejected","unknown"],"text":"`pending` `accepted` `rejected` `unknown`","required":true},
+    "run_id": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "site_id": {"type":"string","text":"文字","required":false}
+   },
+   "empty": [],
+   "errors": {"session_chat_disabled":"この Cc では、セッションとの会話を使えません。設定で切ってあります。","owner_only":"持ち主本人だけができます。","not_found":"見つかりません。"},
+   "parts": ["chat-opening"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "chat.open",
+   "level": "human",
+   "about": "Cc の AI との会話を、自分の Nexus に開いてもらう",
+   "input": {
+    "request_id": {"type":"string","minLength":1,"maxLength":100,"description":"送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す","required":true,"from":["ui-open-{$props.mark??$reads.peers.items.0.observed_at}"]}
+   },
+   "confirm": false,
+   "output": {"requestId":{"type":"string","text":"文字","required":false},"request_id":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "session_chat_disabled": "この Cc では、セッションとの会話を使えません。設定で切ってあります。",
+    "assistant_chat_disabled": "この Cc では、Cc の AI との会話を使えません。設定で切ってあります。",
+    "owner_only": "持ち主本人だけができます。",
+    "not_found": "見つかりません。",
+    "site_offline": "自分の Nexus とつながっていません。",
+    "request_id_reused": "前に送った物への返事が、まだ届いていません。少し待って読み直してから、もう一度送ってください。",
+    "too_many_sessions": "開いている会話が多すぎます。使わない会話を終えてください。",
+    "too_many_requests": "返事を待っている物が多すぎます。少し待ってください。"
+   },
+   "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。",
+   "parts": ["chat-open"]
+  }
+ ],
+ "links": ["#chat"]
+}

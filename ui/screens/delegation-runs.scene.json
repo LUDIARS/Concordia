@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "delegation-runs",
+  "title": "委託の走行",
+  "about": "テンプレートから頼んだ作業の様子です。C++ 版の Cc はセッションを起こさないので、ここは動きません。各自の Nexus の側にあります。",
+  "needs": [{ "part": "delegation-queue", "why": "始まらない作業が、順番待ちなのかを見ます。" }, { "part": "delegation-run-list", "why": "頼んだ作業がどこで動き、なぜ失敗したかを見ます。" }],
+  "own": true,
+  "body": [{ "type": "part", "part": "delegation-queue" }, { "type": "part", "part": "delegation-run-list" }]
+}

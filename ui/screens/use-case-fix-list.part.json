@@ -1,0 +1,70 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "use-case-fix-list",
+  "title": "使い方への、人の訂正",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "fixes": { "op": "use-case-fixes.list", "input": { "id": "{$props.id}", "include_inactive": "1" } } },
+  "state": { "show": "" },
+  "words": { "from": { "discord": "Discord から", "webui": "画面から", "api": "ほかの道具から" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "これまでの訂正",
+      "body": [
+        { "type": "text", "value": "同じ会社の有効な訂正だけを、始める時に渡します。新しい物から 30 件、6,000 文字までです。", "tone": "soft" },
+        { "type": "filter", "state": "show", "label": "見せる物", "all": "すべて", "options": [{ "value": "1", "label": "有効な物だけ" }] },
+        {
+          "type": "list",
+          "from": "$reads.fixes.corrections",
+          "key": "id",
+          "where": { "path": "active", "is": "{$state.show}" },
+          "empty": "訂正はまだありません。",
+          "title": "{correction}",
+          "badges": [
+            { "value": [{ "when": { "path": "subsidiary_id", "empty": true }, "value": "本社" }, "会社 {subsidiary_id}"] },
+            { "value": "無効", "tone": "soft", "when": { "path": "active", "is": 0 } }
+          ],
+          "lines": [
+            { "value": "何について: {question}", "when": { "path": "question", "empty": false } },
+            "{created_at|datetime}、{source|words:from}",
+            { "value": "書いた人 {author}", "when": { "path": "author", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": { "path": "active", "is": 1 },
+                  "label": "無効にする",
+                  "op": "use-case-fixes.edit",
+                  "input": { "id": "{$props.id}", "fix": "{id}", "active": false },
+                  "done": "無効にしました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "active", "is": 0 },
+                  "label": "有効にする",
+                  "op": "use-case-fixes.edit",
+                  "input": { "id": "{$props.id}", "fix": "{id}", "active": true },
+                  "done": "有効にしました。"
+                },
+                {
+                  "type": "action",
+                  "label": "消す",
+                  "op": "use-case-fixes.remove",
+                  "input": { "id": "{$props.id}", "fix": "{id}" },
+                  "look": "danger",
+                  "confirm": "この訂正を消します。元に戻せません。\n{correction}",
+                  "done": "消しました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

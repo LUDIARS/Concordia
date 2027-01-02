@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-guard",
+  "title": "セッションへの決まりの効き方を読む所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "guard": { "op": "session-guard.get", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "session-guard-view", "with": { "guard": "{$reads.guard}", "id": "{$props.id}" } }]
+}

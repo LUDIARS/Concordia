@@ -1,0 +1,122 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "reaction-policies",
+  "title": "動きごとの決まりを変える所",
+  "own": true,
+  "reads": { "policies": { "op": "reactions.policies" } },
+  "state": { "find": "" },
+  "words": {
+    "cap": {
+      "none": "要らない",
+      "session_spawn": "走行を始める権限 (社員から)",
+      "merge_pr": "マージの権限 (管理職)",
+      "kill_switch": "緊急停止の権限 (役員)",
+      "host_shell": "機械で命令を動かす権限 (役員)",
+      "session_end": "走行を終える権限 (管理職)"
+    },
+    "company": { "true": "子会社でも使える", "false": "本社だけ" }
+  },
+  "body": [
+    { "type": "filter", "state": "find", "label": "動きを探す", "as": "text" },
+    {
+      "type": "list",
+      "from": "$reads.policies.actions",
+      "key": "action",
+      "title": "{help.label??action}",
+      "where": {
+        "any": [
+          { "path": "action", "has": "{$state.find}" },
+          { "path": "help.label", "has": "{$state.find}" },
+          { "path": "help.summary", "has": "{$state.find}" }
+        ]
+      },
+      "empty": "当たる動きはありません。",
+      "badges": [
+        { "value": "決まりを変えてある", "when": { "path": "override.capability", "empty": false }, "tone": "accent" },
+        { "value": "使う所を変えてある", "when": { "path": "override.subsidiary", "empty": false }, "tone": "accent" }
+      ],
+      "lines": [
+        "使える所: {override.subsidiary??defaults.subsidiary|words:company}",
+        "要る権限: {override.capability??defaults.capability|words:cap|or:要らない}",
+        "{help.summary}"
+      ],
+      "body": [
+        {
+          "type": "fold",
+          "title": "決まりを変える",
+          "when": { "path": "action", "not": "powershell-run" },
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": {
+                    "any": [
+                      { "path": "override.subsidiary", "is": false },
+                      [{ "path": "override.subsidiary", "empty": true }, { "path": "defaults.subsidiary", "is": false }]
+                    ]
+                  },
+                  "label": "子会社でも使えるようにする",
+                  "op": "reactions.set-policy",
+                  "input": { "action": "{action}", "subsidiary": true },
+                  "confirm": "「{help.label}」を、子会社の Bot でも動かします。",
+                  "done": "変えました。"
+                },
+                {
+                  "type": "action",
+                  "when": {
+                    "any": [
+                      { "path": "override.subsidiary", "is": true },
+                      [{ "path": "override.subsidiary", "empty": true }, { "path": "defaults.subsidiary", "is": true }]
+                    ]
+                  },
+                  "label": "本社だけにする",
+                  "op": "reactions.set-policy",
+                  "input": { "action": "{action}", "subsidiary": false },
+                  "done": "変えました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "override.subsidiary", "empty": false },
+                  "label": "使う所を初めの決まりに戻す",
+                  "op": "reactions.set-policy",
+                  "input": { "action": "{action}", "subsidiary": null },
+                  "done": "戻しました。"
+                }
+              ]
+            },
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "capability",
+                  "label": "要る権限",
+                  "input": "select",
+                  "value": "{override.capability}",
+                  "blank": null,
+                  "options": [
+                    { "value": "none", "label": "要らない" },
+                    { "value": "session_spawn", "label": "走行を始める権限 (社員から)" },
+                    { "value": "merge_pr", "label": "マージの権限 (管理職)" },
+                    { "value": "kill_switch", "label": "緊急停止の権限 (役員)" },
+                    { "value": "session_end", "label": "走行を終える権限 (管理職)" }
+                  ],
+                  "hint": "選ばずに保存すると、初めの決まりに戻ります。"
+                }
+              ],
+              "submit": {
+                "label": "権限を保存する",
+                "op": "reactions.set-policy",
+                "input": { "action": "{action}" },
+                "confirm": "「{help.label}」を始めるのに要る権限を変えます。",
+                "done": "変えました。"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

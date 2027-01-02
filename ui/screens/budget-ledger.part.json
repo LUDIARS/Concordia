@@ -1,0 +1,83 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-ledger",
+  "title": "呼び出しごとの使った分",
+  "own": true,
+  "state": { "from": "0" },
+  "words": {
+    "did": { "org.put": "会社の上限を変えた", "self.put": "Cc 自身の上限を変えた", "stop.put": "止める・動かす" },
+    "launch": { "consult": "相談", "self": "Cc 自身" },
+    "stage": { "launch": "始める時", "call": "呼ぶ時" },
+    "why": { "stopped": "全部止めている", "required_limit_missing": "上限が未設定", "org_tier": "会社の上限", "self_tier": "Cc 自身の上限" },
+    "vendor": { "anthropic": "Anthropic", "openai": "OpenAI" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "呼び出しごとの使った分",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "filter",
+              "state": "from",
+              "label": "どこから",
+              "as": "select",
+              "options": [
+                { "value": "0", "label": "1 件めから" },
+                { "value": "50", "label": "51 件めから" },
+                { "value": "100", "label": "101 件めから" },
+                { "value": "150", "label": "151 件めから" },
+                { "value": "200", "label": "201 件めから" },
+                { "value": "250", "label": "251 件めから" },
+                { "value": "300", "label": "301 件めから" },
+                { "value": "350", "label": "351 件めから" },
+                { "value": "400", "label": "401 件めから" },
+                { "value": "450", "label": "451 件めから" },
+                { "value": "500", "label": "501 件めから" },
+                { "value": "550", "label": "551 件めから" },
+                { "value": "600", "label": "601 件めから" },
+                { "value": "650", "label": "651 件めから" },
+                { "value": "700", "label": "701 件めから" },
+                { "value": "750", "label": "751 件めから" },
+                { "value": "800", "label": "801 件めから" },
+                { "value": "850", "label": "851 件めから" },
+                { "value": "900", "label": "901 件めから" },
+                { "value": "950", "label": "951 件めから" }
+              ]
+            },
+            {
+              "type": "action",
+              "label": "使った記録を見る",
+              "op": "budget.ledger",
+              "input": { "limit": 50, "offset": "{$state.from|num}" },
+              "done": "全部で {$result.total} 件あります。",
+              "show": [
+                {
+                  "type": "table",
+                  "from": "$result.entries",
+                  "key": "id",
+                  "empty": "ここから先の記録はありません。",
+                  "columns": [
+                    { "label": "時刻", "value": "{at|datetime}" },
+                    { "label": "種類", "value": "{launch_kind|words:launch}" },
+                    { "label": "会社の枠", "value": "{company_tier}" },
+                    { "label": "枠", "value": "{subject_tier}" },
+                    { "label": "AI", "value": "{vendor|words:vendor} {model}" },
+                    { "label": "入力", "value": "{input_tokens|number}" },
+                    { "label": "出力", "value": "{output_tokens|number}" },
+                    { "label": "キャッシュ", "value": "読み {cache_read_tokens|number}、書き {cache_write_tokens|number}" },
+                    { "label": "USD", "value": [{ "when": { "path": "estimated", "is": true }, "value": "{usd} (見積もり)" }, "{usd}"] },
+                    { "label": "回数", "value": "{turns}" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

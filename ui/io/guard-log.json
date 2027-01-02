@@ -1,0 +1,43 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "guard-log",
+ "title": "AI の制止の記録",
+ "about": "AI の操作が、決まりの関所をどう通ったかの記録です。各自の Nexus から届いた分だけが出ます。",
+ "address": "/ui#guard-log",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"guard-log-list","why":"制止が本当に働いたかを、1 件ずつ確かめます。"}],
+ "parts": ["guard-log-list"],
+ "reads": [
+  {
+   "op": "hooks.list",
+   "level": "read",
+   "about": "フックの記録",
+   "input": {
+    "decision": {"type":"string","enum":["allow","deny","warn"],"required":false,"from":["{$state.decision}"]},
+    "event": {"type":"string","enum":["inject","gate","block","start_prompt","override"],"required":false,"from":["{$state.event}"]},
+    "limit": {"type":"integer","minimum":1,"maximum":1000,"required":false,"from":["100"]}
+   },
+   "output": {
+    "audit[].action": {"type":"string","text":"文字","required":true},
+    "audit[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "audit[].decision": {"type":"string","enum":["allow","deny","warn"],"text":"`allow` `deny` `warn`","required":true},
+    "audit[].event": {"type":"string","enum":["inject","gate","block","start_prompt","override"],"text":"`inject` `gate` `block` `start_prompt` `override`","required":true},
+    "audit[].id": {"type":"string","text":"文字","required":true},
+    "audit[].project": {"type":"string","text":"文字","required":true},
+    "audit[].reason": {"type":"string","text":"文字","required":true},
+    "audit[].rule": {"type":"string","text":"文字","required":true},
+    "audit[].site_id": {"type":"string","text":"文字","required":true},
+    "audit[].tool": {"type":"string","text":"文字","required":true},
+    "summary[].count": {"type":"integer","text":"整数","required":true},
+    "summary[].decision": {"type":"string","enum":["allow","deny","warn"],"text":"`allow` `deny` `warn`","required":true}
+   },
+   "empty": ["記録がまだありません。","当たる記録はありません。"],
+   "errors": {"nexus_hook_log_unavailable":"この Cc では、AI の制止の記録を読めません。"},
+   "parts": ["guard-log-list"]
+  }
+ ],
+ "acts": [],
+ "links": []
+}

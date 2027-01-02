@@ -1,0 +1,128 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "subsidiary",
+ "title": "子会社 1 件",
+ "about": "C++ 版の Cc は、子会社の Bot を動かしません。",
+ "address": "/ui#subsidiary",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"subsidiary-title","why":"どの子会社を見ているかを確かめます。"},{"part":"subsidiary-editor","why":"出向く先・受けてよい作業・関係プロジェクトを直します。"},{"part":"subsidiary-bot","why":"子会社の Bot を起こし、止めます。"}],
+ "parts": ["subsidiary-base","subsidiary-bot","subsidiary-editor","subsidiary-remove","subsidiary-title"],
+ "reads": [
+  {
+   "op": "subsidiaries.get",
+   "level": "read",
+   "about": "子会社 1 件と、委託の写し・ロック・最近の依頼・チーム",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "subsidiary": {"type":"object","text":"組","required":true},
+    "subsidiary.bot_token_set": {"type":"boolean","text":"真偽","required":true},
+    "subsidiary.channel_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "subsidiary.display_name": {"type":"string","text":"文字","required":true},
+    "subsidiary.enabled": {"type":"boolean","text":"真偽","required":true},
+    "subsidiary.guard_model": {"type":"string","text":"文字","required":true},
+    "subsidiary.guard_scope": {"type":"string","text":"文字","required":true},
+    "subsidiary.guild_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "subsidiary.id": {"type":"string","text":"文字","required":true},
+    "subsidiary.mode": {"type":"string","enum":["subsidiary","desk"],"text":"`subsidiary` `desk`","required":true},
+    "subsidiary.name": {"type":"string","text":"文字","required":true},
+    "subsidiary.platform": {"type":"string","enum":["discord","slack"],"text":"`discord` `slack`","required":true},
+    "subsidiary.projects": {"type":"array","text":"文字の並び","required":true},
+    "subsidiary.running": {"type":"boolean","text":"真偽","required":true},
+    "teams": {"type":"array","text":"並び","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。","not_found":"見つかりません。"},
+   "parts": ["subsidiary-bot","subsidiary-editor","subsidiary-title"]
+  },
+  {
+   "op": "projects.list",
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {},
+   "output": {"project_codes":{"type":"array","text":"並び","required":true},"project_codes[].project":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。"},
+   "parts": ["subsidiary-editor"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "subsidiaries.update",
+   "level": "human",
+   "about": "子会社の設定を変える",
+   "input": {
+    "display_name": {"type":"string","maxLength":120,"required":false,"from":["入力欄「見せる名前」"]},
+    "mode": {"type":"string","enum":["subsidiary","desk"],"required":false,"from":["入力欄「種類」"]},
+    "platform": {"type":"string","enum":["discord","slack"],"required":false,"from":["入力欄「出向く先」"]},
+    "guild_id": {"type":["string","null"],"maxLength":64,"required":false,"from":["入力欄「サーバの ID」"]},
+    "channel_id": {"type":["string","null"],"maxLength":64,"required":false,"from":["入力欄「受付のチャンネルの ID」"]},
+    "guard_model": {"type":"string","maxLength":64,"required":false,"from":["入力欄「受付を見張る AI」"]},
+    "guard_scope": {"type":"string","maxLength":8000,"required":false,"from":["入力欄「受けてよい作業」"]},
+    "projects": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120},"minItems":0,"maxItems":200,"required":false,"from":["入力欄「関係プロジェクト」"]},
+    "enabled": {"type":"boolean","required":false,"from":["入力欄「有効にする」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.subsidiary.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "invalid_body": "入れた中身の形が違います。",
+    "not_found": "見つかりません。",
+    "default_team_not_owned_by_subsidiary": "既定のチームには、この子会社のチームだけを選べます。"
+   },
+   "parts": ["subsidiary-base"]
+  },
+  {
+   "op": "subsidiaries.remove",
+   "level": "human",
+   "about": "子会社を消す。チームを持つ物は消せない",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.subsidiary.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "not_found": "見つかりません。",
+    "subsidiary_has_teams": "チームを持つ子会社は消せません。やめる時は無効にしてください。"
+   },
+   "parts": ["subsidiary-remove"]
+  },
+  {
+   "op": "subsidiaries.start",
+   "level": "human",
+   "about": "子会社の Bot を起こす",
+   "planned": {"route":"POST /v1/subsidiaries/:id/start","why":"子会社の Bot は、依頼からセッションを起こすための物で、C++ 版の Cc は動かさない決まりである。今の口は、いつも断るだけである。"},
+   "input": {"id":{"type":"string","required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["subsidiary-bot"]
+  },
+  {
+   "op": "subsidiaries.restart",
+   "level": "human",
+   "about": "子会社の Bot を起こし直す",
+   "planned": {"route":"POST /v1/subsidiaries/:id/restart","why":"子会社の Bot は、依頼からセッションを起こすための物で、C++ 版の Cc は動かさない決まりである。今の口は、いつも断るだけである。"},
+   "input": {"id":{"type":"string","required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["subsidiary-bot"]
+  },
+  {
+   "op": "subsidiaries.stop",
+   "level": "human",
+   "about": "子会社の Bot を止める",
+   "planned": {"route":"POST /v1/subsidiaries/:id/stop","why":"子会社の Bot は、依頼からセッションを起こすための物で、C++ 版の Cc は動かさない決まりである。今の口は、いつも断るだけである。"},
+   "input": {"id":{"type":"string","required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["subsidiary-bot"]
+  }
+ ],
+ "links": ["#subsidiaries","#subsidiary-notices","#subsidiary-people","#subsidiary-tasks","#subsidiary-teams","/subsidiaries"]
+}

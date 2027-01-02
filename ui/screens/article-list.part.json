@@ -1,0 +1,70 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "article-list",
+  "title": "取り込んだ記事の一覧",
+  "emits": { "open": ["id"] },
+  "reads": { "knowledge": { "op": "knowledge.articles" } },
+  "state": { "state": "", "category": "", "find": "" },
+  "words": {
+    "state": { "open": "調べている", "review": "決めるのを待っている", "done": "決まった" },
+    "tone": { "review": "warn", "done": "good" },
+    "decision": { "adopt": "採用した", "skill": "AI スキルとしても採用した", "skip": "見送った" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "state",
+          "label": "どうなったか",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.knowledge.articles", "value": "{state}", "label": "{state|words:state}" }
+        },
+        {
+          "type": "filter",
+          "state": "category",
+          "label": "分野",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.knowledge.articles", "value": "{category}" }
+        },
+        { "type": "filter", "state": "find", "label": "文字で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.knowledge.articles",
+      "key": "id",
+      "title": "{title}",
+      "where": [
+        { "path": "state", "is": "{$state.state}" },
+        { "path": "category", "is": "{$state.category}" },
+        { "any": [{ "path": "title", "has": "{$state.find}" }, { "path": "url", "has": "{$state.find}" }] }
+      ],
+      "group": { "by": "{category|or:まだ分けていない}", "title": "{group} {size} 件" },
+      "empty": "受け付けた記事はありません。",
+      "badges": [
+        { "value": "{state|words:state}", "tone": "{state|words:tone}", "when": { "path": "held", "is": false } },
+        { "value": "止まっている", "when": { "path": "held", "is": true }, "tone": "bad" },
+        { "value": "{decision|words:decision}", "when": { "path": "decision", "empty": false }, "tone": "good" }
+      ],
+      "lines": [
+        { "value": "評価: {verdict}", "when": { "path": "verdict", "empty": false } },
+        { "value": "{error}", "when": { "path": "error", "empty": false }, "tone": "bad" },
+        "記事 {id} 番"
+      ],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "評価を読んで決める", "emit": { "event": "open", "with": { "id": "{id}" } } },
+            { "type": "link", "label": "元の記事を開く", "to": "{url}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

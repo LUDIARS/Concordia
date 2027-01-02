@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "issue-runs",
+  "title": "Issue から始めた作業",
+  "about": "GitHub の Issue にラベルが付くと始まる作業です。信頼する人の一覧に無い人の Issue は、承認するまで始まりません。",
+  "needs": [{ "part": "issue-run-list", "why": "知らない人の Issue を、人が見てから始めます。" }],
+  "body": [{ "type": "part", "part": "issue-run-list" }]
+}

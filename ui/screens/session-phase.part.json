@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-phase",
+  "title": "作業の段と設計",
+  "props": { "id": { "type": "text" } },
+  "reads": { "talk": { "op": "session-talk.get", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "session-phase-view", "with": { "phase": "{$reads.talk.session.work_phase}" } }]
+}

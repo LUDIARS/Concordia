@@ -1,0 +1,24 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "monitor",
+  "title": "稼働の様子",
+  "about": "C++ 版の Cc では、機械の CPU とメモリは出ません。各自の Nexus の画面で見ます。",
+  "needs": [
+    { "part": "busy-projects", "why": "同じプロジェクトで重なっている走行を見つけます。" },
+    { "part": "lost-runs", "why": "報告が途絶えた走行を見つけます。" },
+    { "part": "machine-list", "why": "どの機械で何件動いているかを見ます。" },
+    { "part": "discord-delivery", "why": "知らせが止まっていないかを見ます。" }
+  ],
+  "body": [
+    { "type": "part", "part": "busy-projects", "on": { "open": { "go": "run", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "lost-runs", "on": { "open": { "go": "run", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "discord-delivery" },
+    { "type": "part", "part": "machine-list" },
+    {
+      "type": "fold",
+      "title": "機械の CPU とメモリ",
+      "body": [{ "type": "part", "part": "machine-load", "on": { "open": { "go": "run", "with": { "id": "{$event.id}" } } } }]
+    }
+  ]
+}

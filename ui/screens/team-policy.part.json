@@ -1,0 +1,111 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-policy",
+  "title": "チームの決まり (仕組みで守らせる物)",
+  "own": true,
+  "props": {
+    "team": { "type": "object", "about": "teams.list の 1 件" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "state": {
+    "lane": "{$props.team.settings.revisor_lane}",
+    "place": "{$props.team.settings.worktree}",
+    "open": "{$props.team.settings.visibility}",
+    "test": "{$props.team.settings.test_policy}",
+    "base": "{$props.team.settings.pr_rules.base}"
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "仕組みで守らせる決まり",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 2,
+          "body": [
+            {
+              "type": "filter",
+              "state": "lane",
+              "label": "審査の出し先",
+              "options": [{ "value": "local", "label": "手元の Revisor" }, { "value": "github", "label": "GitHub" }],
+              "all": "決めない (手元)",
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "place",
+              "label": "作業の場所",
+              "options": [{ "value": "allowed", "label": "別の作業フォルダを使ってよい" }, { "value": "repo-root-only", "label": "リポジトリの元のフォルダだけ" }],
+              "all": "決めない (使ってよい)",
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "open",
+              "label": "見える範囲",
+              "options": [{ "value": "private", "label": "中だけ" }, { "value": "public", "label": "公開" }],
+              "all": "決めない (中だけ)",
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "test",
+              "label": "試験の決まり",
+              "options": [{ "value": "confirm-queue", "label": "確認の列に並べる" }, { "value": "custos-unity", "label": "Unity の試験を通す" }],
+              "all": "決めない",
+              "as": "select"
+            },
+            { "type": "filter", "state": "base", "label": "PR を向ける枝", "as": "text" }
+          ]
+        },
+        { "type": "text", "value": "PR は、審査を通してから出します。枝を空にすると、決めません。", "tone": "soft" },
+        {
+          "type": "action",
+          "when": { "path": "$state.base", "empty": false },
+          "label": "決まりを保存する",
+          "op": "teams.update",
+          "input": {
+            "id": "{$props.team.id}",
+            "settings": {
+              "revisor_lane": "{$state.lane??$props.none.skip}",
+              "worktree": "{$state.place??$props.none.skip}",
+              "visibility": "{$state.open??$props.none.skip}",
+              "test_policy": "{$state.test??$props.none.skip}",
+              "pr_rules": { "base": "{$state.base}", "push": "revisor" },
+              "extra_channels": "{$props.team.settings.extra_channels}",
+              "discord_role_names": "{$props.team.settings.discord_role_names}",
+              "discord_member_tags": "{$props.team.settings.discord_member_tags}",
+              "vibes_defaults": "{$props.team.settings.vibes_defaults}",
+              "retire_empty_legacy_channels": "{$props.team.settings.retire_empty_legacy_channels}"
+            }
+          },
+          "look": "main",
+          "done": "保存しました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$state.base", "empty": true },
+          "label": "決まりを保存する",
+          "op": "teams.update",
+          "input": {
+            "id": "{$props.team.id}",
+            "settings": {
+              "revisor_lane": "{$state.lane??$props.none.skip}",
+              "worktree": "{$state.place??$props.none.skip}",
+              "visibility": "{$state.open??$props.none.skip}",
+              "test_policy": "{$state.test??$props.none.skip}",
+              "extra_channels": "{$props.team.settings.extra_channels}",
+              "discord_role_names": "{$props.team.settings.discord_role_names}",
+              "discord_member_tags": "{$props.team.settings.discord_member_tags}",
+              "vibes_defaults": "{$props.team.settings.vibes_defaults}",
+              "retire_empty_legacy_channels": "{$props.team.settings.retire_empty_legacy_channels}"
+            }
+          },
+          "look": "main",
+          "done": "保存しました。"
+        }
+      ]
+    }
+  ]
+}

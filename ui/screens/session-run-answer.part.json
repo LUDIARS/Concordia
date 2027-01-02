@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-run-answer",
+  "title": "頼んだ仕事の答えの文",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "told": { "op": "session-runs.answer", "input": { "id": "{$props.id}" } } },
+  "body": [
+    { "type": "text", "value": "クラウドの Claude が書いた文です。正しいかどうかは確かめていません。", "tone": "soft" },
+    {
+      "type": "text",
+      "when": { "path": "$reads.told.answer.cut", "is": true },
+      "value": "長いので先頭だけです。全体は {$reads.told.answer.bytes|number} バイトで、続きは GitHub にあります。",
+      "tone": "warn"
+    },
+    { "type": "part", "part": "session-run-answer-text", "with": { "answer": "{$reads.told.answer}" } },
+    {
+      "type": "text",
+      "when": { "path": "$reads.told.evidence", "empty": false },
+      "value": "GitHub の場所: {$reads.told.evidence.repository} / {$reads.told.evidence.files.ref??$reads.told.evidence.ref} / {$reads.told.evidence.files.commit??$reads.told.evidence.commit}",
+      "tone": "soft"
+    }
+  ]
+}

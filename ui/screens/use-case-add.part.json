@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "use-case-add",
+  "title": "雛形から使い方を作る所",
+  "own": true,
+  "reads": { "formats": { "op": "use-cases.formats" } },
+  "words": { "mode": { "edit": "直してよい", "read-only": "読むだけ" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "雛形から作る",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "format", "label": "雛形", "input": "select", "required": true, "optionsFrom": { "from": "$reads.formats.formats", "value": "{key}", "label": "{name}" } },
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100, "hint": "例: 技術相談" },
+            { "name": "slug", "label": "短い名前", "input": "text", "required": true, "max": 100, "hint": "英小文字、数字、- で書きます。例: tech-qa" }
+          ],
+          "submit": { "label": "作る", "op": "use-cases.add", "look": "main", "done": "作りました。一覧から、くわしく直せます。" }
+        },
+        {
+          "type": "list",
+          "from": "$reads.formats.formats",
+          "key": "key",
+          "title": "{name}",
+          "badges": [
+            { "value": "{workMode|words:mode}" },
+            { "value": "依頼者メモを使う", "when": { "path": "useRequesterProfile", "is": true } },
+            { "value": "先に聞き取りをする", "when": { "path": "intake", "is": true } }
+          ],
+          "lines": ["{summary}"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-base",
+  "title": "チームの名前とリポジトリ",
+  "own": true,
+  "props": { "team": { "type": "object", "about": "teams.list の 1 件" }, "projects": { "type": "list", "about": "projects.settings の entries" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "名前とリポジトリ",
+      "body": [
+        { "type": "text", "value": "今のリポジトリ: {$props.team.repos|join|or:なし}" },
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100, "value": "{$props.team.name}" },
+            {
+              "name": "repos",
+              "label": "持つリポジトリ",
+              "input": "checks",
+              "value": "{$props.team.repos}",
+              "hint": "登録したプロジェクトから選びます。ここに出ない物は、そのまま残ります",
+              "optionsFrom": { "from": "$props.projects", "value": "{repo_origin}", "label": "{project} ({code})" }
+            }
+          ],
+          "submit": { "label": "保存する", "op": "teams.update", "input": { "id": "{$props.team.id}" }, "look": "main", "done": "保存しました。" }
+        }
+      ]
+    }
+  ]
+}

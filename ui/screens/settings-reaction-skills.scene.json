@@ -1,0 +1,26 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-reaction-skills",
+  "title": "絵文字とスキル",
+  "own": true,
+  "needs": [
+    { "part": "reaction-skill-list", "why": "どの絵文字で、どのスキルが始まるかを見ます。" },
+    { "part": "reaction-skill-add", "why": "使うスキルを割り当てます。" },
+    { "part": "reaction-skill-setup", "why": "初めの割り当てをまとめて入れます。" }
+  ],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "設定へ戻る", "go": "settings" },
+        { "type": "link", "label": "リアクションの作業", "go": "settings-reactions" },
+        { "type": "link", "label": "絵文字と動き", "go": "settings-reaction-emoji" },
+        { "type": "link", "label": "絵文字とスキル", "go": "settings-reaction-skills" }
+      ]
+    },
+    { "type": "part", "part": "reaction-skill-list" },
+    { "type": "section", "title": "割り当てる", "body": [{ "type": "part", "part": "reaction-skill-add" }] },
+    { "type": "part", "part": "reaction-skill-setup" }
+  ]
+}

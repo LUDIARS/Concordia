@@ -1,0 +1,167 @@
+{
+  "sessions.progress": {
+    "output": {"items":[{"session_id":"text","project":"text","branch":"text?","current_task":"text?","status":"=working|human_wait|stalled?","status_reason":"text?","last_activity_at":"sec?","updated_at":"sec","link":"text?","plan":{"steps":[{"text":"text","status":"=pending|in_progress|completed"}],"desktop_plan_status":"text?","work_phase":{"phase":"text","label":"text","design_summary":"text"}},"progress":{"steps_completed":"integer","steps_total":"integer","followup_rate":"integer?","tasks":{"state":"=ok|unavailable","items?":[{"reference":"text","status":"text","state":"text"}]}}}]},
+    "errors": ["control_disabled","nexus_unavailable"]
+  },
+  "machines.list": {
+    "output": {"machines":[{"host":"text","name":"text?","state":"=reporting|unknown","reason":"=report_stale|never_reported?","connected":"flag","active":"integer?","lost":"integer?","ended":"integer?","last_seen_at":"sec?","last_report_at":"sec?"}]},
+    "errors": ["nexus_unavailable"]
+  },
+  "work.repos": {
+    "output": {"repos":[{"name":"text","branch":"text?","detached":"flag","is_worktree":"flag","on_default_branch":"flag","extra_worktree_count":"integer","worktrees":[{"path":"text","branch":"text?","is_main":"flag"}],"updated_at":"sec?","sessions":[{"id":"text","branch":"text?","status":"=active|blocked|lost","current_task":"text?"}],"error":"text?","work_counts":{"active":"integer","waiting":"integer","blocked":"integer","done":"integer","stopped":"integer","unknown":"integer"}}]},
+    "errors": ["nexus_work_unavailable"]
+  },
+  "work.list": {
+    "output": {"scope":"=mine|org","items?":[{"siteId":"text","workId":"text","runId":"text?","projectKey":"text?","title":"text","state":"=active|waiting|blocked|done|stopped|unknown","reportedState":"=active|waiting|blocked|done|stopped|unknown","startedAt":"iso?","updatedAt":"iso","receivedAt":"iso"}],"details?":"flag","projects?":[{"projectKey":"text?","total":"integer","states":{"active":"integer","waiting":"integer","blocked":"integer","done":"integer","stopped":"integer","unknown":"integer"},"items?":[{"siteId":"text","siteName":"text","ownerUserId":"text?","title":"text","state":"=active|waiting|blocked|done|stopped|unknown","updatedAt":"iso"}]}]},
+    "errors": ["nexus_work_unavailable"]
+  },
+  "desk.list": {
+    "output": {"requests":[{"id":"text","origin":"=web|discord","requester":"text","provider":"=claude|codex","body":"text","state":"=accepted|launching|launch_unknown|running|finished|launch_failed","session_id":"text?","error":"text?","created_at":"ms","updated_at":"ms","project_code":"text?","task_reference":"text?","routing_issue":"=project|launch|delivery?","delivery":"text?","open_cards":"integer","links":{"?":true,"discord":"text?","web":"text"}}]},
+    "errors": []
+  },
+  "desk.get": {
+    "output": {"request":{"id":"text","origin":"=web|discord","requester":"text","provider":"=claude|codex","body":"text","state":"=accepted|launching|launch_unknown|running|finished|launch_failed","session_id":"text?","error":"text?","created_at":"ms","updated_at":"ms","project_code":"text?","task_reference":"text?","routing_issue":"=project|launch|delivery?","delivery":"text?","open_cards":"integer","links":{"?":true,"discord":"text?","web":"text"}},"gen5Stage":{"?":true,"label":"text","messageId":"integer"},"projects":[{"code":"text","name":"text"}],"cards":[{"id":"text","card_kind":"=human_judgment|human_action","summary":"text","state":"=open|closed|discarded","priority":"text","raised_at":"ms","closed_at":"ms?"}]},
+    "errors": ["not_found"]
+  },
+  "desk.submit": {
+    "output": {"request":{"id":"text","origin":"=web|discord","requester":"text","provider":"=claude|codex","body":"text","state":"=accepted|launching|launch_unknown|running|finished|launch_failed","session_id":"text?","error":"text?","created_at":"ms","updated_at":"ms","project_code":"text?","task_reference":"text?","routing_issue":"=project|launch|delivery?","delivery":"text?","open_cards":"integer","links":{"?":true,"discord":"text?","web":"text"}},"existing":"flag"},
+    "errors": ["desk_disabled","request_key_reused"]
+  },
+  "desk.submit-for": {
+    "output": {"request":{"id":"text","origin":"=web|discord","requester":"text","provider":"=claude|codex","body":"text","state":"=accepted|launching|launch_unknown|running|finished|launch_failed","session_id":"text?","error":"text?","created_at":"ms","updated_at":"ms","project_code":"text?","task_reference":"text?","routing_issue":"=project|launch|delivery?","delivery":"text?","open_cards":"integer","links":{"?":true,"discord":"text?","web":"text"}},"existing":"flag"},
+    "errors": ["desk_disabled","request_key_reused"]
+  },
+  "desk.choose-project": {
+    "output": {"request":{"id":"text","origin":"=web|discord","requester":"text","provider":"=claude|codex","body":"text","state":"=accepted|launching|launch_unknown|running|finished|launch_failed","session_id":"text?","error":"text?","created_at":"ms","updated_at":"ms","project_code":"text?","task_reference":"text?","routing_issue":"=project|launch|delivery?","delivery":"text?","open_cards":"integer","links":{"?":true,"discord":"text?","web":"text"}}},
+    "errors": ["desk_disabled","invalid_project","project_selection_unavailable"]
+  },
+  "desk.retry": {
+    "output": {"request":{"id":"text","origin":"=web|discord","requester":"text","provider":"=claude|codex","body":"text","state":"=accepted|launching|launch_unknown|running|finished|launch_failed","session_id":"text?","error":"text?","created_at":"ms","updated_at":"ms","project_code":"text?","task_reference":"text?","routing_issue":"=project|launch|delivery?","delivery":"text?","open_cards":"integer","links":{"?":true,"discord":"text?","web":"text"}}},
+    "errors": ["desk_disabled","launch_retry_unavailable","admin_token_required"]
+  },
+  "proposals.list": {
+    "output": {"proposals":[{"id":"text","kind":"=owner-task|kaizen-fix|agent-request","source_key":"text","project":"text?","title":"text","body":"text","task_reference":"text?","issuer":"text?","state":"=pending|site_pending|approved|launched|launch_failed|dismissed|expired","selected_stages":["text","?"],"selected_commander":"=claude|neon?","selected_target":"text?","run_note":"text?","ticket_id":"text?","launched_session_id":"text?","launch_error":"text?","dismiss_reason":"text?","target_site_id":"text?","hq_proposal_id":"text?","created_at":"ms","updated_at":"ms","expires_at":"ms"}],"targets":[{"target":"text","kind":"text","label":"text","site_id":"text?","selectable":"flag","reason":"text?"}],"limit":"integer","offset":"integer"},
+    "errors": ["launch_proposal_unavailable","launch_proposals_disabled","admin_token_required"]
+  },
+  "proposals.run": {
+    "output": {"proposal":{"id":"text","kind":"=owner-task|kaizen-fix|agent-request","source_key":"text","project":"text?","title":"text","body":"text","task_reference":"text?","issuer":"text?","state":"=pending|site_pending|approved|launched|launch_failed|dismissed|expired","selected_stages":["text","?"],"selected_commander":"=claude|neon?","selected_target":"text?","run_note":"text?","ticket_id":"text?","launched_session_id":"text?","launch_error":"text?","dismiss_reason":"text?","target_site_id":"text?","hq_proposal_id":"text?","created_at":"ms","updated_at":"ms","expires_at":"ms"},"launched":"flag","replayed":"flag","spawn_id?":"text"},
+    "errors": ["launch_proposal_unavailable","launch_proposals_disabled","admin_token_required","launch_proposal_not_found","launch_proposal_state_conflict","launch_brief_too_long"]
+  },
+  "proposals.dismiss": {
+    "output": {"proposal":{"id":"text","kind":"=owner-task|kaizen-fix|agent-request","source_key":"text","project":"text?","title":"text","body":"text","task_reference":"text?","issuer":"text?","state":"=pending|site_pending|approved|launched|launch_failed|dismissed|expired","selected_stages":["text","?"],"selected_commander":"=claude|neon?","selected_target":"text?","run_note":"text?","ticket_id":"text?","launched_session_id":"text?","launch_error":"text?","dismiss_reason":"text?","target_site_id":"text?","hq_proposal_id":"text?","created_at":"ms","updated_at":"ms","expires_at":"ms"}},
+    "errors": ["launch_proposal_unavailable","launch_proposals_disabled","admin_token_required","launch_proposal_not_found","launch_proposal_state_conflict"]
+  },
+  "device-keys.list": {
+    "output": {"keys":[{"id":"text","name":"text","issued_at":"ms","revoked_at":"ms?","last_used_at":"ms?"}]},
+    "errors": ["owner_device_key_unavailable","admin_token_required"]
+  },
+  "device-keys.issue": {
+    "output": {"key":{"id":"text","name":"text","issued_at":"ms","revoked_at":"ms?","last_used_at":"ms?"},"device_key":"text"},
+    "errors": ["owner_device_key_unavailable","launch_proposals_disabled","admin_token_required","invalid_owner_device_key_input"],
+    "note": "鍵の平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。"
+  },
+  "device-keys.revoke": {
+    "output": {"key":{"id":"text","name":"text","issued_at":"ms","revoked_at":"ms?","last_used_at":"ms?"}},
+    "errors": ["owner_device_key_unavailable","launch_proposals_disabled","admin_token_required","owner_device_key_not_found"]
+  },
+  "sprints.list": {
+    "output": {"sprints":[{"dialogue_key":"text","sprint_name":"text","phase":"=planning|implementation|acceptance|retrospective|next_planning","held":"flag","closed":"flag","task_count":"integer","summary":"text","actio_path":"text"}]},
+    "errors": ["sprint_dialogues_unavailable"]
+  },
+  "services.list": {
+    "output": {"sites":[{"id":"text","name":"text","self":"flag","connected":"flag","stale":"flag"}],"services":[{"siteId":"text","code":"text","name":"text","state":"=up|down|unknown|unmonitored","checkedAt":"ms?"}],"running":[{"siteId":"text","code":"text","name":"text","state":"=up|down|unknown|unmonitored","checkedAt":"ms?"}]},
+    "errors": ["org_registry_unavailable","service_status_unavailable"]
+  },
+  "services.hub": {
+    "output": {"intervalMs":"integer","services":[{"code":"text","name":"text","display":"=ok|degraded|blocked|unknown|unreachable|stale","lastReadAt":"iso?","reason?":"text","observedAt?":"iso","summary?":"text","metrics?":[{"key":"text","label":"text","value":"integer?","unit?":"text"}],"version?":"text","ui?":"text","attention":[{"id":"text","kind":"=human_judgment|human_action|failure","title":"text","since":"iso","link":"text?","owner":"text?"}]}]},
+    "errors": []
+  },
+  "services.discord": {
+    "output": {"generatedAt":"sec","graceSec":"integer","windowSec":"integer","summary":{"ok":"integer","pending":"integer","stalled":"integer"},"sessions":[{"sessionId":"text","label":"text","state":"=ok|pending|stalled","undelivered":"integer","oldestUndeliveredTs":"sec?","channelId":"text?","lastDeliveredTs":"sec?","drops":[{"reason":"text","count":"integer","lastAt":"ms","lastDetail":"text?"}],"likelyReasons":["text"]}],"totals":[{"reason":"text","count":"integer","lastAt":"ms","lastDetail":"text?"}]},
+    "errors": ["relay_health_unavailable"]
+  },
+  "loops.show": {
+    "output": {"now":"ms","workflow":{"id":"text","title":"text","steps":[{"label":"text","code":"text","next":"text"}],"ordered":"flag","lapUnit":"text","lapAbout":"text","back":"text","source":"text","link?":{"href":"text","label":"text","item":"text"},"warning?":"text","detour?":{"from":"integer","to":"integer","label":"text"}},"item":{"key":"text","project":"text","label":"text","step":"integer?","code":"text","condition":"=human|late|moving|unknown|resting","who":"text","what":"text","lap":"integer","lapCountedHere":"flag","enteredAt":"ms?","enteredExactly":"flag","dueAt":"ms?"},"laps":[{"number":"integer","startedAt":"ms","endedAt":"ms"}],"steps":[{"at":"ms","lap":"integer","code":"text","step":"integer?","reason":"=first_seen|advanced|went_back|new_lap|changed"}],"recordedFrom":"ms?"},
+    "errors": ["loops_unavailable","not_found"]
+  },
+  "ana.runs": {
+    "output": {"runs":[{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"}]},
+    "errors": []
+  },
+  "ana.run": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text","parent?":"text","requester?":"text","replayOf?":"text","startedBy":"text","flowRev":"integer"},"steps":[{"id":"text","text":"text","current":"flag","end":"flag","visits":"integer"}],"outputs":[{"name":"text","value":"text","answerOf?":"text","replyOf?":"text","readable?":"flag"}],"canReplay":"flag","cancel?":{"text":"text","reason":"text","by":"text","requestedAt":"iso","note?":"text"},"publication?":{"complete":"flag","gaps":[{"code":"text","kind":"=unconfirmed|contradiction","message":"text"}],"record":"any"},"kicks":[{"id":"text","stateText":"text","service":"text","actionText":"text","attempt":"integer","text":"text","createdAt":"iso","sentAt?":"iso","finishedAt?":"iso","effectText?":"text","outcome?":"text","error?":"text","refused?":"text","agentSummary?":"text","agentUnknown?":"text","agentUrl?":"text","answerPlace?":"text","request?":"text","replyOf?":"text"}],"decisions":[{"id":"text","rev":"integer","run":"text","project":"text","title":"text","command":"text","reason":"text","role":"text","status":"text","createdAt":"iso","expiresAt":"iso","target?":"text","choice?":"text","settledBy?":"text","settledAt?":"iso","then?":{"allow":"text","deny":"text","expire":"text","writes":"flag"},"request?":[{"name":"text","value":"text","answerOf?":"text","replyOf?":"text","readable?":"flag"}]}],"history":[{"at":"iso","kind":"text","text":"text","detail":"any"}],"historyCut":"flag","trace":[{"at":"iso","service":"text","operation":"text","observed?":"flag","error?":"any","chainState?":"text","below?":[{"from":"text","to":"text","operation":"text","observed?":"flag","error?":"any","redacted?":"flag","summary?":"text"}]}]},
+    "errors": ["run_not_found"]
+  },
+  "ana.reply": {
+    "output": {"run":"text","agent":"text","title":"text","done":"flag","at":"iso","text":"text","url?":"text"},
+    "errors": ["reply_not_found"]
+  },
+  "ana.decisions": {
+    "output": {"decisions":[{"id":"text","rev":"integer","run":"text","project":"text","title":"text","command":"text","reason":"text","role":"text","status":"text","createdAt":"iso","expiresAt":"iso","target?":"text","choice?":"text","settledBy?":"text","settledAt?":"iso","then?":{"allow":"text","deny":"text","expire":"text","writes":"flag"},"request?":[{"name":"text","value":"text","answerOf?":"text","replyOf?":"text","readable?":"flag"}],"canAnswer":"flag"}],"viewer":{"verified":"flag"}},
+    "errors": []
+  },
+  "ana.services": {
+    "output": {"services":[{"service":"text","ready":"flag","allowedSubjects":["text"],"allowedProjects":["text"],"approvedWrites":"flag","problem?":"text","note?":"text","summary?":"text","revision?":"any","actions?":[{"subject":"text","version":"text","summary":"text","writes":"flag","allowed":"flag","needsPerson":"flag","needsApproval":"flag"}]}]},
+    "errors": []
+  },
+  "ana.flows": {
+    "output": {"flows":[{"flow":"text","rev":"integer","summary":"text","digest":"text","byPerson":"flag","bySchedule":"flag","needsEntity":"flag","needsPublication":"flag","steps":[{"id":"text","text":"text","asks?":"text","agent?":"text","role?":"text"}],"projects":[{"project":"text","startable":"flag","problems":["text"]}]}]},
+    "errors": []
+  },
+  "ana.metrics": {
+    "output": {"sinceHours":"integer","runs":{"started":"integer","completed":"integer","failed":"integer","cancelled":"integer","timedOut":"integer"},"results":{"succeeded":"integer","failed":"integer","cancelled":"integer","timedOut":"integer"},"requests":{"sent":"integer","notAccepted":"integer","reissued":"integer","retried":"integer","queries":"integer"},"decisions":{"opened":"integer","allowed":"integer","denied":"integer","expired":"integer","kept":"integer","replaced":"integer"},"personWait":{"count":"integer","medianMs?":"integer","maxMs?":"integer"},"processing":{"count":"integer","medianMs?":"integer","maxMs?":"integer"},"held":{"*":"integer"}},
+    "errors": []
+  },
+  "ana.board": {
+    "output": {"at":"iso","mirror":[{"source":"text","environmentId":"text","workerId":"text","collection":"=current|syncing|stale|conflict","clockAhead":"flag","observedAt":"iso?","receivedAt":"iso?","unreadable":"integer"},"?"],"workers":[{"environmentId":"text","workerId":"text","collection":"=current|syncing|stale|conflict","observedAt":"iso?","state":{"?":true,"route":"text","assignments":"integer","keptResults":"integer"},"capabilities":[{"provider":"text","model":"text","version":"text?","available":"flag","reason":"text?","observedAt":"iso","expiresAt":"iso","collection":"=current|syncing|stale|conflict"}]}],"reviews":[{"id":"text","workerId":"text","collection":"=current|syncing|stale|conflict","observedAt":"iso?","repository":"text","number":"integer","title":"text?","head":"text?","reviewedHead":"text?","base":"text?","verdict":"=merged|closed|reviewing|version_changed|test_failed|returned|review_stopped|unverified|score_over|waiting_acceptance","revisorPassed":"flag","changed":["text"],"basisKnown":"flag","forecast":{"score":"text?","threshold":"text?","over":"flag?"},"evidence":"=current|unsure|previous","tests":[{"name":"text","state":"=passed|failed|unrun|error|running|unknown","durationMs":"integer?"}],"measured":{"passed":"integer","failed":"integer","unrun":"integer","error":"integer","running":"integer","unknown":"integer"},"reasonCount":"integer","advisoryCount":"integer"}]},
+    "errors": ["forbidden"]
+  },
+  "ana.workflows": {
+    "output": {"workflows":[{"uid":"text","project":"text","group":"text","title":"text","latest":"integer","active":"integer","updatedAt":"iso","canEdit":"flag","canPublish":"flag","canStart":"flag","nextAt?":"iso","scheduledRun?":"text","scheduleNote?":"text","steps":[{"id":"text","text":"text","asks?":"text","agent?":"text","role?":"text"}],"activeDigest?":"text","startable?":"flag","problems?":[{"path":"text","message":"text"}],"notices?":[{"path":"text","message":"text"}]}],"projects":[{"project":"text","edit":"flag","publish":"flag","operate":"flag"}],"schedules":"flag","viewer":{"verified":"flag"}},
+    "errors": []
+  },
+  "ana.workflow": {
+    "output": {"workflow":{"uid":"text","project":"text","group":"text","title":"text","latest":"integer","active":"integer","updatedAt":"iso","canEdit":"flag","canPublish":"flag","canStart":"flag","nextAt?":"iso","scheduledRun?":"text","scheduleNote?":"text","steps":[{"id":"text","text":"text","asks?":"text","agent?":"text","role?":"text"}],"activeDigest?":"text","startable?":"flag","problems?":[{"path":"text","message":"text"}],"notices?":[{"path":"text","message":"text"}]},"versions":[{"rev":"integer","group":"text","title":"text","digest":"text","by":"text","at":"iso","flow":{"initial":"text","states":[{"id":"text","summary":"text","ask?":"text","decision?":{"role":"text"},"end?":"text"}],"start":"any","inputs":"any"}}]},
+    "errors": ["workflow_not_found"]
+  },
+  "ana.answer": {
+    "output": {"outcome":"text","message":"text","run?":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"}},
+    "errors": []
+  },
+  "ana.pause": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"}},
+    "errors": ["run_not_found","forbidden"]
+  },
+  "ana.resume": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"}},
+    "errors": ["run_not_found","forbidden"]
+  },
+  "ana.recheck": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"}},
+    "errors": ["run_not_found","forbidden"]
+  },
+  "ana.reauthenticate": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"}},
+    "errors": ["run_not_found","forbidden"]
+  },
+  "ana.cancel": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"}},
+    "errors": ["run_not_found","forbidden"]
+  },
+  "ana.again": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"},"existing":"flag"},
+    "errors": ["run_not_found","forbidden"]
+  },
+  "ana.start": {
+    "output": {"run":{"id":"text","title":"text","project":"text","flow":"text","flowSummary":"text","status":"=running|waiting_person|blocked|paused|cancelling|completed|failed|cancelled|timed_out","statusText":"text","stateText":"text","stalled":"flag","unsure":"flag","needsPerson":"flag","createdAt":"iso","updatedAt":"iso","finishedAt?":"iso","visits":"integer","enteredAt?":"iso","why?":"text","next?":"text","reason?":"text","message?":"text"},"existing":"flag"},
+    "errors": ["forbidden"]
+  },
+  "ana.activate": {
+    "output": {"workflow":{"uid":"text","project":"text","group":"text","title":"text","latest":"integer","active":"integer","updatedAt":"iso","canEdit":"flag","canPublish":"flag","canStart":"flag","nextAt?":"iso","scheduledRun?":"text","scheduleNote?":"text","steps":[{"id":"text","text":"text","asks?":"text","agent?":"text","role?":"text"}],"activeDigest?":"text","startable?":"flag","problems?":[{"path":"text","message":"text"}],"notices?":[{"path":"text","message":"text"}]}},
+    "errors": ["workflow_not_found","forbidden"]
+  },
+  "ana.stop": {
+    "output": {"workflow":{"uid":"text","project":"text","group":"text","title":"text","latest":"integer","active":"integer","updatedAt":"iso","canEdit":"flag","canPublish":"flag","canStart":"flag","nextAt?":"iso","scheduledRun?":"text","scheduleNote?":"text","steps":[{"id":"text","text":"text","asks?":"text","agent?":"text","role?":"text"}],"activeDigest?":"text","startable?":"flag","problems?":[{"path":"text","message":"text"}],"notices?":[{"path":"text","message":"text"}]}},
+    "errors": ["workflow_not_found","forbidden"]
+  }
+}

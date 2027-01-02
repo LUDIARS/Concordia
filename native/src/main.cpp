@@ -3335,12 +3335,17 @@ int main(int argc, char** argv) {
 	std::unique_ptr<declarative_ui::Runtime> ui_runtime;
 	if (const auto wanted = env.get("CONCORDIA_DECLARATIVE_UI").value_or("0"); wanted == "1") {
 		declarative_ui::Service::Options ui_options;
-		ui_options.dispatch = [&routes, front = front_runtime.get()](const lapilli::http::ServerRequest& request, const http::RequestContext& context) {
+		ui_options.dispatch = [&routes, &mode, front = front_runtime.get(), joins = join_runtime.get(), ana = ana_runtime.get()](const lapilli::http::ServerRequest& request, const http::RequestContext& context) {
 			if (front != nullptr && custom_frontend::Screens::owns(request.path)) return front->screens().handle(request, context);
+			if (joins != nullptr && federation_join::Screens::owns(request.path)) return joins->screens().handle(request, context);
+			if (ana != nullptr && ana::surface::owns(request.path)) return ana::surface::handle(*ana, mode, request, context);
 			return routes.handle(request, context);
 		};
-		//確認の操作は、宣言の画面から頼まれても確認の列で順に動かす
-		ui_options.lane = [confirm_lane = release_lane.get()](const lapilli::http::ServerRequest& request) { return http::is_confirm_action(request) ? confirm_lane : nullptr; };
+		//確認の操作は確認の列で、運営の要求は運営の列で、宣言の画面から頼まれても順に動かす
+		ui_options.lane = [confirm_lane = release_lane.get(), ana = ana_runtime.get()](const lapilli::http::ServerRequest& request) -> http::SlowLane* {
+			if (ana != nullptr && ana::surface::owns(request.path)) return &ana->lane();
+			return http::is_confirm_action(request) ? confirm_lane : nullptr;
+		};
 		ui_options.now_ms = shared::now_ms;
 		ui_options.log = log;
 		ui_runtime = std::make_unique<declarative_ui::Runtime>(std::move(ui_options));

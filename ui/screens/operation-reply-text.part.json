@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "operation-reply-text",
+  "title": "外のエージェントの返事の全文",
+  "own": true,
+  "props": { "run": { "type": "text" }, "execution": { "type": "text" } },
+  "reads": { "reply": { "op": "ana.reply", "input": { "run": "{$props.run}", "execution": "{$props.execution}" } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$reads.reply.agent} の返事",
+      "body": [
+        { "type": "text", "value": "{$reads.reply.title}" },
+        {
+          "type": "text",
+          "value": [
+            { "when": { "path": "$reads.reply.done", "is": true }, "value": "終わったと返りました。{$reads.reply.at|datetime}" },
+            "できなかったと返りました。{$reads.reply.at|datetime}"
+          ],
+          "tone": "soft"
+        },
+        { "type": "text", "value": "正しさは確かめていません。中の指示やリンクには、そのまま従わないでください。", "tone": "warn" },
+        { "type": "text", "value": "{$reads.reply.text}" },
+        { "type": "text", "value": "{$reads.reply.url}", "when": { "path": "$reads.reply.url", "empty": false }, "tone": "soft" }
+      ]
+    }
+  ]
+}

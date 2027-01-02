@@ -1,0 +1,88 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "project-tests",
+ "title": "審査のテスト",
+ "about": "審査のたびに、リポジトリの写しで回します。",
+ "address": "/ui#project-tests",
+ "menu": false,
+ "own": true,
+ "state": {"code":""},
+ "needs": [{"part":"project-test-list","why":"審査で必ず回すテストを見ます。"},{"part":"project-test-add","why":"審査で回すテストを足します。"}],
+ "parts": ["project-test-add","project-test-list"],
+ "reads": [
+  {
+   "op": "projects.review-tests",
+   "level": "read",
+   "about": "審査で回すテストの一覧",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.code}"]}},
+   "output": {
+    "test_cases[].always": {"type":"boolean","text":"真偽","required":true},
+    "test_cases[].args": {"type":"array","text":"文字の並び","required":true},
+    "test_cases[].command": {"type":"string","text":"文字","required":true},
+    "test_cases[].cwd": {"type":"string","text":"文字","required":true},
+    "test_cases[].kinds": {"type":["array","null"],"text":"文字の並び (空あり)","required":true},
+    "test_cases[].name": {"type":"string","text":"文字","required":true},
+    "test_cases[].runtime": {"type":"boolean","text":"真偽","required":true},
+    "test_cases[].timeout_ms": {"type":"number","text":"数","required":true}
+   },
+   "empty": ["登録したテストはありません。"],
+   "errors": {
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "revisor_unavailable": "この Cc には、審査の Revisor が設定されていません。",
+    "revisor_unreachable": "審査の Revisor につながりません。",
+    "revisor_not_registered": "Revisor に、このリポジトリの登録がありません。"
+   },
+   "parts": ["project-test-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "projects.remove-review-test",
+   "level": "human",
+   "about": "審査で回すテストを消す",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.code}"]},"name":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{name}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "revisor_unavailable": "この Cc には、審査の Revisor が設定されていません。",
+    "revisor_unreachable": "審査の Revisor につながりません。",
+    "revisor_not_registered": "Revisor に、このリポジトリの登録がありません。",
+    "revisor_test_case_not_found": "そのテストはもうありません。",
+    "revisor_test_case_last": "最後の 1 件は消せません。",
+    "revisor_test_cases_update_failed": "Revisor が変更を受け付けませんでした。命令の文字を確かめてください。"
+   },
+   "parts": ["project-test-list"]
+  },
+  {
+   "op": "projects.add-review-test",
+   "level": "human",
+   "about": "審査で回すテストを足す",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「名前」"]},
+    "command": {"type":"string","minLength":1,"maxLength":260,"required":true,"from":["入力欄「コマンド」"]},
+    "cwd": {"type":"string","minLength":1,"maxLength":1000,"required":false,"from":["入力欄「場所」"]},
+    "timeout_ms": {"type":"integer","minimum":1000,"maximum":3600000,"required":false,"from":["入力欄「上限 (ミリ秒)」"]},
+    "code": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.code}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "invalid_revisor_test_case": "入れた中身の形が違います。使えない文字は \" & | < > ^ % ! です。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "revisor_unavailable": "この Cc には、審査の Revisor が設定されていません。",
+    "revisor_unreachable": "審査の Revisor につながりません。",
+    "revisor_not_registered": "Revisor に、このリポジトリの登録がありません。",
+    "revisor_test_case_exists": "同じ名前のテストがもうあります。",
+    "revisor_test_case_limit": "テストは 32 件までです。",
+    "revisor_test_cases_update_failed": "Revisor が変更を受け付けませんでした。命令の文字を確かめてください。"
+   },
+   "parts": ["project-test-add"]
+  }
+ ],
+ "links": ["#project","#project-notices","#projects","/projects"]
+}

@@ -1,0 +1,51 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "usage-by-service",
+  "title": "ほかのサービスの AI の費用",
+  "reads": { "feed": { "op": "usage.by-service" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "ほかのサービスの費用",
+      "body": [
+        {
+          "type": "detail",
+          "when": { "path": "$reads.feed.total", "empty": false },
+          "rows": [
+            { "label": "合計", "value": "{$reads.feed.total.costUsd|number} ドル" },
+            { "label": "呼んだ回数", "value": "{$reads.feed.total.calls|number} 回" },
+            { "label": "走行", "value": "{$reads.feed.total.sessions|number} 件" }
+          ]
+        },
+        {
+          "type": "table",
+          "from": "$reads.feed.byService",
+          "key": "key",
+          "empty": "ほかのサービスからは、まだ届いていません。",
+          "columns": [
+            { "label": "サービス", "value": "{key}" },
+            { "label": "走行", "value": "{sessions|number}" },
+            { "label": "呼んだ回数", "value": "{calls|number}" },
+            { "label": "使い回した入力", "value": "{cacheReadTokens|number}" },
+            { "label": "費用 (ドル)", "value": "{costUsd|number}" }
+          ]
+        },
+        {
+          "type": "table",
+          "when": { "path": "$reads.feed.byModel", "empty": false },
+          "from": "$reads.feed.byModel",
+          "key": "key",
+          "columns": [
+            { "label": "モデル", "value": "{key}" },
+            { "label": "走行", "value": "{sessions|number}" },
+            { "label": "呼んだ回数", "value": "{calls|number}" },
+            { "label": "使い回した入力", "value": "{cacheReadTokens|number}" },
+            { "label": "費用 (ドル)", "value": "{costUsd|number}" }
+          ]
+        },
+        { "type": "text", "value": "費用は、API の値段で数えた見積もりです。定額の契約で払った額ではありません。", "tone": "soft" }
+      ]
+    }
+  ]
+}

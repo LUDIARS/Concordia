@@ -1,0 +1,84 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "case-detail",
+  "title": "案件 1 件の工程と判断",
+  "props": { "id": { "type": "text" } },
+  "reads": { "one": { "op": "cases.get", "input": { "id": "{$props.id}" } } },
+  "words": {
+    "stepKind": { "plan": "設計", "decompose": "分ける", "delegate": "頼む", "implement": "作る", "review": "審査", "confirm": "確かめる", "complete": "終わり" },
+    "stepStatus": { "pending": "まだ", "active": "進行中", "blocked": "止まっている", "completed": "済んだ", "cancelled": "やめた" },
+    "stepTone": { "pending": "soft", "active": "accent", "blocked": "bad", "completed": "good", "cancelled": "soft" },
+    "decisionKind": { "design": "設計", "priority": "優先度", "scope": "範囲", "authority": "権限" },
+    "answer": { "approve": "承認した", "revise": "直しを求めた", "discard": "破棄した" }
+  },
+  "body": [
+    { "type": "text", "when": { "path": "$reads.one.case", "empty": false }, "value": "{$reads.one.case.title}" },
+    {
+      "type": "detail",
+      "when": { "path": "$reads.one.case", "empty": false },
+      "rows": [
+        { "label": "目標", "value": "{$reads.one.case.goal}" },
+        { "label": "プロジェクト", "value": "{$reads.one.case.project}" },
+        { "label": "始めた時刻", "value": "{$reads.one.case.created_at|datetime}" },
+        { "label": "最後に動いた時刻", "value": "{$reads.one.case.updated_at|datetime}" },
+        { "label": "元のセッション", "value": "{$reads.one.case.session_id}", "when": { "path": "$reads.one.case.session_id", "empty": false } }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "工程",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.steps",
+          "key": "id",
+          "empty": "工程はまだありません。",
+          "title": "{sequence}. {title}",
+          "badges": [{ "value": "{kind|words:stepKind}" }, { "value": "{status|words:stepStatus}", "tone": "{status|words:stepTone}" }],
+          "lines": [
+            "{updated_at|ago}前に動いた",
+            { "value": "タスク {task_path}", "when": { "path": "task_path", "empty": false } },
+            { "value": "頼んだ走行 {delegation_run_id}", "when": { "path": "delegation_run_id", "empty": false } },
+            { "value": "審査の PR {local_pr_id}", "when": { "path": "local_pr_id", "empty": false } }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "判断の記録",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.decisions",
+          "key": "id",
+          "sort": [{ "by": "created_at", "down": true }],
+          "empty": "判断の記録はありません。",
+          "title": "{question}",
+          "badges": [
+            { "value": "{kind|words:decisionKind}" },
+            { "value": "答え待ち", "tone": "warn", "when": [{ "path": "human_answered_at", "empty": true }, { "path": "decision", "is": "ask_human" }] }
+          ],
+          "lines": [
+            "{created_at|datetime} に記録",
+            { "value": "人の答え: {human_answer|words:answer}、{human_answered_at|datetime}", "when": { "path": "human_answered_at", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "fold",
+              "title": "中身を見る",
+              "body": [
+                { "type": "text", "value": "影響: {impact}" },
+                { "type": "text", "when": [{ "path": "facts", "empty": false }, { "path": "plan_version", "empty": true }], "value": "分かっていること: {facts|join}" },
+                { "type": "custom", "when": { "path": "plan_version", "empty": false }, "draw": "markdown", "with": { "text": "{facts.0}" } },
+                { "type": "text", "when": [{ "path": "options", "empty": false }, { "path": "plan_version", "empty": true }], "value": "選べる答え: {options|join}" },
+                { "type": "text", "value": "{instruction}", "tone": "soft" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

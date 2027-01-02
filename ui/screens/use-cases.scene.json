@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "use-cases",
+  "title": "使い方",
+  "about": "部署のセッションが何をするかを決めます。「読むだけ」の使い方を選んだ部署の AI は、ファイルも git も変えられません。どの部署が使うかは、部署の画面で選びます。",
+  "own": true,
+  "needs": [{ "part": "use-case-list", "why": "部署の AI が何をするかを確かめます。" }, { "part": "use-case-add", "why": "新しい仕事のさせ方を作ります。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "共通ルール", "go": "harness-rules" },
+        { "type": "link", "label": "作業の手引き", "go": "inject-manuals" },
+        { "type": "link", "label": "差し込みの文", "go": "inject-sources" }
+      ]
+    },
+    { "type": "part", "part": "use-case-list", "on": { "open": { "go": "use-case", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "use-case-add" }
+  ]
+}

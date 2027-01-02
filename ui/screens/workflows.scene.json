@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "workflows",
+  "title": "ワークフロー",
+  "about": "どの仕事を、だれがどの順でするかの一覧です。作る所と直す所は、今の画面で開きます。",
+  "own": true,
+  "needs": [{ "part": "workflow-list", "why": "動かせる版が無い物や、直す所がある物を見つけます。" }],
+  "body": [
+    { "type": "part", "part": "workflow-list", "on": { "open": { "go": "workflow", "with": { "uid": "{$event.uid}" } } } },
+    { "type": "fold", "title": "設定ファイルの物も含めた、全部のフロー", "body": [{ "type": "part", "part": "flow-list" }] },
+    { "type": "link", "label": "新しく作る、編集する (今の画面)", "screen": "/ana/workflows" },
+    { "type": "link", "label": "運営へ", "go": "operations" }
+  ]
+}

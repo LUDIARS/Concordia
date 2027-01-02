@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "teams",
+  "title": "チーム",
+  "about": "本社のチームです。子会社のチームは、子会社の画面にあります。C++ 版の Cc では、動いているセッションと使用量の数は出ません。",
+  "needs": [
+    { "part": "team-list", "why": "どのチームが、いくつのリポジトリを持つかを見ます。" },
+    { "part": "team-create", "why": "足りないチームを作ります。" },
+    { "part": "team-numbers", "why": "チームごとの忙しさを見比べます。" }
+  ],
+  "body": [
+    {
+      "type": "part",
+      "part": "team-list",
+      "on": { "open": { "go": "team", "with": { "id": "{$event.id}" } }, "settings": { "go": "team-settings", "with": { "id": "{$event.id}" } } }
+    },
+    { "type": "part", "part": "team-create", "on": { "made": { "go": "team-settings", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "team-numbers" },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/teams" }] }
+  ]
+}

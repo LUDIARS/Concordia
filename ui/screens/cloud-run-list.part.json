@@ -1,0 +1,89 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "cloud-run-list",
+  "title": "クラウドへ出した仕事",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "runs": { "op": "cloud.runs", "input": { "session_id": "{$props.session}" } } },
+  "words": {
+    "cloudState": {
+      "submitted": "受け付けた",
+      "submission_unknown": "届いたか分からない",
+      "artifacts_verified": "成果物を回収して検査した",
+      "review_submitted": "Git で受け取り、審査へ出した",
+      "review_submission_unconfirmed": "Git で受け取ったが、審査に届いたか分からない"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "クラウドへ出した仕事",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "attemptId",
+          "empty": "まだありません。",
+          "title": "{attemptId}",
+          "badges": [{ "value": "{state|words:cloudState}", "tone": "accent" }],
+          "lines": [
+            "送り先 {targetId}",
+            {
+              "value": "クラウド側の番号 {receipt.remoteId??reconciliation.remoteId}",
+              "when": { "any": [{ "path": "receipt.remoteId", "empty": false }, { "path": "reconciliation.remoteId", "empty": false }] }
+            },
+            {
+              "value": "届いたか分かりません。送り直さず、提供元で確かめてください。",
+              "tone": "warn",
+              "when": [{ "path": "state", "is": "submission_unknown" }, { "path": "reconciliation", "empty": true }]
+            }
+          ],
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "verified", "empty": true },
+              "label": "成果物を回収する",
+              "op": "cloud.collect",
+              "input": { "session_id": "{$props.session}", "id": "{attemptId}" },
+              "done": "回収を頼みました。"
+            },
+            {
+              "type": "fold",
+              "when": [{ "path": "state", "is": "submission_unknown" }, { "path": "reconciliation", "empty": true }],
+              "title": "提供元の作業と照らす",
+              "body": [
+                {
+                  "type": "action",
+                  "label": "保存した依頼の中身で照らす",
+                  "op": "cloud.reconcile",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}" },
+                  "done": "照らしました。"
+                },
+                {
+                  "type": "form",
+                  "fields": [{ "name": "remoteId", "label": "提供元で確かめた作業の番号", "input": "text", "required": true, "max": 206 }],
+                  "submit": {
+                    "label": "この番号を記録する",
+                    "op": "cloud.reconcile",
+                    "input": { "session_id": "{$props.session}", "id": "{attemptId}" },
+                    "confirm": "依頼 {attemptId} を、提供元の作業 {$input.remoteId} と記録します。送り直しはしません。",
+                    "done": "記録しました。"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "list",
+              "when": { "path": "verified.artifacts", "empty": false },
+              "from": "verified.artifacts",
+              "key": "name",
+              "title": "{name}",
+              "body": [{ "type": "link", "label": "保存する", "screen": "/v1/delegation/cloud/runs/{$up.attemptId}/artifacts/{name}?session_id={$props.session}" }]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

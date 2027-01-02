@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "missions",
+  "title": "dots に任せる任務",
+  "about": "dots の依頼は AI の判断です。ここでの操作だけが、人の判断として残ります。",
+  "needs": [
+    { "part": "mission-requests", "why": "人の判断を待つ依頼を、承認・受け入れします。" },
+    { "part": "mission-list", "why": "どの任務が動いているかを見て、止めます。" },
+    { "part": "mission-create", "why": "新しい任務を dots に任せます。" }
+  ],
+  "own": true,
+  "body": [
+    { "type": "part", "part": "mission-requests" },
+    { "type": "part", "part": "mission-list" },
+    { "type": "part", "part": "mission-create" },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/management" }] }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "subsidiary-teams",
+ "title": "子会社のチーム",
+ "address": "/ui#subsidiary-teams",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"subsidiary-title","why":"どの子会社を見ているかを確かめます。"},{"part":"subsidiary-team-list","why":"子会社のチームと、既定のチームを見ます。"},{"part":"team-create","why":"子会社のチームを作ります。"}],
+ "parts": ["subsidiary-team-list","subsidiary-title","team-create"],
+ "reads": [
+  {
+   "op": "subsidiaries.get",
+   "level": "read",
+   "about": "子会社 1 件と、委託の写し・ロック・最近の依頼・チーム",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "subsidiary": {"type":"object","text":"組","required":true},
+    "subsidiary.default_team_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "subsidiary.display_name": {"type":"string","text":"文字","required":true},
+    "subsidiary.mode": {"type":"string","enum":["subsidiary","desk"],"text":"`subsidiary` `desk`","required":true},
+    "subsidiary.name": {"type":"string","text":"文字","required":true},
+    "teams[].id": {"type":"string","text":"文字","required":true},
+    "teams[].name": {"type":"string","text":"文字","required":true},
+    "teams[].slug": {"type":"string","text":"文字","required":true},
+    "teams[].suspended": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["子会社のチームはまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。","not_found":"見つかりません。"},
+   "parts": ["subsidiary-team-list","subsidiary-title"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "subsidiaries.update",
+   "level": "human",
+   "about": "子会社の設定を変える",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "default_team_id": {"type":["string","null"],"minLength":1,"maxLength":120,"required":false,"from":["{id}","null"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "invalid_body": "入れた中身の形が違います。",
+    "not_found": "見つかりません。",
+    "default_team_not_owned_by_subsidiary": "既定のチームには、この子会社のチームだけを選べます。"
+   },
+   "parts": ["subsidiary-team-list"]
+  },
+  {
+   "op": "teams.create",
+   "level": "human",
+   "about": "チームを作る",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「名前」"]},
+    "slug": {"type":"string","minLength":1,"maxLength":100,"description":"小文字の英数字と - だけの短い名前","required":true,"from":["入力欄「短い名前」"]},
+    "subsidiary_id": {"type":"string","minLength":1,"maxLength":120,"required":false,"from":["{$props.company??$props.none.skip}"]}
+   },
+   "confirm": true,
+   "output": {"team.id":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "invalid_team": "チームの中身の形が違います。短い名前は小文字の英数字と - だけです。",
+    "team_slug_taken": "その短い名前は、ほかのチームが使っています。",
+    "subsidiary_not_found": "子会社が見つかりません。"
+   },
+   "parts": ["team-create"]
+  }
+ ],
+ "links": ["#subsidiaries","#subsidiary","#subsidiary-notices","#subsidiary-people","#subsidiary-tasks","#team-settings","/subsidiaries"]
+}

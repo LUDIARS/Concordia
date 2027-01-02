@@ -1,0 +1,42 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-discord-relay",
+ "title": "Discord の中継",
+ "about": "決まったチャンネルの発言をサービスに回し、返事を元の発言への返信として出します。",
+ "address": "/ui#settings-discord-relay",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"discord-relay-targets","why":"どのチャンネルを、どのサービスに回すかを見ます。"}],
+ "parts": ["discord-relay-targets"],
+ "reads": [
+  {
+   "op": "discord-relay.targets",
+   "level": "read",
+   "about": "Discord の発言を回すサービス。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "targets[].channel_ids": {"type":"array","text":"文字の並び","required":true},
+    "targets[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "targets[].name": {"type":"string","text":"文字","required":true},
+    "targets[].relay_token_set": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["回す先はありません。設定の「Discord チャット中継 転送先」に登録すると出ます。"],
+   "errors": {"discord_chat_relay_unavailable":"この Cc では、Discord の中継を動かしていません。"},
+   "parts": ["discord-relay-targets"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "discord-relay.clear-token",
+   "level": "human",
+   "about": "サービスの中継トークンを消す",
+   "input": {"target":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{name}"]},"field":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["relay_token"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {},
+   "parts": ["discord-relay-targets"]
+  }
+ ],
+ "links": ["#settings","#settings-line","/settings"]
+}

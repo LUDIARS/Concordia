@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "use-case",
+  "title": "使い方 1 つを読む所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "one": { "op": "use-cases.get", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "use-case-edit", "with": { "use": "{$reads.one.use_case}" } }]
+}

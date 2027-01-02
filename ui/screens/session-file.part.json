@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-file",
+  "title": "付いたファイル 1 つを読む所",
+  "props": { "id": { "type": "text" }, "message": { "type": "text" }, "index": { "type": "text" } },
+  "reads": { "file": { "op": "session-talk.file", "input": { "id": "{$props.id}", "message": "{$props.message}", "index": "{$props.index}" } } },
+  "body": [{ "type": "part", "part": "session-file-view", "with": { "file": "{$reads.file}" } }, { "type": "link", "label": "画像と動画は、今の画面で見る", "screen": "/sessions/{$props.id}" }]
+}

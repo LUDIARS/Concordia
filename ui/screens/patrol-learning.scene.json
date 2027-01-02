@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "patrol-learning",
+  "title": "巡回の学びの記録",
+  "about": "C++ 版の Cc は巡回を動かさないので、学びの記録はありません。",
+  "state": { "id": "" },
+  "needs": [{ "part": "patrol-learning-log", "why": "会話から何を学び、決まりをどう変えたかを確かめます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "ルールへ戻る", "go": "rules" }] },
+    { "type": "text", "value": "ルールの画面から選んでください。", "tone": "soft", "when": { "path": "$state.id", "empty": true } },
+    { "type": "part", "part": "patrol-learning-log", "with": { "id": "{$state.id}" }, "when": { "path": "$state.id", "empty": false } }
+  ]
+}

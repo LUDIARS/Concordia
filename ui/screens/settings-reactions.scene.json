@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-reactions",
+  "title": "リアクションの作業",
+  "own": true,
+  "about": "Discord と Slack のリアクションや、絵文字だけの投稿で、作業を始めます。",
+  "needs": [{ "part": "reaction-state", "why": "動いているか、始められる人がいるかを見ます。" }, { "part": "reaction-policies", "why": "だれが、どこで始められるかを決めます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "設定へ戻る", "go": "settings" },
+        { "type": "link", "label": "リアクションの作業", "go": "settings-reactions" },
+        { "type": "link", "label": "絵文字と動き", "go": "settings-reaction-emoji" },
+        { "type": "link", "label": "絵文字とスキル", "go": "settings-reaction-skills" }
+      ]
+    },
+    { "type": "part", "part": "reaction-state" },
+    { "type": "section", "title": "動きごとの決まり", "body": [{ "type": "part", "part": "reaction-policies" }] }
+  ]
+}

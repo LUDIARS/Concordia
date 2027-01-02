@@ -1,0 +1,46 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "inject-manuals",
+ "title": "作業の手引き",
+ "about": "委託で始めるセッションに、作業の種類に合わせて渡す文です。種類は、ひな形の名前と題から決まります。",
+ "address": "/ui#inject-manuals",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"inject-manual-list","why":"種類ごとの仕事の進め方を直します。"}],
+ "parts": ["inject-manual-list"],
+ "reads": [
+  {
+   "op": "inject-manuals.list",
+   "level": "read",
+   "about": "作業の種類ごとに差し込む手引き",
+   "input": {},
+   "output": {
+    "manuals[].content": {"type":"string","text":"文字","required":true},
+    "manuals[].kind": {"type":"string","text":"文字","required":true},
+    "manuals[].updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true}
+   },
+   "empty": ["手引きはまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["inject-manual-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "inject-manuals.put",
+   "level": "human",
+   "about": "手引きを直す",
+   "input": {"content":{"type":"string","maxLength":32768,"required":true,"from":["入力欄「渡す文」"]},"kind":{"type":"string","minLength":1,"maxLength":40,"required":true,"from":["{kind}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "content_too_large": "文が長すぎます。短くしてください。"
+   },
+   "parts": ["inject-manual-list"]
+  }
+ ],
+ "links": ["#harness-rules","#inject-sources","#use-cases"]
+}

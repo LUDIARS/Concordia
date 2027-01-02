@@ -1,0 +1,169 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "org-budget-people",
+ "title": "人ごとの AI の予算",
+ "about": "C++ 版の Cc では、会社と人ごとの予算は作らない決まりなので、この画面は動きません。",
+ "address": "/ui#org-budget-people",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"budget-find-person","why":"本人に残りを聞かれた時に、その人の行を探します。"},{"part":"budget-people","why":"人ごとの上限を直し、確認した人に印を付けます。"}],
+ "parts": ["budget-find-person","budget-people","budget-person","budget-person-form","budget-usage"],
+ "reads": [],
+ "acts": [
+  {
+   "op": "budget.find-person",
+   "level": "human",
+   "about": "Discord か Slack の ID で依頼者を探す。ID はどこにも残さない",
+   "planned": {"route":"POST /v1/admin/budgets/people/lookup","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {"platform":{"type":"string","enum":["discord","slack"],"required":true,"from":["入力欄「入口」"]},"requester_id":{"type":"string","maxLength":64,"required":true,"from":["入力欄「ID」"]}},
+   "confirm": false,
+   "output": {
+    "missing_versions": {"type":"array","text":"整数の並び","required":true},
+    "people": {"type":"array","text":"並び","required":true},
+    "people[].display_name": {"type":"string","text":"文字","required":true},
+    "people[].id": {"type":"string","text":"文字","required":true},
+    "people[].last_used_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "people[].limits.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].limits.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].limits.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].limits.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].limits.session.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].limits.session.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].link_count": {"type":"integer","text":"整数","required":true},
+    "people[].override": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "people[].override.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].override.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].override.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].override.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].override.session.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].override.session.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].tell": {"type":"string","text":"文字","required":true},
+    "people[].usage.day.reserved.usd": {"type":"number","text":"数","required":true},
+    "people[].usage.day.settled.turns": {"type":"integer","text":"整数","required":true},
+    "people[].usage.day.settled.usd": {"type":"number","text":"数","required":true},
+    "people[].usage.month.reserved.usd": {"type":"number","text":"数","required":true},
+    "people[].usage.month.settled.turns": {"type":"integer","text":"整数","required":true},
+    "people[].usage.month.settled.usd": {"type":"number","text":"数","required":true},
+    "people[].verified": {"type":"boolean","text":"真偽","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["budget-find-person"]
+  },
+  {
+   "op": "budget.set-person",
+   "level": "human",
+   "about": "依頼者の上書きの上限・確認済みの印・表示名を変える。override は {day, month, session} か空で、中はどれも {usd, turns}",
+   "planned": {"route":"PUT /v1/admin/budgets/people/:id/limits","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {
+    "id": {"type":"string","required":true,"from":["{$props.person.id}"]},
+    "verified": {"type":"boolean","required":false,"from":["true","false"]},
+    "reason": {"type":"string","maxLength":500,"required":false,"from":["確認済みにした","新しい依頼者に戻した","{$state.reason}"]},
+    "display_name": {"type":"string","maxLength":100,"required":false,"from":["入力欄「表示名」"]},
+    "override": {
+     "required": false,
+     "from": [
+      "{\"day\":{\"usd\":\"{$state.dayUsd??$props.none.empty|num}\",\"turns\":\"{$state.dayTurns??$props.none.empty|num}\"},\"month\":{\"usd\":\"{$state.monthUsd??$props.none.empty|num}\",\"turns\":\"{$state.monthTurns??$props.none.empty|num}\"},\"session\":{\"usd\":\"{$state.sessionUsd??$props.none.empty|num}\",\"turns\":\"{$state.sessionTurns??$props.none.empty|num}\"}}",
+      "{$props.none.empty}"
+     ]
+    }
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","person_not_found":"その人の行は見つかりません。"},
+   "parts": ["budget-person","budget-person-form"]
+  },
+  {
+   "op": "budget.person-links",
+   "level": "human",
+   "about": "依頼者にひも付いた入口と鍵の版。ID は出ない",
+   "planned": {"route":"GET /v1/admin/budgets/people/:id/links","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {"id":{"type":"string","required":true,"from":["{$props.person.id}"]}},
+   "confirm": false,
+   "output": {
+    "links[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "links[].id": {"type":"string","text":"文字","required":true},
+    "links[].key_version": {"type":"integer","text":"整数","required":true},
+    "links[].platform": {"type":"string","enum":["discord","slack"],"text":"`discord` `slack`","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","person_not_found":"その人の行は見つかりません。"},
+   "parts": ["budget-person"]
+  },
+  {
+   "op": "budget.split-link",
+   "level": "human",
+   "about": "ひも付けを 1 つ、新しい行へ分ける",
+   "planned": {"route":"POST /v1/admin/budgets/people/:id/links/:link_id/split","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {
+    "id": {"type":"string","required":true,"from":["{$props.person.id}"]},
+    "link_id": {"type":"string","required":true,"from":["{id}"]},
+    "reason": {"type":"string","maxLength":500,"required":false,"from":["ひも付けを分けた"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","person_not_found":"その人の行は見つかりません。"},
+   "parts": ["budget-person"]
+  },
+  {
+   "op": "budget.people",
+   "level": "human",
+   "about": "依頼者ごとの AI の上限と使った分",
+   "planned": {"route":"GET /v1/admin/budgets/people","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {
+    "company_id": {"type":"string","required":false,"from":["{$state.company??$props.none.skip}"]},
+    "limit": {"type":"integer","required":false,"from":["50"]},
+    "offset": {"type":"integer","required":false,"from":["{$state.from|num}"]}
+   },
+   "confirm": false,
+   "output": {
+    "people": {"type":"array","text":"並び","required":true},
+    "people[].company_name": {"type":"string","text":"文字","required":true},
+    "people[].display_name": {"type":"string","text":"文字","required":true},
+    "people[].id": {"type":"string","text":"文字","required":true},
+    "people[].last_used_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "people[].limits.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].limits.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].limits.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].limits.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].limits.session.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].limits.session.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].link_count": {"type":"integer","text":"整数","required":true},
+    "people[].override": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "people[].override.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].override.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].override.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].override.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].override.session.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "people[].override.session.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "people[].tell": {"type":"string","text":"文字","required":true},
+    "people[].usage.day.reserved.usd": {"type":"number","text":"数","required":true},
+    "people[].usage.day.settled.turns": {"type":"integer","text":"整数","required":true},
+    "people[].usage.day.settled.usd": {"type":"number","text":"数","required":true},
+    "people[].usage.month.reserved.usd": {"type":"number","text":"数","required":true},
+    "people[].usage.month.settled.turns": {"type":"integer","text":"整数","required":true},
+    "people[].usage.month.settled.usd": {"type":"number","text":"数","required":true},
+    "people[].verified": {"type":"boolean","text":"真偽","required":true},
+    "total": {"type":"integer","text":"整数","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "note": "tell は、本人へ伝える文 (割合だけで、金額は入れない)。今は画面が計算しているが、宣言は計算を書けないので、口が返す。",
+   "parts": ["budget-people"]
+  },
+  {
+   "op": "budget.merge-people",
+   "level": "human",
+   "about": "同じ人の 2 つの行を 1 つにまとめる",
+   "planned": {"route":"POST /v1/admin/budgets/people/merge","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {
+    "from": {"type":"string","required":true,"from":["入力欄「まとめる元」"]},
+    "into": {"type":"string","required":true,"from":["入力欄「まとめる先」"]},
+    "reason": {"type":"string","maxLength":500,"required":false,"from":["入力欄「理由」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","person_not_found":"その人の行は見つかりません。"},
+   "parts": ["budget-people"]
+  }
+ ],
+ "links": ["#org-budget","#org-budget-companies","#org-budget-keys","#org-budget-records","/org-budget"]
+}

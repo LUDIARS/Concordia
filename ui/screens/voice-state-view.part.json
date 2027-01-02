@@ -1,0 +1,33 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "voice-state-view",
+  "title": "イオの様子",
+  "props": { "io": { "type": "object" } },
+  "words": {
+    "face": { "sleeping": "眠っています", "listening": "聞いています", "thinking": "考えています", "speaking": "話しています", "confirming": "確かめています", "unavailable": "使えません" },
+    "faceTone": { "sleeping": "soft", "listening": "good", "thinking": "accent", "speaking": "accent", "confirming": "warn", "unavailable": "bad" },
+    "persona": { "histrio": "Histrio の人格", "fallback": "いつもの口調" },
+    "audio": { "device": "イオの機械のマイクとスピーカー", "remote": "この画面のマイクとスピーカー" }
+  },
+  "body": [
+    { "type": "text", "tone": "{$props.io.avatar|words:faceTone}", "value": "{$props.io.avatar|words:face}" },
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "声の出入り", "value": "{$props.io.audio_source|words:audio}" },
+        { "label": "呼びかけ", "value": "{$props.io.wake_names|join}" },
+        { "label": "人柄", "value": "{$props.io.persona.source|words:persona}" }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "確かめている依頼",
+      "when": [{ "path": "$props.io.avatar", "is": "confirming" }, { "path": "$props.io.proposal_id", "empty": false }],
+      "body": [
+        { "type": "text", "value": "イオが、読み上げた依頼を出そうとしています。" },
+        { "type": "action", "label": "出さない", "op": "io.cancel", "input": { "id": "{$props.io.proposal_id}" }, "done": "出しませんでした。", "screen": "/voice" }
+      ]
+    }
+  ]
+}

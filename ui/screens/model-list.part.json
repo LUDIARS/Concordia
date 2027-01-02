@@ -1,0 +1,76 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "model-list",
+  "title": "AI に渡せるモデルの一覧",
+  "reads": { "models": { "op": "models.list", "input": { "all": "1" } } },
+  "state": { "provider": "" },
+  "words": {
+    "provider": { "any": "どれでも", "claude": "Claude", "codex": "Codex", "gemini": "Gemini", "grok": "Grok", "gemma4-12": "Gemma" },
+    "active": { "true": "選べる", "false": "選べない" },
+    "activeTone": { "true": "good", "false": "soft" }
+  },
+  "body": [
+    {
+      "type": "filter",
+      "state": "provider",
+      "label": "AI",
+      "as": "select",
+      "all": "すべて",
+      "options": [
+        { "value": "any", "label": "どれでも" },
+        { "value": "claude", "label": "Claude" },
+        { "value": "codex", "label": "Codex" },
+        { "value": "gemini", "label": "Gemini" },
+        { "value": "grok", "label": "Grok" },
+        { "value": "gemma4-12", "label": "Gemma" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.models.models",
+      "key": "id",
+      "title": "{label??model_id}",
+      "where": { "path": "provider", "is": "{$state.provider}" },
+      "sort": [{ "by": "provider" }, { "by": "sort_order" }],
+      "empty": "モデルはまだありません。",
+      "badges": [{ "value": "{provider|words:provider}" }, { "value": "{is_active|words:active}", "tone": "{is_active|words:activeTone}" }],
+      "lines": ["渡す名前 {model_id}、並び順 {sort_order}"],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "is_active", "is": true },
+              "label": "選べないようにする",
+              "op": "models.update",
+              "input": { "id": "{id}", "is_active": false },
+              "done": "選べないようにしました。",
+              "screen": "/settings"
+            },
+            {
+              "type": "action",
+              "when": { "path": "is_active", "is": false },
+              "label": "選べるようにする",
+              "op": "models.update",
+              "input": { "id": "{id}", "is_active": true },
+              "done": "選べるようにしました。",
+              "screen": "/settings"
+            },
+            {
+              "type": "action",
+              "label": "消す",
+              "op": "models.remove",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "モデル {model_id} を一覧から消します。",
+              "done": "消しました。",
+              "screen": "/settings"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

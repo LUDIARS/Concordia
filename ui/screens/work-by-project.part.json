@@ -1,0 +1,57 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "work-by-project",
+  "title": "プロジェクトごとの作業と走行",
+  "emits": { "open": ["id"] },
+  "reads": { "work": { "op": "work.repos" } },
+  "words": {
+    "runState": { "active": "動いている", "blocked": "止まっている", "lost": "途絶えた" },
+    "runTone": { "active": "good", "blocked": "bad", "lost": "warn" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.work.repos",
+      "key": "name",
+      "empty": "報告された作業はまだありません。",
+      "badges": [
+        { "value": "作業中 {work_counts.active}", "tone": "good", "when": { "path": "work_counts.active", "not": 0 } },
+        { "value": "待ち {work_counts.waiting}", "tone": "warn", "when": { "path": "work_counts.waiting", "not": 0 } },
+        { "value": "止まり {work_counts.blocked}", "tone": "bad", "when": { "path": "work_counts.blocked", "not": 0 } },
+        { "value": "不明 {work_counts.unknown}", "tone": "soft", "when": { "path": "work_counts.unknown", "not": 0 } },
+        { "value": "終わり {work_counts.done}", "tone": "soft", "when": { "path": "work_counts.done", "not": 0 } },
+        { "value": "別の作業フォルダ", "when": { "path": "is_worktree", "is": true } },
+        { "value": "もとの枝に戻していない", "tone": "bad", "when": { "path": "on_default_branch", "is": false } }
+      ],
+      "lines": [
+        { "value": "枝 {branch}", "when": { "path": "branch", "empty": false } },
+        { "value": "枝から外れた所にいる", "tone": "warn", "when": { "path": "detached", "is": true } },
+        { "value": "最後の動き {updated_at|seconds|datetime}", "when": { "path": "updated_at", "empty": false } },
+        { "value": "読めません: {error}", "tone": "bad", "when": { "path": "error", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "list",
+          "from": "worktrees",
+          "key": "path",
+          "when": { "path": "worktrees", "empty": false },
+          "where": { "path": "is_main", "is": false },
+          "lines": ["{path}"],
+          "title": "{branch|or:枝なし}"
+        },
+        {
+          "type": "list",
+          "from": "sessions",
+          "key": "id",
+          "when": { "path": "sessions", "empty": false },
+          "badges": [{ "value": "{status|words:runState}", "tone": "{status|words:runTone}" }],
+          "lines": [{ "value": "枝 {branch}", "when": { "path": "branch", "empty": false } }],
+          "body": [{ "type": "link", "label": "この走行を見る", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{current_task|or:作業の中身は不明}"
+        }
+      ],
+      "title": "{name}"
+    }
+  ]
+}

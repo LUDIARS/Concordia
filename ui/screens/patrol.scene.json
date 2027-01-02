@@ -1,0 +1,24 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "patrol",
+  "title": "巡回の素材と知識",
+  "own": true,
+  "about": "巡回が話題を選ぶ元です。C++ 版の Cc は巡回を動かさないので、ここは動きません。",
+  "needs": [{ "part": "patrol-sources", "why": "投稿されない時に、素材が取れているかを見ます。" }, { "part": "patrol-knowledge", "why": "文の元になる知識が新しいかを見ます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "ルール", "go": "rules" },
+        { "type": "link", "label": "ルールを足す", "go": "rule-new" },
+        { "type": "link", "label": "直した記録", "go": "rule-log" },
+        { "type": "link", "label": "巡回の素材と知識", "go": "patrol" },
+        { "type": "link", "label": "巡回の走った記録", "go": "patrol-runs" },
+        { "type": "link", "label": "子会社の初めの決まり", "go": "patrol-defaults" }
+      ]
+    },
+    { "type": "section", "title": "素材を取る所", "body": [{ "type": "part", "part": "patrol-sources" }] },
+    { "type": "section", "title": "知識", "body": [{ "type": "part", "part": "patrol-knowledge" }] }
+  ]
+}

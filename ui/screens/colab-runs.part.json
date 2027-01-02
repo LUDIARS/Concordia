@@ -1,0 +1,151 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "colab-runs",
+  "title": "Colab で動かした仕事",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "runs": { "op": "cloud-colab.runs", "input": { "session_id": "{$props.session}" } } },
+  "words": {
+    "terminal": { "unknown": "不明", "running": "動いている", "succeeded": "終わった", "failed": "できなかった", "cancelled": "止めた" },
+    "terminalTone": { "unknown": "warn", "running": "accent", "succeeded": "good", "failed": "bad", "cancelled": "soft" },
+    "quality": { "pending": "まだ見ていない", "accepted": "合格", "rejected": "不合格" },
+    "colabReason": {
+      "cloud_colab_site_not_registered": "本社の Excubitor に拠点が登録されていません。",
+      "cloud_colab_site_mesh_not_ready": "拠点の間の認証の設定を確かめてください。",
+      "cloud_colab_site_unreachable": "拠点につながりません。Excubitor の接続と、拠点の間の認証を確かめてください。",
+      "cloud_colab_site_cli_unready": "拠点で、Colab の道具のログインと接続を確かめてください。",
+      "cloud_colab_site_busy": "拠点で同時に動かせる数を使い切っています。",
+      "cloud_colab_site_program_mismatch": "拠点に登録したプログラムの番号、版、GPU を確かめてください。",
+      "cloud_colab_site_start_refused": "拠点が断りました。動かす人、期限、拠点の設定を確かめてください。",
+      "cloud_colab_credentials_unavailable": "成果を確かめるための資格が設定されていません。",
+      "cloud_colab_site_submission_unknown": "拠点に届いたか分かりません。送り直さず、持ち主が拠点で確かめてください。",
+      "cloud_colab_site_stop_unconfirmed": "拠点で止まったかを確かめられません。",
+      "cloud_colab_site_observation_unavailable": "拠点の様子を読めません。"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "動かした仕事",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "attemptId",
+          "empty": "まだありません。",
+          "title": "{attemptId}",
+          "badges": [
+            { "value": "{providerTerminal|words:terminal}", "tone": "{providerTerminal|words:terminalTone}" },
+            { "value": "品質: {qualityAcceptance|words:quality}" },
+            { "value": "資源は空いた", "tone": "soft", "when": { "path": "resourceRelease", "is": "released" } },
+            { "value": "資源が空いたか分からない", "tone": "warn", "when": { "path": "resourceRelease", "not": "released" } }
+          ],
+          "lines": [
+            "実行先 {targetId}、止める期限 {siteDeadlineAt??deadlineAt|datetime}",
+            { "value": "止めたわけ: {stopReason}", "when": { "path": "stopReason", "empty": false } },
+            { "value": "止めるように頼みました。確認を待っています。", "when": [{ "path": "stopProgress", "is": "requested" }, { "path": "resourceRelease", "not": "released" }] },
+            { "value": "拠点で、止まったことと資源が空いたことを確かめました。", "when": { "path": "stopProgress", "is": "confirmed" } },
+            { "value": "資源が空いたかを確かめられません。Colab の管理画面を見てください。", "tone": "bad", "when": { "path": "sitePhase", "is": "release_unknown" } },
+            { "value": "{error|words:colabReason}", "tone": "warn", "when": { "path": "error", "empty": false } },
+            {
+              "value": "照らすための番号 {receipt.requestId}",
+              "when": [{ "path": "error", "is": "cloud_colab_site_submission_unknown" }, { "path": "receipt.requestId", "empty": false }]
+            },
+            { "value": "終了コード {workerReport.exitCode}", "when": { "path": "workerReport", "empty": false } },
+            {
+              "value": "試験 {workerReport.tests.total} 件、失敗 {workerReport.tests.failed} 件、飛ばした物 {workerReport.tests.skipped} 件",
+              "when": { "path": "workerReport.tests", "empty": false }
+            }
+          ],
+          "body": [
+            {
+              "type": "table",
+              "when": { "path": "workerReport.metrics", "empty": false },
+              "from": "workerReport.metrics",
+              "key": "name",
+              "columns": [{ "label": "測った物", "value": "{name}" }, { "label": "値", "value": "{value|number}" }]
+            },
+            {
+              "type": "list",
+              "when": { "path": "artifactVerification.checkpoints", "empty": false },
+              "from": "artifactVerification.checkpoints",
+              "key": "name",
+              "title": "{name}",
+              "lines": ["SHA-256 {sha256}"],
+              "body": [{ "type": "link", "label": "開く", "to": "{uri}" }]
+            },
+            {
+              "type": "table",
+              "when": { "path": "artifactVerification.siteFiles", "empty": false },
+              "from": "artifactVerification.siteFiles",
+              "key": "name",
+              "columns": [
+                { "label": "拠点にあるファイル", "value": "{name}" },
+                { "label": "大きさ", "value": "{bytes|number} バイト" },
+                { "label": "SHA-256", "value": "{sha256}" }
+              ]
+            },
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": [
+                    { "path": "resourceRelease", "not": "released" },
+                    { "path": "stopReason", "empty": true },
+                    { "path": "stopProgress", "not": "requested" }
+                  ],
+                  "label": "止めるように頼む",
+                  "op": "cloud-colab.stop",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}" },
+                  "look": "danger",
+                  "confirm": "依頼 {attemptId} の実行を止めるように頼みます。途中の結果は残らないことがあります。",
+                  "done": "頼みました。"
+                },
+                {
+                  "type": "action",
+                  "when": [
+                    { "path": "resourceRelease", "is": "released" },
+                    { "path": "artifactVerification", "empty": true },
+                    { "any": [{ "path": "workerReport", "empty": false }, { "path": "canCollectSite", "is": true }] }
+                  ],
+                  "label": "成果を確かめる",
+                  "op": "cloud-colab.collect",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}" },
+                  "done": "確かめました。"
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "when": [
+                { "path": "resourceRelease", "is": "released" },
+                { "path": "artifactVerification", "empty": false },
+                { "path": "qualityAcceptance", "is": "pending" }
+              ],
+              "body": [
+                {
+                  "type": "action",
+                  "label": "合格にする",
+                  "op": "cloud-colab.quality",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}", "quality": "accepted" },
+                  "confirm": "依頼 {attemptId} の成果を合格にします。",
+                  "done": "合格にしました。"
+                },
+                {
+                  "type": "action",
+                  "label": "不合格にする",
+                  "op": "cloud-colab.quality",
+                  "input": { "session_id": "{$props.session}", "id": "{attemptId}", "quality": "rejected" },
+                  "confirm": "依頼 {attemptId} の成果を不合格にします。",
+                  "done": "不合格にしました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

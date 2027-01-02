@@ -1,0 +1,90 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "workflow-list",
+  "title": "画面で作ったワークフローの一覧",
+  "own": true,
+  "emits": { "open": ["uid"] },
+  "reads": { "all": { "op": "ana.workflows" } },
+  "state": { "project": "", "find": "" },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "project",
+          "label": "プロジェクト",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.all.workflows", "value": "{project}" }
+        },
+        { "type": "filter", "state": "find", "label": "文字で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.all.workflows",
+      "key": "uid",
+      "where": [
+        { "path": "project", "is": "{$state.project}" },
+        { "any": [{ "path": "title", "has": "{$state.find}" }, { "path": "group", "has": "{$state.find}" }] }
+      ],
+      "group": { "by": "{group}", "title": "{group}" },
+      "empty": "ワークフローはまだありません。",
+      "badges": [
+        { "value": "動かせる版なし", "tone": "soft", "when": { "path": "active", "is": 0 } },
+        { "value": "動かせる 版 {active}", "tone": "good", "when": [{ "path": "active", "not": 0 }, { "path": "startable", "is": true }] },
+        { "value": "いまは動かせない 版 {active}", "tone": "bad", "when": [{ "path": "active", "not": 0 }, { "path": "startable", "is": false }] }
+      ],
+      "lines": [
+        "{project}、いちばん新しい版 {latest}、{updatedAt|datetime}",
+        { "value": "次は {nextAt|datetime} に始まる", "tone": "plain", "when": { "path": "nextAt", "empty": false } },
+        { "value": "{scheduleNote}", "tone": "warn", "when": { "path": "scheduleNote", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "list",
+          "from": "problems",
+          "key": "path",
+          "when": { "path": "problems", "empty": false },
+          "badges": [{ "value": "直す所", "tone": "bad" }],
+          "title": "{message}"
+        },
+        {
+          "type": "list",
+          "from": "notices",
+          "key": "path",
+          "when": { "path": "notices", "empty": false },
+          "badges": [{ "value": "注意", "tone": "warn" }],
+          "title": "{message}"
+        },
+        {
+          "type": "fold",
+          "title": "だれが何をするか",
+          "body": [
+            {
+              "type": "list",
+              "from": "steps",
+              "key": "id",
+              "empty": "工程はありません。",
+              "lines": [
+                {
+                  "value": [
+                    { "when": { "path": "agent", "empty": false }, "value": "{agent} に頼む" },
+                    { "when": [{ "path": "asks", "empty": false }, { "path": "role", "empty": false }], "value": "{role} が許した後に、サービスに頼む" },
+                    { "when": { "path": "asks", "empty": false }, "value": "サービスに頼む" },
+                    "{role} が決める"
+                  ]
+                }
+              ],
+              "title": "{text}"
+            }
+          ]
+        },
+        { "type": "link", "label": "版を見る、始める", "emit": { "event": "open", "with": { "uid": "{uid}" } } }
+      ],
+      "title": "{title}"
+    }
+  ]
+}

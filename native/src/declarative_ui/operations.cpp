@@ -16,7 +16,8 @@ Json shape_of(const std::vector<interfaces::Field>& fields) {
 	Json required = Json::array();
 	for (const auto& field : fields) {
 		auto schema = field.schema;
-		if (schema.contains("type") && schema.at("type").is_array()) schema.erase("type");	//中を口の側で検査する値。書式は型を 1 つしか書けない
+		//中を口の側で検査する値。書式が書けるのは、型 1 つか、それと null の組だけ
+		if (schema.contains("type") && schema.at("type").is_array() && schema.at("type").back() != "null") schema.erase("type");
 		properties[field.name] = std::move(schema);
 		if (field.required) required.push_back(field.name);
 	}

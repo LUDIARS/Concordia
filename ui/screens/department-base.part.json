@@ -1,0 +1,50 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-base",
+  "title": "部署の名前と使い方",
+  "own": true,
+  "props": { "department": { "type": "object", "about": "departments.get の department" }, "uses": { "type": "list", "about": "use-cases.list の use_cases" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.department.name}",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "text", "when": { "path": "$props.department.archived", "is": true }, "value": "廃止した部署です。", "tone": "warn" },
+            {
+              "type": "text",
+              "value": [
+                { "when": { "path": "$props.department.is_default", "is": true }, "value": "既定の部署なので、Session のフォーラムを使います。" },
+                { "when": { "path": "$props.department.discord_forum_id", "empty": false }, "value": "Discord のフォーラムは作成済みです。" },
+                "Discord のフォーラムは、次の反映で Bot が作ります。"
+              ],
+              "tone": "soft"
+            }
+          ]
+        },
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100, "value": "{$props.department.name}" },
+            { "name": "slug", "label": "短い名前", "input": "text", "required": true, "max": 100, "value": "{$props.department.slug}", "hint": "小文字の英数字と - だけ" },
+            { "name": "description", "label": "説明", "input": "textarea", "max": 2000, "value": "{$props.department.description}", "blank": "" },
+            { "name": "sort_order", "label": "並び順", "input": "number", "value": "{$props.department.sort_order}", "hint": "小さい順に並びます" },
+            {
+              "name": "use_case_id",
+              "label": "使い方",
+              "input": "select",
+              "value": "{$props.department.use_case_id}",
+              "blank": null,
+              "optionsFrom": { "from": "$props.uses", "value": "{id}", "label": "{name} ({format_name})" }
+            },
+            { "name": "is_default", "label": "この会社の既定の部署にする", "input": "checkbox", "value": "{$props.department.is_default}", "hint": "部署を決めずに始めた相談が、ここに入ります" }
+          ],
+          "submit": { "label": "保存する", "op": "departments.update", "input": { "id": "{$props.department.id}" }, "look": "main", "done": "保存しました。" }
+        }
+      ]
+    }
+  ]
+}

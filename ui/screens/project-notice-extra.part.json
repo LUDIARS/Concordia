@@ -1,0 +1,132 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-notice-extra",
+  "title": "配備の知らせの、ほかの送り先",
+  "own": true,
+  "props": { "entry": { "type": "object", "about": "projects.settings の entries の 1 件" } },
+  "state": { "to": "none" },
+  "words": { "kind": { "discord": "Discord", "slack": "Slack", "cc-channel": "Cc の知らせのチャンネル" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "配備の知らせの、ほかの送り先",
+      "body": [
+        {
+          "type": "list",
+          "from": "$props.entry.deploy_notify",
+          "key": "target",
+          "empty": "ほかの送り先はありません。",
+          "title": "{kind|words:kind}",
+          "lines": [{ "value": "名前 {target}", "when": { "path": "target", "empty": false } }]
+        },
+        {
+          "type": "fold",
+          "title": "ほかの送り先を変える",
+          "body": [
+            {
+              "type": "filter",
+              "state": "to",
+              "label": "送り先",
+              "as": "select",
+              "options": [
+                { "value": "none", "label": "どこにも足さない" },
+                { "value": "d", "label": "Discord" },
+                { "value": "s", "label": "Slack" },
+                { "value": "ds", "label": "Discord と Slack" },
+                { "value": "c", "label": "Cc の知らせのチャンネル" },
+                { "value": "dc", "label": "Discord と Cc の知らせのチャンネル" },
+                { "value": "sc", "label": "Slack と Cc の知らせのチャンネル" },
+                { "value": "dsc", "label": "Discord と Slack と Cc の知らせのチャンネル" }
+              ]
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "none" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": { "target": "{$props.entry.code}", "deploy_notify": [] },
+              "look": "main",
+              "confirm": "ほかの送り先を「どこにも足さない」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "d" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": { "target": "{$props.entry.code}", "deploy_notify": [{ "kind": "discord", "target": "discord" }] },
+              "look": "main",
+              "confirm": "ほかの送り先を「Discord」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "s" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": { "target": "{$props.entry.code}", "deploy_notify": [{ "kind": "slack", "target": "slack" }] },
+              "look": "main",
+              "confirm": "ほかの送り先を「Slack」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "ds" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": { "target": "{$props.entry.code}", "deploy_notify": [{ "kind": "discord", "target": "discord" }, { "kind": "slack", "target": "slack" }] },
+              "look": "main",
+              "confirm": "ほかの送り先を「Discord と Slack」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "c" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": { "target": "{$props.entry.code}", "deploy_notify": [{ "kind": "cc-channel", "target": "" }] },
+              "look": "main",
+              "confirm": "ほかの送り先を「Cc の知らせのチャンネル」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "dc" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": { "target": "{$props.entry.code}", "deploy_notify": [{ "kind": "discord", "target": "discord" }, { "kind": "cc-channel", "target": "" }] },
+              "look": "main",
+              "confirm": "ほかの送り先を「Discord と Cc の知らせのチャンネル」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "sc" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": { "target": "{$props.entry.code}", "deploy_notify": [{ "kind": "slack", "target": "slack" }, { "kind": "cc-channel", "target": "" }] },
+              "look": "main",
+              "confirm": "ほかの送り先を「Slack と Cc の知らせのチャンネル」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.to", "is": "dsc" },
+              "label": "ほかの送り先を置き換える",
+              "op": "projects.update",
+              "input": {
+                "target": "{$props.entry.code}",
+                "deploy_notify": [{ "kind": "discord", "target": "discord" }, { "kind": "slack", "target": "slack" }, { "kind": "cc-channel", "target": "" }]
+              },
+              "look": "main",
+              "confirm": "ほかの送り先を「Discord と Slack と Cc の知らせのチャンネル」に置き換えます。前の名前の送り先は外れます。",
+              "done": "置き換えました。"
+            },
+            { "type": "text", "value": "送り先の URL は、設定の「デプロイ通知」で決めます。配備の知らせを止めていると、ここへも送りません。", "tone": "soft" }
+          ]
+        }
+      ]
+    }
+  ]
+}

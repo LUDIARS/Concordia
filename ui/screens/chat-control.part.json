@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-control",
+  "title": "セッションを止める・終える所",
+  "about": "送る物の番号 (request_id) は、前に行った時の番号 (mark) か、まだ無ければ読んだ会話の印から作る。同じ物を 2 度送らないため。",
+  "own": true,
+  "props": { "site": { "type": "text" }, "run": { "type": "text" }, "mark": { "type": "text", "default": "" }, "turn": { "type": "text", "default": "" } },
+  "emits": { "sent": ["request", "mark"] },
+  "reads": { "talk": { "op": "chat.talk", "input": { "site": "{$props.site}", "run": "{$props.run}", "after": "{$props.turn}" } } },
+  "body": [
+    {
+      "type": "row",
+      "when": { "path": "$reads.talk.status", "is": "live" },
+      "body": [
+        {
+          "type": "action",
+          "label": "今の作業を止める",
+          "op": "chat.control",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "ui-{$props.mark??$reads.talk.cursor}", "action": "interrupt" },
+          "confirm": "AI がいましている作業を止めます。セッションは残るので、続けて話せます。",
+          "done": "止めるように送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "label": "セッションを終える",
+          "op": "chat.control",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "ui-{$props.mark??$reads.talk.cursor}", "action": "end" },
+          "look": "danger",
+          "confirm": "このセッションを終えます。途中の作業は止まり、元に戻せません。",
+          "done": "終えるように送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        }
+      ]
+    }
+  ]
+}

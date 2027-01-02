@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-usage-lines",
+  "title": "チーム 1 つの使用量",
+  "props": { "team": { "type": "text" } },
+  "reads": { "team": { "op": "usage.by-team", "input": { "team_id": "{$props.team}", "bucket": 3600 } } },
+  "body": [
+    {
+      "type": "custom",
+      "draw": "lines",
+      "with": { "rows": "{$reads.team.points}", "time": "at", "value": "cost_tokens", "unit": " トークン", "label": "チームの使用量" },
+      "when": { "path": "$reads.team.points", "empty": false }
+    },
+    {
+      "type": "table",
+      "from": "$reads.team.points",
+      "key": "at",
+      "sort": [{ "by": "at", "down": true }],
+      "limit": 24,
+      "empty": "このチームの使用量の記録は、まだありません。",
+      "columns": [{ "label": "時刻", "value": "{at|datetime}" }, { "label": "使ったトークン", "value": "{cost_tokens|number}" }]
+    }
+  ]
+}

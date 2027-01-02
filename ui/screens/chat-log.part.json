@@ -1,0 +1,53 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-log",
+  "title": "会話の文",
+  "own": true,
+  "props": { "site": { "type": "text" }, "run": { "type": "text" }, "mark": { "type": "text", "default": "" }, "turn": { "type": "text", "default": "" } },
+  "emits": { "sent": ["request", "mark"], "again": [] },
+  "reads": { "talk": { "op": "chat.talk", "input": { "site": "{$props.site}", "run": "{$props.run}", "after": "{$props.turn}" } } },
+  "words": {
+    "closed": { "ended": "このセッションは終わりました。", "not_found": "このセッションは、もう Nexus にありません。", "not_owner": "自分のセッションではないので、見られません。", "not_supported": "この Nexus は、会話に対応していません。" },
+    "role": { "user": "あなた", "assistant": "AI", "thinking": "AI の考え", "tool": "道具", "task": "作業", "question": "質問", "permission": "許可の確認", "system": "お知らせ" },
+    "roleTone": { "question": "warn", "permission": "bad" }
+  },
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "いま読み直す", "emit": { "event": "again" } }, { "type": "text", "value": "文は 30 秒ごとに読み直します。", "tone": "soft" }] },
+    { "type": "text", "when": { "path": "$reads.talk.status", "is": "connecting" }, "tone": "warn", "value": "Nexus につないでいます。少し待って、読み直してください。" },
+    { "type": "text", "when": { "path": "$reads.talk.status", "is": "unsupported" }, "tone": "warn", "value": "この Nexus は、会話に対応していません。" },
+    {
+      "type": "text",
+      "when": { "path": "$reads.talk.status", "is": "closed" },
+      "tone": "warn",
+      "value": [
+        { "when": { "path": "$reads.talk.closed_reason", "in": ["ended", "not_found", "not_owner", "not_supported"] }, "value": "{$reads.talk.closed_reason|words:closed}" },
+        "この会話は閉じています。"
+      ]
+    },
+    { "type": "text", "when": { "path": "$reads.talk.truncated", "is": true }, "value": "これより前の文は、Nexus の画面で見られます。", "tone": "soft" },
+    {
+      "type": "list",
+      "from": "$reads.talk.messages",
+      "key": "id",
+      "sort": [{ "by": "seq" }],
+      "limit": 400,
+      "empty": "まだ文がありません。",
+      "title": "{role|words:role}",
+      "badges": [
+        { "value": "失敗", "tone": "bad", "when": { "path": "tool.ok", "is": false } },
+        { "value": "答えを待っています", "tone": "warn", "when": { "path": "prompt.answered", "is": false } },
+        { "value": "答えました", "tone": "good", "when": { "path": "prompt.answered", "is": true } }
+      ],
+      "lines": ["{created_at|datetime}"],
+      "body": [
+        {
+          "type": "part",
+          "part": "chat-message",
+          "with": { "message": "{$item}", "site": "{$props.site}", "run": "{$props.run}", "number": "ui-{$props.mark??$reads.talk.cursor}", "live": "{$reads.talk.status}" },
+          "on": { "sent": { "emit": { "event": "sent", "with": { "request": "{$event.request}", "mark": "{$event.mark}" } } } }
+        }
+      ]
+    }
+  ]
+}

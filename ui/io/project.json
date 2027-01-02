@@ -1,0 +1,185 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "project",
+ "title": "プロジェクト 1 件の設定",
+ "address": "/ui#project",
+ "menu": false,
+ "own": true,
+ "state": {"code":""},
+ "needs": [
+  {"part":"project-editor","why":"1 つのプロジェクトの設定を、まとまりごとに直します。"},
+  {"part":"project-base","why":"略称・名前・場所を直します。"},
+  {"part":"project-duties","why":"作業の時に必ず行う事を決めます。"},
+  {"part":"project-review-flow","why":"審査のやり方と、Issue の流れを決めます。"},
+  {"part":"project-owners","why":"担当するチームと子会社を決めます。"}
+ ],
+ "parts": ["project-base","project-duties","project-editor","project-owners","project-review-flow"],
+ "reads": [
+  {
+   "op": "projects.settings",
+   "level": "read",
+   "about": "プロジェクトごとの設定・所属・審査の登録と、選べるチームと子会社",
+   "input": {},
+   "output": {
+    "entries[].code": {"type":"string","text":"文字","required":true},
+    "entries[].conflux_flow": {"type":"boolean","text":"真偽","required":true},
+    "entries[].contract_enabled": {"type":"boolean","text":"真偽","required":true},
+    "entries[].ddd_enabled": {"type":"boolean","text":"真偽","required":true},
+    "entries[].domain_review": {"type":"boolean","text":"真偽","required":true},
+    "entries[].github_issue_workflow": {"type":"boolean","text":"真偽","required":true},
+    "entries[].ontime_tests_required": {"type":"boolean","text":"真偽","required":true},
+    "entries[].project": {"type":"string","text":"文字","required":true},
+    "entries[].public_issues": {"type":"boolean","text":"真偽","required":true},
+    "entries[].renamed_from": {"type":"array","text":"文字の並び","required":true},
+    "entries[].repo_origin": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "entries[].repo_path": {"type":"string","text":"文字","required":true},
+    "entries[].revisor.registered": {"type":"boolean","text":"真偽","required":false},
+    "entries[].revisor.workflow": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "entries[].revisor_workflow": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "entries[].subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "entries[].subsidiaries[].name": {"type":"string","text":"文字","required":true},
+    "entries[].teams[].id": {"type":"string","text":"文字","required":true},
+    "entries[].teams[].name": {"type":"string","text":"文字","required":true},
+    "entries[].tests_required": {"type":"boolean","text":"真偽","required":true},
+    "entries[].updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "revisor_available": {"type":"boolean","text":"真偽","required":true},
+    "subsidiaries": {"type":"array","text":"並び","required":true},
+    "subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].name": {"type":"string","text":"文字","required":true},
+    "teams": {"type":"array","text":"並び","required":true},
+    "teams[].id": {"type":"string","text":"文字","required":true},
+    "teams[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["このプロジェクトは見つかりません。","どのチームの物でもありません。","本社だけの物です。"],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。","project_codes_unreadable":"プロジェクトの登録簿が壊れていて読めません。"},
+   "parts": ["project-editor"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "projects.update",
+   "level": "human",
+   "about": "プロジェクトの登録・審査の決まり・知らせの先を変える",
+   "input": {
+    "code": {"type":"string","minLength":1,"maxLength":32,"required":false,"from":["入力欄「略称」"]},
+    "project": {"type":"string","minLength":1,"maxLength":64,"required":false,"from":["入力欄「名前」"]},
+    "repo_path": {"type":"string","minLength":1,"maxLength":1000,"required":false,"from":["入力欄「リポジトリの場所」"]},
+    "repo_origin": {"type":["string","null"],"minLength":1,"maxLength":1000,"required":false,"from":["入力欄「GitHub の場所」"]},
+    "target": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]},
+    "domain_review": {"type":"boolean","required":false,"from":["入力欄「ドメインの情報を Discord へ出す」"]},
+    "ddd_enabled": {"type":"boolean","required":false,"from":["入力欄「ドメインの定義を必ず書く」"]},
+    "contract_enabled": {"type":"boolean","required":false,"from":["入力欄「作業の契約を使う」"]},
+    "tests_required": {"type":"boolean","required":false,"from":["入力欄「テストを必ず書く」"]},
+    "ontime_tests_required": {"type":"boolean","required":false,"from":["入力欄「作業しながらのテストを必ず行う」"]},
+    "conflux_flow": {"type":"boolean","required":false,"from":["入力欄「Conflux の流れを使う」"]}
+   },
+   "confirm": false,
+   "output": {"project_code.code":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "invalid_project_code": "入れた中身の形が違います。略称は英字で始まる 32 文字まで、GitHub の URL は https://github.com/ から始まる物だけです。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "project_code_conflict": "同じ略称・名前・フォルダ・URL のどれかが、もう登録されています。",
+    "repository_outside_workspace": "そのフォルダは、Cc が扱ってよい場所の外にあります。",
+    "invalid_git_repository": "そのフォルダは git のリポジトリではありません。",
+    "subsidiary_not_found": "子会社が見つかりません。"
+   },
+   "parts": ["project-base","project-duties"]
+  },
+  {
+   "op": "projects.remove",
+   "level": "human",
+   "about": "プロジェクトの登録を消す",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","project_codes_write_disabled":"この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。","project_code_not_found":"このプロジェクトは登録されていません。"},
+   "parts": ["project-base"]
+  },
+  {
+   "op": "projects.set-review-mode",
+   "level": "human",
+   "about": "審査とリリースの進め方を変える",
+   "input": {
+    "code": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]},
+    "workflow": {"type":"string","enum":["revisor","github"],"required":true,"from":["revisor","github"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "revisor_unavailable": "この Cc には、審査の Revisor が設定されていません。",
+    "revisor_unreachable": "審査の Revisor につながりません。",
+    "revisor_not_registered": "Revisor に、このリポジトリの登録がありません。",
+    "revisor_workflow_update_failed": "Revisor が変更を受け付けませんでした。"
+   },
+   "parts": ["project-review-flow"]
+  },
+  {
+   "op": "projects.set-issue-flow",
+   "level": "human",
+   "about": "GitHub の Issue から作業を始めるかを変える",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]},"enabled":{"type":"boolean","required":true,"from":["true","false"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "repo_origin_required": "GitHub の URL が無いので、Issue を読めません。"
+   },
+   "parts": ["project-review-flow"]
+  },
+  {
+   "op": "projects.set-public-issues",
+   "level": "human",
+   "about": "採用したバグ報告を、だれでも見える所に出すかを変える",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]},"enabled":{"type":"boolean","required":true,"from":["true","false"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","project_codes_write_disabled":"この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。","project_code_not_found":"このプロジェクトは登録されていません。"},
+   "parts": ["project-review-flow"]
+  },
+  {
+   "op": "projects.set-teams",
+   "level": "human",
+   "about": "プロジェクトを持つチームを入れ替える",
+   "input": {
+    "team_ids": {"type":"array","items":{"type":"string","minLength":1,"maxLength":200},"minItems":0,"maxItems":200,"required":true,"from":["入力欄「チーム」"]},
+    "code": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "repo_origin_required_for_team": "チームを付けるには、先に GitHub の URL が要ります。",
+    "team_not_found": "チームが見つかりません。"
+   },
+   "parts": ["project-owners"]
+  },
+  {
+   "op": "projects.set-subsidiaries",
+   "level": "human",
+   "about": "プロジェクトの関係会社を入れ替える",
+   "input": {
+    "subsidiary_ids": {"type":"array","items":{"type":"string","minLength":1,"maxLength":200},"minItems":0,"maxItems":200,"required":true,"from":["入力欄「子会社」"]},
+    "code": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "subsidiary_not_found": "子会社が見つかりません。"
+   },
+   "parts": ["project-owners"]
+  }
+ ],
+ "links": ["#project","#project-notices","#project-tests","#projects","/projects"]
+}

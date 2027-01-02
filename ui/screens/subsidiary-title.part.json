@@ -1,0 +1,18 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-title",
+  "title": "子会社の名前",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } } },
+  "words": { "mode": { "subsidiary": "子会社", "desk": "本社内の窓口" } },
+  "body": [
+    {
+      "type": "text",
+      "when": { "path": "$reads.one.subsidiary", "empty": false },
+      "value": "{$reads.one.subsidiary.display_name??$reads.one.subsidiary.name}、{$reads.one.subsidiary.mode|words:mode}",
+      "tone": "accent"
+    }
+  ]
+}

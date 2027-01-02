@@ -1,0 +1,36 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-revisor",
+ "title": "Revisor の設定",
+ "address": "/ui#settings-revisor",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"revisor-connection","why":"審査に出せない時に、トークンがあるかを確かめます。"}],
+ "parts": ["revisor-connection"],
+ "reads": [
+  {
+   "op": "revisor-link.status",
+   "level": "read",
+   "about": "Revisor に渡すトークンがあるか",
+   "input": {},
+   "output": {"workflow_token_set":{"type":"boolean","text":"真偽","required":true}},
+   "empty": [],
+   "errors": {},
+   "parts": ["revisor-connection"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "revisor-link.clear",
+   "level": "human",
+   "about": "Revisor に渡すトークンを消す",
+   "input": {},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_settings_disabled":"この Cc では、設定の書き込みを開いていません。"},
+   "parts": ["revisor-connection"]
+  }
+ ],
+ "links": ["#settings","/settings"]
+}

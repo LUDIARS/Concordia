@@ -1,0 +1,68 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "front-people",
+ "title": "個人の画面を使う人",
+ "about": "個人の画面を使う資格を持つ人と、終わった接続の記録です。",
+ "address": "/ui#front-people",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"front-people-list","why":"人が抜けた時に、その人の資格と接続をまとめて終わらせます。"},{"part":"front-ended","why":"つながりが切れたわけを調べます。"}],
+ "parts": ["front-connector","front-draft-history","front-ended","front-people-list"],
+ "reads": [
+  {
+   "op": "fronts.list",
+   "level": "read",
+   "about": "個人の画面の登録・接続・下書きと、資格を持つ人",
+   "input": {},
+   "output": {
+    "connections[].id": {"type":"string","text":"文字","required":true},
+    "connections[].lastSeenAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "connections[].name": {"type":"string","text":"文字","required":true},
+    "connections[].origin": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "connections[].page": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "connections[].user": {"type":"string","text":"文字","required":true},
+    "connector": {"type":"object","text":"組","required":true},
+    "connector.clientId": {"type":"string","text":"文字","required":true},
+    "connector.url": {"type":"string","text":"文字","required":true},
+    "drafts[].body.project": {"type":"any","text":"形の決まらない値","required":true},
+    "drafts[].body.title": {"type":"any","text":"形の決まらない値","required":true},
+    "drafts[].createdAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "drafts[].decidedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "drafts[].decidedBy": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "drafts[].id": {"type":"string","text":"文字","required":true},
+    "drafts[].name": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "drafts[].rev": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "drafts[].state": {"type":"string","enum":["open","adopted","declined"],"text":"`open` `adopted` `declined`","required":true},
+    "drafts[].uid": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "drafts[].user": {"type":"string","text":"文字","required":true},
+    "ended[].connectedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "ended[].endedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "ended[].id": {"type":"string","text":"文字","required":true},
+    "ended[].name": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "ended[].reason": {"type":"string","text":"文字","required":true},
+    "ended[].user": {"type":"string","text":"文字","required":true},
+    "me": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "people[].lastUsedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "people[].passes": {"type":"integer","text":"整数","required":true},
+    "people[].user": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["いません。","いまつながっている画面はありません。","ありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["front-connector","front-draft-history","front-ended","front-people-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "fronts.revoke-person",
+   "level": "human",
+   "about": "人の資格を全部取り消し、接続も切る",
+   "input": {"user":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{user}"]}},
+   "confirm": true,
+   "output": {"ended":{"type":"integer","text":"整数","required":true}},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。"},
+   "parts": ["front-people-list"]
+  }
+ ],
+ "links": ["#fronts"]
+}

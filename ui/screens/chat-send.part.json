@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-send",
+  "title": "会話に文を送る所",
+  "about": "送る物の番号 (request_id) は、前に行った時の番号 (mark) か、まだ無ければ読んだ会話の印から作る。同じ物を 2 度送らないため。",
+  "own": true,
+  "props": { "site": { "type": "text" }, "run": { "type": "text" }, "mark": { "type": "text", "default": "" }, "turn": { "type": "text", "default": "" } },
+  "emits": { "sent": ["request", "mark"] },
+  "reads": { "talk": { "op": "chat.talk", "input": { "site": "{$props.site}", "run": "{$props.run}", "after": "{$props.turn}" } } },
+  "body": [
+    {
+      "type": "form",
+      "when": { "path": "$reads.talk.status", "is": "live" },
+      "fields": [{ "name": "text", "label": "送る文", "input": "textarea", "required": true, "max": 8000, "hint": "8,000 文字まで" }],
+      "submit": {
+        "label": "送る",
+        "op": "chat.send",
+        "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "ui-{$props.mark??$reads.talk.cursor}" },
+        "look": "main",
+        "done": "送りました。",
+        "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+      }
+    },
+    { "type": "text", "when": [{ "path": "$reads.talk.status", "empty": false }, { "path": "$reads.talk.status", "not": "live" }], "value": "会話がつながると、ここから文を送れます。", "tone": "soft" }
+  ]
+}

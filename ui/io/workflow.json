@@ -1,0 +1,113 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "workflow",
+ "title": "ワークフロー 1 件",
+ "address": "/ui#workflow",
+ "menu": false,
+ "own": true,
+ "state": {"uid":""},
+ "needs": [{"part":"workflow-detail","why":"動かす版を決めて、1 件始めます。"},{"part":"operation-runs","why":"この仕事の、これまでの実行を見ます。"}],
+ "parts": ["operation-runs","workflow-detail"],
+ "reads": [
+  {
+   "op": "ana.workflow",
+   "level": "read",
+   "about": "ワークフロー 1 件の版",
+   "input": {"uid":{"type":"string","minLength":1,"maxLength":48,"required":true,"from":["{$props.uid}"]}},
+   "output": {
+    "versions[].digest": {"type":"string","text":"文字","required":true},
+    "versions[].flow.states[].ask": {"type":"string","text":"文字","required":false},
+    "versions[].flow.states[].end": {"type":"string","text":"文字","required":false},
+    "versions[].flow.states[].id": {"type":"string","text":"文字","required":true},
+    "versions[].rev": {"type":"integer","text":"整数","required":true},
+    "workflow.active": {"type":"integer","text":"整数","required":true},
+    "workflow.activeDigest": {"type":"string","text":"文字","required":false},
+    "workflow.canPublish": {"type":"boolean","text":"真偽","required":true},
+    "workflow.canStart": {"type":"boolean","text":"真偽","required":true},
+    "workflow.group": {"type":"string","text":"文字","required":true},
+    "workflow.notices": {"type":"array","text":"並び","required":false},
+    "workflow.notices[].message": {"type":"string","text":"文字","required":false},
+    "workflow.notices[].path": {"type":"string","text":"文字","required":false},
+    "workflow.problems": {"type":"array","text":"並び","required":false},
+    "workflow.problems[].message": {"type":"string","text":"文字","required":false},
+    "workflow.problems[].path": {"type":"string","text":"文字","required":false},
+    "workflow.project": {"type":"string","text":"文字","required":true},
+    "workflow.startable": {"type":"boolean","text":"真偽","required":false},
+    "workflow.title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"workflow_not_found":"このワークフローは見つかりません。"},
+   "parts": ["workflow-detail"]
+  },
+  {
+   "op": "ana.runs",
+   "level": "read",
+   "about": "運営エンジンの実行の一覧。進行中の物は、件数の上限で落ちない",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["100"]}},
+   "output": {
+    "runs": {"type":"array","text":"並び","required":true},
+    "runs[].finishedAt": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "runs[].flow": {"type":"string","text":"文字","required":true},
+    "runs[].id": {"type":"string","text":"文字","required":true},
+    "runs[].needsPerson": {"type":"boolean","text":"真偽","required":true},
+    "runs[].stalled": {"type":"boolean","text":"真偽","required":true},
+    "runs[].status": {
+     "type": "string",
+     "enum": ["running","waiting_person","blocked","paused","cancelling","completed","failed","cancelled","timed_out"],
+     "text": "`running` `waiting_person` `blocked` `paused` `cancelling` `completed` `failed` `cancelled` `timed_out`",
+     "required": true
+    },
+    "runs[].unsure": {"type":"boolean","text":"真偽","required":true},
+    "runs[].updatedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "runs[].why": {"type":"string","text":"文字","required":false}
+   },
+   "empty": ["止まっている物はありません。","進んでいる物はありません。","終わった物はまだありません。"],
+   "errors": {},
+   "parts": ["operation-runs","workflow-detail"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "ana.start",
+   "level": "human",
+   "about": "フローを 1 件始める",
+   "input": {
+    "title": {"type":"string","minLength":1,"maxLength":80,"required":false,"from":["入力欄「この実行の名前」"]},
+    "entity": {"type":"string","minLength":1,"maxLength":96,"required":false,"from":["入力欄「対象」"]},
+    "project": {"type":"string","minLength":1,"maxLength":96,"required":true,"from":["{$reads.one.workflow.project}"]},
+    "flow": {"type":"string","minLength":1,"maxLength":48,"required":true,"from":["{$props.uid}"]},
+    "flowDigest": {"type":"string","minLength":64,"maxLength":64,"required":false,"from":["{$reads.one.workflow.activeDigest}"]},
+    "startKey": {"type":"string","minLength":1,"maxLength":96,"required":true,"from":["start-{$reads.runs.runs.0.id|or:none}-{$reads.runs.runs|count}"]}
+   },
+   "confirm": true,
+   "output": {"existing":{"type":"boolean","text":"真偽","required":true},"run.id":{"type":"string","text":"文字","required":true}},
+   "errors": {"forbidden":"これを見る、または行う役割がありません。"},
+   "parts": ["workflow-detail"]
+  },
+  {
+   "op": "ana.stop",
+   "level": "human",
+   "about": "ワークフローの新しい実行を受けなくする。進行中の実行は続く",
+   "input": {"uid":{"type":"string","minLength":1,"maxLength":48,"required":true,"from":["{$props.uid}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"workflow_not_found":"このワークフローは見つかりません。","forbidden":"これを見る、または行う役割がありません。"},
+   "parts": ["workflow-detail"]
+  },
+  {
+   "op": "ana.activate",
+   "level": "human",
+   "about": "ワークフローの版を、動かせる版にする",
+   "input": {
+    "uid": {"type":"string","minLength":1,"maxLength":48,"required":true,"from":["{$props.uid}"]},
+    "rev": {"type":"integer","minimum":1,"maximum":1000000000,"required":true,"from":["{rev}"]},
+    "digest": {"type":"string","minLength":64,"maxLength":64,"required":true,"from":["{digest}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"workflow_not_found":"このワークフローは見つかりません。","forbidden":"これを見る、または行う役割がありません。"},
+   "parts": ["workflow-detail"]
+  }
+ ],
+ "links": ["#operation-run","#workflows","/ana/workflows"]
+}

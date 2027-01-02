@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-detail",
+  "title": "テンプレート 1 件の中身",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "one": { "op": "delegation.template", "input": { "id": "{$props.id}" } } },
+  "body": [
+    { "type": "part", "part": "template-view", "with": { "template": "{$reads.one.template}" } },
+    { "type": "part", "part": "template-form", "with": { "template": "{$reads.one.template}" } },
+    { "type": "part", "part": "template-start", "with": { "template": "{$reads.one.template}" } }
+  ]
+}

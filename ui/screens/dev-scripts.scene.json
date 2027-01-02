@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "dev-scripts",
+  "title": "スクリプト",
+  "about": "プロジェクトごとのスクリプトです。載っていても、つながっている、動かせるという意味ではありません。C++ 版の Cc では、組織の辞書にある物を出します。",
+  "own": true,
+  "state": { "code": "" },
+  "needs": [{ "part": "dev-script-pick", "why": "プロジェクトを選びます。" }, { "part": "dev-script-list", "why": "引数と、要る許しを調べます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "MCP の道具", "go": "dev-mcp-tools" }, { "type": "link", "label": "共通コマンド", "go": "dev-commands" }] },
+    { "type": "part", "part": "dev-script-pick", "with": { "code": "{$state.code}" }, "on": { "pick": { "set": { "code": "{$event.code}" } } } },
+    { "type": "part", "when": { "path": "$state.code", "empty": false }, "part": "dev-script-list", "with": { "code": "{$state.code}" } }
+  ]
+}

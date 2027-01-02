@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "session",
+  "title": "セッション 1 件",
+  "about": "会話はセッションの動いている PC にあるので、C++ 版の Cc では開けません。動いている自分のセッションとは「会話」で話せます。",
+  "state": { "id": "" },
+  "needs": [
+    { "part": "session-head", "why": "どの仕事か、いまどの段かを見ます。" },
+    { "part": "session-messages", "why": "やりとりを読み、質問と許可の確認に答えます。" },
+    { "part": "session-input", "why": "次に頼む事を送ります。" },
+    { "part": "session-actions", "why": "題を直し、違う方へ進んでいる時に止めます。" }
+  ],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "職場へ戻る", "go": "workplace" },
+        { "type": "link", "label": "タスクと審査", "go": "session-work", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "作業の記録", "go": "session-record", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "付いたファイル", "go": "session-files", "with": { "id": "{$state.id}" } }
+      ]
+    },
+    { "type": "part", "part": "session-head", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-messages", "with": { "id": "{$state.id}" }, "on": { "open": { "go": "session", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "session-input", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "session-actions", "with": { "id": "{$state.id}" } }
+  ]
+}

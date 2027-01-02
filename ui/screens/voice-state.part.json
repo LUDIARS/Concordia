@@ -1,0 +1,8 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "voice-state",
+  "title": "イオの様子を読む所",
+  "reads": { "io": { "op": "io.status" } },
+  "body": [{ "type": "part", "part": "voice-state-view", "with": { "io": "{$reads.io}" } }]
+}

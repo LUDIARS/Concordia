@@ -1,0 +1,59 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "patrol-run",
+ "title": "巡回の走った記録 1 件",
+ "about": "C++ 版の Cc は巡回を動かさないので、記録はありません。",
+ "address": "/ui#patrol-run",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [{"part":"patrol-run-detail","why":"なぜその話題を選んだか、届いたかを調べます。"}],
+ "parts": ["patrol-run-detail"],
+ "reads": [
+  {
+   "op": "patrol.run",
+   "level": "read",
+   "about": "巡回の走った記録 1 件",
+   "planned": {"route":"GET /v1/rules/runs/:id","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {"id":{"type":"string","maxLength":100,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "conversation.expires_at": {"type":"integer","text":"時刻 (秒)","required":false},
+    "conversation.inbound": {"type":"array","text":"並び","required":false},
+    "conversation.reply_count": {"type":"integer","text":"整数","required":false},
+    "conversation.status": {"type":"string","enum":["open","closed"],"text":"`open` `closed`","required":false},
+    "conversation.unprompted_count": {"type":"integer","text":"整数","required":false},
+    "rule_version.revision": {"type":"integer","text":"整数","required":false},
+    "run.channel": {"type":"string","text":"文字","required":true},
+    "run.chat_message_id": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "run.decision.candidateCount": {"type":"integer","text":"整数","required":false},
+    "run.decision.knowledge": {"type":"array","text":"並び","required":false},
+    "run.decision.knowledge[].path": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "run.decision.knowledge[].repo": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "run.decision.knowledge[].scope": {"type":"string","enum":["hq","public"],"text":"`hq` `public`","required":false},
+    "run.decision.knowledge[].title": {"type":"string","text":"文字","required":false},
+    "run.decision.knowledge[].url": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "run.delivery_ref": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "run.error_code": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "run.llm_calls": {"type":"integer","text":"整数","required":true},
+    "run.material.excerpt": {"type":"string","text":"文字","required":false},
+    "run.material.title": {"type":"string","text":"文字","required":false},
+    "run.material.url": {"type":"string","text":"文字","required":false},
+    "run.reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "run.render_attempts": {"type":"integer","text":"整数","required":true},
+    "run.rendered_text": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "run.status": {
+     "type": "string",
+     "enum": ["claimed","material_selected","rendering","rendered","delivery_pending","delivered","delivery_unknown","skipped","failed"],
+     "text": "`claimed` `material_selected` `rendering` `rendered` `delivery_pending` `delivered` `delivery_unknown` `skipped` `failed`",
+     "required": true
+    },
+    "run.trigger_key": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["patrol-run-detail"]
+  }
+ ],
+ "acts": [],
+ "links": ["#patrol-runs"]
+}

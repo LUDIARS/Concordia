@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "chat",
+  "title": "会話 1 件",
+  "about": "自分の Nexus で動いているセッションとの会話です。文は Nexus が持ち、Cc には残りません。",
+  "own": true,
+  "state": { "site": "", "run": "", "mark": "", "sent": "", "turn": "" },
+  "needs": [
+    { "part": "chat-head", "why": "だれと話しているかと、いまの様子を見ます。" },
+    { "part": "chat-log", "why": "やりとりを読み、質問と許可の確認に答えます。" },
+    { "part": "chat-send", "why": "次に頼む事を送ります。" },
+    { "part": "chat-control", "why": "違う方へ進んでいる時に止めます。" }
+  ],
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "chats" },
+    { "type": "part", "part": "chat-head", "with": { "site": "{$state.site}", "run": "{$state.run}" } },
+    {
+      "type": "part",
+      "part": "chat-log",
+      "with": { "site": "{$state.site}", "run": "{$state.run}", "mark": "{$state.mark}", "turn": "{$state.turn}" },
+      "on": { "sent": { "set": { "sent": "{$event.request}", "mark": "{$event.mark}" } }, "again": { "set": { "turn": "{$state.turn}x" } } }
+    },
+    { "type": "part", "when": { "path": "$state.sent", "empty": false }, "part": "chat-sent", "with": { "request": "{$state.sent}" } },
+    {
+      "type": "part",
+      "part": "chat-send",
+      "with": { "site": "{$state.site}", "run": "{$state.run}", "mark": "{$state.mark}", "turn": "{$state.turn}" },
+      "on": { "sent": { "set": { "sent": "{$event.request}", "mark": "{$event.mark}" } } }
+    },
+    {
+      "type": "part",
+      "part": "chat-control",
+      "with": { "site": "{$state.site}", "run": "{$state.run}", "mark": "{$state.mark}", "turn": "{$state.turn}" },
+      "on": { "sent": { "set": { "sent": "{$event.request}", "mark": "{$event.mark}" } } }
+    }
+  ]
+}

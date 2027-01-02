@@ -1,0 +1,43 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "aws-proposals",
+  "title": "AWS の開始の案",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "asked": { "op": "cloud-aws.proposals", "input": { "session_id": "{$props.session}" } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "道具が出した開始の案",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.asked.proposals",
+          "key": "attemptId",
+          "empty": "案はありません。",
+          "title": "{targetId}、{runner}",
+          "lines": ["タスク {taskReference}、送り先 {evidence.destination}", "期限 {deadline|datetime}、案が使えるのは {expiresAt|datetime} まで"],
+          "body": [
+            {
+              "type": "table",
+              "from": "inputs",
+              "key": "name",
+              "empty": "入れる値はありません。",
+              "columns": [{ "label": "入れる値", "value": "{name}" }, { "label": "中身", "value": "{value}" }]
+            },
+            {
+              "type": "action",
+              "label": "この案で始める",
+              "op": "cloud-aws.accept",
+              "input": { "session_id": "{$props.session}", "proposalId": "{attemptId}", "ownerApproved": true },
+              "look": "main",
+              "confirm": "公開してよいコードと、秘密でない入力だけを、{evidence.destination} の {targetId} ({runner}) で動かします。\n期限 {deadline|datetime}",
+              "done": "受け付けました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

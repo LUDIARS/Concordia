@@ -1,0 +1,15 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "hub-review",
+ "title": "審査",
+ "about": "出来た物を見て、確かめる画面です。",
+ "address": "/ui#hub-review",
+ "menu": true,
+ "own": false,
+ "state": {},
+ "needs": [],
+ "parts": [],
+ "reads": [],
+ "acts": [],
+ "links": ["#checksheet","#cloud-work","#delegation-runs","#delegation-sites","#delegation-templates","#issue-runs","#prs","#reports","#session-runs"]
+}

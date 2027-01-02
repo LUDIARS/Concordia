@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "open-task-titles",
+  "title": "終わっていない Actio のタスクの題",
+  "reads": { "tasks": { "op": "taskflow.overview" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "Actio のタスク",
+      "body": [
+        {
+          "type": "text",
+          "value": "{$reads.tasks.fetched_at|datetime} に読んだ一覧",
+          "tone": "soft",
+          "when": { "path": "$reads.tasks.fetched_at", "empty": false }
+        },
+        { "type": "text", "value": "一覧の一部だけを読めています。", "when": { "path": "$reads.tasks.partial_reason", "empty": false }, "tone": "warn" },
+        { "type": "text", "value": "新しい一覧を読めませんでした。前に読んだ物を出しています。", "when": { "path": "$reads.tasks.refresh_error", "empty": false }, "tone": "warn" },
+        {
+          "type": "list",
+          "from": "$reads.tasks.tasks",
+          "key": "path",
+          "where": { "path": "status", "notIn": ["done", "cancelled"] },
+          "empty": "進んでいるタスクはありません。",
+          "title": "{title}"
+        }
+      ]
+    }
+  ]
+}

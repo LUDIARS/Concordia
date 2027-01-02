@@ -1,0 +1,161 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-message",
+  "title": "会話の文 1 つと、質問に答える所",
+  "about": "選ぶ物は 12 個まで。番号で答えるので、1 つずつ書く",
+  "own": true,
+  "props": { "message": { "type": "object" }, "site": { "type": "text" }, "run": { "type": "text" }, "number": { "type": "text" }, "live": { "type": "text" } },
+  "emits": { "sent": ["request", "mark"] },
+  "body": [
+    { "type": "text", "when": { "path": "$props.message.tool", "empty": false }, "value": "{$props.message.tool.name}: {$props.message.tool.summary??$props.message.text}" },
+    { "type": "text", "when": { "path": "$props.message.tool.error", "empty": false }, "tone": "bad", "value": "{$props.message.tool.error}" },
+    { "type": "custom", "when": { "path": "$props.message.tool", "empty": true }, "draw": "markdown", "with": { "text": "{$props.message.text}" } },
+    {
+      "type": "row",
+      "when": [{ "path": "$props.live", "is": "live" }, { "path": "$props.message.prompt.answered", "is": false }, { "path": "$props.message.prompt.multiple", "is": false }],
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.0", "empty": false },
+          "label": "{$props.message.prompt.options.0}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [0] },
+          "confirm": "「{$props.message.prompt.options.0}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.1", "empty": false },
+          "label": "{$props.message.prompt.options.1}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [1] },
+          "confirm": "「{$props.message.prompt.options.1}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.2", "empty": false },
+          "label": "{$props.message.prompt.options.2}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [2] },
+          "confirm": "「{$props.message.prompt.options.2}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.3", "empty": false },
+          "label": "{$props.message.prompt.options.3}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [3] },
+          "confirm": "「{$props.message.prompt.options.3}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.4", "empty": false },
+          "label": "{$props.message.prompt.options.4}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [4] },
+          "confirm": "「{$props.message.prompt.options.4}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.5", "empty": false },
+          "label": "{$props.message.prompt.options.5}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [5] },
+          "confirm": "「{$props.message.prompt.options.5}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.6", "empty": false },
+          "label": "{$props.message.prompt.options.6}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [6] },
+          "confirm": "「{$props.message.prompt.options.6}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.7", "empty": false },
+          "label": "{$props.message.prompt.options.7}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [7] },
+          "confirm": "「{$props.message.prompt.options.7}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.8", "empty": false },
+          "label": "{$props.message.prompt.options.8}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [8] },
+          "confirm": "「{$props.message.prompt.options.8}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.9", "empty": false },
+          "label": "{$props.message.prompt.options.9}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [9] },
+          "confirm": "「{$props.message.prompt.options.9}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.10", "empty": false },
+          "label": "{$props.message.prompt.options.10}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [10] },
+          "confirm": "「{$props.message.prompt.options.10}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.message.prompt.options.11", "empty": false },
+          "label": "{$props.message.prompt.options.11}",
+          "op": "chat.reply",
+          "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}", "choices": [11] },
+          "confirm": "「{$props.message.prompt.options.11}」と答えます。AI は、この答えで進みます。",
+          "done": "答えを送りました。",
+          "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "when": [{ "path": "$props.live", "is": "live" }, { "path": "$props.message.prompt.answered", "is": false }, { "path": "$props.message.prompt.multiple", "is": true }],
+      "body": [
+        { "type": "text", "value": "選ぶ物: {$props.message.prompt.options|join}。いくつも選べるので、文で答えるか、今の画面で選びます。" },
+        { "type": "link", "label": "今の画面で選ぶ", "screen": "/chat/session/{$props.site}/{$props.run}" }
+      ]
+    },
+    {
+      "type": "form",
+      "when": [{ "path": "$props.live", "is": "live" }, { "path": "$props.message.prompt.answered", "is": false }],
+      "fields": [{ "name": "text", "label": "ほかの答えを文で書く", "input": "text", "required": true, "max": 8000 }],
+      "submit": {
+        "label": "この文で答える",
+        "op": "chat.reply",
+        "input": { "site": "{$props.site}", "run": "{$props.run}", "request_id": "{$props.number}", "prompt_id": "{$props.message.prompt.id}" },
+        "done": "答えを送りました。",
+        "emit": { "event": "sent", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+      }
+    }
+  ]
+}

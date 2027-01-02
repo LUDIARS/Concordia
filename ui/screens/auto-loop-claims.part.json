@@ -1,0 +1,33 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "auto-loop-claims",
+  "title": "Nexus が持っている作業",
+  "reads": { "loop": { "op": "auto-loop.status" } },
+  "words": { "claim": { "held": "持っている", "unknown": "結果が分からない" }, "claimTone": { "held": "plain", "unknown": "warn" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.loop.claims",
+      "key": "claimId",
+      "title": "{reference}",
+      "empty": "持っている作業はありません。",
+      "sort": [{ "by": "state", "order": ["unknown", "held"] }, { "by": "claimedAt" }],
+      "badges": [{ "value": "{project}" }, { "value": "{state|words:claim}", "tone": "{state|words:claimTone}" }],
+      "lines": ["拠点 {siteId}、{claimedAt|datetime} から"],
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "releasable", "is": true },
+          "label": "この作業を空ける",
+          "op": "auto-loop.release",
+          "input": { "site_id": "{siteId}", "claim_id": "{claimId}" },
+          "look": "danger",
+          "confirm": "作業 {reference} を空けます。ほかの Nexus が始められるようになります。拠点 {siteId} が動いていないことを確かめましたか。",
+          "done": "空けました。",
+          "screen": "/settings"
+        }
+      ]
+    }
+  ]
+}

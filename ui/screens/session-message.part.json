@@ -1,0 +1,97 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-message",
+  "title": "会話の文 1 つ",
+  "props": { "message": { "type": "object" }, "session": { "type": "text" } },
+  "emits": { "open": ["id"] },
+  "body": [
+    { "type": "custom", "when": { "path": "$props.message.author_type", "notIn": ["tool"] }, "draw": "markdown", "with": { "text": "{$props.message.content}" } },
+    { "type": "text", "when": { "path": "$props.message.author_type", "is": "tool" }, "value": "{$props.message.content}" },
+    {
+      "type": "fold",
+      "title": "失敗の中身",
+      "when": { "path": "$props.message.metadata.failure", "empty": false },
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "道具", "value": "{$props.message.metadata.failure.tool}" },
+            { "label": "行った事", "value": "{$props.message.metadata.failure.command}" },
+            { "label": "エラー", "value": "{$props.message.metadata.failure.error}" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "link",
+      "when": [
+        { "path": "$props.message.author_type", "is": "delegation" },
+        { "path": "$props.message.metadata.child_session_id", "empty": false },
+        { "path": "$props.message.metadata.child_session_id", "not": "{$props.session}" }
+      ],
+      "label": "委託先を開く",
+      "emit": { "event": "open", "with": { "id": "{$props.message.metadata.child_session_id}" } }
+    },
+    {
+      "type": "link",
+      "when": [
+        { "path": "$props.message.author_type", "is": "delegation" },
+        { "path": "$props.message.metadata.parent_session_id", "empty": false },
+        { "path": "$props.message.metadata.parent_session_id", "not": "{$props.session}" }
+      ],
+      "label": "委託元を開く",
+      "emit": { "event": "open", "with": { "id": "{$props.message.metadata.parent_session_id}" } }
+    },
+    { "type": "text", "when": { "path": "$props.message.metadata.answer_text", "empty": false }, "tone": "good", "value": "答え: {$props.message.metadata.answer_text}" },
+    {
+      "type": "list",
+      "when": [
+        { "path": "$props.message.author_type", "is": "question" },
+        { "path": "$props.message.metadata.answered", "not": "true" },
+        { "path": "$props.message.metadata.resolved", "not": "true" },
+        { "path": "$props.message.components", "empty": false }
+      ],
+      "from": "$props.message.components",
+      "key": "kind",
+      "where": { "path": "kind", "is": "question_options" },
+      "title": "",
+      "empty": "",
+      "body": [
+        {
+          "type": "part",
+          "part": "session-question",
+          "with": { "session": "{$props.session}", "question": "{$props.message.metadata.question_id}", "options": "{options}", "many": "{multi_select}" }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "when": [
+        { "path": "$props.message.author_type", "is": "permission" },
+        { "path": "$props.message.metadata.request_id", "empty": false },
+        { "path": "$props.message.metadata.answered", "not": "true" }
+      ],
+      "body": [
+        {
+          "type": "action",
+          "label": "許す",
+          "op": "session-talk.permit",
+          "input": { "id": "{$props.session}", "request_id": "{$props.message.metadata.request_id}", "decision": "allow" },
+          "confirm": "次の事を許します。AI はすぐに行います。\n{$props.message.content}",
+          "done": "許しました。",
+          "screen": "/sessions/{$props.session}"
+        },
+        {
+          "type": "action",
+          "label": "断る",
+          "op": "session-talk.permit",
+          "input": { "id": "{$props.session}", "request_id": "{$props.message.metadata.request_id}", "decision": "deny" },
+          "look": "danger",
+          "done": "断りました。",
+          "screen": "/sessions/{$props.session}"
+        }
+      ]
+    }
+  ]
+}

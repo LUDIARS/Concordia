@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "inject-sources",
+  "title": "差し込みの文",
+  "about": "セッションと委託の始まりに、AI へ渡す文の全部です。いつも渡す文に、条件に合う文が足されます。",
+  "own": true,
+  "needs": [{ "part": "inject-source-list", "why": "直したい文を探します。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "共通ルール", "go": "harness-rules" },
+        { "type": "link", "label": "作業の手引き", "go": "inject-manuals" },
+        { "type": "link", "label": "使い方", "go": "use-cases" }
+      ]
+    },
+    { "type": "part", "part": "inject-source-list", "on": { "open": { "go": "inject-source", "with": { "id": "{$event.id}" } } } }
+  ]
+}

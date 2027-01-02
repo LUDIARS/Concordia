@@ -1,0 +1,106 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-run-detail",
+  "title": "巡回の走った記録 1 件",
+  "props": { "id": { "type": "text" } },
+  "reads": { "one": { "op": "patrol.run", "input": { "id": "{$props.id}" } } },
+  "words": {
+    "run": {
+      "claimed": "受けた",
+      "material_selected": "素材を選んだ",
+      "rendering": "文を作っている",
+      "rendered": "文ができた (まだ投稿していない)",
+      "delivery_pending": "Cc に投稿した。届いたかを待っている",
+      "delivered": "Discord に届いた",
+      "delivery_unknown": "届いたか分からない",
+      "skipped": "見送った",
+      "failed": "失敗した"
+    },
+    "tone": { "delivered": "good", "delivery_unknown": "warn", "failed": "bad", "skipped": "soft" },
+    "scope": { "hq": "本社だけ", "public": "公開してよい" },
+    "talk": { "open": "受付中", "closed": "終わった" }
+  },
+  "body": [
+    { "type": "text", "when": { "path": "$reads.one.run.status", "empty": true }, "value": "この記録は、まだ読めていません。", "tone": "soft" },
+    {
+      "type": "stat",
+      "when": { "path": "$reads.one.run.status", "empty": false },
+      "label": "どうなったか",
+      "value": "{$reads.one.run.status|words:run}",
+      "tone": "{$reads.one.run.status|words:tone}"
+    },
+    {
+      "when": { "path": "$reads.one.run.status", "empty": false },
+      "type": "detail",
+      "rows": [
+        { "label": "失敗の種類", "value": "{$reads.one.run.error_code}", "when": { "path": "$reads.one.run.error_code", "empty": false } },
+        { "label": "訳", "value": "{$reads.one.run.reason}", "when": { "path": "$reads.one.run.reason", "empty": false } },
+        { "label": "きっかけ", "value": "{$reads.one.run.trigger_key}" },
+        { "label": "投稿先", "value": "{$reads.one.run.channel}" },
+        { "label": "Cc への投稿", "value": "{$reads.one.run.chat_message_id|or:していない}" },
+        { "label": "Discord への届け", "value": "{$reads.one.run.delivery_ref|or:確かめていない}" },
+        { "label": "文を作った回数", "value": "{$reads.one.run.render_attempts} 回 (AI を呼んだ回数 {$reads.one.run.llm_calls} 回)" },
+        {
+          "label": "候補の数",
+          "value": "{$reads.one.run.decision.candidateCount}",
+          "when": { "path": "$reads.one.run.decision.candidateCount", "empty": false }
+        },
+        { "label": "その時の版", "value": "{$reads.one.rule_version.revision}", "when": { "path": "$reads.one.rule_version.revision", "empty": false } }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "投稿した文",
+      "body": [{ "type": "text", "value": "{$reads.one.run.rendered_text}" }],
+      "when": { "path": "$reads.one.run.rendered_text", "empty": false }
+    },
+    {
+      "type": "section",
+      "title": "素材",
+      "body": [
+        { "type": "text", "value": "{$reads.one.run.material.title}\n{$reads.one.run.material.excerpt}" },
+        {
+          "type": "link",
+          "when": { "path": "$reads.one.run.material.url", "empty": false },
+          "label": "元の記事を開く",
+          "to": "{$reads.one.run.material.url}"
+        }
+      ],
+      "when": { "path": "$reads.one.run.material.title", "empty": false }
+    },
+    {
+      "type": "section",
+      "title": "使った知識",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.run.decision.knowledge",
+          "key": "title",
+          "title": "{title}",
+          "badges": [{ "value": "{scope|words:scope}" }],
+          "lines": [{ "value": "{repo} {path}", "when": { "path": "path", "empty": false } }],
+          "body": [{ "type": "link", "when": { "path": "url", "empty": false }, "label": "開く", "to": "{url}" }]
+        }
+      ],
+      "when": { "path": "$reads.one.run.decision.knowledge", "empty": false }
+    },
+    {
+      "type": "section",
+      "title": "会話",
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "様子", "value": "{$reads.one.conversation.status|words:talk}" },
+            { "label": "返事に返した数", "value": "{$reads.one.conversation.reply_count}" },
+            { "label": "自分から足した数", "value": "{$reads.one.conversation.unprompted_count}" },
+            { "label": "受けた返事", "value": "{$reads.one.conversation.inbound|count} 件" },
+            { "label": "受け付ける期限", "value": "{$reads.one.conversation.expires_at|seconds|datetime}" }
+          ]
+        }
+      ],
+      "when": { "path": "$reads.one.conversation.status", "empty": false }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "worker-board",
+  "title": "離れた機械の子と、使える AI",
+  "own": true,
+  "reads": { "board": { "op": "ana.board" } },
+  "words": {
+    "collected": { "current": "最新", "syncing": "同期中", "stale": "古い", "conflict": "食い違い" },
+    "collectedTone": { "current": "good", "syncing": "warn", "stale": "warn", "conflict": "bad" },
+    "route": { "wss": "WSS", "https": "短い HTTPS", "tailnet": "Tailscale" },
+    "unusable": { "usage_limit": "使用量の上限", "not_signed_in": "ログインしていない", "rejected": "断られた", "unavailable": "つながらない" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "子と、使える AI",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.board.workers",
+          "key": "workerId",
+          "empty": "子の様子は、まだ届いていません。",
+          "badges": [{ "value": "{collection|words:collected}", "tone": "{collection|words:collectedTone}" }],
+          "lines": [
+            "確かめた時刻 {observedAt|datetime|or:不明}",
+            {
+              "value": "つなぎ方 {state.route|words:route}、持っている仕事 {state.assignments} 件、届けていない結果 {state.keptResults} 件",
+              "tone": "plain",
+              "when": { "path": "state", "empty": false }
+            }
+          ],
+          "body": [
+            {
+              "type": "list",
+              "from": "capabilities",
+              "key": "model",
+              "empty": "使える AI の届けがありません。",
+              "badges": [
+                { "value": "使える", "tone": "good", "when": [{ "path": "collection", "is": "current" }, { "path": "available", "is": true }] },
+                { "value": "使えない", "tone": "bad", "when": [{ "path": "collection", "is": "current" }, { "path": "available", "is": false }] },
+                { "value": "今は不明", "tone": "warn", "when": { "path": "collection", "not": "current" } },
+                { "value": "{reason|words:unusable}", "tone": "warn", "when": { "path": "reason", "empty": false } }
+              ],
+              "lines": ["版 {version|or:不明}、期限 {expiresAt|datetime}"],
+              "title": "{provider} {model}"
+            }
+          ],
+          "title": "{workerId}"
+        }
+      ]
+    }
+  ]
+}

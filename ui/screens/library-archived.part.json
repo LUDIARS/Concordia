@@ -1,0 +1,42 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "library-archived",
+  "title": "退避した物の控え",
+  "own": true,
+  "props": { "source": { "type": "text" } },
+  "emits": { "open": ["path"] },
+  "reads": { "kept": { "op": "library.archived", "input": { "source": "{$props.source}" } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "退避した物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.kept.archived",
+          "key": "blockId",
+          "empty": "退避した物はありません。",
+          "title": "{name}",
+          "lines": ["{ts|seconds|datetime}", { "value": "{reason}", "when": { "path": "reason", "empty": false } }],
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                { "type": "link", "when": { "path": "archivedAs", "empty": false }, "label": "中身を見る", "emit": { "event": "open", "with": { "path": "{archivedAs}" } } },
+                {
+                  "type": "action",
+                  "label": "元へ戻す",
+                  "op": "library.restore",
+                  "input": { "blocks": [{ "sourceId": "{$props.source}", "blockId": "{blockId}" }] },
+                  "confirm": "「{name}」を元の置き場へ戻します。AI がまた読むようになります。",
+                  "done": "戻しました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

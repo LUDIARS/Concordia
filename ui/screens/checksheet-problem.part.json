@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "checksheet-problem",
+  "title": "問題のメモを書いて送る所",
+  "own": true,
+  "props": { "date": { "type": "text" }, "project": { "type": "text" }, "item": { "type": "object" } },
+  "state": { "note": "" },
+  "body": [
+    { "type": "filter", "state": "note", "label": "問題のメモ", "as": "text" },
+    {
+      "type": "action",
+      "when": { "path": "$state.note", "empty": false },
+      "label": "問題ありで送る",
+      "op": "checksheet.submit",
+      "input": {
+        "date": "{$props.date}",
+        "project": "{$props.project}",
+        "selections": [{ "taskId": "{$props.item.taskId}", "revision": "{$props.item.revision}", "action": "problem", "note": "{$state.note}" }]
+      },
+      "confirm": "「{$props.item.title}」に、次のメモを残します。\n{$state.note}",
+      "done": [{ "when": { "path": "$result.accepted", "is": 0 }, "value": "もう受け付けた物か、中身が変わっています。" }, "受け付けました。"]
+    }
+  ]
+}

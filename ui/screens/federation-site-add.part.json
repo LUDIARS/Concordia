@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "federation-site-add",
+  "title": "拠点を登録する所",
+  "own": true,
+  "body": [
+    {
+      "type": "fold",
+      "title": "拠点を登録して、トークンを出す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "site_id", "label": "拠点の ID", "input": "text", "required": true, "max": 64, "hint": "小文字の英数字と - で、2 文字から 64 文字" },
+            { "name": "name", "label": "名前", "input": "text", "max": 200 }
+          ],
+          "submit": {
+            "label": "登録してトークンを出す",
+            "op": "federation.add-site",
+            "look": "main",
+            "done": "登録しました。トークンは、ここでしか見られません。",
+            "show": [
+              { "type": "text", "value": "拠点 {$result.site_id} のトークンです。拠点の側の CONCORDIA_FEDERATION_SITE_TOKEN に、秘密として入れてください。" },
+              { "type": "text", "value": "{$result.token}" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "cloud-colab",
+ "title": "Colab での実行",
+ "about": "本人がその場で見ながら、Colab で動かします。C++ 版の Cc は作業のセッションを持たないので、ここは動きません。登録したワークフローの仕事は「頼んだ仕事」で見られます。",
+ "address": "/ui#cloud-colab",
+ "menu": false,
+ "own": true,
+ "state": {"session":""},
+ "needs": [{"part":"colab-targets","why":"使える実行先と、使えないわけを見てから始めます。"},{"part":"colab-runs","why":"資源が空いたかと、成果の良しあしを確かめます。"}],
+ "parts": ["cloud-session","colab-runs","colab-targets"],
+ "reads": [
+  {
+   "op": "sessions.list",
+   "level": "read",
+   "about": "動いている・途絶えた・終わった走行",
+   "input": {},
+   "output": {
+    "active": {"type":"array","text":"並び","required":true},
+    "active[].id": {"type":"string","text":"文字","required":true},
+    "active[].metadata.project": {"type":"string","text":"文字","required":false},
+    "active[].provider": {"type":"string","text":"文字","required":true},
+    "active[].repo_path": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"nexus_unavailable":"この Cc は、拠点の Nexus からの報告を受けていません。"},
+   "parts": ["cloud-session"]
+  },
+  {
+   "op": "cloud-colab.targets",
+   "level": "read",
+   "about": "登録してある Colab の実行先",
+   "planned": {"route":"GET /v1/delegation/cloud/colab/targets","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "targets[].destination": {"type":"string","text":"文字","required":true},
+    "targets[].gpu": {"type":"string","text":"文字","required":true},
+    "targets[].id": {"type":"string","text":"文字","required":true},
+    "targets[].label": {"type":"string","text":"文字","required":true},
+    "targets[].maxSeconds": {"type":"integer","text":"整数","required":true},
+    "targets[].ready": {"type":"boolean","text":"真偽","required":true},
+    "targets[].reason": {"type":["string","null"],"text":"文字 (空あり)","required":false}
+   },
+   "empty": ["登録した実行先はありません。"],
+   "errors": {"cloud_colab_owner_required":"本人だけができます。"},
+   "parts": ["colab-targets"]
+  },
+  {
+   "op": "cloud-colab.runs",
+   "level": "read",
+   "about": "Colab で動かした仕事",
+   "planned": {"route":"GET /v1/delegation/cloud/colab/runs","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "runs[].artifactVerification": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "runs[].artifactVerification.checkpoints": {"type":"array","text":"並び","required":false},
+    "runs[].artifactVerification.checkpoints[].name": {"type":"string","text":"文字","required":false},
+    "runs[].artifactVerification.checkpoints[].sha256": {"type":"string","text":"文字","required":false},
+    "runs[].artifactVerification.checkpoints[].uri": {"type":"string","text":"文字","required":false},
+    "runs[].artifactVerification.siteFiles": {"type":"array","text":"並び","required":false},
+    "runs[].artifactVerification.siteFiles[].bytes": {"type":"integer","text":"整数","required":false},
+    "runs[].artifactVerification.siteFiles[].name": {"type":"string","text":"文字","required":false},
+    "runs[].artifactVerification.siteFiles[].sha256": {"type":"string","text":"文字","required":false},
+    "runs[].attemptId": {"type":"string","text":"文字","required":true},
+    "runs[].canCollectSite": {"type":"boolean","text":"真偽","required":false},
+    "runs[].deadlineAt": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "runs[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].providerTerminal": {"type":"string","enum":["unknown","running","succeeded","failed","cancelled"],"text":"`unknown` `running` `succeeded` `failed` `cancelled`","required":true},
+    "runs[].qualityAcceptance": {"type":"string","enum":["pending","accepted","rejected"],"text":"`pending` `accepted` `rejected`","required":true},
+    "runs[].receipt.requestId": {"type":"string","text":"文字","required":false},
+    "runs[].resourceRelease": {"type":"string","text":"文字","required":true},
+    "runs[].siteDeadlineAt": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":false},
+    "runs[].sitePhase": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "runs[].stopProgress": {"type":"string","enum":["none","requested","confirmed"],"text":"`none` `requested` `confirmed`","required":false},
+    "runs[].stopReason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].targetId": {"type":"string","text":"文字","required":true},
+    "runs[].workerReport": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "runs[].workerReport.exitCode": {"type":"integer","text":"整数","required":false},
+    "runs[].workerReport.metrics": {"type":"array","text":"並び","required":false},
+    "runs[].workerReport.metrics[].name": {"type":"string","text":"文字","required":false},
+    "runs[].workerReport.metrics[].value": {"type":"number","text":"数","required":false},
+    "runs[].workerReport.tests": {"type":"object","text":"組","required":false},
+    "runs[].workerReport.tests.failed": {"type":"integer","text":"整数","required":false},
+    "runs[].workerReport.tests.skipped": {"type":"integer","text":"整数","required":false},
+    "runs[].workerReport.tests.total": {"type":"integer","text":"整数","required":false}
+   },
+   "empty": ["まだありません。"],
+   "errors": {"cloud_colab_owner_required":"本人だけができます。"},
+   "note": "Node 版は metrics を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。",
+   "parts": ["colab-runs"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "cloud-colab.start",
+   "level": "human",
+   "about": "本人が同席して、Colab で動かす",
+   "planned": {"route":"POST /v1/delegation/cloud/colab/runs","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {
+    "taskReference": {"type":"string","maxLength":200,"required":true,"from":["入力欄「Actio のタスク」"]},
+    "seconds": {"type":"integer","required":true,"from":["入力欄「動かす長さ (秒)」"]},
+    "ownerApproved": {"type":"boolean","required":true,"from":["入力欄「公開してよいコードと、秘密でないデータだけを、上の送り先で動かす」"]},
+    "session_id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "targetId": {"type":"string","maxLength":100,"required":true,"from":["{id}"]},
+    "evidence": {
+     "type": "object",
+     "properties": {"code":{"type":"string","enum":["public"]},"data":{"type":"string","enum":["non_confidential"]},"destination":{"type":"string","maxLength":100}},
+     "required": true,
+     "from": ["{\"code\":\"public\",\"data\":\"non_confidential\",\"destination\":\"{destination}\"}"]
+    }
+   },
+   "confirm": true,
+   "output": {"attemptId":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "cloud_colab_owner_required": "本人だけができます。",
+    "invalid_cloud_request": "頼む中身の形が違います。",
+    "cloud_colab_site_not_registered": "本社の Excubitor に拠点が登録されていません。",
+    "cloud_colab_site_mesh_not_ready": "拠点の間の認証の設定を確かめてください。",
+    "cloud_colab_site_unreachable": "拠点につながりません。"
+   },
+   "note": "Node 版は依頼の番号 (attemptId) を画面が作って送る。宣言の画面は番号を作れないので、口が決めて返す。送り直しは、画面の口の requestId で 1 度だけにする。",
+   "parts": ["colab-targets"]
+  },
+  {
+   "op": "cloud-colab.stop",
+   "level": "human",
+   "about": "Colab の実行を止めるように頼む",
+   "planned": {"route":"POST /v1/delegation/cloud/colab/runs/:id/stop","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},"id":{"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cloud_colab_owner_required":"本人だけができます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["colab-runs"]
+  },
+  {
+   "op": "cloud-colab.collect",
+   "level": "human",
+   "about": "Colab の成果を確かめる",
+   "planned": {"route":"POST /v1/delegation/cloud/colab/runs/:id/collect","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},"id":{"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"cloud_colab_owner_required":"本人だけができます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["colab-runs"]
+  },
+  {
+   "op": "cloud-colab.quality",
+   "level": "human",
+   "about": "Colab の成果を、合格か不合格に決める",
+   "planned": {"route":"POST /v1/delegation/cloud/colab/runs/:id/quality","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {
+    "session_id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "id": {"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]},
+    "quality": {"type":"string","enum":["accepted","rejected"],"required":true,"from":["accepted","rejected"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"cloud_colab_owner_required":"本人だけができます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["colab-runs"]
+  }
+ ],
+ "links": ["#cloud-aws","#cloud-colab","#cloud-work"]
+}

@@ -83,16 +83,14 @@ try {
 	assert.equal(hello.status, 200, JSON.stringify(hello.body));
 	const { session } = hello.body;
 	assert.ok(hello.body.humans.includes('cards.answer') && hello.body.humans.includes('fronts.approve'));
-	// 標準の画面が読む物の全部が、本物の口で読める
-	const reads = [...new Set(declarations.flatMap((one) => Object.values(one.reads ?? {}).map((each) => each.op)))];
+	// 設定を足さない Cc でも読める物。ほかの操作は、機能ごとに設定と見本を入れて ui/tests/answers.mjs が見る
+	const reads = ['cards.list', 'events.list', 'sessions.list', 'loops.list', 'fronts.list'];
 	for (const op of reads) {
 		assert.equal(operations[op].level, 'read', op);
-		const need = Object.keys(operations[op].input.properties).filter((name) => operations[op].input.required?.includes(name));
-		if (need.length) continue;
 		const { body } = await ui('sync', { session, reads: [{ key: 'one', op }] });
 		assert.equal(body.results[0].state, 'changed', `${op}: ${JSON.stringify(body).slice(0, 300)}`);
 	}
-	passed(`標準の画面が読む ${reads.length} 個の操作が、本物の口で読める`);
+	passed(`${reads.length} 個の操作が、本物の口で読める`);
 
 	const db = new DatabaseSync(join(dir, 'cc.db'));
 	const put = db.prepare("INSERT INTO control_cards (id,source_kind,source_key,card_kind,summary,state,raised_at,created_at,updated_at,owner_user_id) VALUES (?1,?2,?1,'human_judgment',?3,'open',?4,?4,?4,?5)");

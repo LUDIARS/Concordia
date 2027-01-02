@@ -1,0 +1,197 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "review-board",
+  "title": "離れた機械の Revisor の審査",
+  "own": true,
+  "props": {},
+  "reads": { "board": { "op": "ana.board" } },
+  "state": { "worker": "", "collected": "" },
+  "words": {
+    "collected": { "current": "最新", "syncing": "同期中", "stale": "古い", "conflict": "食い違い" },
+    "collectedTone": { "current": "good", "syncing": "warn", "stale": "warn", "conflict": "bad" },
+    "verdict": {
+      "merged": "main に入った",
+      "closed": "取り下げ",
+      "reviewing": "審査中",
+      "version_changed": "版が変わった",
+      "test_failed": "検査が落ちた",
+      "returned": "差し戻し",
+      "review_stopped": "審査が止まった",
+      "unverified": "まだ確かめていない",
+      "score_over": "危なさが高い",
+      "waiting_acceptance": "人の確かめ待ち"
+    },
+    "verdictTone": {
+      "merged": "soft",
+      "closed": "soft",
+      "reviewing": "accent",
+      "version_changed": "warn",
+      "test_failed": "bad",
+      "returned": "bad",
+      "review_stopped": "bad",
+      "unverified": "warn",
+      "score_over": "warn",
+      "waiting_acceptance": "warn"
+    },
+    "testState": { "passed": "成功", "failed": "失敗", "unrun": "動かしていない", "error": "動かせなかった", "running": "実行中", "unknown": "結果が不明" },
+    "testTone": { "passed": "good", "failed": "bad", "unrun": "soft", "error": "warn", "running": "accent", "unknown": "warn" },
+    "evidence": { "current": "今の版の結果", "unsure": "今の版の結果か不明", "previous": "前の版の結果" },
+    "source": { "revisor": "審査", "worker": "子" }
+  },
+  "body": [
+    {
+      "type": "text",
+      "value": "この Cc は、離れた機械の様子を受ける設定になっていません。",
+      "tone": "soft",
+      "when": [{ "path": "$reads.board.at", "empty": false }, { "path": "$reads.board.mirror", "empty": true }]
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "worker",
+          "label": "子",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.board.mirror", "value": "{workerId}" }
+        },
+        {
+          "type": "filter",
+          "state": "collected",
+          "label": "集まり方",
+          "as": "select",
+          "all": "すべて",
+          "options": [
+            { "value": "current", "label": "最新" },
+            { "value": "syncing", "label": "同期中" },
+            { "value": "stale", "label": "古い" },
+            { "value": "conflict", "label": "食い違い" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "届いている様子",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.board.mirror",
+          "key": "workerId",
+          "where": [{ "path": "source", "is": "revisor" }, { "path": "workerId", "is": "{$state.worker}" }],
+          "empty": "審査の様子は、まだ届いていません。",
+          "badges": [
+            { "value": "{collection|words:collected}", "tone": "{collection|words:collectedTone}" },
+            { "value": "この機械の時計が進んでいる", "tone": "warn", "when": { "path": "clockAhead", "is": true } }
+          ],
+          "lines": [
+            "確かめた時刻 {observedAt|datetime|or:不明}",
+            { "value": "送れなかった物 {unreadable} 件", "tone": "warn", "when": { "path": "unreadable", "not": 0 } }
+          ],
+          "title": "{workerId} の{source|words:source}"
+        },
+        {
+          "type": "list",
+          "from": "$reads.board.mirror",
+          "key": "workerId",
+          "where": [{ "path": "source", "is": "worker" }, { "path": "workerId", "is": "{$state.worker}" }],
+          "empty": "子の様子は、まだ届いていません。",
+          "badges": [
+            { "value": "{collection|words:collected}", "tone": "{collection|words:collectedTone}" },
+            { "value": "この機械の時計が進んでいる", "tone": "warn", "when": { "path": "clockAhead", "is": true } }
+          ],
+          "lines": [
+            "確かめた時刻 {observedAt|datetime|or:不明}",
+            { "value": "送れなかった物 {unreadable} 件", "tone": "warn", "when": { "path": "unreadable", "not": 0 } }
+          ],
+          "title": "{workerId} の{source|words:source}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "審査",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.board.reviews",
+          "key": "id",
+          "where": [
+            { "path": "workerId", "is": "{$state.worker}" },
+            { "path": "collection", "is": "{$state.collected}" },
+            { "path": "verdict", "notIn": ["merged", "closed"] }
+          ],
+          "empty": "開いている PR は届いていません。",
+          "badges": [
+            { "value": "{verdict|words:verdict}", "tone": "{verdict|words:verdictTone}" },
+            {
+              "value": "{collection|words:collected}",
+              "tone": "{collection|words:collectedTone}",
+              "when": { "path": "collection", "not": "current" }
+            }
+          ],
+          "lines": [
+            { "value": "{title|or:題は出せません}", "tone": "plain" },
+            { "value": "今の様子は不明です。下は最後に見えた値です。", "tone": "warn", "when": { "path": "collection", "not": "current" } },
+            "確かめた時刻 {observedAt|datetime|or:不明}",
+            { "value": "審査の後で変わった物がある", "tone": "warn", "when": { "path": "changed", "empty": false } },
+            { "value": "審査した版は不明", "tone": "warn", "when": { "path": "basisKnown", "is": false } }
+          ],
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "危なさの見込み", "value": "{forecast.score|or:まだ出ていません}" },
+                { "label": "ここまでなら通る", "value": "{forecast.threshold|or:不明}" },
+                { "label": "指摘と助言", "value": "{reasonCount} 件と {advisoryCount} 件" }
+              ]
+            },
+            {
+              "type": "fold",
+              "title": "検査と、対象の版",
+              "body": [
+                { "type": "text", "value": "{evidence|words:evidence}", "tone": "soft" },
+                {
+                  "type": "list",
+                  "from": "tests",
+                  "key": "name",
+                  "empty": "検査の記録がありません。通ったとは言えません。",
+                  "badges": [{ "value": "{state|words:testState}", "tone": "{state|words:testTone}" }],
+                  "lines": [{ "value": "{durationMs|number} ミリ秒", "when": { "path": "durationMs", "empty": false } }],
+                  "title": "{name}"
+                },
+                {
+                  "type": "detail",
+                  "rows": [
+                    { "label": "審査した版", "value": "{reviewedHead|or:不明}" },
+                    { "label": "今の版", "value": "{head|or:不明}" },
+                    { "label": "入れる先", "value": "{base|or:不明}" }
+                  ]
+                }
+              ]
+            }
+          ],
+          "title": "{repository} の PR {number}"
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "終わった PR",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.board.reviews",
+          "key": "id",
+          "where": [{ "path": "workerId", "is": "{$state.worker}" }, { "path": "verdict", "in": ["merged", "closed"] }],
+          "empty": "ありません。",
+          "badges": [{ "value": "{verdict|words:verdict}", "tone": "soft" }],
+          "lines": ["{title}"],
+          "title": "{repository} の PR {number}"
+        }
+      ]
+    }
+  ]
+}

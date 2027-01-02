@@ -1,0 +1,61 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "desk-list",
+  "title": "依頼の一覧",
+  "emits": { "open": ["id"] },
+  "reads": { "desk": { "op": "desk.list", "input": { "limit": 50 } } },
+  "words": {
+    "deskState": {
+      "accepted": "受け付けた",
+      "launching": "始めている",
+      "launch_unknown": "始まったか確かめている",
+      "running": "作業中",
+      "finished": "終わった",
+      "launch_failed": "始められなかった"
+    },
+    "from": { "web": "画面から", "discord": "Discord から" },
+    "provider": { "claude": "Claude Code", "codex": "Codex" },
+    "issueTone": { "project": "warn", "launch": "bad", "delivery": "warn" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "これまでの依頼",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.desk.requests",
+          "key": "id",
+          "empty": "まだ依頼はありません。",
+          "badges": [
+            {
+              "value": [
+                { "when": { "path": "routing_issue", "in": ["project"] }, "value": "対象のプロジェクトを選ぶ所" },
+                { "when": { "path": "routing_issue", "in": ["delivery"] }, "value": "受け手の確かめ待ち" },
+                { "when": { "path": "routing_issue", "in": ["launch"] }, "value": "積み直しが要る" },
+                { "when": [{ "path": "task_reference", "empty": false }, { "path": "state", "is": "accepted" }], "value": "Actio に登録済み、受け手を待っている" },
+                {
+                  "when": [
+                    { "path": "task_reference", "empty": false },
+                    { "path": "state", "is": "running" },
+                    { "path": "delivery", "is": "claimed" }
+                  ],
+                  "value": "受け手が受け取った"
+                },
+                { "when": [{ "path": "task_reference", "empty": false }, { "path": "state", "is": "running" }], "value": "受け手を待っている" },
+                { "when": [{ "path": "task_reference", "empty": false }, { "path": "state", "is": "finished" }], "value": "Actio のタスクが終わった" },
+                "{state|words:deskState}"
+              ],
+              "tone": "{routing_issue|words:issueTone}"
+            },
+            { "value": "カード {open_cards}", "tone": "warn", "when": { "path": "open_cards", "not": 0 } }
+          ],
+          "lines": ["{created_at|datetime}、{origin|words:from}", { "value": "対象 {project_code}", "when": { "path": "project_code", "empty": false } }],
+          "body": [{ "type": "link", "label": "開く", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{body|truncate:80}"
+        }
+      ]
+    }
+  ]
+}

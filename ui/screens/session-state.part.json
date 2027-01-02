@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-state",
+  "title": "AI が書いた今の様子",
+  "props": { "id": { "type": "text" } },
+  "reads": { "state": { "op": "session-talk.state", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "session-state-view", "with": { "state": "{$reads.state}" } }]
+}

@@ -1,0 +1,47 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "service-states",
+  "title": "サービスが動いているか",
+  "reads": { "status": { "op": "services.list" } },
+  "state": { "site": "" },
+  "words": {
+    "health": { "up": "動いている", "down": "止まっている", "unknown": "分からない", "unmonitored": "見ていない" },
+    "healthTone": { "up": "good", "down": "bad", "unknown": "warn", "unmonitored": "soft" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "機械ごとのサービス",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.status.sites",
+          "key": "id",
+          "empty": "見ている機械はありません。",
+          "sort": [{ "by": "connected" }],
+          "badges": [
+            { "value": "この Cc の機械", "when": { "path": "self", "is": true } },
+            { "value": "つながっている", "tone": "good", "when": { "path": "connected", "is": true } },
+            { "value": "つながらない", "tone": "bad", "when": { "path": "connected", "is": false } },
+            { "value": "知らせが古い", "tone": "warn", "when": { "path": "stale", "is": true } }
+          ],
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.status.services",
+              "key": "code",
+              "where": { "path": "siteId", "is": "{$up.id}" },
+              "sort": [{ "by": "state", "order": ["down", "unknown", "unmonitored", "up"] }, { "by": "name" }],
+              "empty": "見ているサービスはありません。",
+              "badges": [{ "value": "{state|words:health}", "tone": "{state|words:healthTone}" }],
+              "lines": [{ "value": "{checkedAt|ago}前に確かめた", "when": { "path": "checkedAt", "empty": false } }],
+              "title": "{name}"
+            }
+          ],
+          "title": "{name}"
+        }
+      ]
+    }
+  ]
+}

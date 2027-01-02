@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "workspace-tidy",
+  "title": "作業フォルダの整理",
+  "about": "使い終わった作業フォルダとブランチを片づけます。整理するのは各自の PC の物なので、C++ 版の Cc では動きません。",
+  "needs": [{ "part": "workspace-tidy-plan", "why": "消す前に、何が消えて何が残るかを見ます。" }, { "part": "workspace-tidy-run", "why": "安全な物だけを、まとめて片づけます。" }],
+  "body": [{ "type": "part", "part": "workspace-tidy-plan" }, { "type": "part", "part": "workspace-tidy-run" }]
+}

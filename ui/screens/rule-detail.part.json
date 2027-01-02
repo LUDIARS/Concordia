@@ -1,0 +1,155 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "rule-detail",
+  "title": "ルール 1 件の中身と、切り替え・外す所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "emits": { "removed": [], "learn": ["id"], "runs": ["id"] },
+  "reads": { "rules": { "op": "chat-rules.list" } },
+  "words": {
+    "target": { "chitchat": "雑談", "consultation": "相談", "報告": "報告", "ぼやき": "ぼやき", "system": "システム", "genius": "Genius" },
+    "trigger": { "tick": "決まった間隔", "event": "出来事" },
+    "mode": { "patrol": "巡回 (話題を選んで投稿する)", "legacy-observe": "見るだけ (投稿しない)" },
+    "event": {
+      "*": "どの出来事でも",
+      "session.started": "走行が始まった",
+      "session.ended": "走行が終わった",
+      "session.lost": "走行が途絶えた",
+      "session.event": "走行で何かが起きた",
+      "chat.posted": "チャットに投稿があった",
+      "task.enqueued": "作業が列に入った",
+      "skill.snapshot": "スキルが変わった",
+      "report.generated": "報告ができた",
+      "rule.changed": "ルールが変わった",
+      "service.event": "サービスで何かが起きた"
+    },
+    "actor": { "human": "人", "system": "Cc" },
+    "scope": { "hq": "本社だけ", "public": "公開してよい" },
+    "render": { "oneshot": "AI が短い文を作る (1 回)", "template": "決まった型の文" },
+    "onoff": { "true": "有効", "false": "無効" },
+    "onoffTone": { "true": "good", "false": "soft" },
+    "yes": { "true": "はい", "false": "いいえ" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.rules.rules",
+      "key": "id",
+      "title": "{id}",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "このルールはありません。",
+      "badges": [
+        { "value": "{enabled|words:onoff}", "tone": "{enabled|words:onoffTone}", "when": { "path": "removed_at", "empty": true } },
+        { "value": "外した", "when": { "path": "removed_at", "empty": false }, "tone": "bad" },
+        { "value": "{execution_mode|words:mode}" }
+      ],
+      "body": [
+        { "type": "text", "when": { "path": "description", "empty": false }, "value": "{description}" },
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "きっかけ", "value": "{trigger_type|words:trigger}" },
+            { "label": "間隔", "value": "{tick_sec} 秒ごと", "when": { "path": "trigger_type", "is": "tick" } },
+            { "label": "どの出来事か", "value": "{event_kind|words:event|or:どの出来事でも}", "when": { "path": "trigger_type", "is": "event" } },
+            { "label": "投稿先", "value": "{target|words:target}" },
+            { "label": "次まで空ける時間", "value": "{cooldown_sec} 秒" },
+            { "label": "持ち主の子会社", "value": "{subsidiary_id|or:本社}" },
+            { "label": "足した時", "value": "{added_at|seconds|datetime} ({added_by|words:actor})" },
+            { "label": "今の版", "value": "{revision}" },
+            { "label": "最後に投稿した時", "value": "{last_posted_at|seconds|datetime|or:まだ無い}" },
+            { "label": "次の予定", "value": "{next_due_at|seconds|datetime|or:無い}" },
+            { "label": "外した時", "value": "{removed_at|seconds|datetime}", "when": { "path": "removed_at", "empty": false } },
+            { "label": "外した訳", "value": "{removed_reason}", "when": { "path": "removed_reason", "empty": false } }
+          ]
+        },
+        { "type": "section", "title": "何をするか", "body": [{ "type": "text", "value": "{instructions}" }] },
+        {
+          "type": "section",
+          "title": "巡回の決まり",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "素材を取る所", "value": "{action_config.source_ids|join}" },
+                { "label": "見せてよい範囲", "value": "{action_config.scope_key|words:scope}" },
+                { "label": "ジャンル", "value": "{action_config.filters.genres|join}" },
+                { "label": "サービス", "value": "{action_config.filters.service_codes|join}" },
+                { "label": "文の作り方", "value": "{action_config.renderer|words:render}" },
+                { "label": "投稿する Discord のチャンネル", "value": "{action_config.discord_channel_id|or:持ち主の初めの決まり}" },
+                { "label": "1 日に投稿する数の上限", "value": "{action_config.root_limit_per_day|or:持ち主の初めの決まり}" },
+                { "label": "1 日に AI で文を作る数の上限", "value": "{action_config.llm_limit_per_day}" },
+                {
+                  "label": "新しく投稿しない時間帯",
+                  "value": "{action_config.quiet_hours.start} から {action_config.quiet_hours.end}",
+                  "when": { "path": "action_config.quiet_hours.start", "empty": false }
+                },
+                {
+                  "label": "返事の決まり",
+                  "value": "{action_config.followup.reaction_threshold} 人の反応か {action_config.followup.later_message_threshold} 件の発言で、もう 1 回。返事は会話ごとに {action_config.followup.max_replies} 回まで"
+                }
+              ]
+            }
+          ],
+          "when": { "path": "action_config.source_ids", "empty": false }
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "enabled", "is": false },
+              "label": "有効にする",
+              "op": "chat-rules.toggle",
+              "input": { "id": "{id}" },
+              "confirm": "ルール「{id}」を有効にします。",
+              "done": "有効にしました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "enabled", "is": true },
+              "label": "無効にする",
+              "op": "chat-rules.toggle",
+              "input": { "id": "{id}" },
+              "confirm": "ルール「{id}」を無効にします。",
+              "done": "無効にしました。"
+            },
+            {
+              "type": "link",
+              "when": { "path": "execution_mode", "is": "patrol" },
+              "label": "走った記録を見る",
+              "emit": { "event": "runs", "with": { "id": "{id}" } }
+            },
+            {
+              "type": "link",
+              "when": { "path": "execution_mode", "is": "patrol" },
+              "label": "学びの記録を見る",
+              "emit": { "event": "learn", "with": { "id": "{id}" } }
+            }
+          ],
+          "when": { "path": "removed_at", "empty": true }
+        },
+        {
+          "type": "fold",
+          "title": "外す",
+          "when": { "path": "removed_at", "empty": true },
+          "body": [
+            {
+              "type": "form",
+              "fields": [{ "name": "reason", "label": "外す訳", "input": "textarea", "max": 2000 }],
+              "submit": {
+                "label": "外す",
+                "op": "chat-rules.remove",
+                "input": { "id": "{id}" },
+                "look": "danger",
+                "confirm": "ルール「{id}」を外します。一覧に出なくなり、有効に戻せません。",
+                "done": "外しました。",
+                "emit": { "event": "removed" }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

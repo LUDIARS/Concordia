@@ -1,0 +1,40 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "dictionary-changes",
+ "title": "辞書を直す提案",
+ "about": "各自の Nexus から出た、スキルや決まりを直す提案です。",
+ "address": "/ui#dictionary-changes",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"change-list","why":"待っている提案を見つけます。"}],
+ "parts": ["change-list"],
+ "reads": [
+  {
+   "op": "changes.list",
+   "level": "read",
+   "about": "辞書の更新の提案",
+   "input": {
+    "state": {"type":"string","enum":["pending","accepted","rejected","all"],"required":false,"from":["{$state.state}"]},
+    "kind": {"type":"string","enum":["skill","memory","rule","inject"],"required":false,"from":["{$state.kind}"]},
+    "limit": {"type":"integer","minimum":1,"maximum":500,"required":false,"from":["200"]}
+   },
+   "output": {
+    "proposals[].baseVersion": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposals[].id": {"type":"string","text":"文字","required":true},
+    "proposals[].key": {"type":"string","text":"文字","required":true},
+    "proposals[].kind": {"type":"string","enum":["skill","memory","rule","inject"],"text":"`skill` `memory` `rule` `inject`","required":true},
+    "proposals[].outdated": {"type":"boolean","text":"真偽","required":true},
+    "proposals[].proposedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "proposals[].reason": {"type":"string","text":"文字","required":true},
+    "proposals[].siteId": {"type":"string","text":"文字","required":true},
+    "proposals[].state": {"type":"string","enum":["pending","accepted","rejected"],"text":"`pending` `accepted` `rejected`","required":true}
+   },
+   "empty": ["見られる提案はありません。"],
+   "errors": {"nexus_proposals_unavailable":"この Cc では、辞書を直す提案を使えません。"},
+   "parts": ["change-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#dictionary","#dictionary-change","#dictionary-changes"]
+}

@@ -1,0 +1,52 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "chores",
+ "title": "過去の雑務",
+ "about": "雑務は依頼窓口にまとまりました。C++ 版の Cc は雑務の記録を持たないので、ここは動きません。",
+ "address": "/ui#chores",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"past-chores","why":"確かめていない結果が残っていないかを見ます。"}],
+ "parts": ["past-chores"],
+ "reads": [
+  {
+   "op": "chores.list",
+   "level": "read",
+   "about": "前に頼んだ雑務と、その結果",
+   "planned": {"route":"GET /v1/chores","why":"雑務は依頼窓口にまとまり、C++ 版は雑務の記録を持たない。"},
+   "input": {},
+   "output": {
+    "runs[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].id": {"type":"string","text":"文字","required":true},
+    "runs[].output": {"type":"string","text":"文字","required":true},
+    "runs[].prompt": {"type":"string","text":"文字","required":true},
+    "runs[].provider": {"type":"string","enum":["claude","codex"],"text":"`claude` `codex`","required":true},
+    "runs[].spawn_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].status": {
+     "type": "string",
+     "enum": ["queued","running","succeeded","failed","interrupted","acknowledged","continuing","continued"],
+     "text": "`queued` `running` `succeeded` `failed` `interrupted` `acknowledged` `continuing` `continued`",
+     "required": true
+    }
+   },
+   "empty": ["過去の雑務はありません。"],
+   "errors": {},
+   "parts": ["past-chores"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "chores.choose",
+   "level": "human",
+   "about": "終わった雑務を確かめた印にするか、続きを始める",
+   "planned": {"route":"POST /v1/chores/:id/choice","why":"Cc はセッションを起こさない決まりなので、続きを始める手が C++ 版には無い。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{id}"]},"action":{"type":"string","enum":["ok","continue"],"required":true,"from":["ok","continue"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["past-chores"]
+  }
+ ],
+ "links": ["#desk"]
+}

@@ -1,0 +1,72 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "subsidiaries",
+ "title": "子会社と窓口",
+ "about": "別の Discord や Slack へ出向く子会社と、本社の中の軽い窓口です。C++ 版の Cc は、子会社の Bot を動かしません。",
+ "address": "/ui#subsidiaries",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"subsidiary-list","why":"どの子会社と窓口が動いているか、止めた人がいるかを見ます。"},{"part":"subsidiary-create","why":"新しい子会社か、本社内の窓口を足します。"}],
+ "parts": ["subsidiary-create","subsidiary-list"],
+ "reads": [
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "subsidiaries[].channel_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "subsidiaries[].delegations": {"type":"array","text":"並び","required":true},
+    "subsidiaries[].display_name": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "subsidiaries[].guild_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].lock_count": {"type":"integer","text":"整数","required":true},
+    "subsidiaries[].mode": {"type":"string","enum":["subsidiary","desk"],"text":"`subsidiary` `desk`","required":true},
+    "subsidiaries[].name": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].platform": {"type":"string","enum":["discord","slack"],"text":"`discord` `slack`","required":true},
+    "subsidiaries[].requests_24h.allow": {"type":"integer","text":"整数","required":true},
+    "subsidiaries[].requests_24h.deny": {"type":"integer","text":"整数","required":true},
+    "subsidiaries[].running": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["当たる子会社はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["subsidiary-list"]
+  },
+  {
+   "op": "projects.list",
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {},
+   "output": {"project_codes":{"type":"array","text":"並び","required":true},"project_codes[].project":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。"},
+   "parts": ["subsidiary-create"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "subsidiaries.create",
+   "level": "human",
+   "about": "子会社か、本社内の窓口を足す",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":120,"required":true,"from":["入力欄「名前」"]},
+    "display_name": {"type":"string","maxLength":120,"required":false,"from":["入力欄「見せる名前」"]},
+    "mode": {"type":"string","enum":["subsidiary","desk"],"required":false,"from":["入力欄「種類」"]},
+    "platform": {"type":"string","enum":["discord","slack"],"required":false,"from":["入力欄「出向く先」"]},
+    "guild_id": {"type":["string","null"],"maxLength":64,"required":false,"from":["入力欄「サーバの ID」"]},
+    "channel_id": {"type":["string","null"],"maxLength":64,"required":false,"from":["入力欄「受付のチャンネルの ID」"]},
+    "guard_model": {"type":"string","maxLength":64,"required":false,"from":["入力欄「受付を見張る AI」"]},
+    "guard_scope": {"type":"string","maxLength":8000,"required":false,"from":["入力欄「受けてよい作業」"]},
+    "projects": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120},"minItems":0,"maxItems":200,"required":false,"from":["入力欄「関係プロジェクト」"]},
+    "enabled": {"type":"boolean","required":false,"from":["入力欄「有効にする」"]}
+   },
+   "confirm": false,
+   "output": {"subsidiary.id":{"type":"string","text":"文字","required":true}},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","invalid_body":"入れた中身の形が違います。","name_taken":"その名前は、もう使われています。"},
+   "parts": ["subsidiary-create"]
+  }
+ ],
+ "links": ["#guard-log","#subsidiary","/subsidiaries"]
+}

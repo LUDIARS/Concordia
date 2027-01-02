@@ -1,0 +1,30 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "dev-commands",
+ "title": "共通コマンド",
+ "about": "どのリポジトリでも使うコマンドです。載っていても、つながっている、動かせるという意味ではありません。C++ 版の Cc では、組織の辞書にある物を出します。",
+ "address": "/ui#dev-commands",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"dev-command-list","why":"コマンドの使い方を調べます。"}],
+ "parts": ["dev-command-list"],
+ "reads": [
+  {
+   "op": "dev-tools.commands",
+   "level": "read",
+   "about": "組織の辞書にある共通コマンド",
+   "input": {},
+   "output": {
+    "commands[].description": {"type":"string","text":"文字","required":true},
+    "commands[].name": {"type":"string","text":"文字","required":true},
+    "commands[].usage": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["当たるコマンドはありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["dev-command-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#dev-mcp-tools","#dev-scripts"]
+}

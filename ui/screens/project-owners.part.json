@@ -1,0 +1,78 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-owners",
+  "title": "担当するチームと子会社",
+  "own": true,
+  "props": {
+    "entry": { "type": "object", "about": "projects.settings の entries の 1 件" },
+    "teams": { "type": "list", "about": "選べるチーム" },
+    "subsidiaries": { "type": "list", "about": "選べる子会社" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "担当",
+      "body": [
+        { "type": "text", "value": "今のチーム", "tone": "soft" },
+        { "type": "list", "from": "$props.entry.teams", "key": "id", "empty": "どのチームの物でもありません。", "title": "{name}" },
+        {
+          "type": "fold",
+          "title": "チームを選び直す",
+          "body": [
+            {
+              "type": "form",
+              "when": { "path": "$props.entry.repo_origin", "empty": false },
+              "fields": [
+                {
+                  "name": "team_ids",
+                  "label": "チーム",
+                  "input": "checks",
+                  "blank": [],
+                  "optionsFrom": { "from": "$props.teams", "value": "{id}", "label": "{name}" },
+                  "hint": "今のチームも、残すなら選んでください"
+                }
+              ],
+              "submit": {
+                "label": "チームを置き換える",
+                "op": "projects.set-teams",
+                "input": { "code": "{$props.entry.code}" },
+                "confirm": "担当を、選んだ {$input.team_ids|count} 件のチームに置き換えます。選ばなかったチームは外れます。",
+                "done": "置き換えました。"
+              }
+            },
+            { "type": "text", "when": { "path": "$props.entry.repo_origin", "empty": true }, "value": "GitHub の場所が無いと、チームを結べません。", "tone": "warn" }
+          ]
+        },
+        { "type": "text", "value": "今の子会社", "tone": "soft" },
+        { "type": "list", "from": "$props.entry.subsidiaries", "key": "id", "empty": "本社だけの物です。", "title": "{name}" },
+        {
+          "type": "fold",
+          "title": "子会社を選び直す",
+          "body": [
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "subsidiary_ids",
+                  "label": "子会社",
+                  "input": "checks",
+                  "blank": [],
+                  "optionsFrom": { "from": "$props.subsidiaries", "value": "{id}", "label": "{name}" },
+                  "hint": "今の子会社も、残すなら選んでください"
+                }
+              ],
+              "submit": {
+                "label": "子会社を置き換える",
+                "op": "projects.set-subsidiaries",
+                "input": { "code": "{$props.entry.code}" },
+                "confirm": "見せる子会社を、選んだ {$input.subsidiary_ids|count} 件に置き換えます。選んだ子会社には、このプロジェクトの PR が見えます。",
+                "done": "置き換えました。"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "services",
+ "title": "つながり",
+ "about": "つながっている物と、つなぐか直す必要がある物を見ます。",
+ "address": "/ui#services",
+ "menu": true,
+ "own": false,
+ "state": {},
+ "needs": [
+  {"part":"hub-connections","why":"つながりを直す物を、先に見つけます。"},
+  {"part":"service-states","why":"どの機械で、どのサービスが止まっているかを見ます。"},
+  {"part":"machine-list","why":"報告の届いていない機械を見つけます。"},
+  {"part":"discord-delivery","why":"知らせが Discord に届いているかを確かめます。"},
+  {"part":"loop-sources","why":"読めていない元のデータと、まだ使っていない物を見つけます。"}
+ ],
+ "parts": ["discord-delivery","hub-connections","loop-sources","machine-list","service-states"],
+ "reads": [
+  {
+   "op": "services.hub",
+   "level": "read",
+   "about": "Hub の表 (各サービスの用件)",
+   "input": {},
+   "output": {
+    "services[].attention": {"type":"array","text":"並び","required":true},
+    "services[].attention[].id": {"type":"string","text":"文字","required":true},
+    "services[].attention[].kind": {"type":"string","enum":["human_judgment","human_action","failure"],"text":"`human_judgment` `human_action` `failure`","required":true},
+    "services[].attention[].link": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "services[].attention[].since": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "services[].attention[].title": {"type":"string","text":"文字","required":true},
+    "services[].code": {"type":"string","text":"文字","required":true},
+    "services[].display": {"type":"string","enum":["ok","degraded","blocked","unknown","unreachable","stale"],"text":"`ok` `degraded` `blocked` `unknown` `unreachable` `stale`","required":true},
+    "services[].lastReadAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "services[].metrics": {"type":"array","text":"並び","required":false},
+    "services[].metrics[].key": {"type":"string","text":"文字","required":false},
+    "services[].metrics[].label": {"type":"string","text":"文字","required":false},
+    "services[].metrics[].unit": {"type":"string","text":"文字","required":false},
+    "services[].metrics[].value": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "services[].name": {"type":"string","text":"文字","required":true},
+    "services[].observedAt": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "services[].reason": {"type":"string","text":"文字","required":false},
+    "services[].summary": {"type":"string","text":"文字","required":false},
+    "services[].ui": {"type":"string","text":"文字","required":false},
+    "services[].version": {"type":"string","text":"文字","required":false}
+   },
+   "empty": ["Hub に登録した物は、全部つながっています。","つながっている物はありません。"],
+   "errors": {},
+   "parts": ["hub-connections"]
+  },
+  {
+   "op": "services.list",
+   "level": "read",
+   "about": "サービスの稼働",
+   "input": {},
+   "output": {
+    "services[].checkedAt": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "services[].code": {"type":"string","text":"文字","required":true},
+    "services[].name": {"type":"string","text":"文字","required":true},
+    "services[].siteId": {"type":"string","text":"文字","required":true},
+    "services[].state": {"type":"string","enum":["up","down","unknown","unmonitored"],"text":"`up` `down` `unknown` `unmonitored`","required":true},
+    "sites[].connected": {"type":"boolean","text":"真偽","required":true},
+    "sites[].id": {"type":"string","text":"文字","required":true},
+    "sites[].name": {"type":"string","text":"文字","required":true},
+    "sites[].self": {"type":"boolean","text":"真偽","required":true},
+    "sites[].stale": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["見ている機械はありません。","見ているサービスはありません。"],
+   "errors": {"org_registry_unavailable":"この Cc では、組織の登録簿を読めません。","service_status_unavailable":"サービスの稼働を今は読めません。"},
+   "parts": ["service-states"]
+  },
+  {
+   "op": "machines.list",
+   "level": "read",
+   "about": "機械ごとの様子。報告の無い機械は unknown",
+   "input": {},
+   "output": {
+    "machines[].active": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "machines[].connected": {"type":"boolean","text":"真偽","required":true},
+    "machines[].ended": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "machines[].host": {"type":"string","text":"文字","required":true},
+    "machines[].last_report_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "machines[].last_seen_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "machines[].lost": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "machines[].name": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "machines[].reason": {"type":["string","null"],"enum":["report_stale","never_reported",null],"text":"`report_stale` `never_reported` (空あり)","required":true},
+    "machines[].state": {"type":"string","enum":["reporting","unknown"],"text":"`reporting` `unknown`","required":true}
+   },
+   "empty": ["登録した機械はありません。"],
+   "errors": {"nexus_unavailable":"この Cc は、拠点の Nexus からの報告を受けていません。"},
+   "parts": ["machine-list"]
+  },
+  {
+   "op": "services.discord",
+   "level": "read",
+   "about": "Discord への配達の状態",
+   "input": {},
+   "output": {
+    "sessions[].channelId": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "sessions[].drops": {"type":"array","text":"並び","required":true},
+    "sessions[].drops[].count": {"type":"integer","text":"整数","required":true},
+    "sessions[].drops[].lastAt": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "sessions[].drops[].reason": {"type":"string","text":"文字","required":true},
+    "sessions[].label": {"type":"string","text":"文字","required":true},
+    "sessions[].lastDeliveredTs": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "sessions[].likelyReasons": {"type":"array","text":"文字の並び","required":true},
+    "sessions[].likelyReasons[]": {"type":"string","text":"文字","required":true},
+    "sessions[].oldestUndeliveredTs": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "sessions[].sessionId": {"type":"string","text":"文字","required":true},
+    "sessions[].state": {"type":"string","enum":["ok","pending","stalled"],"text":"`ok` `pending` `stalled`","required":true},
+    "sessions[].undelivered": {"type":"integer","text":"整数","required":true},
+    "summary.ok": {"type":"integer","text":"整数","required":true},
+    "summary.pending": {"type":"integer","text":"整数","required":true},
+    "summary.stalled": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["止まっている配達はありません。"],
+   "errors": {"relay_health_unavailable":"この Cc では、Discord への配達を見ていません。"},
+   "parts": ["discord-delivery"]
+  },
+  {
+   "op": "loops.list",
+   "level": "read",
+   "about": "ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ",
+   "input": {},
+   "output": {
+    "loops[].id": {"type":"string","text":"文字","required":true},
+    "loops[].readAt": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "loops[].readable": {"type":"boolean","text":"真偽","required":true},
+    "loops[].title": {"type":"string","text":"文字","required":true},
+    "loops[].used": {"type":"boolean","text":"真偽","required":true},
+    "paths[].id": {"type":"string","text":"文字","required":true},
+    "paths[].readAt": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "paths[].readable": {"type":"boolean","text":"真偽","required":true},
+    "paths[].title": {"type":"string","text":"文字","required":true},
+    "paths[].used": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["元のデータは全部読めています。","全部使っています。"],
+   "errors": {"loops_unavailable":"この Cc では、ループの見える化を動かしていません。"},
+   "parts": ["loop-sources"]
+  }
+ ],
+ "acts": [],
+ "links": []
+}

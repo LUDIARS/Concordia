@@ -1,0 +1,45 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "line-talks",
+  "title": "LINE のトークとサービスの紐付け",
+  "own": true,
+  "reads": { "links": { "op": "line-relay.links" } },
+  "words": { "talk": { "group": "グループ", "room": "トークルーム", "user": "1 対 1", "unknown": "不明" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.links.links",
+      "key": "id",
+      "title": "{talk_kind|words:talk} {talk_id_prefix}… と {service}",
+      "empty": "紐付けはまだありません。トークで「つなぐ」とコードを送ると、つながります。",
+      "badges": [{ "value": "ふだんの相手", "when": { "path": "is_default", "is": true }, "tone": "good" }],
+      "lines": ["チャネル {channel}"],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "is_default", "is": false },
+              "label": "ふだんの相手にする",
+              "op": "line-relay.set-default",
+              "input": { "id": "{id|truncate:15}" },
+              "confirm": "このトークで、呼びかけの言葉の無い発言を、{service} に回します。",
+              "done": "ふだんの相手にしました。"
+            },
+            {
+              "type": "action",
+              "label": "紐付けを解く",
+              "op": "line-relay.unlink",
+              "input": { "id": "{id|truncate:15}" },
+              "look": "danger",
+              "confirm": "{service} と、トーク {talk_id_prefix}… の紐付けを解きます。つなぎ直すには、トークでコードを送り直します。",
+              "done": "解きました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

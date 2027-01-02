@@ -1,0 +1,155 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-line",
+ "title": "LINE の中継",
+ "about": "1 つの LINE のチャネルを、いくつものサービスで使います。発言は、紐付けと呼びかけの言葉で振り分けます。",
+ "address": "/ui#settings-line",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"line-channels","why":"LINE からの知らせを受け取れるかを確かめます。"},{"part":"line-services","why":"どのサービスに、どの言葉で回すかを決めます。"},{"part":"line-talks","why":"どのトークが、どのサービスにつながっているかを見ます。"}],
+ "parts": ["line-channels","line-services","line-talks"],
+ "reads": [
+  {
+   "op": "line-relay.channels",
+   "level": "read",
+   "about": "LINE のチャネル。秘密は、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "channels[].channel_access_token_set": {"type":"boolean","text":"真偽","required":true},
+    "channels[].channel_secret_set": {"type":"boolean","text":"真偽","required":true},
+    "channels[].name": {"type":"string","text":"文字","required":true},
+    "channels[].services": {"type":"array","text":"文字の並び","required":true},
+    "channels[].webhook_path": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["チャネルはありません。設定の「LINE webhook サービス」に登録すると出ます。"],
+   "errors": {"line_webhook_unavailable":"この Cc では、LINE の中継を動かしていません。"},
+   "parts": ["line-channels"]
+  },
+  {
+   "op": "line-relay.services",
+   "level": "read",
+   "about": "LINE の発言を回すサービス",
+   "input": {},
+   "output": {
+    "services[].channel": {"type":"string","text":"文字","required":true},
+    "services[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "services[].keywords": {"type":"array","text":"文字の並び","required":true},
+    "services[].name": {"type":"string","text":"文字","required":true},
+    "services[].push_enabled": {"type":"boolean","text":"真偽","required":true},
+    "services[].push_token_set": {"type":"boolean","text":"真偽","required":true},
+    "services[].relay_token_set": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["サービスはありません。設定の「LINE webhook サービス」に登録すると出ます。"],
+   "errors": {"line_webhook_unavailable":"この Cc では、LINE の中継を動かしていません。"},
+   "parts": ["line-services"]
+  },
+  {
+   "op": "line-relay.links",
+   "level": "read",
+   "about": "LINE のトークとサービスの紐付け",
+   "input": {},
+   "output": {
+    "links[].channel": {"type":"string","text":"文字","required":true},
+    "links[].id": {"type":"integer","text":"整数","required":true},
+    "links[].is_default": {"type":"boolean","text":"真偽","required":true},
+    "links[].service": {"type":"string","text":"文字","required":true},
+    "links[].talk_id_prefix": {"type":"string","text":"文字","required":true},
+    "links[].talk_kind": {"type":"string","enum":["group","room","user","unknown"],"text":"`group` `room` `user` `unknown`","required":true}
+   },
+   "empty": ["紐付けはまだありません。トークで「つなぐ」とコードを送ると、つながります。"],
+   "errors": {"line_webhook_unavailable":"この Cc では、LINE の中継を動かしていません。"},
+   "parts": ["line-talks"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "line-relay.clear-channel-secret",
+   "level": "human",
+   "about": "チャネルの秘密を消す",
+   "input": {
+    "channel": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{name}"]},
+    "field": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["channel_secret","channel_access_token"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"unknown_channel":"このチャネルは、もう登録されていません。"},
+   "parts": ["line-channels"]
+  },
+  {
+   "op": "line-relay.switch-push",
+   "level": "human",
+   "about": "サービスから LINE への送信を入れる・切る",
+   "input": {"service":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{name}"]},"enabled":{"type":"boolean","required":true,"from":["true","false"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"unknown_service":"このサービスは、もう登録されていません。"},
+   "parts": ["line-services"]
+  },
+  {
+   "op": "line-relay.issue-push-token",
+   "level": "human",
+   "about": "サービスから LINE へ送るためのトークンを作る。値はこの答えにだけ出る",
+   "input": {"service":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{name}"]}},
+   "confirm": true,
+   "output": {"push_token":{"type":"string","text":"文字","required":true}},
+   "errors": {"unknown_service":"このサービスは、もう登録されていません。"},
+   "note": "値は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。",
+   "parts": ["line-services"]
+  },
+  {
+   "op": "line-relay.clear-push-token",
+   "level": "human",
+   "about": "サービスから LINE へ送るためのトークンを消す",
+   "input": {"service":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{name}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"unknown_service":"このサービスは、もう登録されていません。"},
+   "parts": ["line-services"]
+  },
+  {
+   "op": "line-relay.set-keywords",
+   "level": "human",
+   "about": "サービスの呼びかけの言葉を入れ替える",
+   "input": {
+    "keywords": {"type":"array","items":{"type":"string","minLength":1,"maxLength":200},"minItems":0,"maxItems":100,"required":true,"from":["入力欄「残す言葉」","{$input.keywords}"]},
+    "service": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{name}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"unknown_service":"このサービスは、もう登録されていません。","invalid_keywords":"呼びかけの言葉の形が違います。","targets_setting_unreadable":"LINE のサービスの設定が読めないので、書き換えませんでした。"},
+   "parts": ["line-services"]
+  },
+  {
+   "op": "line-relay.clear-relay-token",
+   "level": "human",
+   "about": "サービスの中継トークンを消す",
+   "input": {"service":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{name}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"unknown_service":"このサービスは、もう登録されていません。"},
+   "parts": ["line-services"]
+  },
+  {
+   "op": "line-relay.set-default",
+   "level": "human",
+   "about": "そのトークの、ふだんの相手にする",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":15,"required":true,"from":["{id|truncate:15}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"unknown_link":"この紐付けは、もうありません。"},
+   "parts": ["line-talks"]
+  },
+  {
+   "op": "line-relay.unlink",
+   "level": "human",
+   "about": "トークとサービスの紐付けを解く",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":15,"required":true,"from":["{id|truncate:15}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"unknown_link":"この紐付けは、もうありません。"},
+   "parts": ["line-talks"]
+  }
+ ],
+ "links": ["#settings","#settings-discord-relay","/settings"]
+}

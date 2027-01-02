@@ -1,0 +1,40 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "loop-sources",
+  "title": "読めていない元のデータと、まだ使っていない流れ",
+  "reads": { "loops": { "op": "loops.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "いま読めない元のデータ",
+      "body": [
+        {
+          "type": "list",
+          "from": ["$reads.loops.loops", "$reads.loops.paths"],
+          "key": "id",
+          "where": { "path": "readable", "is": false },
+          "empty": "元のデータは全部読めています。",
+          "lines": [
+            { "value": [{ "when": { "path": "readAt", "empty": false }, "value": "最後に読めた時刻 {readAt|datetime}" }, "まだ 1 度も読めていません"], "tone": "warn" }
+          ],
+          "title": "{title}"
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "この Cc でまだ使っていない流れ",
+      "body": [
+        {
+          "type": "list",
+          "from": ["$reads.loops.loops", "$reads.loops.paths"],
+          "key": "id",
+          "where": { "path": "used", "is": false },
+          "empty": "全部使っています。",
+          "title": "{title}"
+        }
+      ]
+    }
+  ]
+}

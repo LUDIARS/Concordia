@@ -1,0 +1,49 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "usage-limits",
+  "title": "提供元ごとの利用制限",
+  "reads": { "limits": { "op": "usage.limits" } },
+  "words": { "provider": { "claude-code": "Claude", "codex-cli": "Codex", "antigravity-cli": "Gemini", "grok-cli": "Grok" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "利用制限のうち、使った割合",
+      "body": [
+        { "type": "text", "when": { "path": "$reads.limits.points", "empty": false }, "value": "1 週間の制限" },
+        {
+          "type": "custom",
+          "draw": "lines",
+          "with": { "rows": "{$reads.limits.points}", "time": "at", "value": "usedWeeklyPct", "by": "provider", "names": { "claude-code": "Claude", "codex-cli": "Codex", "antigravity-cli": "Gemini", "grok-cli": "Grok" }, "unit": " %", "label": "1 週間の利用制限" },
+          "when": { "path": "$reads.limits.points", "empty": false }
+        },
+        { "type": "text", "when": { "path": "$reads.limits.points", "empty": false }, "value": "5 時間の制限" },
+        {
+          "type": "custom",
+          "draw": "lines",
+          "with": { "rows": "{$reads.limits.points}", "time": "at", "value": "used5hPct", "by": "provider", "names": { "claude-code": "Claude", "codex-cli": "Codex", "antigravity-cli": "Gemini", "grok-cli": "Grok" }, "unit": " %", "label": "5 時間の利用制限" },
+          "when": { "path": "$reads.limits.points", "empty": false }
+        },
+        {
+          "type": "fold",
+          "title": "数で見る",
+          "body": [
+            {
+              "type": "table",
+              "from": "$reads.limits.points",
+              "key": "at",
+              "sort": [{ "by": "at", "down": true }],
+              "empty": "まだ記録がありません。",
+              "columns": [
+                { "label": "時刻", "value": "{at|datetime}" },
+                { "label": "提供元", "value": "{provider|words:provider} {plan}" },
+                { "label": "1 週間", "value": "{usedWeeklyPct|number|or:不明} %" },
+                { "label": "5 時間", "value": "{used5hPct|number|or:不明} %" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

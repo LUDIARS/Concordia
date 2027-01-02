@@ -1,0 +1,119 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "line-services",
+  "title": "LINE の発言を回すサービス",
+  "own": true,
+  "reads": { "services": { "op": "line-relay.services" } },
+  "words": { "isSet": { "true": "設定済み", "false": "まだ無い" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.services.services",
+      "key": "name",
+      "title": "{name}",
+      "empty": "サービスはありません。設定の「LINE webhook サービス」に登録すると出ます。",
+      "badges": [
+        { "value": "チャネル {channel}" },
+        { "value": "切ってある", "when": { "path": "enabled", "is": false }, "tone": "soft" },
+        { "value": "LINE へ送れる", "when": { "path": "push_enabled", "is": true }, "tone": "good" },
+        { "value": "中継のトークンが無い", "when": { "path": "relay_token_set", "is": false }, "tone": "warn" }
+      ],
+      "lines": ["呼びかけの言葉: {keywords|join|or:なし}", "中継のトークン: {relay_token_set|words:isSet}", "送るためのトークン: {push_token_set|words:isSet}"],
+      "body": [
+        {
+          "type": "fold",
+          "title": "LINE へ送る",
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": { "path": "push_enabled", "is": false },
+                  "label": "送れるようにする",
+                  "op": "line-relay.switch-push",
+                  "input": { "service": "{name}", "enabled": true },
+                  "confirm": "{name} が、LINE のトークに文を送れるようになります。",
+                  "done": "入れました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "push_enabled", "is": true },
+                  "label": "送れないようにする",
+                  "op": "line-relay.switch-push",
+                  "input": { "service": "{name}", "enabled": false },
+                  "done": "切りました。"
+                },
+                {
+                  "type": "action",
+                  "label": "送るためのトークンを作る",
+                  "op": "line-relay.issue-push-token",
+                  "input": { "service": "{name}" },
+                  "confirm": [
+                    { "when": { "path": "push_token_set", "is": true }, "value": "{name} の送るためのトークンを作り直します。今のトークンは使えなくなります。" },
+                    "{name} の送るためのトークンを作ります。"
+                  ],
+                  "done": "作りました。ここでしか見られません。サービスの側に貼ってください。",
+                  "show": [{ "type": "text", "value": "{$result.push_token}" }]
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "push_token_set", "is": true },
+                  "label": "送るためのトークンを消す",
+                  "op": "line-relay.clear-push-token",
+                  "input": { "service": "{name}" },
+                  "look": "danger",
+                  "confirm": "{name} の送るためのトークンを消します。{name} から LINE へ送れなくなります。",
+                  "done": "消しました。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "呼びかけの言葉を外す",
+          "when": { "path": "keywords", "empty": false },
+          "body": [
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "keywords",
+                  "label": "残す言葉",
+                  "input": "checks",
+                  "value": "{keywords}",
+                  "optionsFrom": { "from": "keywords", "value": "{value}" }
+                }
+              ],
+              "submit": {
+                "label": "保存する",
+                "op": "line-relay.set-keywords",
+                "input": { "service": "{name}", "keywords": "{$input.keywords}" },
+                "confirm": "{name} の呼びかけの言葉から、チェックを外した物を外します。",
+                "done": "保存しました。"
+              }
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "呼びかけの言葉と中継のトークンを、今の画面で入れる", "screen": "/settings" },
+            {
+              "type": "action",
+              "when": { "path": "relay_token_set", "is": true },
+              "label": "中継のトークンを消す",
+              "op": "line-relay.clear-relay-token",
+              "input": { "service": "{name}" },
+              "look": "danger",
+              "confirm": "{name} の中継のトークンを消します。入れ直すまで、{name} には発言を回しません。",
+              "done": "消しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

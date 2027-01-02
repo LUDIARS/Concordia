@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-progress",
+  "title": "進み具合と直近の失敗を読む所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "talk": { "op": "session-talk.get", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "session-progress-view", "with": { "told": "{$reads.talk}" } }]
+}

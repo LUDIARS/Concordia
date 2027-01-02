@@ -1,0 +1,86 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "bounty-event-list",
+  "title": "報告を集める企画の一覧",
+  "own": true,
+  "reads": { "all": { "op": "bounty.events" }, "projects": { "op": "projects.list" } },
+  "words": {
+    "phase": { "scheduled": "予定", "open": "開催中", "ended": "終わり" },
+    "phaseTone": { "open": "good", "scheduled": "accent", "ended": "soft" },
+    "via": { "discord": "Discord", "session": "セッション", "cocoiru": "Cocoiru" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.all.events",
+      "key": "id",
+      "empty": "企画はまだありません。",
+      "title": "{title}",
+      "badges": [
+        { "value": "{phase|words:phase}", "tone": "{phase|words:phaseTone}" },
+        { "value": "早く終えました", "tone": "soft", "when": { "path": "ended_early_at", "empty": false } }
+      ],
+      "lines": [
+        "{starts_at|datetime} から {ended_early_at??ends_at|datetime} まで",
+        "プロジェクト {projects|join}",
+        { "value": "案内: {guidance}", "when": { "path": "guidance", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "text", "value": "受付口", "tone": "soft" },
+            { "type": "text", "when": { "path": "channels", "has": "discord" }, "value": "Discord" },
+            { "type": "text", "when": { "path": "channels", "has": "session" }, "value": "セッション" },
+            { "type": "text", "when": { "path": "channels", "has": "cocoiru" }, "value": "Cocoiru" }
+          ]
+        },
+        {
+          "type": "section",
+          "when": { "path": "phase", "not": "ended" },
+          "body": [
+            {
+              "type": "fold",
+              "title": "直す",
+              "body": [
+                {
+                  "type": "form",
+                  "fields": [
+                    { "name": "title", "label": "題名", "input": "text", "required": true, "max": 100, "value": "{title}" },
+                    { "name": "guidance", "label": "案内の文 (1 行)", "input": "text", "max": 1000, "value": "{guidance}", "blank": "", "hint": "作業中の AI への案内にも載ります" },
+                    {
+                      "name": "projects",
+                      "label": "プロジェクト",
+                      "input": "checks",
+                      "value": "{projects}",
+                      "optionsFrom": { "from": "$reads.projects.project_codes", "value": "{code}", "label": "{code} ({project})" },
+                      "hint": "始まった企画からは減らせません"
+                    },
+                    {
+                      "name": "channels",
+                      "label": "受付口",
+                      "input": "checks",
+                      "value": "{channels}",
+                      "options": [{ "value": "discord", "label": "Discord" }, { "value": "session", "label": "セッション" }, { "value": "cocoiru", "label": "Cocoiru" }]
+                    }
+                  ],
+                  "submit": { "label": "保存する", "op": "bounty.update-event", "input": { "id": "{id}" }, "look": "main", "done": "保存しました。" }
+                }
+              ]
+            },
+            {
+              "type": "action",
+              "label": "早く終える",
+              "op": "bounty.end-event",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "企画「{title}」を今終えます。戻せません。",
+              "done": "終えました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "harness-rule",
+  "title": "共通ルール 1 つを直す所",
+  "own": true,
+  "props": { "rule": { "type": "object" } },
+  "body": [
+    { "type": "text", "value": "{$props.rule.description}" },
+    {
+      "type": "fold",
+      "title": "直す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "kind",
+              "label": "どうするか",
+              "input": "select",
+              "required": true,
+              "value": "{$props.rule.kind}",
+              "options": [{ "value": "block", "label": "止める" }, { "value": "allow", "label": "許す" }]
+            },
+            { "name": "title", "label": "題", "input": "text", "max": 120, "value": "{$props.rule.title}", "blank": "" },
+            {
+              "name": "description",
+              "label": "ルールの文",
+              "input": "textarea",
+              "required": true,
+              "max": 8000,
+              "value": "{$props.rule.description}",
+              "hint": "AI が読む文です。例: 鍵の入ったファイルに触れる依頼は断る。"
+            },
+            { "name": "sort_order", "label": "並び順", "input": "number", "value": "{$props.rule.sort_order}", "hint": "小さい物から順に見せます。" }
+          ],
+          "submit": { "label": "保存する", "op": "harness-rules.edit", "input": { "id": "{$props.rule.id}" }, "look": "main", "done": "保存しました。次の判断から効きます。" }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$props.rule.enabled", "is": true },
+          "label": "無効にする",
+          "op": "harness-rules.edit",
+          "input": { "id": "{$props.rule.id}", "enabled": false },
+          "confirm": "「{$props.rule.title??$props.rule.description}」を無効にします。依頼を判断する時に、この文を使わなくなります。",
+          "done": "無効にしました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.rule.enabled", "is": false },
+          "label": "有効にする",
+          "op": "harness-rules.edit",
+          "input": { "id": "{$props.rule.id}", "enabled": true },
+          "done": "有効にしました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.rule.builtin", "is": false },
+          "label": "消す",
+          "op": "harness-rules.remove",
+          "input": { "id": "{$props.rule.id}" },
+          "look": "danger",
+          "confirm": "「{$props.rule.title??$props.rule.description}」を消します。元に戻せません。",
+          "done": "消しました。"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,681 @@
+{
+  "settings.list": {
+    "output": {
+      "sections": [
+        {
+          "id": "text",
+          "label": "text",
+          "description": "text",
+          "settings": [
+            {
+              "key": "text",
+              "section": "text",
+              "label": "text",
+              "description": "text",
+              "kind": "=boolean|integer|string|string-list|enum|secret|json",
+              "envName": "text?",
+              "dbKey": "text?",
+              "defaultValue": "any",
+              "editable": "flag",
+              "managedBy?": "text",
+              "set?": "flag",
+              "value": "any",
+              "storedValue?": "any",
+              "effectiveNote?": "text",
+              "source": "=db|env|default|none"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "settings.state": {
+    "output": {
+      "chat_muted": "flag",
+      "rules_enabled": "flag",
+      "workspace_roots": ["text"],
+      "github_org": "text",
+      "lictor_mode": "=auto|dev|prod",
+      "lictor_dev_path": "text",
+      "lictor_prod_exe": "text",
+      "daily_token_budget": "integer"
+    }
+  },
+  "settings.set": { "output": { "ok": "flag" }, "errors": ["rejected", "admin_settings_disabled", "persistence_failed"] },
+  "slack-bot.status": {
+    "output": {
+      "enabled": "flag",
+      "channel_id": "text?",
+      "bot_token_set": "flag",
+      "app_token_set": "flag",
+      "source": {
+        "enabled": "=db|env|default|none",
+        "channel_id": "=db|env|default|none",
+        "bot_token": "=db|env|default|none",
+        "app_token": "=db|env|default|none"
+      },
+      "runtime": {
+        "running": "flag",
+        "embedded_enabled": "flag",
+        "last_status": "=not_started|started|restarted|stopped|already_running|already_stopped|disabled|error",
+        "last_error": "text?"
+      }
+    },
+    "errors": ["slack_admin_not_ready"]
+  },
+  "slack-bot.save": { "output": { "ok": "flag", "restart": { "ok": "flag", "status": "text" } }, "errors": ["admin_settings_disabled"] },
+  "slack-bot.start": { "output": { "ok": "flag", "status": "=started|restarted|stopped|already_running|already_stopped|disabled|error" }, "errors": [] },
+  "slack-bot.stop": { "output": { "ok": "flag", "status": "=started|restarted|stopped|already_running|already_stopped|disabled|error" }, "errors": [] },
+  "slack-bot.restart": { "output": { "ok": "flag", "status": "=started|restarted|stopped|already_running|already_stopped|disabled|error" }, "errors": [] },
+  "discord-bot.status": {
+    "output": {
+      "enabled": "flag",
+      "guild_id": "text?",
+      "application_id": "text?",
+      "permission_requests_enabled": "flag",
+      "message_optimization_enabled": "flag",
+      "token_set": "flag",
+      "source": {
+        "enabled": "=db|env|default|none",
+        "guild_id": "=db|env|default|none",
+        "application_id": "=db|env|default|none",
+        "permission_requests_enabled": "=db|env|default|none",
+        "message_optimization_enabled": "=db|env|default|none",
+        "token": "=db|env|default|none"
+      },
+      "runtime": {
+        "running": "flag",
+        "embedded_enabled": "flag",
+        "last_status": "=not_started|started|restarted|stopped|already_running|already_stopped|disabled|error",
+        "last_error": "text?"
+      }
+    },
+    "errors": ["discord_admin_not_ready"]
+  },
+  "discord-bot.save": { "output": { "ok": "flag", "restart": { "ok": "flag", "status": "text" } }, "errors": ["admin_settings_disabled"] },
+  "discord-bot.start": { "output": { "ok": "flag", "status": "=started|restarted|stopped|already_running|already_stopped|disabled|error" }, "errors": [] },
+  "discord-bot.stop": { "output": { "ok": "flag", "status": "=started|restarted|stopped|already_running|already_stopped|disabled|error" }, "errors": [] },
+  "discord-bot.restart": { "output": { "ok": "flag", "status": "=started|restarted|stopped|already_running|already_stopped|disabled|error" }, "errors": [] },
+  "slack-bot.members": { "output": { "entries": [{ "discord_user_id": "text", "slack_user_id": "text" }] } },
+  "revisor-link.status": { "output": { "workflow_token_set": "flag", "source": "=db|none" } },
+  "revisor-link.clear": { "output": { "workflow_token_set": "flag", "source": "=db|none" }, "errors": ["admin_settings_disabled"] },
+  "auto-loop.status": {
+    "output": {
+      "effective": { "running": "flag", "reasons": [{ "code": "text", "text": "text" }] },
+      "totals": {
+        "waiting": "integer",
+        "processing": "integer",
+        "humanReply": "integer",
+        "implementedReview": "integer",
+        "failed": "integer",
+        "timedOut": "integer"
+      },
+      "slots": { "used": "integer", "limit": "integer" },
+      "stampede": "flag",
+      "reportTime": "text",
+      "tasksState": "=ready|stale",
+      "projects": [
+        {
+          "code": "text",
+          "project": "text",
+          "enabled": "flag",
+          "counts": {
+            "waiting": "integer",
+            "processing": "integer",
+            "humanReply": "integer",
+            "implementedReview": "integer",
+            "failed": "integer",
+            "timedOut": "integer"
+          }
+        }
+      ],
+      "categories": [
+        {
+          "label": "text",
+          "enabled": "flag",
+          "counts": {
+            "waiting": "integer",
+            "processing": "integer",
+            "humanReply": "integer",
+            "implementedReview": "integer",
+            "failed": "integer",
+            "timedOut": "integer"
+          }
+        }
+      ],
+      "sites": [
+        {
+          "siteId": "text",
+          "siteName": "text?",
+          "receivedAt": "iso",
+          "state": "=reporting|unknown",
+          "running": "flag",
+          "stampede": "flag",
+          "stopReasons": [{ "code": "text", "text": "text" }],
+          "slots": { "used": "integer", "limit": "integer" }
+        }
+      ],
+      "claims": [
+        {
+          "siteId": "text",
+          "claimId": "text",
+          "reference": "text",
+          "project": "text",
+          "state": "=held|unknown",
+          "releasable": "flag",
+          "claimedAt": "iso"
+        }
+      ]
+    },
+    "errors": ["nexus_loop_unavailable"]
+  },
+  "auto-loop.release": { "output": { "ok": "flag" }, "errors": ["still_held", "claim_not_found"] },
+  "nexus-settings.list": {
+    "output": {
+      "enabled": "flag",
+      "sites": [
+        {
+          "siteId": "text",
+          "siteName": "text",
+          "ownerUserId": "text?",
+          "revision": "integer",
+          "approved": ["text"],
+          "approvedAt": "iso?",
+          "receivedAt": "iso?",
+          "request": { "?": true, "requestId": "text", "state": "=waiting|declined", "since": "iso", "added": ["text"], "removed": ["text"] },
+          "canDecide": "flag"
+        }
+      ]
+    },
+    "errors": ["nexus_settings_unavailable"]
+  },
+  "nexus-settings.approve": { "output": { "ok": "flag" }, "errors": ["nexus_settings_disabled", "request_changed"] },
+  "nexus-settings.decline": { "output": { "ok": "flag" }, "errors": ["nexus_settings_disabled", "request_changed"] },
+  "nexus-settings.revoke": { "output": { "ok": "flag" }, "errors": ["nexus_settings_disabled", "site_not_found"] },
+  "reactions.status": {
+    "output": {
+      "enabled": "flag",
+      "readiness": {
+        "status": "=disabled|ready|no_authorized_users",
+        "platforms": { "discord": { "authorized_user_count": "integer" }, "slack": { "authorized_user_count": "integer" } }
+      }
+    },
+    "errors": ["workflow_disabled"]
+  },
+  "reactions.switch": { "output": { "enabled": "flag" }, "errors": ["reactions_disabled"] },
+  "reactions.mappings": { "output": { "defaults": { "*": "text" }, "overrides": { "*": "text" } }, "errors": ["workflow_disabled"] },
+  "reactions.map": { "output": { "overrides": { "*": "text" } }, "errors": ["reactions_disabled"] },
+  "reactions.unmap": { "output": { "overrides": { "*": "text" } }, "errors": ["reactions_disabled"] },
+  "reactions.policies": {
+    "output": {
+      "actions": [
+        {
+          "action": "text",
+          "help": { "label": "text", "summary": "text", "mode": "text" },
+          "defaults": { "subsidiary": "flag", "capability": "=none|session_spawn|merge_pr|kill_switch|host_shell|session_end?" },
+          "override": { "?": true, "subsidiary?": "flag", "capability?": "=none|session_spawn|merge_pr|kill_switch|host_shell|session_end" }
+        }
+      ]
+    },
+    "errors": ["workflow_disabled"]
+  },
+  "reactions.set-policy": { "output": { "overrides": "any" }, "errors": ["reactions_disabled"] },
+  "reactions.skills": {
+    "output": {
+      "entries": [
+        {
+          "emoji": "text",
+          "skill": "text",
+          "args?": "text",
+          "mode": "=inject|headless",
+          "model?": "text",
+          "cwd?": "text",
+          "action?": "text",
+          "label?": "text"
+        }
+      ],
+      "presets": [
+        {
+          "emoji": "text",
+          "skill": "text",
+          "args?": "text",
+          "mode": "=inject|headless",
+          "model?": "text",
+          "cwd?": "text",
+          "action?": "text",
+          "label?": "text",
+          "available": "flag"
+        }
+      ],
+      "skills": [{ "name": "text", "description": "text", "source": "text" }],
+      "notes": ["text"]
+    },
+    "errors": ["workflow_disabled"]
+  },
+  "reactions.assign-skill": {
+    "output": {
+      "entries": [
+        {
+          "emoji": "text",
+          "skill": "text",
+          "args?": "text",
+          "mode": "=inject|headless",
+          "model?": "text",
+          "cwd?": "text",
+          "action?": "text",
+          "label?": "text"
+        }
+      ]
+    },
+    "errors": ["reactions_disabled"]
+  },
+  "reactions.unassign-skill": {
+    "output": {
+      "entries": [
+        {
+          "emoji": "text",
+          "skill": "text",
+          "args?": "text",
+          "mode": "=inject|headless",
+          "model?": "text",
+          "cwd?": "text",
+          "action?": "text",
+          "label?": "text"
+        }
+      ]
+    },
+    "errors": ["reactions_disabled"]
+  },
+  "reactions.add-presets": {
+    "output": {
+      "entries": [
+        {
+          "emoji": "text",
+          "skill": "text",
+          "args?": "text",
+          "mode": "=inject|headless",
+          "model?": "text",
+          "cwd?": "text",
+          "action?": "text",
+          "label?": "text"
+        }
+      ],
+      "missing_skills": ["text"]
+    },
+    "errors": ["reactions_disabled"]
+  },
+  "reactions.rescan-skills": { "output": { "skills": [{ "name": "text" }] }, "errors": ["org_write_disabled"] },
+  "reactions.migrate": { "output": { "migrated": "integer", "uncovered": ["text"], "added": ["text"] }, "errors": ["reactions_disabled"] },
+  "jobs.list": {
+    "output": { "jobs": [{ "name": "text", "cron": "text", "default_call_name": "text", "call_name": "text", "agent": "text", "agent_supported": "flag" }] }
+  },
+  "jobs.set-agent": { "output": { "job": { "name": "text", "agent": "text" } }, "errors": ["cron_agents_disabled"] },
+  "jobs.limit": { "output": { "minutes": "integer" } },
+  "jobs.set-limit": { "output": { "minutes": "integer" }, "errors": ["cron_agents_disabled"] },
+  "issue-webhook.status": {
+    "output": {
+      "webhook_secret_set": "flag",
+      "webhook_secret_error": "text?",
+      "label": "text",
+      "trusted_actors": ["text"],
+      "base_branch": "text",
+      "fix_call_name": "text",
+      "poll_interval_min": "integer",
+      "projects": [{ "code": "text", "project": "text", "repo_origin": "text?", "webhook_secret_set": "flag" }],
+      "actors": [
+        {
+          "login": "text",
+          "display_login": "text",
+          "last_kind": "=labeler|author",
+          "last_repo": "text",
+          "last_issue_number": "integer",
+          "seen_count": "integer",
+          "last_seen_at": "ms",
+          "trusted": "flag"
+        }
+      ]
+    }
+  },
+  "issue-webhook.issue": {
+    "output": { "ok": "flag", "secret": "text?" },
+    "errors": ["admin_settings_disabled", "secret_store_unavailable"],
+    "note": "値は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。"
+  },
+  "issue-webhook.clear": { "output": { "ok": "flag" }, "errors": ["admin_settings_disabled", "secret_store_unavailable"] },
+  "line-relay.channels": {
+    "output": {
+      "channels": [{ "name": "text", "webhook_path": "text", "services": ["text"], "channel_secret_set": "flag", "channel_access_token_set": "flag" }]
+    },
+    "errors": ["line_webhook_unavailable"]
+  },
+  "line-relay.services": {
+    "output": {
+      "services": [
+        {
+          "name": "text",
+          "channel": "text",
+          "enabled": "flag",
+          "keywords": ["text"],
+          "relay_token_set": "flag",
+          "push_token_set": "flag",
+          "push_enabled": "flag"
+        }
+      ]
+    },
+    "errors": ["line_webhook_unavailable"]
+  },
+  "line-relay.links": {
+    "output": {
+      "links": [
+        {
+          "id": "integer",
+          "channel": "text",
+          "talk_kind": "=group|room|user|unknown",
+          "talk_id_prefix": "text",
+          "service": "text",
+          "is_default": "flag",
+          "linked_at": "integer"
+        }
+      ]
+    },
+    "errors": ["line_webhook_unavailable"]
+  },
+  "line-relay.clear-channel-secret": { "output": { "ok": "flag" }, "errors": ["unknown_channel"] },
+  "line-relay.clear-relay-token": { "output": { "ok": "flag" }, "errors": ["unknown_service"] },
+  "line-relay.issue-push-token": {
+    "output": { "ok": "flag", "push_token": "text", "push_token_set": "flag" },
+    "errors": ["unknown_service"],
+    "note": "値は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。"
+  },
+  "line-relay.clear-push-token": { "output": { "ok": "flag" }, "errors": ["unknown_service"] },
+  "line-relay.switch-push": { "output": { "ok": "flag", "push_enabled": "flag" }, "errors": ["unknown_service"] },
+  "line-relay.set-keywords": { "output": { "ok": "flag", "keywords": ["text"] }, "errors": ["unknown_service", "invalid_keywords", "targets_setting_unreadable"] },
+  "line-relay.set-default": { "output": { "ok": "flag" }, "errors": ["unknown_link"] },
+  "line-relay.unlink": { "output": { "ok": "flag" }, "errors": ["unknown_link"] },
+  "discord-relay.targets": {
+    "output": { "targets": [{ "name": "text", "enabled": "flag", "channel_ids": ["text"], "relay_token_set": "flag" }] },
+    "errors": ["discord_chat_relay_unavailable"]
+  },
+  "discord-relay.clear-token": { "output": { "ok": "flag" }, "errors": [] },
+  "clients.list": {
+    "output": {
+      "clients": [{ "id": "text", "name": "text", "grants": ["text"], "owner_user_id": "text?", "created_at": "ms", "last_used_at": "ms?", "revoked_at": "ms?" }],
+      "groups": ["text"],
+      "enabled": "flag"
+    },
+    "errors": ["interfaces_unavailable"]
+  },
+  "clients.calls": {
+    "output": { "calls": [{ "client_id": "text", "name": "text?", "operation": "text", "status": "integer", "called_at": "ms" }] },
+    "errors": ["interfaces_unavailable"]
+  },
+  "clients.create": {
+    "output": { "client": { "id": "text", "name": "text", "grants": ["text"] }, "token": "text" },
+    "errors": ["interfaces_disabled", "invalid_body"],
+    "note": "値は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。"
+  },
+  "clients.revoke": { "output": { "ok": "flag" }, "errors": ["interfaces_disabled", "not_found"] },
+  "chat-rules.list": {
+    "output": {
+      "rules": [
+        {
+          "id": "text",
+          "description": "text?",
+          "trigger_type": "=tick|event",
+          "tick_sec": "integer?",
+          "event_kind": "text?",
+          "instructions": "text",
+          "target": "text?",
+          "cooldown_sec": "integer",
+          "enabled": "flag",
+          "added_at": "sec",
+          "added_by": "text",
+          "removed_at": "sec?",
+          "removed_reason": "text?",
+          "config_version": "integer",
+          "revision": "integer",
+          "execution_mode": "=legacy-observe|patrol",
+          "action_config": {
+            "?": true,
+            "source_ids": ["text"],
+            "scope_key": "=hq|public",
+            "filters": { "genres?": ["text"], "service_codes?": ["text"], "max_age_sec?": "integer" },
+            "renderer": "=oneshot|template",
+            "quiet_hours?": { "?": true, "start": "text", "end": "text" },
+            "discord_channel_id?": "text?",
+            "root_limit_per_day?": "integer",
+            "persona_hint?": "text?",
+            "llm_limit_per_day?": "integer",
+            "followup": { "reaction_threshold": "integer", "later_message_threshold": "integer", "max_replies": "integer" }
+          },
+          "next_due_at": "sec?",
+          "last_posted_at": "sec?",
+          "subsidiary_id": "text?"
+        }
+      ]
+    },
+    "errors": ["dictionary_unavailable"]
+  },
+  "chat-rules.event-kinds": { "output": { "event_kinds": ["text"] } },
+  "chat-rules.log": { "output": { "logs": [{ "id": "integer", "ts": "sec", "rule_id": "text?", "action": "text", "detail": "text?", "actor": "text?" }] } },
+  "chat-rules.versions": {
+    "output": { "versions": [{ "revision": "integer", "actor": "text", "note": "text?", "created_at": "sec", "snapshot": { "instructions": "text" } }] }
+  },
+  "chat-rules.create": {
+    "output": { "rule": { "id": "text", "revision": "integer", "enabled": "flag" } },
+    "errors": ["org_write_disabled", "secret_in_content", "rule_review_failed", "invalid_subsidiary"]
+  },
+  "chat-rules.edit": {
+    "output": { "rule": { "id": "text", "revision": "integer", "enabled": "flag" } },
+    "errors": ["org_write_disabled", "secret_in_content", "rule_review_failed", "revision_conflict", "invalid_subsidiary", "not_found"]
+  },
+  "chat-rules.toggle": {
+    "output": { "rule": { "id": "text", "revision": "integer", "enabled": "flag" } },
+    "errors": ["org_write_disabled", "secret_in_content", "rule_review_failed", "patrol_unavailable", "not_found"]
+  },
+  "chat-rules.rollback": {
+    "output": { "rule": { "id": "text", "revision": "integer", "enabled": "flag" } },
+    "errors": ["org_write_disabled", "secret_in_content", "rule_review_failed", "revision_conflict", "revision_not_found", "patrol_unavailable", "not_found"]
+  },
+  "chat-rules.remove": { "output": { "ok": "flag" }, "errors": ["org_write_disabled", "secret_in_content", "not_found"] },
+  "dictionary.list": {
+    "output": {
+      "items": [
+        {
+          "seq": "integer",
+          "kind": "=hook|inject|rule|setting|skill|template|tool",
+          "name": "text",
+          "version": "integer",
+          "title": "text",
+          "summary": "text",
+          "size_bytes": "integer",
+          "executable": "flag",
+          "removed": "flag",
+          "actor": "text?",
+          "note": "text?",
+          "created_at": "ms",
+          "installs": { "current": "integer", "outdated": "integer", "orphaned": "integer", "declined": "integer", "removed": "integer" }
+        }
+      ],
+      "withheld": [{ "kind": "=hook|inject|rule|setting|skill|template|tool", "name": "text", "reason": "text" }]
+    },
+    "errors": ["dictionary_unavailable"]
+  },
+  "dictionary.get": {
+    "output": {
+      "item": {
+        "seq": "integer",
+        "kind": "=hook|inject|rule|setting|skill|template|tool",
+        "name": "text",
+        "version": "integer",
+        "title": "text",
+        "summary": "text",
+        "size_bytes": "integer",
+        "executable": "flag",
+        "removed": "flag",
+        "actor": "text?",
+        "note": "text?",
+        "created_at": "ms",
+        "content": "text"
+      },
+      "versions": [
+        {
+          "seq": "integer",
+          "kind": "=hook|inject|rule|setting|skill|template|tool",
+          "name": "text",
+          "version": "integer",
+          "title": "text",
+          "summary": "text",
+          "size_bytes": "integer",
+          "executable": "flag",
+          "removed": "flag",
+          "actor": "text?",
+          "note": "text?",
+          "created_at": "ms"
+        }
+      ]
+    },
+    "errors": ["dictionary_unavailable", "not_found"]
+  },
+  "dictionary.installs": {
+    "output": {
+      "sites": [
+        {
+          "site_id": "text",
+          "name": "text?",
+          "status": "text",
+          "items": [
+            {
+              "kind": "text",
+              "name": "text",
+              "latest_version": "integer",
+              "state": "=current|outdated|orphaned|declined|removed",
+              "installed_version": "integer?",
+              "installed_at": "ms?",
+              "declined_version": "integer?",
+              "declined_reason": "text?",
+              "declined_at": "ms?"
+            }
+          ]
+        }
+      ],
+      "no_reply": [{ "site_id": "text", "name": "text?" }]
+    },
+    "errors": ["dictionary_unavailable"]
+  },
+  "dictionary.restore": { "output": { "item": { "version": "integer" } }, "errors": ["org_write_disabled", "version_conflict", "edit_elsewhere", "version_not_found"] },
+  "changes.list": {
+    "output": {
+      "proposals": [
+        {
+          "id": "text",
+          "siteId": "text",
+          "kind": "=skill|memory|rule|inject",
+          "key": "text",
+          "baseVersion": "text?",
+          "currentVersion": "text?",
+          "outdated": "flag",
+          "blockedBy": "=dictionary_kind_unavailable|base_version_outdated?",
+          "reason": "text",
+          "sizeBytes": "integer",
+          "state": "=pending|accepted|rejected",
+          "proposedAt": "iso",
+          "decidedAt": "iso?",
+          "decidedBy": "text?",
+          "note": "text?"
+        }
+      ]
+    },
+    "errors": ["nexus_proposals_unavailable"]
+  },
+  "changes.get": {
+    "output": {
+      "proposal": {
+        "id": "text",
+        "siteId": "text",
+        "kind": "=skill|memory|rule|inject",
+        "key": "text",
+        "baseVersion": "text?",
+        "currentVersion": "text?",
+        "outdated": "flag",
+        "blockedBy": "=dictionary_kind_unavailable|base_version_outdated?",
+        "reason": "text",
+        "sizeBytes": "integer",
+        "state": "=pending|accepted|rejected",
+        "proposedAt": "iso",
+        "decidedAt": "iso?",
+        "decidedBy": "text?",
+        "note": "text?",
+        "content": "text",
+        "diff": { "?": true, "added": "integer", "removed": "integer", "coarse": "flag", "lines": [{ "op": "=same|add|remove", "text": "text" }] }
+      }
+    },
+    "errors": ["nexus_proposals_unavailable", "proposal_not_found"]
+  },
+  "changes.accept": {
+    "output": { "ok": "flag" },
+    "errors": [
+      "nexus_proposals_disabled",
+      "org_write_disabled",
+      "proposal_not_found",
+      "proposal_already_decided",
+      "base_version_outdated",
+      "dictionary_kind_unavailable",
+      "owner_consent_required",
+      "dictionary_refused"
+    ]
+  },
+  "changes.reject": { "output": { "ok": "flag" }, "errors": ["nexus_proposals_disabled", "proposal_not_found", "proposal_already_decided"] },
+  "setup.guide": {
+    "output": {
+      "url": "text",
+      "hook_support": "=requires-client-hook-support|unsupported",
+      "hook_settings_target": "text",
+      "skill_version": "text",
+      "placement": "=user-level|per-repo",
+      "install": { "skills": [{ "target_path": "text", "content": "text", "name": "text", "version": "integer" }], "settings_merge": { "hooks": "any" } },
+      "instructions": "text"
+    },
+    "errors": ["dictionary_unavailable"]
+  },
+  "knowledge.channels": {
+    "output": { "channels": [{ "platform": "=discord|slack", "team": "text", "channel": "text" }], "autoReceive": "flag" },
+    "errors": ["knowledge_flow_unavailable"]
+  },
+  "knowledge.watch": {
+    "output": { "channels": [{ "platform": "=discord|slack", "team": "text", "channel": "text" }], "autoReceive": "flag" },
+    "errors": ["knowledge_flow_disabled"]
+  },
+  "knowledge.auto-receive": {
+    "output": { "channels": [{ "platform": "=discord|slack", "team": "text", "channel": "text" }], "autoReceive": "flag" },
+    "errors": ["knowledge_flow_disabled"]
+  },
+  "knowledge.articles": {
+    "output": {
+      "articles": [
+        {
+          "id": "integer",
+          "url": "text",
+          "title": "text",
+          "state": "=open|review|done",
+          "held": "flag",
+          "attempts": "integer",
+          "error": "text?",
+          "decision": "=adopt|skill|skip?",
+          "category": "text?",
+          "verdict": "text?",
+          "report": "text?",
+          "actions": ["text"],
+          "documents": ["text"]
+        }
+      ],
+      "deliveries": [{ "seq": "integer", "state": "=unknown|failed|sending" }]
+    },
+    "errors": ["knowledge_flow_unavailable"]
+  },
+  "knowledge.adopt": { "output": { "ok": "flag" }, "errors": ["knowledge_flow_disabled"] },
+  "knowledge.skill": { "output": { "ok": "flag" }, "errors": ["knowledge_flow_disabled"] },
+  "knowledge.skip": { "output": { "ok": "flag" }, "errors": ["knowledge_flow_disabled"] },
+  "knowledge.retry": { "output": { "ok": "flag" }, "errors": ["knowledge_flow_disabled"] },
+  "knowledge.resend": { "output": { "ok": "flag" }, "errors": ["knowledge_flow_disabled"] }
+}

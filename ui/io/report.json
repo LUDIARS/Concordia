@@ -1,0 +1,36 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "report",
+ "title": "日報 1 件",
+ "about": "C++ 版では日報を作らないので、ここは空です。",
+ "address": "/ui#report",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"report-detail","why":"要約だけで分からない時に、全文を読みます。"}],
+ "parts": ["report-detail"],
+ "reads": [
+  {
+   "op": "reports.get",
+   "level": "read",
+   "about": "日報 1 件の全文",
+   "planned": {"route":"GET /v1/reports/:session_id","why":"セッションごとの日報は、C++ 版では作らないと決まっている。セッションを持つのは各自の Nexus で、Cc には元になる記録が無い。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "duration_sec": {"type":"integer","text":"整数","required":true},
+    "event_counts[].count": {"type":"integer","text":"整数","required":true},
+    "event_counts[].kind": {"type":"string","text":"文字","required":true},
+    "generated_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "outcome": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "session_id": {"type":"string","text":"文字","required":true},
+    "summary_md": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["出来事の記録はありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "note": "Node 版は bullets の中に outcome と events を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。",
+   "parts": ["report-detail"]
+  }
+ ],
+ "acts": [],
+ "links": ["#reports"]
+}

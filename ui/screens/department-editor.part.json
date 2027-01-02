@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-editor",
+  "title": "部署 1 件の設定を読んで、まとまりごとに見せる",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "部署の ID" } },
+  "reads": { "one": { "op": "departments.get", "input": { "id": "{$props.id}" } }, "uses": { "op": "use-cases.list" } },
+  "body": [
+    {
+      "type": "text",
+      "when": { "path": "$reads.one.department.settings_error", "empty": false },
+      "value": "保存した設定が壊れていて、読めません。{$reads.one.department.settings_error}",
+      "tone": "bad"
+    },
+    { "type": "part", "part": "department-base", "with": { "department": "{$reads.one.department}", "uses": "{$reads.uses.use_cases}" } },
+    {
+      "type": "section",
+      "when": { "path": "$reads.one.department.settings", "empty": false },
+      "body": [
+        { "type": "part", "part": "department-launch", "with": { "department": "{$reads.one.department}" } },
+        { "type": "part", "part": "department-output", "with": { "department": "{$reads.one.department}" } },
+        { "type": "part", "part": "department-talk", "with": { "department": "{$reads.one.department}" } }
+      ]
+    },
+    { "type": "part", "part": "department-rules", "with": { "department": "{$reads.one.department}" } }
+  ]
+}

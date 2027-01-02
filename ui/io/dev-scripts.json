@@ -1,0 +1,43 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "dev-scripts",
+ "title": "スクリプト",
+ "about": "プロジェクトごとのスクリプトです。載っていても、つながっている、動かせるという意味ではありません。C++ 版の Cc では、組織の辞書にある物を出します。",
+ "address": "/ui#dev-scripts",
+ "menu": false,
+ "own": true,
+ "state": {"code":""},
+ "needs": [{"part":"dev-script-pick","why":"プロジェクトを選びます。"},{"part":"dev-script-list","why":"引数と、要る許しを調べます。"}],
+ "parts": ["dev-script-list","dev-script-pick"],
+ "reads": [
+  {
+   "op": "dev-tools.script-projects",
+   "level": "read",
+   "about": "スクリプトを見られるプロジェクト",
+   "input": {},
+   "output": {"projects":{"type":"array","text":"並び","required":true}},
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["dev-script-pick"]
+  },
+  {
+   "op": "dev-tools.scripts",
+   "level": "read",
+   "about": "1 つのプロジェクトで使えるスクリプト",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.code}"]}},
+   "output": {
+    "scripts[].arguments": {"type":"array","text":"並び","required":true},
+    "scripts[].arguments[].name": {"type":"string","text":"文字","required":true},
+    "scripts[].arguments[].required": {"type":"boolean","text":"真偽","required":true},
+    "scripts[].description": {"type":"string","text":"文字","required":true},
+    "scripts[].id": {"type":"string","text":"文字","required":true},
+    "scripts[].verified": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["当たるスクリプトはありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","project_code_not_found":"このプロジェクトは登録されていません。"},
+   "parts": ["dev-script-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#dev-commands","#dev-mcp-tools"]
+}

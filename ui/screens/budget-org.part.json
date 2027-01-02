@@ -1,0 +1,39 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-org",
+  "title": "会社の上限と使った分",
+  "own": true,
+  "words": { "vendor": { "anthropic": "Anthropic", "openai": "OpenAI" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "会社の上限",
+      "body": [
+        { "type": "text", "value": "AI の会社ごとに、1 か月の USD を入れるまで呼びません。", "tone": "soft" },
+        {
+          "type": "action",
+          "label": "会社の上限と使った分を見る",
+          "op": "budget.org",
+          "done": "今の上限です。",
+          "show": [
+            {
+              "type": "list",
+              "from": "$result.orgs",
+              "key": "vendor",
+              "title": "{vendor|words:vendor}",
+              "badges": [
+                { "value": "未設定なので呼びません", "tone": "bad", "when": { "path": "config", "empty": true } },
+                { "value": "取り置きが足りません", "tone": "warn", "when": { "path": "reserve_ok", "is": false } }
+              ],
+              "body": [
+                { "type": "part", "part": "budget-usage", "with": { "usage": "{usage}", "day": "{config.day}", "month": "{config.month}" } },
+                { "type": "part", "part": "budget-org-form", "with": { "org": "{$item}" } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-acceptance",
+  "title": "受け入れ条件と引き継ぎの控え",
+  "about": "形の決まらない控えなので、そのまま見せる",
+  "props": { "id": { "type": "text" } },
+  "reads": { "acceptance": { "op": "session-guard.acceptance", "input": { "id": "{$props.id}" } }, "kept": { "op": "session-guard.checkpoint", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "session-acceptance-view", "with": { "acceptance": "{$reads.acceptance}", "kept": "{$reads.kept}" } }]
+}

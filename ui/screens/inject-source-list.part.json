@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inject-source-list",
+  "title": "差し込みの文の一覧",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": { "sources": { "op": "inject-sources.list" } },
+  "state": { "workflow": "", "find": "" },
+  "words": { "workflow": { "session": "セッション", "delegation": "委託", "rules": "関わるルール" }, "scope": { "basic": "いつも渡す", "extension": "条件に合う時だけ足す" } },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "filter", "state": "workflow", "label": "どこで渡すか", "all": "すべて", "optionsFrom": { "from": "$reads.sources.workflows", "value": "{id}", "label": "{label}" } },
+        { "type": "filter", "state": "find", "label": "名前で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.sources.sources",
+      "key": "id",
+      "where": [{ "path": "workflow", "is": "{$state.workflow}" }, { "path": "label", "has": "{$state.find}" }],
+      "group": { "by": "{workflow}", "order": ["session", "delegation", "rules"], "title": "{group|words:workflow} {size} 件" },
+      "empty": "当たる文はありません。",
+      "title": "{label}",
+      "badges": [{ "value": "{scope_kind|words:scope}", "when": { "path": "scope_kind", "empty": false } }],
+      "lines": [{ "value": "条件 {apply_when}", "when": { "path": "apply_when", "empty": false } }, { "value": "{source_path}", "when": { "path": "source_path", "empty": false } }],
+      "body": [{ "type": "link", "label": "読む・直す", "emit": { "event": "open", "with": { "id": "{id}" } } }]
+    }
+  ]
+}

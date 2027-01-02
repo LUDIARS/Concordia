@@ -1,0 +1,75 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "hub-connections",
+  "title": "Hub に登録したサービスと、つながっているか",
+  "reads": { "hub": { "op": "services.hub" } },
+  "words": {
+    "display": { "ok": "つながっている", "degraded": "調子が悪い", "blocked": "止まっている", "unknown": "様子が分からない", "unreachable": "つながらない", "stale": "知らせが古い" },
+    "displayTone": { "ok": "good", "degraded": "warn", "blocked": "bad", "unknown": "soft", "unreachable": "bad", "stale": "warn" },
+    "reason": { "not read yet": "まだ 1 度も読めていません", "observedAt is older than 3 read intervals": "前の知らせから時間がたっています" },
+    "attention": { "human_judgment": "判断", "human_action": "作業", "failure": "失敗" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "つながりを直す物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.hub.services",
+          "key": "code",
+          "where": { "path": "display", "in": ["unreachable", "stale"] },
+          "empty": "Hub に登録した物は、全部つながっています。",
+          "badges": [{ "value": "{display|words:display}", "tone": "{display|words:displayTone}" }],
+          "lines": [
+            { "value": "わけ: {reason|words:reason}", "when": { "path": "reason", "empty": false } },
+            { "value": "最後に読もうとした時刻 {lastReadAt|datetime}", "when": { "path": "lastReadAt", "empty": false } }
+          ],
+          "title": "{name}"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "つながっている物",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.hub.services",
+          "key": "code",
+          "where": { "path": "display", "notIn": ["unreachable", "stale"] },
+          "empty": "つながっている物はありません。",
+          "badges": [{ "value": "{display|words:display}", "tone": "{display|words:displayTone}" }],
+          "lines": [
+            { "value": "{summary}", "tone": "plain", "when": { "path": "summary", "empty": false } },
+            "{observedAt|ago}前の様子",
+            { "value": "版 {version}", "when": { "path": "version", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "list",
+              "from": "metrics",
+              "key": "key",
+              "when": { "path": "metrics", "empty": false },
+              "lines": ["{value|or:不明}{unit}"],
+              "title": "{label}"
+            },
+            {
+              "type": "list",
+              "from": "attention",
+              "key": "id",
+              "when": { "path": "attention", "empty": false },
+              "badges": [{ "value": "{kind|words:attention}", "tone": "warn" }],
+              "lines": ["{since|ago}前から"],
+              "body": [{ "type": "link", "label": "元の画面を開く", "when": { "path": "link", "empty": false }, "to": "{link}" }],
+              "title": "{title}"
+            },
+            { "type": "link", "label": "サービスの画面を開く", "when": { "path": "ui", "empty": false }, "to": "{ui}" }
+          ],
+          "title": "{name}"
+        }
+      ]
+    }
+  ]
+}

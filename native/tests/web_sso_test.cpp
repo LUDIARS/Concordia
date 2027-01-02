@@ -120,12 +120,12 @@ LAPILLI_TEST("設定: 公開ホストが無ければ無効、揃っていれば�
 	LAPILLI_CHECK_EQ(config->cernere_url, std::string("https://cernere.example.com"));
 	LAPILLI_CHECK_EQ(config->client_secret, std::string("secret"));
 
-	config::MapEnv missing({{"CONCORDIA_WEB_PUBLIC_HOST", "cc.example.com"}, {"CERNERE_URL", "https://cernere.example.com"}});
+	config::MapEnv missing({{"CONCORDIA_WEB_PUBLIC_HOST", "cc.example.com"}, {"CERNERE_URL", "https://cernere.example.com"}, {"CONCORDIA_CERNERE_CLIENT_ID", "id"}});
 	bool threw = false;
 	try {
 		read_web_sso_config(missing);
 	} catch (const WebSsoConfigError& error) {
-		threw = std::string(error.what()).find("CONCORDIA_CERNERE_PROJECT_KEY, CONCORDIA_CERNERE_CLIENT_ID, CONCORDIA_CERNERE_CLIENT_SECRET") != std::string::npos;
+		threw = std::string(error.what()).find("CONCORDIA_CERNERE_PROJECT_KEY, CONCORDIA_CERNERE_CLIENT_SECRET") != std::string::npos;
 	}
 	LAPILLI_CHECK(threw);
 	config::MapEnv with_port = env;
@@ -137,6 +137,21 @@ LAPILLI_TEST("設定: 公開ホストが無ければ無効、揃っていれば�
 	config::MapEnv broken = env;
 	broken.set("CERNERE_URL", "not a url");
 	LAPILLI_CHECK_THROWS_AS(read_web_sso_config(broken), WebSsoConfigError);
+}
+
+LAPILLI_TEST("設定: 資格情報を 1 つも書かなければ、管理者のログインでつなぐ (CC-LINK-INV-06)") {
+	config::MapEnv env({{"CONCORDIA_WEB_PUBLIC_HOST", "cc.example.com"}, {"CERNERE_URL", "https://cernere.example.com"}});
+	const auto config = read_web_sso_config(env);
+	LAPILLI_CHECK(config && config->auto_link && config->client_id.empty());
+	//鍵の通り道なので、ほかの PC へは https だけ
+	env.set("CERNERE_URL", "http://cernere.example.com");
+	LAPILLI_CHECK_THROWS_AS(read_web_sso_config(env), WebSsoConfigError);
+	for (const auto* near : {"http://127.0.0.1:8080", "http://localhost:8080", "http://[::1]:8080"}) {
+		env.set("CERNERE_URL", near);
+		LAPILLI_CHECK(read_web_sso_config(env)->auto_link);
+	}
+	config::MapEnv no_url({{"CONCORDIA_WEB_PUBLIC_HOST", "cc.example.com"}});
+	LAPILLI_CHECK_THROWS_AS(read_web_sso_config(no_url), WebSsoConfigError);
 }
 
 LAPILLI_TEST("入口: 公開側でなければ Cernere に問い合わせず今の境界のまま (CC-SSO-INV-03)") {

@@ -101,7 +101,7 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 台帳の世代の控えのファイル (DB のフォルダの外の絶対パス)。DB が前の控えに戻されたことを、これと比べて見つける。DB と一緒に控え・復元の対象にしない |
 | `CONCORDIA_WORKER_LISTEN`・`CONCORDIA_WORKERS` | 任意。各環境のワーカー用 Cc (別のプログラム `concordia-worker`) からの取り次ぎを受ける。待ち受ける `<番地>:<port>` (loopback か Tailscale の数字の番地だけ) と、受けてよいワーカーと任せる拠点の JSON の配列。片方だけなら起動しない。`CONCORDIA_SERVICE_LINK=1`・`CONCORDIA_SESSION_RUNS=1`・`CONCORDIA_FEDERATION_LISTEN=1` も要る。形は `spec/feature/session-run-relay.md`。ワーカーの側の設定は `spec/feature/execution-worker.md` |
 | `CONCORDIA_WORKER_GATE_URL`・`_PORT`・`_KEY` | 任意。ワーカーを公開の 443 から受ける。公開の URL、127.0.0.1 で待つ port、答えに署名する Ed25519 の秘密鍵 (PEM、秘匿値)。3 つそろった時だけ開く。上と同じ 3 つの設定も要る。形は `spec/feature/worker-gate.md` |
-| `CONCORDIA_FEDERATION_ENTRANCE_URL`・`_PORT`・`_WS_PORT` (・`_ORG`) | 任意。まだ登録の無い拠点からの接続の申請を受ける。公開の URL (`https://名前`。画面の公開ホストとは別) と、127.0.0.1 で待つ 2 つの port (申請・WebSocket)。3 つそろった時だけ開く。連合の口と、`CONCORDIA_WEB_PUBLIC_HOST` の SSO が要る (欠ければ起動しない)。認めるのは `/joins`。形は `spec/feature/federation-join.md` |
+| `CONCORDIA_FEDERATION_ENTRANCE_URL`・`_PORT`・`_WS_PORT` (・`_ORG`) | 任意。まだ登録の無い拠点からの接続の申請を受ける。公開の URL (`https://名前`。画面の公開ホストとは別) と、127.0.0.1 で待つ 2 つの port (申請・WebSocket)。3 つそろった時だけ開く。連合の口と、`CONCORDIA_WEB_PUBLIC_HOST` の SSO が要る (欠ければ起動しない)。認めるのは `/joins` (自動接続の Cc では、最初に Cernere につないだ本人だけ)。形は `spec/feature/federation-join.md` |
 | `CONCORDIA_FRONT_URL`・`CONCORDIA_FRONT_PORT` | 任意。個人の画面 (カスタマイズドフロントエンド) を受ける。公開の URL (`https://名前`。画面の公開ホストとは別) と、127.0.0.1 で待つ port。2 つそろった時だけ開く。`CONCORDIA_DB_PATH` と `CONCORDIA_WEB_PUBLIC_HOST` の SSO が要る (欠ければ起動しない)。登録と、だれがつないでいるかは `/fronts`。形は `spec/feature/custom-frontend.md` |
 | `CONCORDIA_DECLARATIVE_UI` | 任意。`1` で、宣言 (`native/ui`) から描いた Cc 自身の画面を `/ui` に出す。既定は切。`1`・`0` 以外は起動しない。形は `spec/feature/declarative-ui.md` |
 | `CONCORDIA_STATE_MIRROR_DB_PATH` | 任意。ワーカーが送る状態の写しを置く、本体とは別の DB の絶対パス。無ければ受けない (`spec/feature/state-mirror.md`) |
@@ -171,7 +171,7 @@ node native/tools/package.mjs smoke --dir <広げたフォルダ>
 | `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |
 | `CONCORDIA_SECRET_KEY` | 拠点のトークン・LINE の秘密値・Discord のチャットの中継トークン・Revisor の workflow token (`revisor_config`) を復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
 | `CONCORDIA_LOCAL_HOST_NAMES` | 任意。手元の口を開く名前 (カンマ区切り、ホスト名だけ)。数字の番地・`localhost`・1 語の名前 (PC の名前)・`.localhost`・`.local`・`.ts.net` は書かなくても答える。ほかの名前で来た要求は 403 `host_not_allowed` (公開ホストとトンネルからの要求は別)。書き間違いがあれば起動しない |
-| `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (欠ければ起動しない) |
+| `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (途中までなら起動しない)。資格情報の 3 つを 1 つも書かなければ、Cernere の管理者の最初のログインで登録と鍵の受け取りまで済ませる (`CONCORDIA_DB_PATH` と暗号化の鍵が要る。`spec/feature/cernere-link.md`) |
 | `CONCORDIA_ADMIN_TOKEN` | 管理トークン。ヘッダー `x-concordia-admin-token` が一致した要求だけ管理者として見る (owner 付きの要件・タスク台帳)。起動時に env から消す |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
 

@@ -5,7 +5,7 @@
 //   GET  /v1/admin/federation-joins                   申請の一覧。確認の番号は出さない (申請した側の画面で見て、ここに入れる)
 //   POST /v1/admin/federation-joins/:id/approve       {code} 認める。番号が違えば 400 wrong_code
 //   POST /v1/admin/federation-joins/:id/{deny|revoke} 断る・取り消す (渡した後なら、資格を終わらせて接続も切る)
-// 読むのは管理者か、公開側でない loopback。書くのは http::person_on_screen を通った人だけ。
+// 読むのは管理者か、公開側でない loopback。書くのは http::person_on_screen を通った人だけ。自動接続の Cc では、そのうち最初につないだ本人だけ。
 // Thread-safety: thread-safe (Book が守る)
 #pragma once
 #include "federation_join/book.hpp"
@@ -26,6 +26,7 @@ public:
 	struct Options {
 		std::string url;	//拠点がつなぐ公開の URL。画面に出す
 		std::string organization;	//認めてよい人の組織。空なら見ない
+		std::function<bool(const std::string& user_id)> is_owner;	//認める・断る・取り消すのは本人だけにする時の、本人か。無ければ、Cc の画面に入れる人ならだれでも
 		bool loops_page = false;
 		bool operations_page = false;
 		bool fronts_page = false;

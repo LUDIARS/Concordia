@@ -34,6 +34,7 @@ using lapilli::Json;
 namespace {
 
 constexpr std::int64_t kTokenMarginSeconds = 60;
+constexpr std::int64_t kTokenRetrySeconds = 60;
 //Cernere が言う期限の上限 (1 年)。桁の外れた値で時刻の足し算があふれないようにする
 constexpr double kMaxTokenSeconds = 31536000.0;
 
@@ -210,6 +211,7 @@ struct CernereProjectChannel::Impl {
 	std::mutex connect_mutex; //接続を作るのは同時に 1 つ
 	std::mutex mutex;
 	std::optional<std::pair<std::string, std::int64_t>> token; //値と期限 (秒)
+	std::int64_t token_taken = 0;
 	std::shared_ptr<Connection> connection;
 	std::map<std::string, std::shared_ptr<std::promise<Outcome>>> pending;
 	bool closed = false;
@@ -266,6 +268,7 @@ struct CernereProjectChannel::Impl {
 		request.max_body = 1u << 20;
 		const auto response = options.fetch(request);
 		if (!response) throw CernereUnavailable("Cernere project login unreachable");
+		if (response->status == 401) throw CernereCredentialsRefused("Cernere refused the project credentials");
 		//資格情報の誤りも 5xx も、公開側から見れば「Cernere で確かめられない」
 		if (!response->ok()) throw CernereUnavailable("Cernere project login failed (" + std::to_string(response->status) + ")");
 		const auto body = lapilli::json::try_parse(response->body);
@@ -279,8 +282,16 @@ struct CernereProjectChannel::Impl {
 		}
 		if (access.empty()) throw CernereUnavailable("Cernere project login returned no token");
 		std::lock_guard lock(mutex);
+		token_taken = now;
 		token = std::make_pair(access, now + static_cast<std::int64_t>(std::min(expires_in, kMaxTokenSeconds)));
 		return access;
+	}
+
+	//持っている token で開けなかった。鍵が作り直されていれば期限まで開けないままなので、次は取り直す。
+	//取ったばかりなら残す (Cernere の発行の上限を、つながらない間に使い切らない)
+	void forget_old_token() {
+		std::lock_guard lock(mutex);
+		if (token && now_seconds() - token_taken >= kTokenRetrySeconds) token.reset();
 	}
 
 	void on_message(const std::shared_ptr<Connection>& self, const std::string& text) {
@@ -361,6 +372,7 @@ struct CernereProjectChannel::Impl {
 		}
 		if (future.get()) {
 			conn->close();
+			forget_old_token();
 			throw CernereUnavailable("Cernere project socket failed");
 		}
 		return conn;

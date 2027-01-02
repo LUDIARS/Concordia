@@ -32,6 +32,7 @@ code{font:.875rem ui-monospace,Consolas,monospace}summary{cursor:pointer;min-hei
 constexpr const char* kBody = R"HTML(<main>
 <h1>接続の申請</h1>
 <p class="soft">クラウドなどで動く Nexus が、この Cc につなぎたいと言ってきた時に、ここで認めます。認めるまで、その Nexus には何も渡りません。</p>
+<p class="wait" id="only" hidden>認める・断る・取り消すのは、この Cc を最初に Cernere につないだ本人だけができます。今のログインでは、見ることだけができます。</p>
 <div id="note" role="status"></div>
 <h2>答えを待っている申請</h2><ul class="list" id="waiting"></ul>
 <h2>認めた拠点</h2><ul class="list" id="sites"></ul>
@@ -43,7 +44,7 @@ constexpr const char* kScript = R"JS("use strict";
 const $ = (id) => document.getElementById(id);
 const SCOPE = { connect: "つなぐことだけ。作業は受け取れず、ほかの拠点や管理の情報も読めない" };
 const ENDED = { denied: "断った", cancelled: "申請した側がやめた", expired: "期限切れ", unused: "渡した後つながらず、取り消した", replaced: "新しい申請に替わった", revoked: "取り消した" };
-const WRONG = { cernere_login_required: "公開ホストで Cernere にログインした owner か admin だけができます。", other_organization: "この Cc の組織の owner か admin だけができます。", wrong_code: "確認の番号が違います。Nexus の側に出ている番号と見比べてください。", site_taken: "同じ名前の拠点が、別の方法で登録してあります。この申請は認められません。", not_found_or_done: "もう終わっています。" };
+const WRONG = { cernere_login_required: "公開ホストで Cernere にログインした owner か admin だけができます。", other_organization: "この Cc の組織の owner か admin だけができます。", owner_only: "この Cc を最初に Cernere につないだ本人だけができます。", wrong_code: "確認の番号が違います。Nexus の側に出ている番号と見比べてください。", site_taken: "同じ名前の拠点が、別の方法で登録してあります。この申請は認められません。", not_found_or_done: "もう終わっています。" };
 let data = null;
 function el(tag, more, ...inside) {
 	const out = document.createElement(tag);
@@ -69,7 +70,8 @@ function act(label, look, ask, done, run) {
 function fill(id, rows, none) { $(id).replaceChildren(...(rows.length ? rows : [el("li", { class: "soft" }, none)])); }
 const about = (j) => [el("h3", {}, j.name), line("拠点の名前 ", el("code", {}, j.siteId), (j.platform ? "、" + j.platform : "") + (j.version ? "、" + j.version : ""))];
 function show() {
-	const on = Boolean(data.me);
+	const on = Boolean(data.decides);
+	$("only").hidden = on || !data.me;
 	fill("waiting", data.joins.filter((j) => j.state === "pending").map((j) => {
 		const code = el("input", { type: "text", maxlength: "12", autocomplete: "off", spellcheck: "false", "data-code": j.id });
 		return el("li", {}, el("div", { class: "row" }, el("div", {}, ...about(j), el("p", {}, "任せる範囲: " + (SCOPE[j.scope] || j.scope)), data.organization && line("組織 " + data.organization),

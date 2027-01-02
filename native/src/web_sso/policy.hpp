@@ -26,6 +26,8 @@ bool has_tunnel_headers(const HeaderReader& header);
 //公開ホストで通す組織ロール (owner / admin)
 bool role_allowed(std::string_view role);
 
+//Cookie ヘッダーから 1 つの値を読む。無い・読めなければ空文字
+std::string read_cookie(std::string_view name, const std::optional<std::string>& cookie_header);
 //Cookie ヘッダーから SSO の token を読む。無い・読めなければ空文字
 std::string read_sso_cookie(const std::optional<std::string>& cookie_header);
 

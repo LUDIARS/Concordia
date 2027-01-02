@@ -1,6 +1,7 @@
 // Domain: http-interface
 #include "http/access.hpp"
 
+#include "http/login_door.hpp"
 #include "web_sso/admin_actor.hpp"
 #include "web_sso/gate.hpp"
 #include "web_sso/policy.hpp"
@@ -41,9 +42,10 @@ AccessResult Access::resolve(const ServerRequest& request, bool allow_login) con
 		gate.client = options_.client;
 		gate.allow_login = allow_login;
 		gate.now = options_.now;
-		auto decision = web_sso::decide_access(header, gate);
+		auto decision = options_.sso->auto_link ? web_sso::decide_linked_access(header, gate.public_host, *options_.client) : web_sso::decide_access(header, gate);
 		if (decision.kind == web_sso::GateDecision::Kind::Deny) {
-			auto response = ServerResponse::text(decision.status, decision.reason);
+			auto response = options_.sso->auto_link && decision.status == 401 ? send_to_login(request, gate.public_host, decision.reason)
+																	  : ServerResponse::text(decision.status, decision.reason);
 			lapilli::http::set_header(response.headers, "cache-control", "no-store");
 			if (decision.set_cookie) response.headers.emplace_back("set-cookie", *decision.set_cookie);
 			result.denied = std::move(response);

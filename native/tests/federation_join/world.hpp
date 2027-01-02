@@ -9,6 +9,7 @@
 #include <lapilli/test/check.hpp>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -58,11 +59,12 @@ struct JoinWorld {
 	std::uint16_t ws_port = free_port();
 	std::string base = "http://127.0.0.1:" + std::to_string(port);
 	std::string organization;
+	std::function<bool(const std::string&)> is_owner;	//本人だけに許す時
 	std::unique_ptr<federation::FederationRuntime> federation;
 	std::unique_ptr<Runtime> runtime;
 	std::uint16_t inside_port = 0;	//tailnet の側の口
 
-	explicit JoinWorld(std::string org = {}) : organization(std::move(org)) { open(); }
+	explicit JoinWorld(std::string org = {}, std::function<bool(const std::string&)> owner = {}) : organization(std::move(org)), is_owner(std::move(owner)) { open(); }
 	~JoinWorld() { close(); }
 	void log(const std::string& line) {
 		const std::lock_guard lock(mutex);
@@ -74,7 +76,7 @@ struct JoinWorld {
 		federation = std::make_unique<federation::FederationRuntime>(env, std::make_unique<federation::SitesRepo>(data.open(), shared::SecretBox(std::string(32, '\x07')), [this] { return now.load() / 1000; }),
 			[this](const std::string& line) { log(line); }, "test");
 		runtime = std::make_unique<Runtime>(data.open(), JoinConfig{.url = *worker_gate::parse_gate_url(base), .port = port, .ws_port = ws_port, .organization = organization},
-			Runtime::Parts{.federation = federation.get(), .public_host = kScreenHost,
+			Runtime::Parts{.federation = federation.get(), .public_host = kScreenHost, .is_owner = is_owner,
 				.disconnect = [this](const std::string& site) {
 					{
 						const std::lock_guard lock(mutex);

@@ -7,7 +7,8 @@
     { "pathPattern": "(^|/)src/web-sso/[^/]+\\.ts$" },
     { "pathPattern": "(^|/)native/src/web_sso/" },
     { "pathPattern": "^native/tests/web_sso_channel_(?:kit|outage_test)\\.[ch]pp$" },
-    { "pathPattern": "^native/tests/(?:web_sso|web_sso_channel)_test\\.cpp$" }
+    { "pathPattern": "^native/tests/(?:web_sso|web_sso_channel|web_sso_link)_test\\.cpp$" },
+    { "pathPattern": "^native/tests/e2e/cernere_link\\.mjs$" }
   ],
-  "specRefs": ["spec/feature/web-sso.md", "spec/ux/product.md", "spec/architecture/ddd.md", "spec/feature/trust-boundaries.md", "spec/feature/ex-viewer-base.md"]
+  "specRefs": ["spec/feature/web-sso.md", "spec/feature/cernere-link.md", "spec/ux/product.md", "spec/architecture/ddd.md", "spec/feature/trust-boundaries.md", "spec/feature/ex-viewer-base.md"]
 }

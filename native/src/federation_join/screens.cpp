@@ -45,6 +45,7 @@ ServerResponse Screens::handle(const ServerRequest& request, const http::Request
 	const auto by = http::person_on_screen(request, context);
 	if (!by) return by.error();
 	if (!options_.organization.empty() && context.web_identity->organization_id != options_.organization) return http::error_response(403, "other_organization");
+	if (options_.is_owner && !options_.is_owner(*by)) return http::error_response(403, "owner_only");
 	const auto parts = http::path_segments(http::path_below(request.path, kRoot).value_or(""));
 	const auto body = request.body.empty() ? std::optional(Json::object()) : lapilli::json::try_parse(request.body);
 	if (!body || !body->is_object()) return http::error_response(400, "invalid_body");
@@ -96,7 +97,8 @@ Json Screens::view(const http::RequestContext& context) {
 			{"firstConnectedAt", time(join.connected_at)}, {"endedBy", word(join.ended_by)}, {"endedAt", time(join.ended_at)}, {"replaces", replaces}, {"taken", join.state == State::pending && book_.taken(join.site_id)}, {"connected", live},
 			{"capacity", capacity ? Json(*capacity) : Json(nullptr)}});
 	}
-	return {{"url", options_.url}, {"me", context.web_identity ? Json(context.web_identity->user_id) : Json(nullptr)}, {"organization", context.web_identity ? Json(context.web_identity->organization_id) : Json(nullptr)}, {"joins", rows}, {"now", time(options_.now_ms())}};
+	const bool decides = context.web_identity && (!options_.is_owner || options_.is_owner(context.web_identity->user_id));
+	return {{"url", options_.url}, {"decides", decides}, {"me", context.web_identity ? Json(context.web_identity->user_id) : Json(nullptr)}, {"organization", context.web_identity ? Json(context.web_identity->organization_id) : Json(nullptr)}, {"joins", rows}, {"now", time(options_.now_ms())}};
 }
 
 } // namespace concordia::federation_join

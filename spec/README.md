@@ -925,10 +925,11 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
 - feature:
   - [ex-viewer-base.md](feature/ex-viewer-base.md) — Ex Viewer のベースパス
   - [trust-boundaries.md](feature/trust-boundaries.md) — Concordia platform identity and trust boundaries (implemented)
+  - [cernere-link.md](feature/cernere-link.md) — Cernere への自動接続 (C++ 版) (implemented)
   - [web-sso.md](feature/web-sso.md) — Web UI の公開ホストを Cloudflare ログイン 1 回で使う (Cernere 企業認証) (implemented)
 - UX: [product.md](ux/product.md)
 - 設計・契約: [ddd.md](architecture/ddd.md)
-- 不変条件 ID: `CC-SSO-INV-01〜04`
+- 不変条件 ID: `CC-SSO-INV-01〜05`、`CC-LINK-INV-01〜06`
 
 #### `work-modes`
 

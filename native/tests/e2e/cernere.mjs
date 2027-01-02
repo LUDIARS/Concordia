@@ -116,8 +116,10 @@ export class FakeCernere extends Base {
 
 export class RealCernere extends Base {
 	// build: cernere-server と cernere-migrate のあるフォルダ。migrations: Cernere の checkout の migrations
-	constructor(dir, { build, migrations }) {
+	// screens: 画面の口 (this.screens) も開く
+	constructor(dir, { build, migrations, screens = false }) {
 		super();
+		this.with_screens = screens;
 		this.dir = join(dir, 'cernere');
 		this.build = resolve(build);
 		this.migrations = resolve(migrations);
@@ -177,6 +179,11 @@ export class RealCernere extends Base {
 			GITHUB_CLIENT_ID: 'e2e', GITHUB_CLIENT_SECRET: 'e2e', GITHUB_REDIRECT_URI: `${this.site}/github`, GOOGLE_CLIENT_ID: 'e2e', GOOGLE_CLIENT_SECRET: 'e2e', GOOGLE_REDIRECT_URI: `${this.site}/google`,
 			SSL_CERT_FILE: this.ca,
 		};
+		if (this.with_screens) {
+			const port = await free_port();
+			this.screens = `http://127.0.0.1:${port}`;
+			this.settings.CERNERE_WEB_PORT = String(port);
+		}
 		execFileSync(join(this.build, 'cernere-migrate'), [this.migrations], { env: this.settings, stdio: ['ignore', this.log('migrate'), this.log('migrate')] });
 		await this.start();
 		this.seed();
@@ -196,16 +203,13 @@ export class RealCernere extends Base {
 	seed() {
 		this.alice = randomUUID();
 		this.organization = randomUUID();
-		this.passkey = generateKeyPairSync('ed25519');
-		this.credential = url64(randomBytes(32));
-		this.counter = 0;
+		Object.assign(this, this.new_passkey());
 		this.subject = randomUUID(); // Cloudflare の側の利用者の番号
 		this.access_client = { id: `oidc-${randomBytes(8).toString('hex')}`, secret: randomBytes(16).toString('hex') };
-		const cose = Buffer.concat([Buffer.from('a4010103272006215820', 'hex'), Buffer.from(this.passkey.publicKey.export({ format: 'jwk' }).x, 'base64url')]);
 		const definition = JSON.stringify({ project: { key: this.project.key, name: 'Concordia', description: '' } });
 		this.sql(`CREATE EXTENSION IF NOT EXISTS pgcrypto;
 			INSERT INTO users (id, login, display_name, role, access_status) VALUES ('${this.alice}', 'alice', 'Alice', 'admin', 'active');
-			INSERT INTO passkeys (id, user_id, credential_id, public_key) VALUES (gen_random_uuid(), '${this.alice}', '${this.credential}', '\\x${cose.toString('hex')}');
+			INSERT INTO passkeys (id, user_id, credential_id, public_key) VALUES (gen_random_uuid(), '${this.alice}', '${this.credential}', '${this.cose}');
 			INSERT INTO managed_projects (key, storage_slug, name, client_id, client_secret_hash, schema_definition)
 				VALUES ('${this.project.key}', 'concordia_e2e', 'Concordia', '${this.project.id}', crypt('${this.project.secret}', gen_salt('bf', 10)), '${definition}');
 			INSERT INTO organizations (id, name, slug, created_by) VALUES ('${this.organization}', 'E2E', 'e2e', '${this.alice}');
@@ -215,6 +219,18 @@ export class RealCernere extends Base {
 			INSERT INTO enterprise_connections (project_key, organization_id, oidc_client_id, team_domain, audience, is_active, revision)
 				VALUES ('${this.project.key}', '${this.organization}', '${this.access_client.id}', '${this.team}', '${this.audience}', true, gen_random_uuid());
 			INSERT INTO enterprise_identities (project_key, subject_hash, user_id, revision) VALUES ('${this.project.key}', '${sha256(this.subject).toString('hex')}', '${this.alice}', gen_random_uuid());`);
+	}
+	new_passkey() {
+		const passkey = generateKeyPairSync('ed25519');
+		const cose = Buffer.concat([Buffer.from('a4010103272006215820', 'hex'), Buffer.from(passkey.publicKey.export({ format: 'jwk' }).x, 'base64url')]);
+		return { passkey, credential: url64(randomBytes(32)), counter: 0, cose: `\\x${cose.toString('hex')}` };
+	}
+	// もう 1 人の管理者。返した物を passkey_login と prove に渡すと、その人になる
+	add_admin(login) {
+		const who = { id: randomUUID(), ...this.new_passkey() };
+		this.sql(`INSERT INTO users (id, login, display_name, role, access_status) VALUES ('${who.id}', '${login}', '${login}', 'admin', 'active');
+			INSERT INTO passkeys (id, user_id, credential_id, public_key) VALUES (gen_random_uuid(), '${who.id}', '${who.credential}', '${who.cose}');`);
+		return who;
 	}
 	async call(path, { body, form, headers = {} } = {}) {
 		const response = await fetch(this.url + path, {
@@ -226,15 +242,23 @@ export class RealCernere extends Base {
 		return { headers: response.headers, body: text.startsWith('{') ? JSON.parse(text) : null };
 	}
 	// パスキーで Cernere に入る
-	async passkey_login() {
+	async passkey_login(who = this) {
 		const { options, challengeOwner } = (await this.call('/api/auth/passkey/login-begin', { body: {} })).body;
-		const client = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: options.challenge, origin: this.site, crossOrigin: false }));
+		return (await this.call('/api/auth/passkey/login-finish', { body: { challengeOwner, response: this.touch(options.challenge, who) } })).body.accessToken;
+	}
+	// 取り返しのつかない操作の前の、パスキーでの確かめ
+	async prove(action, resource, authorization, who = this) {
+		const { options, ceremonyId } = (await this.call('/api/auth/action/begin', { body: { action, resource }, headers: { authorization } })).body;
+		return (await this.call('/api/auth/action/finish', { body: { ceremonyId, response: this.touch(options.challenge, who) }, headers: { authorization } })).body.proof;
+	}
+	touch(challenge, who) {
+		const client = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge, origin: this.site, crossOrigin: false }));
 		const count = Buffer.alloc(4);
-		count.writeUInt32BE(++this.counter);
+		count.writeUInt32BE(++who.counter);
 		const authenticator = Buffer.concat([sha256('id.e2e.example'), Buffer.from([0x1d]), count]);
-		const signature = sign(null, Buffer.concat([authenticator, sha256(client)]), this.passkey.privateKey);
-		return (await this.call('/api/auth/passkey/login-finish', { body: { challengeOwner, response: { id: this.credential, rawId: this.credential, type: 'public-key', clientExtensionResults: {},
-			response: { clientDataJSON: url64(client), authenticatorData: url64(authenticator), signature: url64(signature) } } } })).body.accessToken;
+		const signature = sign(null, Buffer.concat([authenticator, sha256(client)]), who.passkey.privateKey);
+		return { id: who.credential, rawId: who.credential, type: 'public-key', clientExtensionResults: {},
+			response: { clientDataJSON: url64(client), authenticatorData: url64(authenticator), signature: url64(signature) } };
 	}
 	// Cloudflare Access が、Cernere のログインを受けて管制へ中継する assertion
 	async assertion() {
@@ -258,7 +282,14 @@ export class RealCernere extends Base {
 	// 組織から外す
 	user_id() { return this.alice; }
 	async remove_admin() { this.sql(`DELETE FROM organization_members WHERE user_id = '${this.alice}'`); }
-	async stop() { this.server?.kill('SIGTERM'); if (!this.server) return; await Promise.race([this.server.gone, sleep(15_000).then(() => this.server.kill('SIGKILL'))]); }
+	async stop() {
+		const stopping = this.server; // 次に始めた物を、遅れて止めない
+		if (!stopping) return;
+		stopping.kill('SIGTERM');
+		const late = setTimeout(() => stopping.kill('SIGKILL'), 15_000);
+		await stopping.gone;
+		clearTimeout(late);
+	}
 	async close() {
 		await this.stop();
 		if (this.children) execFileSync(...this.postgres('pg_ctl', 'stop', '-D', this.data, '-m', 'fast'), { stdio: 'ignore', cwd: '/' });

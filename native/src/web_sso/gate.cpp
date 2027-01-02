@@ -71,4 +71,20 @@ GateDecision decide_access(const HeaderReader& header, const GateOptions& option
 	return decision;
 }
 
+GateDecision decide_linked_access(const HeaderReader& header, std::string_view public_host, SessionClient& client) {
+	if (!is_public_request(public_host, header)) return GateDecision{};
+	const std::string token = read_sso_cookie(header("cookie"));
+	if (token.empty()) return deny(401, "Cernere でログインしてから開いてください");
+	GateDecision decision;
+	try {
+		decision.session = client.verify(token);
+	} catch (const CernereRejected&) {
+		return deny(401, "ログインの期限が切れたか、取り消されました。もう一度ログインしてください", clear_sso_cookie());
+	} catch (const std::exception&) {
+		return unavailable();
+	}
+	decision.kind = GateDecision::Kind::Allow;
+	return decision;
+}
+
 } // namespace concordia::web_sso

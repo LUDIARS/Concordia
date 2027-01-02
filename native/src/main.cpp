@@ -27,6 +27,7 @@
 #include "app/state_mirror_runtime.hpp"
 #include "control_view/board.hpp"
 #include "app/thinking_runtime.hpp"
+#include "app/cernere_link.hpp"
 #include "app/cron_runtime.hpp"
 #include "app/director_runtime.hpp"
 #include "app/reaction_runtime.hpp"
@@ -119,6 +120,7 @@
 #include "http/access.hpp"
 #include "http/deploy_routes.hpp"
 #include "http/local_names.hpp"
+#include "http/login_door.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/loop_call.hpp"
 #include "http/routes.hpp"
@@ -214,7 +216,11 @@ int main(int argc, char** argv) {
 	}
 	std::unique_ptr<web_sso::CernereProjectChannel> sso_channel;
 	std::unique_ptr<web_sso::EnterpriseSessionClient> sso_client;
-	if (sso_config) {
+	std::unique_ptr<web_sso::CernereLink> sso_link;	//資格情報を手で置かないとき。管理者のログインでつながる
+	if (sso_config && sso_config->auto_link) {
+		sso_link = app::open_cernere_link(env, *sso_config);
+		if (!sso_link) return 2;
+	} else if (sso_config) {
 		web_sso::ProjectChannelOptions channel_options;
 		channel_options.cernere_url = sso_config->cernere_url;
 		channel_options.client_id = sso_config->client_id;
@@ -225,7 +231,7 @@ int main(int argc, char** argv) {
 	}
 	http::AccessOptions access_options;
 	access_options.sso = sso_config;
-	access_options.client = sso_client.get();
+	access_options.client = sso_link ? static_cast<web_sso::SessionClient*>(sso_link.get()) : sso_client.get();
 	//管理トークンは取り出したら env から消す (TS 版 admin-token-env.ts と同じ)
 	access_options.admin_token = env.take(web_sso::kAdminTokenEnv);
 	const http::Access access(std::move(access_options));
@@ -3316,7 +3322,8 @@ int main(int argc, char** argv) {
 	if (join_config) {
 		try {
 			join_runtime = std::make_unique<federation_join::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *join_config,
-				federation_join::Runtime::Parts{.federation = federation_runtime.get(), .public_host = sso_config->public_host, .disconnect = cut_site, .loops_page = loops_runtime != nullptr,
+				federation_join::Runtime::Parts{.federation = federation_runtime.get(), .public_host = sso_config->public_host,
+					.is_owner = sso_link ? std::function<bool(const std::string&)>([&sso_link](const std::string& user) { return sso_link->is_linker(user); }) : nullptr, .disconnect = cut_site, .loops_page = loops_runtime != nullptr,
 					.operations_page = ana_runtime && ana_runtime->config().public_host, .fronts_page = front_config.has_value(), .clock = {shared::now_ms, shared::random_uuid}, .log = log});
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: federation join: " << error.what() << "\n";
@@ -3355,6 +3362,11 @@ int main(int argc, char** argv) {
 		};
 		handler = http::with_session_ws(std::move(handler), std::move(ws));
 	}
+	std::unique_ptr<http::LoginDoor> login_door;
+	if (sso_link) {
+		login_door = std::make_unique<http::LoginDoor>(*sso_link, http::LoginDoor::Options{.now = [] { return shared::now_ms() / 1000; }, .log = log});
+		handler = login_door->wrap(std::move(handler));
+	}
 	name_options.log = log;
 	handler = http::name_gate(std::move(name_options), std::move(handler));	//知らない名前の要求は、どの口にも着く前に断る
 	lapilli::http::Server server(options, std::move(handler));
@@ -3366,10 +3378,17 @@ int main(int argc, char** argv) {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 1;
 	}
+	//自動接続のときは、つながるまで、ほかの口を開けない。つながれば、起動し直さずに開く (spec/feature/cernere-link.md)
+	const auto when_linked = [&sso_link](std::function<void()> start) {
+		if (sso_link) sso_link->when_linked(std::move(start));
+		else start();
+	};
 	if (federation_runtime) {
 		try {
-			const auto bound = federation_runtime->start();
-			std::cerr << "concordia: federation listener on port " << bound << " (task distribution only)\n";
+			when_linked([&federation_runtime] {
+				const auto bound = federation_runtime->start();
+				std::cerr << "concordia: federation listener on port " << bound << " (task distribution only)\n";
+			});
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << error.what() << "\n";
 			return 1;
@@ -3386,8 +3405,10 @@ int main(int argc, char** argv) {
 	}
 	if (join_runtime) {
 		try {
-			join_runtime->start();
-			std::cerr << "concordia: takes connection requests from " << join_config->url.base << " on 127.0.0.1:" << join_config->port << " and their links on 127.0.0.1:" << join_config->ws_port << " (put the TLS entrance in front of them)\n";
+			when_linked([&join_runtime, &join_config] {
+				join_runtime->start();
+				std::cerr << "concordia: takes connection requests from " << join_config->url.base << " on 127.0.0.1:" << join_config->port << " and their links on 127.0.0.1:" << join_config->ws_port << " (put the TLS entrance in front of them)\n";
+			});
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << error.what() << "\n";
 			return 1;
@@ -3395,8 +3416,10 @@ int main(int argc, char** argv) {
 	}
 	if (front_runtime) {
 		try {
-			front_runtime->start();
-			std::cerr << "concordia: takes custom frontends from " << front_config->url.base << " on 127.0.0.1:" << front_config->port << " (put the TLS entrance in front of it)\n";
+			when_linked([&front_runtime, &front_config] {
+				front_runtime->start();
+				std::cerr << "concordia: takes custom frontends from " << front_config->url.base << " on 127.0.0.1:" << front_config->port << " (put the TLS entrance in front of it)\n";
+			});
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << error.what() << "\n";
 			return 1;
@@ -3425,7 +3448,7 @@ int main(int argc, char** argv) {
 	if (issue_runs) issue_runs->start();
 	if (auto_loop_runtime) auto_loop_runtime->start();
 	if (session_run_runtime) session_run_runtime->start();
-	if (gate_runtime) gate_runtime->start();
+	if (gate_runtime) when_linked([&gate_runtime] { gate_runtime->start(); });
 	if (loops_runtime) loops_runtime->start();
 	if (event_feed_runtime) event_feed_runtime->start();
 	if (pr_full_sync) pr_full_sync->start();
@@ -3447,6 +3470,8 @@ int main(int argc, char** argv) {
 	}
 	if (slack_switch.available()) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
 	server.run();
+	if (login_door) login_door->stop();
+	if (sso_link) sso_link->close();
 	//Excubitor の終わりを待っている列を起こす。続きは、控えた仕事から次の起動で行う
 	if (ui_runtime) ui_runtime->stop();
 	if (front_runtime) front_runtime->stop();

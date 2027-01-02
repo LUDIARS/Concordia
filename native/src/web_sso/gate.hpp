@@ -38,5 +38,7 @@ struct GateOptions {
 };
 
 GateDecision decide_access(const HeaderReader& header, const GateOptions& options);
+//自動接続のとき (spec/feature/cernere-link.md)。Cookie のセッションだけを見る。無ければ 401 で、ログインは /auth/cernere/login から
+GateDecision decide_linked_access(const HeaderReader& header, std::string_view public_host, SessionClient& client);
 
 } // namespace concordia::web_sso

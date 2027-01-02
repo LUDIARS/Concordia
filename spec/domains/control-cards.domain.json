@@ -15,8 +15,8 @@
     { "pathPattern": "(^|/)web/src/pages/control/[^/]+\\.tsx?$" },
     { "pathPattern": "(^|/)native/src/control_cards/" },
     { "pathPattern": "^native/tests/(?:control_cards|reminders)_test\\.cpp$" },
-    { "pathPattern": "^native/tests/monad/" },
-    { "pathPattern": "^native/bench/reminder_bench\\.cpp$" },
+    { "pathPattern": "^native/tests/monad/(?:reminder_monad|answer_guess|harmony_gen)_test\\.cpp$" },
+    { "pathPattern": "^native/bench/(?:reminder_bench\\.cpp|meter\\.hpp)$" },
     { "pathPattern": "^native/src/harmony/" },
     { "pathPattern": "^native/tools/harmony/" },
     { "pathPattern": "^native/cmake/(?:Harmony|CheckWindowless)\\.cmake$" }

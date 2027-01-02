@@ -51,12 +51,15 @@ void refused(const char* name, const std::function<void(Json&)>& change, const s
 }
 constexpr const char* kReminder = "card-reminder.harmony.json";
 constexpr const char* kAnswer = "card-answer.harmony.json";
+constexpr const char* kBoard = "workflow-board.harmony.json";
 
 } // namespace
 
 LAPILLI_TEST("置いてある宣言は、そのまま C++ になる") {
 	LAPILLI_CHECK_EQ(generate(declared(kReminder)).exit, 0);
 	LAPILLI_CHECK_EQ(generate(declared(kAnswer)).exit, 0);
+	LAPILLI_CHECK_EQ(generate(declared(kBoard)).exit, 0);
+	LAPILLI_CHECK_EQ(generate(declared("workflow-answer.harmony.json")).exit, 0);
 }
 
 LAPILLI_TEST("投機の対象に、送る・書く・読む端を書くと断る") {
@@ -97,4 +100,25 @@ LAPILLI_TEST("まだ無い値、型の違う値、知らない項目を断る") 
 	refused(kReminder, [](Json& one) { one["flow"]["steps"][3]["in"][0] = "nothing"; }, "まだ無い");
 	refused(kReminder, [](Json& one) { one["flow"]["steps"][3]["in"][2] = "time"; }, "を渡す");
 	refused(kReminder, [](Json& one) { one["hurry"] = true; }, "知らない項目 hurry");
+}
+
+LAPILLI_TEST("盤の値に、持ち主でない MONAD や、その表を読まない端が入れようとすると断る") {
+	constexpr int kLook = 2, kJudge = 3, kItem = 4, kDue = 5;
+	const auto step = [](Json& one, int at) -> Json& { return one["board"]["rounds"]["tend_cards"]["steps"][static_cast<std::size_t>(at)]; };
+	refused(kBoard, [&](Json& one) { step(one, kJudge)["into"] = "items.item"; }, "持ち主の card だけ");
+	refused(kBoard, [&](Json& one) { step(one, kJudge)["into"] = "runs.seen"; }, "その表を読む端だけ");
+	refused(kBoard, [&](Json& one) { step(one, kJudge)["into"] = "nothing.at_all"; }, "盤に無い");
+	refused(kBoard, [&](Json& one) { step(one, kLook)["into"] = "waits"; }, "を読む端だけ");
+	refused(kBoard, [&](Json& one) { one["edges"]["look"]["reads"] = {"control_cards"}; }, "を読む端だけ");
+	refused(kBoard, [&](Json& one) { one["monads"]["wait"]["owns"] = Json::array(); }, "どちらかにする");
+	refused(kBoard, [&](Json& one) { step(one, kDue)["then"][2]["in"] = {"items.item"}; }, "行動の出した値を渡す");
+	refused(kBoard, [&](Json& one) { step(one, kItem)["in"][1] = "runs.order"; }, "どの行を作り直すか分からない");
+	refused(kBoard, [&](Json& one) { step(one, kItem)["in"][0] = "waits.waiting"; }, "Seen を渡す");
+	refused(kBoard, [&](Json& one) { one["board"]["tables"]["waits"]["columns"]["waiting"] = "Item"; }, "は入らない");
+}
+
+LAPILLI_TEST("1 つの宣言から、この回の値を見る回りと、1 つ前の値を見る回りができる") {
+	const auto made = generate(declared(kBoard));
+	LAPILLI_CHECK(made.code.find("void tend_cards(Edges& edges)") != std::string::npos);
+	LAPILLI_CHECK(made.code.find("void tend_cards_before(Edges& edges)") != std::string::npos);
 }

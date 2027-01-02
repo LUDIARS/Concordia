@@ -3,7 +3,7 @@
 # 時計 (clock_gettime、localtime)、環境 (getenv)、ファイル、通信、DB (sqlite3_)、乱数、ほかの MONAD を呼ぶと、その名前を出して落ちる。
 cmake_minimum_required(VERSION 3.20)
 set(plain
-	"^(operator (new|delete)|__cxa_|__gxx_personality|_Unwind_|__stack_chk_fail|_GLOBAL_OFFSET_TABLE_|__dso_handle|memcpy|memmove|memset|memcmp|bcmp|memchr|strlen|__mem(cpy|move|set)_chk|std::(__cxx11::)?basic_string|std::__throw_|std::__glibcxx_assert_fail|std::terminate|std::(runtime_error|exception)::|vtable for __cxxabiv1|typeinfo for std::|vtable for std::exception|DW\\.ref)")
+	"^(operator (new|delete)|__cxa_|__gxx_personality|_Unwind_|__stack_chk_fail|_GLOBAL_OFFSET_TABLE_|__dso_handle|memcpy|memmove|memset|memcmp|bcmp|memchr|strlen|strcmp|__libc_single_threaded|std::_Rb_tree_|__mem(cpy|move|set)_chk|std::(__cxx11::)?basic_string|std::__throw_|std::__glibcxx_assert_fail|std::terminate|std::(runtime_error|exception)::|vtable for __cxxabiv1|typeinfo for std::|vtable for std::exception|DW\\.ref)")
 set(wrong "")
 foreach(object IN LISTS OBJECTS)
 	execute_process(COMMAND "${NM}" -u -C "${object}" OUTPUT_VARIABLE found RESULT_VARIABLE failed)

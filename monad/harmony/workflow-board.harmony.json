@@ -1,0 +1,112 @@
+{
+  "format": "ludiars-harmony/1",
+  "name": "workflow-board",
+  "about": "ワークフローの実行と判断を見て、判断カードと、実行と判断の一覧を、それぞれの持ち主が自分で直す盤",
+  "include": ["ana/surface/board_monad.hpp", "harmony/columns.hpp"],
+  "namespace": "concordia::ana::surface::monad",
+  "monads": {
+    "wait": {
+      "about": "この実行が人を待っているか、遅れているか。",
+      "owns": ["waits"],
+      "sees": ["runs"],
+      "acts": { "judge": { "in": ["Seen", "Time"], "out": "Waiting" } }
+    },
+    "card": {
+      "about": "運営の判断カードと対応カード。待ちを見て、開く、直す、閉じるを自分で決める。",
+      "owns": ["items", "control_cards"],
+      "sees": ["runs", "waits"],
+      "acts": {
+        "write_item": { "in": ["Seen", "Waiting", "Site"], "out": "Item" },
+        "due": { "in": ["harmony::Mark", "Settled", "Time"], "out": "Settled?" },
+        "settle": { "in": ["std::vector<Item>", "Rows", "KeptCards", "Time"], "out": "Deeds" }
+      }
+    },
+    "run_list": {
+      "about": "実行の一覧の 1 行ずつ。",
+      "owns": ["run_lines"],
+      "sees": ["runs", "waits"],
+      "acts": {
+        "write_run_line": { "in": ["Seen", "Waiting"], "out": "std::string" },
+        "newest_first": { "in": ["Rows", "std::vector<Seen>"], "out": "Rows" },
+        "join_runs": { "in": ["std::vector<std::string>", "Rows", "Rows"], "out": "std::string" }
+      }
+    },
+    "question_list": {
+      "about": "答えを待つ判断の一覧の 1 行ずつ。",
+      "owns": ["question_lines"],
+      "sees": ["runs", "waits"],
+      "acts": {
+        "write_question": { "in": ["Seen", "Waiting"], "out": "Question" },
+        "join_questions": { "in": ["std::vector<Question>", "Rows", "Asker", "MayAnswer"], "out": "std::string" }
+      }
+    }
+  },
+  "edges": {
+    "clock": { "out": "Time" },
+    "site": { "out": "Site" },
+    "look": { "reads": ["ana_records"], "out": "RunsChange" },
+    "look_ended": { "reads": ["ana_records"], "in": ["std::int64_t"], "out": "RunsChange" },
+    "read_cards": { "reads": ["control_cards"], "out": "KeptCards" },
+    "keep_cards": { "writes": "control_cards", "in": ["Deeds"] },
+    "may_answer": { "in": ["Asker", "std::vector<Question>", "Rows"], "out": "MayAnswer" }
+  },
+  "board": {
+    "tables": {
+      "runs": {
+        "about": "エンジンが持つ値の写し。行は実行 1 件で、空いた行は使い回す。order は開いている実行、questions は開いている判断、ended は終わった実行で、どれも台帳の順",
+        "copies": ["ana_records"],
+        "columns": { "seen": "Seen" },
+        "ones": { "order": "Rows", "questions": "Rows", "ended": "Rows" }
+      },
+      "waits": { "about": "人を待っているか", "columns": { "waiting": "Waiting" } },
+      "items": { "about": "この実行のために出したいカードと、最後に出し終えた所", "columns": { "item": "Item" }, "ones": { "settled": "Settled" } },
+      "run_lines": { "about": "実行の一覧の行。JSON の文字のまま", "columns": { "text": "std::string" }, "ones": { "order": "Rows" } },
+      "question_lines": { "about": "判断の一覧の行", "columns": { "line": "Question" } }
+    },
+    "rounds": {
+      "tend_cards": {
+        "about": "判断カードを、今の実行に合わせる",
+        "steps": [
+          { "do": "clock", "out": "time" },
+          { "do": "site", "out": "place" },
+          { "do": "look", "into": "runs" },
+          { "each": "wait.judge", "in": ["runs.seen", "time"], "into": "waits.waiting" },
+          { "each": "card.write_item", "in": ["runs.seen", "waits.waiting", "place"], "into": "items.item" },
+          { "do": "card.due", "in": ["items.item.mark", "items.settled", "time"], "out": "now", "then": [
+            { "do": "read_cards", "out": "kept" },
+            { "do": "card.settle", "in": ["items.item", "runs.order", "kept", "time"], "out": "deeds" },
+            { "do": "keep_cards", "in": ["deeds"] },
+            { "take": "now", "into": "items.settled" }
+          ] }
+        ]
+      },
+      "list_runs": {
+        "about": "実行の一覧の本文",
+        "given": { "limit": "std::int64_t" },
+        "steps": [
+          { "do": "clock", "out": "time" },
+          { "do": "look", "into": "runs" },
+          { "do": "look_ended", "in": ["limit"], "into": "runs" },
+          { "each": "wait.judge", "in": ["runs.seen", "time"], "into": "waits.waiting" },
+          { "each": "run_list.write_run_line", "in": ["runs.seen", "waits.waiting"], "into": "run_lines.text" },
+          { "do": "run_list.newest_first", "in": ["runs.order", "runs.seen"], "into": "run_lines.order" },
+          { "do": "run_list.join_runs", "in": ["run_lines.text", "run_lines.order", "runs.ended"], "out": "body" }
+        ],
+        "gives": "body"
+      },
+      "list_questions": {
+        "about": "答えを待つ判断の一覧の本文",
+        "given": { "asker": "Asker" },
+        "steps": [
+          { "do": "clock", "out": "time" },
+          { "do": "look", "into": "runs" },
+          { "each": "wait.judge", "in": ["runs.seen", "time"], "into": "waits.waiting" },
+          { "each": "question_list.write_question", "in": ["runs.seen", "waits.waiting"], "into": "question_lines.line" },
+          { "do": "may_answer", "in": ["asker", "question_lines.line", "runs.questions"], "out": "may" },
+          { "do": "question_list.join_questions", "in": ["question_lines.line", "runs.questions", "asker", "may"], "out": "body" }
+        ],
+        "gives": "body"
+      }
+    }
+  }
+}

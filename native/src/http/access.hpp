@@ -59,6 +59,8 @@ struct AccessOptions {
 	std::optional<std::string> admin_token;
 	//秒 (UNIX 時刻)。空なら今の時刻
 	std::function<std::int64_t()> now;
+	//追加の保護設定と、いま Cr で検証した本人を照合する。既定は表示しない。
+	std::function<bool(const web_sso::EnterpriseSession&)> join_view = {};
 };
 
 //署名で確かめるので、公開ホストでも SSO を通さない口

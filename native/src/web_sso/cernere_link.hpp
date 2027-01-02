@@ -7,6 +7,7 @@
 //  - Cernere が資格情報を断ったら (登録を止めた・鍵を作り直した) つながっていない状態に戻り、次のログインでつなぎ直す。
 // Thread-safety: thread-safe。通信して待つので、HTTP の I/O の糸から呼ばない (linked だけは待たない)。
 #pragma once
+#include "web_sso/join_step.hpp"
 #include "web_sso/link_store.hpp"
 #include "web_sso/project_channel.hpp"
 #include "web_sso/session.hpp"
@@ -57,6 +58,7 @@ public:
 	//Cloudflare の署名では入らない
 	LoginResult login(const std::string& assertion) override;
 	EnterpriseSession verify(const std::string& token) override;
+    JoinStep check_join(const std::string& cookie, const std::string& id, const std::string& approval_id);
 
 	//つながっていれば今すぐ (失敗は投げる)、まだなら、つながったときに 1 回だけ動かす (失敗は log)
 	void when_linked(std::function<void()> start);

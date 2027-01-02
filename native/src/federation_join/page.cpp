@@ -3,6 +3,7 @@
 // GET /joins の画面。データは入れず、中身は画面が GET /v1/admin/federation-joins から読む。文字は全部 textContent で置く。
 #include "federation_join/screens.hpp"
 #include "web/screen_bar.hpp"
+#include "shared/iso_time.hpp"
 
 #include <lapilli/crypto.hpp>
 
@@ -103,10 +104,101 @@ load();
 setInterval(() => { if (!document.hidden) load(); }, 5000);
 )JS";
 
+constexpr const char* kCheck = R"JS(
+for (const section of document.querySelectorAll("[data-join]")) {
+    const id = section.dataset.join;
+    const start = section.querySelector("button[data-start]");
+    const link = section.querySelector("a");
+    const finish = section.querySelector("button[data-finish]");
+    const input = section.querySelector("input");
+    const note = section.querySelector("[role=status]");
+    let approvalId = "";
+    async function send(begin) {
+        const code = input.value.trim();
+        if (!begin && (!approvalId || !code)) { note.textContent = "Nexus の確認番号を入力してください。"; return; }
+        start.disabled = finish.disabled = true;
+        input.value = "";
+        link.hidden = true;
+        note.textContent = "確認中…";
+        try {
+            const body = begin ? {action:"begin", id} : {action:"approve", id, approvalId, code};
+            const res = await fetch("/joins", {method:"POST", mode:"same-origin", redirect:"error", cache:"no-store",
+                headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
+            if (!res.ok) throw Error();
+            const data = await res.json();
+            if (begin) {
+                const url = new URL(data.url);
+                if (url.protocol !== "https:" || !/^\?approvalId=[a-f0-9]{64}$/.test(url.search)) throw Error();
+                approvalId = url.searchParams.get("approvalId");
+                link.href = url.href;
+                link.hidden = false;
+                note.textContent = "Cr で申請 ID と対象を確認し、パスキーで本人確認した後、この画面に戻ってください。";
+                section.querySelector("[data-decision]").hidden = false;
+                start.disabled = finish.disabled = false;
+                link.focus();
+            } else if (data.ok === true) {
+                section.textContent = "承認しました。Nexus の受け取りを待っています。";
+            } else throw Error();
+        } catch {
+            approvalId = "";
+            section.querySelector("[data-decision]").hidden = true;
+            start.disabled = false;
+            note.textContent = "承認を確認できません。申請を更新し、承認待ちなら本人確認からやり直してください。";
+        }
+    }
+    start.onclick = () => send(true);
+    finish.onclick = () => send(false);
+}
+)JS";
+
 std::string sha(const std::string& text) { return "'sha256-" + lapilli::crypto::base64_encode(lapilli::crypto::sha256_raw(text)) + "'"; }
 std::string style() { return std::string(kStyle) + std::string(web::screen_bar_style()); }
 
 } // namespace
+
+lapilli::http::ServerResponse pending_page(const std::vector<PendingView>& rows, bool interactive) {
+	const auto html = [](const std::string& text) {
+		std::string safe;
+		for (const char c : text) {
+			if (c == '"') safe += "&quot;";
+			else if (c == '<') safe += "&lt;";
+			else if (c == '>') safe += "&gt;";
+			else if (c == '&') safe += "&amp;";
+			else safe += c;
+		}
+		return safe;
+	};
+	std::string page = "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+		"<title>接続の申請</title><style>" + style() + "</style></head><body><main><h1>Nexus の接続申請</h1>"
+		"<p>本人専用です。承認には申請ごとのパスキー再認証と、Nexus 側の確認番号が必要です。" +
+		std::string(interactive ? "身に覚えのない申請は承認しないでください。" : "この画面では番号を入力できません。") +
+		"</p><h2>承認待ち</h2><ul class=\"list\">";
+	if (rows.empty()) page += "<li>期限内の接続申請はありません。</li>";
+	for (const auto& row : rows) {
+		page += "<li><h3><bdi>" + html(row.name) + "</bdi></h3><p>拠点 <code>" + html(row.site_id) +
+			"</code>　<bdi>" + html(row.platform) + " " + html(row.version) + "</bdi></p>"
+			"<p>接続のみ・作業の委託なし</p><p>期限（UTC） " + shared::format_iso_ms(row.expires_at) + "</p>";
+		if (row.replaces) page += "<p class=\"wait\">同名の拠点が接続済みです。承認後に資格が入れ替わります。</p>";
+		if (interactive) {
+			page += "<section data-join=\"" + html(row.id) + "\"><p>申請 ID <code>" + html(row.id) + "</code></p>"
+				"<button type=\"button\" data-start>本人確認を準備</button> "
+				"<a hidden target=\"_blank\" rel=\"noopener noreferrer\">Cr で本人確認（新しいタブ）</a>"
+				"<p role=\"status\"></p><div hidden data-decision><label>Nexus の確認番号"
+				"<input type=\"password\" maxlength=\"40\" autocomplete=\"off\" spellcheck=\"false\"></label>"
+				"<button class=\"go\" type=\"button\" data-finish>この接続だけを承認</button></div></section>";
+		}
+		page += "</li>";
+	}
+	page += "</ul>";
+	if (interactive) page += std::string("<script>") + kCheck + "</script>";
+	page += "<p><a href=\"/joins\">更新する</a>　<a href=\"/fronts\">戻る</a></p></main></body></html>";
+	auto out = lapilli::http::ServerResponse::text(200, page, "text/html; charset=utf-8");
+	out.headers.emplace_back("cache-control", "private, no-store");
+	out.headers.emplace_back("content-security-policy", "default-src 'none'; " + (interactive ? "script-src " + sha(kCheck) + "; connect-src 'self'; " : std::string{}) + "style-src " + sha(style()) + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+	out.headers.emplace_back("referrer-policy", "no-referrer");
+	out.headers.emplace_back("x-content-type-options", "nosniff");
+	return out;
+}
 
 std::string joins_page(bool loops, bool operations, bool fronts) {
 	return "<!doctype html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>接続の申請</title><style>" + style() + "</style></head><body>" +

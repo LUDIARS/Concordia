@@ -9,7 +9,7 @@ Runtime::Runtime(lapilli::sqlite::Database db, const JoinConfig& config, Parts p
 	: disconnect_(parts.disconnect),
 	  book_(std::move(db), parts.federation->sites(), parts.clock),
 	  gate_({.url = config.url, .port = config.port, .screen_url = "https://" + parts.public_host + "/joins", .now_ms = parts.clock.now_ms, .disconnect = parts.disconnect, .log = parts.log}, book_),
-	  screens_({.url = config.url.base, .organization = config.organization, .is_owner = parts.is_owner, .loops_page = parts.loops_page, .operations_page = parts.operations_page, .fronts_page = parts.fronts_page,
+	  screens_({.url = config.url.base, .organization = config.organization, .is_owner = parts.is_owner, .check_join = std::move(parts.check_join), .loops_page = parts.loops_page, .operations_page = parts.operations_page, .fronts_page = parts.fronts_page,
 		  .connected_sites = [federation = parts.federation] { return federation->connected_sites(); }, .declared_capacity = [federation = parts.federation](const std::string& site) { return federation->declared_capacity(site); },
 		  .disconnect = parts.disconnect, .now_ms = parts.clock.now_ms, .log = parts.log}, book_),
 	  lane_(2, 32),

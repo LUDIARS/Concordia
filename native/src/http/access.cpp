@@ -62,6 +62,27 @@ AccessResult Access::resolve(const ServerRequest& request, bool allow_login) con
                     result.context.web_identity = *decision.session;
                     return result;
                 }
+                const bool post_join = request.method == "POST" && !request.upgrade && request.query.empty() &&
+                    request.header("host") == gate.public_host && !request.header(web_sso::kAdminTokenHeader) &&
+                    request.header("origin") == "https://" + gate.public_host && request.header("sec-fetch-site") == "same-origin" &&
+                    request.header("content-type") == "application/json";
+                const auto unique_headers = [&] {
+                    for (const auto* field : {"host","cookie","origin","sec-fetch-site","content-type"}) {
+                        bool found = false;
+                        for (const auto& header_field : request.headers) {
+                            if (!lapilli::text::ascii_iequals(field, header_field.first)) continue;
+                            if (found) return false;
+                            found = true;
+                        }
+                    }
+                    return true;
+                };
+                if ((get || post_join) && request.target == "/joins" && request.path == request.target && unique_headers() &&
+                    !request.header("authorization") && options_.join_view && options_.join_view(*decision.session)) {
+                    result.context.web_identity = *decision.session;
+                    result.context.web_identity->organization_role = "cc:screen:joins";
+                    return result;
+                }
                 auto response = ServerResponse::text(get && request.target == "/" ? 303 : 403, "");
                 if (response.status == 303) response.headers.emplace_back("location", "/fronts");
                 response.headers.emplace_back("cache-control", "no-store");

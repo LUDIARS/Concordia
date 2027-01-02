@@ -177,8 +177,7 @@ bool Book::cancel(const std::string& id, std::string_view poll_key) {
 	});
 }
 
-std::expected<Join, std::string> Book::approve(const std::string& id, std::string_view code, const std::string& by) {
-	const auto now = clock_.now_ms();
+std::expected<Join, std::string> Book::approve(const std::string& id, std::string_view code, const std::string& by, std::optional<std::int64_t> until_ms) {
 	return store_.write([&](org::Tx& tx) -> std::expected<Join, std::string> {
 		expire(tx);
 		const auto row = tx.first("SELECT * FROM federation_joins WHERE id = ? AND state = 'pending'", {id});
@@ -186,7 +185,10 @@ std::expected<Join, std::string> Book::approve(const std::string& id, std::strin
 		const auto join = join_of(*row);
 		if (!lapilli::crypto::constant_time_equal(plain_code(join.code), plain_code(code))) return std::unexpected("wrong_code");
 		if (taken(join.site_id)) return std::unexpected("site_taken");
-		tx.exec("UPDATE federation_joins SET state = 'approved', decided_by = ?, decided_at = ?, expires_at = ? WHERE id = ?", {by, now, now + kClaimMs, id});
+		const auto now = clock_.now_ms();
+		if (until_ms && (now >= *until_ms || join.scope != kScopeConnect)) return std::unexpected("approval_expired");
+		if (tx.exec("UPDATE federation_joins SET state = 'approved', decided_by = ?, decided_at = ?, expires_at = ? WHERE id = ? AND state = 'pending' AND expires_at > ?", {by, now, now + kClaimMs, id, now}) != 1)
+			return std::unexpected("not_found_or_done");
 		return join_of(*tx.first("SELECT * FROM federation_joins WHERE id = ?", {id}));
 	});
 }
@@ -217,6 +219,19 @@ std::optional<std::string> Book::revoke(const std::string& id, const std::string
 std::optional<Join> Book::find(const std::string& id) {
 	const auto row = store_.read([&](org::Tx& tx) { return tx.first("SELECT * FROM federation_joins WHERE id = ?", {id}); });
 	return row ? std::optional(join_of(*row)) : std::nullopt;
+}
+
+std::vector<PendingView> Book::pending_view(std::int64_t now) {
+	return store_.read([&](org::Tx& tx) {
+		std::vector<PendingView> out;
+		for (const auto& row : tx.query(
+			"SELECT id, site_id, name, platform, version, expires_at, "
+			"EXISTS(SELECT 1 FROM federation_joins c WHERE c.site_id = j.site_id AND c.state = 'claimed') AS open "
+			"FROM federation_joins j WHERE state = 'pending' AND scope = 'connect' AND expires_at > ? ORDER BY created_at DESC, id", {now})) {
+			out.push_back({text(row, "site_id"), text(row, "name"), text(row, "platform"), text(row, "version"), number(row, "expires_at"), number(row, "open") != 0, text(row, "id")});
+		}
+		return out;
+	});
 }
 
 std::vector<Join> Book::list() {

@@ -93,3 +93,12 @@ loopback と Tailscale の入口は、どちらの形でも変わらない。
 - `native/tests/e2e/cernere_link.mjs`: 本物の Concordia と Cernere (C++ 版) を別のプロセスで動かし、最初のログイン、本人だけの操作、つなぎ直しまでを通す。従来の管理セッション向け。本人確認専用の Cr では `--owner-page` を追加し、限定表示、管理 API 拒否、申請用と WSS 用の待受、別ログインと Cr 停止時の拒否を確認する。
 
 まだしていない事: 実際のブラウザと、トンネルの後ろでの確かめ。
+
+### 申請を一件だけ認める接続契約（CC-AUTH-01）
+
+[申請の本人確認](federation-join.md)に使う Cr との相互運用候補。両側の固定版による通し試験が完了するまで有効にしない。`operator:identity` は従来通り本人照会に限定する。操作対象は `joins.approve` の一件だけ。
+
+- 現在の本人を検証した専用 `/ws/project` 接続の module=operator に `join_begin` または `join_consume` を送る。payload は operatorToken、joinId、requestId（Cc 生成の小文字 16 進 32 文字）、scope=`cc:join:approve`、action=`joins.approve`、host、aud=`cc`。申請元の確認番号は Cr に送らない。
+- Cr は接続、登録先、元の認証と失効世代、組織 owner と本人、申請、操作を固定する。応答には issuer、projectKey、userId、tenantKind、tenantId、revocationGeneration と上記の joinId、requestId、scope、action、host、aud、expiresAt（UNIX 秒）が必要。operatorToken は応答・ブラウザーへ返さない。
+- 開始時は state=pending、有効期間は最長 300 秒。Cc が固定済み issuer に `/concordia/join-approval#` と requestId を連結し、本人が新しいタブで開く。参照だけでは承認できない。Cr が同一の本人・組織のセッションを確認して申請を明示し、当該操作専用のパスキー確認を行う。
+- 消費時は Cr が現行の権限を再確認して一回だけ消費し、state=consumed、method=passkey、verifiedAt（UNIX 秒）を返す。本人再確認から最長 30 秒、元の認証・画面の期限内。Cc は同じ接続で operator.verify を再照合し、承認書込み直前にも期限と保留状態を検証する。他の応答、期限切れ、世代変更、切断、Cr が未対応の場合は拒否する。

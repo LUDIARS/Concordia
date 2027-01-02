@@ -55,6 +55,7 @@
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
 #include "federation_join/runtime.hpp"
+#include "federation_join/owner_view.hpp"
 #include "control_cards/reminder.hpp"
 #include "cron/sources.hpp"
 #include "deploy/checkout_deploy.hpp"
@@ -234,6 +235,25 @@ int main(int argc, char** argv) {
 	access_options.client = sso_link ? static_cast<web_sso::SessionClient*>(sso_link.get()) : sso_client.get();
 	//管理トークンは取り出したら env から消す (TS 版 admin-token-env.ts と同じ)
 	access_options.admin_token = env.take(web_sso::kAdminTokenEnv);
+	if (const auto view = env.get("CONCORDIA_CERNERE_JOIN_VIEW"); view && sso_link && mode.mode == config::Mode::org &&
+		env.get("CONCORDIA_FEDERATION_ENTRANCE_URL")) {
+		access_options.join_view = [link = sso_link.get(), view = *view, screen = env.get("CONCORDIA_CERNERE_SCREEN_APPROVAL").value_or("")](
+										 const web_sso::EnterpriseSession& who) {
+			return link->is_linker(who.user_id) && federation_join::owner_view(screen, view, link->place().public_host, link->place().owner_id, who, shared::now_ms() / 1000);
+		};
+	}
+	federation_join::JoinCheck check_join;
+	if (access_options.join_view && env.get("CONCORDIA_CERNERE_JOIN_STEP_UP") == "cc:join:approve") {
+		check_join = [link = sso_link.get(), permitted = access_options.join_view,
+					  view = *env.get("CONCORDIA_CERNERE_JOIN_VIEW")](const std::string& cookie, const std::string& id, const std::string& ref) {
+			auto result = link->check_join(cookie, id, ref);
+			const auto who = link->verify(cookie);
+			if (!permitted(who)) throw web_sso::CernereRejected("Owner access expired");
+			const auto end = lapilli::json::parse_strict(view, {{2048, 32, 3}}).at("expiresAt").get<std::int64_t>();
+			result.until_ms = std::min({result.until_ms, end * 1000, static_cast<std::int64_t>(who.expires_at) * 1000});
+			return result;
+		};
+	}
 	const http::Access access(std::move(access_options));
 	//手元の口が答える名前 (http/local_names)
 	http::NameGateOptions name_options;
@@ -3323,7 +3343,8 @@ int main(int argc, char** argv) {
 		try {
 			join_runtime = std::make_unique<federation_join::Runtime>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options), *join_config,
 				federation_join::Runtime::Parts{.federation = federation_runtime.get(), .public_host = sso_config->public_host,
-					.is_owner = sso_link ? std::function<bool(const std::string&)>([&sso_link](const std::string& user) { return sso_link->is_linker(user); }) : nullptr, .disconnect = cut_site, .loops_page = loops_runtime != nullptr,
+					.is_owner = sso_link ? std::function<bool(const std::string&)>([&sso_link](const std::string& user) { return sso_link->is_linker(user); }) : nullptr,
+					.check_join = std::move(check_join), .disconnect = cut_site, .loops_page = loops_runtime != nullptr,
 					.operations_page = ana_runtime && ana_runtime->config().public_host, .fronts_page = front_config.has_value(), .clock = {shared::now_ms, shared::random_uuid}, .log = log});
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: federation join: " << error.what() << "\n";

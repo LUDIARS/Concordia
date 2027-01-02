@@ -10,6 +10,7 @@
 #pragma once
 #include "federation_join/book.hpp"
 #include "http/access.hpp"
+#include "web_sso/join_step.hpp"
 
 #include <lapilli/http/server.hpp>
 
@@ -21,12 +22,17 @@
 
 namespace concordia::federation_join {
 
+// The browser never supplies an identity or an authorization decision. Only
+// the authenticated project channel may return an individual decision.
+using JoinCheck = std::function<web_sso::JoinStep(const std::string& cookie, const std::string& id, const std::string& request_id)>;
+
 class Screens {
 public:
 	struct Options {
 		std::string url;	//拠点がつなぐ公開の URL。画面に出す
 		std::string organization;	//認めてよい人の組織。空なら見ない
 		std::function<bool(const std::string& user_id)> is_owner;	//認める・断る・取り消すのは本人だけにする時の、本人か。無ければ、Cc の画面に入れる人ならだれでも
+		JoinCheck check_join = {};
 		bool loops_page = false;
 		bool operations_page = false;
 		bool fronts_page = false;
@@ -51,5 +57,6 @@ private:
 //GET /joins の HTML と Content-Security-Policy
 std::string joins_page(bool loops, bool operations, bool fronts);
 std::string joins_policy();
+lapilli::http::ServerResponse pending_page(const std::vector<PendingView>& rows, bool interactive = false);
 
 } // namespace concordia::federation_join

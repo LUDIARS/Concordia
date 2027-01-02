@@ -431,8 +431,8 @@ Json CernereProjectChannel::request(const std::string& module, const std::string
 		std::lock_guard lock(impl_->mutex);
 		if (impl_->closed) throw CernereUnavailable("channel closed");
 	}
-	if (impl_->options.operator_connection && (module != "operator" || (action != "login" && action != "verify" && action != "logout")))
-		throw CernereRejected("Dedicated channel only accepts operator identity requests");
+	if (impl_->options.operator_connection && (module != "operator" || (action != "login" && action != "verify" && action != "logout" && action != "join_begin" && action != "join_consume")))
+		throw CernereRejected("Unsupported operator request");
 	auto conn = impl_->connect();
 	const std::string request_id = lapilli::crypto::random_hex(16);
 	auto promise = std::make_shared<std::promise<Outcome>>();

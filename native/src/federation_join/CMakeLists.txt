@@ -5,7 +5,7 @@ target_link_libraries(concordia_federation_join PUBLIC concordia_core concordia_
 concordia_configure_target(concordia_federation_join)
 
 if(CONCORDIA_NATIVE_TESTS)
-	foreach(name IN ITEMS book entrance gate)
+	foreach(name IN ITEMS book entrance gate owner)
 		add_executable(concordia_test_federation_join_${name} "${PROJECT_SOURCE_DIR}/tests/federation_join/${name}_test.cpp")
 		target_link_libraries(concordia_test_federation_join_${name} PRIVATE concordia_federation_join Lapilli::test_main)
 		target_include_directories(concordia_test_federation_join_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")

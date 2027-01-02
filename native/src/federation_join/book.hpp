@@ -68,6 +68,14 @@ struct Join {
 	std::int64_t ended_at = 0;
 };
 
+//本人画面の読取専用投影。番号・申請 ID・資格・判断履歴を読み出さない。
+struct PendingView {
+	std::string site_id, name, platform, version;
+	std::int64_t expires_at;
+	bool replaces;
+	std::string id;
+};
+
 struct Claimed {
 	Join join;
 	std::string token;	//秘匿値
@@ -88,11 +96,12 @@ public:
 	bool cancel(const std::string& id, std::string_view poll_key);
 
 	//人から
-	std::expected<Join, std::string> approve(const std::string& id, std::string_view code, const std::string& by);
+	std::expected<Join, std::string> approve(const std::string& id, std::string_view code, const std::string& by, std::optional<std::int64_t> until_ms = {});
 	bool deny(const std::string& id, const std::string& by);
 	//認めた物・渡した物を取り消す。渡した後なら拠点の資格も終わらせ、切るべき拠点を返す ("" は切る物が無い)。できなければ nullopt
 	std::optional<std::string> revoke(const std::string& id, const std::string& by);
 	std::optional<Join> find(const std::string& id);
+	std::vector<PendingView> pending_view(std::int64_t now);
 	std::vector<Join> list();	//新しい順。100 件まで
 	//その名前の拠点が、申請と別の方法で登録してあるか。そうなら認められない
 	bool taken(const std::string& site_id) const;

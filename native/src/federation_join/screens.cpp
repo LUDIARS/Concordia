@@ -3,6 +3,7 @@
 #include "federation_join/screens.hpp"
 
 #include "http/admin_guard.hpp"
+#include "web_sso/policy.hpp"
 #include "shared/iso_time.hpp"
 
 #include <algorithm>
@@ -32,6 +33,51 @@ bool Screens::owns(std::string_view path) { return path == kPage || path == kRoo
 
 ServerResponse Screens::handle(const ServerRequest& request, const http::RequestContext& context) {
 	if (context.client || context.assistant) return http::error_response(403, "human_only");
+	if (context.web_identity && context.web_identity->organization_role == "cc:screen:fronts")
+		return http::error_response(403, "screen_only");
+	if (context.web_identity && context.web_identity->organization_role == "cc:screen:joins") {
+		const auto& person = *context.web_identity;
+		const auto now = options_.now_ms();
+		if (!context.public_side || request.path != kPage || request.target != kPage ||
+			request.upgrade || !request.query.empty() || person.expires_at <= static_cast<double>(now / 1000) ||
+			person.organization_id.empty() || (!options_.organization.empty() && options_.organization != person.organization_id) ||
+			!options_.is_owner || !options_.is_owner(person.user_id)) return http::error_response(403, "owner_only");
+		if (request.method == "GET") return pending_page(book_.pending_view(now), bool(options_.check_join));
+		if (request.method != "POST" || !options_.check_join || !http::person_on_screen(request, context) ||
+			request.header("authorization") || request.header("content-type") != "application/json")
+			return http::error_response(403, "owner_only");
+		const auto cookie = web_sso::read_sso_cookie(request.header("cookie"));
+		if (cookie.empty()) return http::error_response(403, "owner_only");
+		Json body;
+		try {
+			body = lapilli::json::parse_strict(request.body, {{512, 12, 2}});
+		} catch (...) { return http::error_response(400, "invalid_body"); }
+		const auto param = [&](const char* key) {
+			return body.contains(key) && body.at(key).is_string() ? body.at(key).get<std::string>() : std::string{};
+		};
+		const auto id = param("id"), ref = param("requestId"), code = param("code");
+		const bool begin = param("action") == "begin" && body.size() == 2;
+		if (!body.is_object() || id.size() != 27 || !id.starts_with("join_") ||
+			(!begin && (param("action") != "approve" || body.size() != 4 || ref.size() != 32 ||
+				ref.find_first_not_of("abcdef0123456789") != std::string::npos || code.empty() || code.size() > 40 ||
+				code.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ23456789 -") != std::string::npos)))
+			return http::error_response(400, "invalid_body");
+		const auto row = book_.find(id);
+		if (!row || row->state != State::pending || row->expires_at <= now || row->scope != "connect")
+			return http::error_response(409, "not_pending");
+		try {
+			const auto grant = options_.check_join(cookie, id, ref);
+			if (begin && !grant.confirmation_url.empty()) return private_json(200, Json{{"url",grant.confirmation_url}});
+			const auto at = options_.now_ms();
+			if (begin || grant.until_ms <= at || grant.until_ms > at + 30000 || !options_.is_owner(person.user_id))
+				return http::error_response(403, "approval_required");
+			const auto done = book_.approve(id, code, person.user_id, grant.until_ms);
+			if (!done) return http::error_response(done.error() == "wrong_code" ? 400 : 409, done.error());
+			return private_json(200, Json{{"ok",true}});
+		} catch (const web_sso::CernereRejected&) {
+			return http::error_response(403, "approval_required");
+		} catch (...) { return http::error_response(503, "approval_unavailable"); }
+	}
 	if (http::is_read(request)) {
 		if (auto rejected = http::viewer_rejection(request, context)) return std::move(*rejected);
 		if (request.path == kRoot) return private_json(200, view(context));

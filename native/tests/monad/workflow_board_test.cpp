@@ -204,11 +204,11 @@ LAPILLI_TEST("1 つ前の値を見る回りも、変化が止まれば同じ所�
 	Pair p;
 	std::mt19937 random(7);
 	trial::Board<trial::BoardEdges> late;
-	trial::BoardEdges other(open_file(p.now.dir.file("ana.db")), open_file(p.card_path), {[&](const Pin& pin) { return p.now.runtime->action(pin); }, {}, *p.cards, [&] { return "other-" + std::to_string(++p.next_id); },
+	trial::BoardEdges other(open_file(p.now.dir.file("ana.db")), open_file(p.card_path), {[&](const Pin& pin) { return p.now.runtime->action(pin); }, [&](const auto& who, const auto& role, const auto& project) { return p.now.runtime->config().has_role(who, role, project); }, *p.cards, [&] { return "other-" + std::to_string(++p.next_id); },
 		[&] { return p.now.clock; }, "http://cc.test"});
 	const auto wanted = [](const auto& board) {
 		std::vector<std::string> out;
-		for (const auto& item : board.items.wanted) if (item) out.push_back(item->source_kind + item->source_key + item->summary + *item->human_action);
+		for (const auto& [item] : board.items.item.all) if (item) out.push_back(item->source_kind + item->source_key + item->summary + *item->human_action);
 		std::ranges::sort(out);
 		return out;
 	};
@@ -218,14 +218,70 @@ LAPILLI_TEST("1 つ前の値を見る回りも、変化が止まれば同じ所�
 		act(p, random, step);
 		p.board.tend_cards(*p.edges);
 		late.tend_cards_before(other);
+		if (step % 3 == 0) static_cast<void>(late.list_runs_before(other, 50)), static_cast<void>(late.list_questions_before(other, {kOwner.id, true}));	//遅れた組でも落ちない
 		behind += static_cast<int>(wanted(late) != wanted(p.board));
 	}
 	static_cast<void>(p.now.start("ship", "last"));	//比べる物が 1 つは残るように
 	for (int round = 0; round < 4; ++round) late.tend_cards_before(other);
 	p.board.tend_cards(*p.edges);
 	LAPILLI_CHECK(!wanted(late).empty());
+	for (int round = 0; round < 4; ++round) static_cast<void>(late.list_runs_before(other, 50)), static_cast<void>(late.list_questions_before(other, {kOwner.id, true}));
+	LAPILLI_CHECK_EQ(late.list_runs_before(other, 50), p.board.list_runs(*p.edges, 50));
+	LAPILLI_CHECK_EQ(late.list_questions_before(other, {kOwner.id, true}), p.board.list_questions(*p.edges, {kOwner.id, true}));
 	LAPILLI_CHECK(wanted(late) == wanted(p.board));
 	std::printf("# 1 つ前の値を見る回りで、出したいカードが、この回の値を見る回りと違った回: %d / %d\n", behind, kSteps);
+}
+
+LAPILLI_TEST("機能の宣言を後から引けるようになったら、台帳が変わらなくても書き直す") {
+	Pair p;
+	for (const char* flow : {"release-check", "ship", "record-build"}) static_cast<void>(p.now.start(flow, flow));
+	for (int turn = 0; turn < 5; ++turn) p.now.runtime->tick();
+	LAPILLI_CHECK(std::ranges::any_of(p.open_decisions(), [](const auto& one) { return one.pin.has_value(); }));
+	bool known = false;
+	trial::Board<trial::BoardEdges> board;
+	trial::BoardEdges edges(open_file(p.now.dir.file("ana.db")), open_file(p.card_path), {[&](const Pin& pin) { return known ? p.now.runtime->action(pin) : nullptr; }, [](const auto&, const auto&, const auto&) { return true; }, *p.cards, [] { return std::string("x"); },
+		[&] { return p.now.clock; }, "http://cc.test"});
+	const auto read = [&](auto& from, auto& through) { return from.list_questions(through, {kOwner.id, false}); };
+	LAPILLI_CHECK(read(board, edges) != read(p.board, *p.edges));
+	known = true;
+	LAPILLI_CHECK_EQ(read(board, edges), read(p.board, *p.edges));
+}
+
+LAPILLI_TEST("行の入れ物: 見ている列の変わった行だけを作り直し、時刻で変わる値は時刻でも作り直す") {
+	namespace harmony = concordia::harmony;
+	harmony::Column<int> seen, twice;
+	const auto put = [&](std::vector<harmony::Row> rows, std::vector<int> next) { seen.take({std::move(rows), std::move(next), {}}); };
+	std::vector<harmony::Row> made;
+	const auto turn = [&] {
+		made.clear();
+		twice.take(harmony::remake(twice, 0, [&](harmony::Row row) { return made.push_back(row), seen[row] * 2; }, seen));
+		return made;
+	};
+	using Rows = std::vector<harmony::Row>;
+	put({0, 1, 2}, {5, 0, 7});	//行 1 は、初めの値のまま増える
+	LAPILLI_CHECK(turn() == (Rows{0, 1, 2}));
+	LAPILLI_CHECK(twice.all == (std::vector{10, 0, 14}));
+	LAPILLI_CHECK(turn().empty());
+	put({2}, {7});	//同じ値を入れても、変わった事にならない
+	LAPILLI_CHECK(turn().empty());
+	put({3}, {0});
+	LAPILLI_CHECK(turn() == (Rows{3}));
+	put({1}, {4});
+	LAPILLI_CHECK(turn() == (Rows{1}));
+
+	struct Until {
+		std::int64_t from = 0, until = 0;
+	};
+	harmony::Column<Until> dated;
+	const auto at = [&](std::int64_t now) {
+		made.clear();
+		dated.take(harmony::remake(dated, now, [&](harmony::Row row) { return made.push_back(row), Until{now, now + 10 * (row + 1)}; }, seen));
+		return made;
+	};
+	LAPILLI_CHECK(at(100) == (Rows{0, 1, 2, 3}));
+	LAPILLI_CHECK(at(109).empty());
+	LAPILLI_CHECK(at(110) == (Rows{0}));
+	LAPILLI_CHECK(at(99) == (Rows{0, 1, 2, 3}));	//時計が戻った
 }
 
 namespace {

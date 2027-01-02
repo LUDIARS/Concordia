@@ -1,0 +1,11 @@
+{
+  "publicHost": false,
+  "roles": [
+    {"person": "owner-1", "roles": ["operator", "reviewer", "workflow-editor", "workflow-publisher"], "projects": ["my-app"]}
+  ],
+  "providers": {
+    "sessionRuns": {"projects": ["my-app"], "unattended": false},
+    "agentTasks": {"projects": ["my-app"], "agents": ["dots"], "maxPerDay": 6, "unattended": false}
+  },
+  "workflows": {"projects": ["my-app"], "schedules": false}
+}

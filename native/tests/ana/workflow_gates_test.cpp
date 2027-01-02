@@ -220,7 +220,7 @@ LAPILLI_TEST("a rule cannot turn the check into an acceptance") {
 	LAPILLI_CHECK(workflows::gate_problem(elsewhere, "gate").has_value());
 }
 
-LAPILLI_TEST("operators read the gates, and nobody posts a notice over http") {
+LAPILLI_TEST("operators read the gates, and a bare event is not a notice") {
 	GateBench b;
 	const auto first = b.gates().accept("p1", event(1), kOwner).value();
 	const auto send = [&](const std::string& method, const std::string& owner) {
@@ -247,6 +247,42 @@ LAPILLI_TEST("operators read the gates, and nobody posts a notice over http") {
 	LAPILLI_CHECK_EQ(row.at("testStatus"), Json("passed"));
 	LAPILLI_CHECK(row.contains("run") && row.contains("report"));
 	LAPILLI_CHECK(row.at("merge") == false && row.at("formalAcceptance") == false);
-	LAPILLI_CHECK(send("POST", "owner-1").status != 200);	//通知を受ける口は、まだ開いていない
+	LAPILLI_CHECK(send("POST", "owner-1").status != 200);	//project と event の包みが無い通知は受けない
 	LAPILLI_CHECK_EQ(b.gates().find(first.id)->sequence, std::int64_t{1});
+}
+
+LAPILLI_TEST("a verified operator posts a notice over http, then starts it once") {
+	GateBench b;
+	const auto send = [&](const std::string& path, const Json& body, const std::string& owner) {
+		lapilli::http::ServerRequest request;
+		request.method = "POST";
+		request.target = request.path = path;
+		request.body = body.dump();
+		request.headers = {{"host", "cc.test"}, {"sec-fetch-site", "same-origin"}, {"content-type", "application/json"}};
+		http::RequestContext context;
+		context.admin_actor = web_sso::AdminActor::Allowed;
+		return surface::handle(*b.runtime, {config::Mode::solo, owner}, request, context);
+	};
+	const Json notice = {{"project", "p1"}, {"event", event(1)}};
+	//operator でない人は通知できない
+	LAPILLI_CHECK_EQ(send("/v1/ana/workflows/gates", notice, "reviewer-1").status, 403);
+	const auto accepted = send("/v1/ana/workflows/gates", notice, "owner-1");
+	LAPILLI_CHECK_EQ(accepted.status, 200);
+	const auto gate = lapilli::json::parse(accepted.body).at("gate");
+	LAPILLI_CHECK_EQ(gate.at("testStatus"), Json("unrun"));	//受けただけでは始めない
+	LAPILLI_CHECK(!gate.contains("run"));
+	LAPILLI_CHECK_EQ(b.runs(), std::size_t{0});
+	//同じ通知の知らせ直しは同じ回
+	const auto again = send("/v1/ana/workflows/gates", notice, "owner-1");
+	LAPILLI_CHECK_EQ(lapilli::json::parse(again.body).at("gate").at("id"), gate.at("id"));
+	const std::string start_path = "/v1/ana/workflows/gates/" + gate.at("id").get<std::string>() + "/start";
+	LAPILLI_CHECK_EQ(send(start_path, Json{{"facts", kFacts}}, "reviewer-1").status, 403);
+	const auto started = send(start_path, Json{{"facts", kFacts}}, "owner-1");
+	LAPILLI_CHECK_EQ(started.status, 200);
+	const auto run = lapilli::json::parse(started.body).at("gate").at("run");
+	//もう一度始めても同じ run (検査は 1 回だけ)
+	const auto restarted = send(start_path, Json{{"facts", kFacts}}, "owner-1");
+	LAPILLI_CHECK_EQ(lapilli::json::parse(restarted.body).at("gate").at("run"), run);
+	LAPILLI_CHECK_EQ(b.runs(), std::size_t{1});
+	LAPILLI_CHECK_EQ(send("/v1/ana/workflows/gates/nothing/start", Json{{"facts", kFacts}}, "owner-1").status, 404);
 }

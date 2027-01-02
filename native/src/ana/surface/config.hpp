@@ -12,7 +12,7 @@
 //       "targets": [{"project", "targetId", "repoId", "repo", "remoteId", "remoteRef", "url"}],
 //       "flows": ["フロー定義のファイル"],
 //       "workflows": {"projects": [...]},   (書いたプロジェクトだけ、画面 /ana/workflows で作った物を登録して動かせる。無ければ画面は模擬だけ)
-//                     "gates": [{"project", "policy": "決まりのファイル", "sheet": "検査に使うワークフローのファイル"}] は、実装の候補に必ず通す検査。通知を受ける口は、まだ無い
+//                     "gates": [{"project", "policy": "決まりのファイル", "sheet": "検査に使うワークフローのファイル"}] は、実装の候補に必ず通す検査。通知は POST /v1/ana/workflows/gates で operator 本人が渡す
 //       "wire": {"maxFrameBytes": 1024〜16777216, "identity": {"certificateFile", "privateKeyEnv"},
 //                "listen": {"address", "port"},
 //                "peers": [{"service", "host", "port", "keys": [Hash], "subjects": [Subject], "projects": [...], "durableLedger"}]} }

@@ -2,7 +2,8 @@
  * /v1/delegation/sidecar — Astra With Sidecar の HTTP 境界。
  *
  * - POST /route                       振り分け判定 (親が作業の受付・範囲変更時に呼ぶ) と記録
- * - GET  /observation                 親子 run・判定・拒否の集計 (価格不明を 0 にしない)
+ * - GET  /observation                 親子 run・判定・拒否・消費の集計 (価格不明を 0 にしない)
+ * - POST /usage                       provider 消費の記録 (response ID で重複排除)
  * - POST /conversations/ingress       chat 側 (別プロセス可) からの人間入力の受付
  * - POST /conversations/inputs/:id/delivery  ingress が inject した結果の記録
  * - GET  /conversations/:id           会話の担当・世代・入力状態・交代履歴 (本文は返さない)
@@ -59,6 +60,18 @@ const DeliverySchema = z.object({
   error: z.string().max(1000).nullable().optional(),
 }).strict();
 
+const UsageSchema = z.object({
+  provider: z.string().trim().min(1).max(64),
+  response_id: z.string().trim().min(1).max(200),
+  parent_session_id: z.string().trim().min(1).max(200),
+  run_id: z.string().trim().min(1).max(200).nullable().optional(),
+  kind: z.enum(["parent", "sidecar", "classifier", "compact"]),
+  model: z.string().trim().min(1).max(200),
+  uncached_input_tokens: z.number().int().min(0).max(100_000_000),
+  cached_input_tokens: z.number().int().min(0).max(100_000_000),
+  output_tokens: z.number().int().min(0).max(100_000_000),
+}).strict();
+
 const PackageSchema = z.object({
   session_id: z.string().trim().min(1).max(200),
   package: z.record(z.unknown()),
@@ -107,7 +120,31 @@ export function delegationSidecarRouter(deps: DelegationSidecarApiDeps): Hono {
       runs: await deps.listRunsByParentSession(parentSessionId),
       invokeEvents: await deps.records.listInvokeEvents(parentSessionId, 500),
       routeDecisions: await deps.records.listRouteDecisions(parentSessionId, 500),
+      usage: await deps.records.listUsage(parentSessionId),
     }));
+  });
+
+  app.post("/usage", async (c) => {
+    const parsed = UsageSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_usage", detail: parsed.error.flatten() }, 400);
+    const input = parsed.data;
+    const outcome = await deps.records.recordUsage({
+      provider: input.provider,
+      responseId: input.response_id,
+      parentSessionId: input.parent_session_id,
+      runId: input.run_id ?? null,
+      kind: input.kind,
+      model: input.model,
+      uncachedInputTokens: input.uncached_input_tokens,
+      cachedInputTokens: input.cached_input_tokens,
+      outputTokens: input.output_tokens,
+      now: deps.now(),
+    });
+    if (outcome.kind === "mismatch") {
+      return c.json({ error: "usage_mismatch", detail: "同じ provider + response_id で内容の違う消費記録が既にあります" }, 409);
+    }
+    return c.json({ recorded: outcome.kind === "recorded", duplicate: outcome.kind === "duplicate" },
+      outcome.kind === "recorded" ? 201 : 200);
   });
 
   app.post("/conversations/ingress", async (c) => {

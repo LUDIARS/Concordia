@@ -85,3 +85,24 @@ describe("/v1/delegation/sidecar", () => {
     expect((await post("/handoffs/missing/advance", {})).status).toBe(404);
   });
 });
+
+describe("/v1/delegation/sidecar/usage (CC-ASTRA-COST-01)", () => {
+  const usage = {
+    provider: "anthropic", response_id: "resp-1", parent_session_id: "parent", kind: "sidecar",
+    model: "claude-sonnet-5", uncached_input_tokens: 100, cached_input_tokens: 50, output_tokens: 10,
+  };
+
+  it("records once per response id, dedupes resends and conflicts on different content", async () => {
+    expect((await post("/usage", usage)).status).toBe(201);
+    const resent = await post("/usage", usage);
+    expect(resent.status).toBe(200);
+    expect(await resent.json()).toMatchObject({ recorded: false, duplicate: true });
+    expect((await post("/usage", { ...usage, output_tokens: 11 })).status).toBe(409);
+    expect((await post("/usage", { ...usage, response_id: "resp-2", kind: "nope" })).status).toBe(400);
+
+    const observation = await (await app.request("/observation?parent_session_id=parent")).json() as {
+      cost: { status: string; records: number };
+    };
+    expect(observation.cost).toMatchObject({ status: "measured", records: 1 });
+  });
+});

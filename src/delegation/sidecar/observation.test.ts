@@ -47,3 +47,30 @@ describe("summarizeSidecarObservation", () => {
     expect(summary.cost.status).toBe("not_measured");
   });
 });
+
+describe("summarizeSidecarObservation cost (CC-ASTRA-COST-01)", () => {
+  it("separates cached / uncached / compact and never prices an unpriced model as zero", () => {
+    const usage = [
+      { provider: "anthropic", response_id: "r1", parent_session_id: "p", run_id: null, kind: "parent",
+        model: "claude-sonnet-5", uncached_input_tokens: 1_000_000, cached_input_tokens: 1_000_000,
+        output_tokens: 100_000, created_at: 1 },
+      { provider: "openai", response_id: "r2", parent_session_id: "p", run_id: "run1", kind: "compact",
+        model: "gpt-unknown", uncached_input_tokens: 10, cached_input_tokens: 0, output_tokens: 5, created_at: 2 },
+    ] as const;
+    const summary = summarizeSidecarObservation({
+      parentSessionId: "p", runs: [], invokeEvents: [], routeDecisions: [], usage: [...usage],
+    });
+    expect(summary.cost).toMatchObject({
+      status: "measured",
+      records: 2,
+      by_kind: {
+        parent: { uncached_input_tokens: 1_000_000, cached_input_tokens: 1_000_000, output_tokens: 100_000 },
+        compact: { uncached_input_tokens: 10, cached_input_tokens: 0, output_tokens: 5 },
+      },
+      // sonnet-5: 入力 $3/Mtok、cached は 0.1 倍、出力 $15/Mtok → 3 + 0.3 + 1.5
+      priced_usd: 4.8,
+      unpriced_tokens: 15,
+      unpriced_models: ["gpt-unknown"],
+    });
+  });
+});

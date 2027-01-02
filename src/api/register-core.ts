@@ -166,6 +166,8 @@ import { domainReviewRouter, type DomainReviewApiDeps } from "./domain-review.js
 import { normalizeRepoOrigin } from "../pr/normalize.js";
 import { delegationRouter } from "./delegation.js";
 import { delegationSidecarRouter } from "./delegation-sidecar.js";
+import { createRuleBasedSidecarClassifier } from "../delegation/sidecar/classifier.js";
+import type { SidecarRouteClassifier } from "../delegation/sidecar/route-policy.js";
 import type { SidecarRecordsRepo } from "../delegation/sidecar/records-repo.js";
 import type { ConversationService } from "../control/conversation/service.js";
 import type { ConversationRepo } from "../control/conversation/repo.js";
@@ -373,6 +375,8 @@ export interface CoreDelegationDeps {
   delegationService: DelegationService;
   /** Astra With Sidecar の記録。 未注入なら Sidecar の起動制限と /v1/delegation/sidecar は生えない。 */
   sidecarRecords?: SidecarRecordsRepo;
+  /** 振り分け分類器。未指定なら規則ベース既定、null なら分類器なし (親保持)。 */
+  sidecarClassifier?: SidecarRouteClassifier | null;
   /** 論理会話と実行セッション交代 (Astra With Sidecar)。 */
   conversations?: { service: ConversationService; repo: ConversationRepo };
   teams?: TeamsRepo;
@@ -1254,6 +1258,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   if (sidecarRecords) {
     app.route("/v1/delegation/sidecar", delegationSidecarRouter({
       records: sidecarRecords,
+      classifier: deps.sidecarClassifier === undefined ? createRuleBasedSidecarClassifier() : deps.sidecarClassifier,
       listRunsByParentSession: (sessionId) => deps.delegation.listRunsByParentSession(sessionId, 500),
       conversations: deps.conversations,
       resolveScope: async (sessionId) => readSubsidiaryId((await deps.repo.findSession(sessionId))?.metadata ?? null) ?? "",

@@ -148,6 +148,7 @@ add_library(concordia_core STATIC
 	src/loops/watcher.cpp
 	src/loops/view.cpp
 	src/loops/page.cpp
+	src/db_migration/migration_ops.cpp
 	src/github_issues/domain.cpp
 	src/github_issues/gateway.cpp
 	src/github_issues/service.cpp
@@ -772,6 +773,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		review_relay
 		loops
 		loops_view
+	db_migration
 		event_feed
 		event_feed_runtime
 		local_names

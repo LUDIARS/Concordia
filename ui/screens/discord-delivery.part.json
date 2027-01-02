@@ -1,0 +1,58 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "discord-delivery",
+  "title": "Discord への配達",
+  "about": "発言の中身は出さない",
+  "reads": { "health": { "op": "services.discord" } },
+  "words": {
+    "delivery": { "stalled": "止まっている", "pending": "まだ待てる", "ok": "届いている" },
+    "deliveryTone": { "stalled": "bad", "pending": "warn", "ok": "good" },
+    "likely": { "result_unknown": "送った結果が分からない", "send_failed": "送れなかった", "edit_failed": "書き換えられなかった", "unknown_no_drop_record": "記録が無く分からない" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "Discord への配達",
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "止まっている", "value": "{$reads.health.summary.stalled} 件" },
+            { "label": "まだ待てる", "value": "{$reads.health.summary.pending} 件" },
+            { "label": "届いている", "value": "{$reads.health.summary.ok} 件" }
+          ]
+        },
+        {
+          "type": "list",
+          "from": "$reads.health.sessions",
+          "key": "sessionId",
+          "where": { "path": "state", "not": "ok" },
+          "empty": "止まっている配達はありません。",
+          "badges": [{ "value": "{state|words:delivery}", "tone": "{state|words:deliveryTone}" }],
+          "lines": [
+            { "value": "まだ届いていない物 {undelivered} 件", "tone": "plain" },
+            { "value": "いちばん古い物 {oldestUndeliveredTs|seconds|ago}前", "when": { "path": "oldestUndeliveredTs", "empty": false } },
+            { "value": "最後に届いた時刻 {lastDeliveredTs|seconds|datetime}", "when": { "path": "lastDeliveredTs", "empty": false } },
+            { "value": "チャンネル {channelId}", "when": { "path": "channelId", "empty": false } },
+            {
+              "value": "わけ: {likelyReasons.0|words:likely}",
+              "when": [{ "path": "likelyReasons", "empty": false }, { "path": "drops", "empty": true }]
+            }
+          ],
+          "body": [
+            {
+              "type": "list",
+              "from": "drops",
+              "key": "reason",
+              "when": { "path": "drops", "empty": false },
+              "lines": ["{count} 回、最後は {lastAt|datetime}"],
+              "title": "{reason|words:likely}"
+            }
+          ],
+          "title": "{label|or:チャンネル}"
+        }
+      ]
+    }
+  ]
+}

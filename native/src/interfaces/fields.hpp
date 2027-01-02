@@ -22,6 +22,8 @@ struct Field {
 };
 
 Field optional(Field field);
+//null も受ける (空にして消す欄)
+Field nullable(Field field);
 Field described(Field field, const char* description);
 //max が 0 なら上限なし
 Field text(const char* name, std::size_t min, std::size_t max);

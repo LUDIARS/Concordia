@@ -1,0 +1,93 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "overview",
+ "title": "オーバービュー",
+ "about": "C++ 版の Cc では、AI の残量は出ません。各自の Nexus の画面で見ます。",
+ "address": "/ui#overview",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"project-progress","why":"どのプロジェクトが動き、どこで人を待っているかを見ます。"},{"part":"sprint-list","why":"スプリントの段を見ます。"},{"part":"open-task-titles","why":"終わっていないタスクを見ます。"}],
+ "parts": ["ai-quota","open-task-titles","project-progress","sprint-list"],
+ "reads": [
+  {
+   "op": "sessions.progress",
+   "level": "read",
+   "about": "動いている走行ごとの、様子と作業",
+   "input": {},
+   "output": {
+    "items[].current_task": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].group": {"type":"any","text":"形の決まらない値","required":false},
+    "items[].progress.steps_completed": {"type":"integer","text":"整数","required":true},
+    "items[].progress.steps_total": {"type":"integer","text":"整数","required":true},
+    "items[].project": {"type":"string","text":"文字","required":true},
+    "items[].session_id": {"type":"string","text":"文字","required":true},
+    "items[].size": {"type":"any","text":"形の決まらない値","required":false},
+    "items[].status": {"type":["string","null"],"enum":["working","human_wait","stalled",null],"text":"`working` `human_wait` `stalled` (空あり)","required":true},
+    "items[].status_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["動いている走行はありません。"],
+   "errors": {"control_disabled":"この Cc では、走行の様子を受けていません。","nexus_unavailable":"この Cc は、拠点の Nexus からの報告を受けていません。"},
+   "parts": ["project-progress"]
+  },
+  {
+   "op": "sprints.list",
+   "level": "read",
+   "about": "スプリントの今の様子 (正本は Actio)",
+   "input": {},
+   "output": {
+    "sprints[].closed": {"type":"boolean","text":"真偽","required":true},
+    "sprints[].dialogue_key": {"type":"string","text":"文字","required":true},
+    "sprints[].held": {"type":"boolean","text":"真偽","required":true},
+    "sprints[].phase": {
+     "type": "string",
+     "enum": ["planning","implementation","acceptance","retrospective","next_planning"],
+     "text": "`planning` `implementation` `acceptance` `retrospective` `next_planning`",
+     "required": true
+    },
+    "sprints[].sprint_name": {"type":"string","text":"文字","required":true},
+    "sprints[].summary": {"type":"string","text":"文字","required":true},
+    "sprints[].task_count": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["進んでいるスプリントはありません。"],
+   "errors": {"sprint_dialogues_unavailable":"この Cc では、スプリントの様子を受けていません。"},
+   "parts": ["sprint-list"]
+  },
+  {
+   "op": "taskflow.overview",
+   "level": "read",
+   "about": "タスクの一覧 (Actio の写し)",
+   "input": {},
+   "output": {
+    "fetched_at": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "partial_reason": {"type":"string","text":"文字","required":false},
+    "refresh_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "tasks[].path": {"type":"string","text":"文字","required":true},
+    "tasks[].status": {"type":"string","enum":["pending","delegated","done","cancelled"],"text":"`pending` `delegated` `done` `cancelled`","required":true},
+    "tasks[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["進んでいるタスクはありません。"],
+   "errors": {"taskflow_unavailable":"この Cc では、タスクの一覧を使えません。","taskflow_actio_unavailable_or_invalid_scope":"Actio からタスクを読めませんでした。つながりと権限を確かめてください。"},
+   "parts": ["open-task-titles"]
+  },
+  {
+   "op": "usage.quotas",
+   "level": "read",
+   "about": "AI ごとの、1 週間の残り",
+   "planned": {"route":"GET /v1/cost/limits/latest","why":"残りを測るのは、契約を持つ各自の Nexus の側である。C++ 版の口は、いつも「未計測」だけを返す。"},
+   "input": {},
+   "output": {
+    "providers[].key": {"type":"string","enum":["chatgpt","claude","gemini","grok"],"text":"`chatgpt` `claude` `gemini` `grok`","required":true},
+    "providers[].label": {"type":"string","text":"文字","required":true},
+    "providers[].plan": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "providers[].remainWeeklyPct": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "providers[].resetWeeklyAt": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true}
+   },
+   "empty": ["計っている AI はありません。"],
+   "errors": {},
+   "parts": ["ai-quota"]
+  }
+ ],
+ "acts": [],
+ "links": ["#card-handling","#device-keys","#project-work","#proposals","/control"]
+}

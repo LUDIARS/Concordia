@@ -1,0 +1,57 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "device-key-list",
+  "title": "持ち主の端末の鍵",
+  "own": true,
+  "reads": { "keys": { "op": "device-keys.list" } },
+  "body": [
+    {
+      "type": "form",
+      "title": "新しい端末の鍵",
+      "fields": [{ "name": "name", "label": "端末の名前", "input": "text", "required": true, "max": 80, "hint": "どの端末の物か、後で分かる名前" }],
+      "submit": {
+        "label": "鍵を作る",
+        "op": "device-keys.issue",
+        "look": "main",
+        "done": "「{$result.key.name}」の鍵を作りました。ここでしか見られません。",
+        "show": [{ "type": "text", "value": "{$result.device_key}" }]
+      }
+    },
+    {
+      "type": "section",
+      "title": "作った鍵",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.keys.keys",
+          "key": "id",
+          "sort": [{ "by": "issued_at", "down": true }],
+          "empty": "鍵はありません。鍵が無い間、ウィジェットからの書き込みは全部断ります。",
+          "badges": [
+            { "value": "使える", "tone": "good", "when": { "path": "revoked_at", "empty": true } },
+            { "value": "失効", "tone": "soft", "when": { "path": "revoked_at", "empty": false } }
+          ],
+          "lines": [
+            "作った時刻 {issued_at|datetime}",
+            { "value": [{ "when": { "path": "last_used_at", "empty": false }, "value": "最後に使った時刻 {last_used_at|datetime}" }, "まだ使っていません"] },
+            { "value": "失効した時刻 {revoked_at|datetime}", "when": { "path": "revoked_at", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "revoked_at", "empty": true },
+              "label": "失効させる",
+              "op": "device-keys.revoke",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "「{name}」の鍵を失効させます。この端末からは書き込めなくなり、元には戻せません。",
+              "done": "失効させました。"
+            }
+          ],
+          "title": "{name}"
+        }
+      ]
+    }
+  ]
+}

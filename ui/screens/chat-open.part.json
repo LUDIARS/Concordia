@@ -1,0 +1,37 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-open",
+  "title": "Cc の AI との会話を開く所",
+  "about": "送る物の番号 (request_id) は、前に行った時の番号 (mark) か、まだ無ければ読んだ会話の印から作る。同じ物を 2 度送らないため。",
+  "own": true,
+  "props": { "mark": { "type": "text", "default": "" } },
+  "emits": { "asked": ["request", "mark"] },
+  "reads": { "assistant": { "op": "chat.assistant" }, "peers": { "op": "chat.peers" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.assistant.sites",
+      "key": "site_id",
+      "empty": "自分の Nexus がありません。",
+      "title": "自分の Nexus {site_id}",
+      "badges": [
+        {
+          "value": [{ "when": { "path": "connected", "is": true }, "value": "つながっています" }, "つながっていません"],
+          "tone": [{ "when": { "path": "connected", "is": true }, "value": "good" }, "warn"]
+        }
+      ]
+    },
+    { "type": "text", "when": { "path": "$reads.assistant.available", "is": false }, "tone": "warn", "value": "自分の Nexus がつながっていないので、Cc の AI とは話せません。" },
+    {
+      "type": "action",
+      "when": { "path": "$reads.assistant.available", "is": true },
+      "label": "新しい会話を開く",
+      "op": "chat.open",
+      "input": { "request_id": "ui-open-{$props.mark??$reads.peers.items.0.observed_at}" },
+      "look": "main",
+      "done": "自分の Nexus に頼みました。",
+      "emit": { "event": "asked", "with": { "request": "{$result.request_id}", "mark": "{$result.requestId}" } }
+    }
+  ]
+}

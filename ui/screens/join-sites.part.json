@@ -1,0 +1,58 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "join-sites",
+  "title": "認めた拠点",
+  "own": true,
+  "reads": { "joins": { "op": "joins.list" } },
+  "words": { "scope": { "connect": "つなぐことだけ。作業は受け取れず、ほかの拠点や管理の情報も読めません" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "認めた拠点",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.joins.joins",
+          "key": "id",
+          "where": { "path": "state", "in": ["approved", "claimed"] },
+          "empty": "ありません。",
+          "title": "{name}",
+          "badges": [
+            { "value": "受け取りを待っている", "tone": "warn", "when": { "path": "state", "is": "approved" } },
+            { "value": "つながっている", "tone": "good", "when": { "path": "connected", "is": true } },
+            {
+              "value": "切れている",
+              "tone": "soft",
+              "when": [{ "path": "state", "is": "claimed" }, { "path": "connected", "is": false }, { "path": "firstConnectedAt", "empty": false }]
+            },
+            {
+              "value": "初めての接続を待っている",
+              "tone": "warn",
+              "when": [{ "path": "state", "is": "claimed" }, { "path": "connected", "is": false }, { "path": "firstConnectedAt", "empty": true }]
+            }
+          ],
+          "lines": [
+            "拠点の名前 {siteId}、{platform|or:機械の種類は不明}、版 {version|or:不明}",
+            { "value": "作業の空き {capacity|or:まだ申告がない}", "when": { "path": "connected", "is": true } },
+            "任せた範囲: {scope|words:scope}",
+            "認めた人 {decidedBy}、{decidedAt|datetime}",
+            { "value": "期限 {expiresAt|datetime}", "when": { "path": "expiresAt", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "$reads.joins.decides", "is": true },
+              "label": "取り消す",
+              "op": "joins.revoke",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "「{name}」({siteId}) の接続を切り、資格を使えなくします。つなぎ直すには、もう一度申請が要ります。",
+              "done": "取り消しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

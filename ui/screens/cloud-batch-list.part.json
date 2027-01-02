@@ -1,0 +1,69 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "cloud-batch-list",
+  "title": "まとめて出した仕事",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "batches": { "op": "cloud-batches.list", "input": { "session_id": "{$props.session}" } } },
+  "words": {
+    "phase": { "queued": "待っている", "unknown": "届いたか分からない", "running": "動いている", "remote_ready": "提供元で終わった", "remote_error": "提供元で失敗した", "collected": "回収した" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "まとめて出した仕事 (Codex Cloud)",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.batches.batches",
+          "key": "batchId",
+          "empty": "ありません。",
+          "title": "{batchId}",
+          "badges": [
+            { "value": "残りを出すのを止めた", "tone": "soft", "when": { "path": "stopped", "is": true } },
+            { "value": "終わった", "tone": "good", "when": [{ "path": "stopped", "is": false }, { "path": "finished", "is": true }] },
+            { "value": "進んでいる", "tone": "accent", "when": [{ "path": "stopped", "is": false }, { "path": "finished", "is": false }] }
+          ],
+          "lines": ["送り先 {targetId}", { "value": "{lastError}", "tone": "warn", "when": { "path": "lastError", "empty": false } }],
+          "body": [
+            {
+              "type": "table",
+              "from": "counts",
+              "key": "phase",
+              "empty": "まだ 1 件も出していません。",
+              "columns": [{ "label": "様子", "value": "{phase|words:phase}" }, { "label": "件数", "value": "{count}" }]
+            },
+            {
+              "type": "fold",
+              "title": "1 件ずつ見る",
+              "body": [
+                {
+                  "type": "table",
+                  "from": "shards",
+                  "key": "attemptId",
+                  "empty": "ありません。",
+                  "columns": [
+                    { "label": "番号", "value": "{attemptId}" },
+                    { "label": "様子", "value": "{phase|words:phase}" },
+                    { "label": "クラウド側の番号", "value": "{remoteId}" }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "action",
+              "when": [{ "path": "stopped", "is": false }, { "path": "finished", "is": false }],
+              "label": "残りを出すのを止める",
+              "op": "cloud-batches.stop",
+              "input": { "session_id": "{$props.session}", "id": "{batchId}" },
+              "look": "danger",
+              "confirm": "まとまり {batchId} の、まだ出していない分を出さなくします。もう出した分は続きます。",
+              "done": "止めました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

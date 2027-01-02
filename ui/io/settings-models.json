@@ -1,0 +1,73 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-models",
+ "title": "モデルの設定",
+ "about": "委託と走行で選べるモデル。C++ 版の Cc はモデルを選ばないので、ここは動きません。",
+ "address": "/ui#settings-models",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"model-list","why":"新しいモデルを足し、古い物を外します。"},{"part":"model-add","why":"新しいモデルを足します。"}],
+ "parts": ["model-add","model-list"],
+ "reads": [
+  {
+   "op": "models.list",
+   "level": "read",
+   "about": "委託と走行で選べるモデルの一覧。all=1 は選べない物も",
+   "planned": {"route":"GET /v1/model-catalog","why":"どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"},
+   "input": {"all":{"type":"string","enum":["1"],"required":false,"from":["1"]}},
+   "output": {
+    "models[].id": {"type":"string","text":"文字","required":true},
+    "models[].is_active": {"type":"boolean","text":"真偽","required":true},
+    "models[].label": {"type":"string","text":"文字","required":true},
+    "models[].model_id": {"type":"string","text":"文字","required":true},
+    "models[].provider": {"type":"string","enum":["any","claude","codex","gemini","grok","gemma4-12"],"text":"`any` `claude` `codex` `gemini` `grok` `gemma4-12`","required":true},
+    "models[].sort_order": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["モデルはまだありません。"],
+   "errors": {},
+   "parts": ["model-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "models.update",
+   "level": "human",
+   "about": "モデルを選べる・選べないを変える",
+   "planned": {"route":"PATCH /v1/model-catalog/:id","why":"どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"},
+   "input": {"id":{"type":"string","maxLength":100,"required":true,"from":["{id}"]},"is_active":{"type":"boolean","required":true,"from":["false","true"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["model-list"]
+  },
+  {
+   "op": "models.remove",
+   "level": "human",
+   "about": "モデルを消す",
+   "planned": {"route":"DELETE /v1/model-catalog/:id","why":"どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"},
+   "input": {"id":{"type":"string","maxLength":100,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["model-list"]
+  },
+  {
+   "op": "models.create",
+   "level": "human",
+   "about": "モデルを足す",
+   "planned": {"route":"POST /v1/model-catalog","why":"どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"},
+   "input": {
+    "provider": {"type":"string","enum":["any","claude","codex","gemini","grok","gemma4-12"],"required":true,"from":["入力欄「AI」"]},
+    "model_id": {"type":"string","maxLength":120,"required":true,"from":["入力欄「渡す名前」"]},
+    "label": {"type":"string","maxLength":120,"required":false,"from":["入力欄「見せる名前」"]},
+    "sort_order": {"type":"integer","required":false,"from":["入力欄「並び順」"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"create_failed":"同じ物がもうあるので、足せませんでした。","invalid_body":"入れた中身の形が違います。"},
+   "parts": ["model-add"]
+  }
+ ],
+ "links": ["#settings"]
+}

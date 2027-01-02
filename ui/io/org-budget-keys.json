@@ -1,0 +1,50 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "org-budget-keys",
+ "title": "ID を隠す鍵",
+ "about": "C++ 版の Cc では、会社と人ごとの予算は作らない決まりなので、この画面は動きません。",
+ "address": "/ui#org-budget-keys",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"budget-keys","why":"依頼した人の ID を隠す鍵の版を替えます。"}],
+ "parts": ["budget-keys"],
+ "reads": [],
+ "acts": [
+  {
+   "op": "budget.keys",
+   "level": "human",
+   "about": "依頼者の ID を隠す鍵の版の一覧。鍵の値は出ない",
+   "planned": {"route":"GET /v1/admin/budgets/hmac-keys","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {},
+   "confirm": false,
+   "output": {
+    "keys[].link_count": {"type":"integer","text":"整数","required":true},
+    "keys[].loaded": {"type":"boolean","text":"真偽","required":true},
+    "keys[].state": {"type":["string","null"],"enum":["active","retiring","retired","leaked",null],"text":"`active` `retiring` `retired` `leaked` (空あり)","required":true},
+    "keys[].version": {"type":"integer","text":"整数","required":true},
+    "missing_versions": {"type":"array","text":"整数の並び","required":true},
+    "write_version": {"type":["integer","null"],"text":"整数 (空あり)","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["budget-keys"]
+  },
+  {
+   "op": "budget.set-key",
+   "level": "human",
+   "about": "鍵の版の状態を変える",
+   "planned": {"route":"POST /v1/admin/budgets/hmac-keys","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {
+    "version": {"type":"integer","required":true,"from":["{version}"]},
+    "state": {"type":"string","enum":["active","retiring","retired","leaked"],"required":true,"from":["active","retiring","leaked","retired"]},
+    "reason": {"type":"string","maxLength":500,"required":false,"from":["{$state.reason}"]},
+    "force": {"type":"boolean","required":false,"from":["true"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","key_version_in_use":"この版のひも付けがまだ残っています。"},
+   "parts": ["budget-keys"]
+  }
+ ],
+ "links": ["#org-budget","#org-budget-companies","#org-budget-people","#org-budget-records","/org-budget"]
+}

@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "daily-token-budget",
+  "title": "1 日のトークンの上限と、今日使った分",
+  "reads": { "budget": { "op": "cost-budget.status" } },
+  "words": { "blocked": { "true": "上限に届いたので止めている", "false": "止めていない" }, "tone": { "true": "bad", "false": "good" } },
+  "body": [
+    { "type": "text", "when": { "path": "$reads.budget.today_tokens", "empty": true }, "value": "今日使った分は、まだ読めていません。", "tone": "soft" },
+    {
+      "type": "grid",
+      "columns": 3,
+      "body": [
+        { "type": "stat", "label": "今日使ったトークン", "value": "{$reads.budget.today_tokens|number}" },
+        { "type": "stat", "label": "1 日の上限 (0 は上限なし)", "value": "{$reads.budget.daily_token_budget|number}" },
+        { "type": "stat", "label": "新しい作業", "value": "{$reads.budget.blocked|words:blocked}", "tone": "{$reads.budget.blocked|words:tone}" }
+      ],
+      "when": { "path": "$reads.budget.today_tokens", "empty": false }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-people-list",
+  "title": "個人の画面の資格を持つ人",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "資格を持つ人",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.fronts.people",
+          "key": "user",
+          "empty": "いません。",
+          "title": "{user}",
+          "lines": ["使える資格 {passes} 件、最後に更新した時刻 {lastUsedAt|datetime|or:なし}"],
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.fronts.connections",
+              "key": "id",
+              "where": { "path": "user", "is": "{$up.user}" },
+              "empty": "いまつながっている画面はありません。",
+              "title": "{name}",
+              "lines": [
+                "最後の通信 {lastSeenAt|ago}前",
+                { "value": "画面の版 {page}", "when": { "path": "page", "empty": false } },
+                { "value": "発信元 {origin}", "when": { "path": "origin", "empty": false } }
+              ]
+            },
+            {
+              "type": "action",
+              "when": { "path": "$reads.fronts.me", "empty": false },
+              "label": "資格を取り消す",
+              "op": "fronts.revoke-person",
+              "input": { "user": "{user}" },
+              "look": "danger",
+              "confirm": "{user} の資格 {passes} 件を全部取り消し、つながっている画面も全部切ります。",
+              "done": "取り消しました。切れた資格 {$result.ended} 件。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

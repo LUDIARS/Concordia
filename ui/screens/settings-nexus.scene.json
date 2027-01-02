@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-nexus",
+  "title": "Nexus の設定",
+  "own": true,
+  "about": "各自の Nexus の設定を緩める変更は、持ち主が認めるまで効きません。",
+  "state": { "site": "" },
+  "needs": [{ "part": "nexus-approvals", "why": "自分の Nexus の変更を、中身を読んでから認めます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "nexus-approvals", "with": { "site": "{$state.site}" } }
+  ]
+}

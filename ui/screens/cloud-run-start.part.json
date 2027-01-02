@@ -1,0 +1,54 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "cloud-run-start",
+  "title": "クラウドへ仕事を出す所",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "targets": { "op": "cloud.targets", "input": { "session_id": "{$props.session}" } } },
+  "words": { "transfer": { "git": "Git で受け取って審査する", "s3": "S3 で受け渡す", "drive": "Drive で受け渡す" }, "ready": { "true": "", "false": "設定の確認が要る" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "クラウドへ頼む",
+      "body": [
+        { "type": "text", "value": "50 MB までで、環境を用意でき、計算が重く、AI の判断が要る作業に使います。", "tone": "soft" },
+        {
+          "type": "text",
+          "when": [{ "path": "$reads.targets", "empty": false }, { "path": "$reads.targets.targets", "empty": true }],
+          "value": "このプロジェクトのクラウドの環境は、まだ設定されていません。",
+          "tone": "warn"
+        },
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "targetId",
+              "label": "送り先",
+              "input": "select",
+              "required": true,
+              "optionsFrom": {
+                "from": "$reads.targets.targets",
+                "value": "{id}",
+                "label": "{label} ({provider}、{transferMode|words:transfer}) {ready|words:ready}"
+              }
+            },
+            { "name": "taskReference", "label": "Actio のタスク", "input": "text", "required": true, "max": 200, "hint": "actio: で始まる番号" },
+            { "name": "instruction", "label": "作ってほしい物", "input": "textarea", "required": true, "max": 12000 },
+            { "name": "computeReason", "label": "計算が重いわけ", "input": "text", "required": true, "max": 1000 },
+            { "name": "llmReason", "label": "AI の判断が要るわけ", "input": "text", "required": true, "max": 1000 },
+            { "name": "gpuRequired", "label": "GPU が必ず要る", "input": "checkbox", "hint": "使えると確かめた環境だけが受けます。" }
+          ],
+          "submit": {
+            "label": "クラウドへ頼む",
+            "op": "cloud.start",
+            "input": { "session_id": "{$props.session}" },
+            "look": "main",
+            "confirm": "次の中身を、クラウドの環境「{$input.targetId}」へ送ります。\n{$input.instruction}",
+            "done": "受け付けました。依頼の番号 {$result.attemptId}"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "knowledge-channels",
+ "title": "記事を受ける場所",
+ "address": "/ui#knowledge-channels",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"knowledge-channels-edit","why":"どのチャンネルの記事を取り込むかを決めます。"}],
+ "parts": ["knowledge-channels-edit"],
+ "reads": [
+  {
+   "op": "knowledge.channels",
+   "level": "read",
+   "about": "記事を受ける場所と、自動で取り込むか",
+   "input": {},
+   "output": {
+    "autoReceive": {"type":"boolean","text":"真偽","required":true},
+    "channels[].channel": {"type":"string","text":"文字","required":true},
+    "channels[].platform": {"type":"string","enum":["discord","slack"],"text":"`discord` `slack`","required":true},
+    "channels[].team": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["受ける場所はまだありません。"],
+   "errors": {"knowledge_flow_unavailable":"この Cc では、記事の取り込みを使えません。"},
+   "parts": ["knowledge-channels-edit"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "knowledge.auto-receive",
+   "level": "human",
+   "about": "受ける場所の投稿を自動で取り込むか",
+   "input": {"enabled":{"type":"boolean","required":true,"from":["true","false"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"knowledge_flow_disabled":"この Cc では、記事の取り込みを切っています。"},
+   "parts": ["knowledge-channels-edit"]
+  },
+  {
+   "op": "knowledge.watch",
+   "level": "human",
+   "about": "記事を受ける場所を足す・外す",
+   "input": {
+    "target": {"type":"string","minLength":1,"maxLength":500,"required":true,"from":["https://discord.com/channels/{team}/{channel}","{team}/{channel}","入力欄「足すチャンネル」"]},
+    "enabled": {"type":"boolean","required":true,"from":["false","true"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"knowledge_flow_disabled":"この Cc では、記事の取り込みを切っています。"},
+   "parts": ["knowledge-channels-edit"]
+  }
+ ],
+ "links": ["#knowledge","#settings-discord"]
+}

@@ -1,0 +1,80 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-refusals",
+  "title": "断った呼び出し",
+  "own": true,
+  "state": { "from": "0" },
+  "words": {
+    "did": { "org.put": "会社の上限を変えた", "self.put": "Cc 自身の上限を変えた", "stop.put": "止める・動かす" },
+    "launch": { "consult": "相談", "self": "Cc 自身" },
+    "stage": { "launch": "始める時", "call": "呼ぶ時" },
+    "why": { "stopped": "全部止めている", "required_limit_missing": "上限が未設定", "org_tier": "会社の上限", "self_tier": "Cc 自身の上限" },
+    "vendor": { "anthropic": "Anthropic", "openai": "OpenAI" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "断った呼び出し",
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "filter",
+              "state": "from",
+              "label": "どこから",
+              "as": "select",
+              "options": [
+                { "value": "0", "label": "1 件めから" },
+                { "value": "50", "label": "51 件めから" },
+                { "value": "100", "label": "101 件めから" },
+                { "value": "150", "label": "151 件めから" },
+                { "value": "200", "label": "201 件めから" },
+                { "value": "250", "label": "251 件めから" },
+                { "value": "300", "label": "301 件めから" },
+                { "value": "350", "label": "351 件めから" },
+                { "value": "400", "label": "401 件めから" },
+                { "value": "450", "label": "451 件めから" },
+                { "value": "500", "label": "501 件めから" },
+                { "value": "550", "label": "551 件めから" },
+                { "value": "600", "label": "601 件めから" },
+                { "value": "650", "label": "651 件めから" },
+                { "value": "700", "label": "701 件めから" },
+                { "value": "750", "label": "751 件めから" },
+                { "value": "800", "label": "801 件めから" },
+                { "value": "850", "label": "851 件めから" },
+                { "value": "900", "label": "901 件めから" },
+                { "value": "950", "label": "951 件めから" }
+              ]
+            },
+            {
+              "type": "action",
+              "label": "断った記録を見る",
+              "op": "budget.refusals",
+              "input": { "limit": 50, "offset": "{$state.from|num}" },
+              "done": "全部で {$result.total} 件あります。",
+              "show": [
+                {
+                  "type": "table",
+                  "from": "$result.refusals",
+                  "key": "id",
+                  "empty": "ここから先の記録はありません。",
+                  "columns": [
+                    { "label": "最後", "value": "{last_at|datetime}" },
+                    { "label": "訳", "value": "{reason|words:why}" },
+                    { "label": "いつ", "value": "{stage|words:stage}" },
+                    { "label": "枠", "value": "{tier_key|or:なし}" },
+                    { "label": "会社", "value": "{company_id|or:なし}" },
+                    { "label": "回数", "value": "{count|number}" },
+                    { "label": "最初", "value": "{first_at|datetime}" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

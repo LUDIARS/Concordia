@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "use-case-fix-add",
+  "title": "使い方への訂正を足す所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "companies": { "op": "subsidiaries.list" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "訂正を足す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "subsidiary_id",
+              "label": "会社",
+              "input": "select",
+              "optionsFrom": { "from": "$reads.companies.subsidiaries", "value": "{id}", "label": "{display_name??name}" },
+              "hint": "選ばなければ、本社の訂正になります。"
+            },
+            { "name": "question", "label": "何についての訂正か", "input": "text", "max": 4000 },
+            { "name": "correction", "label": "正しい内容", "input": "textarea", "required": true, "max": 8000 }
+          ],
+          "submit": { "label": "足す", "op": "use-case-fixes.add", "input": { "id": "{$props.id}" }, "look": "main", "done": "足しました。次に始まるセッションから渡します。" }
+        }
+      ]
+    }
+  ]
+}

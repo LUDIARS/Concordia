@@ -1,0 +1,36 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "workspace-tidy-run",
+  "title": "作業フォルダの整理を行う所",
+  "body": [
+    {
+      "type": "action",
+      "label": "安全な物だけを整理する",
+      "op": "workspace-tidy.apply",
+      "look": "danger",
+      "confirm": "使い終わった作業フォルダの登録を消し、いつものブランチを最新にし、マージの済んだブランチを消します。まだマージしていない物、直しかけの物、使っているブランチには触りません。",
+      "done": "整理しました。",
+      "screen": "/ws-cleanup",
+      "show": [
+        { "type": "text", "value": "フォルダ {$result.summary.repos}、行った事 {$result.summary.actions}、残した物 {$result.summary.deferred}、失敗 {$result.summary.errors}" },
+        {
+          "type": "list",
+          "from": "$result.repos",
+          "key": "path",
+          "where": { "any": [{ "path": "actions", "empty": false }, { "path": "deferred", "empty": false }, { "path": "error", "empty": false }] },
+          "sort": [{ "by": "name" }],
+          "empty": "整理する物も、残してある物もありません。",
+          "title": "{name}",
+          "badges": [{ "value": "{current_branch|or:ブランチなし}" }],
+          "lines": [{ "value": "いつものブランチ {default_branch}", "when": { "path": "default_branch", "empty": false } }],
+          "body": [
+            { "type": "text", "when": { "path": "actions", "empty": false }, "value": "行った事: {actions|join}" },
+            { "type": "text", "when": { "path": "deferred", "empty": false }, "value": "残した物: {deferred|join}" },
+            { "type": "text", "when": { "path": "error", "empty": false }, "tone": "bad", "value": "失敗: {error}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "dictionary-change",
+ "title": "辞書を直す提案 1 件",
+ "address": "/ui#dictionary-change",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [{"part":"change-review","why":"今の辞書との差を読んで、採用するか断るかを決めます。"}],
+ "parts": ["change-review"],
+ "reads": [
+  {
+   "op": "changes.get",
+   "level": "read",
+   "about": "提案の中身と、今の辞書との差分",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "proposal.baseVersion": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposal.blockedBy": {"type":["string","null"],"enum":["dictionary_kind_unavailable","base_version_outdated",null],"text":"`dictionary_kind_unavailable` `base_version_outdated` (空あり)","required":true},
+    "proposal.content": {"type":"string","text":"文字","required":true},
+    "proposal.currentVersion": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposal.decidedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "proposal.decidedBy": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposal.diff.added": {"type":"integer","text":"整数","required":false},
+    "proposal.diff.coarse": {"type":"boolean","text":"真偽","required":false},
+    "proposal.diff.lines": {"type":"array","text":"並び","required":false},
+    "proposal.diff.lines[].op": {"type":"string","enum":["same","add","remove"],"text":"`same` `add` `remove`","required":false},
+    "proposal.diff.lines[].text": {"type":"string","text":"文字","required":false},
+    "proposal.diff.removed": {"type":"integer","text":"整数","required":false},
+    "proposal.key": {"type":"string","text":"文字","required":true},
+    "proposal.kind": {"type":"string","enum":["skill","memory","rule","inject"],"text":"`skill` `memory` `rule` `inject`","required":true},
+    "proposal.note": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "proposal.proposedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "proposal.reason": {"type":"string","text":"文字","required":true},
+    "proposal.siteId": {"type":"string","text":"文字","required":true},
+    "proposal.state": {"type":"string","enum":["pending","accepted","rejected"],"text":"`pending` `accepted` `rejected`","required":true}
+   },
+   "empty": [],
+   "errors": {"nexus_proposals_unavailable":"この Cc では、辞書を直す提案を使えません。","proposal_not_found":"この提案は見られません。"},
+   "parts": ["change-review"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "changes.accept",
+   "level": "human",
+   "about": "提案を採用する",
+   "input": {
+    "note": {"type":"string","minLength":1,"maxLength":2000,"required":false,"from":["入力欄「ひとこと」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "actor": {"type":"string","minLength":1,"maxLength":100,"description":"決めた人","required":true,"from":["Cc の画面から"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "nexus_proposals_disabled": "この Cc では、辞書を直す提案を切っています。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "proposal_not_found": "この提案は見られません。",
+    "proposal_already_decided": "この提案は、もう決まっています。",
+    "base_version_outdated": "元にした版が今の辞書と違うので、採用できません。出した人に、今の版から作り直してもらってください。",
+    "dictionary_kind_unavailable": "この種類は、まだ辞書に入れられません。",
+    "owner_consent_required": "本人の承諾が無いので、採用できません。",
+    "dictionary_refused": "辞書が受け付けませんでした。"
+   },
+   "parts": ["change-review"]
+  },
+  {
+   "op": "changes.reject",
+   "level": "human",
+   "about": "提案を却下する",
+   "input": {
+    "reason": {"type":"string","minLength":1,"maxLength":2000,"required":true,"from":["入力欄「断る訳」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "actor": {"type":"string","minLength":1,"maxLength":100,"description":"決めた人","required":true,"from":["Cc の画面から"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"nexus_proposals_disabled":"この Cc では、辞書を直す提案を切っています。","proposal_not_found":"この提案は見られません。","proposal_already_decided":"この提案は、もう決まっています。"},
+   "parts": ["change-review"]
+  }
+ ],
+ "links": ["#dictionary","#dictionary-changes"]
+}

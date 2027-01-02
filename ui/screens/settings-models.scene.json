@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-models",
+  "title": "モデルの設定",
+  "about": "委託と走行で選べるモデル。C++ 版の Cc はモデルを選ばないので、ここは動きません。",
+  "needs": [{ "part": "model-list", "why": "新しいモデルを足し、古い物を外します。" }, { "part": "model-add", "why": "新しいモデルを足します。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "model-list" },
+    { "type": "part", "part": "model-add" }
+  ]
+}

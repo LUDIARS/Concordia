@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "front-draft-history",
+  "title": "決まったワークフローの下書き",
+  "own": true,
+  "reads": { "fronts": { "op": "fronts.list" } },
+  "words": { "draftState": { "open": "採用待ち", "adopted": "採用済み", "declined": "見送り" }, "draftTone": { "open": "warn", "adopted": "good", "declined": "soft" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "採用したか見送った下書き",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.fronts.drafts",
+          "key": "id",
+          "where": { "path": "state", "not": "open" },
+          "sort": [{ "by": "decidedAt", "down": true }],
+          "empty": "ありません。",
+          "title": "{body.title|or:名前なし}",
+          "badges": [{ "value": "{state|words:draftState}", "tone": "{state|words:draftTone}" }],
+          "lines": [
+            "{name|or:消えた画面} から {user} が {createdAt|datetime} に出した物。プロジェクト {body.project|or:なし}",
+            "決めた人 {decidedBy}、{decidedAt|datetime}",
+            { "value": "ワークフロー {uid} の版 {rev}。動かす版は「ワークフロー」の画面で選びます。", "when": { "path": "uid", "empty": false } }
+          ]
+        }
+      ]
+    }
+  ]
+}

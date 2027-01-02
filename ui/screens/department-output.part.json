@@ -1,0 +1,193 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-output",
+  "title": "部署の相談の場所に見せる物",
+  "own": true,
+  "props": { "department": { "type": "object", "about": "departments.get の department" } },
+  "state": {
+    "thinking": "{$props.department.settings.output.thinking}",
+    "status_card": "{$props.department.settings.output.status_card}",
+    "session_info_card": "{$props.department.settings.output.session_info_card}",
+    "cost_report": "{$props.department.settings.output.cost_report}",
+    "intermediate": "{$props.department.settings.output.intermediate}",
+    "inject_transcript": "{$props.department.settings.output.inject_transcript}",
+    "context_usage": "{$props.department.settings.output.context_usage}",
+    "session_end_report": "{$props.department.settings.output.session_end_report}",
+    "working_post": "{$props.department.settings.output.working_post}"
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "見せる物",
+      "body": [
+        { "type": "text", "value": "子会社の総務は初めから最後の回答だけ、本社は全部見せます。", "tone": "soft" },
+        {
+          "type": "grid",
+          "columns": 3,
+          "body": [
+            {
+              "type": "filter",
+              "state": "thinking",
+              "label": "途中の思考",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "status_card",
+              "label": "状態カード",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "session_info_card",
+              "label": "セッションの情報",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "cost_report",
+              "label": "使用量の報告",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "intermediate",
+              "label": "AI の途中の発言",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "inject_transcript",
+              "label": "Cc の指令",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "context_usage",
+              "label": "コンテキストの使用量",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "session_end_report",
+              "label": "終わりの報告",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            },
+            {
+              "type": "filter",
+              "state": "working_post",
+              "label": "「作業中…」の投稿",
+              "options": [{ "value": "inherit", "label": "全体の設定に従う" }, { "value": "on", "label": "出す" }, { "value": "off", "label": "出さない" }],
+              "as": "select"
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "label": "見せる物を保存する",
+              "op": "departments.update",
+              "input": {
+                "id": "{$props.department.id}",
+                "settings": {
+                  "launch": "{$props.department.settings.launch}",
+                  "projects": "{$props.department.settings.projects}",
+                  "output": {
+                    "thinking": "{$state.thinking}",
+                    "status_card": "{$state.status_card}",
+                    "session_info_card": "{$state.session_info_card}",
+                    "cost_report": "{$state.cost_report}",
+                    "intermediate": "{$state.intermediate}",
+                    "inject_transcript": "{$state.inject_transcript}",
+                    "context_usage": "{$state.context_usage}",
+                    "session_end_report": "{$state.session_end_report}",
+                    "working_post": "{$state.working_post}"
+                  },
+                  "private": "{$props.department.settings.private}",
+                  "startup_inject": "{$props.department.settings.startup_inject}",
+                  "auto_check": "{$props.department.settings.auto_check}",
+                  "consult_tools": "{$props.department.settings.consult_tools}",
+                  "audience": "{$props.department.settings.audience}",
+                  "consult_roles": "{$props.department.settings.consult_roles}"
+                }
+              },
+              "look": "main",
+              "done": "保存しました。"
+            },
+            {
+              "type": "action",
+              "label": "最後の回答だけにして保存する",
+              "op": "departments.update",
+              "input": {
+                "id": "{$props.department.id}",
+                "settings": {
+                  "launch": "{$props.department.settings.launch}",
+                  "projects": "{$props.department.settings.projects}",
+                  "output": {
+                    "thinking": "off",
+                    "status_card": "{$state.status_card}",
+                    "session_info_card": "{$state.session_info_card}",
+                    "cost_report": "{$state.cost_report}",
+                    "intermediate": "off",
+                    "inject_transcript": "off",
+                    "context_usage": "off",
+                    "session_end_report": "{$state.session_end_report}",
+                    "working_post": "{$state.working_post}"
+                  },
+                  "private": "{$props.department.settings.private}",
+                  "startup_inject": "{$props.department.settings.startup_inject}",
+                  "auto_check": "{$props.department.settings.auto_check}",
+                  "consult_tools": "{$props.department.settings.consult_tools}",
+                  "audience": "{$props.department.settings.audience}",
+                  "consult_roles": "{$props.department.settings.consult_roles}"
+                }
+              },
+              "done": "最後の回答だけにしました。"
+            },
+            {
+              "type": "action",
+              "label": "全部見せるにして保存する",
+              "op": "departments.update",
+              "input": {
+                "id": "{$props.department.id}",
+                "settings": {
+                  "launch": "{$props.department.settings.launch}",
+                  "projects": "{$props.department.settings.projects}",
+                  "output": {
+                    "thinking": "on",
+                    "status_card": "{$state.status_card}",
+                    "session_info_card": "{$state.session_info_card}",
+                    "cost_report": "{$state.cost_report}",
+                    "intermediate": "on",
+                    "inject_transcript": "on",
+                    "context_usage": "on",
+                    "session_end_report": "{$state.session_end_report}",
+                    "working_post": "{$state.working_post}"
+                  },
+                  "private": "{$props.department.settings.private}",
+                  "startup_inject": "{$props.department.settings.startup_inject}",
+                  "auto_check": "{$props.department.settings.auto_check}",
+                  "consult_tools": "{$props.department.settings.consult_tools}",
+                  "audience": "{$props.department.settings.audience}",
+                  "consult_roles": "{$props.department.settings.consult_roles}"
+                }
+              },
+              "done": "全部見せるようにしました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "dev-mcp-tools",
+ "title": "開発の道具",
+ "about": "AI とつなぐ道具です。載っていても、つながっている、動かせるという意味ではありません。C++ 版の Cc では、組織の辞書にある物を出します。",
+ "address": "/ui#dev-mcp-tools",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"dev-mcp-list","why":"使える道具と、要る準備を調べます。"}],
+ "parts": ["dev-mcp-list"],
+ "reads": [
+  {
+   "op": "dev-tools.mcp",
+   "level": "read",
+   "about": "組織の辞書にある MCP の道具",
+   "input": {},
+   "output": {
+    "existing[].effect": {"type":"string","text":"文字","required":false},
+    "existing[].mcp": {"type":"string","text":"文字","required":true},
+    "existing[].owner": {"type":"string","text":"文字","required":false},
+    "existing[].preparation": {"type":"string","text":"文字","required":false},
+    "location": {"type":"string","text":"文字","required":true},
+    "tools[].effect": {"type":"string","text":"文字","required":false},
+    "tools[].mcp": {"type":"string","text":"文字","required":true},
+    "tools[].owner": {"type":"string","text":"文字","required":false},
+    "tools[].preparation": {"type":"string","text":"文字","required":false}
+   },
+   "empty": ["当たる道具はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["dev-mcp-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#dev-commands","#dev-scripts"]
+}

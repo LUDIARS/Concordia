@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-numbers",
+  "title": "チームごとの数",
+  "reads": { "all": { "op": "teams.numbers" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "今の忙しさ",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.all.teams",
+          "key": "id",
+          "empty": "チームはまだありません。",
+          "columns": [
+            { "label": "チーム", "value": "{name}" },
+            { "label": "目標", "value": "{goal_count}" },
+            { "label": "進行中", "value": "{active_case_count}" },
+            { "label": "動いているセッション", "value": "{active_session_count}" },
+            { "label": "今日の使用量 (トークン)", "value": "{today_cost_tokens|number}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

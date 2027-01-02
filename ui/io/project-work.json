@@ -1,0 +1,87 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "project-work",
+ "title": "プロジェクトの今",
+ "about": "C++ 版の Cc には、計画のステップと作業の中身がまだ届きません。",
+ "address": "/ui#project-work",
+ "menu": false,
+ "own": true,
+ "state": {"project":""},
+ "needs": [{"part":"project-sessions","why":"どの走行が、何をしているかを見ます。"},{"part":"card-list","why":"このプロジェクトで待っている判断に答えます。"}],
+ "parts": ["card-answer","card-list","project-sessions"],
+ "reads": [
+  {
+   "op": "sessions.progress",
+   "level": "read",
+   "about": "動いている走行ごとの、様子と作業",
+   "input": {},
+   "output": {
+    "items[].branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].current_task": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].last_activity_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "items[].plan.desktop_plan_status": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "items[].plan.steps[].status": {"type":"string","enum":["pending","in_progress","completed"],"text":"`pending` `in_progress` `completed`","required":true},
+    "items[].plan.steps[].text": {"type":"string","text":"文字","required":true},
+    "items[].plan.work_phase.design_summary": {"type":"string","text":"文字","required":true},
+    "items[].plan.work_phase.label": {"type":"string","text":"文字","required":true},
+    "items[].progress.followup_rate": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "items[].progress.steps_completed": {"type":"integer","text":"整数","required":true},
+    "items[].progress.steps_total": {"type":"integer","text":"整数","required":true},
+    "items[].progress.tasks.items[].reference": {"type":"string","text":"文字","required":false},
+    "items[].progress.tasks.items[].state": {"type":"string","text":"文字","required":false},
+    "items[].progress.tasks.items[].status": {"type":"string","text":"文字","required":false},
+    "items[].progress.tasks.state": {"type":"string","enum":["ok","unavailable"],"text":"`ok` `unavailable`","required":true},
+    "items[].project": {"type":"string","text":"文字","required":true},
+    "items[].session_id": {"type":"string","text":"文字","required":true},
+    "items[].status": {"type":["string","null"],"enum":["working","human_wait","stalled",null],"text":"`working` `human_wait` `stalled` (空あり)","required":true},
+    "items[].status_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["このプロジェクトに、動いている走行はありません。","ステップはまだありません。","結び付いたタスクはありません。"],
+   "errors": {"control_disabled":"この Cc では、走行の様子を受けていません。","nexus_unavailable":"この Cc は、拠点の Nexus からの報告を受けていません。"},
+   "parts": ["project-sessions"]
+  },
+  {
+   "op": "cards.list",
+   "level": "read",
+   "about": "管制カード (人の判断と作業) の一覧",
+   "input": {"state":{"type":"string","enum":["open","closed","all","discarded"],"required":false,"from":["open"]}},
+   "output": {
+    "cards": {"type":"array","text":"並び","required":true},
+    "cards[].answer.kind": {"type":"string","enum":["text","options","none"],"text":"`text` `options` `none`","required":true},
+    "cards[].answer.options[].confirm": {"type":"string","text":"文字","required":false},
+    "cards[].answer.options[].label": {"type":"string","text":"文字","required":false},
+    "cards[].answer.who": {"type":"string","text":"文字","required":false},
+    "cards[].answer.why": {"type":"string","text":"文字","required":false},
+    "cards[].assignee": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].card_kind": {"type":"string","enum":["human_judgment","human_action"],"text":"`human_judgment` `human_action`","required":true},
+    "cards[].human_action": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].id": {"type":"string","text":"文字","required":true},
+    "cards[].link": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].priority": {"type":"string","enum":["high","normal","low"],"text":"`high` `normal` `low`","required":true},
+    "cards[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "cards[].raised_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "cards[].remind_at": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "cards[].summary": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["人の判断や作業が要るカードはありません。"],
+   "errors": {},
+   "parts": ["card-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "cards.answer",
+   "level": "human",
+   "about": "判断カードに答える",
+   "input": {
+    "answer": {"type":"string","minLength":1,"maxLength":2000,"required":true,"from":["入力欄「答え」","{label}"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.card.id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"owner_only":"持ち主本人だけができます。","card_not_open":"このカードはもう閉じています。","card_not_found":"カードが見つかりません。","not_nexus_card":"このカードは、元の所で片づけます。"},
+   "parts": ["card-answer"]
+  }
+ ],
+ "links": ["#card","#overview"]
+}

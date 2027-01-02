@@ -1,0 +1,51 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "knowledge",
+ "title": "取り込んだ記事",
+ "address": "/ui#knowledge",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"article-list","why":"決めるのを待っている記事を見つけます。"},{"part":"article-notices","why":"届かなかった知らせを送り直します。"}],
+ "parts": ["article-list","article-notices"],
+ "reads": [
+  {
+   "op": "knowledge.articles",
+   "level": "read",
+   "about": "取り込んだ記事と評価",
+   "input": {},
+   "output": {
+    "articles": {"type":"array","text":"並び","required":true},
+    "articles[].category": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "articles[].decision": {"type":["string","null"],"enum":["adopt","skill","skip",null],"text":"`adopt` `skill` `skip` (空あり)","required":true},
+    "articles[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "articles[].group": {"type":"any","text":"形の決まらない値","required":false},
+    "articles[].held": {"type":"boolean","text":"真偽","required":true},
+    "articles[].id": {"type":"integer","text":"整数","required":true},
+    "articles[].size": {"type":"any","text":"形の決まらない値","required":false},
+    "articles[].state": {"type":"string","enum":["open","review","done"],"text":"`open` `review` `done`","required":true},
+    "articles[].title": {"type":"string","text":"文字","required":true},
+    "articles[].url": {"type":"string","text":"文字","required":true},
+    "articles[].verdict": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "deliveries[].seq": {"type":"integer","text":"整数","required":true},
+    "deliveries[].state": {"type":"string","enum":["unknown","failed","sending"],"text":"`unknown` `failed` `sending`","required":true}
+   },
+   "empty": ["受け付けた記事はありません。","届かなかった知らせはありません。"],
+   "errors": {"knowledge_flow_unavailable":"この Cc では、記事の取り込みを使えません。"},
+   "parts": ["article-list","article-notices"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "knowledge.resend",
+   "level": "human",
+   "about": "届かなかった知らせを送り直す",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{seq|truncate:20}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"knowledge_flow_disabled":"この Cc では、記事の取り込みを切っています。"},
+   "parts": ["article-notices"]
+  }
+ ],
+ "links": ["#knowledge-article","#knowledge-channels"]
+}

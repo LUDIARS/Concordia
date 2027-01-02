@@ -1,0 +1,92 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "bounty",
+ "title": "バグの報告",
+ "about": "受け付けたバグの報告と、AI の仕分けの結果です。",
+ "address": "/ui#bounty",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"bounty-list","why":"どの報告が手を待っているかを見ます。"},{"part":"bounty-key","why":"Cocoiru からの報告を受けられるかを確かめます。"}],
+ "parts": ["bounty-key","bounty-list"],
+ "reads": [
+  {
+   "op": "bounty.reports",
+   "level": "read",
+   "about": "バグ報告の一覧。原文は入らない",
+   "input": {
+    "status": {"type":"string","enum":["received","needs_info","rejected","duplicate","accepted","fix_pending","fixing","fix_submitted","deployed","withdrawn"],"required":false,"from":["{$state.status}"]},
+    "project": {"type":"string","minLength":1,"maxLength":64,"required":false,"from":["{$state.project}"]},
+    "company": {"type":"string","minLength":1,"maxLength":120,"description":"会社の ID。hq は本社","required":false,"from":["{$state.company}"]},
+    "event": {"type":"string","minLength":1,"maxLength":100,"description":"企画の ID。none は企画外","required":false,"from":["{$state.event}"]},
+    "limit": {"type":"integer","minimum":1,"maximum":100,"required":false,"from":["50"]},
+    "offset": {"type":"integer","minimum":0,"maximum":1000000000,"required":false,"from":["{$state.from|num}"]}
+   },
+   "output": {
+    "hotfix_daily_limit": {"type":"integer","text":"整数","required":true},
+    "reports": {"type":"array","text":"並び","required":true},
+    "reports[].actio_task_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].actio_task_ref": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].company": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].deployed_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "reports[].event_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].fix_pr": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].id": {"type":"string","text":"文字","required":true},
+    "reports[].needs_attention": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].public_title": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].received_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "reports[].recipient": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].reporter": {"type":"string","text":"文字","required":true},
+    "reports[].severity": {"type":["string","null"],"enum":["s1","s2","s3","s4",null],"text":"`s1` `s2` `s3` `s4` (空あり)","required":true},
+    "reports[].status": {
+     "type": "string",
+     "enum": ["received","needs_info","rejected","duplicate","accepted","fix_pending","fixing","fix_submitted","deployed","withdrawn"],
+     "text": "`received` `needs_info` `rejected` `duplicate` `accepted` `fix_pending` `fixing` `fix_submitted` `deployed` `withdrawn`",
+     "required": true
+    },
+    "total": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["当たる報告はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","bounty_unavailable":"この Cc では、バグ報告の台帳を読めません。"},
+   "parts": ["bounty-list"]
+  },
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "subsidiaries": {"type":"array","text":"並び","required":true},
+    "subsidiaries[].display_name": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["bounty-list"]
+  },
+  {
+   "op": "bounty.events",
+   "level": "read",
+   "about": "バグ報告の企画の一覧",
+   "input": {},
+   "output": {"events":{"type":"array","text":"並び","required":true},"events[].id":{"type":"string","text":"文字","required":true},"events[].title":{"type":"string","text":"文字","required":true}},
+   "empty": ["企画は見つかりません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","bounty_unavailable":"この Cc では、バグ報告の台帳を読めません。"},
+   "parts": ["bounty-list"]
+  },
+  {
+   "op": "bounty.key",
+   "level": "read",
+   "about": "Cocoiru の鍵が設定済みか。値は出ない",
+   "input": {},
+   "output": {"configured":{"type":"boolean","text":"真偽","required":true}},
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","bounty_unavailable":"この Cc では、バグ報告の台帳を読めません。"},
+   "parts": ["bounty-key"]
+  }
+ ],
+ "acts": [],
+ "links": ["#bounty-events","#bounty-report","/bounty"]
+}

@@ -1,0 +1,162 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "team-settings",
+ "title": "チームの設定とルール",
+ "address": "/ui#team-settings",
+ "menu": false,
+ "own": true,
+ "state": {"id":"","company":""},
+ "needs": [{"part":"team-editor","why":"チームの名前・リポジトリ・決まりを直します。"},{"part":"team-policy","why":"審査・作業場所・公開の決まりを選びます。"},{"part":"team-rule-list","why":"AI の制止に使うルールを、チームの分だけ足します。"}],
+ "parts": ["team-base","team-editor","team-policy","team-rule-list","team-rules-text"],
+ "reads": [
+  {
+   "op": "teams.list",
+   "level": "read",
+   "about": "チームの一覧",
+   "input": {"subsidiary_id":{"type":"string","minLength":1,"maxLength":100,"required":false,"from":["{$props.company}"]}},
+   "output": {
+    "teams[].id": {"type":"string","text":"文字","required":true},
+    "teams[].name": {"type":"string","text":"文字","required":true},
+    "teams[].repos": {"type":"array","text":"文字の並び","required":true},
+    "teams[].rules_text": {"type":"string","text":"文字","required":true},
+    "teams[].settings.discord_member_tags": {"type":"object","text":"組","required":false},
+    "teams[].settings.discord_role_names": {"type":"array","text":"文字の並び","required":false},
+    "teams[].settings.extra_channels": {"type":"array","text":"文字の並び","required":false},
+    "teams[].settings.pr_rules.base": {"type":"string","text":"文字","required":false},
+    "teams[].settings.retire_empty_legacy_channels": {"type":"boolean","text":"真偽","required":false},
+    "teams[].settings.revisor_lane": {"type":"string","enum":["local","github"],"text":"`local` `github`","required":false},
+    "teams[].settings.test_policy": {"type":"string","enum":["confirm-queue","custos-unity"],"text":"`confirm-queue` `custos-unity`","required":false},
+    "teams[].settings.vibes_defaults": {"type":"object","text":"組","required":false},
+    "teams[].settings.visibility": {"type":"string","enum":["public","private"],"text":"`public` `private`","required":false},
+    "teams[].settings.worktree": {"type":"string","enum":["allowed","repo-root-only"],"text":"`allowed` `repo-root-only`","required":false},
+    "teams[].settings_error": {"type":"string","text":"文字","required":false},
+    "teams[].slug": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["チームが見つかりません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["team-editor"]
+  },
+  {
+   "op": "projects.settings",
+   "level": "read",
+   "about": "プロジェクトごとの設定・所属・審査の登録と、選べるチームと子会社",
+   "input": {},
+   "output": {
+    "entries": {"type":"array","text":"並び","required":true},
+    "entries[].code": {"type":"string","text":"文字","required":true},
+    "entries[].project": {"type":"string","text":"文字","required":true},
+    "entries[].repo_origin": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": [],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。","project_codes_unreadable":"プロジェクトの登録簿が壊れていて読めません。"},
+   "parts": ["team-editor"]
+  },
+  {
+   "op": "harness-rules.list",
+   "level": "read",
+   "about": "共通ルールの全部 (無効の物も)。team_id・department_id を渡すと、全体の物とそこの物",
+   "input": {"all":{"type":"string","enum":["1"],"required":true,"from":["1"]},"team_id":{"type":"string","minLength":1,"maxLength":200,"required":false,"from":["{$props.id}"]}},
+   "output": {
+    "rules[].builtin": {"type":"boolean","text":"真偽","required":true},
+    "rules[].description": {"type":"string","text":"文字","required":true},
+    "rules[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "rules[].id": {"type":"string","text":"文字","required":true},
+    "rules[].kind": {"type":"string","enum":["allow","block"],"text":"`allow` `block`","required":true},
+    "rules[].sort_order": {"type":"integer","text":"整数","required":true},
+    "rules[].team_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].title": {"type":"string","text":"文字","required":true},
+    "rules[].updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true}
+   },
+   "empty": ["このチームだけのルールはまだありません。","全体のルールはありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["team-rule-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "teams.update",
+   "level": "human",
+   "about": "チームの名前・リポジトリ・決まりを変える。settings は全部を入れ替える",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":false,"from":["入力欄「名前」"]},
+    "repos": {"type":"array","items":{"type":"string","minLength":1,"maxLength":500},"minItems":0,"maxItems":200,"required":false,"from":["入力欄「持つリポジトリ」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.team.id}"]},
+    "settings": {
+     "required": false,
+     "from": [
+      "{\"revisor_lane\":\"{$state.lane??$props.none.skip}\",\"worktree\":\"{$state.place??$props.none.skip}\",\"visibility\":\"{$state.open??$props.none.skip}\",\"test_policy\":\"{$state.test??$props.none.skip}\",\"pr_rules\":{\"base\":\"{$state.base}\",\"push\":\"revisor\"},\"extra_channels\":\"{$props.team.settings.extra_channels}\",\"discord_role_names\":\"{$props.team.settings.discord_role_names}\",\"discord_member_tags\":\"{$props.team.settings.discord_member_tags}\",\"vibes_defaults\":\"{$props.team.settings.vibes_defaults}\",\"retire_empty_legacy_channels\":\"{$props.team.settings.retire_empty_legacy_channels}\"}",
+      "{\"revisor_lane\":\"{$state.lane??$props.none.skip}\",\"worktree\":\"{$state.place??$props.none.skip}\",\"visibility\":\"{$state.open??$props.none.skip}\",\"test_policy\":\"{$state.test??$props.none.skip}\",\"extra_channels\":\"{$props.team.settings.extra_channels}\",\"discord_role_names\":\"{$props.team.settings.discord_role_names}\",\"discord_member_tags\":\"{$props.team.settings.discord_member_tags}\",\"vibes_defaults\":\"{$props.team.settings.vibes_defaults}\",\"retire_empty_legacy_channels\":\"{$props.team.settings.retire_empty_legacy_channels}\"}"
+     ]
+    },
+    "rules_text": {"type":"string","maxLength":50000,"required":false,"from":["入力欄「ルール」"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "invalid_team": "チームの中身の形が違います。短い名前は小文字の英数字と - だけです。",
+    "not_found": "見つかりません。"
+   },
+   "parts": ["team-base","team-policy","team-rules-text"]
+  },
+  {
+   "op": "harness-rules.edit",
+   "level": "human",
+   "about": "共通ルールを直す・有効と無効を切り替える",
+   "input": {
+    "kind": {"type":"string","enum":["allow","block"],"required":false,"from":["入力欄「種類」"]},
+    "title": {"type":"string","maxLength":120,"required":false,"from":["入力欄「題名」"]},
+    "description": {"type":"string","minLength":1,"maxLength":8000,"required":false,"from":["入力欄「ルール」"]},
+    "sort_order": {"type":"integer","minimum":-1000000,"maximum":1000000,"required":false,"from":["入力欄「並び」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "enabled": {"type":"boolean","required":false,"from":["false","true"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "not_found": "見つかりません。"
+   },
+   "parts": ["team-rule-list"]
+  },
+  {
+   "op": "harness-rules.remove",
+   "level": "human",
+   "about": "共通ルールを消す。初めからある物は消せない",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "not_found": "見つかりません。",
+    "builtin_cannot_delete": "初めからある物は消せません。無効にしてください。"
+   },
+   "parts": ["team-rule-list"]
+  },
+  {
+   "op": "harness-rules.add",
+   "level": "human",
+   "about": "共通ルールを足す",
+   "input": {
+    "kind": {"type":"string","enum":["allow","block"],"required":true,"from":["入力欄「種類」"]},
+    "title": {"type":"string","maxLength":120,"required":false,"from":["入力欄「題名」"]},
+    "description": {"type":"string","minLength":1,"maxLength":8000,"required":true,"from":["入力欄「ルール」"]},
+    "sort_order": {"type":"integer","minimum":-1000000,"maximum":1000000,"required":false,"from":["入力欄「並び」"]},
+    "team_id": {"type":["string","null"],"minLength":1,"maxLength":200,"required":false,"from":["{$props.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。"
+   },
+   "parts": ["team-rule-list"]
+  }
+ ],
+ "links": ["#team","#teams","/teams"]
+}

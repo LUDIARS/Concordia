@@ -1,0 +1,84 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-reactions",
+ "title": "リアクションの作業",
+ "about": "Discord と Slack のリアクションや、絵文字だけの投稿で、作業を始めます。",
+ "address": "/ui#settings-reactions",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"reaction-state","why":"動いているか、始められる人がいるかを見ます。"},{"part":"reaction-policies","why":"だれが、どこで始められるかを決めます。"}],
+ "parts": ["reaction-policies","reaction-state"],
+ "reads": [
+  {
+   "op": "reactions.status",
+   "level": "read",
+   "about": "リアクションで作業を始める機能が入か。始められる人の数",
+   "input": {},
+   "output": {
+    "enabled": {"type":"boolean","text":"真偽","required":true},
+    "readiness.platforms.discord.authorized_user_count": {"type":"integer","text":"整数","required":true},
+    "readiness.platforms.slack.authorized_user_count": {"type":"integer","text":"整数","required":true},
+    "readiness.status": {"type":"string","enum":["disabled","ready","no_authorized_users"],"text":"`disabled` `ready` `no_authorized_users`","required":true}
+   },
+   "empty": [],
+   "errors": {"workflow_disabled":"この Cc では、この機能を切っています。"},
+   "parts": ["reaction-state"]
+  },
+  {
+   "op": "reactions.policies",
+   "level": "read",
+   "about": "動きごとの、子会社で使えるかと、要る権限",
+   "input": {},
+   "output": {
+    "actions[].action": {"type":"string","text":"文字","required":true},
+    "actions[].defaults.capability": {
+     "type": ["string","null"],
+     "enum": ["none","session_spawn","merge_pr","kill_switch","host_shell","session_end",null],
+     "text": "`none` `session_spawn` `merge_pr` `kill_switch` `host_shell` `session_end` (空あり)",
+     "required": true
+    },
+    "actions[].defaults.subsidiary": {"type":"boolean","text":"真偽","required":true},
+    "actions[].help.label": {"type":"string","text":"文字","required":true},
+    "actions[].help.summary": {"type":"string","text":"文字","required":true},
+    "actions[].override.capability": {
+     "type": "string",
+     "enum": ["none","session_spawn","merge_pr","kill_switch","host_shell","session_end"],
+     "text": "`none` `session_spawn` `merge_pr` `kill_switch` `host_shell` `session_end`",
+     "required": false
+    },
+    "actions[].override.subsidiary": {"type":"boolean","text":"真偽","required":false}
+   },
+   "empty": ["当たる動きはありません。"],
+   "errors": {"workflow_disabled":"この Cc では、この機能を切っています。"},
+   "parts": ["reaction-policies"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "reactions.switch",
+   "level": "human",
+   "about": "リアクションで作業を始める機能を入れる・切る",
+   "input": {"enabled":{"type":"boolean","required":true,"from":["true","false"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-state"]
+  },
+  {
+   "op": "reactions.set-policy",
+   "level": "human",
+   "about": "動きごとの決まりを変える。null は初めの決まりに戻す",
+   "input": {
+    "action": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{action}"]},
+    "subsidiary": {"type":["boolean","null"],"required":false,"from":["true","false","null"]},
+    "capability": {"type":["string","null"],"minLength":1,"maxLength":64,"required":false,"from":["入力欄「要る権限」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-policies"]
+  }
+ ],
+ "links": ["#settings","#settings-reaction-emoji","#settings-reaction-skills","#settings-reactions","/staff"]
+}

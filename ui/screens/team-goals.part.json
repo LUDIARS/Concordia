@@ -1,0 +1,47 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-goals",
+  "title": "チームの目標と工程",
+  "props": { "id": { "type": "text", "about": "チームの ID" } },
+  "reads": { "goals": { "op": "cases.list", "input": { "team_id": "{$props.id}" } } },
+  "words": {
+    "stepState": { "pending": "未着手", "active": "進行中", "blocked": "止まっている", "completed": "完了", "cancelled": "中止" },
+    "stepTone": { "pending": "soft", "active": "accent", "blocked": "bad", "completed": "good", "cancelled": "soft" },
+    "stepKind": { "plan": "設計", "decompose": "分ける", "delegate": "委託", "implement": "実装", "review": "審査", "confirm": "確認", "complete": "締め" },
+    "stepWhy": {
+      "run-missing": "委託した仕事が見つかりません",
+      "run-failed": "委託した仕事が失敗しました",
+      "human-decision": "人の判断を待っています",
+      "internal-note": "訳は、目標の記録にあります",
+      "not-recorded": "訳の記録がありません"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "目標",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.goals.cases",
+          "key": "case.id",
+          "empty": "このチームの目標はまだありません。",
+          "title": "{case.title}",
+          "lines": ["{case.project}、{case.updated_at|ago}前に更新", "{case.goal}"],
+          "body": [
+            {
+              "type": "list",
+              "from": "steps",
+              "key": "id",
+              "sort": [{ "by": "sequence" }],
+              "title": "{kind|words:stepKind}: {title}",
+              "badges": [{ "value": "{status|words:stepState}", "tone": "{status|words:stepTone}" }],
+              "lines": [{ "value": "{blocked_reason|words:stepWhy}", "tone": "warn", "when": { "path": "status", "is": "blocked" } }]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

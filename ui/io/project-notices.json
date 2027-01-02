@@ -1,0 +1,97 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "project-notices",
+ "title": "プロジェクトの知らせ",
+ "about": "配備とリリースは、別々に決めます。",
+ "address": "/ui#project-notices",
+ "menu": false,
+ "own": true,
+ "state": {"code":""},
+ "needs": [
+  {"part":"project-notice-editor","why":"1 つのプロジェクトの知らせの設定を読みます。"},
+  {"part":"project-deploy-notice","why":"配備を、本社と子会社のどこへ知らせるかを決めます。"},
+  {"part":"project-release-notice","why":"リリースを、本社と子会社のどこへ知らせるかを決めます。"},
+  {"part":"project-notice-extra","why":"配備の知らせを、ほかにどこへ送るかを決めます。"}
+ ],
+ "parts": ["project-deploy-notice","project-notice-editor","project-notice-extra","project-release-notice"],
+ "reads": [
+  {
+   "op": "projects.settings",
+   "level": "read",
+   "about": "プロジェクトごとの設定・所属・審査の登録と、選べるチームと子会社",
+   "input": {},
+   "output": {
+    "entries[].code": {"type":"string","text":"文字","required":true},
+    "entries[].deploy_notification.configured": {"type":"boolean","text":"真偽","required":true},
+    "entries[].deploy_notification.enabled": {"type":"boolean","text":"真偽","required":true},
+    "entries[].deploy_notification.hq": {"type":"boolean","text":"真偽","required":true},
+    "entries[].deploy_notification.subsidiary_ids": {"type":"array","text":"文字の並び","required":true},
+    "entries[].deploy_notification.subsidiary_scope": {"type":"string","enum":["none","operating","all","selected"],"text":"`none` `operating` `all` `selected`","required":true},
+    "entries[].deploy_notify[].kind": {"type":"string","enum":["discord","slack","cc-channel"],"text":"`discord` `slack` `cc-channel`","required":true},
+    "entries[].deploy_notify[].target": {"type":"string","text":"文字","required":true},
+    "entries[].project": {"type":"string","text":"文字","required":true},
+    "entries[].release_notification.configured": {"type":"boolean","text":"真偽","required":true},
+    "entries[].release_notification.enabled": {"type":"boolean","text":"真偽","required":true},
+    "entries[].release_notification.hq": {"type":"boolean","text":"真偽","required":true},
+    "entries[].release_notification.subsidiary_ids": {"type":"array","text":"文字の並び","required":true},
+    "entries[].release_notification.subsidiary_scope": {"type":"string","enum":["none","operating","all","selected"],"text":"`none` `operating` `all` `selected`","required":true}
+   },
+   "empty": ["このプロジェクトは見つかりません。","ほかの送り先はありません。"],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。","project_codes_unreadable":"プロジェクトの登録簿が壊れていて読めません。"},
+   "parts": ["project-notice-editor"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "projects.update",
+   "level": "human",
+   "about": "プロジェクトの登録・審査の決まり・知らせの先を変える",
+   "input": {
+    "target": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{$props.entry.code}"]},
+    "deploy_notification": {
+     "required": false,
+     "from": [
+      "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"{$state.scope}\",\"subsidiary_ids\":\"{$props.entry.deploy_notification.subsidiary_ids}\"}",
+      "{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"{$state.scope}\",\"subsidiary_ids\":\"{$props.entry.deploy_notification.subsidiary_ids}\"}",
+      "{\"enabled\":false,\"hq\":\"{$props.entry.deploy_notification.hq}\",\"subsidiary_scope\":\"{$props.entry.deploy_notification.subsidiary_scope}\",\"subsidiary_ids\":\"{$props.entry.deploy_notification.subsidiary_ids}\"}"
+     ]
+    },
+    "release_notification": {
+     "required": false,
+     "from": [
+      "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"{$state.scope}\",\"subsidiary_ids\":\"{$props.entry.release_notification.subsidiary_ids}\"}",
+      "{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"{$state.scope}\",\"subsidiary_ids\":\"{$props.entry.release_notification.subsidiary_ids}\"}",
+      "{\"enabled\":false,\"hq\":\"{$props.entry.release_notification.hq}\",\"subsidiary_scope\":\"{$props.entry.release_notification.subsidiary_scope}\",\"subsidiary_ids\":\"{$props.entry.release_notification.subsidiary_ids}\"}"
+     ]
+    },
+    "deploy_notify": {
+     "required": false,
+     "from": [
+      "[]",
+      "[{\"kind\":\"discord\",\"target\":\"discord\"}]",
+      "[{\"kind\":\"slack\",\"target\":\"slack\"}]",
+      "[{\"kind\":\"discord\",\"target\":\"discord\"},{\"kind\":\"slack\",\"target\":\"slack\"}]",
+      "[{\"kind\":\"cc-channel\",\"target\":\"\"}]",
+      "[{\"kind\":\"discord\",\"target\":\"discord\"},{\"kind\":\"cc-channel\",\"target\":\"\"}]",
+      "[{\"kind\":\"slack\",\"target\":\"slack\"},{\"kind\":\"cc-channel\",\"target\":\"\"}]",
+      "[{\"kind\":\"discord\",\"target\":\"discord\"},{\"kind\":\"slack\",\"target\":\"slack\"},{\"kind\":\"cc-channel\",\"target\":\"\"}]"
+     ]
+    }
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "invalid_project_code": "入れた中身の形が違います。略称は英字で始まる 32 文字まで、GitHub の URL は https://github.com/ から始まる物だけです。",
+    "project_code_not_found": "このプロジェクトは登録されていません。",
+    "project_code_conflict": "同じ略称・名前・フォルダ・URL のどれかが、もう登録されています。",
+    "repository_outside_workspace": "そのフォルダは、Cc が扱ってよい場所の外にあります。",
+    "invalid_git_repository": "そのフォルダは git のリポジトリではありません。",
+    "subsidiary_not_found": "子会社が見つかりません。"
+   },
+   "parts": ["project-deploy-notice","project-notice-extra","project-release-notice"]
+  }
+ ],
+ "links": ["#project","#project-tests","#projects","/projects"]
+}

@@ -1,0 +1,58 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "mission-create",
+  "title": "任務を作る所",
+  "own": true,
+  "reads": { "projects": { "op": "projects.list" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "任務を作る",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100 },
+            {
+              "name": "project_codes",
+              "label": "プロジェクト",
+              "input": "checks",
+              "required": true,
+              "optionsFrom": { "from": "$reads.projects.project_codes", "value": "{code}", "label": "{code} ({project})" }
+            },
+            { "name": "goal", "label": "目標", "input": "textarea", "required": true, "max": 4000 },
+            {
+              "name": "allowed_kinds",
+              "label": "dots がすぐ頼める種類",
+              "input": "checks",
+              "blank": [],
+              "value": ["discussion", "investigation"],
+              "options": [{ "value": "discussion", "label": "相談" }, { "value": "investigation", "label": "調査" }, { "value": "spec_change", "label": "仕様の変更" }],
+              "hint": "この種類は、人を待たずに始まります"
+            },
+            {
+              "name": "human_gate_kinds",
+              "label": "人の承認が要る種類",
+              "input": "checks",
+              "value": ["spec_change"],
+              "options": [{ "value": "discussion", "label": "相談" }, { "value": "investigation", "label": "調査" }, { "value": "spec_change", "label": "仕様の変更" }]
+            },
+            { "name": "requires_effect_check", "label": "受け入れた後に、効果を確かめる", "input": "checkbox", "value": true },
+            { "name": "allow_ai_only_evidence", "label": "AI が出した根拠だけの依頼も受ける", "input": "checkbox", "value": false },
+            { "name": "autonomous_evaluation", "label": "受け入れと効果の確かめを dots に任せる", "input": "checkbox", "value": false }
+          ],
+          "submit": {
+            "label": "作る",
+            "op": "missions.create",
+            "look": "main",
+            "confirm": "任務「{$input.name}」を dots に任せます。",
+            "done": "作りました。つなぐ鍵は、下に 1 度だけ出ます。",
+            "show": [{ "type": "text", "value": "{$result.token}" }, { "type": "text", "value": "この画面を離れると、もう見られません。dots の接続先の設定に入れてください。", "tone": "warn" }]
+          }
+        },
+        { "type": "text", "value": "ここに無い種類は、今の画面で入れられます。", "tone": "soft" }
+      ]
+    }
+  ]
+}

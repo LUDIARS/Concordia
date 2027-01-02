@@ -1,0 +1,17 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-cost",
+  "title": "コストの上限",
+  "about": "今日使ったトークンが上限に届くと、Cc から始める作業を止めます。C++ 版の Cc は 1 日の消費を数えないので、上限だけを変えられます。",
+  "needs": [{ "part": "daily-token-budget", "why": "上限まで、あとどのくらいかを見ます。" }, { "part": "setting-list", "why": "上限を変えます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "daily-token-budget" },
+    {
+      "type": "section",
+      "title": "上限を変える",
+      "body": [{ "type": "part", "part": "setting-list", "with": { "section": "runtime", "match": "daily_token_budget" } }]
+    }
+  ]
+}

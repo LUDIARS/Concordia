@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "web-host-list",
+  "title": "画面を開いてよいホスト名",
+  "reads": { "hosts": { "op": "web-hosts.list" } },
+  "body": [
+    { "type": "text", "value": "開発用の画面を、外の名前で開く時に要ります。localhost と 127.0.0.1 は、いつも開けます。", "tone": "soft" },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "allowed_hosts",
+          "label": "開いてよいホスト名",
+          "input": "checks",
+          "value": "{$reads.hosts.allowed_hosts}",
+          "optionsFrom": { "from": "$reads.hosts.allowed_hosts", "value": "{value}" },
+          "hint": "外す物のチェックを外して保存します。"
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "web-hosts.set",
+        "input": { "allowed_hosts": "{$input.allowed_hosts}" },
+        "confirm": "次の名前だけで開けるようにします。\n{$input.allowed_hosts|join}",
+        "done": "保存しました。開発用の画面を起動し直すと効きます。",
+        "screen": "/settings"
+      }
+    },
+    { "type": "link", "label": "今の画面で足す", "screen": "/settings" }
+  ]
+}

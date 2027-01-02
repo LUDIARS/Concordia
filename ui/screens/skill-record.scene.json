@@ -1,0 +1,11 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "skill-record",
+  "title": "スキルの記録 1 件",
+  "about": "点は 0 から 1 までで、大きいほど危ないか、よく育っています。",
+  "own": true,
+  "state": { "repo": "", "skill": "" },
+  "needs": [{ "part": "skill-record", "why": "いつ、どう変わったかをたどります。" }],
+  "body": [{ "type": "link", "label": "一覧へ戻る", "go": "skill-records" }, { "type": "part", "part": "skill-record", "with": { "repo": "{$state.repo}", "skill": "{$state.skill}" } }]
+}

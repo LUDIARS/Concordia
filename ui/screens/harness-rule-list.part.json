@@ -1,0 +1,53 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "harness-rule-list",
+  "title": "共通ルールの一覧",
+  "about": "team を渡すと、そのチームの物と、全体の物を分けて出す",
+  "own": true,
+  "props": { "team": { "type": "text", "default": "" } },
+  "reads": { "rules": { "op": "harness-rules.list", "input": { "all": "1", "team_id": "{$props.team}" } } },
+  "words": { "kind": { "block": "止める", "allow": "許す" }, "kindTone": { "block": "bad", "allow": "good" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.rules.rules",
+      "where": { "path": "team_id", "is": "{$props.team}" },
+      "empty": "ルールはまだありません。",
+      "key": "id",
+      "sort": [{ "by": "sort_order" }],
+      "title": "{title??description}",
+      "badges": [
+        { "value": "{kind|words:kind}", "tone": "{kind|words:kindTone}" },
+        { "value": [{ "when": { "path": "enabled", "is": true }, "value": "有効" }, "無効"], "tone": [{ "when": { "path": "enabled", "is": true }, "value": "good" }, "soft"] },
+        { "value": "初めからある物", "when": { "path": "builtin", "is": true } }
+      ],
+      "lines": ["並び順 {sort_order}、{updated_at|datetime} に直した"],
+      "body": [{ "type": "part", "part": "harness-rule", "with": { "rule": "{$item}" } }]
+    },
+    {
+      "type": "fold",
+      "title": "全体のルール",
+      "when": { "path": "$props.team", "empty": false },
+      "body": [
+        { "type": "text", "value": "全部のチームに効きます。ここで直すと、全体が変わります。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.rules.rules",
+          "where": { "path": "team_id", "empty": true },
+          "empty": "全体のルールはありません。",
+          "key": "id",
+          "sort": [{ "by": "sort_order" }],
+          "title": "{title??description}",
+          "badges": [
+            { "value": "{kind|words:kind}", "tone": "{kind|words:kindTone}" },
+            { "value": [{ "when": { "path": "enabled", "is": true }, "value": "有効" }, "無効"], "tone": [{ "when": { "path": "enabled", "is": true }, "value": "good" }, "soft"] },
+            { "value": "初めからある物", "when": { "path": "builtin", "is": true } }
+          ],
+          "lines": ["並び順 {sort_order}、{updated_at|datetime} に直した"],
+          "body": [{ "type": "part", "part": "harness-rule", "with": { "rule": "{$item}" } }]
+        }
+      ]
+    }
+  ]
+}

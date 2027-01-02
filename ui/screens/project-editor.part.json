@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-editor",
+  "title": "プロジェクト 1 件の設定を、まとまりごとに見せる",
+  "own": true,
+  "props": { "code": { "type": "text", "about": "プロジェクトの略称" } },
+  "emits": { "renamed": ["code"] },
+  "reads": { "all": { "op": "projects.settings" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.all.entries",
+      "key": "code",
+      "where": { "path": "code", "is": "{$props.code}" },
+      "empty": "このプロジェクトは見つかりません。",
+      "title": "{code}: {project}",
+      "lines": [{ "value": "前の略称 {renamed_from|join}", "when": { "path": "renamed_from", "empty": false } }, "{updated_at|datetime} に変えました"],
+      "body": [
+        {
+          "type": "part",
+          "part": "project-base",
+          "with": { "entry": "{$item}" },
+          "on": { "renamed": { "emit": { "event": "renamed", "with": { "code": "{$event.code}" } } } }
+        },
+        { "type": "part", "part": "project-duties", "with": { "entry": "{$item}" } },
+        { "type": "part", "part": "project-review-flow", "with": { "entry": "{$item}", "ready": "{$reads.all.revisor_available}" } },
+        { "type": "part", "part": "project-owners", "with": { "entry": "{$item}", "teams": "{$reads.all.teams}", "subsidiaries": "{$reads.all.subsidiaries}" } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "chores",
+  "title": "過去の雑務",
+  "about": "雑務は依頼窓口にまとまりました。C++ 版の Cc は雑務の記録を持たないので、ここは動きません。",
+  "own": true,
+  "needs": [{ "part": "past-chores", "why": "確かめていない結果が残っていないかを見ます。" }],
+  "body": [{ "type": "link", "label": "依頼窓口へ", "go": "desk" }, { "type": "part", "part": "past-chores" }]
+}

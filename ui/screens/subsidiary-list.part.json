@@ -1,0 +1,47 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-list",
+  "title": "子会社と窓口の一覧",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": { "all": { "op": "subsidiaries.list" } },
+  "state": { "mode": "", "find": "" },
+  "words": { "mode": { "subsidiary": "子会社", "desk": "本社内の窓口" }, "app": { "discord": "Discord", "slack": "Slack" } },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "mode",
+          "label": "種類で絞る",
+          "options": [{ "value": "subsidiary", "label": "子会社" }, { "value": "desk", "label": "本社内の窓口" }],
+          "all": "すべて"
+        },
+        { "type": "filter", "state": "find", "label": "名前で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.all.subsidiaries",
+      "key": "id",
+      "where": [{ "path": "mode", "is": "{$state.mode}" }, { "any": [{ "path": "name", "has": "{$state.find}" }, { "path": "display_name", "has": "{$state.find}" }] }],
+      "empty": "当たる子会社はありません。",
+      "title": "{display_name??name}",
+      "badges": [
+        { "value": "{mode|words:mode}" },
+        { "value": "{platform|words:app}" },
+        { "value": "動いている", "tone": "good", "when": { "path": "running", "is": true } },
+        { "value": "無効", "tone": "soft", "when": { "path": "enabled", "is": false } },
+        { "value": "止めた人 {lock_count} 人", "tone": "warn", "when": { "path": "lock_count", "not": 0 } }
+      ],
+      "lines": [
+        { "value": "出向く先 {guild_id|or:未設定}", "when": { "path": "mode", "is": "subsidiary" } },
+        "受付 {channel_id|or:自動で作る}、委託の写し {delegations|count} 件",
+        "この 1 日の依頼は、通した物 {requests_24h.allow|or:0} 件、断った物 {requests_24h.deny|or:0} 件"
+      ],
+      "body": [{ "type": "link", "label": "開く", "emit": { "event": "open", "with": { "id": "{id}" } } }]
+    }
+  ]
+}

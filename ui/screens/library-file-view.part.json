@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "library-file-view",
+  "title": "メモリかスキル 1 つの中身",
+  "own": true,
+  "props": { "file": { "type": "object" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.file.path}",
+      "body": [
+        { "type": "text", "value": "{$props.file.size_bytes|number} バイト", "tone": "soft" },
+        { "type": "custom", "draw": "markdown", "with": { "text": "{$props.file.content}" } },
+        { "type": "text", "when": { "path": "$props.file.truncated", "is": true }, "tone": "warn", "value": "長いので、途中までです。" }
+      ]
+    }
+  ]
+}

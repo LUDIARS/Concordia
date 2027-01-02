@@ -1,0 +1,59 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-launch",
+  "title": "子会社のセッションを起こす所",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } }, "projects": { "op": "projects.list" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "セッションを起こす",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "template",
+              "label": "委託のテンプレート",
+              "input": "select",
+              "hint": "選ぶと、AI の種類は使いません",
+              "optionsFrom": { "from": "$reads.one.delegations", "value": "{call_name}", "label": "{title??call_name}" }
+            },
+            {
+              "name": "provider",
+              "label": "AI の種類",
+              "input": "select",
+              "value": "claude",
+              "options": [
+                { "value": "claude", "label": "claude" },
+                { "value": "codex", "label": "codex" },
+                { "value": "gemini", "label": "gemini" },
+                { "value": "agy", "label": "agy" },
+                { "value": "grok", "label": "grok" },
+                { "value": "gemma4-12", "label": "gemma4-12" }
+              ],
+              "when": { "path": "$input.template", "empty": true }
+            },
+            { "name": "project", "label": "プロジェクト", "input": "select", "optionsFrom": { "from": "$reads.projects.project_codes", "value": "{project}" } },
+            { "name": "cwd", "label": "作業フォルダ", "input": "text", "when": { "path": "$input.project", "empty": true }, "hint": "空なら、起こす先の初めのフォルダ" },
+            { "name": "branch", "label": "枝", "input": "text" },
+            { "name": "worktree", "label": "別の作業フォルダを使う", "input": "checkbox", "value": "", "when": { "path": "$input.branch", "empty": false } },
+            { "name": "prompt", "label": "初めに頼む文", "input": "textarea", "max": 20000 },
+            { "name": "inject_prompt", "label": "テンプレートの文も入れる", "input": "checkbox", "when": { "path": "$input.template", "empty": false } },
+            { "name": "mode", "label": "開き方", "input": "select", "value": "tab", "options": [{ "value": "tab", "label": "タブ" }, { "value": "window", "label": "別の窓" }] }
+          ],
+          "submit": {
+            "label": "起こす",
+            "op": "session-talk.start",
+            "input": { "subsidiary_id": "{$props.id}" },
+            "look": "main",
+            "confirm": "この子会社のセッションを起こします。AI の使用が始まります。",
+            "done": "起こしました。"
+          }
+        }
+      ]
+    }
+  ]
+}

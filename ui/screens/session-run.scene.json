@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "session-run",
+  "title": "頼んだ仕事の答え",
+  "needs": [{ "part": "session-run-answer", "why": "答えの文を読み、GitHub の元の所で確かめます。" }],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "session-runs" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "session-run-answer", "with": { "id": "{$state.id}" } }
+  ]
+}

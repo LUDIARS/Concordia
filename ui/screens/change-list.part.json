@@ -1,0 +1,61 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "change-list",
+  "title": "辞書を直す提案の一覧",
+  "emits": { "open": ["id"] },
+  "state": { "state": "pending", "kind": "" },
+  "reads": { "changes": { "op": "changes.list", "input": { "state": "{$state.state}", "kind": "{$state.kind}", "limit": 200 } } },
+  "words": {
+    "kind": { "skill": "スキル", "memory": "メモリ", "rule": "ルール", "inject": "差し込みの文", "hook": "フック", "setting": "設定", "template": "委託の型", "tool": "道具" },
+    "state": { "pending": "待っている", "accepted": "採用した", "rejected": "断った" },
+    "tone": { "pending": "warn", "accepted": "good", "rejected": "soft" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "state",
+          "label": "どうなったか",
+          "options": [
+            { "value": "pending", "label": "待っている" },
+            { "value": "accepted", "label": "採用した" },
+            { "value": "rejected", "label": "断った" },
+            { "value": "all", "label": "全部" }
+          ]
+        },
+        {
+          "type": "filter",
+          "state": "kind",
+          "label": "種類",
+          "as": "select",
+          "all": "すべて",
+          "options": [
+            { "value": "skill", "label": "スキル" },
+            { "value": "memory", "label": "メモリ" },
+            { "value": "rule", "label": "ルール" },
+            { "value": "inject", "label": "差し込みの文" }
+          ]
+        }
+      ]
+    },
+    { "type": "text", "value": "提案は、管理者には全部、出した本人には自分の分だけが見えます。", "tone": "soft" },
+    {
+      "type": "list",
+      "from": "$reads.changes.proposals",
+      "key": "id",
+      "title": "{key}",
+      "empty": "見られる提案はありません。",
+      "badges": [
+        { "value": "{kind|words:kind}" },
+        { "value": "{state|words:state}", "tone": "{state|words:tone}" },
+        { "value": "新しく作る", "when": { "path": "baseVersion", "empty": true } },
+        { "value": "古い版への提案", "when": { "path": "outdated", "is": true }, "tone": "warn" }
+      ],
+      "lines": ["{reason}", "拠点 {siteId}、{proposedAt|datetime}"],
+      "body": [{ "type": "link", "label": "中身を見て決める", "emit": { "event": "open", "with": { "id": "{id}" } } }]
+    }
+  ]
+}

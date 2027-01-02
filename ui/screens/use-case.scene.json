@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "use-case",
+  "title": "使い方 1 件",
+  "own": true,
+  "state": { "id": "" },
+  "needs": [
+    { "part": "use-case", "why": "AI がしてよい事と、先に渡す文を直します。" },
+    { "part": "use-case-fix-list", "why": "同じ間違いを繰り返していないかを見ます。" },
+    { "part": "use-case-fix-add", "why": "間違えた答えを、正しい内容で直します。" }
+  ],
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "use-cases" },
+    { "type": "part", "part": "use-case", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "use-case-fix-list", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "use-case-fix-add", "with": { "id": "{$state.id}" } }
+  ]
+}

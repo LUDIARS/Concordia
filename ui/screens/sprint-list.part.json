@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "sprint-list",
+  "title": "進んでいるスプリント",
+  "about": "正本は Actio。ここでは見るだけ",
+  "reads": { "board": { "op": "sprints.list" } },
+  "words": { "phase": { "planning": "計画", "implementation": "実装", "acceptance": "受け入れの確かめ", "retrospective": "振り返り", "next_planning": "次の計画" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "スプリント",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.board.sprints",
+          "key": "dialogue_key",
+          "where": { "path": "closed", "is": false },
+          "empty": "進んでいるスプリントはありません。",
+          "badges": [{ "value": "{phase|words:phase}", "tone": "accent" }, { "value": "保留中", "tone": "warn", "when": { "path": "held", "is": true } }],
+          "lines": ["タスク {task_count} 件", { "value": "{summary}", "tone": "plain", "when": { "path": "summary", "empty": false } }],
+          "title": "{sprint_name}"
+        }
+      ]
+    }
+  ]
+}

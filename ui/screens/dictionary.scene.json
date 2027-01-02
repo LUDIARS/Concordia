@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "dictionary",
+  "title": "組織の辞書",
+  "about": "みんなに配っているスキルや決まりです。入れるかどうかは、各自が決めます。",
+  "needs": [{ "part": "dictionary-list", "why": "何を配っていて、どれだけの拠点が入れたかを見ます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [{ "type": "link", "label": "配っている版", "go": "dictionary" }, { "type": "link", "label": "直す提案", "go": "dictionary-changes" }]
+    },
+    {
+      "type": "part",
+      "part": "dictionary-list",
+      "on": { "open": { "go": "dictionary-item", "with": { "kind": "{$event.kind}", "name": "{$event.name}" } } }
+    },
+    { "type": "fold", "title": "まだ返事の無い拠点", "body": [{ "type": "part", "part": "dictionary-silent-sites" }] }
+  ]
+}

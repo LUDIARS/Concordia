@@ -1,0 +1,16 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-forum-tags",
+  "title": "Discord のフォーラムのタグを合わせる",
+  "own": true,
+  "body": [
+    {
+      "type": "action",
+      "label": "フォーラムのタグを合わせる",
+      "op": "delegation.sync-forum-tags",
+      "confirm": "Discord のセッションのフォーラムのタグを、フォーラムから始められるテンプレートに合わせて書き換えます。",
+      "done": "合わせました: {$result.tags|join}"
+    }
+  ]
+}

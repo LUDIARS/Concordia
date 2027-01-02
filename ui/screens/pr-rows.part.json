@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "pr-rows",
+  "title": "PR の並び 1 つ分",
+  "props": { "title": { "type": "text" }, "rows": { "type": "list" } },
+  "words": {
+    "ci": { "success": "自動テスト合格", "failure": "自動テスト失敗", "pending": "自動テスト中", "unknown": "自動テスト不明" },
+    "ciTone": { "success": "good", "failure": "bad", "pending": "warn", "unknown": "soft" },
+    "review": { "approved": "承認済み", "needs_review": "見てもらう", "reviewing": "見ている", "changes_requested": "直しを求められた", "none": "審査なし" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "when": { "path": "$props.rows", "empty": false },
+      "title": "{$props.title} {$props.rows|count} 件",
+      "body": [
+        {
+          "type": "list",
+          "from": "$props.rows",
+          "key": "id",
+          "title": "{title|or:題なし}",
+          "badges": [
+            { "value": "{ci_status|words:ci}", "tone": "{ci_status|words:ciTone}" },
+            { "value": "{review_state|words:review}", "when": { "path": "review_state", "not": "none" } },
+            { "value": "下書き", "tone": "soft", "when": { "path": "state", "is": "draft" } }
+          ],
+          "lines": [
+            "{repo_origin} #{number}、{updated_at|seconds|ago}前に更新",
+            { "value": "作り手 {persona_name}", "when": { "path": "persona_name", "empty": false } },
+            { "value": "セッションから出た PR", "when": [{ "path": "persona_name", "empty": true }, { "path": "author_session_id", "empty": false }] }
+          ],
+          "body": [{ "type": "link", "when": { "path": "url", "empty": false }, "label": "GitHub で開く", "to": "{url}" }]
+        }
+      ]
+    }
+  ]
+}

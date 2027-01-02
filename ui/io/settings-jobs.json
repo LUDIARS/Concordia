@@ -1,0 +1,68 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-jobs",
+ "title": "定期実行",
+ "about": "決まった時刻に、外の AI に頼む仕事です。C++ 版の Cc は委託を持たないので、委託の型は替えられません。",
+ "address": "/ui#settings-jobs",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"job-list","why":"どの仕事を、だれに頼むかを決めます。"},{"part":"job-limit","why":"返事が無い時に、いつまで待つかを決めます。"}],
+ "parts": ["job-limit","job-list"],
+ "reads": [
+  {
+   "op": "jobs.list",
+   "level": "read",
+   "about": "定時ジョブ",
+   "input": {},
+   "output": {
+    "jobs[].agent": {"type":"string","text":"文字","required":true},
+    "jobs[].call_name": {"type":"string","text":"文字","required":true},
+    "jobs[].cron": {"type":"string","text":"文字","required":true},
+    "jobs[].default_call_name": {"type":"string","text":"文字","required":true},
+    "jobs[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {},
+   "parts": ["job-list"]
+  },
+  {"op":"jobs.limit","level":"read","about":"指令が受け取られない時に、失敗にするまでの分","input":{},"output":{"minutes":{"type":"integer","text":"整数","required":true}},"empty":[],"errors":{},"parts":["job-limit"]}
+ ],
+ "acts": [
+  {
+   "op": "jobs.set-agent",
+   "level": "human",
+   "about": "定時ジョブの宛先を変える。空は動かさない",
+   "input": {
+    "agent": {"type":"string","maxLength":20,"description":"dots・duet・muse・grok・gemini か、空","required":true,"from":["入力欄「頼む相手」"]},
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["{name}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"cron_agents_disabled":"この Cc では、定時の仕事を動かしていません。"},
+   "parts": ["job-list"]
+  },
+  {
+   "op": "jobs.set-template",
+   "level": "human",
+   "about": "定時ジョブが始める委託の型を替える。null は初めの型に戻す",
+   "planned": {"route":"PUT /v1/admin/cron-jobs/:name","why":"C++ 版の Cc は委託を持たず、定時の仕事は外の AI への指令だけにすると決めている。"},
+   "input": {"call_name":{"type":["string","null"],"maxLength":200,"required":true,"from":["入力欄「型の名前」"]},"name":{"type":"string","maxLength":100,"required":true,"from":["{name}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {},
+   "parts": ["job-list"]
+  },
+  {
+   "op": "jobs.set-limit",
+   "level": "human",
+   "about": "指令が受け取られない時に、失敗にするまでの分を変える",
+   "input": {"minutes":{"type":"integer","minimum":1,"maximum":10080,"required":true,"from":["入力欄「受け取られない時に、失敗にするまでの分」"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"cron_agents_disabled":"この Cc では、定時の仕事を動かしていません。"},
+   "parts": ["job-limit"]
+  }
+ ],
+ "links": ["#settings"]
+}

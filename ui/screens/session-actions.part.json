@@ -1,0 +1,53 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-actions",
+  "title": "題を変える・様子を聞く・止める所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "talk": { "op": "session-talk.get", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "題を変える",
+      "body": [
+        {
+          "type": "form",
+          "fields": [{ "name": "text", "label": "新しい題", "input": "text", "required": true, "max": 200, "value": "{$reads.talk.session.current_task}" }],
+          "submit": { "label": "変える", "op": "session-talk.rename", "input": { "id": "{$props.id}" }, "done": "題を変えました。", "screen": "/sessions/{$props.id}" }
+        },
+        {
+          "type": "action",
+          "label": "AI に題を付けてもらう",
+          "op": "session-talk.ask-title",
+          "input": { "id": "{$props.id}" },
+          "done": [{ "when": { "path": "$result.enqueued", "is": true }, "value": "頼みました。" }, "もう頼んであります。"],
+          "screen": "/sessions/{$props.id}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "label": "今の様子を書いてもらう",
+          "op": "session-talk.ask-state",
+          "input": { "id": "{$props.id}" },
+          "done": [{ "when": { "path": "$result.enqueued", "is": true }, "value": "頼みました。「作業の記録」に出ます。" }, "もう頼んであります。"],
+          "screen": "/sessions/{$props.id}"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.talk.session.stoppable", "is": true },
+          "label": "すぐに止める",
+          "op": "sessions.stop",
+          "input": { "id": "{$props.id}" },
+          "look": "danger",
+          "confirm": "このセッションの AI を、すぐに止めます。途中の作業は失われ、元に戻せません。\n{$reads.talk.session.current_task}",
+          "done": "止めました。",
+          "screen": "/sessions/{$props.id}"
+        }
+      ]
+    }
+  ]
+}

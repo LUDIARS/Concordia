@@ -358,7 +358,7 @@ Web の画面から、本人が自分の動いているセッションと話す�
 | 口 | 働き |
 |---|---|
 | `GET /v1/chat/sessions` | 自分の拠点の走行のうち、終わっていない物 |
-| `GET /v1/chat/sessions/:site/:run?after=<印>` | 文を読む。呼んでいる間だけ流れる (呼ばなくなって 30 秒で `chat-unwatch`) |
+| `GET /v1/chat/sessions/:site/:run?after=<印>` | 文を読む。呼んでいる間だけ流れる (呼ばなくなって 90 秒で `chat-unwatch`。30 秒ごとに読む画面が、1 回抜けても続く長さ) |
 | `POST /v1/chat/sessions/:site/:run/messages` | `{"request_id","text"}` |
 | `POST /v1/chat/sessions/:site/:run/replies` | `{"request_id","prompt_id","choices"?,"text"?}` |
 | `POST /v1/chat/sessions/:site/:run/control` | `{"request_id","action"}` |

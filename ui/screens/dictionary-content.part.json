@@ -1,0 +1,66 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dictionary-content",
+  "title": "辞書の 1 件の中身と版",
+  "props": { "kind": { "type": "text" }, "name": { "type": "text" } },
+  "reads": { "one": { "op": "dictionary.get", "input": { "kind": "{$props.kind}", "name": "{$props.name}" } } },
+  "words": { "kind": { "skill": "スキル", "memory": "メモリ", "rule": "ルール", "inject": "差し込みの文", "hook": "フック", "setting": "設定", "template": "委託の型", "tool": "道具" } },
+  "body": [
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "題", "value": "{$reads.one.item.title}" },
+        { "label": "種類", "value": "{$reads.one.item.kind|words:kind}" },
+        { "label": "今の版", "value": "{$reads.one.item.version}" },
+        { "label": "説明", "value": "{$reads.one.item.summary}", "when": { "path": "$reads.one.item.summary", "empty": false } },
+        { "label": "大きさ", "value": "{$reads.one.item.size_bytes|number} バイト" },
+        { "label": "配り始めた時", "value": "{$reads.one.item.created_at|datetime}" }
+      ]
+    },
+    { "type": "text", "when": { "path": "$reads.one.item.removed", "is": true }, "value": "この物は、もう配っていません。", "tone": "warn" },
+    { "type": "text", "when": { "path": "$reads.one.item.executable", "is": true }, "value": "PC の中で動く物です。入れる前に、中身を読んでください。", "tone": "warn" },
+    {
+      "type": "fold",
+      "title": "中身",
+      "body": [
+        {
+          "type": "custom",
+          "draw": "markdown",
+          "with": { "text": "{$reads.one.item.content}" },
+          "when": { "path": "$reads.one.item.kind", "in": ["skill", "inject"] }
+        },
+        { "type": "text", "when": { "path": "$reads.one.item.kind", "notIn": ["skill", "inject"] }, "value": "{$reads.one.item.content}" }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "版",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.versions",
+          "key": "version",
+          "title": "{version} 版",
+          "badges": [
+            { "value": "今の版", "when": { "path": "version", "is": "{$reads.one.item.version}" }, "tone": "good" },
+            { "value": "消した版", "when": { "path": "removed", "is": true }, "tone": "soft" }
+          ],
+          "lines": ["{created_at|datetime}、{actor|or:Cc}", "{note}"],
+          "body": [
+            {
+              "type": "action",
+              "when": [{ "path": "version", "not": "{$reads.one.item.version}" }, { "path": "removed", "is": false }, { "path": "kind", "not": "rule" }],
+              "label": "この版の中身に戻す",
+              "op": "dictionary.restore",
+              "input": { "kind": "{$props.kind}", "name": "{$props.name}", "version": "{version}", "expected_version": "{$reads.one.item.version}" },
+              "confirm": "「{$props.name}」を {version} 版の中身に戻し、新しい版として全員に配ります。",
+              "done": "戻しました。",
+              "screen": "/dictionary"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

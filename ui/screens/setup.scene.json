@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "setup",
+  "title": "初めの設定",
+  "own": true,
+  "about": "AI の道具を Cc につなぐ時に、1 回だけ行います。",
+  "needs": [{ "part": "setup-guide", "why": "何を、どこに入れるかを見ます。" }, { "part": "setup-powershell", "why": "Windows で文字が壊れるのを防ぎます。" }],
+  "body": [
+    { "type": "part", "part": "setup-guide" },
+    { "type": "section", "title": "Windows の PowerShell を使う時", "body": [{ "type": "part", "part": "setup-powershell" }] },
+    { "type": "fold", "title": "プロジェクトの略号", "body": [{ "type": "part", "part": "project-short-names" }] }
+  ]
+}

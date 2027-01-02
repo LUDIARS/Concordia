@@ -1,0 +1,45 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "fronts",
+  "title": "個人の画面の承認",
+  "about": "ここで確かめた画面だけが、Cc につながります。",
+  "needs": [
+    {
+      "part": "front-connections",
+      "why": "だれが、どの画面でつないでいるかを見ます。"
+    },
+    {
+      "part": "front-list",
+      "why": "確かめた画面だけを承認し、要らない物を止めます。"
+    },
+    {
+      "part": "front-drafts",
+      "why": "個人の画面が出した下書きを、人が見てから採用します。"
+    }
+  ],
+  "own": true,
+  "body": [
+    {
+      "type": "part",
+      "part": "front-connections"
+    },
+    {
+      "type": "part",
+      "part": "front-list"
+    },
+    {
+      "type": "part",
+      "part": "front-register"
+    },
+    {
+      "type": "part",
+      "part": "front-drafts"
+    },
+    {
+      "type": "link",
+      "label": "使っている人と、終わった接続を見る",
+      "go": "front-people"
+    }
+  ]
+}

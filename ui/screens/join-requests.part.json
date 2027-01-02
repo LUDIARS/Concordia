@@ -1,0 +1,66 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "join-requests",
+  "title": "答えを待っている接続の申請",
+  "own": true,
+  "reads": { "joins": { "op": "joins.list" } },
+  "words": { "scope": { "connect": "つなぐことだけ。作業は受け取れず、ほかの拠点や管理の情報も読めません" } },
+  "body": [
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.joins.decides", "is": false }, { "path": "$reads.joins.me", "empty": false }],
+      "value": "認める・断る・取り消すのは、この Cc を最初に Cernere につないだ本人だけができます。今のログインでは、見ることだけができます。",
+      "tone": "warn"
+    },
+    {
+      "type": "section",
+      "title": "答えを待っている申請",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.joins.joins",
+          "key": "id",
+          "where": { "path": "state", "is": "pending" },
+          "empty": "ありません。",
+          "title": "{name}",
+          "lines": [
+            "拠点の名前 {siteId}、{platform|or:機械の種類は不明}、版 {version|or:不明}",
+            "任せる範囲: {scope|words:scope}",
+            { "value": "組織 {$reads.joins.organization}", "when": { "path": "$reads.joins.organization", "empty": false } },
+            "申請 {createdAt|datetime}、期限 {expiresAt|datetime}",
+            { "value": "この拠点はもうつながっています。認めると、前の資格は使えなくなります。", "tone": "warn", "when": { "path": "replaces", "is": true } },
+            { "value": "同じ名前の拠点が、別の方法で登録してあります。この申請は認められません。", "tone": "bad", "when": { "path": "taken", "is": true } }
+          ],
+          "body": [
+            {
+              "type": "form",
+              "when": [{ "path": "$reads.joins.decides", "is": true }, { "path": "taken", "is": false }],
+              "fields": [
+                { "name": "code", "label": "Nexus の側に出ている番号", "input": "text", "required": true, "max": 12, "hint": "この画面には出ません。申請した Nexus の側の表示を見て、打ってください。" }
+              ],
+              "submit": {
+                "label": "認める",
+                "op": "joins.approve",
+                "input": { "id": "{id}" },
+                "look": "main",
+                "confirm": "「{name}」({siteId}) がつなぐことを認めます。\n打った番号: {$input.code}",
+                "done": "認めました。Nexus が自分で受け取って、つなぎ直します。"
+              }
+            },
+            {
+              "type": "action",
+              "when": { "path": "$reads.joins.decides", "is": true },
+              "label": "断る",
+              "op": "joins.deny",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "「{name}」({siteId}) の申請を断ります。つなぐには、もう一度申請が要ります。",
+              "done": "断りました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

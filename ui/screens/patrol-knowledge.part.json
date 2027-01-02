@@ -1,0 +1,67 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-knowledge",
+  "title": "巡回が使う知識の様子",
+  "reads": { "knowledge": { "op": "patrol.knowledge" } },
+  "words": { "kind": { "ludiars": "社内の一覧と仕様書", "revisor": "この 7 日のマージ", "notion": "Notion の記事" }, "scope": { "hq": "本社だけ", "public": "公開してよい" } },
+  "body": [
+    { "type": "action", "label": "全部を取り直す", "op": "patrol.refresh-knowledge", "done": "取り直しを始めました。少し待つと、下の様子が変わります。", "screen": "/rules" },
+    {
+      "type": "list",
+      "from": "$reads.knowledge.sources",
+      "key": "kind",
+      "title": "{kind|words:kind}",
+      "empty": "知識を取る所はありません。",
+      "badges": [
+        { "value": "取り込み中", "when": { "path": "running", "is": true }, "tone": "accent" },
+        { "value": "設定がまだ", "when": { "path": "configured", "is": false }, "tone": "warn" }
+      ],
+      "lines": [
+        "最後に取れた時 {last_success_at|seconds|datetime|or:まだ無い}",
+        { "value": "最後の失敗 {last_error}", "when": { "path": "last_error", "empty": false }, "tone": "bad" }
+      ],
+      "body": [
+        {
+          "type": "table",
+          "from": "counts",
+          "key": "doc_type",
+          "empty": "まだ 1 件もありません。",
+          "columns": [
+            { "label": "種類", "value": "{doc_type}" },
+            { "label": "見せてよい範囲", "value": "{scope|words:scope}" },
+            { "label": "文書", "value": "{docs}" },
+            { "label": "切り分けた数", "value": "{chunks}" }
+          ]
+        },
+        {
+          "type": "action",
+          "label": "取り直す",
+          "op": "patrol.refresh-knowledge",
+          "input": { "kinds": ["{kind}"] },
+          "done": "取り直しを始めました。",
+          "screen": "/rules"
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "Notion の元の頁",
+      "when": { "path": "$reads.knowledge.notion_roots", "empty": false },
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.knowledge.notion_roots",
+          "key": "root_id",
+          "title": "{title??root_id}",
+          "badges": [{ "value": "まとめあり", "when": { "path": "has_summary", "is": true }, "tone": "good" }],
+          "lines": [
+            "{pages} 頁、除いた頁 {excluded}、読み取り待ち {pending_analyses}",
+            "最後に取れた時 {last_success_at|seconds|datetime|or:まだ無い}",
+            { "value": "最後の失敗 {last_error}", "when": { "path": "last_error", "empty": false }, "tone": "bad" }
+          ]
+        }
+      ]
+    }
+  ]
+}

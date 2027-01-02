@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-run-answer-text",
+  "title": "答えの文を、ただの文字で見せる",
+  "about": "答えは AI が書いた物なので、見出しやリンクとして動かさず、文字のまま出す。",
+  "props": { "answer": { "type": "object" } },
+  "body": [{ "type": "text", "value": "{$props.answer.text|or:答えは空でした。}" }]
+}

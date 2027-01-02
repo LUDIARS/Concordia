@@ -1,0 +1,60 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "skill-record",
+  "title": "1 つのスキルの今の記録と、これまで",
+  "own": true,
+  "props": { "repo": { "type": "text" }, "skill": { "type": "text" } },
+  "reads": { "skills": { "op": "skills.history", "input": { "repo_path": "{$props.repo}", "skill_name": "{$props.skill}" } } },
+  "words": { "from": { "setup": "初めに入れた時", "self-update": "AI が自分で直した時", "external": "外から来た時", "hook": "フックが見つけた時" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.skills.history",
+      "key": "id",
+      "limit": 1,
+      "empty": "この記録はありません。",
+      "title": "{skill_name}",
+      "badges": [
+        { "value": "危なさ {poison_score}", "tone": [{ "when": { "path": "poison_reasons", "empty": false }, "value": "warn" }, "good"] },
+        { "value": "育ち {growth_score}", "tone": "accent" }
+      ],
+      "lines": ["{repo_path}", { "value": "{repo_origin}", "when": { "path": "repo_origin", "empty": false } }],
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "記録した時刻", "value": "{ts|seconds|datetime}" },
+            { "label": "大きさ", "value": "{size_bytes|number} バイト" },
+            { "label": "行", "value": "{line_count}" },
+            { "label": "見出し", "value": "{section_count}" },
+            { "label": "記録したきっかけ", "value": "{source|words:from}" },
+            { "label": "中身の印", "value": "{content_hash|truncate:12}" }
+          ]
+        },
+        { "type": "text", "value": "危ない所: {poison_reasons|join|or:ありません}" },
+        { "type": "text", "value": "前から変わった所: {growth_notes|join|or:ありません}" },
+        { "type": "fold", "title": "中身の書き出し", "body": [{ "type": "text", "value": "{content_preview}" }] }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "これまでの記録",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.skills.history",
+          "key": "id",
+          "limit": 50,
+          "columns": [
+            { "label": "時刻", "value": "{ts|seconds|datetime}" },
+            { "label": "中身の印", "value": "{content_hash|truncate:8}" },
+            { "label": "危なさ", "value": "{poison_score}" },
+            { "label": "育ち", "value": "{growth_score}" },
+            { "label": "バイト", "value": "{size_bytes|number}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

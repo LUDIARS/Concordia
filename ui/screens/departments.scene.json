@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "departments",
+  "title": "部署",
+  "about": "会社の中でセッションを束ね、起動の既定・見せる物・ルールを部署ごとに分けます。",
+  "needs": [
+    { "part": "company-pick", "why": "本社か、どの子会社の部署を見るかを決めます。" },
+    { "part": "department-list", "why": "会社の部署と、廃止した部署を見ます。" },
+    { "part": "department-create", "why": "足りない部署を作ります。" }
+  ],
+  "own": true,
+  "state": { "company": "" },
+  "body": [
+    {
+      "type": "part",
+      "part": "company-pick",
+      "with": { "now": "{$state.company}" },
+      "on": { "pick": { "go": "departments", "with": { "company": "{$event.company}" } } }
+    },
+    { "type": "part", "part": "department-list", "with": { "company": "{$state.company}" }, "on": { "open": { "go": "department", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "department-create", "with": { "company": "{$state.company}" }, "on": { "made": { "go": "department", "with": { "id": "{$event.id}" } } } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/departments" }] }
+  ]
+}

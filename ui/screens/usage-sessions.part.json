@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "usage-sessions",
+  "title": "動いている走行ごとの使用量",
+  "reads": { "usage": { "op": "usage.overview" } },
+  "words": { "provider": { "claude-code": "Claude", "codex-cli": "Codex", "antigravity-cli": "Gemini", "grok-cli": "Grok" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "動いている走行",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.usage.channels",
+          "key": "sessionId",
+          "empty": "動いている走行はありません。",
+          "columns": [
+            { "label": "走行", "value": "{sessionId|truncate:16}" },
+            { "label": "AI", "value": "{provider|words:provider}" },
+            { "label": "使ったトークン", "value": "{costTokens|number|or:不明}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "cloud-aws",
+ "title": "AWS での実行",
+ "about": "AWS の実行先で計算を動かします。C++ 版の Cc は作業のセッションを持たないので、ここは動きません。登録したワークフローの仕事は「頼んだ仕事」で見られます。",
+ "address": "/ui#cloud-aws",
+ "menu": false,
+ "own": true,
+ "state": {"session":""},
+ "needs": [{"part":"aws-targets","why":"送り先と長さの上限を見てから始めます。"},{"part":"aws-runs","why":"費用がかかり続けないように、資源が空いたかを見ます。"}],
+ "parts": ["aws-proposals","aws-runs","aws-targets","cloud-session"],
+ "reads": [
+  {
+   "op": "sessions.list",
+   "level": "read",
+   "about": "動いている・途絶えた・終わった走行",
+   "input": {},
+   "output": {
+    "active": {"type":"array","text":"並び","required":true},
+    "active[].id": {"type":"string","text":"文字","required":true},
+    "active[].metadata.project": {"type":"string","text":"文字","required":false},
+    "active[].provider": {"type":"string","text":"文字","required":true},
+    "active[].repo_path": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"nexus_unavailable":"この Cc は、拠点の Nexus からの報告を受けていません。"},
+   "parts": ["cloud-session"]
+  },
+  {
+   "op": "cloud-aws.proposals",
+   "level": "read",
+   "about": "道具が出した、AWS の開始の案",
+   "planned": {"route":"GET /v1/delegation/cloud/aws/proposals","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "proposals[].attemptId": {"type":"string","text":"文字","required":true},
+    "proposals[].deadline": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "proposals[].evidence.destination": {"type":"string","text":"文字","required":true},
+    "proposals[].expiresAt": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "proposals[].inputs[].name": {"type":"string","text":"文字","required":true},
+    "proposals[].inputs[].value": {"type":"string","text":"文字","required":true},
+    "proposals[].runner": {"type":"string","text":"文字","required":true},
+    "proposals[].targetId": {"type":"string","text":"文字","required":true},
+    "proposals[].taskReference": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["案はありません。","入れる値はありません。"],
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。"},
+   "note": "Node 版は inputs を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。",
+   "parts": ["aws-proposals"]
+  },
+  {
+   "op": "cloud-aws.targets",
+   "level": "read",
+   "about": "AWS の実行先と、動かせる物",
+   "planned": {"route":"GET /v1/delegation/cloud/aws/targets","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "targets[].id": {"type":"string","text":"文字","required":true},
+    "targets[].kind": {"type":"string","enum":["ec2","fargate"],"text":"`ec2` `fargate`","required":true},
+    "targets[].name": {"type":"string","text":"文字","required":true},
+    "targets[].runners[].destination": {"type":"string","text":"文字","required":true},
+    "targets[].runners[].id": {"type":"string","text":"文字","required":true},
+    "targets[].runners[].inputKeys": {"type":"array","text":"文字の並び","required":true},
+    "targets[].runners[].maxSeconds": {"type":"integer","text":"整数","required":true},
+    "targets[].runners[].ready": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["登録した実行先はありません。","動かせる物はありません。"],
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。"},
+   "parts": ["aws-targets"]
+  },
+  {
+   "op": "cloud-aws.runs",
+   "level": "read",
+   "about": "AWS で動かした仕事",
+   "planned": {"route":"GET /v1/delegation/cloud/aws/runs","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "runs[].artifactCollectionConfigured": {"type":"boolean","text":"真偽","required":true},
+    "runs[].artifactVerification": {"type":["array","null"],"text":"並び (空あり)","required":true},
+    "runs[].artifactVerification[].name": {"type":"string","text":"文字","required":true},
+    "runs[].artifactVerification[].sha256": {"type":"string","text":"文字","required":true},
+    "runs[].artifactVerification[].uri": {"type":"string","text":"文字","required":true},
+    "runs[].attemptId": {"type":"string","text":"文字","required":true},
+    "runs[].deadline": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "runs[].exitCode": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "runs[].issue": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].providerState": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].providerTerminal": {"type":"string","enum":["unknown","running","succeeded","failed","cancelled"],"text":"`unknown` `running` `succeeded` `failed` `cancelled`","required":true},
+    "runs[].qualityAcceptance": {"type":"string","enum":["pending","accepted","rejected"],"text":"`pending` `accepted` `rejected`","required":true},
+    "runs[].receipt.operationId": {"type":"string","text":"文字","required":false},
+    "runs[].resourceRelease": {"type":"string","text":"文字","required":true},
+    "runs[].runner": {"type":"string","text":"文字","required":true},
+    "runs[].stopProgress": {"type":"string","enum":["none","requested","confirmed"],"text":"`none` `requested` `confirmed`","required":true},
+    "runs[].submission": {
+     "type": "string",
+     "enum": ["unknown","queued","submitting","accepted","rejected","discarded","refused"],
+     "text": "`unknown` `queued` `submitting` `accepted` `rejected` `discarded` `refused`",
+     "required": true
+    },
+    "runs[].targetId": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["まだありません。"],
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。"},
+   "parts": ["aws-runs"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "cloud-aws.accept",
+   "level": "human",
+   "about": "道具が出した開始の案を認めて、AWS で動かす",
+   "planned": {"route":"POST /v1/delegation/cloud/aws/runs","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {
+    "session_id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "proposalId": {"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]},
+    "ownerApproved": {"type":"boolean","required":true,"from":["true"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。","cloud_aws_proposal_expired":"この案は、使える時刻を過ぎています。"},
+   "note": "Node 版は案の中身を全部送り返す。口が持っている案を番号で指す形にする。",
+   "parts": ["aws-proposals"]
+  },
+  {
+   "op": "cloud-aws.start",
+   "level": "human",
+   "about": "AWS で動かす",
+   "planned": {"route":"POST /v1/delegation/cloud/aws/runs","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {
+    "taskReference": {"type":"string","maxLength":200,"required":true,"from":["入力欄「Actio のタスク」"]},
+    "seconds": {"type":"integer","required":true,"from":["入力欄「動かす長さ (秒)」"]},
+    "ownerApproved": {"type":"boolean","required":true,"from":["入力欄「公開してよいコードと、秘密でないデータだけを、上の送り先で動かす」"]},
+    "session_id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "targetId": {"type":"string","maxLength":100,"required":true,"from":["{$up.id}"]},
+    "runner": {"type":"string","maxLength":100,"required":true,"from":["{id}"]},
+    "evidence": {
+     "type": "object",
+     "properties": {"code":{"type":"string","enum":["public"]},"data":{"type":"string","enum":["non_confidential"]},"destination":{"type":"string","maxLength":100}},
+     "required": true,
+     "from": ["{\"code\":\"public\",\"data\":\"non_confidential\",\"destination\":\"{destination}\"}"]
+    }
+   },
+   "confirm": true,
+   "output": {"attemptId":{"type":"string","text":"文字","required":true}},
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "note": "Node 版は依頼の番号 (attemptId) を画面が作って送る。宣言の画面は番号を作れないので、口が決めて返す。送り直しは、画面の口の requestId で 1 度だけにする。期限も、時刻ではなく長さ (seconds) で受ける。動かす物が入力を求める時は、欄の名前が決まらないので、この形では送れない。",
+   "parts": ["aws-targets"]
+  },
+  {
+   "op": "cloud-aws.stop",
+   "level": "human",
+   "about": "AWS の実行を止めるように頼む",
+   "planned": {"route":"POST /v1/delegation/cloud/aws/runs/:id/stop","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},"id":{"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["aws-runs"]
+  },
+  {
+   "op": "cloud-aws.collect",
+   "level": "human",
+   "about": "Drive に置いた成果を確かめる",
+   "planned": {"route":"POST /v1/delegation/cloud/aws/runs/:id/collect","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},"id":{"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["aws-runs"]
+  },
+  {
+   "op": "cloud-aws.quality",
+   "level": "human",
+   "about": "AWS の成果を、合格か不合格に決める",
+   "planned": {"route":"POST /v1/delegation/cloud/aws/runs/:id/quality","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {
+    "session_id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "id": {"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]},
+    "quality": {"type":"string","enum":["accepted","rejected"],"required":true,"from":["accepted","rejected"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"cloud_aws_owner_required":"本人だけができます。","cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["aws-runs"]
+  }
+ ],
+ "links": ["#cloud-aws","#cloud-colab","#cloud-work"]
+}

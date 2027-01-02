@@ -1,0 +1,24 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "checksheet",
+  "title": "確認チェックシート",
+  "about": "朝の棚卸しが見つけた、人の確認を待つタスクです。",
+  "needs": [{ "part": "checksheet-day", "why": "その日に人が確かめる物が、どのプロジェクトにあるかを見ます。" }, { "part": "checksheet-items", "why": "動いたかどうかを人が確かめて、結果を残します。" }],
+  "own": true,
+  "state": { "date": "", "project": "" },
+  "body": [
+    {
+      "type": "part",
+      "part": "checksheet-day",
+      "with": { "date": "{$state.date}", "project": "{$state.project}" },
+      "on": { "pick": { "go": "checksheet", "with": { "date": "{$event.date}", "project": "{$event.project}" } } }
+    },
+    {
+      "type": "part",
+      "when": [{ "path": "$state.project", "empty": false }, { "path": "$state.date", "empty": false }],
+      "part": "checksheet-items",
+      "with": { "date": "{$state.date}", "project": "{$state.project}" }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "operation-board",
+  "title": "審査と子の様子",
+  "about": "離れた機械から届いた様子です。全部のプロジェクトを運営する人だけが見られます。",
+  "own": true,
+  "needs": [{ "part": "review-board", "why": "離れた機械の審査で、人の手が要る物を見つけます。" }, { "part": "worker-board", "why": "どの子が、どの AI を使えるかを見ます。" }],
+  "body": [
+    { "type": "link", "label": "運営へ戻る", "go": "operations" },
+    { "type": "part", "part": "review-board" },
+    { "type": "part", "part": "worker-board" },
+    { "type": "fold", "title": "頼める相手", "body": [{ "type": "part", "part": "operation-services" }] }
+  ]
+}

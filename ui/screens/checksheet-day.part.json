@@ -1,0 +1,44 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "checksheet-day",
+  "title": "確認チェックシートの 1 日分",
+  "own": true,
+  "props": { "date": { "type": "text", "default": "" }, "project": { "type": "text", "default": "" } },
+  "emits": { "pick": ["date", "project"] },
+  "reads": { "day": { "op": "checksheet.get", "input": { "date": "{$props.date}" } } },
+  "words": { "readFailure": { "timeout": "読むのに時間がかかり過ぎました。", "unavailable": "読めませんでした。" } },
+  "body": [
+    { "type": "text", "when": { "path": "$reads.day.sheet", "empty": false }, "value": "{$reads.day.sheet.date} (日本時間)" },
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.day.sheet", "empty": true }, { "path": "$reads.day", "empty": false }],
+      "value": "棚卸しの記録がありません。",
+      "tone": "soft"
+    },
+    { "type": "text", "when": { "path": "$reads.day.sheet.status", "is": "scanning" }, "value": "棚卸しの途中です。", "tone": "soft" },
+    { "type": "text", "when": { "path": "$reads.day.sheet.status", "is": "interrupted" }, "value": "棚卸しが途中で止まりました。結果を確かめられません。", "tone": "warn" },
+    { "type": "text", "when": { "path": "$reads.day.sheet.discoveryFailed", "is": true }, "value": "プロジェクトの一覧を読めなかったので、確かめる物の数は分かりません。", "tone": "warn" },
+    {
+      "type": "list",
+      "when": [{ "path": "$reads.day.sheet.status", "is": "ready" }, { "path": "$reads.day.sheet.discoveryFailed", "is": false }],
+      "from": "$reads.day.sheet.projects",
+      "key": "id",
+      "empty": "確かめる物はありません。",
+      "title": "{name}",
+      "badges": [{ "value": "見ている", "tone": "accent", "when": { "path": "id", "is": "{$props.project}" } }],
+      "lines": [
+        { "value": "確かめる物 {total} 件、受付済み {queued} 件、結果が分からない物 {unknown} 件", "when": { "path": "error", "empty": true } },
+        { "value": "{error|words:readFailure}", "tone": "warn", "when": { "path": "error", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "link",
+          "when": [{ "path": "error", "empty": true }, { "path": "total", "not": 0 }],
+          "label": "この分を確かめる",
+          "emit": { "event": "pick", "with": { "date": "{$reads.day.sheet.date}", "project": "{id}" } }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "instruction-list",
+  "title": "外部エージェントへの指令",
+  "own": true,
+  "reads": { "sent": { "op": "agent-instructions.history", "input": { "agent": "{$state.agent}", "status": "{$state.status}", "limit": 50 } } },
+  "state": { "agent": "", "status": "" },
+  "words": {
+    "agent": { "dots": "dots", "duet": "Duet", "muse": "Muse", "grok": "Grok", "gemini": "Gemini" },
+    "instruction": { "pending": "配信待ち", "acked": "受領済み", "done": "完了", "failed": "失敗" },
+    "instructionTone": { "pending": "soft", "acked": "warn", "done": "good", "failed": "bad" },
+    "relaySave": { "pending": "待っている (やり直し中)", "saved": "済んだ", "failed": "できなかった", "skipped": "しない" },
+    "relayAnnounce": { "pending": "待っている", "announcing": "告知している", "delivered": "届いた", "failed": "できなかった", "skipped": "しない" },
+    "tabula": { "posted": "出した", "failed": "出せなかった" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "agent",
+          "label": "宛先",
+          "all": "すべて",
+          "options": [
+            { "value": "dots", "label": "dots" },
+            { "value": "duet", "label": "Duet" },
+            { "value": "muse", "label": "Muse" },
+            { "value": "grok", "label": "Grok" },
+            { "value": "gemini", "label": "Gemini" }
+          ]
+        },
+        {
+          "type": "filter",
+          "state": "status",
+          "label": "状態",
+          "all": "すべて",
+          "options": [
+            { "value": "pending", "label": "配信待ち" },
+            { "value": "acked", "label": "受領済み" },
+            { "value": "done", "label": "完了" },
+            { "value": "failed", "label": "失敗" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.sent.instructions",
+      "key": "id",
+      "empty": "指令はまだありません。",
+      "title": "{title}",
+      "badges": [{ "value": "{agent|words:agent}" }, { "value": "{status|words:instruction}", "tone": "{status|words:instructionTone}" }],
+      "lines": [
+        "種類 {type}、番号 {id}",
+        "出した時刻 {createdAt|datetime}、受領 {ackedAt|datetime|or:まだ}、完了 {finishedAt|datetime|or:まだ}",
+        { "value": "回答: {resultSummary}", "when": { "path": "resultSummary", "empty": false } },
+        { "value": "送り直し {delivery.sends} 回 (上限 {delivery.maxSends} 回)、最後は {delivery.lastSentAt|datetime}", "when": { "path": "delivery", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "fold",
+          "title": "本文と回答の全部",
+          "body": [
+            { "type": "section", "title": "本文", "body": [{ "type": "text", "value": "{body}" }] },
+            { "type": "section", "title": "渡した値", "body": [{ "type": "text", "value": "{params|json}" }] },
+            { "type": "section", "title": "回答の要約", "body": [{ "type": "text", "value": "{resultSummary|or:まだありません。}" }] },
+            {
+              "type": "section",
+              "when": { "path": "resultDetail", "empty": false },
+              "title": "回答の詳細",
+              "body": [{ "type": "text", "value": "{resultDetail|json}" }]
+            },
+            {
+              "type": "section",
+              "when": { "path": "relay", "empty": false },
+              "title": "結果の保存と告知",
+              "body": [
+                { "type": "text", "value": "保存: {relay.voluptasState|words:relaySave} {relay.voluptasId}" },
+                { "type": "text", "when": { "path": "relay.attempts", "not": 0 }, "value": "試した回数 {relay.attempts} 回" },
+                { "type": "text", "value": "告知: {relay.announceState|words:relayAnnounce}" },
+                { "type": "text", "when": { "path": "relay.announce.duplicate", "is": true }, "value": "同じ物をもう受け付けていました。" },
+                { "type": "text", "when": { "path": "relay.announce.unconfigured", "is": true }, "value": "宛先が決まっていません。" },
+                {
+                  "type": "text",
+                  "when": { "path": "relay.announce", "empty": false },
+                  "value": "届いた {relay.announce.delivered} 件、届かなかった {relay.announce.failed} 件"
+                },
+                { "type": "text", "when": { "path": "relay.announce.tabula", "empty": false }, "value": "Tabula へは {relay.announce.tabula|words:tabula}" },
+                { "type": "text", "when": { "path": "relay.error", "empty": false }, "value": "わけ: {relay.error}", "tone": "bad" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

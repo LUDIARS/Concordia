@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-jobs",
+  "title": "定期実行",
+  "own": true,
+  "about": "決まった時刻に、外の AI に頼む仕事です。C++ 版の Cc は委託を持たないので、委託の型は替えられません。",
+  "needs": [{ "part": "job-list", "why": "どの仕事を、だれに頼むかを決めます。" }, { "part": "job-limit", "why": "返事が無い時に、いつまで待つかを決めます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "job-list" },
+    { "type": "section", "title": "待つ時間", "body": [{ "type": "part", "part": "job-limit" }] }
+  ]
+}

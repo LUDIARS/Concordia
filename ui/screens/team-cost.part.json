@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-cost",
+  "title": "チームの使用量の移り変わり",
+  "props": { "id": { "type": "text", "about": "チームの ID" } },
+  "reads": { "cost": { "op": "teams.cost", "input": { "id": "{$props.id}", "bucket": 3600 } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "使用量",
+      "body": [
+        {
+          "type": "custom",
+          "when": { "path": "$reads.cost.points", "empty": false },
+          "draw": "lines",
+          "with": { "rows": "{$reads.cost.points}", "time": "at", "value": "cost_tokens", "unit": " トークン", "label": "1 時間ごとの使用量" }
+        },
+        {
+          "type": "table",
+          "from": "$reads.cost.points",
+          "key": "at",
+          "sort": [{ "by": "at", "down": true }],
+          "limit": 24,
+          "empty": "使用量の記録はまだありません。",
+          "columns": [{ "label": "時刻", "value": "{at|datetime}" }, { "label": "使用量 (トークン)", "value": "{cost_tokens|number}" }]
+        }
+      ]
+    }
+  ]
+}

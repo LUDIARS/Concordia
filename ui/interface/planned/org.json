@@ -1,0 +1,658 @@
+{
+  "teams.numbers": {
+    "level": "read",
+    "about": "チームごとの、目標・進行中の目標・動いているセッション・今日の使用量の数",
+    "output": {
+      "teams": [
+        {
+          "id": "text",
+          "name": "text",
+          "goal_count": "integer",
+          "active_case_count": "integer",
+          "active_session_count": "integer",
+          "today_cost_tokens": "integer"
+        }
+      ]
+    },
+    "errors": [],
+    "route": "GET /v1/teams/numbers",
+    "why": "動いているセッションと使用量は、Cc が起こしたセッションの記録から数えていた。C++ 版の Cc はセッションを起こさないので、数える元が無い。"
+  },
+  "teams.cost": {
+    "level": "read",
+    "about": "チームの使用量の移り変わり。1 時間ごと、7 日分",
+    "input": {
+      "id": "text",
+      "since?": "sec",
+      "bucket?": "integer"
+    },
+    "output": {
+      "team_id": "text",
+      "points": [
+        {
+          "at": "ms",
+          "cost_tokens": "integer"
+        }
+      ]
+    },
+    "errors": [
+      "not_found"
+    ],
+    "route": "GET /v1/teams/:id/cost",
+    "why": "C++ 版の Cc にも口はあるが、数える元 (Cc が起こしたセッションの記録) が無いので、いつも断る。",
+    "note": "今の TS 版は、時刻を秒の ts で返す。線の図はミリ秒を読むので、作る時は at にミリ秒で返す。"
+  },
+  "teams.sessions": {
+    "level": "read",
+    "about": "チームのセッション",
+    "input": {
+      "team_id": "text",
+      "limit?": "integer"
+    },
+    "output": {
+      "sessions": [
+        {
+          "id": "text",
+          "status": "=active|lost|ended",
+          "provider": "text",
+          "branch": "text?",
+          "current_task": "text?",
+          "started_at": "sec"
+        }
+      ]
+    },
+    "errors": [],
+    "route": "GET /v1/sessions?team_id=",
+    "why": "Cc が起こしたセッションの台帳は C++ 版に無く、この口はいつも空を返す。Nexus から届く走行には、チームの欄がまだ無い。"
+  },
+  "subsidiaries.start": {
+    "level": "human",
+    "about": "子会社の Bot を起こす",
+    "input": {
+      "id": "text"
+    },
+    "output": {
+      "ok": "flag",
+      "status": "text",
+      "error?": "text"
+    },
+    "errors": [
+      "admin_token_required"
+    ],
+    "route": "POST /v1/subsidiaries/:id/start",
+    "why": "子会社の Bot は、依頼からセッションを起こすための物で、C++ 版の Cc は動かさない決まりである。今の口は、いつも断るだけである。"
+  },
+  "subsidiaries.stop": {
+    "level": "human",
+    "about": "子会社の Bot を止める",
+    "input": {
+      "id": "text"
+    },
+    "output": {
+      "ok": "flag",
+      "status": "text",
+      "error?": "text"
+    },
+    "errors": [
+      "admin_token_required"
+    ],
+    "route": "POST /v1/subsidiaries/:id/stop",
+    "why": "子会社の Bot は、依頼からセッションを起こすための物で、C++ 版の Cc は動かさない決まりである。今の口は、いつも断るだけである。"
+  },
+  "subsidiaries.restart": {
+    "level": "human",
+    "about": "子会社の Bot を起こし直す",
+    "input": {
+      "id": "text"
+    },
+    "output": {
+      "ok": "flag",
+      "status": "text",
+      "error?": "text"
+    },
+    "errors": [
+      "admin_token_required"
+    ],
+    "route": "POST /v1/subsidiaries/:id/restart",
+    "why": "子会社の Bot は、依頼からセッションを起こすための物で、C++ 版の Cc は動かさない決まりである。今の口は、いつも断るだけである。"
+  },
+  "subsidiaries.task-templates": {
+    "level": "read",
+    "about": "写しの元にできる委託のテンプレート",
+    "output": {
+      "templates": [
+        {
+          "call_name": "text",
+          "title": "text"
+        }
+      ]
+    },
+    "errors": [],
+    "route": "GET /v1/delegation/templates",
+    "why": "委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"
+  },
+  "subsidiaries.copy-task": {
+    "level": "human",
+    "about": "委託のテンプレートを、子会社の物として写す",
+    "input": {
+      "id": "text",
+      "call_name": "text:200",
+      "as_call_name?": "text:200",
+      "is_default?": "flag"
+    },
+    "output": {
+      "delegation": {
+        "call_name": "text"
+      }
+    },
+    "errors": [
+      "admin_token_required",
+      "not_found",
+      "template_not_found"
+    ],
+    "route": "POST /v1/subsidiaries/:id/delegations/clone",
+    "why": "委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"
+  },
+  "subsidiaries.put-task": {
+    "level": "human",
+    "about": "子会社の委託を足す・書き直す",
+    "input": {
+      "id": "text",
+      "call_name": "text:200",
+      "target_provider": "=claude|codex|codex-sdk|gemini|agy|grok|gemma4-12",
+      "title?": "text:200",
+      "description?": "text:2000",
+      "model?": "text:200",
+      "prompt_template?": "text:50000",
+      "default_cwd?": "text:1000",
+      "project?": "text:120",
+      "emoji?": "text:20"
+    },
+    "output": {
+      "delegation": {
+        "call_name": "text"
+      }
+    },
+    "errors": [
+      "admin_token_required",
+      "not_found",
+      "invalid_call_name",
+      "invalid_body"
+    ],
+    "route": "PUT /v1/subsidiaries/:id/delegations/:call_name",
+    "why": "委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"
+  },
+  "subsidiaries.set-default-task": {
+    "level": "human",
+    "about": "子会社の既定の委託を決める",
+    "input": {
+      "id": "text",
+      "call_name": "text:200"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "admin_token_required",
+      "not_found",
+      "delegation_not_found"
+    ],
+    "route": "POST /v1/subsidiaries/:id/delegations/:call_name/default",
+    "why": "委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"
+  },
+  "subsidiaries.remove-task": {
+    "level": "human",
+    "about": "子会社の委託を消す",
+    "input": {
+      "id": "text",
+      "call_name": "text:200"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "admin_token_required",
+      "not_found"
+    ],
+    "route": "DELETE /v1/subsidiaries/:id/delegations/:call_name",
+    "why": "委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"
+  },
+  "budget.companies": {
+    "level": "human",
+    "about": "会社ごとの AI の上限と使った分",
+    "output": {
+      "companies": [
+        {
+          "company_id": "text",
+          "name": "text",
+          "head_office": "flag",
+          "required_missing": "flag",
+          "config": {
+            "?": true,
+            "day": {
+              "usd": "number?",
+              "turns": "integer?"
+            },
+            "month": {
+              "usd": "number?",
+              "turns": "integer?"
+            },
+            "session": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "verified_person": {
+              "?": true,
+              "day": {
+                "usd": "number?",
+                "turns": "integer?"
+              },
+              "month": {
+                "usd": "number?",
+                "turns": "integer?"
+              }
+            },
+            "newcomer_person": {
+              "?": true,
+              "day": {
+                "usd": "number?",
+                "turns": "integer?"
+              },
+              "month": {
+                "usd": "number?",
+                "turns": "integer?"
+              }
+            },
+            "max_sessions": "integer?",
+            "max_sessions_per_person": "integer?",
+            "max_new_requesters_per_day": "integer?"
+          },
+          "usage": {
+            "day": {
+              "settled": {
+                "usd": "number",
+                "turns": "integer"
+              },
+              "reserved": {
+                "usd": "number",
+                "turns": "integer"
+              }
+            },
+            "month": {
+              "settled": {
+                "usd": "number",
+                "turns": "integer"
+              },
+              "reserved": {
+                "usd": "number",
+                "turns": "integer"
+              }
+            }
+          },
+          "sessions": {
+            "active": "integer",
+            "max": "integer?",
+            "max_per_person": "integer?",
+            "reached": "flag"
+          }
+        }
+      ]
+    },
+    "errors": [
+      "admin_token_required"
+    ],
+    "route": "GET /v1/admin/budgets/companies",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.set-company": {
+    "level": "human",
+    "about": "会社の上限と、その会社の人の既定を変える",
+    "input": {
+      "company_id": "text",
+      "day": {
+        "usd": "number?",
+        "turns": "integer?"
+      },
+      "month": {
+        "usd": "number?",
+        "turns": "integer?"
+      },
+      "session": {
+        "usd": "number?",
+        "turns": "integer?"
+      },
+      "verified_person": {
+        "day": {
+          "usd": "number?",
+          "turns": "integer?"
+        },
+        "month": {
+          "usd": "number?",
+          "turns": "integer?"
+        }
+      },
+      "newcomer_person": {
+        "day": {
+          "usd": "number?",
+          "turns": "integer?"
+        },
+        "month": {
+          "usd": "number?",
+          "turns": "integer?"
+        }
+      },
+      "max_sessions?": "integer?",
+      "max_sessions_per_person?": "integer?",
+      "max_new_requesters_per_day?": "integer?",
+      "reason?": "text:500"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "admin_token_required",
+      "invalid_config"
+    ],
+    "route": "PUT /v1/admin/budgets/companies/:company_id",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.people": {
+    "level": "human",
+    "about": "依頼者ごとの AI の上限と使った分",
+    "input": {
+      "company_id?": "text",
+      "limit?": "integer",
+      "offset?": "integer"
+    },
+    "output": {
+      "people": [
+        {
+          "id": "text",
+          "company_id": "text",
+          "company_name": "text",
+          "display_name": "text",
+          "verified": "flag",
+          "link_count": "integer",
+          "last_used_at": "ms?",
+          "override": {
+            "?": true,
+            "day": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "month": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "session": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            }
+          },
+          "limits": {
+            "day": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "month": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "session": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            }
+          },
+          "usage": {
+            "day": {
+              "settled": {
+                "usd": "number",
+                "turns": "integer"
+              },
+              "reserved": {
+                "usd": "number",
+                "turns": "integer"
+              }
+            },
+            "month": {
+              "settled": {
+                "usd": "number",
+                "turns": "integer"
+              },
+              "reserved": {
+                "usd": "number",
+                "turns": "integer"
+              }
+            }
+          },
+          "tell": "text"
+        }
+      ],
+      "total": "integer",
+      "limit": "integer",
+      "offset": "integer"
+    },
+    "errors": [
+      "admin_token_required"
+    ],
+    "route": "GET /v1/admin/budgets/people",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。",
+    "note": "tell は、本人へ伝える文 (割合だけで、金額は入れない)。今は画面が計算しているが、宣言は計算を書けないので、口が返す。"
+  },
+  "budget.find-person": {
+    "level": "human",
+    "about": "Discord か Slack の ID で依頼者を探す。ID はどこにも残さない",
+    "input": {
+      "platform": "=discord|slack",
+      "requester_id": "text:64"
+    },
+    "output": {
+      "people": [
+        {
+          "id": "text",
+          "company_id": "text",
+          "company_name": "text",
+          "display_name": "text",
+          "verified": "flag",
+          "link_count": "integer",
+          "last_used_at": "ms?",
+          "override": {
+            "?": true,
+            "day": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "month": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "session": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            }
+          },
+          "limits": {
+            "day": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "month": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            },
+            "session": {
+              "usd": "number?",
+              "turns": "integer?",
+              "?": true
+            }
+          },
+          "usage": {
+            "day": {
+              "settled": {
+                "usd": "number",
+                "turns": "integer"
+              },
+              "reserved": {
+                "usd": "number",
+                "turns": "integer"
+              }
+            },
+            "month": {
+              "settled": {
+                "usd": "number",
+                "turns": "integer"
+              },
+              "reserved": {
+                "usd": "number",
+                "turns": "integer"
+              }
+            }
+          },
+          "tell": "text"
+        }
+      ],
+      "missing_versions": [
+        "integer"
+      ]
+    },
+    "errors": [
+      "admin_token_required"
+    ],
+    "route": "POST /v1/admin/budgets/people/lookup",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.set-person": {
+    "level": "human",
+    "about": "依頼者の上書きの上限・確認済みの印・表示名を変える。override は {day, month, session} か空で、中はどれも {usd, turns}",
+    "input": {
+      "id": "text",
+      "override?": "any",
+      "verified?": "flag",
+      "display_name?": "text:100",
+      "reason?": "text:500"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "admin_token_required",
+      "person_not_found"
+    ],
+    "route": "PUT /v1/admin/budgets/people/:id/limits",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.merge-people": {
+    "level": "human",
+    "about": "同じ人の 2 つの行を 1 つにまとめる",
+    "input": {
+      "from": "text",
+      "into": "text",
+      "reason?": "text:500"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "admin_token_required",
+      "person_not_found"
+    ],
+    "route": "POST /v1/admin/budgets/people/merge",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.person-links": {
+    "level": "human",
+    "about": "依頼者にひも付いた入口と鍵の版。ID は出ない",
+    "input": {
+      "id": "text"
+    },
+    "output": {
+      "links": [
+        {
+          "id": "text",
+          "platform": "=discord|slack",
+          "key_version": "integer",
+          "created_at": "ms"
+        }
+      ]
+    },
+    "errors": [
+      "admin_token_required",
+      "person_not_found"
+    ],
+    "route": "GET /v1/admin/budgets/people/:id/links",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.split-link": {
+    "level": "human",
+    "about": "ひも付けを 1 つ、新しい行へ分ける",
+    "input": {
+      "id": "text",
+      "link_id": "text",
+      "reason?": "text:500"
+    },
+    "output": {
+      "ok": "flag",
+      "person_id": "text"
+    },
+    "errors": [
+      "admin_token_required",
+      "person_not_found"
+    ],
+    "route": "POST /v1/admin/budgets/people/:id/links/:link_id/split",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.keys": {
+    "level": "human",
+    "about": "依頼者の ID を隠す鍵の版の一覧。鍵の値は出ない",
+    "output": {
+      "keys": [
+        {
+          "version": "integer",
+          "state": "=active|retiring|retired|leaked?",
+          "loaded": "flag",
+          "link_count": "integer"
+        }
+      ],
+      "write_version": "integer?",
+      "missing_versions": [
+        "integer"
+      ]
+    },
+    "errors": [
+      "admin_token_required"
+    ],
+    "route": "GET /v1/admin/budgets/hmac-keys",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  },
+  "budget.set-key": {
+    "level": "human",
+    "about": "鍵の版の状態を変える",
+    "input": {
+      "version": "integer",
+      "state": "=active|retiring|retired|leaked",
+      "reason?": "text:500",
+      "force?": "flag"
+    },
+    "output": {
+      "ok": "flag"
+    },
+    "errors": [
+      "admin_token_required",
+      "key_version_in_use"
+    ],
+    "route": "POST /v1/admin/budgets/hmac-keys",
+    "why": "会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"
+  }
+}

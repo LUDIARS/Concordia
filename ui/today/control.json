@@ -1,0 +1,45 @@
+{
+  "routes": {
+    "/": ["monitor", "run"],
+    "/control": ["overview", "project-work", "cards", "card", "card-handling", "proposals", "proposal", "device-keys"],
+    "/inbox": ["inbox"],
+    "/work": ["work"],
+    "/work-items": ["work-items"],
+    "/desk": ["desk", "desk-request"],
+    "/chores": ["chores"],
+    "/sessions": ["sessions", "run"],
+    "/loops": ["loops", "loop"]
+  },
+  "files": {
+    "Monitor.tsx": ["monitor", "run"],
+    "Control.tsx": ["overview", "project-work", "cards", "card", "card-handling", "proposals", "proposal", "device-keys"],
+    "Inbox.tsx": ["inbox"],
+    "Work.tsx": ["work"],
+    "WorkItems.tsx": ["work-items"],
+    "Desk.tsx": ["desk", "desk-request"],
+    "Chores.tsx": ["chores"],
+    "Sessions.tsx": ["sessions", "run"]
+  },
+  "html": {
+    "native/src/http/loops_routes.cpp": ["loops", "loop"],
+    "native/src/ana/surface/routes.cpp": ["operations", "operation-run", "operation-reply", "operation-board", "workflows", "workflow"]
+  },
+  "without": {
+    "native/src/web/static_site.cpp": "今の画面のファイルをそのまま返す所で、自分の画面を持たない。",
+    "native/src/http/login_door.cpp": "ログインする前の入口。宣言の画面は、ログインした後に読む物で動くので、宣言にできない。",
+    "native/src/declarative_ui/site.cpp": "宣言の画面そのものを返す所。",
+    "native/src/discussion/document.cpp": "議論を書き出した 1 枚の文書。読むだけの書類で、操作する画面ではない。",
+    "native/src/web_sso/login_ticket.cpp": "ログインの途中で、1 度だけ通る頁。"
+  },
+  "notes": {
+    "/": "機械の CPU とメモリは、C++ 版に口が無い。部署と子会社ごとのまとめは、C++ 版が走行に部署を付けないので出していない。AI を始める form は、委託の画面にある。走行を止めるボタンは置いたが、C++ 版には口が無い。",
+    "/control": "1 枚の画面を、オーバービュー・判断カード・提案・端末の鍵に分けた。ブラウザの知らせの切り替えは、宣言の書式に無いので今の画面に残す。AI の残量の輪の図は、C++ 版に口が無く、文字で置いた。提案と端末の鍵には、画面の上で入れる管理トークンが要る。",
+    "/inbox": "C++ 版には、質問の記録を読む口が無い。後で見るは、今から何時間後かを宣言で作れないので、時刻を選ぶ形にした。",
+    "/work": "Nexus が報告した作業を出す。枝・作業フォルダ・未保存の数は、C++ 版に届かない。",
+    "/desk": "計画の進み具合は、C++ 版がいつも空で返す。送り直しで 2 件にならないように付ける番号は、いちばん新しい依頼から作る。",
+    "/chores": "C++ 版は、雑務の記録を持たない。",
+    "/sessions": "一覧は前からあるシーン。1 件の様子は、走行 1 件で見る。",
+    "native/src/http/loops_routes.cpp": "段の図は、並びの列で出す。前の周との長さの比べは、時刻の差を出す書き方が無いので、始まりと終わりの時刻で出す。",
+    "native/src/ana/surface/routes.cpp": "ワークフローを作る・直す編集の画面と、始める時に値を入れるフローは、欄の名前が先に決まらないので今の画面に残す。"
+  }
+}

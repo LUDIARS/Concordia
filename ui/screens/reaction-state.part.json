@@ -1,0 +1,52 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "reaction-state",
+  "title": "リアクションで作業を始める機能の様子",
+  "own": true,
+  "reads": { "reaction": { "op": "reactions.status" } },
+  "words": { "running": { "true": "動いている", "false": "止まっている (記録だけ)" }, "tone": { "true": "good", "false": "soft" } },
+  "body": [
+    { "type": "stat", "label": "リアクションで作業を始める機能", "value": "{$reads.reaction.enabled|words:running}", "tone": "{$reads.reaction.enabled|words:tone}" },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$reads.reaction.enabled", "is": false },
+          "label": "動かす",
+          "op": "reactions.switch",
+          "input": { "enabled": true },
+          "confirm": "リアクションや、絵文字だけの投稿で、作業が始まるようになります。",
+          "done": "動かしました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.reaction.enabled", "is": true },
+          "label": "止める",
+          "op": "reactions.switch",
+          "input": { "enabled": false },
+          "look": "danger",
+          "confirm": "リアクションでは作業が始まらなくなります。リアクションの記録は続けます。",
+          "done": "止めました。"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "when": { "path": "$reads.reaction.readiness.status", "is": "no_authorized_users" },
+      "value": "始められる人がいないので、全部断ります。社員の役職を決めてください。",
+      "tone": "bad"
+    },
+    {
+      "type": "grid",
+      "columns": 2,
+      "body": [
+        { "type": "stat", "label": "Discord で始められる人", "value": "{$reads.reaction.readiness.platforms.discord.authorized_user_count} 人" },
+        { "type": "stat", "label": "Slack で始められる人", "value": "{$reads.reaction.readiness.platforms.slack.authorized_user_count} 人" }
+      ]
+    },
+    { "type": "text", "value": "始められるかは、社員の役職で決まります (管理職から上)。", "tone": "soft" },
+    { "type": "link", "label": "社員の画面を開く", "screen": "/staff" }
+  ]
+}

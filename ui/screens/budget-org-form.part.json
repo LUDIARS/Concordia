@@ -1,0 +1,58 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-org-form",
+  "title": "会社の上限を変える所",
+  "own": true,
+  "props": {
+    "org": { "type": "object", "about": "budget.org の orgs の 1 件" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "state": {
+    "dayUsd": "{$props.org.config.day.usd}",
+    "dayTurns": "{$props.org.config.day.turns}",
+    "monthUsd": "{$props.org.config.month.usd}",
+    "monthTurns": "{$props.org.config.month.turns}",
+    "reserve": "{$props.org.config.reserve_usd|or:0}",
+    "reason": ""
+  },
+  "words": { "vendor": { "anthropic": "Anthropic", "openai": "OpenAI" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "上限を変える",
+      "body": [
+        {
+          "type": "grid",
+          "columns": 2,
+          "body": [
+            { "type": "filter", "state": "dayUsd", "label": "1 日の USD", "as": "text" },
+            { "type": "filter", "state": "dayTurns", "label": "1 日の回数", "as": "text" },
+            { "type": "filter", "state": "monthUsd", "label": "1 か月の USD (必須)", "as": "text" },
+            { "type": "filter", "state": "monthTurns", "label": "1 か月の回数", "as": "text" },
+            { "type": "filter", "state": "reserve", "label": "取り置き (USD)", "as": "text" },
+            { "type": "filter", "state": "reason", "label": "理由 (記録に残ります)", "as": "text" }
+          ]
+        },
+        { "type": "text", "value": "空の欄は上限なしです。取り置きは、本社と Cc 自身のために残す分です。", "tone": "soft" },
+        { "type": "text", "when": { "path": "$state.monthUsd", "empty": true }, "value": "1 か月の USD を入れると、保存できます。", "tone": "warn" },
+        {
+          "type": "action",
+          "when": { "path": "$state.monthUsd", "empty": false },
+          "label": "上限を保存する",
+          "op": "budget.set-org",
+          "input": {
+            "vendor": "{$props.org.vendor}",
+            "day": { "usd": "{$state.dayUsd??$props.none.empty|num}", "turns": "{$state.dayTurns??$props.none.empty|num}" },
+            "month": { "usd": "{$state.monthUsd??$props.none.empty|num}", "turns": "{$state.monthTurns??$props.none.empty|num}" },
+            "reserve_usd": "{$state.reserve|or:0|num}",
+            "reason": "{$state.reason}"
+          },
+          "look": "main",
+          "confirm": "{$props.org.vendor|words:vendor} の上限を、1 日 {$state.dayUsd|or:上限なし} USD、1 か月 {$state.monthUsd} USD、取り置き {$state.reserve|or:0} USD にします。",
+          "done": "保存しました。「会社の上限と使った分を見る」で確かめられます。"
+        }
+      ]
+    }
+  ]
+}

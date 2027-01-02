@@ -1,0 +1,95 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "bounty-events",
+ "title": "報告を集める企画",
+ "about": "期間の中に選んだ受付口から来た報告を、企画に結びます。企画の外の報告も、いつも通り受けます。",
+ "address": "/ui#bounty-events",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"bounty-event-list","why":"今の企画を見て、直すか早く終えます。"}],
+ "parts": ["bounty-event-list"],
+ "reads": [
+  {
+   "op": "bounty.events",
+   "level": "read",
+   "about": "バグ報告の企画の一覧",
+   "input": {},
+   "output": {
+    "events[].channels": {"type":"array","text":"`discord` `session` `cocoiru`の並び","required":true},
+    "events[].ended_early_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "events[].ends_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "events[].guidance": {"type":"string","text":"文字","required":true},
+    "events[].id": {"type":"string","text":"文字","required":true},
+    "events[].phase": {"type":"string","enum":["scheduled","open","ended"],"text":"`scheduled` `open` `ended`","required":true},
+    "events[].projects": {"type":"array","text":"文字の並び","required":true},
+    "events[].starts_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "events[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["企画はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","bounty_unavailable":"この Cc では、バグ報告の台帳を読めません。"},
+   "parts": ["bounty-event-list"]
+  },
+  {
+   "op": "projects.list",
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {},
+   "output": {
+    "project_codes": {"type":"array","text":"並び","required":true},
+    "project_codes[].code": {"type":"string","text":"文字","required":true},
+    "project_codes[].project": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。"},
+   "parts": ["bounty-event-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "bounty.update-event",
+   "level": "human",
+   "about": "企画の題名・案内・対象を変える",
+   "input": {
+    "title": {"type":"string","minLength":1,"maxLength":100,"required":false,"from":["入力欄「題名」"]},
+    "guidance": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「案内の文 (1 行)」"]},
+    "projects": {"type":"array","items":{"type":"string","minLength":1,"maxLength":64},"minItems":1,"maxItems":50,"required":false,"from":["入力欄「プロジェクト」"]},
+    "channels": {"type":"array","items":{"type":"string","minLength":1,"maxLength":20},"minItems":1,"maxItems":3,"required":false,"from":["入力欄「受付口」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "bounty_disabled": "この Cc では、バグ報告の書き込みを切ってあります。",
+    "event_not_found": "この企画は見つかりません。",
+    "event_ended": "終わった企画は変えられません。",
+    "event_projects_reduced": "始まった企画の対象は減らせません。",
+    "title_invalid": "題名は 100 文字までの 1 行にしてください。",
+    "guidance_invalid": "案内は 1000 文字までの 1 行にしてください。",
+    "projects_invalid": "対象のプロジェクトは 1 つから 50 までです。",
+    "unknown_project": "登録の無いプロジェクトが入っています。",
+    "channels_invalid": "受付の入口を 1 つ以上選んでください。",
+    "state_changed": "ほかの操作が先に入りました。読み直してから、もう一度行ってください。"
+   },
+   "parts": ["bounty-event-list"]
+  },
+  {
+   "op": "bounty.end-event",
+   "level": "human",
+   "about": "企画を早く終える",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "bounty_disabled": "この Cc では、バグ報告の書き込みを切ってあります。",
+    "event_not_found": "この企画は見つかりません。",
+    "event_ended": "終わった企画は変えられません。",
+    "state_changed": "ほかの操作が先に入りました。読み直してから、もう一度行ってください。"
+   },
+   "parts": ["bounty-event-list"]
+  }
+ ],
+ "links": ["#bounty","/bounty"]
+}

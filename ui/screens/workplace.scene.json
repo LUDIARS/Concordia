@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "workplace",
+  "title": "職場",
+  "about": "会話のあるセッションの一覧です。会話はセッションの動いている PC にあるので、C++ 版の Cc では一覧も会話も出ません。動いている自分のセッションとは「会話」で話せます。",
+  "own": true,
+  "needs": [{ "part": "session-talks", "why": "話の続きをするセッションを選びます。" }, { "part": "session-start", "why": "新しい仕事を始めます。" }],
+  "body": [
+    { "type": "part", "part": "session-talks", "on": { "open": { "go": "session", "with": { "id": "{$event.id}" } } } },
+    { "type": "part", "part": "session-start" },
+    { "type": "link", "label": "動いている自分のセッションと話す", "go": "chats" }
+  ]
+}

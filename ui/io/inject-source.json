@@ -1,0 +1,147 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "inject-source",
+ "title": "差し込みの文 1 件",
+ "about": "AI に渡す文です。保存すると新しい版になり、前の版にも戻せます。",
+ "address": "/ui#inject-source",
+ "menu": false,
+ "own": true,
+ "state": {"id":"","before":""},
+ "needs": [{"part":"inject-source","why":"文を直します。"},{"part":"inject-history","why":"直してよくなかった時に、前の版へ戻します。"}],
+ "parts": ["inject-history","inject-source","inject-source-edit"],
+ "reads": [
+  {
+   "op": "inject-sources.get",
+   "level": "read",
+   "about": "差し込みの文 1 件",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "source.apply_scope": {
+     "type": "string",
+     "enum": ["next_startup_policy","next_session_start","next_delegation_launch","next_file_read"],
+     "text": "`next_startup_policy` `next_session_start` `next_delegation_launch` `next_file_read`",
+     "required": true
+    },
+    "source.apply_when": {"type":"string","text":"文字","required":false},
+    "source.content": {"type":"string","text":"文字","required":true},
+    "source.history_version_id": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "source.id": {"type":"string","text":"文字","required":true},
+    "source.label": {"type":"string","text":"文字","required":true},
+    "source.origin": {"type":"string","enum":["builtin_override","inject_manuals","delegation_templates","repo_file"],"text":"`builtin_override` `inject_manuals` `delegation_templates` `repo_file`","required":true},
+    "source.placeholders": {"type":"array","text":"文字の並び","required":true},
+    "source.required_placeholders": {"type":"array","text":"文字の並び","required":true},
+    "source.restorable": {"type":"boolean","text":"真偽","required":true},
+    "source.revision": {"type":"string","text":"文字","required":true},
+    "source.scope_kind": {"type":"string","enum":["basic","extension"],"text":"`basic` `extension`","required":false},
+    "source.source_path": {"type":"string","text":"文字","required":false},
+    "source.updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":false}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","unknown_target":"相手が見つかりません。"},
+   "parts": ["inject-history","inject-source"]
+  },
+  {
+   "op": "inject-sources.history",
+   "level": "read",
+   "about": "差し込みの文の版の一覧 (新しい順。本文は無い)",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "before": {"type":"string","minLength":1,"maxLength":20,"description":"この番号より前の版","required":false,"from":["{$props.before}"]}
+   },
+   "output": {
+    "next_before": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "pending": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "pending.created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":false},
+    "pending.operation_id": {"type":"string","text":"文字","required":false},
+    "pending.status": {"type":"string","enum":["pending","uncertain"],"text":"`pending` `uncertain`","required":false},
+    "versions[].change_kind": {
+     "type": "string",
+     "enum": ["baseline","external_import","edit","restore_default","restore_version","resolve_file_outcome"],
+     "text": "`baseline` `external_import` `edit` `restore_default` `restore_version` `resolve_file_outcome`",
+     "required": true
+    },
+    "versions[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "versions[].version_id": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": ["版はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。","unknown_target":"相手が見つかりません。"},
+   "parts": ["inject-history"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "inject-sources.put",
+   "level": "human",
+   "about": "差し込みの文を直す。新しい版になる",
+   "input": {
+    "content": {"type":"string","maxLength":32768,"required":true,"from":["入力欄「文」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.source.id}"]},
+    "expected_revision": {"type":"string","minLength":64,"maxLength":64,"description":"読んだ時の revision","required":true,"from":["{$props.source.revision}"]},
+    "expected_version_id": {"type":["integer","null"],"minimum":1,"maximum":9007199254740991,"description":"読んだ時の history_version_id","required":false,"from":["{$props.source.history_version_id}"]}
+   },
+   "confirm": true,
+   "output": {
+    "source.apply_scope": {
+     "type": "string",
+     "enum": ["next_startup_policy","next_session_start","next_delegation_launch","next_file_read"],
+     "text": "`next_startup_policy` `next_session_start` `next_delegation_launch` `next_file_read`",
+     "required": true
+    }
+   },
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "unknown_target": "相手が見つかりません。",
+    "revision_conflict": "開いた後に、別の所で直されています。最新の文を読み直してから、もう一度直してください。",
+    "file_outcome_unknown": "前の書き込みが終わったか分からないので、直せません。先に、止まっている書き込みを片づけてください。",
+    "content_too_large": "文が長すぎます。短くしてください。",
+    "invalid_placeholders": "使えない変数があるか、必要な変数が抜けています。"
+   },
+   "parts": ["inject-source-edit"]
+  },
+  {
+   "op": "inject-sources.restore-default",
+   "level": "human",
+   "about": "差し込みの文を、初めの文に戻す。新しい版になる",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.source.id}"]},
+    "expected_revision": {"type":"string","minLength":64,"maxLength":64,"description":"読んだ時の revision","required":true,"from":["{$props.source.revision}"]},
+    "expected_version_id": {"type":["integer","null"],"minimum":1,"maximum":9007199254740991,"description":"読んだ時の history_version_id","required":false,"from":["{$props.source.history_version_id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "unknown_target": "相手が見つかりません。",
+    "revision_conflict": "開いた後に、別の所で直されています。最新の文を読み直してから、もう一度直してください。",
+    "file_outcome_unknown": "前の書き込みが終わったか分からないので、直せません。先に、止まっている書き込みを片づけてください。",
+    "restore_unavailable": "これは、初めの文に戻せません。"
+   },
+   "parts": ["inject-source-edit"]
+  },
+  {
+   "op": "inject-sources.accept-file",
+   "level": "human",
+   "about": "書けたか分からないまま止まっているファイルを、今の中身で確定する",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "operation_id": {"type":"string","minLength":36,"maxLength":36,"required":true,"from":["{$reads.history.pending.operation_id}"]},
+    "expected_revision": {"type":"string","minLength":64,"maxLength":64,"description":"読んだ時の revision","required":true,"from":["{$reads.one.source.revision}"]},
+    "expected_version_id": {"type":["integer","null"],"minimum":1,"maximum":9007199254740991,"description":"読んだ時の history_version_id","required":false,"from":["{$reads.one.source.history_version_id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "unknown_target": "相手が見つかりません。",
+    "revision_conflict": "開いた後に、別の所で直されています。最新の文を読み直してから、もう一度直してください。",
+    "operation_not_pending": "この書き込みは、もう片づいています。"
+   },
+   "parts": ["inject-history"]
+  }
+ ],
+ "links": ["#inject-sources","#inject-version"]
+}

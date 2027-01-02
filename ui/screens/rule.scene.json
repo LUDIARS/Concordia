@@ -1,0 +1,53 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "rule",
+  "title": "ルール 1 件",
+  "own": true,
+  "state": { "id": "" },
+  "needs": [
+    { "part": "rule-detail", "why": "直す前に、今の中身を全部読みます。" },
+    { "part": "rule-edit", "why": "間隔や、する事を直します。" },
+    { "part": "rule-versions", "why": "直して困った時に、前の版に戻します。" }
+  ],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "ルール", "go": "rules" },
+        { "type": "link", "label": "ルールを足す", "go": "rule-new" },
+        { "type": "link", "label": "直した記録", "go": "rule-log" },
+        { "type": "link", "label": "巡回の素材と知識", "go": "patrol" },
+        { "type": "link", "label": "巡回の走った記録", "go": "patrol-runs" },
+        { "type": "link", "label": "子会社の初めの決まり", "go": "patrol-defaults" }
+      ]
+    },
+    { "type": "text", "value": "一覧から 1 件を選んでください。", "tone": "soft", "when": { "path": "$state.id", "empty": true } },
+    {
+      "type": "section",
+      "when": { "path": "$state.id", "empty": false },
+      "body": [
+        {
+          "type": "part",
+          "part": "rule-detail",
+          "with": { "id": "{$state.id}" },
+          "on": {
+            "removed": { "go": "rules" },
+            "learn": { "go": "patrol-learning", "with": { "id": "{$event.id}" } },
+            "runs": { "go": "patrol-runs", "with": { "rule": "{$event.id}" } }
+          }
+        },
+        { "type": "fold", "title": "直す", "body": [{ "type": "part", "part": "rule-edit", "with": { "id": "{$state.id}" } }] },
+        {
+          "type": "fold",
+          "title": "巡回のルールとして直す",
+          "body": [
+            { "type": "part", "part": "patrol-rule-edit", "with": { "id": "{$state.id}" } },
+            { "type": "part", "part": "patrol-try", "with": { "id": "{$state.id}" } }
+          ]
+        },
+        { "type": "fold", "title": "版", "body": [{ "type": "part", "part": "rule-versions", "with": { "id": "{$state.id}" } }] }
+      ]
+    }
+  ]
+}

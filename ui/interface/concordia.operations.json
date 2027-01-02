@@ -1,0 +1,7356 @@
+{
+ "format": "ludiars-ui/1",
+ "kind": "operations",
+ "name": "concordia",
+ "contract": "cc-front/1",
+ "operations": {
+  "cards.list": {
+   "level": "read",
+   "about": "管制カード (人の判断と作業) の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "open",
+       "closed",
+       "all",
+       "discarded"
+      ]
+     }
+    }
+   }
+  },
+  "cards.triage": {
+   "level": "write",
+   "about": "カードの優先度・担当・催促を決める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "priority": {
+      "type": "string",
+      "enum": [
+       "high",
+       "normal",
+       "low"
+      ]
+     },
+     "assignee": {
+      "type": "string",
+      "maxLength": 100
+     },
+     "remind_at": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+     },
+     "reminder_text": {
+      "type": "string",
+      "maxLength": 400
+     },
+     "group": {
+      "type": "string",
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "cards.done": {
+   "level": "human",
+   "about": "人の作業のカードを「済み」にする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "cards.answer": {
+   "level": "human",
+   "about": "判断カードに答える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "answer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "id",
+     "answer"
+    ]
+   }
+  },
+  "work.list": {
+   "level": "read",
+   "about": "作業の一覧。mine は自分の分、org は組織全体の件数と状態",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "scope": {
+      "type": "string",
+      "enum": [
+       "mine",
+       "org"
+      ]
+     }
+    }
+   }
+  },
+  "work.repos": {
+   "level": "read",
+   "about": "プロジェクトごとの作業",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "work.propose": {
+   "level": "write",
+   "about": "作業を提案する。人が判断カードで承認するまで始まらない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す"
+     },
+     "agent": {
+      "type": "string",
+      "enum": [
+       "dots",
+       "duet",
+       "muse",
+       "grok",
+       "gemini"
+      ],
+      "description": "出し手の名前"
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000,
+      "description": "頼む内容"
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "プロジェクトのコード"
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400
+     }
+    },
+    "required": [
+     "request_id",
+     "agent",
+     "body"
+    ]
+   }
+  },
+  "sessions.list": {
+   "level": "read",
+   "about": "動いている・途絶えた・終わった走行",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "sessions.conflicts": {
+   "level": "read",
+   "about": "同じプロジェクトで動いている走行",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "repo": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "branch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "exclude_session": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "repo"
+    ]
+   }
+  },
+  "machines.list": {
+   "level": "read",
+   "about": "機械ごとの様子。報告の無い機械は unknown",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "tasks.list": {
+   "level": "read",
+   "about": "連合の台帳の作業と、受け手の様子",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "tasks.get": {
+   "level": "read",
+   "about": "台帳の作業 1 件と、配れない理由",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "tasks.submit": {
+   "level": "human",
+   "about": "提案と承認を通さずに、台帳へ作業を直に載せる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "provider": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "brief": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "data_class": {
+      "type": "string",
+      "enum": [
+       "public",
+       "internal",
+       "confidential",
+       "customer-data",
+       "personal-data"
+      ]
+     },
+     "untrusted_input": {
+      "type": "boolean",
+      "description": "外の人の文が混ざるか。true なら専用ランナーだけが受ける"
+     },
+     "approval": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "個人情報 (personal-data) を渡してよいという返事の文。無ければ専用ランナーだけが受ける"
+     }
+    },
+    "required": [
+     "project",
+     "provider",
+     "brief",
+     "data_class",
+     "untrusted_input"
+    ]
+   }
+  },
+  "desk.list": {
+   "level": "read",
+   "about": "依頼窓口の依頼 (新しい順)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   }
+  },
+  "desk.get": {
+   "level": "read",
+   "about": "依頼 1 件と、そのカード",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "desk.submit": {
+   "level": "write",
+   "about": "依頼窓口へ依頼を出す (外からの依頼として扱う)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "client_request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す"
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16000
+     },
+     "provider": {
+      "type": "string",
+      "enum": [
+       "claude",
+       "codex"
+      ]
+     }
+    },
+    "required": [
+     "client_request_id",
+     "body"
+    ]
+   }
+  },
+  "desk.choose-project": {
+   "level": "human",
+   "about": "依頼の対象プロジェクトを選ぶ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id",
+     "project"
+    ]
+   }
+  },
+  "desk.retry": {
+   "level": "human",
+   "about": "台帳へ積み直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "proposals.list": {
+   "level": "read",
+   "about": "起動の提案の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "approved",
+       "launched",
+       "launch_failed",
+       "dismissed",
+       "expired",
+       "site_pending"
+      ]
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "owner-task",
+       "kaizen-fix",
+       "agent-request"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000
+     }
+    }
+   }
+  },
+  "proposals.run": {
+   "level": "human",
+   "about": "提案を承認して始める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "stages": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      },
+      "minItems": 1,
+      "maxItems": 3,
+      "description": "design・implement・refute から選ぶ。省くと全部"
+     },
+     "commander": {
+      "type": "string",
+      "enum": [
+       "claude",
+       "neon"
+      ]
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id",
+     "commander"
+    ]
+   }
+  },
+  "proposals.dismiss": {
+   "level": "human",
+   "about": "提案を見送る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 1000
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "prs.queue": {
+   "level": "read",
+   "about": "PR の列と、次にすること",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "repo": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   }
+  },
+  "prs.records": {
+   "level": "read",
+   "about": "PR の記録",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "repo": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   }
+  },
+  "prs.local": {
+   "level": "read",
+   "about": "Revisor の審査の様子",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "repository": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     }
+    }
+   }
+  },
+  "prs.submit": {
+   "level": "write",
+   "about": "枝を Revisor の審査へ出す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "repo_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "Cc の機械の中の作業フォルダ"
+     },
+     "branch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "pr_content": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100000
+     }
+    },
+    "required": [
+     "repo_path"
+    ]
+   }
+  },
+  "prs.merge": {
+   "level": "human",
+   "about": "審査の済んだ PR をマージする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "prs.close": {
+   "level": "human",
+   "about": "PR を取り下げる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "testing.list": {
+   "level": "read",
+   "about": "動作確認の宣言",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "testing.claim": {
+   "level": "write",
+   "about": "このサービスで動作確認中だと宣言する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "宣言する側の名前"
+     },
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "branch": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "session_id",
+     "service"
+    ]
+   }
+  },
+  "testing.release": {
+   "level": "write",
+   "about": "宣言を解く。service を省くと全部",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "session_id"
+    ]
+   }
+  },
+  "confirms.list": {
+   "level": "read",
+   "about": "人の確認を待っている物",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "confirms.start": {
+   "level": "human",
+   "about": "確認を始める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "session_id": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "service"
+    ]
+   }
+  },
+  "confirms.ok": {
+   "level": "human",
+   "about": "確認の結果を OK にする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "session_id": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "service"
+    ]
+   }
+  },
+  "confirms.ng": {
+   "level": "human",
+   "about": "確認の結果を NG にする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "session_id": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "service"
+    ]
+   }
+  },
+  "issues.list": {
+   "level": "read",
+   "about": "GitHub の Issue から始めた作業",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   }
+  },
+  "issues.approve": {
+   "level": "human",
+   "about": "Issue の作業を承認する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "issues.reject": {
+   "level": "human",
+   "about": "Issue の作業を却下する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "id",
+     "reason"
+    ]
+   }
+  },
+  "issues.retry": {
+   "level": "human",
+   "about": "Issue の作業をやり直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "auto-loop.status": {
+   "level": "read",
+   "about": "各自の Nexus が回すオートループの状況 (スイッチ・件数・止まっている理由・誰がどの作業を持っているか)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "auto-loop.mine": {
+   "level": "read",
+   "about": "自分の Nexus のオートループの状況と、持っている作業",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "auto-loop.release": {
+   "level": "human",
+   "about": "結果の分からない作業を空けて、ほかの Nexus が取れるようにする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "claim_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "site_id",
+     "claim_id"
+    ]
+   }
+  },
+  "session-runs.status": {
+   "level": "read",
+   "about": "クラウドのセッションで 1 回だけ動かす台帳 (世代・起動先・登録したワークフロー・最近の要求と理由)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "session-runs.workers": {
+   "level": "read",
+   "about": "公開の道でつなぐワーカーの一覧 (名前・任せた拠点・トークンを出した人と期限・最後に使った時刻・つながっているか)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "session-runs.answer": {
+   "level": "read",
+   "about": "頼んだ仕事の答えの文 (残っている物だけ)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "session-runs.issue-worker-token": {
+   "level": "human",
+   "about": "ワーカーのトークンを出す。平文はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "worker": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "sites": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "minItems": 1,
+      "maxItems": 64
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365
+     },
+     "thinking": {
+      "type": "boolean"
+     },
+     "reviews": {
+      "type": "boolean"
+     },
+     "loopSite": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "worker",
+     "sites",
+     "days"
+    ]
+   }
+  },
+  "session-runs.rotate-worker-token": {
+   "level": "human",
+   "about": "ワーカーのトークンを入れ替える。前の物は 1 時間だけ残る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "worker": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365
+     }
+    },
+    "required": [
+     "worker",
+     "days"
+    ]
+   }
+  },
+  "session-runs.revoke-worker-token": {
+   "level": "human",
+   "about": "ワーカーのトークンを取り消す。つながっていれば、すぐ切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "worker": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "worker"
+    ]
+   }
+  },
+  "session-runs.revoke-worker-tokens-issued-by": {
+   "level": "human",
+   "about": "ある人が出したワーカーのトークンを全部取り消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "issuedBy": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "issuedBy"
+    ]
+   }
+  },
+  "session-runs.set-workflow": {
+   "level": "human",
+   "about": "登録したワークフローを動かす・止める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "enabled"
+    ]
+   }
+  },
+  "session-runs.set-target": {
+   "level": "human",
+   "about": "起動先を、鍵の値を LLM に見せずに渡せると確かめた・取り消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "verified": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "verified"
+    ]
+   }
+  },
+  "session-runs.resolve": {
+   "level": "human",
+   "about": "結果の分からない要求の結論を書く",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "conclusion": {
+      "type": "string",
+      "enum": [
+       "succeeded",
+       "failed",
+       "not_started"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "conclusion"
+    ]
+   }
+  },
+  "session-runs.restored": {
+   "level": "human",
+   "about": "DB を前の控えに戻したと届ける。台帳は止まる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "session-runs.resume": {
+   "level": "human",
+   "about": "DB を戻した後の照合が済んだので、台帳を再開する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "review-relay.states": {
+   "level": "read",
+   "about": "各環境のワーカーが送った、離れた所の Revisor などの状態の写し (そろっているか・いつ見た物か・中身)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "review-relay.list": {
+   "level": "read",
+   "about": "離れた所の Revisor への審査の頼みと、その結果の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "review-relay.get": {
+   "level": "read",
+   "about": "審査の頼み 1 件",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "loops.list": {
+   "level": "read",
+   "about": "ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "view": {
+      "type": "string",
+      "enum": [
+       "items",
+       "counts"
+      ]
+     },
+     "workflow": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+     }
+    }
+   }
+  },
+  "loops.show": {
+   "level": "read",
+   "about": "1 件のループの、前の周と段の移り",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "workflow": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+     },
+     "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "workflow",
+     "key"
+    ]
+   }
+  },
+  "projects.list": {
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "projects.origin": {
+   "level": "read",
+   "about": "コードの登録元",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "projects.gen5": {
+   "level": "read",
+   "about": "Gen5 の 8 ステップの進み具合",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "services.list": {
+   "level": "read",
+   "about": "サービスの稼働",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "services.versions": {
+   "level": "read",
+   "about": "サービスの版",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "service"
+    ]
+   }
+  },
+  "services.hub": {
+   "level": "read",
+   "about": "Hub の表 (各サービスの用件)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "services.health": {
+   "level": "read",
+   "about": "Cc が動いているか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "services.discord": {
+   "level": "read",
+   "about": "Discord への配達の状態",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "teams.list": {
+   "level": "read",
+   "about": "チームの一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "subsidiary_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    }
+   }
+  },
+  "teams.departments": {
+   "level": "read",
+   "about": "部署の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "include_archived": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     }
+    }
+   }
+  },
+  "teams.staff": {
+   "level": "read",
+   "about": "社員名簿",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "platform": {
+      "type": "string",
+      "enum": [
+       "discord",
+       "slack"
+      ]
+     }
+    }
+   }
+  },
+  "sprints.list": {
+   "level": "read",
+   "about": "スプリントの今の様子 (正本は Actio)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "taskflow.overview": {
+   "level": "read",
+   "about": "タスクの一覧 (Actio の写し)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "taskflow.triage": {
+   "level": "read",
+   "about": "棚卸しの 1 日分",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 10
+     }
+    }
+   }
+  },
+  "usage.overview": {
+   "level": "read",
+   "about": "今日と直近 7 日の使用量",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "usage.report": {
+   "level": "read",
+   "about": "使用量の集計 (期間・プロジェクト・契約・拠点ごと)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "unit": {
+      "type": "string",
+      "enum": [
+       "day",
+       "week"
+      ]
+     },
+     "days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 366
+     }
+    }
+   }
+  },
+  "events.list": {
+   "level": "read",
+   "about": "出来事の一覧 (走行の始まりと終わり・PR のマージ・サービスの停止と復帰・カード・ループの段・AI の制止)。after に前の cursor を渡すと、その後の分だけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "after": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   }
+  },
+  "hooks.list": {
+   "level": "read",
+   "about": "フックの記録",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "decision": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "deny",
+       "warn"
+      ]
+     },
+     "event": {
+      "type": "string",
+      "enum": [
+       "inject",
+       "gate",
+       "block",
+       "start_prompt",
+       "override"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+     }
+    }
+   }
+  },
+  "goals.list": {
+   "level": "read",
+   "about": "デイリーゴール",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 10
+     }
+    }
+   }
+  },
+  "goals.get": {
+   "level": "read",
+   "about": "デイリーゴール 1 件",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "cases.list": {
+   "level": "read",
+   "about": "Director の案件と状態",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "team_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   }
+  },
+  "cases.get": {
+   "level": "read",
+   "about": "案件 1 件の工程と判断",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "cases.create": {
+   "level": "write",
+   "about": "案件を記録する。steps は [{kind, title, …}]",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "team_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "steps": {}
+    },
+    "required": [
+     "title",
+     "goal",
+     "project",
+     "steps"
+    ]
+   }
+  },
+  "cases.update-step": {
+   "level": "write",
+   "about": "工程の状態と引き継ぎを書く",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "step": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "active",
+       "blocked",
+       "completed",
+       "cancelled"
+      ]
+     },
+     "handoff_note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     }
+    },
+    "required": [
+     "id",
+     "step"
+    ]
+   }
+  },
+  "cases.decide-plan": {
+   "level": "human",
+   "about": "設計を承認・差し戻し・破棄する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "approve",
+       "revise",
+       "discard"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+     },
+     "instruction": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     }
+    },
+    "required": [
+     "id",
+     "action",
+     "version"
+    ]
+   }
+  },
+  "jobs.list": {
+   "level": "read",
+   "about": "定時ジョブ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "knowledge.articles": {
+   "level": "read",
+   "about": "取り込んだ記事と評価",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "knowledge.adopt": {
+   "level": "human",
+   "about": "記事を採用する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "knowledge.skip": {
+   "level": "human",
+   "about": "記事を見送る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "knowledge.skill": {
+   "level": "human",
+   "about": "記事をスキルにする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "knowledge.retry": {
+   "level": "human",
+   "about": "記事の処理をやり直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "dictionary.list": {
+   "level": "read",
+   "about": "組織の辞書 (スキル・Hook・道具・差し込みの文・設定・テンプレート・ルール)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "hook",
+       "inject",
+       "rule",
+       "setting",
+       "skill",
+       "template",
+       "tool"
+      ]
+     },
+     "include_removed": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     }
+    }
+   }
+  },
+  "dictionary.get": {
+   "level": "read",
+   "about": "辞書の 1 件の中身と版の履歴",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ]
+   }
+  },
+  "dictionary.installs": {
+   "level": "read",
+   "about": "誰がどの版を入れているか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    }
+   }
+  },
+  "dictionary.put": {
+   "level": "human",
+   "about": "辞書の新しい版を積む",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "content": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200000
+     },
+     "expected_version": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 1000
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "content",
+     "expected_version"
+    ]
+   }
+  },
+  "dictionary.restore": {
+   "level": "human",
+   "about": "前の版へ戻す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+     },
+     "expected_version": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "version",
+     "expected_version"
+    ]
+   }
+  },
+  "changes.list": {
+   "level": "read",
+   "about": "辞書の更新の提案",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "accepted",
+       "rejected",
+       "all"
+      ]
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "skill",
+       "memory",
+       "rule",
+       "inject"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   }
+  },
+  "changes.get": {
+   "level": "read",
+   "about": "提案の中身と、今の辞書との差分",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "changes.accept": {
+   "level": "human",
+   "about": "提案を採用する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "決めた人"
+     },
+     "note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ]
+   }
+  },
+  "changes.reject": {
+   "level": "human",
+   "about": "提案を却下する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "決めた人"
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "id",
+     "actor",
+     "reason"
+    ]
+   }
+  },
+  "rules.list": {
+   "level": "read",
+   "about": "共通ルール",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "fronts.list": {
+   "level": "read",
+   "about": "個人の画面の登録・接続・下書きと、資格を持つ人",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "fronts.register": {
+   "level": "human",
+   "about": "個人の画面を登録する。承認待ちになる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "artifact",
+       "site",
+       "relay"
+      ]
+     },
+     "grants": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 60
+      },
+      "minItems": 1,
+      "maxItems": 100
+     },
+     "origin": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "redirect": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+     },
+     "shared": {
+      "type": "boolean",
+      "description": "ほかの owner と admin も使えるようにする"
+     }
+    },
+    "required": [
+     "name",
+     "kind",
+     "grants"
+    ]
+   }
+  },
+  "fronts.approve": {
+   "level": "human",
+   "about": "登録された画面を承認する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "fronts.stop": {
+   "level": "human",
+   "about": "画面を止め、接続を全部切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "fronts.key": {
+   "level": "human",
+   "about": "サーバ側のある画面の鍵を作り直す。平文はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "fronts.revoke-person": {
+   "level": "human",
+   "about": "人の資格を全部取り消し、接続も切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "user": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "user"
+    ]
+   }
+  },
+  "connections.disconnect": {
+   "level": "human",
+   "about": "個人の画面の接続を 1 つ切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "drafts.adopt": {
+   "level": "human",
+   "about": "個人の画面から出たワークフローの下書きを、新しい版として保存する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "drafts.decline": {
+   "level": "human",
+   "about": "下書きを見送る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "settings.list": {
+   "level": "read",
+   "about": "設定の全項目と出所。秘密は、あるかどうかだけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "settings.state": {
+   "level": "read",
+   "about": "運転の設定のまとめ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "settings.set": {
+   "level": "human",
+   "about": "設定を変える。updates は {キー: 値}",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "updates": {}
+    },
+    "required": [
+     "updates"
+    ]
+   }
+  },
+  "budget.org": {
+   "level": "human",
+   "about": "Cc の AI の予算と使った分 (組織)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "budget.self": {
+   "level": "human",
+   "about": "Cc の AI の予算と使った分 (Cc 自身)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "budget.stop": {
+   "level": "human",
+   "about": "Cc の AI を止める・動かす",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "stopped": {
+      "type": "boolean"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500
+     }
+    },
+    "required": [
+     "stopped"
+    ]
+   }
+  },
+  "notices.send": {
+   "level": "write",
+   "about": "人への知らせを管制のチャンネルへ出す。同じ notice_id は 1 回だけ届く",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "notice_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "送る側で決める、知らせごとに違う ID。送り直しには同じ値を使う"
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1800
+     }
+    },
+    "required": [
+     "notice_id",
+     "text"
+    ]
+   }
+  },
+  "clients.list": {
+   "level": "human",
+   "about": "クライアントの鍵の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "clients.create": {
+   "level": "human",
+   "about": "クライアントの鍵を作る。平文はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+     },
+     "grants": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 60
+      },
+      "minItems": 1,
+      "maxItems": 100
+     },
+     "owner_user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "name",
+     "grants"
+    ]
+   }
+  },
+  "clients.revoke": {
+   "level": "human",
+   "about": "クライアントの鍵を失効させる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "clients.calls": {
+   "level": "human",
+   "about": "鍵で書いた操作の記録",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   }
+  },
+  "sessions.progress": {
+   "level": "read",
+   "about": "動いている走行ごとの、様子と作業",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "desk.submit-for": {
+   "level": "human",
+   "about": "対象のプロジェクトを決めて、依頼窓口へ依頼を出す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "client_request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す"
+     },
+     "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16000
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "provider": {
+      "type": "string",
+      "enum": [
+       "claude",
+       "codex"
+      ]
+     }
+    },
+    "required": [
+     "client_request_id",
+     "body",
+     "project"
+    ]
+   }
+  },
+  "device-keys.list": {
+   "level": "read",
+   "about": "持ち主の端末の鍵の一覧。鍵の値は出ない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "device-keys.issue": {
+   "level": "human",
+   "about": "持ち主の端末の鍵を作る。平文はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  "device-keys.revoke": {
+   "level": "human",
+   "about": "端末の鍵を失効させる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "ana.runs": {
+   "level": "read",
+   "about": "運営エンジンの実行の一覧。進行中の物は、件数の上限で落ちない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   }
+  },
+  "ana.run": {
+   "level": "read",
+   "about": "実行 1 件の工程・頼んだこと・判断・履歴",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "ana.reply": {
+   "level": "read",
+   "about": "外のエージェントが返した文",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "run": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     },
+     "execution": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "run",
+     "execution"
+    ]
+   }
+  },
+  "ana.decisions": {
+   "level": "read",
+   "about": "答えを待っている判断",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "ana.services": {
+   "level": "read",
+   "about": "運営エンジンが頼める相手と、その機能",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "ana.flows": {
+   "level": "read",
+   "about": "動かせるフローと、始められない理由",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    }
+   }
+  },
+  "ana.metrics": {
+   "level": "read",
+   "about": "実行・依頼・判断の数",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "sinceHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2160
+     }
+    }
+   }
+  },
+  "ana.board": {
+   "level": "read",
+   "about": "離れた機械から届いた、審査と子の様子",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "ana.workflows": {
+   "level": "read",
+   "about": "画面で作ったワークフローの一覧と、自分ができること",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "ana.workflow": {
+   "level": "read",
+   "about": "ワークフロー 1 件の版",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "uid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+     }
+    },
+    "required": [
+     "uid"
+    ]
+   }
+  },
+  "ana.answer": {
+   "level": "human",
+   "about": "判断に答える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     },
+     "rev": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000
+     },
+     "choice": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "deny",
+       "hold",
+       "request-cancel"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "rev",
+     "choice"
+    ]
+   }
+  },
+  "ana.pause": {
+   "level": "human",
+   "about": "実行を一時停止する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "ana.resume": {
+   "level": "human",
+   "about": "一時停止した実行を再開する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "ana.recheck": {
+   "level": "human",
+   "about": "止まっている実行の条件を確かめ直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "ana.reauthenticate": {
+   "level": "human",
+   "about": "始めた本人が認証し直したので続ける",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "ana.cancel": {
+   "level": "human",
+   "about": "実行の取消を頼む。止まったと確かめられるまで取消にはならない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "ana.again": {
+   "level": "human",
+   "about": "終わった実行を、同じ版と同じ入力でもう一度始める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     },
+     "startKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "id",
+     "startKey"
+    ]
+   }
+  },
+  "ana.start": {
+   "level": "human",
+   "about": "フローを 1 件始める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     },
+     "flow": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+     },
+     "startKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     },
+     "flowDigest": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "entity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+     }
+    },
+    "required": [
+     "project",
+     "flow",
+     "startKey"
+    ]
+   }
+  },
+  "ana.activate": {
+   "level": "human",
+   "about": "ワークフローの版を、動かせる版にする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "uid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+     },
+     "rev": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000
+     },
+     "digest": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "uid",
+     "rev",
+     "digest"
+    ]
+   }
+  },
+  "ana.stop": {
+   "level": "human",
+   "about": "ワークフローの新しい実行を受けなくする。進行中の実行は続く",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "uid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+     }
+    },
+    "required": [
+     "uid"
+    ]
+   }
+  },
+  "usage.timeseries": {
+   "level": "read",
+   "about": "使用量の時系列。since は始まりの時刻 (秒)、bucket は 1 つの升の長さ (秒)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "since": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9000000000000
+     },
+     "bucket": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 31536000
+     }
+    }
+   }
+  },
+  "checksheet.get": {
+   "level": "read",
+   "about": "確認チェックシートの 1 日分 (プロジェクトごとの件数)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 10
+     }
+    }
+   }
+  },
+  "checksheet.items": {
+   "level": "read",
+   "about": "確認チェックシートの項目。25 件ずつで、page は 0 から",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16
+     },
+     "page": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 15
+     }
+    },
+    "required": [
+     "date",
+     "project"
+    ]
+   }
+  },
+  "checksheet.submit": {
+   "level": "human",
+   "about": "確認の結果を送る。selections は [{taskId, revision, action, note}]",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "date": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 10
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16
+     },
+     "selections": {}
+    },
+    "required": [
+     "date",
+     "project",
+     "selections"
+    ]
+   }
+  },
+  "federation.sites": {
+   "level": "read",
+   "about": "登録してある拠点と、つながっているか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "federation.add-site": {
+   "level": "human",
+   "about": "拠点を登録し、トークンを出す。平文はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "site_id"
+    ]
+   }
+  },
+  "federation.revoke-site": {
+   "level": "human",
+   "about": "拠点のトークンを失効させ、つながっていれば切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "site_id"
+    ]
+   }
+  },
+  "joins.list": {
+   "level": "read",
+   "about": "拠点からの接続の申請と、認めた拠点。確認の番号は出ない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "joins.approve": {
+   "level": "human",
+   "about": "接続の申請を認める。申請した側に出ている番号を、人が入れる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12
+     }
+    },
+    "required": [
+     "id",
+     "code"
+    ]
+   }
+  },
+  "joins.deny": {
+   "level": "human",
+   "about": "接続の申請を断る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "joins.revoke": {
+   "level": "human",
+   "about": "認めた拠点の資格を取り消し、接続も切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "worker-tokens.request": {
+   "level": "read",
+   "about": "端末からのトークンの頼みの中身",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "worker-tokens.approve-request": {
+   "level": "human",
+   "about": "端末からの頼みを許す。トークンは、頼んだ端末だけが受け取る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "worker-tokens.decline-request": {
+   "level": "human",
+   "about": "端末からの頼みを断る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "chat.peers": {
+   "level": "read",
+   "about": "話せる相手の一覧 (自分の Nexus で動いているセッションと、Cc の AI との会話)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "chat.assistant": {
+   "level": "read",
+   "about": "Cc の AI との会話を、自分の Nexus に開いてもらえるか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "chat.talk": {
+   "level": "read",
+   "about": "1 つのセッションとの会話。読んでいる間だけ、Nexus から文が届く",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "run": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "after": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "前の答えの cursor。その後に変わった文だけが返る。知らない値なら全部が返る"
+     }
+    },
+    "required": [
+     "site",
+     "run"
+    ]
+   }
+  },
+  "chat.result": {
+   "level": "read",
+   "about": "送った物が届いたか。送ってから 10 分だけ残る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "request_id"
+    ]
+   }
+  },
+  "chat.open": {
+   "level": "human",
+   "about": "Cc の AI との会話を、自分の Nexus に開いてもらう",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す"
+     },
+     "site_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "request_id"
+    ]
+   }
+  },
+  "chat.send": {
+   "level": "human",
+   "about": "セッションへ文を送る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "run": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す"
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     }
+    },
+    "required": [
+     "site",
+     "run",
+     "request_id",
+     "text"
+    ]
+   }
+  },
+  "chat.reply": {
+   "level": "human",
+   "about": "セッションの質問と許可の確認に答える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "run": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す"
+     },
+     "prompt_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "choices": {
+      "description": "選んだ番号 (0 から) の並び。12 個まで"
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     }
+    },
+    "required": [
+     "site",
+     "run",
+     "request_id",
+     "prompt_id"
+    ]
+   }
+  },
+  "chat.control": {
+   "level": "human",
+   "about": "セッションの今の作業を止める (interrupt)・セッションを終える (end)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "run": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す"
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "interrupt",
+       "end"
+      ]
+     }
+    },
+    "required": [
+     "site",
+     "run",
+     "request_id",
+     "action"
+    ]
+   }
+  },
+  "harness-rules.list": {
+   "level": "read",
+   "about": "共通ルールの全部 (無効の物も)。team_id・department_id を渡すと、全体の物とそこの物",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "all": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     },
+     "team_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "department_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "scope": {
+      "type": "string",
+      "enum": [
+       "all"
+      ]
+     }
+    },
+    "required": [
+     "all"
+    ]
+   }
+  },
+  "harness-rules.add": {
+   "level": "human",
+   "about": "共通ルールを足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "block"
+      ]
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "sort_order": {
+      "type": "integer",
+      "minimum": -1000000,
+      "maximum": 1000000
+     },
+     "team_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "department_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "kind",
+     "description"
+    ]
+   }
+  },
+  "harness-rules.edit": {
+   "level": "human",
+   "about": "共通ルールを直す・有効と無効を切り替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "block"
+      ]
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "sort_order": {
+      "type": "integer",
+      "minimum": -1000000,
+      "maximum": 1000000
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "harness-rules.remove": {
+   "level": "human",
+   "about": "共通ルールを消す。初めからある物は消せない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "inject-manuals.list": {
+   "level": "read",
+   "about": "作業の種類ごとに差し込む手引き",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "inject-manuals.put": {
+   "level": "human",
+   "about": "手引きを直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+     },
+     "content": {
+      "type": "string",
+      "maxLength": 32768
+     }
+    },
+    "required": [
+     "kind",
+     "content"
+    ]
+   }
+  },
+  "inject-sources.list": {
+   "level": "read",
+   "about": "差し込みの文の一覧 (本文は無い)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "inject-sources.get": {
+   "level": "read",
+   "about": "差し込みの文 1 件",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "inject-sources.put": {
+   "level": "human",
+   "about": "差し込みの文を直す。新しい版になる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "content": {
+      "type": "string",
+      "maxLength": 32768
+     },
+     "expected_revision": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "読んだ時の revision"
+     },
+     "expected_version_id": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "読んだ時の history_version_id"
+     }
+    },
+    "required": [
+     "id",
+     "content",
+     "expected_revision"
+    ]
+   }
+  },
+  "inject-sources.restore-default": {
+   "level": "human",
+   "about": "差し込みの文を、初めの文に戻す。新しい版になる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "expected_revision": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "読んだ時の revision"
+     },
+     "expected_version_id": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "読んだ時の history_version_id"
+     }
+    },
+    "required": [
+     "id",
+     "expected_revision"
+    ]
+   }
+  },
+  "inject-sources.history": {
+   "level": "read",
+   "about": "差し込みの文の版の一覧 (新しい順。本文は無い)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "before": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "description": "この番号より前の版"
+     },
+     "limit": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2,
+      "description": "1 から 50。省くと 20"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "inject-sources.version": {
+   "level": "read",
+   "about": "差し込みの文の 1 つの版と、その前の版",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "id",
+     "version"
+    ]
+   }
+  },
+  "inject-sources.restore-version": {
+   "level": "human",
+   "about": "前の版の文に戻す。新しい版になる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "expected_revision": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "読んだ時の revision"
+     },
+     "expected_version_id": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "読んだ時の history_version_id"
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "expected_revision"
+    ]
+   }
+  },
+  "inject-sources.accept-file": {
+   "level": "human",
+   "about": "書けたか分からないまま止まっているファイルを、今の中身で確定する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "operation_id": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36
+     },
+     "expected_revision": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "description": "読んだ時の revision"
+     },
+     "expected_version_id": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "読んだ時の history_version_id"
+     }
+    },
+    "required": [
+     "id",
+     "operation_id",
+     "expected_revision"
+    ]
+   }
+  },
+  "use-cases.list": {
+   "level": "read",
+   "about": "使い方 (部署のセッションが何をするか) の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "include_archived": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     }
+    }
+   }
+  },
+  "use-cases.formats": {
+   "level": "read",
+   "about": "使い方の雛形",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "use-cases.get": {
+   "level": "read",
+   "about": "使い方 1 件",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "use-cases.add": {
+   "level": "human",
+   "about": "雛形から使い方を作る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "chores",
+       "qa",
+       "sparring",
+       "research-report",
+       "planning-adjustment"
+      ]
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "work_mode": {
+      "type": "string",
+      "enum": [
+       "edit",
+       "read-only"
+      ]
+     },
+     "pre_data": {
+      "type": "string",
+      "maxLength": 50000
+     },
+     "use_requester_profile": {
+      "type": "boolean"
+     },
+     "intake_enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "slug",
+     "format"
+    ]
+   }
+  },
+  "use-cases.edit": {
+   "level": "human",
+   "about": "使い方を直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "format": {
+      "type": "string",
+      "enum": [
+       "chores",
+       "qa",
+       "sparring",
+       "research-report",
+       "planning-adjustment"
+      ]
+     },
+     "summary": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "work_mode": {
+      "type": "string",
+      "enum": [
+       "edit",
+       "read-only"
+      ]
+     },
+     "pre_data": {
+      "type": "string",
+      "maxLength": 50000
+     },
+     "use_requester_profile": {
+      "type": "boolean"
+     },
+     "intake_enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "use-cases.retire": {
+   "level": "human",
+   "about": "使い方を廃止にする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "use-cases.bring-back": {
+   "level": "human",
+   "about": "廃止にした使い方を戻す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "use-cases.remove": {
+   "level": "human",
+   "about": "使い方を消す。部署が使っている物は消せない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "use-case-fixes.list": {
+   "level": "read",
+   "about": "使い方への、人の訂正 (新しい順)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "subsidiary_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "会社の ID。hq は本社。省くと全部"
+     },
+     "include_inactive": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "use-case-fixes.add": {
+   "level": "human",
+   "about": "人の訂正を足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "subsidiary_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "question": {
+      "type": "string",
+      "maxLength": 4000
+     },
+     "correction": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "author": {
+      "type": "string",
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id",
+     "correction"
+    ]
+   }
+  },
+  "use-case-fixes.edit": {
+   "level": "human",
+   "about": "人の訂正を直す・有効と無効を切り替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "fix": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "question": {
+      "type": "string",
+      "maxLength": 4000
+     },
+     "correction": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000
+     },
+     "active": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "fix"
+    ]
+   }
+  },
+  "use-case-fixes.remove": {
+   "level": "human",
+   "about": "人の訂正を消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "fix": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id",
+     "fix"
+    ]
+   }
+  },
+  "skills.records": {
+   "level": "read",
+   "about": "リポジトリごとのスキルの今の記録と、危なさ・育ちの点",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "skills.history": {
+   "level": "read",
+   "about": "1 つのスキルの記録 (新しい順に 50 件)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "repo_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "skill_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "repo_path"
+    ]
+   }
+  },
+  "dev-tools.mcp": {
+   "level": "read",
+   "about": "組織の辞書にある MCP の道具",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "dev-tools.commands": {
+   "level": "read",
+   "about": "組織の辞書にある共通コマンド",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "dev-tools.script-projects": {
+   "level": "read",
+   "about": "スクリプトを見られるプロジェクト",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "dev-tools.scripts": {
+   "level": "read",
+   "about": "1 つのプロジェクトで使えるスクリプト",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "library.list": {
+   "level": "read",
+   "about": "メモリとスキルの置き場と、その中身の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     }
+    }
+   }
+  },
+  "library.content": {
+   "level": "read",
+   "about": "置き場の 1 つの中身",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     },
+     "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "archived": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     }
+    },
+    "required": [
+     "source",
+     "path"
+    ]
+   }
+  },
+  "library.archived": {
+   "level": "read",
+   "about": "置き場の、退避した物の控え",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     }
+    },
+    "required": [
+     "source"
+    ]
+   }
+  },
+  "departments.list": {
+   "level": "read",
+   "about": "会社ごとの部署の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "subsidiary_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "会社の ID。省くか、空白だけなら本社"
+     },
+     "include_archived": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     },
+     "all_organizations": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     }
+    }
+   }
+  },
+  "departments.get": {
+   "level": "read",
+   "about": "部署 1 件の設定",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "departments.create": {
+   "level": "human",
+   "about": "部署を作る。会社は後から変えられない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "小文字の英数字と - だけの短い名前"
+     },
+     "subsidiary_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     }
+    },
+    "required": [
+     "name",
+     "slug"
+    ]
+   }
+  },
+  "departments.update": {
+   "level": "human",
+   "about": "部署の名前・設定・ルールを変える。settings は全部を入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "settings": {},
+     "rules_text": {
+      "type": "string",
+      "maxLength": 50000
+     },
+     "sort_order": {
+      "type": "integer",
+      "minimum": -1000000,
+      "maximum": 1000000
+     },
+     "use_case_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "is_default": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "departments.archive": {
+   "level": "human",
+   "about": "部署を廃止する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "departments.restore": {
+   "level": "human",
+   "about": "廃止した部署を戻す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "teams.create": {
+   "level": "human",
+   "about": "チームを作る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "小文字の英数字と - だけの短い名前"
+     },
+     "subsidiary_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "repos": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 500
+      },
+      "minItems": 0,
+      "maxItems": 200
+     }
+    },
+    "required": [
+     "name",
+     "slug"
+    ]
+   }
+  },
+  "teams.update": {
+   "level": "human",
+   "about": "チームの名前・リポジトリ・決まりを変える。settings は全部を入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "repos": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 500
+      },
+      "minItems": 0,
+      "maxItems": 200
+     },
+     "settings": {},
+     "rules_text": {
+      "type": "string",
+      "maxLength": 50000
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "staff.add": {
+   "level": "human",
+   "about": "社員名簿へ人を足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "platform": {
+      "type": "string",
+      "enum": [
+       "discord",
+       "slack"
+      ]
+     },
+     "platform_user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "display_name": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "staff",
+       "manager",
+       "executive"
+      ]
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "platform",
+     "platform_user_id",
+     "role"
+    ]
+   }
+  },
+  "staff.update": {
+   "level": "human",
+   "about": "社員の役職かメモを変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "platform": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "platform_user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "staff",
+       "manager",
+       "executive"
+      ]
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "platform",
+     "platform_user_id"
+    ]
+   }
+  },
+  "staff.remove": {
+   "level": "human",
+   "about": "社員名簿から外す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "platform": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "platform_user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "platform",
+     "platform_user_id"
+    ]
+   }
+  },
+  "requesters.list": {
+   "level": "read",
+   "about": "会社ごとの依頼者メモの一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "subsidiary_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "会社の ID。省くか、空白だけなら本社"
+     }
+    }
+   }
+  },
+  "requesters.save": {
+   "level": "human",
+   "about": "依頼者メモを足す・書き直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "subsidiary_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "platform": {
+      "type": "string",
+      "enum": [
+       "discord",
+       "slack"
+      ]
+     },
+     "platform_user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "display_name": {
+      "type": "string",
+      "maxLength": 100
+     },
+     "skill_level": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "role_title": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "activities": {
+      "type": "string",
+      "maxLength": 4000
+     },
+     "notes": {
+      "type": "string",
+      "maxLength": 8000
+     }
+    },
+    "required": [
+     "platform",
+     "platform_user_id"
+    ]
+   }
+  },
+  "requesters.remove": {
+   "level": "human",
+   "about": "依頼者メモを消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "subsidiaries.list": {
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "subsidiaries.get": {
+   "level": "read",
+   "about": "子会社 1 件と、委託の写し・ロック・最近の依頼・チーム",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "subsidiaries.create": {
+   "level": "human",
+   "about": "子会社か、本社内の窓口を足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "display_name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "platform": {
+      "type": "string",
+      "enum": [
+       "discord",
+       "slack"
+      ]
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "subsidiary",
+       "desk"
+      ]
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "guild_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     },
+     "channel_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     },
+     "guard_model": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "guard_scope": {
+      "type": "string",
+      "maxLength": 8000
+     },
+     "default_team_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      "minItems": 0,
+      "maxItems": 200
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  "subsidiaries.update": {
+   "level": "human",
+   "about": "子会社の設定を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "display_name": {
+      "type": "string",
+      "maxLength": 120
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 2000
+     },
+     "platform": {
+      "type": "string",
+      "enum": [
+       "discord",
+       "slack"
+      ]
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "subsidiary",
+       "desk"
+      ]
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "guild_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     },
+     "channel_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     },
+     "guard_model": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "guard_scope": {
+      "type": "string",
+      "maxLength": 8000
+     },
+     "default_team_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      "minItems": 0,
+      "maxItems": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "subsidiaries.remove": {
+   "level": "human",
+   "about": "子会社を消す。チームを持つ物は消せない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "subsidiaries.unlock": {
+   "level": "human",
+   "about": "受付を止められた人を解く",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "platform": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "platform_user_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "id",
+     "platform",
+     "platform_user_id"
+    ]
+   }
+  },
+  "subsidiaries.set-notice-projects": {
+   "level": "human",
+   "about": "配備の知らせを送るプロジェクトを決める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      "minItems": 0,
+      "maxItems": 200
+     }
+    },
+    "required": [
+     "id",
+     "projects"
+    ]
+   }
+  },
+  "subsidiaries.open-services": {
+   "level": "read",
+   "about": "子会社に見せている拠点とサービス",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "subsidiaries.service-choices": {
+   "level": "read",
+   "about": "見せられる拠点と、今選んでいる拠点のサービス",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "subsidiaries.set-open-services": {
+   "level": "human",
+   "about": "子会社に見せる拠点とサービスを決める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "sites": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 120
+      },
+      "minItems": 0,
+      "maxItems": 200
+     },
+     "services": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 1500
+      },
+      "minItems": 0,
+      "maxItems": 1000
+     }
+    },
+    "required": [
+     "id",
+     "sites",
+     "services"
+    ]
+   }
+  },
+  "budget.switch": {
+   "level": "human",
+   "about": "Cc の AI を止めているか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "budget.set-org": {
+   "level": "human",
+   "about": "組織の上限を変える。day と month は {usd, turns}",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "vendor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     },
+     "day": {},
+     "month": {},
+     "reserve_usd": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000,
+      "description": "取り置き (USD)"
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "記録に残る理由"
+     }
+    },
+    "required": [
+     "vendor",
+     "day",
+     "month",
+     "reserve_usd"
+    ]
+   }
+  },
+  "budget.set-self": {
+   "level": "human",
+   "about": "Cc 自身の上限を変える。day と month は {usd, turns}",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "day": {},
+     "month": {},
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "記録に残る理由"
+     }
+    },
+    "required": [
+     "day",
+     "month"
+    ]
+   }
+  },
+  "budget.ledger": {
+   "level": "human",
+   "about": "AI の呼び出しごとの使用の記録",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+     }
+    }
+   }
+  },
+  "budget.refusals": {
+   "level": "human",
+   "about": "上限などで断った呼び出しの記録",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+     }
+    }
+   }
+  },
+  "budget.log": {
+   "level": "human",
+   "about": "予算の画面で行った操作の記録",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+     }
+    }
+   }
+  },
+  "bounty.reports": {
+   "level": "read",
+   "about": "バグ報告の一覧。原文は入らない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "status": {
+      "type": "string",
+      "enum": [
+       "received",
+       "needs_info",
+       "rejected",
+       "duplicate",
+       "accepted",
+       "fix_pending",
+       "fixing",
+       "fix_submitted",
+       "deployed",
+       "withdrawn"
+      ]
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "company": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "会社の ID。hq は本社"
+     },
+     "event": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "企画の ID。none は企画外"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+     }
+    }
+   }
+  },
+  "bounty.report": {
+   "level": "read",
+   "about": "バグ報告 1 件の原文・判定・履歴",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "bounty.events": {
+   "level": "read",
+   "about": "バグ報告の企画の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "bounty.key": {
+   "level": "read",
+   "about": "Cocoiru の鍵が設定済みか。値は出ない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "bounty.judge": {
+   "level": "human",
+   "about": "報告の判定・深刻度・自己起因を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "duplicate",
+       "rejected",
+       "needs_info"
+      ]
+     },
+     "severity": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "s1",
+       "s2",
+       "s3",
+       "s4"
+      ]
+     },
+     "self_inflicted": {
+      "type": "boolean"
+     },
+     "duplicate_of": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     }
+    },
+    "required": [
+     "id",
+     "reason"
+    ]
+   }
+  },
+  "bounty.decide-appeal": {
+   "level": "human",
+   "about": "再審を認めるか退けるかを決める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "uphold": {
+      "type": "boolean"
+     },
+     "verdict": {
+      "type": "string",
+      "enum": [
+       "accepted",
+       "duplicate",
+       "rejected"
+      ]
+     },
+     "duplicate_of": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     }
+    },
+    "required": [
+     "id",
+     "uphold",
+     "reason"
+    ]
+   }
+  },
+  "bounty.retry-task": {
+   "level": "human",
+   "about": "採用した報告のタスクを、もう一度作る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "bounty.close": {
+   "level": "human",
+   "about": "反映を確かめた報告を閉じる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "evidence": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     }
+    },
+    "required": [
+     "id",
+     "evidence"
+    ]
+   }
+  },
+  "bounty.update-event": {
+   "level": "human",
+   "about": "企画の題名・案内・対象を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "guidance": {
+      "type": "string",
+      "maxLength": 1000
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "minItems": 1,
+      "maxItems": 50
+     },
+     "channels": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 20
+      },
+      "minItems": 1,
+      "maxItems": 3
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "bounty.end-event": {
+   "level": "human",
+   "about": "企画を早く終える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "missions.list": {
+   "level": "read",
+   "about": "dots に任せた任務の一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "missions.create": {
+   "level": "human",
+   "about": "任務を作る。つなぐ鍵はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "project_codes": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 100
+      },
+      "minItems": 1,
+      "maxItems": 100
+     },
+     "goal": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "allowed_kinds": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 41
+      },
+      "minItems": 0,
+      "maxItems": 50
+     },
+     "human_gate_kinds": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 41
+      },
+      "minItems": 0,
+      "maxItems": 50
+     },
+     "requires_effect_check": {
+      "type": "boolean"
+     },
+     "allow_ai_only_evidence": {
+      "type": "boolean"
+     },
+     "autonomous_evaluation": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "name",
+     "project_codes",
+     "goal",
+     "allowed_kinds"
+    ]
+   }
+  },
+  "missions.update": {
+   "level": "human",
+   "about": "任務で AI に任せる範囲を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "allow_ai_only_evidence": {
+      "type": "boolean"
+     },
+     "autonomous_evaluation": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "missions.stop": {
+   "level": "human",
+   "about": "任務を止める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "missions.resume": {
+   "level": "human",
+   "about": "止めた任務を再開する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "missions.renew-token": {
+   "level": "human",
+   "about": "任務のつなぐ鍵を作り直す。鍵はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "missions.requests": {
+   "level": "read",
+   "about": "dots が出した依頼と、今できること",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "mission_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+     }
+    }
+   }
+  },
+  "missions.approve": {
+   "level": "human",
+   "about": "dots の依頼を承認する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "決めた人"
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ]
+   }
+  },
+  "missions.reject": {
+   "level": "human",
+   "about": "dots の依頼を却下する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "決めた人"
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ]
+   }
+  },
+  "missions.accept": {
+   "level": "human",
+   "about": "依頼の成果を受け入れる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "決めた人"
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ]
+   }
+  },
+  "missions.effect-confirmed": {
+   "level": "human",
+   "about": "効果があったと記録する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "決めた人"
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ]
+   }
+  },
+  "missions.effect-not-met": {
+   "level": "human",
+   "about": "効果が無かったと記録する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "actor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "決めた人"
+     }
+    },
+    "required": [
+     "id",
+     "actor"
+    ]
+   }
+  },
+  "projects.settings": {
+   "level": "read",
+   "about": "プロジェクトごとの設定・所属・審査の登録と、選べるチームと子会社",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "projects.register": {
+   "level": "human",
+   "about": "プロジェクトのコードを登録する",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+     },
+     "repo_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "description": "Cc の機械の中の、リポジトリのフォルダ"
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "repo_origin": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     }
+    },
+    "required": [
+     "code",
+     "repo_path"
+    ]
+   }
+  },
+  "projects.update": {
+   "level": "human",
+   "about": "プロジェクトの登録・審査の決まり・知らせの先を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+     },
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "repo_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "repo_origin": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "domain_review": {
+      "type": "boolean"
+     },
+     "ddd_enabled": {
+      "type": "boolean"
+     },
+     "contract_enabled": {
+      "type": "boolean"
+     },
+     "tests_required": {
+      "type": "boolean"
+     },
+     "ontime_tests_required": {
+      "type": "boolean"
+     },
+     "conflux_flow": {
+      "type": "boolean"
+     },
+     "deploy_notify": {},
+     "deploy_notification": {},
+     "release_notification": {}
+    },
+    "required": [
+     "target"
+    ]
+   }
+  },
+  "projects.remove": {
+   "level": "human",
+   "about": "プロジェクトの登録を消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "projects.set-teams": {
+   "level": "human",
+   "about": "プロジェクトを持つチームを入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "team_ids": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      "minItems": 0,
+      "maxItems": 200
+     }
+    },
+    "required": [
+     "code",
+     "team_ids"
+    ]
+   }
+  },
+  "projects.set-subsidiaries": {
+   "level": "human",
+   "about": "プロジェクトの関係会社を入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "subsidiary_ids": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      "minItems": 0,
+      "maxItems": 200
+     }
+    },
+    "required": [
+     "code",
+     "subsidiary_ids"
+    ]
+   }
+  },
+  "projects.set-review-mode": {
+   "level": "human",
+   "about": "審査とリリースの進め方を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "workflow": {
+      "type": "string",
+      "enum": [
+       "revisor",
+       "github"
+      ]
+     }
+    },
+    "required": [
+     "code",
+     "workflow"
+    ]
+   }
+  },
+  "projects.set-issue-flow": {
+   "level": "human",
+   "about": "GitHub の Issue から作業を始めるかを変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "code",
+     "enabled"
+    ]
+   }
+  },
+  "projects.set-public-issues": {
+   "level": "human",
+   "about": "採用したバグ報告を、だれでも見える所に出すかを変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "code",
+     "enabled"
+    ]
+   }
+  },
+  "projects.review-tests": {
+   "level": "read",
+   "about": "審査で回すテストの一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "code"
+    ]
+   }
+  },
+  "projects.add-review-test": {
+   "level": "human",
+   "about": "審査で回すテストを足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "command": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 260
+     },
+     "cwd": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "timeout_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 3600000
+     },
+     "kinds": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 20
+      },
+      "minItems": 1,
+      "maxItems": 7
+     },
+     "runtime": {
+      "type": "boolean"
+     },
+     "always": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "code",
+     "name",
+     "command"
+    ]
+   }
+  },
+  "projects.remove-review-test": {
+   "level": "human",
+   "about": "審査で回すテストを消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "code",
+     "name"
+    ]
+   }
+  },
+  "slack-bot.status": {
+   "level": "read",
+   "about": "Slack とのつなぎの設定と、Bot の様子。秘密は、あるかどうかだけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "slack-bot.save": {
+   "level": "human",
+   "about": "Slack とのつなぎの設定を変える。秘密は変えない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "channel_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     }
+    }
+   }
+  },
+  "slack-bot.start": {
+   "level": "human",
+   "about": "Slack の Bot を動かす",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "slack-bot.stop": {
+   "level": "human",
+   "about": "Slack の Bot を止める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "slack-bot.restart": {
+   "level": "human",
+   "about": "Slack の Bot をつなぎ直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "slack-bot.members": {
+   "level": "read",
+   "about": "Discord の ID から Slack の ID を引く対応表",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "discord-bot.status": {
+   "level": "read",
+   "about": "Discord とのつなぎの設定と、Bot の様子。秘密は、あるかどうかだけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "discord-bot.save": {
+   "level": "human",
+   "about": "Discord とのつなぎの設定を変える。秘密は変えない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "guild_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     },
+     "application_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     },
+     "permission_requests_enabled": {
+      "type": "boolean"
+     },
+     "message_optimization_enabled": {
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  "discord-bot.start": {
+   "level": "human",
+   "about": "Discord の Bot を動かす",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "discord-bot.stop": {
+   "level": "human",
+   "about": "Discord の Bot を止める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "discord-bot.restart": {
+   "level": "human",
+   "about": "Discord の Bot をつなぎ直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "revisor-link.status": {
+   "level": "read",
+   "about": "Revisor に渡すトークンがあるか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "revisor-link.clear": {
+   "level": "human",
+   "about": "Revisor に渡すトークンを消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "nexus-settings.list": {
+   "level": "read",
+   "about": "各自の Nexus の設定のうち、持ち主が認めるまで効かない変更と、認めた分",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "nexus-settings.approve": {
+   "level": "human",
+   "about": "待っている変更を認める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "site",
+     "requestId"
+    ]
+   }
+  },
+  "nexus-settings.decline": {
+   "level": "human",
+   "about": "待っている変更を断る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "site",
+     "requestId"
+    ]
+   }
+  },
+  "nexus-settings.revoke": {
+   "level": "human",
+   "about": "認めた分を全部取り消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "site": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "site"
+    ]
+   }
+  },
+  "reactions.status": {
+   "level": "read",
+   "about": "リアクションで作業を始める機能が入か。始められる人の数",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "reactions.switch": {
+   "level": "human",
+   "about": "リアクションで作業を始める機能を入れる・切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ]
+   }
+  },
+  "reactions.mappings": {
+   "level": "read",
+   "about": "絵文字と動きの対応。初めからの分と、足した分",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "reactions.map": {
+   "level": "human",
+   "about": "絵文字に動きを割り当てる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "emoji": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+     },
+     "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "emoji",
+     "action"
+    ]
+   }
+  },
+  "reactions.unmap": {
+   "level": "human",
+   "about": "足した割り当てを外す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "emoji": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+     }
+    },
+    "required": [
+     "emoji"
+    ]
+   }
+  },
+  "reactions.policies": {
+   "level": "read",
+   "about": "動きごとの、子会社で使えるかと、要る権限",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "reactions.set-policy": {
+   "level": "human",
+   "about": "動きごとの決まりを変える。null は初めの決まりに戻す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "subsidiary": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "capability": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "action"
+    ]
+   }
+  },
+  "reactions.skills": {
+   "level": "read",
+   "about": "絵文字とスキルの割り当て、初めの割り当て、選べるスキル",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "reactions.assign-skill": {
+   "level": "human",
+   "about": "絵文字にスキルを割り当てる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "emoji": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+     },
+     "skill": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "inject",
+       "headless"
+      ]
+     },
+     "args": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "cwd": {
+      "type": "string",
+      "maxLength": 400
+     },
+     "action": {
+      "type": "string",
+      "maxLength": 64
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 80
+     }
+    },
+    "required": [
+     "emoji",
+     "skill",
+     "mode"
+    ]
+   }
+  },
+  "reactions.unassign-skill": {
+   "level": "human",
+   "about": "スキルの割り当てを外す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "emoji": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+     }
+    },
+    "required": [
+     "emoji"
+    ]
+   }
+  },
+  "reactions.add-presets": {
+   "level": "human",
+   "about": "初めの割り当てのうち、まだ無い物を足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "reactions.rescan-skills": {
+   "level": "human",
+   "about": "選べるスキルの一覧を読み直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "reactions.migrate": {
+   "level": "human",
+   "about": "組み込みの割り当てを、スキルの割り当てに書き出す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "jobs.set-agent": {
+   "level": "human",
+   "about": "定時ジョブの宛先を変える。空は動かさない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "agent": {
+      "type": "string",
+      "maxLength": 20,
+      "description": "dots・duet・muse・grok・gemini か、空"
+     }
+    },
+    "required": [
+     "name",
+     "agent"
+    ]
+   }
+  },
+  "jobs.limit": {
+   "level": "read",
+   "about": "指令が受け取られない時に、失敗にするまでの分",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "jobs.set-limit": {
+   "level": "human",
+   "about": "指令が受け取られない時に、失敗にするまでの分を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10080
+     }
+    },
+    "required": [
+     "minutes"
+    ]
+   }
+  },
+  "issue-webhook.status": {
+   "level": "read",
+   "about": "GitHub の Issue から作業を始める設定。受け取りの秘密は、あるかどうかだけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "issue-webhook.issue": {
+   "level": "human",
+   "about": "受け取りの秘密を作る。値はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "repo": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 200
+     }
+    }
+   }
+  },
+  "issue-webhook.clear": {
+   "level": "human",
+   "about": "受け取りの秘密を消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "repo": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 200
+     }
+    }
+   }
+  },
+  "line-relay.channels": {
+   "level": "read",
+   "about": "LINE のチャネル。秘密は、あるかどうかだけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "line-relay.services": {
+   "level": "read",
+   "about": "LINE の発言を回すサービス",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "line-relay.links": {
+   "level": "read",
+   "about": "LINE のトークとサービスの紐付け",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "line-relay.clear-channel-secret": {
+   "level": "human",
+   "about": "チャネルの秘密を消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "channel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "field": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "channel",
+     "field"
+    ]
+   }
+  },
+  "line-relay.clear-relay-token": {
+   "level": "human",
+   "about": "サービスの中継トークンを消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "service"
+    ]
+   }
+  },
+  "line-relay.issue-push-token": {
+   "level": "human",
+   "about": "サービスから LINE へ送るためのトークンを作る。値はこの答えにだけ出る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "service"
+    ]
+   }
+  },
+  "line-relay.clear-push-token": {
+   "level": "human",
+   "about": "サービスから LINE へ送るためのトークンを消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     }
+    },
+    "required": [
+     "service"
+    ]
+   }
+  },
+  "line-relay.switch-push": {
+   "level": "human",
+   "about": "サービスから LINE への送信を入れる・切る",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "service",
+     "enabled"
+    ]
+   }
+  },
+  "line-relay.set-keywords": {
+   "level": "human",
+   "about": "サービスの呼びかけの言葉を入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "service": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "keywords": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      "minItems": 0,
+      "maxItems": 100
+     }
+    },
+    "required": [
+     "service",
+     "keywords"
+    ]
+   }
+  },
+  "line-relay.set-default": {
+   "level": "human",
+   "about": "そのトークの、ふだんの相手にする",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 15
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "line-relay.unlink": {
+   "level": "human",
+   "about": "トークとサービスの紐付けを解く",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 15
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "discord-relay.targets": {
+   "level": "read",
+   "about": "Discord の発言を回すサービス。トークンは、あるかどうかだけ",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "discord-relay.clear-token": {
+   "level": "human",
+   "about": "サービスの中継トークンを消す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+     },
+     "field": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "target",
+     "field"
+    ]
+   }
+  },
+  "chat-rules.list": {
+   "level": "read",
+   "about": "間隔か出来事で動くルールの一覧",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "subsidiary_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "head_office": {
+      "type": "string",
+      "enum": [
+       "1"
+      ]
+     }
+    }
+   }
+  },
+  "chat-rules.event-kinds": {
+   "level": "read",
+   "about": "きっかけに選べる出来事",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "chat-rules.log": {
+   "level": "read",
+   "about": "ルールを足した・直した・外した記録",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200
+     }
+    }
+   }
+  },
+  "chat-rules.versions": {
+   "level": "read",
+   "about": "ルール 1 件の版",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "chat-rules.create": {
+   "level": "human",
+   "about": "ルールを足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "enabled": {
+      "type": "boolean"
+     },
+     "description": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 1000
+     },
+     "trigger_type": {
+      "type": "string",
+      "enum": [
+       "tick",
+       "event"
+      ]
+     },
+     "tick_sec": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 5,
+      "maximum": 86400
+     },
+     "event_kind": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "instructions": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "target": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "cooldown_sec": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400
+     },
+     "subsidiary_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "id",
+     "trigger_type",
+     "instructions"
+    ]
+   }
+  },
+  "chat-rules.edit": {
+   "level": "human",
+   "about": "ルールを直す。新しい版になる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "expected_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000
+     },
+     "description": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 1000
+     },
+     "trigger_type": {
+      "type": "string",
+      "enum": [
+       "tick",
+       "event"
+      ]
+     },
+     "tick_sec": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "minimum": 5,
+      "maximum": 86400
+     },
+     "event_kind": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "instructions": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "target": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100
+     },
+     "cooldown_sec": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400
+     },
+     "subsidiary_id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "chat-rules.toggle": {
+   "level": "human",
+   "about": "ルールの入と切を入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "chat-rules.rollback": {
+   "level": "human",
+   "about": "前の版の中身に戻す。新しい版になる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "expected_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000
+     },
+     "to_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000
+     }
+    },
+    "required": [
+     "id",
+     "expected_revision",
+     "to_revision"
+    ]
+   }
+  },
+  "chat-rules.remove": {
+   "level": "human",
+   "about": "ルールを外す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 2000
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "knowledge.channels": {
+   "level": "read",
+   "about": "記事を受ける場所と、自動で取り込むか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "knowledge.watch": {
+   "level": "human",
+   "about": "記事を受ける場所を足す・外す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+     },
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "target",
+     "enabled"
+    ]
+   }
+  },
+  "knowledge.auto-receive": {
+   "level": "human",
+   "about": "受ける場所の投稿を自動で取り込むか",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ]
+   }
+  },
+  "knowledge.resend": {
+   "level": "human",
+   "about": "届かなかった知らせを送り直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  },
+  "setup.guide": {
+   "level": "read",
+   "about": "AI の道具に入れる、スキルと設定の中身",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "provider": {
+      "type": "string",
+      "enum": [
+       "claude-code",
+       "gemini-cli",
+       "codex-cli"
+      ]
+     },
+     "repo_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     }
+    }
+   }
+  },
+  "workflows.list": {
+   "level": "read",
+   "about": "ワークフローの一覧。個人の画面だけで使える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "workflows.parts": {
+   "level": "read",
+   "about": "ワークフローの定義に使える部品。個人の画面だけで使える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "project"
+    ]
+   }
+  },
+  "workflows.show": {
+   "level": "read",
+   "about": "ワークフロー 1 件の定義。個人の画面だけで使える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "uid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+     }
+    },
+    "required": [
+     "uid"
+    ]
+   }
+  },
+  "workflows.drafts": {
+   "level": "read",
+   "about": "この画面から出した下書き。個人の画面だけで使える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+   }
+  },
+  "workflows.check": {
+   "level": "write",
+   "about": "定義に直す所があるかを見る。何も残さない。個人の画面だけで使える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "draft": {
+      "description": "{project, uid?, baseRev?, group, title, definition}。形は /v1/ana/workflows と同じ"
+     }
+    },
+    "required": [
+     "draft"
+    ]
+   }
+  },
+  "workflows.draft": {
+   "level": "write",
+   "about": "定義の下書きを出す。人が採用するまで何も動かない。個人の画面だけで使える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "draft": {
+      "description": "{project, uid?, baseRev?, group, title, definition}。形は /v1/ana/workflows と同じ"
+     }
+    },
+    "required": [
+     "draft"
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,75 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inject-history",
+  "title": "差し込みの文の版の一覧",
+  "own": true,
+  "props": { "id": { "type": "text" }, "before": { "type": "text", "default": "" } },
+  "emits": { "open": ["version"], "older": ["before"] },
+  "reads": {
+    "one": { "op": "inject-sources.get", "input": { "id": "{$props.id}" } },
+    "history": { "op": "inject-sources.history", "input": { "id": "{$props.id}", "before": "{$props.before}" } }
+  },
+  "words": {
+    "change": {
+      "baseline": "初めに取り込んだ",
+      "external_import": "別の所で直された物を取り込んだ",
+      "edit": "直した",
+      "restore_default": "初めの文に戻した",
+      "restore_version": "前の版に戻した",
+      "resolve_file_outcome": "いまのファイルで確定した"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "これまでの版",
+      "body": [
+        {
+          "type": "section",
+          "title": "止まっている書き込み",
+          "when": { "path": "$reads.history.pending", "empty": false },
+          "body": [
+            { "type": "text", "tone": "bad", "value": "前の書き込みが終わったか分かりません。片づけるまで、この文は直せません。" },
+            { "type": "text", "value": "{$reads.history.pending.created_at|datetime} に始めた物", "tone": "soft" },
+            {
+              "type": "action",
+              "when": { "path": "$reads.history.pending.status", "is": "uncertain" },
+              "label": "いまの文で確定する",
+              "op": "inject-sources.accept-file",
+              "input": {
+                "id": "{$props.id}",
+                "operation_id": "{$reads.history.pending.operation_id}",
+                "expected_revision": "{$reads.one.source.revision}",
+                "expected_version_id": "{$reads.one.source.history_version_id}"
+              },
+              "confirm": "上に出ている文を、正しい文として確定します。止まっていた書き込みの文は使いません。",
+              "done": "確定しました。直せます。"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "from": "$reads.history.versions",
+          "key": "version_id",
+          "empty": "版はまだありません。",
+          "title": "{version_id} 番: {change_kind|words:change}",
+          "lines": ["{created_at|datetime}"],
+          "body": [{ "type": "link", "label": "前の版と比べる", "emit": { "event": "open", "with": { "version": "{version_id}" } } }]
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "link",
+              "when": { "path": "$reads.history.next_before", "empty": false },
+              "label": "さらに古い版",
+              "emit": { "event": "older", "with": { "before": "{$reads.history.next_before}" } }
+            },
+            { "type": "link", "when": { "path": "$props.before", "empty": false }, "label": "新しい版へ", "emit": { "event": "older", "with": { "before": "" } } }
+          ]
+        }
+      ]
+    }
+  ]
+}

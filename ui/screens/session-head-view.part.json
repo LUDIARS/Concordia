@@ -1,0 +1,33 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-head-view",
+  "title": "セッション 1 件の様子",
+  "props": { "session": { "type": "object" } },
+  "words": {
+    "status": { "active": "動いている", "ended": "終わった", "lost": "途絶えた", "abandoned": "片づけ済み" },
+    "phase": { "design": "設計", "confirmation": "始めてよいかの確認", "implementation": "実装", "adjustment": "調整", "unknown": "未確認" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.session.current_task??$props.session.id}",
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "状態", "value": "{$props.session.status|words:status}" },
+            { "label": "作業の段", "value": "{$props.session.work_phase.phase|words:phase}" },
+            { "label": "AI", "value": "{$props.session.provider}" },
+            { "label": "リポジトリ", "value": "{$props.session.repo_path}" },
+            { "label": "ブランチ", "value": "{$props.session.branch}" },
+            { "label": "部署", "value": "{$props.session.department|or:未配属}" },
+            { "label": "始まり", "value": "{$props.session.started_at|seconds|datetime}" },
+            { "label": "最後の報告", "value": "{$props.session.last_seen_at|seconds|ago}前" }
+          ]
+        },
+        { "type": "text", "when": { "path": "$props.session.work_phase.phase", "is": "confirmation" }, "tone": "warn", "value": "設計が出ています。この形で始めてよいかを、会話で答えてください。" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-progress-view",
+  "title": "進み具合と直近の失敗",
+  "props": { "told": { "type": "object" } },
+  "words": {
+    "why": {
+      "actio_unavailable": "タスク管理サービス (Actio) に接続できません。動いているかを確かめてください。",
+      "actio_read_timeout": "Actio の読み取りが時間切れになりました。",
+      "actio_unreachable": "Actio に接続できませんでした。",
+      "actio_configuration_invalid": "Actio への接続と認証の設定を確かめてください。",
+      "actio_binding_invalid": "この作業と、Actio のプロジェクトと組織の対応を確かめてください。",
+      "actio_project_ambiguous": "Actio のどのプロジェクトかを 1 つに決められません。登録を確かめてください。",
+      "actio_team_invalid": "チームがプロジェクトに登録されているかを確かめてください。",
+      "actio_scope_denied": "読む権限を確かめられません。",
+      "actio_response_invalid": "Actio から、思っていない形の答えが返りました。",
+      "actio_request_rejected": "Actio が受け付けませんでした。",
+      "actio_outcome_unknown": "Actio で行われたかが分かりません。送り直す前に、元の依頼を確かめてください。",
+      "revisor_lookup_unavailable": "審査サービス (Revisor) の様子を読めません。",
+      "task_repository_unresolved": "作業のリポジトリを決められません。登録を確かめてください。",
+      "task_identity_conflict": "同じ依頼の番号に、違う中身が来ています。",
+      "task_execution_conflict": "このタスクは、もう動いています。",
+      "task_worker_conflict": "タスクの担当が変わりました。",
+      "task_migration_required": "古い形のタスクです。Actio へ移したかを確かめてください。",
+      "task_reference_invalid": "Actio のタスクを指していません。",
+      "taskflow_internal_error": "タスクワークフローの中で失敗しました。",
+      "taskflow_connection_failed": "Cc に接続できません。",
+      "taskflow_request_failed": "タスクの情報を読めませんでした。"
+    },
+    "step": { "pending": "まだ", "in_progress": "いま", "completed": "済み" },
+    "stepTone": { "pending": "soft", "in_progress": "accent", "completed": "good" },
+    "operation": { "interactive-completion": "作業が終わったかの判定", "revisor-notice": "審査の結果を受け取った後の処理", "session-assignment": "担当の更新", "other": "タスクワークフローの処理" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "進み具合",
+      "when": { "path": "$props.told.progress", "empty": false },
+      "body": [
+        { "type": "text", "value": "作業の段: {$props.told.progress.label}" },
+        { "type": "text", "when": { "path": "$props.told.progress.design_summary", "empty": false }, "value": "{$props.told.progress.design_summary}", "tone": "soft" },
+        { "type": "text", "value": "計画: {$props.told.progress.plan_status|or:まだありません}" },
+        {
+          "type": "table",
+          "from": "$props.told.progress.steps",
+          "key": "content",
+          "empty": "段取りはまだありません。",
+          "columns": [{ "label": "段取り", "value": "{content}" }, { "label": "様子", "value": "{status|words:step}" }]
+        },
+        { "type": "text", "when": { "path": "$props.told.progress.recap", "empty": false }, "value": "{$props.told.progress.recap}" }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "直近のタスクの失敗",
+      "when": { "path": "$props.told.failure", "empty": false },
+      "body": [
+        { "type": "text", "tone": "bad", "value": "{$props.told.failure.observed_at|seconds|datetime}、{$props.told.failure.operation|words:operation}" },
+        { "type": "text", "value": "{$props.told.failure.reason|words:why}" },
+        { "type": "text", "value": "起きた時の記録です。直ったかどうかは、まだ分かりません。", "tone": "soft" }
+      ]
+    },
+    {
+      "type": "list",
+      "when": { "path": "$props.told.questions", "empty": false },
+      "from": "$props.told.questions",
+      "key": "question_id",
+      "title": "{question}",
+      "badges": [{ "value": "答えを待っています", "tone": "warn" }],
+      "lines": ["{ts|seconds|ago}前から"],
+      "body": [
+        {
+          "type": "part",
+          "part": "session-question",
+          "with": { "session": "{$props.told.session.id}", "question": "{question_id}", "options": "{options}", "many": "{multi_select}" }
+        }
+      ]
+    }
+  ]
+}

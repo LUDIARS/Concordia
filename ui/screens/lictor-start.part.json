@@ -1,0 +1,18 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "lictor-start",
+  "title": "Lictor の始め方",
+  "reads": { "state": { "op": "settings.state" } },
+  "words": { "mode": { "auto": "自動 (機械に入っている Lictor を使う)", "dev": "開発用 (手元のリポジトリを動かす)", "prod": "本番用 (できあがった実行ファイルを使う)" } },
+  "body": [
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "始め方", "value": "{$reads.state.lictor_mode|words:mode}" },
+        { "label": "開発用のリポジトリ", "value": "{$reads.state.lictor_dev_path|or:決めていない}" },
+        { "label": "本番用の実行ファイル", "value": "{$reads.state.lictor_prod_exe|or:決めていない}" }
+      ]
+    }
+  ]
+}

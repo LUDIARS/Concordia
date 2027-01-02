@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "desk-request",
+  "title": "依頼 1 件",
+  "about": "C++ 版の Cc では、計画の進み具合は出ません。積み直しには、管理トークンが要ります。",
+  "needs": [{ "part": "desk-detail", "why": "頼んだ作業が止まっていないか、人の番かを見ます。" }],
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "依頼窓口へ戻る", "go": "desk" },
+    { "type": "part", "part": "desk-detail", "with": { "id": "{$state.id}" }, "on": { "card": { "go": "card", "with": { "id": "{$event.id}" } } } }
+  ]
+}

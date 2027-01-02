@@ -1,0 +1,39 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-web-hosts",
+ "title": "画面を開くホスト",
+ "about": "開発用の画面だけの設定です。C++ 版の Cc は、できあがった画面を自分で配るので使いません。",
+ "address": "/ui#settings-web-hosts",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"web-host-list","why":"外の名前で画面が開けない時に見ます。"}],
+ "parts": ["web-host-list"],
+ "reads": [
+  {
+   "op": "web-hosts.list",
+   "level": "read",
+   "about": "開発用の画面を開いてよいホスト名",
+   "planned": {"route":"GET /v1/admin/web-hosts","why":"開発用の画面のサーバだけが使う設定で、C++ 版の Cc はできあがった画面を自分で配る。"},
+   "input": {},
+   "output": {"allowed_hosts":{"type":"array","text":"文字の並び","required":true}},
+   "empty": [],
+   "errors": {},
+   "parts": ["web-host-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "web-hosts.set",
+   "level": "human",
+   "about": "開発用の画面を開いてよいホスト名を入れ替える",
+   "planned": {"route":"PUT /v1/admin/web-hosts","why":"開発用の画面のサーバだけが使う設定で、C++ 版の Cc はできあがった画面を自分で配る。"},
+   "input": {"allowed_hosts":{"type":"array","items":{"type":"string"},"required":true,"from":["入力欄「開いてよいホスト名」","{$input.allowed_hosts}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {},
+   "parts": ["web-host-list"]
+  }
+ ],
+ "links": ["#settings","/settings"]
+}

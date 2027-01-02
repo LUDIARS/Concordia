@@ -1,0 +1,49 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "work-items",
+ "title": "作業の一覧",
+ "about": "自分の作業は題まで、組織全体は件数だけを見ます。",
+ "address": "/ui#work-items",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"my-work","why":"自分の拠点で何が止まっているかを見ます。"},{"part":"org-work","why":"どのプロジェクトに作業がたまっているかを見ます。"}],
+ "parts": ["my-work","org-work"],
+ "reads": [
+  {
+   "op": "work.list",
+   "level": "read",
+   "about": "作業の一覧。mine は自分の分、org は組織全体の件数と状態",
+   "input": {"scope":{"type":"string","enum":["mine","org"],"required":false,"from":["mine","org"]}},
+   "output": {
+    "details": {"type":"boolean","text":"真偽","required":false},
+    "items[].projectKey": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "items[].reportedState": {"type":"string","enum":["active","waiting","blocked","done","stopped","unknown"],"text":"`active` `waiting` `blocked` `done` `stopped` `unknown`","required":false},
+    "items[].runId": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "items[].siteId": {"type":"string","text":"文字","required":false},
+    "items[].startedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":false},
+    "items[].state": {"type":"string","enum":["active","waiting","blocked","done","stopped","unknown"],"text":"`active` `waiting` `blocked` `done` `stopped` `unknown`","required":false},
+    "items[].title": {"type":"string","text":"文字","required":false},
+    "items[].updatedAt": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "items[].workId": {"type":"string","text":"文字","required":false},
+    "projects[].items[].siteName": {"type":"string","text":"文字","required":false},
+    "projects[].items[].state": {"type":"string","enum":["active","waiting","blocked","done","stopped","unknown"],"text":"`active` `waiting` `blocked` `done` `stopped` `unknown`","required":false},
+    "projects[].items[].title": {"type":"string","text":"文字","required":false},
+    "projects[].items[].updatedAt": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "projects[].projectKey": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "projects[].states.active": {"type":"integer","text":"整数","required":false},
+    "projects[].states.blocked": {"type":"integer","text":"整数","required":false},
+    "projects[].states.done": {"type":"integer","text":"整数","required":false},
+    "projects[].states.stopped": {"type":"integer","text":"整数","required":false},
+    "projects[].states.unknown": {"type":"integer","text":"整数","required":false},
+    "projects[].states.waiting": {"type":"integer","text":"整数","required":false},
+    "projects[].total": {"type":"integer","text":"整数","required":false}
+   },
+   "empty": ["自分の作業はありません。自分の Nexus がまだ報告していない時も、ここは空です。","報告された作業はまだありません。","ありません。"],
+   "errors": {"nexus_work_unavailable":"この Cc では、作業の報告を受けていません。"},
+   "parts": ["my-work","org-work"]
+  }
+ ],
+ "acts": [],
+ "links": ["#chat"]
+}

@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "cloud-aws",
+  "title": "AWS での実行",
+  "about": "AWS の実行先で計算を動かします。C++ 版の Cc は作業のセッションを持たないので、ここは動きません。登録したワークフローの仕事は「頼んだ仕事」で見られます。",
+  "needs": [{ "part": "aws-targets", "why": "送り先と長さの上限を見てから始めます。" }, { "part": "aws-runs", "why": "費用がかかり続けないように、資源が空いたかを見ます。" }],
+  "own": true,
+  "state": { "session": "" },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "標準のクラウド", "with": { "session": "{$state.session}" }, "go": "cloud-work" },
+        { "type": "link", "label": "Colab", "with": { "session": "{$state.session}" }, "go": "cloud-colab" },
+        { "type": "link", "label": "AWS", "with": { "session": "{$state.session}" }, "go": "cloud-aws" }
+      ]
+    },
+    {
+      "type": "part",
+      "part": "cloud-session",
+      "with": { "session": "{$state.session}" },
+      "on": { "pick": { "go": "cloud-aws", "with": { "session": "{$event.session}" } } }
+    },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "aws-proposals", "with": { "session": "{$state.session}" } },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "aws-targets", "with": { "session": "{$state.session}" } },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "aws-runs", "with": { "session": "{$state.session}" } }
+  ]
+}

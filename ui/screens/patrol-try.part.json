@@ -1,0 +1,36 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-try",
+  "title": "巡回のルールを試す所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "body": [
+    {
+      "type": "action",
+      "label": "試す (投稿はしません)",
+      "op": "patrol.preview",
+      "input": { "rule_id": "{$props.id}" },
+      "done": "試しました。投稿も、文を作る事もしていません。",
+      "show": [
+        { "type": "text", "when": { "path": "$result.preview.ok", "is": true }, "value": "選んだ訳: {$result.preview.reason}" },
+        { "type": "text", "when": { "path": "$result.preview.ok", "is": false }, "value": "投稿しない訳: {$result.preview.reason}", "tone": "warn" },
+        {
+          "type": "text",
+          "when": { "path": "$result.preview.picked.title", "empty": false },
+          "value": "「{$result.preview.picked.title}」 {$result.preview.picked.excerpt}"
+        },
+        { "type": "link", "when": { "path": "$result.preview.picked.url", "empty": false }, "label": "元の記事を開く", "to": "{$result.preview.picked.url}" },
+        { "type": "text", "value": "候補は {$result.preview.candidateCount} 件でした。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$result.preview.sourceErrors",
+          "key": "sourceId",
+          "title": "{sourceId}",
+          "empty": "読めなかった所はありません。",
+          "lines": [{ "value": "{message}", "tone": "bad" }]
+        }
+      ]
+    }
+  ]
+}

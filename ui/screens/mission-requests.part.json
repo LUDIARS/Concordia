@@ -1,0 +1,144 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "mission-requests",
+  "title": "dots が出した依頼",
+  "own": true,
+  "reads": { "all": { "op": "missions.requests", "input": { "limit": 200 } } },
+  "state": { "actor": "", "state": "" },
+  "words": {
+    "state": {
+      "waiting_human": "人の判断待ち",
+      "rejected": "却下",
+      "queued": "始めるのを待っています",
+      "launching": "始めています",
+      "launch_unknown": "始まったか確かめています",
+      "launch_failed": "始められませんでした",
+      "attached": "前の依頼に合わせました",
+      "dispatched": "作業中",
+      "execution_finished": "セッションは終わり、成果は未記録",
+      "outcome_recorded": "成果を記録、受け入れ待ち",
+      "accepted": "受け入れました",
+      "effect_confirmed": "効果あり",
+      "effect_not_met": "効果なし"
+    },
+    "stateTone": {
+      "waiting_human": "warn",
+      "outcome_recorded": "warn",
+      "launch_unknown": "warn",
+      "execution_finished": "warn",
+      "launch_failed": "bad",
+      "effect_not_met": "bad",
+      "rejected": "soft",
+      "attached": "soft",
+      "accepted": "good",
+      "effect_confirmed": "good",
+      "dispatched": "accent"
+    },
+    "kind": { "discussion": "相談", "investigation": "調査", "spec_change": "仕様の変更" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "filter", "state": "actor", "label": "あなたの名前 (記録に残ります)", "as": "text" },
+        {
+          "type": "filter",
+          "state": "state",
+          "label": "状態で絞る",
+          "as": "select",
+          "options": [
+            { "value": "waiting_human", "label": "人の判断待ち" },
+            { "value": "rejected", "label": "却下" },
+            { "value": "queued", "label": "始めるのを待っています" },
+            { "value": "launching", "label": "始めています" },
+            { "value": "launch_unknown", "label": "始まったか確かめています" },
+            { "value": "launch_failed", "label": "始められませんでした" },
+            { "value": "attached", "label": "前の依頼に合わせました" },
+            { "value": "dispatched", "label": "作業中" },
+            { "value": "execution_finished", "label": "セッションは終わり、成果は未記録" },
+            { "value": "outcome_recorded", "label": "成果を記録、受け入れ待ち" },
+            { "value": "accepted", "label": "受け入れました" },
+            { "value": "effect_confirmed", "label": "効果あり" },
+            { "value": "effect_not_met", "label": "効果なし" }
+          ],
+          "all": "すべて"
+        }
+      ]
+    },
+    { "type": "text", "when": { "path": "$state.actor", "empty": true }, "value": "名前を入れると、答えるボタンが出ます。", "tone": "soft" },
+    {
+      "type": "list",
+      "from": "$reads.all.requests",
+      "key": "id",
+      "where": { "path": "state", "is": "{$state.state}" },
+      "empty": "当たる依頼はありません。",
+      "title": "{purpose}",
+      "badges": [{ "value": "{state|words:state}", "tone": "{state|words:stateTone}" }],
+      "lines": [
+        "任務 {mission_name}、{kind|words:kind|or:ほかの種類}、{project_code} {target_key}",
+        "終わりの条件: {completion_criteria}",
+        { "value": "成果: {outcome_summary}", "when": { "path": "outcome_summary", "empty": false } },
+        { "value": "参照: {outcome_refs|join}", "when": { "path": "outcome_refs", "empty": false } },
+        { "value": "{error}", "tone": "bad", "when": { "path": "error", "empty": false } },
+        "{updated_at|datetime}、{request_key}"
+      ],
+      "body": [
+        {
+          "type": "row",
+          "when": { "path": "$state.actor", "empty": false },
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "approve" },
+              "label": "承認する",
+              "op": "missions.approve",
+              "input": { "id": "{id}", "actor": "web:{$state.actor}" },
+              "confirm": "{project_code} の依頼「{purpose|truncate:60}」を承認します。作業が始まります。",
+              "done": "記録しました。",
+              "look": "main"
+            },
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "reject" },
+              "label": "却下する",
+              "op": "missions.reject",
+              "input": { "id": "{id}", "actor": "web:{$state.actor}" },
+              "confirm": "{project_code} の依頼「{purpose|truncate:60}」を却下します。",
+              "done": "記録しました。",
+              "look": "danger"
+            },
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "accept" },
+              "label": "受け入れる",
+              "op": "missions.accept",
+              "input": { "id": "{id}", "actor": "web:{$state.actor}" },
+              "confirm": "{project_code} の依頼「{purpose|truncate:60}」の成果を受け入れます。",
+              "done": "記録しました。",
+              "look": "main"
+            },
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "effect_confirmed" },
+              "label": "効果あり",
+              "op": "missions.effect-confirmed",
+              "input": { "id": "{id}", "actor": "web:{$state.actor}" },
+              "confirm": "{project_code} の依頼「{purpose|truncate:60}」に、効果があったと記録します。",
+              "done": "記録しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "actions", "has": "effect_not_met" },
+              "label": "効果なし",
+              "op": "missions.effect-not-met",
+              "input": { "id": "{id}", "actor": "web:{$state.actor}" },
+              "confirm": "{project_code} の依頼「{purpose|truncate:60}」に、効果が無かったと記録します。",
+              "done": "記録しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

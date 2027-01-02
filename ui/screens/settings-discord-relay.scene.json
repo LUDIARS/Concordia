@@ -1,0 +1,16 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-discord-relay",
+  "title": "Discord の中継",
+  "own": true,
+  "about": "決まったチャンネルの発言をサービスに回し、返事を元の発言への返信として出します。",
+  "needs": [{ "part": "discord-relay-targets", "why": "どのチャンネルを、どのサービスに回すかを見ます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }, { "type": "link", "label": "LINE の中継", "go": "settings-line" }]
+    },
+    { "type": "part", "part": "discord-relay-targets" }
+  ]
+}

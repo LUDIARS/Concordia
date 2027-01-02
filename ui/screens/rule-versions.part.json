@@ -1,0 +1,43 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "rule-versions",
+  "title": "ルールの版と、前の版に戻す所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "rules": { "op": "chat-rules.list" }, "versions": { "op": "chat-rules.versions", "input": { "id": "{$props.id}" } } },
+  "words": { "actor": { "human": "人", "system": "Cc" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.rules.rules",
+      "key": "id",
+      "title": "今は {revision} 版",
+      "where": { "path": "id", "is": "{$props.id}" },
+      "empty": "このルールはありません。",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.versions.versions",
+          "key": "revision",
+          "title": "{revision} 版",
+          "empty": "版はまだありません。",
+          "badges": [{ "value": "今の版", "when": { "path": "revision", "is": "{$up.revision}" }, "tone": "good" }],
+          "lines": ["{created_at|seconds|datetime}、{actor|words:actor}", "{note}"],
+          "body": [
+            { "type": "fold", "title": "中身", "body": [{ "type": "text", "value": "{snapshot.instructions}" }] },
+            {
+              "type": "action",
+              "when": { "path": "revision", "not": "{$up.revision}" },
+              "label": "この中身に戻す",
+              "op": "chat-rules.rollback",
+              "input": { "id": "{$props.id}", "expected_revision": "{$up.revision}", "to_revision": "{revision}" },
+              "confirm": "ルール「{$props.id}」を {revision} 版の中身に戻し、新しい版にします。過去の投稿は変わりません。",
+              "done": "戻しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

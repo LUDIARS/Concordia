@@ -1,0 +1,48 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "patrol-runs",
+ "title": "巡回の走った記録",
+ "about": "C++ 版の Cc は巡回を動かさないので、記録はありません。",
+ "address": "/ui#patrol-runs",
+ "menu": false,
+ "own": false,
+ "state": {"rule":"","cursor":""},
+ "needs": [{"part":"patrol-run-list","why":"投稿された物と、見送った訳を見ます。"}],
+ "parts": ["patrol-run-list"],
+ "reads": [
+  {
+   "op": "patrol.runs",
+   "level": "read",
+   "about": "巡回の走った記録。新しい順で、next_cursor を渡すと続き",
+   "planned": {"route":"GET /v1/rules/runs","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {
+    "rule_id": {"type":"string","maxLength":64,"required":false,"from":["{$state.rule}"]},
+    "status": {"type":"string","enum":["claimed","material_selected","rendering","rendered","delivery_pending","delivered","delivery_unknown","skipped","failed"],"required":false,"from":["{$state.status}"]},
+    "cursor": {"type":"string","maxLength":200,"required":false,"from":["{$props.cursor}"]},
+    "limit": {"type":"integer","required":false,"from":["30"]}
+   },
+   "output": {
+    "next_cursor": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].action_kind": {"type":"string","enum":["pick","event","reply","followup"],"text":"`pick` `event` `reply` `followup`","required":true},
+    "runs[].created_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "runs[].material.title": {"type":"string","text":"文字","required":false},
+    "runs[].reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].rendered_text": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].rule_id": {"type":"string","text":"文字","required":true},
+    "runs[].rule_revision": {"type":"integer","text":"整数","required":true},
+    "runs[].run_id": {"type":"string","text":"文字","required":true},
+    "runs[].status": {
+     "type": "string",
+     "enum": ["claimed","material_selected","rendering","rendered","delivery_pending","delivered","delivery_unknown","skipped","failed"],
+     "text": "`claimed` `material_selected` `rendering` `rendered` `delivery_pending` `delivered` `delivery_unknown` `skipped` `failed`",
+     "required": true
+    }
+   },
+   "empty": ["走った記録はまだありません。"],
+   "errors": {},
+   "parts": ["patrol-run-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#patrol","#patrol-defaults","#patrol-run","#patrol-runs","#rule-log","#rule-new","#rules"]
+}

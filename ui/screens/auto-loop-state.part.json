@@ -1,0 +1,45 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "auto-loop-state",
+  "title": "オートループの今の様子",
+  "reads": { "loop": { "op": "auto-loop.status" } },
+  "words": { "running": { "true": "動いている", "false": "止まっている" }, "tone": { "true": "good", "false": "warn" }, "onoff": { "true": "入", "false": "切" } },
+  "body": [
+    { "type": "text", "value": "作業を選んで進めるのは、各自の Nexus です。入と切は、Nexus の設定ファイルで変えます。ここは、届いた様子を見るだけです。", "tone": "soft" },
+    {
+      "type": "stat",
+      "label": "オートループ",
+      "value": "{$reads.loop.effective.running|words:running}",
+      "tone": "{$reads.loop.effective.running|words:tone}"
+    },
+    {
+      "type": "list",
+      "from": "$reads.loop.effective.reasons",
+      "key": "code",
+      "title": "{text}",
+      "when": { "path": "$reads.loop.effective.reasons", "empty": false }
+    },
+    {
+      "type": "grid",
+      "columns": 3,
+      "body": [
+        { "type": "stat", "label": "待ち", "value": "{$reads.loop.totals.waiting|number}" },
+        { "type": "stat", "label": "処理中", "value": "{$reads.loop.totals.processing|number}" },
+        { "type": "stat", "label": "人の返事待ち", "value": "{$reads.loop.totals.humanReply|number}" },
+        { "type": "stat", "label": "実装済みかの確認待ち", "value": "{$reads.loop.totals.implementedReview|number}" },
+        { "type": "stat", "label": "失敗", "value": "{$reads.loop.totals.failed|number}" },
+        { "type": "stat", "label": "動かないので打ち切り", "value": "{$reads.loop.totals.timedOut|number}" }
+      ]
+    },
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "同時に進めている数", "value": "{$reads.loop.slots.used} 件 (上限 {$reads.loop.slots.limit} 件)" },
+        { "label": "まとめて始める動き", "value": "{$reads.loop.stampede|words:onoff}" },
+        { "label": "日報を出す時刻", "value": "{$reads.loop.reportTime} (日本時間)" }
+      ]
+    },
+    { "type": "text", "when": { "path": "$reads.loop.tasksState", "is": "stale" }, "value": "件数の届いていない Nexus があります。", "tone": "warn" }
+  ]
+}

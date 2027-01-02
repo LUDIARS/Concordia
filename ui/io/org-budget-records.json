@@ -1,0 +1,81 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "org-budget-records",
+ "title": "AI の使った記録",
+ "about": "発言の中身は残していません。",
+ "address": "/ui#org-budget-records",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"budget-ledger","why":"呼び出しごとに、いくら使ったかを見ます。"},{"part":"budget-refusals","why":"上限などで断った呼び出しを見ます。"},{"part":"budget-admin-log","why":"だれが上限を変えたかを見ます。"}],
+ "parts": ["budget-admin-log","budget-ledger","budget-refusals"],
+ "reads": [],
+ "acts": [
+  {
+   "op": "budget.ledger",
+   "level": "human",
+   "about": "AI の呼び出しごとの使用の記録",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["50"]},"offset":{"type":"integer","minimum":0,"maximum":1000000000,"required":false,"from":["{$state.from|num}"]}},
+   "confirm": false,
+   "output": {
+    "entries[].at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "entries[].cache_read_tokens": {"type":"integer","text":"整数","required":true},
+    "entries[].cache_write_tokens": {"type":"integer","text":"整数","required":true},
+    "entries[].company_tier": {"type":"string","text":"文字","required":true},
+    "entries[].estimated": {"type":"boolean","text":"真偽","required":true},
+    "entries[].id": {"type":"string","text":"文字","required":true},
+    "entries[].input_tokens": {"type":"integer","text":"整数","required":true},
+    "entries[].launch_kind": {"type":"string","enum":["consult","self"],"text":"`consult` `self`","required":true},
+    "entries[].model": {"type":"string","text":"文字","required":true},
+    "entries[].output_tokens": {"type":"integer","text":"整数","required":true},
+    "entries[].subject_tier": {"type":"string","text":"文字","required":true},
+    "entries[].turns": {"type":"integer","text":"整数","required":true},
+    "entries[].usd": {"type":"number","text":"数","required":true},
+    "entries[].vendor": {"type":"string","text":"文字","required":true},
+    "total": {"type":"integer","text":"整数","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","ai_budget_unavailable":"この Cc では、AI の予算を使っていません。"},
+   "parts": ["budget-ledger"]
+  },
+  {
+   "op": "budget.refusals",
+   "level": "human",
+   "about": "上限などで断った呼び出しの記録",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["50"]},"offset":{"type":"integer","minimum":0,"maximum":1000000000,"required":false,"from":["{$state.from|num}"]}},
+   "confirm": false,
+   "output": {
+    "refusals[].company_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "refusals[].count": {"type":"integer","text":"整数","required":true},
+    "refusals[].first_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "refusals[].id": {"type":"integer","text":"整数","required":true},
+    "refusals[].last_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "refusals[].reason": {"type":"string","text":"文字","required":true},
+    "refusals[].stage": {"type":"string","enum":["launch","call"],"text":"`launch` `call`","required":true},
+    "refusals[].tier_key": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "total": {"type":"integer","text":"整数","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","ai_budget_unavailable":"この Cc では、AI の予算を使っていません。"},
+   "parts": ["budget-refusals"]
+  },
+  {
+   "op": "budget.log",
+   "level": "human",
+   "about": "予算の画面で行った操作の記録",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["50"]},"offset":{"type":"integer","minimum":0,"maximum":1000000000,"required":false,"from":["{$state.from|num}"]}},
+   "confirm": false,
+   "output": {
+    "entries[].action": {"type":"string","text":"文字","required":true},
+    "entries[].after": {"type":"any","text":"形の決まらない値","required":true},
+    "entries[].at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "entries[].before": {"type":"any","text":"形の決まらない値","required":true},
+    "entries[].id": {"type":"integer","text":"整数","required":true},
+    "entries[].reason": {"type":"string","text":"文字","required":true},
+    "entries[].target": {"type":"string","text":"文字","required":true},
+    "total": {"type":"integer","text":"整数","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","ai_budget_unavailable":"この Cc では、AI の予算を使っていません。"},
+   "parts": ["budget-admin-log"]
+  }
+ ],
+ "links": ["#org-budget","#org-budget-companies","#org-budget-keys","#org-budget-people","/org-budget"]
+}

@@ -1,0 +1,37 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "reaction-emoji-map",
+  "title": "絵文字と動きの対応を変える所",
+  "own": true,
+  "reads": { "maps": { "op": "reactions.mappings" }, "policies": { "op": "reactions.policies" } },
+  "body": [
+    {
+      "type": "form",
+      "fields": [
+        { "name": "emoji", "label": "絵文字", "input": "text", "required": true, "max": 32 },
+        {
+          "name": "action",
+          "label": "動き",
+          "input": "select",
+          "required": true,
+          "optionsFrom": { "from": "$reads.policies.actions", "value": "{action}", "label": "{help.label} ({action})" }
+        }
+      ],
+      "submit": {
+        "label": "割り当てる",
+        "op": "reactions.map",
+        "look": "main",
+        "confirm": "{$input.emoji} を付けると「{$input.action}」が始まるようにします。同じ絵文字の前の割り当ては、上書きします。",
+        "done": "割り当てました。"
+      }
+    },
+    { "type": "section", "title": "自分で足した割り当て", "body": [{ "type": "text", "value": "{$reads.maps.overrides|json}" }] },
+    {
+      "type": "form",
+      "fields": [{ "name": "emoji", "label": "外す絵文字", "input": "text", "required": true, "max": 32, "hint": "自分で足した分だけを外せます。初めからの割り当てに戻ります。" }],
+      "submit": { "label": "外す", "op": "reactions.unmap", "look": "danger", "confirm": "{$input.emoji} の割り当てを外します。", "done": "外しました。" }
+    },
+    { "type": "fold", "title": "初めからの割り当て (絵文字と、動きの名前)", "body": [{ "type": "text", "value": "{$reads.maps.defaults|json}" }] }
+  ]
+}

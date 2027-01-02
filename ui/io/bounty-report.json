@@ -1,0 +1,160 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "bounty-report",
+ "title": "バグの報告 1 件",
+ "address": "/ui#bounty-report",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"bounty-report-view","why":"何が起き、どう仕分けられたかを読みます。"},{"part":"bounty-report-judge","why":"AI の仕分けが違う時に、判定を直します。"},{"part":"bounty-report-finish","why":"タスクの作り直しと、手での終わりを行います。"}],
+ "parts": ["bounty-report-finish","bounty-report-judge","bounty-report-view"],
+ "reads": [
+  {
+   "op": "bounty.report",
+   "level": "read",
+   "about": "バグ報告 1 件の原文・判定・履歴",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "report": {"type":"object","text":"組","required":true},
+    "report.actio_task_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.actio_task_ref": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.appeal.decided_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "report.appeal.reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.appeal.requested_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "report.company": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.deploy.closed_by": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.deploy.code": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.deploy.evidence": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.deploy.hash": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.deployed_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "report.duplicate_of": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.events[].actor_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.events[].actor_kind": {"type":"string","enum":["ai","human","system"],"text":"`ai` `human` `system`","required":true},
+    "report.events[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "report.events[].from_value": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.events[].id": {"type":"integer","text":"整数","required":true},
+    "report.events[].kind": {"type":"string","text":"文字","required":true},
+    "report.events[].to_value": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.fix_pr": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.hotfix.run_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.hotfix.started_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "report.hotfix_eligible": {"type":["boolean","null"],"text":"真偽 (空あり)","required":true},
+    "report.id": {"type":"string","text":"文字","required":true},
+    "report.intake_platform": {"type":"string","enum":["discord","session","cocoiru"],"text":"`discord` `session` `cocoiru`","required":true},
+    "report.needs_attention": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.public_summary": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.public_title": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.received_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "report.recipient": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.reporter": {"type":"string","text":"文字","required":true},
+    "report.repro_steps": {"type":"string","text":"文字","required":true},
+    "report.self_inflicted": {"type":["boolean","null"],"text":"真偽 (空あり)","required":true},
+    "report.sensitive": {"type":"boolean","text":"真偽","required":true},
+    "report.severity": {"type":["string","null"],"enum":["s1","s2","s3","s4",null],"text":"`s1` `s2` `s3` `s4` (空あり)","required":true},
+    "report.status": {
+     "type": "string",
+     "enum": ["received","needs_info","rejected","duplicate","accepted","fix_pending","fixing","fix_submitted","deployed","withdrawn"],
+     "text": "`received` `needs_info` `rejected` `duplicate` `accepted` `fix_pending` `fixing` `fix_submitted` `deployed` `withdrawn`",
+     "required": true
+    },
+    "report.triage.escalated_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "report.triage.failures": {"type":"integer","text":"整数","required":true},
+    "report.verdict": {"type":["string","null"],"enum":["accepted","duplicate","rejected","needs_info",null],"text":"`accepted` `duplicate` `rejected` `needs_info` (空あり)","required":true},
+    "report.verdict_reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "report.what_happened": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["記録はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","bounty_unavailable":"この Cc では、バグ報告の台帳を読めません。","report_not_found":"この報告は見つかりません。"},
+   "parts": ["bounty-report-finish","bounty-report-judge","bounty-report-view"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "bounty.decide-appeal",
+   "level": "human",
+   "about": "再審を認めるか退けるかを決める",
+   "input": {
+    "verdict": {"type":"string","enum":["accepted","duplicate","rejected"],"required":false,"from":["入力欄「新しい判定」"]},
+    "duplicate_of": {"type":"string","minLength":1,"maxLength":200,"required":false,"from":["入力欄「重複先の報告の ID」"]},
+    "reason": {"type":"string","minLength":1,"maxLength":1000,"required":true,"from":["入力欄「訳 (履歴に残ります)」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "uphold": {"type":"boolean","required":true,"from":["true","false"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "bounty_disabled": "この Cc では、バグ報告の書き込みを切ってあります。",
+    "report_not_found": "この報告は見つかりません。",
+    "no_pending_appeal": "決定を待っている再審はありません。",
+    "reason_required": "理由を書いてください。",
+    "transition_not_allowed": "今の状態からは、その判定に変えられません。プロジェクトが決まっているかも確かめてください。",
+    "duplicate_target_invalid": "重複先の報告が見つからないか、別のプロジェクトの報告です。",
+    "state_changed": "ほかの操作が先に入りました。読み直してから、もう一度行ってください。"
+   },
+   "parts": ["bounty-report-judge"]
+  },
+  {
+   "op": "bounty.judge",
+   "level": "human",
+   "about": "報告の判定・深刻度・自己起因を変える",
+   "input": {
+    "verdict": {"type":"string","enum":["accepted","duplicate","rejected","needs_info"],"required":false,"from":["入力欄「判定」"]},
+    "duplicate_of": {"type":"string","minLength":1,"maxLength":200,"required":false,"from":["入力欄「重複先の報告の ID」"]},
+    "severity": {"type":["string","null"],"enum":["s1","s2","s3","s4"],"required":false,"from":["入力欄「深刻度」","null"]},
+    "reason": {"type":"string","minLength":1,"maxLength":1000,"required":true,"from":["入力欄「訳 (履歴に残ります)」","{$state.reason}"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "self_inflicted": {"type":"boolean","required":false,"from":["true","false"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "bounty_disabled": "この Cc では、バグ報告の書き込みを切ってあります。",
+    "invalid_judgement": "判定の中身の形が違います。",
+    "report_not_found": "この報告は見つかりません。",
+    "reason_required": "理由を書いてください。",
+    "nothing_changed": "変わる所がありません。",
+    "transition_not_allowed": "今の状態からは、その判定に変えられません。プロジェクトが決まっているかも確かめてください。",
+    "duplicate_target_invalid": "重複先の報告が見つからないか、別のプロジェクトの報告です。",
+    "state_changed": "ほかの操作が先に入りました。読み直してから、もう一度行ってください。"
+   },
+   "parts": ["bounty-report-judge"]
+  },
+  {
+   "op": "bounty.retry-task",
+   "level": "human",
+   "about": "採用した報告のタスクを、もう一度作る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "bounty_disabled": "この Cc では、バグ報告の書き込みを切ってあります。",
+    "report_not_found": "この報告は見つかりません。",
+    "not_accepted": "採用した報告だけ、タスクを作れます。",
+    "task_exists": "タスクはもうあります。"
+   },
+   "parts": ["bounty-report-finish"]
+  },
+  {
+   "op": "bounty.close",
+   "level": "human",
+   "about": "反映を確かめた報告を閉じる",
+   "input": {"evidence":{"type":"string","minLength":1,"maxLength":1000,"required":true,"from":["入力欄「閉じる訳」"]},"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "bounty_disabled": "この Cc では、バグ報告の書き込みを切ってあります。",
+    "report_not_found": "この報告は見つかりません。",
+    "evidence_required": "閉じる根拠を書いてください。",
+    "not_closable": "修正を待っている報告だけ、閉じられます。",
+    "state_changed": "ほかの操作が先に入りました。読み直してから、もう一度行ってください。"
+   },
+   "parts": ["bounty-report-finish"]
+  }
+ ],
+ "links": ["#bounty","/bounty"]
+}

@@ -1,0 +1,73 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "aws-targets",
+  "title": "AWS の実行先と、始める所",
+  "own": true,
+  "props": { "session": { "type": "text" } },
+  "reads": { "targets": { "op": "cloud-aws.targets", "input": { "session_id": "{$props.session}" } } },
+  "words": { "awsKind": { "ec2": "EC2", "fargate": "Fargate" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "登録した実行先",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.targets.targets",
+          "key": "id",
+          "empty": "登録した実行先はありません。",
+          "title": "{name}",
+          "badges": [{ "value": "{kind|words:awsKind}" }],
+          "body": [
+            {
+              "type": "list",
+              "from": "runners",
+              "key": "id",
+              "empty": "動かせる物はありません。",
+              "title": "{id}",
+              "badges": [
+                { "value": "使える", "tone": "good", "when": { "path": "ready", "is": true } },
+                { "value": "設定待ち", "tone": "warn", "when": { "path": "ready", "is": false } }
+              ],
+              "lines": [
+                "送り先 {destination}、長くて {maxSeconds} 秒",
+                { "value": "入れる値が要ります: {inputKeys|join}。道具が出す開始の案か、今の画面から始めてください。", "tone": "warn", "when": { "path": "inputKeys", "empty": false } }
+              ],
+              "body": [
+                {
+                  "type": "fold",
+                  "when": [{ "path": "ready", "is": true }, { "path": "inputKeys", "empty": true }],
+                  "title": "これを動かす",
+                  "body": [
+                    {
+                      "type": "form",
+                      "fields": [
+                        { "name": "taskReference", "label": "Actio のタスク", "input": "text", "required": true, "max": 200, "hint": "actio: で始まる番号" },
+                        { "name": "seconds", "label": "動かす長さ (秒)", "input": "number", "required": true, "value": "300", "hint": "1 秒から {maxSeconds} 秒" },
+                        { "name": "ownerApproved", "label": "公開してよいコードと、秘密でないデータだけを、上の送り先で動かす", "input": "checkbox", "required": true }
+                      ],
+                      "submit": {
+                        "label": "AWS で始める",
+                        "op": "cloud-aws.start",
+                        "input": {
+                          "session_id": "{$props.session}",
+                          "targetId": "{$up.id}",
+                          "runner": "{id}",
+                          "evidence": { "code": "public", "data": "non_confidential", "destination": "{destination}" }
+                        },
+                        "look": "main",
+                        "confirm": "{$up.name} ({destination}) で、{id} を {$input.seconds} 秒まで動かします。AWS の費用がかかります。",
+                        "done": "受け付けました。依頼の番号 {$result.attemptId}"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

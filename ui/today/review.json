@@ -1,0 +1,47 @@
+{
+  "routes": {
+    "/prs": ["prs"],
+    "/taskflow": ["taskflow"],
+    "/taskflow/confirmations": ["checksheet"],
+    "/reports": ["reports"],
+    "/reports/:id": ["report"],
+    "/delegation": ["delegation-templates", "delegation-template", "delegation-runs", "delegation-sites", "cloud-work", "cloud-colab", "cloud-aws"],
+    "/director": ["director", "director-case"],
+    "/cost": ["cost"],
+    "/federation": ["federation"],
+    "/workers": ["worker-tokens"],
+    "/session-runs": ["session-runs", "session-run"],
+    "/muse-instructions": ["agent-instructions"]
+  },
+  "files": {
+    "PrQueue.tsx": ["prs"],
+    "Taskflow.tsx": ["taskflow"],
+    "TaskflowConfirmations.tsx": ["checksheet"],
+    "Reports.tsx": ["reports"],
+    "ReportView.tsx": ["report"],
+    "Delegation.tsx": ["delegation-templates", "delegation-template", "delegation-runs", "delegation-sites", "cloud-work", "cloud-colab", "cloud-aws"],
+    "Director.tsx": ["director", "director-case"],
+    "CostFeed.tsx": ["cost"],
+    "Federation.tsx": ["federation"],
+    "WorkerTokens.tsx": ["worker-tokens"],
+    "SessionRuns.tsx": ["session-runs", "session-run"],
+    "MuseInstructions.tsx": ["agent-instructions"]
+  },
+  "html": { "native/src/federation_join/screens.cpp": ["joins"], "native/src/custom_frontend/screens.cpp": ["fronts", "front-people"] },
+  "notes": {
+    "/prs": "Revisor の画面は手元の http の住所なので、リンクにせず文字で出す。マージと取り下げは、今の画面にも無いので置いていない。",
+    "/taskflow": "組織は、名前ではなく会社の ID で出す。委託の実行状況・PR・自動テストは、C++ 版ではいつも空。画面全体にかかるチームの絞り込みは無い。",
+    "/taskflow/confirmations": "今はまとめて選んで 1 回で送る。宣言では 1 件ずつ送る。頁は 20 まで選べる。",
+    "/reports": "C++ 版では日報を作らない。",
+    "/reports/:id": "C++ 版では日報を作らない。",
+    "/delegation": "入力の定義、実行時の設定、定義の貼り付け、テンプレートごとの引数は、欄の名前が決まらないので今の画面に残す。並べ替えは ↑↓ ではなく、並び順の数で直す。テンプレートを使わずに AI だけを選んで始める form は、会話の側の画面にある。",
+    "/director": "止まっている工程は、20 番目までの工程から探す。案件を状態の列に分けるのは、分けた結果の欄が答えに無いのでしていない。案件 1 件の画面は、今の画面には無い物。",
+    "/cost": "利用制限の割合・チームごと・ほかのサービスの費用は、C++ 版に口が無い。折れ線の下に、同じ数の表を付けた。文脈の占有は、C++ 版がいつも空で返すので出していない。",
+    "/federation": "登録と失効には、画面の上で入れる管理トークンが要る。未配送の件数は、C++ 版が返さない。",
+    "/workers": "合言葉は、大文字のまま打つ。トークンの写しと「隠す」のボタンは無く、ほかの画面へ移ると消える。",
+    "/session-runs": "答えは、一覧の中ではなく別のシーンで読む。",
+    "/muse-instructions": "C++ 版には、画面の口から指令の記録を読む道が無い。",
+    "native/src/federation_join/screens.cpp": "確認の番号は人が打つ。画面には出さず、初めの値にも入れない。認める・断るの前に、相手の名前を見せて確かめるようにした。",
+    "native/src/custom_frontend/screens.cpp": "つなぐ許可を出す画面 (/fronts/authorize) は、外のサービスから飛んでくるログインの画面なので、宣言にしない。"
+  }
+}

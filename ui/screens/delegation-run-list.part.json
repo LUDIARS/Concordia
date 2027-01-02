@@ -1,0 +1,91 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "delegation-run-list",
+  "title": "委託の走行の一覧",
+  "own": true,
+  "reads": { "runs": { "op": "delegation.runs", "input": { "limit": 200 } } },
+  "words": {
+    "delegationRun": {
+      "queued": "順番待ち",
+      "pending": "始める前",
+      "spawned": "始まった",
+      "spawn_failed": "始められなかった",
+      "running": "動いている",
+      "completed": "終わった",
+      "failed": "できなかった"
+    },
+    "delegationTone": {
+      "queued": "soft",
+      "pending": "soft",
+      "spawned": "accent",
+      "spawn_failed": "bad",
+      "running": "accent",
+      "completed": "good",
+      "failed": "bad"
+    },
+    "linked": { "active": "動いている", "blocked": "待っている", "lost": "途絶えた", "ended": "終わった" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "動いている作業",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "id",
+          "where": [
+            { "any": [{ "path": "spawn_pid", "empty": false }, { "path": "sessions", "empty": false }] },
+            { "path": "status", "notIn": ["completed", "failed", "spawn_failed"] }
+          ],
+          "empty": "動いている作業はありません。",
+          "title": "{args.context_extra??args.task??args.design_path??call_name|truncate:120}",
+          "badges": [{ "value": "{status|words:delegationRun}", "tone": "{status|words:delegationTone}" }],
+          "lines": ["{call_name}、{created_at|datetime}", { "value": "わけ: {error}", "tone": "bad", "when": { "path": "error", "empty": false } }],
+          "body": [{ "type": "fold", "title": "詳しく", "body": [{ "type": "part", "part": "delegation-run-view", "with": { "run": "{$item}" } }] }]
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "終わった作業",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "id",
+          "where": [
+            { "any": [{ "path": "spawn_pid", "empty": false }, { "path": "sessions", "empty": false }] },
+            { "path": "status", "in": ["completed", "failed", "spawn_failed"] }
+          ],
+          "empty": "終わった作業はありません。",
+          "title": "{args.context_extra??args.task??args.design_path??call_name|truncate:120}",
+          "badges": [{ "value": "{status|words:delegationRun}", "tone": "{status|words:delegationTone}" }],
+          "lines": ["{call_name}、{created_at|datetime}", { "value": "わけ: {error}", "tone": "bad", "when": { "path": "error", "empty": false } }],
+          "body": [{ "type": "fold", "title": "詳しく", "body": [{ "type": "part", "part": "delegation-run-view", "with": { "run": "{$item}" } }] }]
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "最近の走行の全部",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.runs.runs",
+          "key": "id",
+          "empty": "走行はまだありません。",
+          "columns": [
+            { "label": "呼び名", "value": "{call_name}" },
+            { "label": "様子", "value": "{status|words:delegationRun}" },
+            { "label": "プロセス", "value": "{spawn_pid}" },
+            { "label": "頼んだ物", "value": "{triggered_by}" },
+            { "label": "頼んだ時刻", "value": "{created_at|datetime}" },
+            { "label": "頼んだ文のファイル", "value": "{prompt_file_path}" }
+          ]
+        }
+      ]
+    }
+  ]
+}

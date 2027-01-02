@@ -1,0 +1,70 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "knowledge-channels-edit",
+  "title": "記事を受ける場所を足す・外す所",
+  "own": true,
+  "reads": { "channels": { "op": "knowledge.channels" } },
+  "words": { "platform": { "discord": "Discord", "slack": "Slack" }, "auto": { "true": "自動で取り込む", "false": "📚 を付けた物だけ" } },
+  "body": [
+    { "type": "text", "value": "記事の URL がある投稿に 📚 を付けると取り込みます。付けられるのは管理職から上で、ここに無いチャンネルでも使えます。", "tone": "soft" },
+    { "type": "stat", "label": "受ける場所の投稿", "value": "{$reads.channels.autoReceive|words:auto}" },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$reads.channels.autoReceive", "is": false },
+          "label": "自動で取り込む",
+          "op": "knowledge.auto-receive",
+          "input": { "enabled": true },
+          "confirm": "受ける場所に投稿された記事を、📚 が無くても全部取り込みます。",
+          "done": "変えました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.channels.autoReceive", "is": true },
+          "label": "📚 を付けた物だけにする",
+          "op": "knowledge.auto-receive",
+          "input": { "enabled": false },
+          "done": "変えました。"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.channels.channels",
+      "key": "channel",
+      "title": "{platform|words:platform}",
+      "empty": "受ける場所はまだありません。",
+      "lines": ["サーバーかチームの ID {team}、チャンネルの ID {channel}"],
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "platform", "is": "discord" },
+          "label": "外す",
+          "op": "knowledge.watch",
+          "input": { "target": "https://discord.com/channels/{team}/{channel}", "enabled": false },
+          "look": "danger",
+          "confirm": "このチャンネルの記事を、自動で取り込まなくなります。",
+          "done": "外しました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "platform", "is": "slack" },
+          "label": "外す",
+          "op": "knowledge.watch",
+          "input": { "target": "{team}/{channel}", "enabled": false },
+          "look": "danger",
+          "confirm": "このチャンネルの記事を、自動で取り込まなくなります。",
+          "done": "外しました。"
+        }
+      ]
+    },
+    {
+      "type": "form",
+      "fields": [{ "name": "target", "label": "足すチャンネル", "input": "text", "required": true, "max": 500, "hint": "Discord はチャンネルの URL、Slack は チームのID/チャンネルのID" }],
+      "submit": { "label": "足す", "op": "knowledge.watch", "input": { "enabled": true }, "look": "main", "done": "足しました。" }
+    }
+  ]
+}

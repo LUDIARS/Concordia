@@ -1,0 +1,26 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "library-place",
+  "title": "置き場の中",
+  "about": "C++ 版の Cc は各自の PC を読まないので、組織の辞書のスキルだけを出し、退避と整理は動きません。",
+  "own": true,
+  "state": { "source": "" },
+  "needs": [{ "part": "library-blocks", "why": "使わない物を見つけて退避します。" }, { "part": "library-archived", "why": "退避した物を、要る時に戻します。" }],
+  "body": [
+    { "type": "link", "label": "置き場の一覧へ戻る", "go": "library" },
+    { "type": "part", "part": "library-advice", "with": { "source": "{$state.source}" } },
+    {
+      "type": "part",
+      "part": "library-blocks",
+      "with": { "source": "{$state.source}" },
+      "on": { "open": { "go": "library-file", "with": { "source": "{$state.source}", "path": "{$event.path}", "archived": "" } } }
+    },
+    {
+      "type": "part",
+      "part": "library-archived",
+      "with": { "source": "{$state.source}" },
+      "on": { "open": { "go": "library-file", "with": { "source": "{$state.source}", "path": "{$event.path}", "archived": "1" } } }
+    }
+  ]
+}

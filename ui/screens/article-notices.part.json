@@ -1,0 +1,30 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "article-notices",
+  "title": "届かなかった記事の知らせ",
+  "own": true,
+  "reads": { "knowledge": { "op": "knowledge.articles" } },
+  "words": { "sent": { "unknown": "届いたか分からない", "failed": "届かなかった", "sending": "送っている" }, "tone": { "unknown": "warn", "failed": "bad", "sending": "soft" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.knowledge.deliveries",
+      "key": "seq",
+      "title": "知らせ {seq} 番",
+      "empty": "届かなかった知らせはありません。",
+      "badges": [{ "value": "{state|words:sent}", "tone": "{state|words:tone}" }],
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "state", "is": "failed" },
+          "label": "送り直す",
+          "op": "knowledge.resend",
+          "input": { "id": "{seq|truncate:20}" },
+          "confirm": "知らせ {seq} 番を、もう一度送ります。",
+          "done": "送り直します。"
+        }
+      ]
+    }
+  ]
+}

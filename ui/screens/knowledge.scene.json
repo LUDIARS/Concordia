@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "knowledge",
+  "title": "取り込んだ記事",
+  "own": true,
+  "needs": [{ "part": "article-list", "why": "決めるのを待っている記事を見つけます。" }, { "part": "article-notices", "why": "届かなかった知らせを送り直します。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "記事を受ける場所", "go": "knowledge-channels" }] },
+    { "type": "part", "part": "article-list", "on": { "open": { "go": "knowledge-article", "with": { "id": "{$event.id}" } } } },
+    { "type": "fold", "title": "届かなかった知らせ", "body": [{ "type": "part", "part": "article-notices" }] }
+  ]
+}

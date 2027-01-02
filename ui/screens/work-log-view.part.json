@@ -1,0 +1,18 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "work-log-view",
+  "title": "作業ログ 1 件の全文",
+  "props": { "log": { "type": "object" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.log.title}",
+      "body": [
+        { "type": "text", "value": "{$props.log.mtime|seconds|datetime}、{$props.log.id}、{$props.log.size_bytes|number} バイト", "tone": "soft" },
+        { "type": "text", "when": { "path": "$props.log.projects", "empty": false }, "value": "{$props.log.projects|join}", "tone": "soft" },
+        { "type": "custom", "draw": "markdown", "with": { "text": "{$props.log.content_md}" } }
+      ]
+    }
+  ]
+}

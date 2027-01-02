@@ -1,0 +1,36 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-create",
+  "title": "チームを作る所",
+  "props": {
+    "company": { "type": "text", "default": "", "about": "作る会社の ID。空なら本社" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "emits": { "made": ["id"] },
+  "body": [
+    {
+      "type": "fold",
+      "title": "チームを作る",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 100 },
+            { "name": "slug", "label": "短い名前", "input": "text", "required": true, "max": 100, "hint": "小文字の英数字と - だけ" }
+          ],
+          "submit": {
+            "label": "作る",
+            "op": "teams.create",
+            "input": { "subsidiary_id": "{$props.company??$props.none.skip}" },
+            "look": "main",
+            "screen": "/teams",
+            "confirm": "「{$input.name}」を作ります。Discord とつないでいる時は、チームの場所も作られます。",
+            "done": "作りました。",
+            "emit": { "event": "made", "with": { "id": "{$result.team.id}" } }
+          }
+        }
+      ]
+    }
+  ]
+}

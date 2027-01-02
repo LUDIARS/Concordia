@@ -2,33 +2,11 @@
 // 操作の一覧の中身。並びは CLI の help と仕様書の表の順。
 // 足すときの決まり: 1 つの動作を 1 行にする (action を渡す形にしない)。承認・却下・答え・マージ・設定・予算・削除・作業を直に渡す物は Human。
 // 直したら `concordia-cli catalog --markdown` で spec/feature/cc-interfaces.md の表を書き直す。
-#include "interfaces/catalog.hpp"
+#include "interfaces/catalog_parts.hpp"
 
 namespace concordia::interfaces {
 
 namespace {
-
-Input in_path(const char* name, std::size_t max = 200) { return {Where::Path, text(name, 1, max)}; }
-Input query(Field field) { return {Where::Query, optional(std::move(field))}; }
-Input body(Field field) { return {Where::Body, std::move(field)}; }
-Input body_optional(Field field) { return {Where::Body, optional(std::move(field))}; }
-
-Input limit(std::int64_t max) { return query(integer("limit", 1, max)); }
-Input request_id(const char* name) { return body(described(text(name, 1, 100), "送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す")); }
-
-Operation read(const char* group, const char* verb, const char* path, const char* summary, std::vector<Input> inputs = {}) {
-	return {group, verb, Level::Read, "GET", path, summary, std::move(inputs), Json(nullptr), ""};
-}
-Operation write(const char* group, const char* verb, const char* method, const char* path, const char* summary, std::vector<Input> inputs = {}) {
-	return {group, verb, Level::Write, method, path, summary, std::move(inputs), Json(nullptr), ""};
-}
-Operation human(const char* group, const char* verb, const char* method, const char* path, const char* summary, std::vector<Input> inputs = {}, Json fixed = Json(nullptr)) {
-	return {group, verb, Level::Human, method, path, summary, std::move(inputs), std::move(fixed), ""};
-}
-Operation web_only(Operation operation, const char* reason) {
-	operation.web_only = reason;
-	return operation;
-}
 
 Input actor() { return body(described(text("actor", 1, 100), "決めた人")); }
 
@@ -110,10 +88,12 @@ void add_session_runs(std::vector<Operation>& out) {
 	out.push_back(read("session-runs", "workers", "/v1/admin/worker-tokens", "公開の道でつなぐワーカーの一覧 (名前・任せた拠点・トークンを出した人と期限・最後に使った時刻・つながっているか)"));
 	out.push_back(web_only(read("session-runs", "answer", "/v1/admin/session-runs/requests/:id/answer", "頼んだ仕事の答えの文 (残っている物だけ)", {in_path("id")}), "人が画面で読む物。書かれた指示に、別の AI を従わせない"));
 	constexpr const char* kSignedIn = "Cernere でログインした管理者の画面からだけ。端末からは concordia-cli worker-token で頼み、画面で許す";
-	out.push_back(web_only(human("session-runs", "issue-worker-token", "POST", "/v1/admin/worker-tokens", "ワーカーのトークンを出す"), kSignedIn));
-	out.push_back(web_only(human("session-runs", "rotate-worker-token", "POST", "/v1/admin/worker-tokens/:worker/rotate", "ワーカーのトークンを入れ替える。前の物は 1 時間だけ残る", {in_path("worker", 64)}), kSignedIn));
+	const auto days = [] { return body(integer("days", 1, 365)); };
+	out.push_back(web_only(human("session-runs", "issue-worker-token", "POST", "/v1/admin/worker-tokens", "ワーカーのトークンを出す。平文はこの答えにだけ出る",
+		{body(text("worker", 1, 64)), body(texts("sites", 1, 64, 64)), days(), body_optional(flag("thinking")), body_optional(flag("reviews")), body_optional(text("loopSite", 1, 64))}), kSignedIn));
+	out.push_back(web_only(human("session-runs", "rotate-worker-token", "POST", "/v1/admin/worker-tokens/:worker/rotate", "ワーカーのトークンを入れ替える。前の物は 1 時間だけ残る", {in_path("worker", 64), days()}), kSignedIn));
 	out.push_back(web_only(human("session-runs", "revoke-worker-token", "POST", "/v1/admin/worker-tokens/:worker/revoke", "ワーカーのトークンを取り消す。つながっていれば、すぐ切る", {in_path("worker", 64)}), kSignedIn));
-	out.push_back(web_only(human("session-runs", "revoke-worker-tokens-issued-by", "POST", "/v1/admin/worker-tokens/revoke-issued-by", "ある人が出したワーカーのトークンを全部取り消す"), kSignedIn));
+	out.push_back(web_only(human("session-runs", "revoke-worker-tokens-issued-by", "POST", "/v1/admin/worker-tokens/revoke-issued-by", "ある人が出したワーカーのトークンを全部取り消す", {body(text("issuedBy", 1, 200))}), kSignedIn));
 	out.push_back(human("session-runs", "set-workflow", "POST", "/v1/admin/session-runs/workflows/:id/state", "登録したワークフローを動かす・止める", {in_path("id", 64), body(flag("enabled"))}));
 	out.push_back(human("session-runs", "set-target", "POST", "/v1/admin/session-runs/targets/:id/state", "起動先を、鍵の値を LLM に見せずに渡せると確かめた・取り消す", {in_path("id", 64), body(flag("verified"))}));
 	out.push_back(human("session-runs", "resolve", "POST", "/v1/admin/session-runs/requests/:id/resolve", "結果の分からない要求の結論を書く",
@@ -243,6 +223,11 @@ const std::vector<Operation>& catalog() {
 		add_dictionary(out);
 		add_fronts(out);
 		add_settings(out);
+		add_screens_control(out);
+		add_screens_review(out);
+		add_screens_talk(out);
+		add_screens_org(out);
+		add_screens_settings(out);
 		return out;
 	}();
 	return kCatalog;

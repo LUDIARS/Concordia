@@ -1,0 +1,131 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "task-list",
+  "title": "プロジェクトのタスクの一覧",
+  "reads": { "tasks": { "op": "taskflow.overview" } },
+  "state": { "organization": "", "project": "", "status": "" },
+  "words": {
+    "taskStatus": { "pending": "まだ", "delegated": "担当中", "done": "済んだ", "cancelled": "やめた" },
+    "taskTone": { "pending": "warn", "delegated": "accent", "done": "good", "cancelled": "soft" },
+    "execution": {
+      "not_started": "始めていない",
+      "queued": "始まるのを待っている",
+      "launching": "始めている",
+      "received": "受け取った",
+      "working": "作業中",
+      "waiting": "待っている",
+      "stopped": "止まった",
+      "finished": "終わったと報告"
+    },
+    "executionTone": {
+      "not_started": "soft",
+      "queued": "warn",
+      "launching": "warn",
+      "received": "accent",
+      "working": "accent",
+      "waiting": "warn",
+      "stopped": "bad",
+      "finished": "good"
+    },
+    "ci": { "success": "自動テスト合格", "failure": "自動テスト失敗", "pending": "自動テスト中", "unknown": "自動テスト不明" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "organization",
+          "label": "組織",
+          "as": "select",
+          "all": "全部",
+          "options": [{ "value": "head-office", "label": "本社" }],
+          "optionsFrom": { "from": "$reads.tasks.tasks", "value": "{subsidiary_id}" }
+        },
+        {
+          "type": "filter",
+          "state": "project",
+          "label": "プロジェクト",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.tasks.tasks", "value": "{project}" }
+        },
+        {
+          "type": "filter",
+          "state": "status",
+          "label": "状態",
+          "all": "すべて",
+          "options": [
+            { "value": "pending", "label": "まだ" },
+            { "value": "delegated", "label": "担当中" },
+            { "value": "done", "label": "済んだ" },
+            { "value": "cancelled", "label": "やめた" }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.tasks.tasks",
+      "key": "path",
+      "where": [
+        {
+          "any": [
+            { "path": "subsidiary_id", "is": "{$state.organization}" },
+            [{ "path": "$state.organization", "is": "head-office" }, { "path": "subsidiary_id", "empty": true }]
+          ]
+        },
+        { "path": "project", "is": "{$state.project}" },
+        { "path": "status", "is": "{$state.status}" }
+      ],
+      "limit": 500,
+      "empty": "当たるタスクはありません。",
+      "title": "{title}",
+      "badges": [
+        { "value": "{status|words:taskStatus}", "tone": "{status|words:taskTone}" },
+        {
+          "value": "{execution.state|words:execution}",
+          "tone": "{execution.state|words:executionTone}",
+          "when": { "path": "execution.state", "not": "not_started" }
+        },
+        { "value": "{ci_status|words:ci}", "when": { "path": "ci_status", "not": "unknown" } }
+      ],
+      "lines": [
+        "{project}、{kind|or:種類なし}、作った日 {created}",
+        "担当 {assignee|or:まだ決まっていない}、組織 {subsidiary_id|or:本社}",
+        { "value": "止まったわけ: {execution.stop_reason}", "tone": "bad", "when": { "path": "execution.stop_reason", "empty": false } },
+        { "value": "今の作業: {execution.current_action.label}", "when": { "path": "execution.current_action", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "fold",
+          "title": "詳しく",
+          "body": [
+            {
+              "type": "detail",
+              "rows": [
+                { "label": "タスクの番号", "value": "{path}" },
+                { "label": "作業の場所", "value": "{repo_path}" },
+                { "label": "頼んだセッション", "value": "{parent_session_id??source_session}" },
+                { "label": "作業のセッション", "value": "{child_session_id}" },
+                { "label": "委託の走行", "value": "{delegation_run_id} {delegation_status}", "when": { "path": "delegation_run_id", "empty": false } },
+                { "label": "受け取った時刻", "value": "{execution.received_at|seconds|datetime}", "when": { "path": "execution.received_at", "empty": false } },
+                { "label": "最後の返事", "value": "{execution.last_response.text}", "when": { "path": "execution.last_response", "empty": false } }
+              ]
+            },
+            {
+              "type": "list",
+              "when": { "path": "execution.artifacts", "empty": false },
+              "from": "execution.artifacts",
+              "key": "label",
+              "title": "{label}",
+              "body": [{ "type": "link", "when": { "path": "url", "empty": false }, "label": "開く", "to": "{url}" }]
+            }
+          ]
+        },
+        { "type": "link", "when": { "path": "pr.url", "empty": false }, "label": "PR #{pr.number} を開く ({pr.state})", "to": "{pr.url}" }
+      ]
+    }
+  ]
+}

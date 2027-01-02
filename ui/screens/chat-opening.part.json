@@ -1,0 +1,18 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-opening",
+  "title": "開いてもらっている会話の様子",
+  "own": true,
+  "props": { "request": { "type": "text" } },
+  "emits": { "open": ["site", "run"] },
+  "reads": { "told": { "op": "chat.result", "input": { "request_id": "{$props.request}" } } },
+  "body": [
+    {
+      "type": "part",
+      "part": "chat-opening-told",
+      "with": { "told": "{$reads.told}" },
+      "on": { "open": { "emit": { "event": "open", "with": { "site": "{$event.site}", "run": "{$event.run}" } } } }
+    }
+  ]
+}

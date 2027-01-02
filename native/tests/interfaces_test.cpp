@@ -138,9 +138,10 @@ LAPILLI_TEST("操作の一覧: どの道も C++ 版の口にある") {
 	const auto routes = f.routes();
 	std::string missing;
 	//組み立てていないと道ごと消える機能 (組織モードだけの物・DB が要る物)。サーバーを立てて確かめる
-	const std::set<std::string> kNeedsServer = {"desk", "testing", "confirms", "services", "teams", "dictionary", "changes", "rules", "fronts", "connections", "drafts"};
+	//画面だけの操作 (web_only) は、本物の Cc を動かす ui/tests/answers.mjs が、1 つずつ呼んで確かめる
+	const std::set<std::string> kNeedsServer = {"desk", "testing", "confirms", "services", "teams", "dictionary", "changes", "rules"};
 	for (const auto& operation : interfaces::catalog()) {
-		if (kNeedsServer.contains(operation.group) || operation.name() == "clients.revoke") continue;
+		if (kNeedsServer.contains(operation.group) || !operation.web_only.empty() || operation.name() == "clients.revoke") continue;
 		Json input = Json::object();
 		for (const auto& [where, field] : operation.inputs) {
 			if (where == interfaces::Where::Path) input[field.name] = "1";
@@ -188,17 +189,17 @@ LAPILLI_TEST("鍵の付いた要求は、一覧にあって権限のある操作
 LAPILLI_TEST("人の権限が要る操作は、どの鍵でも、管理トークンを添えても通らない") {
 	Fixture f;
 	const auto all = f.issue({"*:read", "*:write"});
+	std::string passed;
 	for (const auto& operation : interfaces::catalog()) {
-		if (operation.level != Level::Human) continue;
+		if (operation.level != Level::Human && operation.web_only.empty()) continue;
+		//同じ道の、段の違う操作と見分けられるように、中身も送る (desk.submit と desk.submit-for)
 		Json input = Json::object();
-		for (const auto& [where, field] : operation.inputs) {
-			if (where == interfaces::Where::Path) input[field.name] = "1";
-		}
+		for (const auto& [where, field] : operation.inputs) input[field.name] = "1";
 		const auto call = interfaces::call_of(operation, input);
 		const auto response = f.call(all, call.method, call.path, call.body ? stringify(*call.body) : "", "127.0.0.1", test::InboundSites::admin());
-		LAPILLI_CHECK_EQ(response.status, 403);
-		LAPILLI_CHECK_EQ(error_of(response), "human_only");
+		if (response.status != 403 || error_of(response) != "human_only") passed += operation.name() + " " + std::to_string(response.status) + " " + error_of(response) + "\n";
 	}
+	LAPILLI_CHECK_EQ(passed, "");
 	LAPILLI_CHECK(f.ledger.list().empty());
 	LAPILLI_CHECK(!interfaces::is_grant("cards:human") && !interfaces::is_grant("*:human") && !interfaces::is_grant("nope:read") && interfaces::is_grant("cards:read"));
 	//同じ道でも、人の作業を「済み」にするのは人だけ

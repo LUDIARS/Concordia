@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "proposal",
+  "title": "提案 1 件",
+  "needs": [{ "part": "proposal-detail", "why": "頼む内容を全部読んでから、始めるか見送るかを決めます。" }],
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "proposals" },
+    { "type": "part", "part": "proposal-detail", "with": { "id": "{$state.id}" } },
+    { "type": "link", "label": "今の画面を開く", "screen": "/control" }
+  ]
+}

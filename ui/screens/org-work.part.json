@@ -1,0 +1,59 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "org-work",
+  "title": "組織全体の、プロジェクトごとの件数",
+  "reads": { "all": { "op": "work.list", "input": { "scope": "org" } } },
+  "words": {
+    "work": { "active": "作業中", "waiting": "待っている", "blocked": "止まっている", "done": "終わった", "stopped": "やめた", "unknown": "不明" },
+    "workTone": { "active": "good", "waiting": "warn", "blocked": "bad", "done": "soft", "stopped": "soft", "unknown": "soft" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "組織全体",
+      "body": [
+        {
+          "type": "table",
+          "from": "$reads.all.projects",
+          "key": "projectKey",
+          "empty": "報告された作業はまだありません。",
+          "columns": [
+            { "label": "プロジェクト", "value": "{projectKey|or:プロジェクトなし}" },
+            { "label": "全部", "value": "{total}" },
+            { "label": "作業中", "value": "{states.active}" },
+            { "label": "待っている", "value": "{states.waiting}" },
+            { "label": "止まっている", "value": "{states.blocked}" },
+            { "label": "終わった", "value": "{states.done}" },
+            { "label": "やめた", "value": "{states.stopped}" },
+            { "label": "不明", "value": "{states.unknown}" }
+          ]
+        },
+        {
+          "type": "fold",
+          "when": { "path": "$reads.all.details", "is": true },
+          "title": "1 件ずつ見る",
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.all.projects",
+              "key": "projectKey",
+              "body": [
+                {
+                  "type": "list",
+                  "from": "items",
+                  "key": "title",
+                  "empty": "ありません。",
+                  "badges": [{ "value": "{state|words:work}", "tone": "{state|words:workTone}" }],
+                  "lines": ["{siteName}、{updatedAt|datetime}"],
+                  "title": "{title}"
+                }
+              ],
+              "title": "{projectKey|or:プロジェクトなし}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

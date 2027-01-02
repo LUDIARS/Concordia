@@ -1,0 +1,46 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "reports",
+ "title": "日報",
+ "about": "セッションが終わるたびに AI が書く日報です。C++ 版では作らないので、ここは空です。",
+ "address": "/ui#reports",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"report-list","why":"終わったセッションが何をしたかを、後から読み返します。"}],
+ "parts": ["report-list"],
+ "reads": [
+  {
+   "op": "reports.list",
+   "level": "read",
+   "about": "セッションごとの日報の一覧 (新しい順)",
+   "planned": {"route":"GET /v1/reports","why":"セッションごとの日報は、C++ 版では作らないと決まっている。セッションを持つのは各自の Nexus で、Cc には元になる記録が無い。"},
+   "input": {"limit":{"type":"integer","required":false,"from":["50"]}},
+   "output": {
+    "reports[].duration_sec": {"type":"integer","text":"整数","required":true},
+    "reports[].generated_at": {"type":"integer","text":"時刻 (秒)","required":true},
+    "reports[].outcome": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "reports[].session_id": {"type":"string","text":"文字","required":true},
+    "reports[].summary_preview": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["まだ日報がありません。"],
+   "errors": {},
+   "note": "Node 版は bullets の中に outcome と events を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。",
+   "parts": ["report-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "reports.remove",
+   "level": "human",
+   "about": "日報を 1 件消す",
+   "planned": {"route":"DELETE /v1/reports/:session_id","why":"セッションごとの日報は、C++ 版では作らないと決まっている。セッションを持つのは各自の Nexus で、Cc には元になる記録が無い。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{session_id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["report-list"]
+  }
+ ],
+ "links": ["#report"]
+}

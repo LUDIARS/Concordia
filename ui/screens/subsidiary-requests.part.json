@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-requests",
+  "title": "最近の依頼と、通したか断ったか",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } } },
+  "state": { "decision": "" },
+  "words": { "decision": { "allow": "通した", "deny": "断った" }, "decisionTone": { "allow": "good", "deny": "bad" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "最近の依頼",
+      "body": [
+        { "type": "filter", "state": "decision", "label": "結果で絞る", "options": [{ "value": "allow", "label": "通した" }, { "value": "deny", "label": "断った" }], "all": "すべて" },
+        {
+          "type": "list",
+          "from": "$reads.one.requests",
+          "key": "id",
+          "where": { "path": "decision", "is": "{$state.decision}" },
+          "empty": "当たる依頼はありません。",
+          "title": "{instruction|truncate:120}",
+          "badges": [
+            { "value": "{decision|words:decision}", "tone": "{decision|words:decisionTone}" },
+            { "value": "この時に止めました", "tone": "bad", "when": { "path": "locked", "not": 0 } }
+          ],
+          "lines": [
+            "{user_label|or:名前なし}、{created_at|datetime}",
+            { "value": "{reason}", "when": { "path": "reason", "empty": false } },
+            { "value": "外れた決まり {violations_json}", "when": { "path": "violations_json", "not": "[]" } }
+          ],
+          "body": [{ "type": "fold", "title": "依頼の全部を見る", "body": [{ "type": "text", "value": "{instruction}" }] }]
+        }
+      ]
+    }
+  ]
+}

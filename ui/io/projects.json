@@ -1,0 +1,60 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "projects",
+ "title": "プロジェクトの登録",
+ "about": "プロジェクトの略称と、対応するリポジトリの元の記録です。",
+ "address": "/ui#projects",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"project-list","why":"略称と、対応する場所を引きます。"},{"part":"project-register","why":"新しいプロジェクトを登録します。"}],
+ "parts": ["project-list","project-register"],
+ "reads": [
+  {
+   "op": "projects.settings",
+   "level": "read",
+   "about": "プロジェクトごとの設定・所属・審査の登録と、選べるチームと子会社",
+   "input": {},
+   "output": {
+    "entries[].code": {"type":"string","text":"文字","required":true},
+    "entries[].github_issue_workflow": {"type":"boolean","text":"真偽","required":true},
+    "entries[].project": {"type":"string","text":"文字","required":true},
+    "entries[].public_issues": {"type":"boolean","text":"真偽","required":true},
+    "entries[].repo_origin": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "entries[].repo_path": {"type":"string","text":"文字","required":true},
+    "entries[].revisor.registered": {"type":"boolean","text":"真偽","required":false},
+    "entries[].subsidiaries": {"type":"array","text":"並び","required":true},
+    "entries[].teams": {"type":"array","text":"並び","required":true},
+    "revisor_available": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["当たるプロジェクトはありません。"],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。","project_codes_unreadable":"プロジェクトの登録簿が壊れていて読めません。"},
+   "parts": ["project-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "projects.register",
+   "level": "human",
+   "about": "プロジェクトのコードを登録する",
+   "input": {
+    "code": {"type":"string","minLength":1,"maxLength":32,"required":true,"from":["入力欄「略称」"]},
+    "repo_path": {"type":"string","minLength":1,"maxLength":1000,"description":"Cc の機械の中の、リポジトリのフォルダ","required":true,"from":["入力欄「リポジトリの場所」"]},
+    "project": {"type":"string","minLength":1,"maxLength":64,"required":false,"from":["入力欄「名前」"]},
+    "repo_origin": {"type":"string","minLength":1,"maxLength":1000,"required":false,"from":["入力欄「GitHub の場所」"]}
+   },
+   "confirm": false,
+   "output": {"project_code.code":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "project_codes_write_disabled": "この Cc では、プロジェクトの登録を画面から変えられません。設定で切ってあります。",
+    "invalid_project_code": "入れた中身の形が違います。略称は英字で始まる 32 文字まで、GitHub の URL は https://github.com/ から始まる物だけです。",
+    "project_code_conflict": "同じ略称・名前・フォルダ・URL のどれかが、もう登録されています。",
+    "repository_outside_workspace": "そのフォルダは、Cc が扱ってよい場所の外にあります。",
+    "invalid_git_repository": "そのフォルダは git のリポジトリではありません。"
+   },
+   "parts": ["project-register"]
+  }
+ ],
+ "links": ["#project","/projects"]
+}

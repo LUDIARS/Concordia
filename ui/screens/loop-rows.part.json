@@ -1,0 +1,112 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "loop-rows",
+  "title": "回っている物を、様子で絞って選ぶ所",
+  "emits": { "open": ["workflow", "key"] },
+  "reads": { "loops": { "op": "loops.list" } },
+  "state": { "condition": "" },
+  "words": {
+    "condition": { "human": "人を待っている", "moving": "進んでいる", "late": "遅れている", "unknown": "不明", "resting": "休み" },
+    "conditionTone": { "human": "warn", "moving": "accent", "late": "bad", "unknown": "soft", "resting": "soft" },
+    "moved": { "first_seen": "見つけた", "advanced": "進んだ", "went_back": "戻った", "new_lap": "次の周に入った", "changed": "変わった" },
+    "code": {
+      "1": "遊ぶ",
+      "2": "感想",
+      "3": "議論",
+      "4": "提案",
+      "5": "試作",
+      "6": "自走",
+      "7": "実装・審査",
+      "8": "再試遊",
+      "waiting": "待ち",
+      "humanReply": "人の返事",
+      "claim": "届け出",
+      "held": "作業",
+      "unknown": "不明",
+      "completed": "終わった",
+      "already_done": "もう済んでいた",
+      "failed": "失敗",
+      "timed_out": "時間切れ",
+      "returned": "返した",
+      "released": "空けた",
+      "queued": "順番待ち",
+      "running": "動いている",
+      "action_required": "直しが要る",
+      "test_ok": "合格",
+      "merged": "マージ",
+      "closed": "閉じた",
+      "planning": "計画",
+      "implementation": "実装",
+      "acceptance": "受入確認",
+      "retrospective": "振り返り",
+      "next_planning": "次の計画",
+      "draft": "投稿",
+      "stopping": "まとめ中",
+      "summarized": "まとめた",
+      "journaled": "記録した",
+      "posted": "知らせた",
+      "scheduled": "時刻待ち",
+      "collecting": "材料を集める",
+      "pending": "返事待ち",
+      "acked": "受領",
+      "done": "済み",
+      "reading": "読む",
+      "classified": "分類",
+      "approved": "承認",
+      "applying": "反映中",
+      "finished": "終わり",
+      "ask": "頼む",
+      "probe": "確かめる",
+      "person": "人の判断",
+      "waiting_person": "人の判断",
+      "blocked": "止まっている",
+      "paused": "一時停止",
+      "cancelled": "取消"
+    }
+  },
+  "body": [
+    {
+      "type": "filter",
+      "state": "condition",
+      "label": "様子で絞る",
+      "all": "すべて",
+      "options": [
+        { "value": "human", "label": "人を待っている" },
+        { "value": "late", "label": "遅れている" },
+        { "value": "unknown", "label": "不明" },
+        { "value": "moving", "label": "進んでいる" }
+      ]
+    },
+    {
+      "type": "text",
+      "value": "この画面では件数だけを見られます。1 件ずつ見えるのは、自分の拠点の物だけです。",
+      "tone": "soft",
+      "when": { "path": "$reads.loops.maySeeItems", "is": false }
+    },
+    {
+      "type": "list",
+      "from": "$reads.loops.loops",
+      "key": "id",
+      "where": { "path": "used", "is": true },
+      "empty": "この Cc で使っているループはありません。",
+      "body": [
+        {
+          "type": "list",
+          "from": "items",
+          "key": "key",
+          "where": { "path": "condition", "is": "{$state.condition}" },
+          "empty": "当たる物はありません。",
+          "badges": [
+            { "value": "{condition|words:condition}", "tone": "{condition|words:conditionTone}" },
+            { "value": "{lap} {$up.lapUnit}", "when": { "path": "$up.lapUnit", "empty": false } }
+          ],
+          "lines": ["{who}。{what}", { "value": "この段に入った時刻 {enteredAt|datetime}", "when": { "path": "enteredAt", "empty": false } }],
+          "body": [{ "type": "link", "label": "前の周と段の移りを見る", "emit": { "event": "open", "with": { "workflow": "{$up.id}", "key": "{key}" } } }],
+          "title": "{label}"
+        }
+      ],
+      "title": "{title}"
+    }
+  ]
+}

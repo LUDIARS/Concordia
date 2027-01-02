@@ -1,0 +1,12 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "card-handling",
+  "title": "カードの担当と催促",
+  "needs": [{ "part": "card-handling-list", "why": "だれが、いつまでに動くかを決めます。" }, { "part": "discarded-cards", "why": "破棄されたカードに、まだ要る物が無いかを確かめます。" }],
+  "body": [
+    { "type": "link", "label": "判断カードへ", "go": "cards" },
+    { "type": "part", "part": "card-handling-list" },
+    { "type": "fold", "title": "破棄したカード", "body": [{ "type": "part", "part": "discarded-cards" }] }
+  ]
+}

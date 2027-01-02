@@ -1,0 +1,38 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-head",
+  "title": "会話の相手の様子",
+  "own": true,
+  "props": { "site": { "type": "text" }, "run": { "type": "text" } },
+  "reads": { "peers": { "op": "chat.peers" } },
+  "words": {
+    "state": { "active": "動いています", "open": "開いています", "idle": "手が空いています", "waiting": "返事を待っています", "ended": "終わりました", "archived": "片づけ済み", "unknown": "様子が分かりません" },
+    "stateTone": { "active": "good", "open": "good", "idle": "plain", "waiting": "warn", "ended": "soft", "archived": "soft", "unknown": "soft" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.peers.items",
+      "key": "run_id",
+      "where": [{ "path": "site_id", "is": "{$props.site}" }, { "path": "run_id", "is": "{$props.run}" }],
+      "empty": "この会話は、いまの一覧にありません。終わったか、Nexus が報告をやめています。",
+      "title": [
+        { "when": { "path": "title", "empty": false }, "value": "{title}" },
+        { "when": [{ "path": "assistant", "is": true }, { "path": "opened_at", "empty": false }], "value": "{opened_at|datetime} に開いた会話" },
+        { "when": { "path": "assistant", "is": true }, "value": "Cc の AI との会話" },
+        "{project??run_id}"
+      ],
+      "badges": [
+        { "value": "{state|words:state}", "tone": "{state|words:stateTone}", "when": { "path": "connected", "is": true } },
+        { "value": "Nexus とつながっていません", "tone": "warn", "when": { "path": "connected", "is": false } }
+      ],
+      "lines": [
+        { "value": "プロジェクト {project}", "when": { "path": "project", "empty": false } },
+        { "value": "AI {provider}", "when": { "path": "provider", "empty": false } },
+        { "value": "{observed_at|ago}前に確かめた様子", "when": { "path": "observed_at", "empty": false } }
+      ],
+      "body": [{ "type": "text", "when": { "path": "assistant", "is": true }, "value": "頼んだ作業は、人がカードで承認するまで始まりません。", "tone": "soft" }]
+    }
+  ]
+}

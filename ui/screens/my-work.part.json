@@ -1,0 +1,58 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "my-work",
+  "title": "自分の Nexus が報告した作業",
+  "emits": { "chat": ["site", "run"] },
+  "reads": { "mine": { "op": "work.list", "input": { "scope": "mine" } } },
+  "state": { "state": "" },
+  "words": {
+    "work": { "active": "作業中", "waiting": "待っている", "blocked": "止まっている", "done": "終わった", "stopped": "やめた", "unknown": "不明" },
+    "workTone": { "active": "good", "waiting": "warn", "blocked": "bad", "done": "soft", "stopped": "soft", "unknown": "soft" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "自分の作業",
+      "body": [
+        {
+          "type": "filter",
+          "state": "state",
+          "label": "様子で絞る",
+          "as": "select",
+          "all": "すべて",
+          "options": [
+            { "value": "active", "label": "作業中" },
+            { "value": "waiting", "label": "待っている" },
+            { "value": "blocked", "label": "止まっている" },
+            { "value": "done", "label": "終わった" },
+            { "value": "stopped", "label": "やめた" },
+            { "value": "unknown", "label": "不明" }
+          ]
+        },
+        {
+          "type": "list",
+          "from": "$reads.mine.items",
+          "key": "workId",
+          "where": { "path": "state", "is": "{$state.state}" },
+          "empty": "自分の作業はありません。自分の Nexus がまだ報告していない時も、ここは空です。",
+          "badges": [{ "value": "{state|words:work}", "tone": "{state|words:workTone}" }],
+          "lines": [
+            "{projectKey|or:プロジェクトなし}、{updatedAt|datetime}",
+            { "value": "始めた時刻 {startedAt|datetime}", "when": { "path": "startedAt", "empty": false } },
+            { "value": "最後の報告では「{reportedState|words:work}」", "when": { "path": "state", "is": "unknown" } }
+          ],
+          "body": [
+            {
+              "type": "link",
+              "when": [{ "path": "runId", "empty": false }, { "path": "state", "notIn": ["done", "stopped"] }],
+              "label": "会話を開く",
+              "emit": { "event": "chat", "with": { "site": "{siteId}", "run": "{runId}" } }
+            }
+          ],
+          "title": "{title}"
+        }
+      ]
+    }
+  ]
+}

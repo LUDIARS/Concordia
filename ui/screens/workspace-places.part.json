@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "workspace-places",
+  "title": "作業のフォルダと GitHub の組織",
+  "reads": { "state": { "op": "settings.state" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "今の作業のフォルダ",
+      "body": [
+        { "type": "text", "when": { "path": "$reads.state.workspace_roots", "empty": true }, "value": "まだ決めていません。", "tone": "soft" },
+        { "type": "steps", "from": "$reads.state.workspace_roots", "label": "{$item}", "at": "-1" },
+        { "type": "text", "value": "初めの 1 つが、いちばんの元になります。", "tone": "soft" }
+      ]
+    },
+    { "type": "detail", "rows": [{ "label": "GitHub の組織", "value": "{$reads.state.github_org|or:決めていない}" }] }
+  ]
+}

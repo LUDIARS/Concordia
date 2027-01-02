@@ -1,0 +1,152 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "subsidiary-tasks",
+ "title": "子会社の委託",
+ "about": "C++ 版の Cc は、委託の写しを見るだけです。写しを変える事と、セッションを起こす事はできません。",
+ "address": "/ui#subsidiary-tasks",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [
+  {"part":"subsidiary-title","why":"どの子会社を見ているかを確かめます。"},
+  {"part":"subsidiary-task-list","why":"子会社が持つ委託の写しを見て、既定を決めます。"},
+  {"part":"subsidiary-task-add","why":"委託を写すか、自分で書いて足します。"},
+  {"part":"subsidiary-launch","why":"子会社のセッションを起こします。"}
+ ],
+ "parts": ["subsidiary-launch","subsidiary-task-add","subsidiary-task-list","subsidiary-title"],
+ "reads": [
+  {
+   "op": "subsidiaries.get",
+   "level": "read",
+   "about": "子会社 1 件と、委託の写し・ロック・最近の依頼・チーム",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "delegations": {"type":"array","text":"並び","required":true},
+    "delegations[]": {"type":"object","text":"組","required":true},
+    "delegations[].call_name": {"type":"string","text":"文字","required":true},
+    "delegations[].default_cwd": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "delegations[].description": {"type":"string","text":"文字","required":true},
+    "delegations[].emoji": {"type":"string","text":"文字","required":true},
+    "delegations[].is_default": {"type":"boolean","text":"真偽","required":true},
+    "delegations[].model": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "delegations[].project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "delegations[].prompt_template": {"type":"string","text":"文字","required":true},
+    "delegations[].target_provider": {"type":"string","text":"文字","required":true},
+    "delegations[].title": {"type":"string","text":"文字","required":true},
+    "subsidiary": {"type":"object","text":"組","required":true},
+    "subsidiary.display_name": {"type":"string","text":"文字","required":true},
+    "subsidiary.mode": {"type":"string","enum":["subsidiary","desk"],"text":"`subsidiary` `desk`","required":true},
+    "subsidiary.name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["委託の写しはありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。","not_found":"見つかりません。"},
+   "parts": ["subsidiary-launch","subsidiary-task-list","subsidiary-title"]
+  },
+  {
+   "op": "subsidiaries.task-templates",
+   "level": "read",
+   "about": "写しの元にできる委託のテンプレート",
+   "planned": {"route":"GET /v1/delegation/templates","why":"委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"},
+   "input": {},
+   "output": {"templates":{"type":"array","text":"並び","required":true},"templates[].call_name":{"type":"string","text":"文字","required":true},"templates[].title":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {},
+   "parts": ["subsidiary-task-add"]
+  },
+  {
+   "op": "projects.list",
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {},
+   "output": {"project_codes":{"type":"array","text":"並び","required":true},"project_codes[].project":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。"},
+   "parts": ["subsidiary-launch"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "subsidiaries.put-task",
+   "level": "human",
+   "about": "子会社の委託を足す・書き直す",
+   "planned": {"route":"PUT /v1/subsidiaries/:id/delegations/:call_name","why":"委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"},
+   "input": {
+    "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"],"required":true,"from":["入力欄「AI の種類」"]},
+    "title": {"type":"string","maxLength":200,"required":false,"from":["入力欄「題名」"]},
+    "description": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「説明」"]},
+    "model": {"type":"string","maxLength":200,"required":false,"from":["入力欄「モデル」"]},
+    "prompt_template": {"type":"string","maxLength":50000,"required":false,"from":["入力欄「頼む文」"]},
+    "default_cwd": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「作業フォルダ」"]},
+    "project": {"type":"string","maxLength":120,"required":false,"from":["入力欄「プロジェクト」"]},
+    "emoji": {"type":"string","maxLength":20,"required":false,"from":["入力欄「絵文字」"]},
+    "id": {"type":"string","required":true,"from":["{$props.id}"]},
+    "call_name": {"type":"string","maxLength":200,"required":true,"from":["{call_name}","入力欄「呼び名」"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","not_found":"見つかりません。","invalid_call_name":"呼び名の形が違います。","invalid_body":"入れた中身の形が違います。"},
+   "parts": ["subsidiary-task-add","subsidiary-task-list"]
+  },
+  {
+   "op": "subsidiaries.set-default-task",
+   "level": "human",
+   "about": "子会社の既定の委託を決める",
+   "planned": {"route":"POST /v1/subsidiaries/:id/delegations/:call_name/default","why":"委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"},
+   "input": {"id":{"type":"string","required":true,"from":["{$props.id}"]},"call_name":{"type":"string","maxLength":200,"required":true,"from":["{call_name}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","not_found":"見つかりません。","delegation_not_found":"その委託は見つかりません。"},
+   "parts": ["subsidiary-task-list"]
+  },
+  {
+   "op": "subsidiaries.remove-task",
+   "level": "human",
+   "about": "子会社の委託を消す",
+   "planned": {"route":"DELETE /v1/subsidiaries/:id/delegations/:call_name","why":"委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"},
+   "input": {"id":{"type":"string","required":true,"from":["{$props.id}"]},"call_name":{"type":"string","maxLength":200,"required":true,"from":["{call_name}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","not_found":"見つかりません。"},
+   "parts": ["subsidiary-task-list"]
+  },
+  {
+   "op": "subsidiaries.copy-task",
+   "level": "human",
+   "about": "委託のテンプレートを、子会社の物として写す",
+   "planned": {"route":"POST /v1/subsidiaries/:id/delegations/clone","why":"委託のテンプレートは各自の Nexus の側に移す決まりで、C++ 版の Cc は、子会社が持つ写しを読むだけである。"},
+   "input": {
+    "call_name": {"type":"string","maxLength":200,"required":true,"from":["入力欄「写す元のテンプレート」"]},
+    "is_default": {"type":"boolean","required":false,"from":["入力欄「既定にする」"]},
+    "id": {"type":"string","required":true,"from":["{$props.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","not_found":"見つかりません。","template_not_found":"そのテンプレートは見つかりません。"},
+   "parts": ["subsidiary-task-add"]
+  },
+  {
+   "op": "session-talk.start",
+   "level": "human",
+   "about": "新しいセッションを起こす",
+   "planned": {"route":"POST /v1/admin/spawn-session","why":"Cc はセッションを起こさない決まりなので、各自の Nexus の側で始める。作業を頼む時は「依頼窓口」を使う。"},
+   "input": {
+    "template": {"type":"string","maxLength":200,"required":false,"from":["入力欄「委託のテンプレート」"]},
+    "provider": {"type":"string","enum":["claude","codex","gemini","agy","grok","gemma4-12"],"required":false,"from":["入力欄「AI の種類」"]},
+    "project": {"type":"string","maxLength":100,"required":false,"from":["入力欄「プロジェクト」"]},
+    "cwd": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「作業フォルダ」"]},
+    "branch": {"type":"string","maxLength":300,"required":false,"from":["入力欄「枝」"]},
+    "worktree": {"type":"boolean","required":false,"from":["入力欄「別の作業フォルダを使う」"]},
+    "prompt": {"type":"string","maxLength":20000,"required":false,"from":["入力欄「初めに頼む文」"]},
+    "inject_prompt": {"type":"boolean","required":false,"from":["入力欄「テンプレートの文も入れる」"]},
+    "mode": {"type":"string","enum":["tab","window"],"required":false,"from":["入力欄「開き方」"]},
+    "subsidiary_id": {"type":"string","maxLength":120,"required":false,"from":["{$props.id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","invalid_body":"入れた中身の形が違います。","not_found":"見つかりません。"},
+   "note": "args はひな形の引数、options は実行時の設定で、どちらも欄の名前がひな形で決まる ({名前: 値})。宣言の画面からは渡さない。",
+   "parts": ["subsidiary-launch"]
+  }
+ ],
+ "links": ["#subsidiaries","#subsidiary","#subsidiary-notices","#subsidiary-people","#subsidiary-teams","/subsidiaries"]
+}

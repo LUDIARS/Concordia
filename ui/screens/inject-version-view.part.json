@@ -1,0 +1,51 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inject-version-view",
+  "title": "差し込みの文の 1 つの版と、その前の版",
+  "own": true,
+  "props": { "then": { "type": "object" }, "now": { "type": "object" } },
+  "words": {
+    "change": {
+      "baseline": "初めに取り込んだ",
+      "external_import": "別の所で直された物を取り込んだ",
+      "edit": "直した",
+      "restore_default": "初めの文に戻した",
+      "restore_version": "前の版に戻した",
+      "resolve_file_outcome": "いまのファイルで確定した"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.now.label} の {$props.then.version.version_id} 番",
+      "body": [
+        { "type": "text", "value": "{$props.then.version.created_at|datetime}、{$props.then.version.change_kind|words:change}", "tone": "soft" },
+        {
+          "type": "grid",
+          "columns": 2,
+          "body": [
+            { "type": "section", "title": "この版の文", "body": [{ "type": "text", "value": "{$props.then.version.content}" }] },
+            { "type": "section", "title": "その前の版の文", "body": [{ "type": "text", "value": "{$props.then.parent.content|or:前の版はありません。}" }] }
+          ]
+        },
+        { "type": "text", "when": { "path": "$props.then.version.revision", "is": "{$props.now.revision}" }, "value": "いまの文と同じです。", "tone": "soft" },
+        {
+          "type": "action",
+          "when": { "path": "$props.then.version.revision", "not": "{$props.now.revision}" },
+          "label": "この版の文に戻す",
+          "op": "inject-sources.restore-version",
+          "input": {
+            "id": "{$props.now.id}",
+            "version": "{$props.then.version.version_id|truncate:20}",
+            "expected_revision": "{$props.now.revision}",
+            "expected_version_id": "{$props.now.history_version_id}"
+          },
+          "look": "danger",
+          "confirm": "「{$props.now.label}」を、{$props.then.version.version_id} 番の文に戻します。いまの文は、版として残ります。",
+          "done": "戻しました。新しい版になりました。"
+        }
+      ]
+    }
+  ]
+}

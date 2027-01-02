@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "desk",
+  "title": "依頼窓口",
+  "about": "ここで頼んだ作業は、台帳を通って、受け手の Nexus が始めます。",
+  "own": true,
+  "needs": [{ "part": "desk-submit", "why": "AI に作業を頼みます。" }, { "part": "desk-list", "why": "頼んだ作業が、どこまで進んだかを見ます。" }],
+  "body": [
+    { "type": "part", "part": "desk-submit", "on": { "sent": { "go": "desk-request", "with": { "id": "{$event.id}" } } } },
+    {
+      "type": "fold",
+      "title": "対象のプロジェクトを決めて頼む",
+      "body": [{ "type": "part", "part": "desk-submit-for", "on": { "sent": { "go": "desk-request", "with": { "id": "{$event.id}" } } } }]
+    },
+    { "type": "part", "part": "desk-list", "on": { "open": { "go": "desk-request", "with": { "id": "{$event.id}" } } } },
+    { "type": "link", "label": "過去の雑務", "go": "chores" }
+  ]
+}

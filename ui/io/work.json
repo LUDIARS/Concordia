@@ -1,0 +1,48 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "work",
+ "title": "プロジェクトごとの作業",
+ "about": "各自の Nexus が報告した作業です。C++ 版の Cc には、枝と作業フォルダが届きません。題が見えるのは、自分の拠点の作業だけです。",
+ "address": "/ui#work",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"work-by-project","why":"どのプロジェクトで、何が動き、何が止まっているかを見ます。"}],
+ "parts": ["work-by-project"],
+ "reads": [
+  {
+   "op": "work.repos",
+   "level": "read",
+   "about": "プロジェクトごとの作業",
+   "input": {},
+   "output": {
+    "repos[].branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].detached": {"type":"boolean","text":"真偽","required":true},
+    "repos[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].is_worktree": {"type":"boolean","text":"真偽","required":true},
+    "repos[].name": {"type":"string","text":"文字","required":true},
+    "repos[].on_default_branch": {"type":"boolean","text":"真偽","required":true},
+    "repos[].sessions": {"type":"array","text":"並び","required":true},
+    "repos[].sessions[].branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].sessions[].current_task": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].sessions[].id": {"type":"string","text":"文字","required":true},
+    "repos[].sessions[].status": {"type":"string","enum":["active","blocked","lost"],"text":"`active` `blocked` `lost`","required":true},
+    "repos[].updated_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "repos[].work_counts.active": {"type":"integer","text":"整数","required":true},
+    "repos[].work_counts.blocked": {"type":"integer","text":"整数","required":true},
+    "repos[].work_counts.done": {"type":"integer","text":"整数","required":true},
+    "repos[].work_counts.unknown": {"type":"integer","text":"整数","required":true},
+    "repos[].work_counts.waiting": {"type":"integer","text":"整数","required":true},
+    "repos[].worktrees": {"type":"array","text":"並び","required":true},
+    "repos[].worktrees[].branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "repos[].worktrees[].is_main": {"type":"boolean","text":"真偽","required":true},
+    "repos[].worktrees[].path": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["報告された作業はまだありません。"],
+   "errors": {"nexus_work_unavailable":"この Cc では、作業の報告を受けていません。"},
+   "parts": ["work-by-project"]
+  }
+ ],
+ "acts": [],
+ "links": ["#run","#work-items"]
+}

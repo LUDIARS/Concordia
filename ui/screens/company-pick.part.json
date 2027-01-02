@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "company-pick",
+  "title": "会社を選ぶ所",
+  "own": true,
+  "props": { "now": { "type": "text", "default": "", "about": "今選んでいる会社の ID。空なら本社" } },
+  "emits": { "pick": ["company"] },
+  "reads": { "companies": { "op": "subsidiaries.list" } },
+  "state": { "company": "{$props.now}" },
+  "body": [
+    {
+      "type": "filter",
+      "state": "company",
+      "label": "会社",
+      "as": "select",
+      "all": "本社",
+      "optionsFrom": { "from": "$reads.companies.subsidiaries", "value": "{id}", "label": "{display_name??name}" },
+      "emit": { "event": "pick", "with": { "company": "{$state.company}" } }
+    }
+  ]
+}

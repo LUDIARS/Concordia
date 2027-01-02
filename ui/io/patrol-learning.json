@@ -1,0 +1,52 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "patrol-learning",
+ "title": "巡回の学びの記録",
+ "about": "C++ 版の Cc は巡回を動かさないので、学びの記録はありません。",
+ "address": "/ui#patrol-learning",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [{"part":"patrol-learning-log","why":"会話から何を学び、決まりをどう変えたかを確かめます。"}],
+ "parts": ["patrol-learning-log"],
+ "reads": [
+  {
+   "op": "patrol.learning",
+   "level": "read",
+   "about": "巡回のルールが、会話から学んだ記録",
+   "planned": {"route":"GET /v1/rules/:id/learning","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {"id":{"type":"string","maxLength":64,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "runs[].applied.learned_instructions": {"type":"string","text":"文字","required":false},
+    "runs[].applied.learned_keywords": {"type":"array","text":"文字の並び","required":false},
+    "runs[].applied.prefer_genres": {"type":"array","text":"文字の並び","required":false},
+    "runs[].applied.prefer_ratio": {"type":"number","text":"数","required":false},
+    "runs[].applied.root_limit_per_day": {"type":"integer","text":"整数","required":false},
+    "runs[].applied.tick_sec": {"type":"integer","text":"整数","required":false},
+    "runs[].applied.topic_keywords": {"type":"array","text":"文字の並び","required":false},
+    "runs[].day": {"type":"string","text":"文字","required":true},
+    "runs[].fragment_count": {"type":"integer","text":"整数","required":true},
+    "runs[].proposal.summary": {"type":"string","text":"文字","required":false},
+    "runs[].reason": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].revision": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "runs[].run_id": {"type":"string","text":"文字","required":true},
+    "runs[].sources": {"type":"array","text":"並び","required":false},
+    "runs[].sources[].created_at": {"type":"integer","text":"時刻 (秒)","required":false},
+    "runs[].sources[].kind": {"type":"string","enum":["message","conversation"],"text":"`message` `conversation`","required":false},
+    "runs[].sources[].replies": {"type":"array","text":"文字の並び","required":false},
+    "runs[].sources[].reply_to_text": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "runs[].sources[].signal.bad": {"type":"integer","text":"整数","required":false},
+    "runs[].sources[].signal.fine": {"type":"integer","text":"整数","required":false},
+    "runs[].sources[].signal.reactors": {"type":"integer","text":"整数","required":false},
+    "runs[].sources[].signal.replies": {"type":"integer","text":"整数","required":false},
+    "runs[].sources[].text": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "runs[].status": {"type":"string","enum":["applied","skipped","rejected","failed"],"text":"`applied` `skipped` `rejected` `failed`","required":true}
+   },
+   "empty": ["まだ学んでいません。毎日 4 時を過ぎると、1 回学びます。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["patrol-learning-log"]
+  }
+ ],
+ "acts": [],
+ "links": ["#rules"]
+}

@@ -1,0 +1,60 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "delegation-queue",
+  "title": "委託の同時に動かす数",
+  "own": true,
+  "reads": { "queue": { "op": "delegation.queue" }, "runs": { "op": "delegation.runs", "input": { "limit": 200 } } },
+  "body": [
+    {
+      "type": "row",
+      "when": { "path": "$reads.queue", "empty": false },
+      "body": [
+        { "type": "stat", "label": "動いている", "value": "{$reads.queue.active}", "tone": "accent" },
+        { "type": "stat", "label": "待っている", "value": "{$reads.queue.queued}" },
+        { "type": "stat", "label": "上限 (0 は上限なし)", "value": "{$reads.queue.max_concurrency}" }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "同時に動かす数の上限を変える",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "max_concurrency",
+              "label": "上限",
+              "input": "number",
+              "required": true,
+              "value": "{$reads.queue.max_concurrency}",
+              "hint": "0 から 64。0 なら上限なし"
+            }
+          ],
+          "submit": {
+            "label": "変える",
+            "op": "delegation.set-queue",
+            "confirm": "同時に動かす数の上限を {$input.max_concurrency} にします。増やすと、待っている作業がすぐ始まります。",
+            "done": "上限を {$result.max_concurrency} にしました。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "順番待ち",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.runs",
+          "key": "id",
+          "where": { "path": "status", "is": "queued" },
+          "sort": [{ "by": "queue_position" }],
+          "empty": "待っている作業はありません。",
+          "title": "{args.context_extra??args.task??args.design_path??call_name|truncate:120}",
+          "lines": ["{queue_position|or:?} 番目、{call_name}、{created_at|ago}前から"]
+        }
+      ]
+    }
+  ]
+}

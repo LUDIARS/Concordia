@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "report",
+  "title": "日報 1 件",
+  "about": "C++ 版では日報を作らないので、ここは空です。",
+  "needs": [{ "part": "report-detail", "why": "要約だけで分からない時に、全文を読みます。" }],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "reports" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "report-detail", "with": { "id": "{$state.id}" } }
+  ]
+}

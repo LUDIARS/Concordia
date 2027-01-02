@@ -1,0 +1,116 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "org-budget-companies",
+ "title": "会社ごとの AI の予算",
+ "about": "C++ 版の Cc では、会社と人ごとの予算は作らない決まりなので、この画面は動きません。",
+ "address": "/ui#org-budget-companies",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"budget-companies","why":"会社ごとの上限と、同時に動いている数を見ます。"}],
+ "parts": ["budget-companies","budget-company-form","budget-usage"],
+ "reads": [],
+ "acts": [
+  {
+   "op": "budget.companies",
+   "level": "human",
+   "about": "会社ごとの AI の上限と使った分",
+   "planned": {"route":"GET /v1/admin/budgets/companies","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {},
+   "confirm": false,
+   "output": {
+    "companies[].company_id": {"type":"string","text":"文字","required":true},
+    "companies[].config.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "companies[].config.max_new_requesters_per_day": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.max_sessions": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.max_sessions_per_person": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "companies[].config.newcomer_person.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.newcomer_person.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "companies[].config.newcomer_person.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.newcomer_person.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "companies[].config.session.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.session.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "companies[].config.verified_person.day.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.verified_person.day.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "companies[].config.verified_person.month.turns": {"type":["integer","null"],"text":"整数 (空あり)","required":false},
+    "companies[].config.verified_person.month.usd": {"type":["number","null"],"text":"数 (空あり)","required":false},
+    "companies[].head_office": {"type":"boolean","text":"真偽","required":true},
+    "companies[].name": {"type":"string","text":"文字","required":true},
+    "companies[].required_missing": {"type":"boolean","text":"真偽","required":true},
+    "companies[].sessions.active": {"type":"integer","text":"整数","required":true},
+    "companies[].sessions.max": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "companies[].sessions.max_per_person": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "companies[].sessions.reached": {"type":"boolean","text":"真偽","required":true},
+    "companies[].usage.day.reserved.usd": {"type":"number","text":"数","required":true},
+    "companies[].usage.day.settled.turns": {"type":"integer","text":"整数","required":true},
+    "companies[].usage.day.settled.usd": {"type":"number","text":"数","required":true},
+    "companies[].usage.month.reserved.usd": {"type":"number","text":"数","required":true},
+    "companies[].usage.month.settled.turns": {"type":"integer","text":"整数","required":true},
+    "companies[].usage.month.settled.usd": {"type":"number","text":"数","required":true}
+   },
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["budget-companies"]
+  },
+  {
+   "op": "budget.set-company",
+   "level": "human",
+   "about": "会社の上限と、その会社の人の既定を変える",
+   "planned": {"route":"PUT /v1/admin/budgets/companies/:company_id","why":"会社と人ごとの AI の予算は、C++ 版の Cc では作らない決まりである。予算は、組織と Cc 自身の 2 段だけにする。"},
+   "input": {
+    "company_id": {"type":"string","required":true,"from":["{$props.company.company_id}"]},
+    "day": {
+     "type": "object",
+     "properties": {"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},
+     "required": true,
+     "from": ["{\"usd\":\"{$state.dayUsd??$props.none.empty|num}\",\"turns\":\"{$state.dayTurns??$props.none.empty|num}\"}"]
+    },
+    "month": {
+     "type": "object",
+     "properties": {"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},
+     "required": true,
+     "from": ["{\"usd\":\"{$state.monthUsd??$props.none.empty|num}\",\"turns\":\"{$state.monthTurns??$props.none.empty|num}\"}"]
+    },
+    "session": {
+     "type": "object",
+     "properties": {"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},
+     "required": true,
+     "from": ["{\"usd\":\"{$state.sessionUsd??$props.none.empty|num}\",\"turns\":\"{$state.sessionTurns??$props.none.empty|num}\"}"]
+    },
+    "verified_person": {
+     "type": "object",
+     "properties": {
+      "day": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]},
+      "month": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]}
+     },
+     "required": true,
+     "from": [
+      "{\"day\":{\"usd\":\"{$state.knownDayUsd??$props.none.empty|num}\",\"turns\":\"{$state.knownDayTurns??$props.none.empty|num}\"},\"month\":{\"usd\":\"{$state.knownMonthUsd??$props.none.empty|num}\",\"turns\":\"{$state.knownMonthTurns??$props.none.empty|num}\"}}"
+     ]
+    },
+    "newcomer_person": {
+     "type": "object",
+     "properties": {
+      "day": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]},
+      "month": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]}
+     },
+     "required": true,
+     "from": [
+      "{\"day\":{\"usd\":\"{$state.newDayUsd??$props.none.empty|num}\",\"turns\":\"{$state.newDayTurns??$props.none.empty|num}\"},\"month\":{\"usd\":\"{$state.newMonthUsd??$props.none.empty|num}\",\"turns\":\"{$state.newMonthTurns??$props.none.empty|num}\"}}"
+     ]
+    },
+    "max_sessions": {"type":["integer","null"],"required":false,"from":["{$state.max??$props.none.empty|num}"]},
+    "max_sessions_per_person": {"type":["integer","null"],"required":false,"from":["{$state.perPerson??$props.none.empty|num}"]},
+    "max_new_requesters_per_day": {"type":["integer","null"],"required":false,"from":["{$state.newPerDay??$props.none.empty|num}"]},
+    "reason": {"type":"string","maxLength":500,"required":false,"from":["{$state.reason}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","invalid_config":"上限が合いません。月の USD は必ず入れ、取り置きは月の USD 以下にしてください。"},
+   "parts": ["budget-company-form"]
+  }
+ ],
+ "links": ["#org-budget","#org-budget-keys","#org-budget-people","#org-budget-records","/org-budget"]
+}

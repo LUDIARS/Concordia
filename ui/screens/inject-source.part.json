@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inject-source",
+  "title": "差し込みの文 1 つを読む所",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "one": { "op": "inject-sources.get", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "inject-source-edit", "with": { "source": "{$reads.one.source}" } }]
+}

@@ -1,0 +1,90 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-list",
+  "title": "委託のテンプレートの一覧",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": { "templates": { "op": "delegation.templates" } },
+  "state": { "active": "true", "category": "", "find": "" },
+  "words": {
+    "provider": {
+      "claude": "Claude",
+      "codex": "Codex",
+      "codex-sdk": "Codex (画面なし)",
+      "gemini": "Gemini",
+      "agy": "Antigravity (指定が無ければ Neon)",
+      "grok": "Grok",
+      "gemma4-12": "手元の LLM (Gemma)"
+    },
+    "category": { "employee": "従業員", "freelancer": "フリーランサー", "parttimer": "パートタイマー", "test-qa": "テスト・QA" }
+  },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "filter", "state": "active", "label": "使えるか", "all": "止めた物も見る", "options": [{ "value": "true", "label": "使える物だけ" }] },
+        {
+          "type": "filter",
+          "state": "category",
+          "label": "役割",
+          "as": "select",
+          "all": "すべて",
+          "options": [
+            { "value": "employee", "label": "従業員" },
+            { "value": "freelancer", "label": "フリーランサー" },
+            { "value": "parttimer", "label": "パートタイマー" },
+            { "value": "test-qa", "label": "テスト・QA" }
+          ]
+        },
+        { "type": "filter", "state": "find", "label": "題で探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.templates.templates",
+      "key": "id",
+      "where": [
+        { "path": "is_active", "is": "{$state.active}" },
+        { "path": "category", "is": "{$state.category}" },
+        { "path": "title", "has": "{$state.find}" }
+      ],
+      "sort": [{ "by": "sort_order" }],
+      "empty": "当たるテンプレートはありません。",
+      "title": "{emoji} {title}",
+      "badges": [
+        { "value": "{category|words:category}" },
+        { "value": "止めてある", "tone": "soft", "when": { "path": "is_active", "is": false } },
+        { "value": "ほかの AI から呼ぶだけ", "when": { "path": "call_only", "is": true } },
+        { "value": "フォーラムから始められる", "when": { "path": "forum_tag", "is": true } }
+      ],
+      "lines": ["呼び名 {call_name}、{target_provider|words:provider}、モデル {model|or:おまかせ}", "{description}", "並び順 {sort_order}、{updated_at|datetime} に直した"],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "開いて、始めるか直す", "emit": { "event": "open", "with": { "id": "{id}" } } },
+            {
+              "type": "action",
+              "label": "写しを作る",
+              "op": "delegation.duplicate-template",
+              "input": { "id": "{id}" },
+              "confirm": "「{title}」の写しを作ります。",
+              "done": "写し「{$result.template.title}」を作りました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "is_active", "is": true },
+              "label": "使えなくする",
+              "op": "delegation.stop-template",
+              "input": { "id": "{id}" },
+              "look": "danger",
+              "confirm": "「{title}」({call_name}) を使えなくします。ここから呼ぶ作業は、始まらなくなります。",
+              "done": "使えなくしました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

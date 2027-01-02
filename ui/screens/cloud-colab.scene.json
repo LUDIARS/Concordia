@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "cloud-colab",
+  "title": "Colab での実行",
+  "about": "本人がその場で見ながら、Colab で動かします。C++ 版の Cc は作業のセッションを持たないので、ここは動きません。登録したワークフローの仕事は「頼んだ仕事」で見られます。",
+  "needs": [{ "part": "colab-targets", "why": "使える実行先と、使えないわけを見てから始めます。" }, { "part": "colab-runs", "why": "資源が空いたかと、成果の良しあしを確かめます。" }],
+  "own": true,
+  "state": { "session": "" },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "標準のクラウド", "with": { "session": "{$state.session}" }, "go": "cloud-work" },
+        { "type": "link", "label": "Colab", "with": { "session": "{$state.session}" }, "go": "cloud-colab" },
+        { "type": "link", "label": "AWS", "with": { "session": "{$state.session}" }, "go": "cloud-aws" }
+      ]
+    },
+    {
+      "type": "part",
+      "part": "cloud-session",
+      "with": { "session": "{$state.session}" },
+      "on": { "pick": { "go": "cloud-colab", "with": { "session": "{$event.session}" } } }
+    },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "colab-targets", "with": { "session": "{$state.session}" } },
+    { "type": "part", "when": { "path": "$state.session", "empty": false }, "part": "colab-runs", "with": { "session": "{$state.session}" } }
+  ]
+}

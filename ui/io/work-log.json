@@ -1,0 +1,34 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "work-log",
+ "title": "作業ログ 1 件",
+ "about": "作業ログは各自の PC のフォルダにあるので、C++ 版の Cc では出ません。",
+ "address": "/ui#work-log",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [{"part":"work-log","why":"何をして、何が残っているかを読みます。"}],
+ "parts": ["work-log","work-log-view"],
+ "reads": [
+  {
+   "op": "work-logs.get",
+   "level": "read",
+   "about": "作業ログ 1 件の全文",
+   "planned": {"route":"GET /v1/session-logs/:id","why":"作業ログは各自の PC のフォルダにあり、Cc は個人の PC を読まない決まりなので、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "content_md": {"type":"string","text":"文字","required":true},
+    "id": {"type":"string","text":"文字","required":true},
+    "mtime": {"type":"integer","text":"時刻 (秒)","required":true},
+    "projects": {"type":"array","text":"文字の並び","required":true},
+    "size_bytes": {"type":"integer","text":"整数","required":true},
+    "title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"not_found":"見つかりません。","no_session_logs_dir":"作業ログのフォルダが見つかりません。"},
+   "parts": ["work-log"]
+  }
+ ],
+ "acts": [],
+ "links": ["#work-logs"]
+}

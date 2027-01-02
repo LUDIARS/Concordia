@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "worker-token-code",
+  "title": "端末に出た合言葉を打つ所",
+  "own": true,
+  "state": { "code": "" },
+  "body": [
+    {
+      "type": "section",
+      "title": "端末からの頼みを許す",
+      "body": [
+        { "type": "text", "value": "端末に出た合言葉を、大文字のまま打つと、中身が出ます。", "tone": "soft" },
+        { "type": "filter", "state": "code", "label": "端末に出た合言葉", "as": "text" },
+        { "type": "part", "when": { "path": "$state.code", "empty": false }, "part": "worker-token-request", "with": { "code": "{$state.code}" } }
+      ]
+    }
+  ]
+}

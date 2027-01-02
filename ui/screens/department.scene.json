@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "department",
+  "title": "部署の設定",
+  "needs": [
+    { "part": "department-editor", "why": "1 つの部署の設定を、まとまりごとに直します。" },
+    { "part": "department-base", "why": "名前・使い方・既定の部署を決めます。" },
+    { "part": "department-launch", "why": "セッションを起こす時の既定を決めます。" },
+    { "part": "department-output", "why": "相談の場所に何を見せるかを決めます。" },
+    { "part": "department-rules", "why": "その部署だけのルールを書きます。" }
+  ],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "部署の一覧へ戻る", "go": "departments" },
+    { "type": "text", "when": { "path": "$state.id", "empty": true }, "value": "一覧から選んでください。" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "department-editor", "with": { "id": "{$state.id}" } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/departments" }] }
+  ]
+}

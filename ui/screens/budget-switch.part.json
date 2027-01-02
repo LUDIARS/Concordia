@@ -1,0 +1,47 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-switch",
+  "title": "会社の AI を止める・動かす所",
+  "own": true,
+  "state": { "reason": "" },
+  "body": [
+    {
+      "type": "section",
+      "title": "全部止める",
+      "body": [
+        { "type": "filter", "state": "reason", "label": "理由 (記録に残ります)", "as": "text" },
+        {
+          "type": "action",
+          "label": "今の様子を見る",
+          "op": "budget.switch",
+          "done": "今の様子です。",
+          "show": [
+            { "type": "text", "value": [{ "when": { "path": "$result.stopped", "is": true }, "value": "止めています。" }, "動いています。"] },
+            { "type": "text", "value": "最後に変えたのは {$result.updated_at|datetime|or:まだ無し}。{$result.reason}", "tone": "soft" },
+            {
+              "type": "action",
+              "when": { "path": "$result.stopped", "is": false },
+              "label": "すべて止める",
+              "op": "budget.stop",
+              "input": { "stopped": true, "reason": "{$state.reason}" },
+              "look": "danger",
+              "confirm": "会社の鍵の AI を全部止めます。進行中の呼び出しも、次から断ります。",
+              "done": "止めました。「今の様子を見る」で確かめられます。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$result.stopped", "is": true },
+              "label": "再開する",
+              "op": "budget.stop",
+              "input": { "stopped": false, "reason": "{$state.reason}" },
+              "look": "main",
+              "confirm": "会社の鍵の AI を、また呼べるようにします。",
+              "done": "再開しました。「今の様子を見る」で確かめられます。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

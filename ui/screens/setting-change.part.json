@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "setting-change",
+  "title": "設定 1 件を、種類に合った欄で変える所",
+  "props": { "setting": { "type": "object", "about": "設定の一覧の 1 件" } },
+  "body": [
+    {
+      "type": "part",
+      "when": { "path": "$props.setting.kind", "is": "boolean" },
+      "part": "setting-switch",
+      "with": { "setting": "{$props.setting}" }
+    },
+    {
+      "type": "part",
+      "when": { "path": "$props.setting.kind", "is": "integer" },
+      "part": "setting-number",
+      "with": { "setting": "{$props.setting}" }
+    },
+    { "type": "part", "when": { "path": "$props.setting.kind", "is": "string" }, "part": "setting-text", "with": { "setting": "{$props.setting}" } },
+    { "type": "part", "when": { "path": "$props.setting.kind", "is": "enum" }, "part": "setting-text", "with": { "setting": "{$props.setting}" } },
+    {
+      "type": "part",
+      "when": { "path": "$props.setting.kind", "is": "string-list" },
+      "part": "setting-entries",
+      "with": { "setting": "{$props.setting}" }
+    }
+  ]
+}

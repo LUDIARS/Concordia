@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "work-log",
+  "title": "作業ログ 1 件を読む所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "log": { "op": "work-logs.get", "input": { "id": "{$props.id}" } } },
+  "body": [{ "type": "part", "part": "work-log-view", "with": { "log": "{$reads.log}" } }]
+}

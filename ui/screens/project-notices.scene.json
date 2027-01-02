@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "project-notices",
+  "title": "プロジェクトの知らせ",
+  "about": "配備とリリースは、別々に決めます。",
+  "needs": [
+    { "part": "project-notice-editor", "why": "1 つのプロジェクトの知らせの設定を読みます。" },
+    { "part": "project-deploy-notice", "why": "配備を、本社と子会社のどこへ知らせるかを決めます。" },
+    { "part": "project-release-notice", "why": "リリースを、本社と子会社のどこへ知らせるかを決めます。" },
+    { "part": "project-notice-extra", "why": "配備の知らせを、ほかにどこへ送るかを決めます。" }
+  ],
+  "own": true,
+  "state": { "code": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "projects" },
+    { "type": "text", "when": { "path": "$state.code", "empty": true }, "value": "一覧から選んでください。" },
+    {
+      "type": "row",
+      "when": { "path": "$state.code", "empty": false },
+      "body": [
+        { "type": "link", "label": "基本の設定", "go": "project", "with": { "code": "{$state.code}" } },
+        { "type": "link", "label": "審査のテスト", "go": "project-tests", "with": { "code": "{$state.code}" } }
+      ]
+    },
+    { "type": "part", "when": { "path": "$state.code", "empty": false }, "part": "project-notice-editor", "with": { "code": "{$state.code}" } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/projects" }] }
+  ]
+}

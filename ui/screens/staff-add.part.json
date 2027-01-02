@@ -1,0 +1,47 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "staff-add",
+  "title": "社員を足す所",
+  "words": { "role": { "staff": "ヒラ社員", "manager": "管理職", "executive": "執行役員" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "社員を足す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "platform",
+              "label": "入口",
+              "input": "select",
+              "required": true,
+              "value": "discord",
+              "options": [{ "value": "discord", "label": "Discord" }, { "value": "slack", "label": "Slack" }]
+            },
+            { "name": "platform_user_id", "label": "ユーザー ID", "input": "text", "required": true, "max": 64, "hint": "Discord は数字の ID、Slack は U から始まる ID" },
+            { "name": "display_name", "label": "名前", "input": "text", "max": 200 },
+            {
+              "name": "role",
+              "label": "役職",
+              "input": "select",
+              "required": true,
+              "value": "manager",
+              "options": [{ "value": "staff", "label": "ヒラ社員" }, { "value": "manager", "label": "管理職" }, { "value": "executive", "label": "執行役員" }]
+            },
+            { "name": "note", "label": "メモ", "input": "text", "max": 2000 }
+          ],
+          "submit": {
+            "label": "足す",
+            "op": "staff.add",
+            "look": "main",
+            "screen": "/staff",
+            "confirm": "{$input.platform_user_id} に {$input.role|words:role} を付けます。できる事がすぐ変わります。",
+            "done": "足しました。"
+          }
+        }
+      ]
+    }
+  ]
+}

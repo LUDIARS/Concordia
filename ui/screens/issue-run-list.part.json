@@ -1,0 +1,125 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "issue-run-list",
+  "title": "GitHub の Issue から始めた作業",
+  "reads": { "issues": { "op": "issues.list", "input": { "limit": 100 } } },
+  "state": { "status": "" },
+  "words": {
+    "issueStatus": {
+      "queued": "受け付けた",
+      "ready": "始まるのを待っている",
+      "dispatching": "始めている",
+      "dispatch_unknown": "始まったか分からない",
+      "awaiting_approval": "承認待ち",
+      "running": "直している",
+      "pr_submitted": "審査中",
+      "review_passed": "審査に通った",
+      "published": "PR を出した",
+      "skipped": "直さなかった",
+      "failed": "できなかった"
+    },
+    "issueTone": {
+      "queued": "soft",
+      "ready": "soft",
+      "dispatching": "accent",
+      "dispatch_unknown": "warn",
+      "awaiting_approval": "warn",
+      "running": "accent",
+      "pr_submitted": "accent",
+      "review_passed": "good",
+      "published": "good",
+      "skipped": "soft",
+      "failed": "bad"
+    }
+  },
+  "body": [
+    {
+      "type": "filter",
+      "state": "status",
+      "label": "状態",
+      "as": "select",
+      "all": "すべて",
+      "options": [
+        { "value": "awaiting_approval", "label": "承認待ち" },
+        { "value": "queued", "label": "受け付けた" },
+        { "value": "ready", "label": "始まるのを待っている" },
+        { "value": "dispatching", "label": "始めている" },
+        { "value": "dispatch_unknown", "label": "始まったか分からない" },
+        { "value": "running", "label": "直している" },
+        { "value": "pr_submitted", "label": "審査中" },
+        { "value": "review_passed", "label": "審査に通った" },
+        { "value": "published", "label": "PR を出した" },
+        { "value": "skipped", "label": "直さなかった" },
+        { "value": "failed", "label": "できなかった" }
+      ]
+    },
+    { "type": "text", "value": "承認・却下・やり直しには管理トークンが要ります。画面の上の「管理トークン」に入れます。", "tone": "soft" },
+    { "type": "link", "label": "今の画面を開く", "screen": "/settings" },
+    {
+      "type": "list",
+      "from": "$reads.issues.runs",
+      "key": "id",
+      "where": { "path": "status", "is": "{$state.status}" },
+      "sort": [{ "by": "status", "order": ["awaiting_approval"] }],
+      "empty": "当たる作業はありません。",
+      "title": "{issue_title}",
+      "badges": [{ "value": "{status|words:issueStatus}", "tone": "{status|words:issueTone}" }],
+      "lines": [
+        "{repo_origin} #{issue_number}、{created_at|ago}前から",
+        "書いた人 {issue_author|or:不明}、ラベル「{label}」を付けた人 {actor|or:不明}",
+        { "value": "{detail}", "when": { "path": "detail", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "Issue を開く", "to": "{issue_url}" },
+            { "type": "link", "when": { "path": "github_pr_url", "empty": false }, "label": "PR を開く", "to": "{github_pr_url}" }
+          ]
+        },
+        {
+          "type": "action",
+          "when": { "path": "status", "is": "awaiting_approval" },
+          "label": "承認して始める",
+          "op": "issues.approve",
+          "input": { "id": "{id}" },
+          "look": "main",
+          "confirm": "{repo_origin} #{issue_number}「{issue_title}」の作業を始めます。\n書いた人 {issue_author}、ラベルを付けた人 {actor}",
+          "done": "承認しました。",
+          "screen": "/settings"
+        },
+        {
+          "type": "fold",
+          "when": { "path": "status", "is": "awaiting_approval" },
+          "title": "却下する",
+          "body": [
+            {
+              "type": "form",
+              "fields": [{ "name": "reason", "label": "却下のわけ", "input": "textarea", "required": true, "max": 2000, "hint": "そのまま、Issue へのコメントになります。" }],
+              "submit": {
+                "label": "却下する",
+                "op": "issues.reject",
+                "input": { "id": "{id}" },
+                "look": "danger",
+                "confirm": "{repo_origin} #{issue_number} を却下し、次の文を Issue に書き込みます。\n{$input.reason}",
+                "done": "却下しました。",
+                "screen": "/settings"
+              }
+            }
+          ]
+        },
+        {
+          "type": "action",
+          "when": { "path": "status", "in": ["failed", "skipped", "published"] },
+          "label": "やり直す",
+          "op": "issues.retry",
+          "input": { "id": "{id}" },
+          "confirm": "前の記録を消して、{repo_origin} #{issue_number} を最初から拾い直します。",
+          "done": [{ "when": { "path": "$result.requeued", "empty": true }, "value": "前の記録を消しました。条件に合わないので、始まっていません。" }, "やり直しに入れました。"],
+          "screen": "/settings"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "agent-instructions",
+ "title": "外部エージェントへの指令",
+ "about": "dots・Duet・Muse・Grok・Gemini へ出した指令の、新しい 50 件です。C++ 版では、この記録を画面から読む口がまだありません。",
+ "address": "/ui#agent-instructions",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"instruction-list","why":"出した指令が受け取られ、答えが返ったかを見ます。"}],
+ "parts": ["instruction-list"],
+ "reads": [
+  {
+   "op": "agent-instructions.history",
+   "level": "read",
+   "about": "外部エージェントへ出した指令と、受領と回答 (新しい順)",
+   "planned": {"route":"GET /v1/instructions/history","why":"C++ 版の指令の記録は、同じ機械の道具だけが読む別の入口にあり、画面の口からは読めない。"},
+   "input": {
+    "agent": {"type":"string","enum":["dots","duet","muse","grok","gemini"],"required":false,"from":["{$state.agent}"]},
+    "status": {"type":"string","enum":["pending","acked","done","failed"],"required":false,"from":["{$state.status}"]},
+    "limit": {"type":"integer","required":false,"from":["50"]}
+   },
+   "output": {
+    "instructions[].ackedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "instructions[].agent": {"type":"string","enum":["dots","duet","muse","grok","gemini"],"text":"`dots` `duet` `muse` `grok` `gemini`","required":true},
+    "instructions[].body": {"type":"string","text":"文字","required":true},
+    "instructions[].createdAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "instructions[].delivery": {"type":"object","text":"組","required":false},
+    "instructions[].delivery.lastSentAt": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "instructions[].delivery.maxSends": {"type":"integer","text":"整数","required":false},
+    "instructions[].delivery.sends": {"type":"integer","text":"整数","required":false},
+    "instructions[].finishedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "instructions[].id": {"type":"string","text":"文字","required":true},
+    "instructions[].params": {"type":"any","text":"形の決まらない値","required":true},
+    "instructions[].relay": {"type":["object","null"],"text":"組 (空あり)","required":false},
+    "instructions[].relay.announce": {"type":["object","null"],"text":"組 (空あり)","required":false},
+    "instructions[].relay.announce.delivered": {"type":"integer","text":"整数","required":false},
+    "instructions[].relay.announce.duplicate": {"type":"boolean","text":"真偽","required":false},
+    "instructions[].relay.announce.failed": {"type":"integer","text":"整数","required":false},
+    "instructions[].relay.announce.tabula": {"type":["string","null"],"enum":["posted","failed",null],"text":"`posted` `failed` (空あり)","required":false},
+    "instructions[].relay.announce.unconfigured": {"type":"boolean","text":"真偽","required":false},
+    "instructions[].relay.announceState": {"type":"string","enum":["pending","announcing","delivered","failed","skipped"],"text":"`pending` `announcing` `delivered` `failed` `skipped`","required":false},
+    "instructions[].relay.attempts": {"type":"integer","text":"整数","required":false},
+    "instructions[].relay.error": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "instructions[].relay.voluptasId": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "instructions[].relay.voluptasState": {"type":"string","enum":["pending","saved","failed","skipped"],"text":"`pending` `saved` `failed` `skipped`","required":false},
+    "instructions[].resultDetail": {"type":"any","text":"形の決まらない値","required":true},
+    "instructions[].resultSummary": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "instructions[].status": {"type":"string","enum":["pending","acked","done","failed"],"text":"`pending` `acked` `done` `failed`","required":true},
+    "instructions[].title": {"type":"string","text":"文字","required":true},
+    "instructions[].type": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["指令はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。"},
+   "note": "今ある口は答えを data の中に入れて返す。relay は Node 版だけ、delivery は C++ 版だけが付ける。",
+   "parts": ["instruction-list"]
+  }
+ ],
+ "acts": [],
+ "links": []
+}

@@ -1,0 +1,12 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "work-items",
+  "title": "作業の一覧",
+  "about": "自分の作業は題まで、組織全体は件数だけを見ます。",
+  "needs": [{ "part": "my-work", "why": "自分の拠点で何が止まっているかを見ます。" }, { "part": "org-work", "why": "どのプロジェクトに作業がたまっているかを見ます。" }],
+  "body": [
+    { "type": "part", "part": "my-work", "on": { "chat": { "go": "chat", "with": { "site": "{$event.site}", "run": "{$event.run}" } } } },
+    { "type": "part", "part": "org-work" }
+  ]
+}

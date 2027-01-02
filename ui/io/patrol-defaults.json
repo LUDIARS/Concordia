@@ -1,0 +1,70 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "patrol-defaults",
+ "title": "子会社の、巡回の初めの決まり",
+ "about": "C++ 版の Cc は巡回を動かさないので、決まりを変えられません。",
+ "address": "/ui#patrol-defaults",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"patrol-company-pick","why":"どの子会社の決まりを見るかを選びます。"},{"part":"patrol-company-defaults","why":"その子会社のルール全部に効く決まりを変えます。"}],
+ "parts": ["patrol-company-defaults","patrol-company-pick"],
+ "reads": [
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {"subsidiaries[].display_name":{"type":"string","text":"文字","required":true},"subsidiaries[].id":{"type":"string","text":"文字","required":true}},
+   "empty": ["子会社は登録されていません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["patrol-company-pick"]
+  },
+  {
+   "op": "patrol.defaults",
+   "level": "read",
+   "about": "子会社の、巡回の初めの決まり",
+   "planned": {"route":"GET /v1/subsidiaries/:id/patrol-defaults","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {"id":{"type":"string","maxLength":64,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "defaults.discord_channel_id": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "defaults.paused": {"type":"boolean","text":"真偽","required":false},
+    "defaults.persona_hint": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "defaults.quiet_hours.end": {"type":"string","text":"文字","required":false},
+    "defaults.quiet_hours.start": {"type":"string","text":"文字","required":false},
+    "defaults.root_limit_per_day": {"type":"integer","text":"整数","required":false},
+    "defaults.topic_keywords": {"type":"array","text":"文字の並び","required":false},
+    "updated_at": {"type":["integer","null"],"text":"時刻 (秒) (空あり)","required":true},
+    "updated_by": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": [],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["patrol-company-defaults"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "patrol.set-defaults",
+   "level": "human",
+   "about": "子会社の、巡回の初めの決まりを変える。全部を入れ替える",
+   "planned": {"route":"PUT /v1/subsidiaries/:id/patrol-defaults","why":"話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"},
+   "input": {
+    "paused": {"type":"boolean","required":false,"from":["入力欄「この子会社の巡回を全部止める (返事も)」"]},
+    "quiet": {"type":"string","enum":["none","set"],"required":true,"from":["入力欄「新しく投稿しない時間帯」"]},
+    "quiet_start": {"type":"string","maxLength":5,"required":false,"from":["入力欄「始まり」"]},
+    "quiet_end": {"type":"string","maxLength":5,"required":false,"from":["入力欄「終わり」"]},
+    "root_limit_per_day": {"type":["integer","null"],"required":false,"from":["入力欄「1 日に投稿する数の上限」"]},
+    "discord_channel_id": {"type":["string","null"],"maxLength":30,"required":false,"from":["入力欄「投稿する Discord のチャンネルの ID」"]},
+    "persona_hint": {"type":["string","null"],"maxLength":80,"required":false,"from":["入力欄「名前の雰囲気」"]},
+    "topic_keywords": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「気にしている言葉」"]},
+    "id": {"type":"string","maxLength":64,"required":true,"from":["{$props.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"invalid_defaults":"決まりの中身が正しくありません。","not_found":"見つかりません。"},
+   "note": "決まりは入れ子にせず、欄ごとに受ける。topic_keywords は「,」で区切った文字で受ける。",
+   "parts": ["patrol-company-defaults"]
+  }
+ ],
+ "links": ["#patrol","#patrol-defaults","#patrol-runs","#rule-log","#rule-new","#rules"]
+}

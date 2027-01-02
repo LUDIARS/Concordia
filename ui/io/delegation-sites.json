@@ -1,0 +1,73 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "delegation-sites",
+ "title": "拠点のパートタイマー",
+ "about": "拠点では、時刻で始まる作業 (パートタイマー) を、決めるまで動かしません。C++ 版の Cc はセッションを起こさないので、ここは動きません。各自の Nexus の側にあります。",
+ "address": "/ui#delegation-sites",
+ "menu": false,
+ "own": true,
+ "state": {"site":""},
+ "needs": [{"part":"site-parttimers","why":"使いたい拠点だけで、時刻で始まる作業を動かします。"}],
+ "parts": ["site-parttimer-pick","site-parttimers"],
+ "reads": [
+  {
+   "op": "federation.sites",
+   "level": "read",
+   "about": "登録してある拠点と、つながっているか",
+   "input": {},
+   "output": {"sites":{"type":"array","text":"並び","required":true},"sites[].name":{"type":["string","null"],"text":"文字 (空あり)","required":true},"sites[].site_id":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","federation_unavailable":"この Cc は拠点の接続を受けていません。"},
+   "parts": ["site-parttimer-pick"]
+  },
+  {
+   "op": "delegation.site-defaults",
+   "level": "read",
+   "about": "拠点ごとの、パートタイマーを動かすかの既定と例外",
+   "planned": {"route":"GET /v1/delegation/site-category-defaults/:site/parttimer","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"site":{"type":"string","maxLength":64,"required":true,"from":["{$props.site}"]}},
+   "output": {
+    "default_active": {"type":"boolean","text":"真偽","required":true},
+    "default_configured": {"type":"boolean","text":"真偽","required":true},
+    "templates[].call_name": {"type":"string","text":"文字","required":true},
+    "templates[].effective_active": {"type":"boolean","text":"真偽","required":true},
+    "templates[].exception": {"type":["boolean","null"],"text":"真偽 (空あり)","required":true},
+    "templates[].id": {"type":"string","text":"文字","required":true},
+    "templates[].template_active": {"type":"boolean","text":"真偽","required":true},
+    "templates[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["パートタイマーのテンプレートはありません。"],
+   "errors": {"invalid_scope":"拠点の ID の書き方が違います。"},
+   "parts": ["site-parttimers"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "delegation.set-site-default",
+   "level": "human",
+   "about": "拠点の既定を変える。null で組み込みの既定に戻す",
+   "planned": {"route":"PUT /v1/delegation/site-category-defaults/:site/parttimer","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"site":{"type":"string","maxLength":64,"required":true,"from":["{$props.site}"]},"is_active":{"type":["boolean","null"],"required":true,"from":["true","false","null"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"invalid_body":"入れた中身の形が違います。"},
+   "parts": ["site-parttimers"]
+  },
+  {
+   "op": "delegation.set-site-template",
+   "level": "human",
+   "about": "その拠点だけの例外を決める。null で既定に従う",
+   "planned": {"route":"PUT /v1/delegation/site-category-defaults/:site/parttimer/templates/:id","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {
+    "site": {"type":"string","maxLength":64,"required":true,"from":["{$props.site}"]},
+    "id": {"type":"string","maxLength":128,"required":true,"from":["{id}"]},
+    "enabled": {"type":["boolean","null"],"required":true,"from":["true","false","null"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"invalid_body":"入れた中身の形が違います。","not_found":"見つかりません。"},
+   "parts": ["site-parttimers"]
+  }
+ ],
+ "links": ["#delegation-sites"]
+}

@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "bounty-report",
+  "title": "バグの報告 1 件",
+  "needs": [
+    { "part": "bounty-report-view", "why": "何が起き、どう仕分けられたかを読みます。" },
+    { "part": "bounty-report-judge", "why": "AI の仕分けが違う時に、判定を直します。" },
+    { "part": "bounty-report-finish", "why": "タスクの作り直しと、手での終わりを行います。" }
+  ],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "bounty" },
+    { "type": "text", "when": { "path": "$state.id", "empty": true }, "value": "一覧から選んでください。" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "bounty-report-view", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "bounty-report-judge", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "bounty-report-finish", "with": { "id": "{$state.id}" } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/bounty" }] }
+  ]
+}

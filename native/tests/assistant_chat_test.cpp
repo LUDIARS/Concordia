@@ -300,13 +300,13 @@ LAPILLI_TEST("一覧: 観測に出ない会話も、開いた時刻と様子が�
 	LAPILLI_CHECK_EQ(row().at("state"), Json("unknown"));
 	f.passes.doubt_site("site-a");	//つながり直し (組み立ては app/session_chat_runtime)
 	f.relay.site_connected("site-a");
-	f.steady += 31'000;	//誰も見ていない
+	f.steady += 91'000;	//誰も見ていない
 	f.relay.tick();
 	LAPILLI_CHECK_EQ(row().at("state"), Json("unknown"));
 	snapshot("idle");
 	LAPILLI_CHECK_EQ(f.get("/v1/chat/sessions/site-a/chat-1").body.at("status"), Json("live"));
 	LAPILLI_CHECK_EQ(row().at("state"), Json("idle"));
-	f.steady += 31'000;
+	f.steady += 91'000;
 	f.relay.tick();
 	LAPILLI_CHECK_EQ(row().at("state"), Json("open"));
 	//観測があれば観測が先。途絶えたら、会話の側で分かる様子に戻る
@@ -335,17 +335,21 @@ LAPILLI_TEST("人の権限が要る操作は動かない。管理トークンの
 	const auto token = f.open(with_token(signed_in("user-a")));
 	for (const auto& operation : interfaces::catalog()) {
 		if (interfaces::offered_to_assistant(operation)) continue;
-		const auto refused = f.operate(token, operation);
+		//同じ道の、段の違う操作と見分けられるように、中身も送る (desk.submit と desk.submit-for)
+		Json input = Json::object();
+		for (const auto& [where, field] : operation.inputs) input[field.name] = "1";
+		const auto refused = f.operate(token, operation, input);
 		LAPILLI_CHECK_EQ(refused.status, 403);
 		const bool human = operation.level == Level::Human || !operation.web_only.empty();
 		LAPILLI_CHECK_EQ(refused.error(), std::string(human ? "human_only" : "not_for_assistant"));
 	}
 	LAPILLI_CHECK(f.operate(token, "cards.triage", Json{{"id", "c1"}, {"done", true}}).status >= 400);
 	LAPILLI_CHECK(f.cards->find("c1")->state == control_cards::CardState::open);
-	for (const auto& [method, path] : {std::pair{"GET", "/v1/privacy/people/discord/1"}, {"GET", "/v1/admin/budgets/org?x=1"}, {"POST", "/v1/owner-entry/requests"}, {"GET", "/v1/chat/assistant"},
-			 {"GET", "/v1/chat/sessions"}, {"DELETE", "/v1/control/cards/c1"}}) {
+	for (const auto& [method, path] : {std::pair{"GET", "/v1/privacy/people/discord/1"}, {"GET", "/v1/admin/budgets/org?x=1"}, {"POST", "/v1/owner-entry/requests"}, {"DELETE", "/v1/control/cards/c1"}}) {
 		LAPILLI_CHECK_EQ(f.ask(Fixture::by_ai(token, {method, path, std::nullopt}), {}).error(), std::string("operation_not_listed"));
 	}
+	//会話は人の画面だけが読む。AI は自分の会話の口にも触れない
+	for (const char* path : {"/v1/chat/assistant", "/v1/chat/sessions"}) LAPILLI_CHECK_EQ(f.ask(Fixture::by_ai(token, {"GET", path, std::nullopt}), {}).error(), std::string("human_only"));
 	//人の承認を待たずに始まる依頼窓口と、必ず断られる口は渡さない
 	for (const char* name : {"desk.submit", "prs.submit", "cases.create", "goals.list", "proposals.list"}) LAPILLI_CHECK(!interfaces::offered_to_assistant(*interfaces::find_operation(name)));
 	LAPILLI_CHECK(interfaces::offered_to_assistant(*interfaces::find_operation("work.propose")));

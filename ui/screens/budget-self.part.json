@@ -1,0 +1,26 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-self",
+  "title": "Cc 自身の上限と使った分",
+  "own": true,
+  "body": [
+    {
+      "type": "section",
+      "title": "Cc 自身の上限",
+      "body": [
+        { "type": "text", "value": "人の頼みでなく、Cc が自分で AI を使う分です。", "tone": "soft" },
+        {
+          "type": "action",
+          "label": "Cc 自身の上限と使った分を見る",
+          "op": "budget.self",
+          "done": "今の上限です。",
+          "show": [
+            { "type": "part", "part": "budget-usage", "with": { "usage": "{$result.usage}", "day": "{$result.config.day}", "month": "{$result.config.month}" } },
+            { "type": "part", "part": "budget-self-form", "with": { "self": "{$result}" } }
+          ]
+        }
+      ]
+    }
+  ]
+}

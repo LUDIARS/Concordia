@@ -1,0 +1,72 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-form",
+  "title": "テンプレートを直す所",
+  "own": true,
+  "props": { "template": { "type": "object" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "直す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "title", "label": "題", "input": "text", "max": 200, "value": "{$props.template.title}" },
+            { "name": "description", "label": "説明", "input": "text", "max": 2000, "value": "{$props.template.description}", "blank": "" },
+            {
+              "name": "target_provider",
+              "label": "動かす AI",
+              "input": "select",
+              "required": true,
+              "options": [
+                { "value": "claude", "label": "Claude" },
+                { "value": "codex", "label": "Codex" },
+                { "value": "codex-sdk", "label": "Codex (画面なし)" },
+                { "value": "gemini", "label": "Gemini" },
+                { "value": "agy", "label": "Antigravity (指定が無ければ Neon)" },
+                { "value": "grok", "label": "Grok" },
+                { "value": "gemma4-12", "label": "手元の LLM (Gemma)" }
+              ],
+              "value": "{$props.template.target_provider}"
+            },
+            { "name": "model", "label": "モデル", "input": "text", "max": 120, "hint": "空なら、動かす AI に任せます。", "value": "{$props.template.model}", "blank": null },
+            { "name": "default_cwd", "label": "作業の場所", "input": "text", "max": 1000, "value": "{$props.template.default_cwd}", "blank": null },
+            { "name": "project", "label": "プロジェクト", "input": "text", "max": 200, "value": "{$props.template.project}", "blank": null },
+            {
+              "name": "category",
+              "label": "役割",
+              "input": "select",
+              "required": true,
+              "options": [
+                { "value": "employee", "label": "従業員: 画面から始める作業" },
+                { "value": "freelancer", "label": "フリーランサー: ほかの AI が呼ぶ専門の作業" },
+                { "value": "parttimer", "label": "パートタイマー: 時刻で始まる作業" },
+                { "value": "test-qa", "label": "テスト・QA: 試験の掲示に投稿があると始まる確認" }
+              ],
+              "value": "{$props.template.category}"
+            },
+            { "name": "sort_order", "label": "並び順", "input": "number", "value": "{$props.template.sort_order}" },
+            {
+              "name": "prompt_template",
+              "label": "頼む文",
+              "input": "textarea",
+              "max": 20000,
+              "hint": "値を入れる欄の印は、今の画面と同じ書き方です。",
+              "value": "{$props.template.prompt_template}",
+              "blank": ""
+            },
+            { "name": "emoji", "label": "絵文字", "input": "text", "max": 8, "value": "{$props.template.emoji}", "blank": "" },
+            { "name": "is_active", "label": "使える", "input": "checkbox", "value": "{$props.template.is_active}" },
+            { "name": "call_only", "label": "ほかの AI から呼ぶだけにする", "input": "checkbox", "hint": "チャットで選ぶ一覧に出しません。", "value": "{$props.template.call_only}" },
+            { "name": "forum_tag", "label": "Discord のフォーラムの投稿から始められる", "input": "checkbox", "hint": "10 個まで", "value": "{$props.template.forum_tag}" }
+          ],
+          "submit": { "label": "保存する", "op": "delegation.edit-template", "input": { "id": "{$props.template.id}" }, "look": "main", "done": "保存しました。" }
+        },
+        { "type": "text", "value": "入れる値の定義と、実行時の設定は、今の画面で直します。", "tone": "soft" },
+        { "type": "link", "label": "今の画面を開く", "screen": "/delegation" }
+      ]
+    }
+  ]
+}

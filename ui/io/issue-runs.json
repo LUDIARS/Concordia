@@ -1,0 +1,100 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "issue-runs",
+ "title": "Issue から始めた作業",
+ "about": "GitHub の Issue にラベルが付くと始まる作業です。信頼する人の一覧に無い人の Issue は、承認するまで始まりません。",
+ "address": "/ui#issue-runs",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"issue-run-list","why":"知らない人の Issue を、人が見てから始めます。"}],
+ "parts": ["issue-run-list"],
+ "reads": [
+  {
+   "op": "issues.list",
+   "level": "read",
+   "about": "GitHub の Issue から始めた作業",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":500,"required":false,"from":["100"]}},
+   "output": {
+    "runs[].actor": {"type":"string","text":"文字","required":true},
+    "runs[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "runs[].detail": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].github_pr_url": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "runs[].id": {"type":"string","text":"文字","required":true},
+    "runs[].issue_author": {"type":"string","text":"文字","required":true},
+    "runs[].issue_number": {"type":"integer","text":"整数","required":true},
+    "runs[].issue_title": {"type":"string","text":"文字","required":true},
+    "runs[].issue_url": {"type":"string","text":"文字","required":true},
+    "runs[].label": {"type":"string","text":"文字","required":true},
+    "runs[].repo_origin": {"type":"string","text":"文字","required":true},
+    "runs[].status": {
+     "type": "string",
+     "enum": ["queued","ready","dispatching","dispatch_unknown","awaiting_approval","running","pr_submitted","review_passed","published","skipped","failed"],
+     "text": "`queued` `ready` `dispatching` `dispatch_unknown` `awaiting_approval` `running` `pr_submitted` `review_passed` `published` `skipped` `failed`",
+     "required": true
+    }
+   },
+   "empty": ["当たる作業はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","github_issue_runs_unavailable":"この Cc では、Issue の作業の記録を使えません。"},
+   "parts": ["issue-run-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "issues.approve",
+   "level": "human",
+   "about": "Issue の作業を承認する",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "admin_token_not_configured": "この Cc には管理トークンが設定されていないので、変えられません。",
+    "admin_token_mismatch": "管理トークンが違います。",
+    "github_issue_runs_disabled": "この Cc は、Issue から作業を始める機能を動かしていません。",
+    "workflow_disabled": "この Cc では、この機能を切っています。",
+    "not_found": "見つかりません。",
+    "run_not_awaiting_approval": "この作業は、もう承認待ちではありません。",
+    "project_opted_out": "このプロジェクトは、Issue から作業を始める対象から外れています。"
+   },
+   "parts": ["issue-run-list"]
+  },
+  {
+   "op": "issues.reject",
+   "level": "human",
+   "about": "Issue の作業を却下する",
+   "input": {"reason":{"type":"string","minLength":1,"maxLength":2000,"required":true,"from":["入力欄「却下のわけ」"]},"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "admin_token_not_configured": "この Cc には管理トークンが設定されていないので、変えられません。",
+    "admin_token_mismatch": "管理トークンが違います。",
+    "github_issue_runs_disabled": "この Cc は、Issue から作業を始める機能を動かしていません。",
+    "workflow_disabled": "この Cc では、この機能を切っています。",
+    "not_found": "見つかりません。",
+    "run_not_awaiting_approval": "この作業は、もう承認待ちではありません。"
+   },
+   "parts": ["issue-run-list"]
+  },
+  {
+   "op": "issues.retry",
+   "level": "human",
+   "about": "Issue の作業をやり直す",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {"requeued":{"type":["object","null"],"text":"組 (空あり)","required":true}},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "admin_token_not_configured": "この Cc には管理トークンが設定されていないので、変えられません。",
+    "admin_token_mismatch": "管理トークンが違います。",
+    "github_issue_runs_disabled": "この Cc は、Issue から作業を始める機能を動かしていません。",
+    "workflow_disabled": "この Cc では、この機能を切っています。",
+    "not_found": "見つかりません。",
+    "run_in_progress": "まだ動いている作業なので、やり直せません。"
+   },
+   "parts": ["issue-run-list"]
+  }
+ ],
+ "links": ["/settings"]
+}

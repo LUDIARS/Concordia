@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "discarded-cards",
+  "title": "破棄したカード",
+  "reads": { "cards": { "op": "cards.list", "input": { "state": "discarded" } } },
+  "words": { "discard": { "session_inactive": "走行が終わったため", "session_unresolved": "走行が分からないため" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.cards.cards",
+      "key": "id",
+      "sort": [{ "by": "discarded_at", "down": true }],
+      "empty": "破棄したカードはありません。",
+      "lines": ["{project|or:プロジェクト不明}、{discarded_at|datetime} に破棄", "{discard_reason|words:discard|or:理由は不明}"],
+      "title": "{human_action??summary}"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "dev-commands",
+  "title": "共通コマンド",
+  "about": "どのリポジトリでも使うコマンドです。載っていても、つながっている、動かせるという意味ではありません。C++ 版の Cc では、組織の辞書にある物を出します。",
+  "own": true,
+  "needs": [{ "part": "dev-command-list", "why": "コマンドの使い方を調べます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "MCP の道具", "go": "dev-mcp-tools" }, { "type": "link", "label": "スクリプト", "go": "dev-scripts" }] },
+    { "type": "part", "part": "dev-command-list" }
+  ]
+}

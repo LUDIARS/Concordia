@@ -1,0 +1,130 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "bounty-report-judge",
+  "title": "判定を直す所",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "報告の ID" } },
+  "reads": { "one": { "op": "bounty.report", "input": { "id": "{$props.id}" } } },
+  "state": { "reason": "" },
+  "words": {
+    "verdict": { "accepted": "採用", "duplicate": "重複", "rejected": "対象外", "needs_info": "情報が足りない" },
+    "severity": { "s1": "S1", "s2": "S2", "s3": "S3", "s4": "S4" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "when": [{ "path": "$reads.one.report.appeal.requested_at", "empty": false }, { "path": "$reads.one.report.appeal.decided_at", "empty": true }],
+      "title": "再審の求め",
+      "body": [
+        { "type": "text", "value": "{$reads.one.report.appeal.requested_at|datetime} に、再審の求めがありました。{$reads.one.report.appeal.reason|or:訳はありません}", "tone": "warn" },
+        {
+          "type": "form",
+          "title": "認める時",
+          "fields": [
+            {
+              "name": "verdict",
+              "label": "新しい判定",
+              "input": "select",
+              "options": [{ "value": "accepted", "label": "採用" }, { "value": "duplicate", "label": "重複" }, { "value": "rejected", "label": "対象外" }]
+            },
+            { "name": "duplicate_of", "label": "重複先の報告の ID", "input": "text", "max": 100, "when": { "path": "$input.verdict", "is": "duplicate" } },
+            { "name": "reason", "label": "訳 (履歴に残ります)", "input": "textarea", "required": true, "max": 1000 }
+          ],
+          "submit": {
+            "label": "再審を認める",
+            "op": "bounty.decide-appeal",
+            "input": { "id": "{$props.id}", "uphold": true },
+            "look": "main",
+            "confirm": "再審を認めて、判定を {$input.verdict|words:verdict|or:今のまま} にします。",
+            "done": "再審を認めました。"
+          }
+        },
+        {
+          "type": "form",
+          "title": "退ける時",
+          "fields": [{ "name": "reason", "label": "訳 (履歴に残ります)", "input": "textarea", "required": true, "max": 1000 }],
+          "submit": {
+            "label": "再審を退ける",
+            "op": "bounty.decide-appeal",
+            "input": { "id": "{$props.id}", "uphold": false },
+            "confirm": "再審を退けます。判定は変わりません。",
+            "done": "再審を退けました。"
+          }
+        }
+      ]
+    },
+    {
+      "type": "fold",
+      "title": "判定を直す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "verdict",
+              "label": "判定",
+              "input": "select",
+              "options": [
+                { "value": "accepted", "label": "採用" },
+                { "value": "duplicate", "label": "重複" },
+                { "value": "rejected", "label": "対象外" },
+                { "value": "needs_info", "label": "情報が足りない" }
+              ],
+              "hint": "選ばなければ変えません"
+            },
+            { "name": "duplicate_of", "label": "重複先の報告の ID", "input": "text", "max": 100, "when": { "path": "$input.verdict", "is": "duplicate" } },
+            {
+              "name": "severity",
+              "label": "深刻度",
+              "input": "select",
+              "options": [{ "value": "s1", "label": "S1" }, { "value": "s2", "label": "S2" }, { "value": "s3", "label": "S3" }, { "value": "s4", "label": "S4" }],
+              "hint": "選ばなければ変えません"
+            },
+            { "name": "reason", "label": "訳 (履歴に残ります)", "input": "textarea", "required": true, "max": 1000 }
+          ],
+          "submit": {
+            "label": "判定を直す",
+            "op": "bounty.judge",
+            "input": { "id": "{$props.id}" },
+            "look": "main",
+            "confirm": "判定を {$input.verdict|words:verdict|or:今のまま}、深刻度を {$input.severity|words:severity|or:今のまま} にします。",
+            "done": "直しました。"
+          }
+        },
+        { "type": "text", "value": "自分で起こした物かどうかと、深刻度を外す事は、訳を入れるとボタンが出ます。", "tone": "soft" },
+        { "type": "filter", "state": "reason", "label": "その訳 (履歴に残ります)", "as": "text" },
+        {
+          "type": "row",
+          "when": { "path": "$state.reason", "empty": false },
+          "body": [
+            {
+              "type": "action",
+              "label": "自分で起こした物にする",
+              "op": "bounty.judge",
+              "input": { "id": "{$props.id}", "self_inflicted": true, "reason": "{$state.reason}" },
+              "confirm": "この報告を、自分で起こした物にします。",
+              "done": "直しました。"
+            },
+            {
+              "type": "action",
+              "label": "自分で起こした物ではない",
+              "op": "bounty.judge",
+              "input": { "id": "{$props.id}", "self_inflicted": false, "reason": "{$state.reason}" },
+              "confirm": "この報告を、自分で起こした物ではないとします。",
+              "done": "直しました。"
+            },
+            {
+              "type": "action",
+              "label": "深刻度を外す",
+              "op": "bounty.judge",
+              "input": { "id": "{$props.id}", "severity": null, "reason": "{$state.reason}" },
+              "confirm": "深刻度を外します。",
+              "done": "外しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

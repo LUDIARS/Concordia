@@ -1,0 +1,39 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "report-list",
+  "title": "セッションごとの日報の一覧",
+  "own": true,
+  "emits": { "open": ["id"] },
+  "reads": { "reports": { "op": "reports.list", "input": { "limit": 50 } } },
+  "words": { "outcome": { "ended": "終わった", "lost": "途絶えた" }, "outcomeTone": { "ended": "good", "lost": "warn" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.reports.reports",
+      "key": "session_id",
+      "empty": "まだ日報がありません。",
+      "title": "{session_id|truncate:12}",
+      "badges": [{ "value": "{outcome|words:outcome}", "tone": "{outcome|words:outcomeTone}", "when": { "path": "outcome", "empty": false } }],
+      "lines": ["{generated_at|seconds|datetime} に作成、長さ {duration_sec|number} 秒"],
+      "body": [
+        { "type": "text", "value": "{summary_preview}" },
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "全文を読む", "emit": { "event": "open", "with": { "id": "{session_id}" } } },
+            {
+              "type": "action",
+              "label": "消す",
+              "op": "reports.remove",
+              "input": { "session_id": "{session_id}" },
+              "look": "danger",
+              "confirm": "セッション {session_id} の日報を消します。元に戻せません。",
+              "done": "消しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "team-settings",
+  "title": "チームの設定とルール",
+  "needs": [
+    { "part": "team-editor", "why": "チームの名前・リポジトリ・決まりを直します。" },
+    { "part": "team-policy", "why": "審査・作業場所・公開の決まりを選びます。" },
+    { "part": "team-rule-list", "why": "AI の制止に使うルールを、チームの分だけ足します。" }
+  ],
+  "own": true,
+  "state": { "id": "", "company": "" },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "チームの一覧へ戻る", "go": "teams" },
+        {
+          "type": "link",
+          "when": { "path": "$state.id", "empty": false },
+          "label": "目標とセッションを見る",
+          "go": "team",
+          "with": { "id": "{$state.id}", "company": "{$state.company}" }
+        }
+      ]
+    },
+    { "type": "text", "when": { "path": "$state.id", "empty": true }, "value": "一覧から選んでください。" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "team-editor", "with": { "id": "{$state.id}", "company": "{$state.company}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "team-rule-list", "with": { "id": "{$state.id}" } },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/teams" }] }
+  ]
+}

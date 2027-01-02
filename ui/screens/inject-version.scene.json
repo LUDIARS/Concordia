@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "inject-version",
+  "title": "差し込みの文の版",
+  "own": true,
+  "state": { "id": "", "version": "" },
+  "needs": [{ "part": "inject-version", "why": "何が変わったかを読んでから、戻すかを決めます。" }],
+  "body": [
+    { "type": "link", "label": "文と版の一覧へ戻る", "go": "inject-source", "with": { "id": "{$state.id}" } },
+    { "type": "part", "part": "inject-version", "with": { "id": "{$state.id}", "version": "{$state.version}" } }
+  ]
+}

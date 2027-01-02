@@ -1,0 +1,84 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "worker-token-list",
+  "title": "出してあるワーカーのトークン",
+  "own": true,
+  "reads": { "workers": { "op": "session-runs.workers" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "出してあるトークン",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.workers.workers",
+          "key": "service",
+          "empty": "まだありません。",
+          "title": "{service}",
+          "badges": [
+            { "value": "つながっている", "tone": "good", "when": { "path": "connected", "is": true } },
+            { "value": "つながっていない", "tone": "soft", "when": { "path": "connected", "is": false } }
+          ],
+          "lines": [
+            "拠点 {sites|join}、期限 {expiresAt|datetime}、最後に使った時刻 {lastUsedAt|datetime|or:まだ無い}",
+            "出した人 {issuedBy}、{issuedAt|datetime}",
+            { "value": "考える仕事も任せる", "when": { "path": "thinking", "is": true } },
+            { "value": "審査の頼みも任せる", "when": { "path": "reviews", "is": true } },
+            { "value": "オートループを任せる拠点 {loopSite}", "when": { "path": "loopSite", "empty": false } },
+            { "value": "前のトークンは {previousUntil|datetime} まで使えます。", "tone": "warn", "when": { "path": "previousUntil", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "fold",
+              "title": "入れ替える",
+              "body": [
+                {
+                  "type": "form",
+                  "fields": [{ "name": "days", "label": "使える日数", "input": "number", "required": true, "value": "90", "hint": "1 日から 365 日" }],
+                  "submit": {
+                    "label": "入れ替える",
+                    "op": "session-runs.rotate-worker-token",
+                    "input": { "worker": "{service}" },
+                    "confirm": "{service} のトークンを入れ替えます。前のトークンは 1 時間だけ使えます。",
+                    "done": "入れ替えました。",
+                    "show": [
+                      {
+                        "type": "text",
+                        "value": "{$result.worker} のトークンです。期限は {$result.expiresAt|datetime} です。もう一度は見られません。その環境の CONCORDIA_WORKER_TOKEN に、秘密として入れてください。"
+                      },
+                      { "type": "text", "value": "{$result.token}" }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "label": "取り消す",
+                  "op": "session-runs.revoke-worker-token",
+                  "input": { "worker": "{service}" },
+                  "look": "danger",
+                  "confirm": "{service} のトークンを取り消します。つながっていれば、すぐ切れます。",
+                  "done": "取り消しました。"
+                },
+                {
+                  "type": "action",
+                  "label": "この人が出した物を全部取り消す",
+                  "op": "session-runs.revoke-worker-tokens-issued-by",
+                  "input": { "issuedBy": "{issuedBy}" },
+                  "look": "danger",
+                  "confirm": "{issuedBy} が出したトークンを全部取り消します。{service} のほかにもあれば、それも取り消します。つながっていれば、すぐ切れます。",
+                  "done": "{$result.workers|count} 台のトークンを取り消しました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-issues",
+  "title": "GitHub の Issue",
+  "own": true,
+  "about": "決まったラベルの付いた Issue を直し、審査を通してから PR を作ります。",
+  "needs": [
+    { "part": "issue-flow-settings", "why": "どのラベルで始まるかを確かめます。" },
+    { "part": "issue-webhook-secrets", "why": "GitHub からの知らせを受け取れるようにします。" },
+    { "part": "issue-trusted-people", "why": "承認なしで始めてよい人を決めます。" }
+  ],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }, { "type": "link", "label": "始まった作業と承認", "go": "issue-runs" }] },
+    { "type": "part", "part": "issue-flow-settings" },
+    { "type": "fold", "title": "決まりを変える", "body": [{ "type": "part", "part": "setting-list", "with": { "section": "github" } }] },
+    { "type": "section", "title": "承認なしで始めてよい人", "body": [{ "type": "part", "part": "issue-trusted-people" }] },
+    { "type": "part", "part": "issue-webhook-secrets" }
+  ]
+}

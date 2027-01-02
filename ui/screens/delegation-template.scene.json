@@ -1,0 +1,16 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "delegation-template",
+  "title": "委託のテンプレート 1 件",
+  "about": "C++ 版の Cc はセッションを起こさないので、ここは動きません。各自の Nexus の側にあります。",
+  "needs": [{ "part": "template-detail", "why": "頼む文を確かめてから始めます。" }, { "part": "template-overrides", "why": "ある機械だけ違う動きをするわけを見ます。" }],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "delegation-templates" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "template-detail", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "template-overrides", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "template-copy", "with": { "id": "{$state.id}" } }
+  ]
+}

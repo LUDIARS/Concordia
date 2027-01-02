@@ -1,0 +1,110 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-deploy-notice",
+  "title": "配備の知らせの送り先",
+  "own": true,
+  "props": { "entry": { "type": "object", "about": "projects.settings の entries の 1 件" } },
+  "state": { "hq": "{$props.entry.deploy_notification.hq}", "scope": "{$props.entry.deploy_notification.subsidiary_scope}" },
+  "words": { "scope": { "none": "子会社へは送らない", "operating": "運用を受け持つ子会社", "all": "全部の子会社", "selected": "選んだ子会社" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "配備の知らせ",
+      "body": [
+        {
+          "type": "text",
+          "value": [
+            { "when": { "path": "$props.entry.deploy_notification.configured", "is": false }, "value": "まだ決めていません。本社と、運用を受け持つ子会社へ送ります。" },
+            { "when": { "path": "$props.entry.deploy_notification.enabled", "is": false }, "value": "知らせません。" },
+            {
+              "when": { "path": "$props.entry.deploy_notification.hq", "is": true },
+              "value": "本社へ送ります。子会社: {$props.entry.deploy_notification.subsidiary_scope|words:scope}"
+            },
+            "本社へは送りません。子会社: {$props.entry.deploy_notification.subsidiary_scope|words:scope}"
+          ]
+        },
+        {
+          "type": "text",
+          "when": { "path": "$props.entry.deploy_notification.subsidiary_scope", "is": "selected" },
+          "value": "選んだ子会社は {$props.entry.deploy_notification.subsidiary_ids|count} 件です。",
+          "tone": "soft"
+        },
+        {
+          "type": "fold",
+          "title": "送り先を変える",
+          "body": [
+            { "type": "filter", "state": "hq", "label": "本社", "options": [{ "value": "true", "label": "本社へ送る" }, { "value": "false", "label": "本社へ送らない" }] },
+            {
+              "type": "filter",
+              "state": "scope",
+              "label": "子会社",
+              "as": "select",
+              "options": [
+                { "value": "none", "label": "子会社へは送らない" },
+                { "value": "operating", "label": "運用を受け持つ子会社" },
+                { "value": "all", "label": "全部の子会社" },
+                { "value": "selected", "label": "選んだ子会社" }
+              ]
+            },
+            { "type": "text", "when": { "path": "$state.scope", "is": "selected" }, "value": "どの子会社を選ぶかは、今の画面で決めます。", "tone": "warn" },
+            {
+              "type": "action",
+              "when": { "path": "$state.hq", "is": "true" },
+              "label": "送り先を保存する",
+              "op": "projects.update",
+              "input": {
+                "target": "{$props.entry.code}",
+                "deploy_notification": {
+                  "enabled": true,
+                  "hq": true,
+                  "subsidiary_scope": "{$state.scope}",
+                  "subsidiary_ids": "{$props.entry.deploy_notification.subsidiary_ids}"
+                }
+              },
+              "look": "main",
+              "confirm": "配備の知らせを、本社へは送り、子会社は「{$state.scope|words:scope}」にします。",
+              "done": "保存しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$state.hq", "is": "false" },
+              "label": "送り先を保存する",
+              "op": "projects.update",
+              "input": {
+                "target": "{$props.entry.code}",
+                "deploy_notification": {
+                  "enabled": true,
+                  "hq": false,
+                  "subsidiary_scope": "{$state.scope}",
+                  "subsidiary_ids": "{$props.entry.deploy_notification.subsidiary_ids}"
+                }
+              },
+              "look": "main",
+              "confirm": "配備の知らせを、本社へは送らず、子会社は「{$state.scope|words:scope}」にします。",
+              "done": "保存しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$props.entry.deploy_notification.enabled", "not": false },
+              "label": "知らせるのをやめる",
+              "op": "projects.update",
+              "input": {
+                "target": "{$props.entry.code}",
+                "deploy_notification": {
+                  "enabled": false,
+                  "hq": "{$props.entry.deploy_notification.hq}",
+                  "subsidiary_scope": "{$props.entry.deploy_notification.subsidiary_scope}",
+                  "subsidiary_ids": "{$props.entry.deploy_notification.subsidiary_ids}"
+                }
+              },
+              "look": "danger",
+              "confirm": "配備を、どこにも知らせなくします。",
+              "done": "やめました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "dictionary-item",
+  "title": "辞書の 1 件",
+  "state": { "kind": "", "name": "" },
+  "needs": [{ "part": "dictionary-content", "why": "何が書いてあるかを読み、困った時は前の版に戻します。" }, { "part": "dictionary-item-sites", "why": "新しい版が行き渡ったかを見ます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [{ "type": "link", "label": "配っている版", "go": "dictionary" }, { "type": "link", "label": "直す提案", "go": "dictionary-changes" }]
+    },
+    { "type": "text", "value": "一覧から 1 件を選んでください。", "tone": "soft", "when": { "path": "$state.name", "empty": true } },
+    {
+      "type": "part",
+      "part": "dictionary-content",
+      "with": { "kind": "{$state.kind}", "name": "{$state.name}" },
+      "when": [{ "path": "$state.kind", "empty": false }, { "path": "$state.name", "empty": false }]
+    },
+    {
+      "type": "section",
+      "title": "拠点ごとの様子",
+      "body": [{ "type": "part", "part": "dictionary-item-sites", "with": { "kind": "{$state.kind}", "name": "{$state.name}" } }],
+      "when": [{ "path": "$state.kind", "empty": false }, { "path": "$state.name", "empty": false }]
+    }
+  ]
+}

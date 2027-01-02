@@ -1,0 +1,61 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "flow-list",
+  "title": "この Cc で動くフローと、始められない理由",
+  "own": true,
+  "reads": { "flows": { "op": "ana.flows" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.flows.flows",
+      "key": "flow",
+      "empty": "フローはありません。",
+      "badges": [
+        { "value": "版 {rev}" },
+        { "value": "人が始める", "when": { "path": "byPerson", "is": true } },
+        { "value": "周期で始まる", "when": { "path": "bySchedule", "is": true } },
+        { "value": "知らせで始まる", "when": [{ "path": "byPerson", "is": false }, { "path": "bySchedule", "is": false }] }
+      ],
+      "lines": ["{flow}"],
+      "body": [
+        {
+          "type": "list",
+          "from": "projects",
+          "key": "project",
+          "empty": "始められるプロジェクトはありません。",
+          "badges": [
+            { "value": "始められる", "tone": "good", "when": { "path": "startable", "is": true } },
+            { "value": "始められない", "tone": "warn", "when": { "path": "startable", "is": false } }
+          ],
+          "lines": [{ "value": "{problems|join}", "tone": "bad", "when": { "path": "problems", "empty": false } }],
+          "title": "{project}"
+        },
+        {
+          "type": "fold",
+          "title": "だれが何をするか",
+          "body": [
+            {
+              "type": "list",
+              "from": "steps",
+              "key": "id",
+              "empty": "工程はありません。",
+              "lines": [
+                {
+                  "value": [
+                    { "when": { "path": "agent", "empty": false }, "value": "{agent} に頼む" },
+                    { "when": [{ "path": "asks", "empty": false }, { "path": "role", "empty": false }], "value": "{role} が許した後に、サービスに頼む" },
+                    { "when": { "path": "asks", "empty": false }, "value": "サービスに頼む" },
+                    "{role} が決める"
+                  ]
+                }
+              ],
+              "title": "{text}"
+            }
+          ]
+        }
+      ],
+      "title": "{summary|or:名前なし}"
+    }
+  ]
+}

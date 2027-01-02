@@ -1,0 +1,57 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inject-source-edit",
+  "title": "差し込みの文 1 つを直す所",
+  "about": "読んだ後に別の所で直された時は、保存を断る。書いた文は画面に残る",
+  "own": true,
+  "props": { "source": { "type": "object" } },
+  "words": {
+    "scope": { "basic": "いつも渡す", "extension": "条件に合う時だけ足す" },
+    "origin": { "builtin_override": "Cc の差し込みの文", "inject_manuals": "作業の手引き", "delegation_templates": "委託のひな形", "repo_file": "リポジトリの決まりのファイル" },
+    "apply": { "next_startup_policy": "次に起動の決まりを作る時から", "next_session_start": "次に始まるセッションから", "next_delegation_launch": "次に始める委託から", "next_file_read": "次にファイルを読む時から" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "{$props.source.label}",
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "渡し方", "value": "{$props.source.scope_kind|words:scope|or:いつも渡す}" },
+            { "label": "条件", "value": "{$props.source.apply_when}", "when": { "path": "$props.source.apply_when", "empty": false } },
+            { "label": "元の置き場", "value": "{$props.source.origin|words:origin}" },
+            { "label": "ファイル", "value": "{$props.source.source_path}", "when": { "path": "$props.source.source_path", "empty": false } },
+            { "label": "効く時", "value": "{$props.source.apply_scope|words:apply}" },
+            { "label": "直した時刻", "value": "{$props.source.updated_at|datetime|or:初めの文のまま}" },
+            { "label": "使える変数", "value": "{$props.source.placeholders|join}", "when": { "path": "$props.source.placeholders", "empty": false } },
+            { "label": "必ず入れる変数", "value": "{$props.source.required_placeholders|join}", "when": { "path": "$props.source.required_placeholders", "empty": false } }
+          ]
+        },
+        {
+          "type": "form",
+          "fields": [{ "name": "content", "label": "文", "input": "textarea", "value": "{$props.source.content}", "blank": "", "max": 32768 }],
+          "submit": {
+            "label": "保存する",
+            "op": "inject-sources.put",
+            "input": { "id": "{$props.source.id}", "expected_revision": "{$props.source.revision}", "expected_version_id": "{$props.source.history_version_id}" },
+            "look": "main",
+            "confirm": "「{$props.source.label}」を、書いた文に替えます。{$props.source.apply_scope|words:apply}、全部の人の AI に渡ります。前の文は、版として残ります。",
+            "done": "保存しました。{$result.source.apply_scope|words:apply}効きます。"
+          }
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.source.restorable", "is": true },
+          "label": "初めの文に戻す",
+          "op": "inject-sources.restore-default",
+          "input": { "id": "{$props.source.id}", "expected_revision": "{$props.source.revision}", "expected_version_id": "{$props.source.history_version_id}" },
+          "look": "danger",
+          "confirm": "「{$props.source.label}」を、初めから入っている文に戻します。いまの文は、版として残ります。",
+          "done": "初めの文に戻しました。"
+        }
+      ]
+    }
+  ]
+}

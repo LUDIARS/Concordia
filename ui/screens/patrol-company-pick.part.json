@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "patrol-company-pick",
+  "title": "子会社を 1 つ選ぶ所",
+  "own": true,
+  "emits": { "pick": ["id"] },
+  "reads": { "companies": { "op": "subsidiaries.list" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.companies.subsidiaries",
+      "key": "id",
+      "title": "{display_name}",
+      "empty": "子会社は登録されていません。",
+      "body": [{ "type": "link", "label": "この子会社の決まりを見る", "emit": { "event": "pick", "with": { "id": "{id}" } } }]
+    }
+  ]
+}

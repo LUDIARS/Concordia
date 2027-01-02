@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "lost-runs",
+  "title": "途絶えた走行",
+  "emits": { "open": ["id"] },
+  "reads": { "runs": { "op": "sessions.list" } },
+  "words": { "environment": { "pc": "機械の中", "cloud": "クラウド", "unknown": "場所は不明" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "途絶えた走行",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.runs.lost",
+          "key": "id",
+          "sort": [{ "by": "last_seen_at", "down": true }],
+          "empty": "途絶えた走行はありません。",
+          "badges": [{ "value": "{provider}" }, { "value": "{metadata.nexus.environment|words:environment}" }],
+          "lines": ["{host}、{last_seen_at|seconds|datetime} に見えたのが最後"],
+          "body": [{ "type": "link", "label": "この走行を見る", "emit": { "event": "open", "with": { "id": "{id}" } } }],
+          "title": "{metadata.project|or:プロジェクト不明}"
+        }
+      ]
+    }
+  ]
+}

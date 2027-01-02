@@ -1,0 +1,41 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "discord-relay-targets",
+  "title": "Discord の発言を回すサービス",
+  "own": true,
+  "reads": { "targets": { "op": "discord-relay.targets" } },
+  "words": { "isSet": { "true": "設定済み", "false": "まだ無い" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.targets.targets",
+      "key": "name",
+      "title": "{name}",
+      "empty": "回す先はありません。設定の「Discord チャット中継 転送先」に登録すると出ます。",
+      "badges": [
+        { "value": "切ってある", "when": { "path": "enabled", "is": false }, "tone": "soft" },
+        { "value": "中継のトークンが無い", "when": { "path": "relay_token_set", "is": false }, "tone": "warn" }
+      ],
+      "lines": ["チャンネルの ID: {channel_ids|join}", "中継のトークン: {relay_token_set|words:isSet}"],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "今の画面で入れる・替える", "screen": "/settings" },
+            {
+              "type": "action",
+              "when": { "path": "relay_token_set", "is": true },
+              "label": "中継のトークンを消す",
+              "op": "discord-relay.clear-token",
+              "input": { "target": "{name}", "field": "relay_token" },
+              "look": "danger",
+              "confirm": "{name} の中継のトークンを消します。入れ直すまで、{name} には発言を回しません。",
+              "done": "消しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

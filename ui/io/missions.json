@@ -1,0 +1,210 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "missions",
+ "title": "dots に任せる任務",
+ "about": "dots の依頼は AI の判断です。ここでの操作だけが、人の判断として残ります。",
+ "address": "/ui#missions",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"mission-requests","why":"人の判断を待つ依頼を、承認・受け入れします。"},{"part":"mission-list","why":"どの任務が動いているかを見て、止めます。"},{"part":"mission-create","why":"新しい任務を dots に任せます。"}],
+ "parts": ["mission-create","mission-list","mission-requests"],
+ "reads": [
+  {
+   "op": "missions.requests",
+   "level": "read",
+   "about": "dots が出した依頼と、今できること",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":500,"required":false,"from":["200"]}},
+   "output": {
+    "requests[].actions": {"type":"array","text":"`approve` `reject` `accept` `effect_confirmed` `effect_not_met`の並び","required":true},
+    "requests[].completion_criteria": {"type":"string","text":"文字","required":true},
+    "requests[].error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "requests[].id": {"type":"string","text":"文字","required":true},
+    "requests[].kind": {"type":"string","text":"文字","required":true},
+    "requests[].mission_name": {"type":"string","text":"文字","required":true},
+    "requests[].outcome_refs": {"type":"array","text":"文字の並び","required":true},
+    "requests[].outcome_summary": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "requests[].project_code": {"type":"string","text":"文字","required":true},
+    "requests[].purpose": {"type":"string","text":"文字","required":true},
+    "requests[].request_key": {"type":"string","text":"文字","required":true},
+    "requests[].state": {
+     "type": "string",
+     "enum": ["waiting_human","rejected","queued","launching","launch_unknown","launch_failed","attached","dispatched","execution_finished","outcome_recorded","accepted","effect_confirmed","effect_not_met"],
+     "text": "`waiting_human` `rejected` `queued` `launching` `launch_unknown` `launch_failed` `attached` `dispatched` `execution_finished` `outcome_recorded` `accepted` `effect_confirmed` `effect_not_met`",
+     "required": true
+    },
+    "requests[].target_key": {"type":"string","text":"文字","required":true},
+    "requests[].updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true}
+   },
+   "empty": ["当たる依頼はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","management_unavailable":"この Cc では、任務の台帳を読めません。"},
+   "parts": ["mission-requests"]
+  },
+  {
+   "op": "missions.list",
+   "level": "read",
+   "about": "dots に任せた任務の一覧",
+   "input": {},
+   "output": {
+    "missions[].allow_ai_only_evidence": {"type":"boolean","text":"真偽","required":true},
+    "missions[].allowed_kinds": {"type":"array","text":"文字の並び","required":true},
+    "missions[].autonomous_evaluation": {"type":"boolean","text":"真偽","required":true},
+    "missions[].daily_request_limit": {"type":"integer","text":"整数","required":true},
+    "missions[].human_gate_kinds": {"type":"array","text":"文字の並び","required":true},
+    "missions[].id": {"type":"string","text":"文字","required":true},
+    "missions[].requires_effect_check": {"type":"boolean","text":"真偽","required":true},
+    "missions[].status": {"type":"string","enum":["active","stopped"],"text":"`active` `stopped`","required":true}
+   },
+   "empty": ["任務はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","management_unavailable":"この Cc では、任務の台帳を読めません。"},
+   "parts": ["mission-list"]
+  },
+  {
+   "op": "projects.list",
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {},
+   "output": {
+    "project_codes": {"type":"array","text":"並び","required":true},
+    "project_codes[].code": {"type":"string","text":"文字","required":true},
+    "project_codes[].project": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。"},
+   "parts": ["mission-create"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "missions.approve",
+   "level": "human",
+   "about": "dots の依頼を承認する",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "actor": {"type":"string","minLength":1,"maxLength":200,"description":"決めた人","required":true,"from":["web:{$state.actor}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-requests"]
+  },
+  {
+   "op": "missions.reject",
+   "level": "human",
+   "about": "dots の依頼を却下する",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "actor": {"type":"string","minLength":1,"maxLength":200,"description":"決めた人","required":true,"from":["web:{$state.actor}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-requests"]
+  },
+  {
+   "op": "missions.accept",
+   "level": "human",
+   "about": "依頼の成果を受け入れる",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "actor": {"type":"string","minLength":1,"maxLength":200,"description":"決めた人","required":true,"from":["web:{$state.actor}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-requests"]
+  },
+  {
+   "op": "missions.effect-confirmed",
+   "level": "human",
+   "about": "効果があったと記録する",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "actor": {"type":"string","minLength":1,"maxLength":200,"description":"決めた人","required":true,"from":["web:{$state.actor}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-requests"]
+  },
+  {
+   "op": "missions.effect-not-met",
+   "level": "human",
+   "about": "効果が無かったと記録する",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "actor": {"type":"string","minLength":1,"maxLength":200,"description":"決めた人","required":true,"from":["web:{$state.actor}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-requests"]
+  },
+  {
+   "op": "missions.update",
+   "level": "human",
+   "about": "任務で AI に任せる範囲を変える",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]},
+    "allow_ai_only_evidence": {"type":"boolean","required":false,"from":["true","false"]},
+    "autonomous_evaluation": {"type":"boolean","required":false,"from":["true","false"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-list"]
+  },
+  {
+   "op": "missions.stop",
+   "level": "human",
+   "about": "任務を止める",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-list"]
+  },
+  {
+   "op": "missions.resume",
+   "level": "human",
+   "about": "止めた任務を再開する",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "parts": ["mission-list"]
+  },
+  {
+   "op": "missions.renew-token",
+   "level": "human",
+   "about": "任務のつなぐ鍵を作り直す。鍵はこの答えにだけ出る",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "note": "つなぐ鍵の平文は、この答えに 1 度だけ出る。前の鍵は使えなくなる。",
+   "parts": ["mission-list"]
+  },
+  {
+   "op": "missions.create",
+   "level": "human",
+   "about": "任務を作る。つなぐ鍵はこの答えにだけ出る",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「名前」"]},
+    "project_codes": {"type":"array","items":{"type":"string","minLength":1,"maxLength":100},"minItems":1,"maxItems":100,"required":true,"from":["入力欄「プロジェクト」"]},
+    "goal": {"type":"string","minLength":1,"maxLength":4000,"required":true,"from":["入力欄「目標」"]},
+    "allowed_kinds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":41},"minItems":0,"maxItems":50,"required":true,"from":["入力欄「dots がすぐ頼める種類」"]},
+    "human_gate_kinds": {"type":"array","items":{"type":"string","minLength":1,"maxLength":41},"minItems":0,"maxItems":50,"required":false,"from":["入力欄「人の承認が要る種類」"]},
+    "requires_effect_check": {"type":"boolean","required":false,"from":["入力欄「受け入れた後に、効果を確かめる」"]},
+    "allow_ai_only_evidence": {"type":"boolean","required":false,"from":["入力欄「AI が出した根拠だけの依頼も受ける」"]},
+    "autonomous_evaluation": {"type":"boolean","required":false,"from":["入力欄「受け入れと効果の確かめを dots に任せる」"]}
+   },
+   "confirm": true,
+   "output": {"token":{"type":"string","text":"文字","required":true}},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","management_disabled":"この Cc では、任務の書き込みを切ってあります。"},
+   "note": "つなぐ鍵の平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。",
+   "parts": ["mission-create"]
+  }
+ ],
+ "links": ["/management"]
+}

@@ -1,0 +1,71 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "case-blocked",
+  "title": "止まっている工程",
+  "about": "工程が 20 より多い案件では、21 番目からの工程だけが止まっていても、ここには出ない。案件の一覧には出る。",
+  "emits": { "open": ["id"] },
+  "reads": { "cases": { "op": "cases.list", "input": { "limit": 200 } } },
+  "words": {
+    "stepKind": { "plan": "設計", "decompose": "分ける", "delegate": "頼む", "implement": "作る", "review": "審査", "confirm": "確かめる", "complete": "終わり" },
+    "blocked": {
+      "run-missing": "頼んだ走行が見つかりません",
+      "run-failed": "頼んだ走行が失敗しました",
+      "human-decision": "人の判断を待っています",
+      "internal-note": "わけは、案件の記録にあります",
+      "not-recorded": "わけの記録がありません"
+    }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "止まっている工程",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.cases.cases",
+          "key": "case.id",
+          "where": {
+            "any": [
+              { "path": "steps.0.status", "is": "blocked" },
+              { "path": "steps.1.status", "is": "blocked" },
+              { "path": "steps.2.status", "is": "blocked" },
+              { "path": "steps.3.status", "is": "blocked" },
+              { "path": "steps.4.status", "is": "blocked" },
+              { "path": "steps.5.status", "is": "blocked" },
+              { "path": "steps.6.status", "is": "blocked" },
+              { "path": "steps.7.status", "is": "blocked" },
+              { "path": "steps.8.status", "is": "blocked" },
+              { "path": "steps.9.status", "is": "blocked" },
+              { "path": "steps.10.status", "is": "blocked" },
+              { "path": "steps.11.status", "is": "blocked" },
+              { "path": "steps.12.status", "is": "blocked" },
+              { "path": "steps.13.status", "is": "blocked" },
+              { "path": "steps.14.status", "is": "blocked" },
+              { "path": "steps.15.status", "is": "blocked" },
+              { "path": "steps.16.status", "is": "blocked" },
+              { "path": "steps.17.status", "is": "blocked" },
+              { "path": "steps.18.status", "is": "blocked" },
+              { "path": "steps.19.status", "is": "blocked" }
+            ]
+          },
+          "sort": [{ "by": "case.updated_at" }],
+          "empty": "止まっている工程はありません。",
+          "title": "{case.title}",
+          "lines": ["{case.project}、{case.updated_at|ago}前に動いた"],
+          "body": [
+            {
+              "type": "list",
+              "from": "steps",
+              "key": "id",
+              "where": { "path": "status", "is": "blocked" },
+              "title": "{kind|words:stepKind}: {title}",
+              "lines": [{ "value": "{blocked_reason|words:blocked|or:わけの記録がありません}", "tone": "warn" }]
+            },
+            { "type": "link", "label": "この案件を開く", "emit": { "event": "open", "with": { "id": "{case.id}" } } }
+          ]
+        }
+      ]
+    }
+  ]
+}

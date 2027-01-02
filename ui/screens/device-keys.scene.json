@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "device-keys",
+  "title": "端末の鍵",
+  "about": "電話のウィジェットから書き込むための鍵です。管理トークンが要ります。",
+  "own": true,
+  "needs": [{ "part": "device-key-list", "why": "使わない端末の鍵を失効させます。" }],
+  "body": [{ "type": "part", "part": "device-key-list" }, { "type": "link", "label": "今の画面を開く", "screen": "/control" }]
+}

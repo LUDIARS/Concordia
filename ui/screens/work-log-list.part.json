@@ -1,0 +1,48 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "work-log-list",
+  "title": "作業ログの一覧",
+  "emits": { "open": ["id"] },
+  "reads": { "logs": { "op": "work-logs.list", "input": { "project": "{$state.project}", "limit": "500" } } },
+  "state": { "project": "", "find": "" },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "filter",
+          "state": "project",
+          "label": "プロジェクト",
+          "as": "select",
+          "all": "すべて",
+          "optionsFrom": { "from": "$reads.logs.projects", "value": "{name}", "label": "{name} ({count})" }
+        },
+        { "type": "filter", "state": "find", "label": "題、見出し、書き出しで探す", "as": "text" }
+      ]
+    },
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.logs", "empty": false }, { "path": "$reads.logs.root", "empty": true }],
+      "tone": "warn",
+      "value": "作業ログのフォルダが見つかりません。設定の作業フォルダを確かめてください。"
+    },
+    { "type": "text", "when": { "path": "$reads.logs.root", "empty": false }, "value": "置き場 {$reads.logs.root}、全部で {$reads.logs.total} 件", "tone": "soft" },
+    {
+      "type": "list",
+      "from": "$reads.logs.entries",
+      "key": "id",
+      "where": { "any": [{ "path": "title", "has": "{$state.find}" }, { "path": "sections", "has": "{$state.find}" }, { "path": "excerpt", "has": "{$state.find}" }] },
+      "limit": 500,
+      "empty": "当たる作業ログはありません。",
+      "title": "{title}",
+      "lines": [
+        "{mtime|seconds|datetime}、{id}",
+        { "value": "{projects|join}", "when": { "path": "projects", "empty": false } },
+        { "value": "{sections|join|truncate:120}", "when": { "path": "sections", "empty": false } },
+        "{excerpt|truncate:200}"
+      ],
+      "body": [{ "type": "link", "label": "全文を読む", "emit": { "event": "open", "with": { "id": "{id}" } } }]
+    }
+  ]
+}

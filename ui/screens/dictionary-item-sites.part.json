@@ -1,0 +1,33 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dictionary-item-sites",
+  "title": "辞書の 1 件を、どの拠点がどの版で入れているか",
+  "props": { "kind": { "type": "text" }, "name": { "type": "text" } },
+  "reads": { "installs": { "op": "dictionary.installs", "input": { "kind": "{$props.kind}", "name": "{$props.name}" } } },
+  "words": {
+    "install": { "current": "最新を入れている", "outdated": "古い版を入れている", "orphaned": "辞書から消えた物が残っている", "declined": "入れなかった", "removed": "外した" },
+    "tone": { "current": "good", "outdated": "warn", "orphaned": "warn", "declined": "soft", "removed": "soft" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.installs.sites",
+      "key": "site_id",
+      "title": "{name??site_id}",
+      "empty": "まだ、だれも返事をしていません。",
+      "body": [
+        {
+          "type": "list",
+          "from": "items",
+          "key": "name",
+          "title": "{state|words:install}",
+          "lines": [
+            { "value": "{installed_version} 版、{installed_at|datetime}", "when": { "path": "installed_version", "empty": false } },
+            { "value": "断った版 {declined_version}。{declined_reason}", "when": { "path": "declined_version", "empty": false } }
+          ]
+        }
+      ]
+    }
+  ]
+}

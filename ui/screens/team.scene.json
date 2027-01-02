@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "team",
+  "title": "チーム 1 件",
+  "about": "C++ 版の Cc では、セッションと使用量は出ません。",
+  "needs": [
+    { "part": "team-summary", "why": "どのチームを見ているかを確かめます。" },
+    { "part": "team-goals", "why": "目標ごとに、どの工程で止まっているかを見ます。" },
+    { "part": "team-sessions", "why": "チームのセッションを見ます。" },
+    { "part": "team-cost", "why": "使用量の移り変わりを見ます。" }
+  ],
+  "state": { "id": "", "company": "" },
+  "body": [
+    { "type": "link", "label": "チームの一覧へ戻る", "go": "teams" },
+    { "type": "text", "when": { "path": "$state.id", "empty": true }, "value": "一覧から選んでください。" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "team-summary", "with": { "id": "{$state.id}", "company": "{$state.company}" } },
+    {
+      "type": "link",
+      "when": { "path": "$state.id", "empty": false },
+      "label": "設定とルールを直す",
+      "go": "team-settings",
+      "with": { "id": "{$state.id}", "company": "{$state.company}" }
+    },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "team-goals", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "team-sessions", "with": { "id": "{$state.id}" } },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "team-cost", "with": { "id": "{$state.id}" } }
+  ]
+}

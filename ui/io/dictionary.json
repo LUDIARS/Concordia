@@ -1,0 +1,50 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "dictionary",
+ "title": "組織の辞書",
+ "about": "みんなに配っているスキルや決まりです。入れるかどうかは、各自が決めます。",
+ "address": "/ui#dictionary",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"dictionary-list","why":"何を配っていて、どれだけの拠点が入れたかを見ます。"}],
+ "parts": ["dictionary-list","dictionary-silent-sites"],
+ "reads": [
+  {
+   "op": "dictionary.list",
+   "level": "read",
+   "about": "組織の辞書 (スキル・Hook・道具・差し込みの文・設定・テンプレート・ルール)",
+   "input": {},
+   "output": {
+    "items[].executable": {"type":"boolean","text":"真偽","required":true},
+    "items[].installs.current": {"type":"integer","text":"整数","required":true},
+    "items[].installs.outdated": {"type":"integer","text":"整数","required":true},
+    "items[].kind": {"type":"string","enum":["hook","inject","rule","setting","skill","template","tool"],"text":"`hook` `inject` `rule` `setting` `skill` `template` `tool`","required":true},
+    "items[].name": {"type":"string","text":"文字","required":true},
+    "items[].seq": {"type":"integer","text":"整数","required":true},
+    "items[].summary": {"type":"string","text":"文字","required":true},
+    "items[].title": {"type":"string","text":"文字","required":true},
+    "items[].version": {"type":"integer","text":"整数","required":true},
+    "withheld": {"type":"array","text":"並び","required":true},
+    "withheld[].kind": {"type":"string","enum":["hook","inject","rule","setting","skill","template","tool"],"text":"`hook` `inject` `rule` `setting` `skill` `template` `tool`","required":true},
+    "withheld[].name": {"type":"string","text":"文字","required":true},
+    "withheld[].reason": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["配っている物はありません。"],
+   "errors": {"dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["dictionary-list"]
+  },
+  {
+   "op": "dictionary.installs",
+   "level": "read",
+   "about": "誰がどの版を入れているか",
+   "input": {},
+   "output": {"no_reply[].name":{"type":["string","null"],"text":"文字 (空あり)","required":true},"no_reply[].site_id":{"type":"string","text":"文字","required":true}},
+   "empty": ["どの拠点からも返事が来ています。"],
+   "errors": {"dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["dictionary-silent-sites"]
+  }
+ ],
+ "acts": [],
+ "links": ["#dictionary","#dictionary-changes","#dictionary-item"]
+}

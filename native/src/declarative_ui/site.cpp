@@ -28,6 +28,9 @@ Site::Site(Service::Options options) : service_(std::move(options)) {
 	files_["/ui/screen.js"] = {kScript, assets::screen_script()};
 	files_["/ui/cc-front.js"] = {kScript, assets::front_script()};
 	files_["/ui/screen.css"] = {"text/css; charset=utf-8", assets::screen_style()};
+	files_["/ui/cc.css"] = {"text/css; charset=utf-8", assets::own_style()};
+	files_["/ui/draws.js"] = {kScript, assets::draws_script()};
+	files_["/ui/planned.json"] = {kJson, assets::planned_operations()};
 	files_["/ui/declarations.json"] = {kJson, assets::declarations()};
 	files_["/ui/operations.json"] = {kJson, lapilli::json::stringify(operations_document())};
 }

@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-attachments",
+  "title": "会話に付いたファイルの一覧",
+  "props": { "id": { "type": "text" } },
+  "emits": { "open": ["message", "index"] },
+  "reads": { "files": { "op": "session-talk.attachments", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.files.messages",
+      "key": "id",
+      "empty": "付いたファイルはありません。",
+      "title": "{author_label}",
+      "lines": ["{ts|seconds|datetime}"],
+      "body": [
+        { "type": "text", "value": "{content}" },
+        {
+          "type": "list",
+          "from": "files",
+          "key": "index",
+          "title": "{name}",
+          "body": [{ "type": "link", "label": "中身を見る", "emit": { "event": "open", "with": { "message": "{$up.id}", "index": "{index}" } } }]
+        }
+      ]
+    }
+  ]
+}

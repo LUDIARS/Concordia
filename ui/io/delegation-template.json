@@ -1,0 +1,161 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "delegation-template",
+ "title": "委託のテンプレート 1 件",
+ "about": "C++ 版の Cc はセッションを起こさないので、ここは動きません。各自の Nexus の側にあります。",
+ "address": "/ui#delegation-template",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"template-detail","why":"頼む文を確かめてから始めます。"},{"part":"template-overrides","why":"ある機械だけ違う動きをするわけを見ます。"}],
+ "parts": ["template-copy","template-detail","template-form","template-overrides","template-start","template-view"],
+ "reads": [
+  {
+   "op": "delegation.template",
+   "level": "read",
+   "about": "委託のテンプレート 1 件",
+   "planned": {"route":"GET /v1/delegation/templates/:id","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":128,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "template.call_name": {"type":"string","text":"文字","required":true},
+    "template.call_only": {"type":"boolean","text":"真偽","required":true},
+    "template.category": {"type":"string","enum":["employee","freelancer","parttimer","test-qa"],"text":"`employee` `freelancer` `parttimer` `test-qa`","required":true},
+    "template.created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "template.default_cwd": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "template.default_options": {"type":"any","text":"形の決まらない値","required":true},
+    "template.description": {"type":"string","text":"文字","required":true},
+    "template.emoji": {"type":"string","text":"文字","required":true},
+    "template.forum_tag": {"type":"boolean","text":"真偽","required":true},
+    "template.id": {"type":"string","text":"文字","required":true},
+    "template.input_schema": {"type":"array","text":"並び","required":true},
+    "template.input_schema[].default": {"type":"any","text":"形の決まらない値","required":false},
+    "template.input_schema[].description": {"type":"string","text":"文字","required":false},
+    "template.input_schema[].name": {"type":"string","text":"文字","required":true},
+    "template.input_schema[].required": {"type":"boolean","text":"真偽","required":true},
+    "template.input_schema[].type": {"type":"string","enum":["string","number","boolean"],"text":"`string` `number` `boolean`","required":true},
+    "template.is_active": {"type":"boolean","text":"真偽","required":true},
+    "template.model": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "template.project": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "template.prompt_template": {"type":"string","text":"文字","required":true},
+    "template.sort_order": {"type":"integer","text":"整数","required":true},
+    "template.target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"],"text":"`claude` `codex` `codex-sdk` `gemini` `agy` `grok` `gemma4-12`","required":true},
+    "template.title": {"type":"string","text":"文字","required":true},
+    "template.updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true}
+   },
+   "empty": ["入れる値はありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["template-detail"]
+  },
+  {
+   "op": "delegation.overrides",
+   "level": "read",
+   "about": "テンプレートの、機械の種類や拠点ごとの上書き",
+   "planned": {"route":"GET /v1/delegation/templates/:id/overrides","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":128,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "overrides[].id": {"type":"string","text":"文字","required":true},
+    "overrides[].is_active": {"type":"boolean","text":"真偽","required":true},
+    "overrides[].patch": {"type":"any","text":"形の決まらない値","required":true},
+    "overrides[].scope_key": {"type":"string","text":"文字","required":true},
+    "overrides[].scope_kind": {"type":"string","enum":["platform","site"],"text":"`platform` `site`","required":true}
+   },
+   "empty": ["上書きはありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["template-overrides"]
+  },
+  {
+   "op": "delegation.portable-template",
+   "level": "read",
+   "about": "テンプレートを、ほかの Cc へ写せる形で読む",
+   "planned": {"route":"GET /v1/delegation/templates/:id/export","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":128,"required":true,"from":["{$props.id}"]}},
+   "output": {"delegation":{"type":"any","text":"形の決まらない値","required":true}},
+   "empty": [],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["template-copy"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "delegation.edit-template",
+   "level": "human",
+   "about": "委託のテンプレートを直す",
+   "planned": {"route":"PATCH /v1/delegation/templates/:id","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {
+    "title": {"type":"string","maxLength":200,"required":false,"from":["入力欄「題」"]},
+    "description": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「説明」"]},
+    "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"],"required":false,"from":["入力欄「動かす AI」"]},
+    "model": {"type":["string","null"],"maxLength":120,"required":false,"from":["入力欄「モデル」"]},
+    "default_cwd": {"type":["string","null"],"maxLength":1000,"required":false,"from":["入力欄「作業の場所」"]},
+    "project": {"type":["string","null"],"maxLength":200,"required":false,"from":["入力欄「プロジェクト」"]},
+    "category": {"type":"string","enum":["employee","freelancer","parttimer","test-qa"],"required":false,"from":["入力欄「役割」"]},
+    "sort_order": {"type":"integer","required":false,"from":["入力欄「並び順」"]},
+    "prompt_template": {"type":"string","maxLength":20000,"required":false,"from":["入力欄「頼む文」"]},
+    "emoji": {"type":"string","maxLength":8,"required":false,"from":["入力欄「絵文字」"]},
+    "is_active": {"type":"boolean","required":false,"from":["入力欄「使える」"]},
+    "call_only": {"type":"boolean","required":false,"from":["入力欄「ほかの AI から呼ぶだけにする」"]},
+    "forum_tag": {"type":"boolean","required":false,"from":["入力欄「Discord のフォーラムの投稿から始められる」"]},
+    "id": {"type":"string","maxLength":128,"required":true,"from":["{$props.template.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"not_found":"見つかりません。","invalid_body":"入れた中身の形が違います。","invalid_forum_tag":"フォーラムから始められるテンプレートは 10 個までで、値を入れる欄のある物は選べません。"},
+   "note": "入力の定義 (input_schema) と実行時の設定 (runtime_options) は、形の決まらない組なので、この入力には入れていない。",
+   "parts": ["template-form"]
+  },
+  {
+   "op": "session-talk.start",
+   "level": "human",
+   "about": "新しいセッションを起こす",
+   "planned": {"route":"POST /v1/admin/spawn-session","why":"Cc はセッションを起こさない決まりなので、各自の Nexus の側で始める。作業を頼む時は「依頼窓口」を使う。"},
+   "input": {
+    "model_tier": {"type":"string","enum":["ultra","high","medium","low"],"required":false,"from":["入力欄「モデルの水準」"]},
+    "project": {"type":"string","maxLength":100,"required":false,"from":["入力欄「プロジェクト」"]},
+    "branch": {"type":"string","maxLength":300,"required":false,"from":["入力欄「枝」"]},
+    "worktree": {"type":"boolean","required":false,"from":["入力欄「別の作業フォルダに分ける」"]},
+    "cwd": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「作業の場所」"]},
+    "prompt": {"type":"string","maxLength":20000,"required":false,"from":["入力欄「足して頼むこと」"]},
+    "mode": {"type":"string","enum":["tab","window"],"required":false,"from":["入力欄「開き方」"]},
+    "template": {"type":"string","maxLength":200,"required":false,"from":["{$props.template.call_name}"]},
+    "inject_prompt": {"type":"boolean","required":false,"from":["true"]}
+   },
+   "confirm": true,
+   "output": {"branch":{"type":["string","null"],"text":"文字 (空あり)","required":false},"cwd":{"type":["string","null"],"text":"文字 (空あり)","required":false},"run_id":{"type":"string","text":"文字","required":false}},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","invalid_body":"入れた中身の形が違います。","not_found":"見つかりません。"},
+   "note": "args はひな形の引数、options は実行時の設定で、どちらも欄の名前がひな形で決まる ({名前: 値})。宣言の画面からは渡さない。",
+   "parts": ["template-start"]
+  },
+  {
+   "op": "delegation.remove-override",
+   "level": "human",
+   "about": "上書きを 1 つ消す",
+   "planned": {"route":"DELETE /v1/delegation/templates/:id/overrides/:override_id","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":128,"required":true,"from":["{$props.id}"]},"override_id":{"type":"string","maxLength":128,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["template-overrides"]
+  },
+  {
+   "op": "delegation.put-override",
+   "level": "human",
+   "about": "上書きを保存する。同じ対象の前の上書きと入れ替える",
+   "planned": {"route":"PUT /v1/delegation/templates/:id/overrides","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {
+    "scope_kind": {"type":"string","enum":["platform","site"],"required":true,"from":["入力欄「対象」"]},
+    "scope_key": {"type":"string","maxLength":128,"required":true,"from":["入力欄「機械の種類か、拠点の ID」"]},
+    "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"],"required":false,"from":["入力欄「動かす AI」"]},
+    "model": {"type":"string","maxLength":120,"required":false,"from":["入力欄「モデル」"]},
+    "default_cwd": {"type":"string","maxLength":1000,"required":false,"from":["入力欄「作業の場所」"]},
+    "active": {"type":"string","enum":["on","off"],"required":false,"from":["入力欄「使えるか」"]},
+    "id": {"type":"string","maxLength":128,"required":true,"from":["{$props.id}"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。","invalid_body":"入れた中身の形が違います。","invalid_override":"この上書きは使えません。"},
+   "note": "Node 版は patch の組で受ける。画面の空の欄を「変えない」として送れるように、欄ごとに受ける。",
+   "parts": ["template-overrides"]
+  }
+ ],
+ "links": ["#delegation-templates","/delegation"]
+}

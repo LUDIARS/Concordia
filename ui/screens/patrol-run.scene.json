@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "patrol-run",
+  "title": "巡回の走った記録 1 件",
+  "about": "C++ 版の Cc は巡回を動かさないので、記録はありません。",
+  "state": { "id": "" },
+  "needs": [{ "part": "patrol-run-detail", "why": "なぜその話題を選んだか、届いたかを調べます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "記録の一覧へ戻る", "go": "patrol-runs" }] },
+    { "type": "text", "value": "一覧から 1 件を選んでください。", "tone": "soft", "when": { "path": "$state.id", "empty": true } },
+    { "type": "part", "part": "patrol-run-detail", "with": { "id": "{$state.id}" }, "when": { "path": "$state.id", "empty": false } }
+  ]
+}

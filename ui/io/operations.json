@@ -1,0 +1,153 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "operations",
+ "title": "運営",
+ "about": "運営エンジンが進めている仕事と、人の答えを待っている所です。答えられるのは、役割を持つ人だけです。",
+ "address": "/ui#operations",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"operation-decisions","why":"自分が答える判断を、期限の早い順に片づけます。"},{"part":"operation-runs","why":"人の手が要る所で止まっている仕事を見つけます。"}],
+ "parts": ["operation-decision","operation-decisions","operation-figures","operation-runs","operation-services"],
+ "reads": [
+  {
+   "op": "ana.decisions",
+   "level": "read",
+   "about": "答えを待っている判断",
+   "input": {},
+   "output": {
+    "decisions[].canAnswer": {"type":"boolean","text":"真偽","required":true},
+    "decisions[].command": {"type":"string","text":"文字","required":true},
+    "decisions[].expiresAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "decisions[].id": {"type":"string","text":"文字","required":true},
+    "decisions[].project": {"type":"string","text":"文字","required":true},
+    "decisions[].reason": {"type":"string","text":"文字","required":true},
+    "decisions[].request": {"type":"array","text":"並び","required":false},
+    "decisions[].request[].answerOf": {"type":"string","text":"文字","required":false},
+    "decisions[].request[].name": {"type":"string","text":"文字","required":false},
+    "decisions[].request[].readable": {"type":"boolean","text":"真偽","required":false},
+    "decisions[].request[].replyOf": {"type":"string","text":"文字","required":false},
+    "decisions[].request[].value": {"type":"string","text":"文字","required":false},
+    "decisions[].rev": {"type":"integer","text":"整数","required":true},
+    "decisions[].role": {"type":"string","text":"文字","required":true},
+    "decisions[].run": {"type":"string","text":"文字","required":true},
+    "decisions[].target": {"type":"string","text":"文字","required":false},
+    "decisions[].then": {"type":"object","text":"組","required":false},
+    "decisions[].then.allow": {"type":"string","text":"文字","required":false},
+    "decisions[].then.deny": {"type":"string","text":"文字","required":false},
+    "decisions[].then.expire": {"type":"string","text":"文字","required":false},
+    "decisions[].title": {"type":"string","text":"文字","required":true},
+    "viewer.verified": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["あなたの答えを待っている物はありません。","ありません。"],
+   "errors": {},
+   "parts": ["operation-decisions"]
+  },
+  {
+   "op": "ana.runs",
+   "level": "read",
+   "about": "運営エンジンの実行の一覧。進行中の物は、件数の上限で落ちない",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["100"]}},
+   "output": {
+    "runs[].finishedAt": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "runs[].flow": {"type":"string","text":"文字","required":true},
+    "runs[].flowSummary": {"type":"string","text":"文字","required":true},
+    "runs[].id": {"type":"string","text":"文字","required":true},
+    "runs[].needsPerson": {"type":"boolean","text":"真偽","required":true},
+    "runs[].next": {"type":"string","text":"文字","required":false},
+    "runs[].project": {"type":"string","text":"文字","required":true},
+    "runs[].stalled": {"type":"boolean","text":"真偽","required":true},
+    "runs[].stateText": {"type":"string","text":"文字","required":true},
+    "runs[].status": {
+     "type": "string",
+     "enum": ["running","waiting_person","blocked","paused","cancelling","completed","failed","cancelled","timed_out"],
+     "text": "`running` `waiting_person` `blocked` `paused` `cancelling` `completed` `failed` `cancelled` `timed_out`",
+     "required": true
+    },
+    "runs[].statusText": {"type":"string","text":"文字","required":true},
+    "runs[].title": {"type":"string","text":"文字","required":true},
+    "runs[].unsure": {"type":"boolean","text":"真偽","required":true},
+    "runs[].updatedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "runs[].why": {"type":"string","text":"文字","required":false}
+   },
+   "empty": ["止まっている物はありません。","進んでいる物はありません。","終わった物はまだありません。"],
+   "errors": {},
+   "parts": ["operation-runs"]
+  },
+  {
+   "op": "ana.metrics",
+   "level": "read",
+   "about": "実行・依頼・判断の数",
+   "input": {"sinceHours":{"type":"integer","minimum":1,"maximum":2160,"required":false,"from":["168"]}},
+   "output": {
+    "decisions.allowed": {"type":"integer","text":"整数","required":true},
+    "decisions.denied": {"type":"integer","text":"整数","required":true},
+    "decisions.expired": {"type":"integer","text":"整数","required":true},
+    "personWait.count": {"type":"integer","text":"整数","required":true},
+    "personWait.maxMs": {"type":"integer","text":"整数","required":false},
+    "personWait.medianMs": {"type":"integer","text":"整数","required":false},
+    "processing.count": {"type":"integer","text":"整数","required":true},
+    "processing.maxMs": {"type":"integer","text":"整数","required":false},
+    "processing.medianMs": {"type":"integer","text":"整数","required":false},
+    "requests.notAccepted": {"type":"integer","text":"整数","required":true},
+    "requests.queries": {"type":"integer","text":"整数","required":true},
+    "requests.reissued": {"type":"integer","text":"整数","required":true},
+    "requests.retried": {"type":"integer","text":"整数","required":true},
+    "results.cancelled": {"type":"integer","text":"整数","required":true},
+    "results.failed": {"type":"integer","text":"整数","required":true},
+    "results.succeeded": {"type":"integer","text":"整数","required":true},
+    "results.timedOut": {"type":"integer","text":"整数","required":true},
+    "runs.cancelled": {"type":"integer","text":"整数","required":true},
+    "runs.completed": {"type":"integer","text":"整数","required":true},
+    "runs.failed": {"type":"integer","text":"整数","required":true},
+    "runs.started": {"type":"integer","text":"整数","required":true},
+    "runs.timedOut": {"type":"integer","text":"整数","required":true}
+   },
+   "empty": [],
+   "errors": {},
+   "parts": ["operation-figures"]
+  },
+  {
+   "op": "ana.services",
+   "level": "read",
+   "about": "運営エンジンが頼める相手と、その機能",
+   "input": {},
+   "output": {
+    "services[].actions[].allowed": {"type":"boolean","text":"真偽","required":false},
+    "services[].actions[].needsApproval": {"type":"boolean","text":"真偽","required":false},
+    "services[].actions[].needsPerson": {"type":"boolean","text":"真偽","required":false},
+    "services[].actions[].subject": {"type":"string","text":"文字","required":false},
+    "services[].actions[].summary": {"type":"string","text":"文字","required":false},
+    "services[].actions[].version": {"type":"string","text":"文字","required":false},
+    "services[].actions[].writes": {"type":"boolean","text":"真偽","required":false},
+    "services[].allowedProjects": {"type":"array","text":"文字の並び","required":true},
+    "services[].approvedWrites": {"type":"boolean","text":"真偽","required":true},
+    "services[].note": {"type":"string","text":"文字","required":false},
+    "services[].problem": {"type":"string","text":"文字","required":false},
+    "services[].ready": {"type":"boolean","text":"真偽","required":true},
+    "services[].service": {"type":"string","text":"文字","required":true},
+    "services[].summary": {"type":"string","text":"文字","required":false}
+   },
+   "empty": ["登録した相手はありません。","許している機能はありません。"],
+   "errors": {},
+   "parts": ["operation-services"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "ana.answer",
+   "level": "human",
+   "about": "判断に答える",
+   "input": {
+    "id": {"type":"string","minLength":1,"maxLength":96,"required":true,"from":["{$props.decision.id}"]},
+    "rev": {"type":"integer","minimum":1,"maximum":1000000000,"required":true,"from":["{$props.decision.rev}"]},
+    "choice": {"type":"string","enum":["allow","deny","hold","request-cancel"],"required":true,"from":["allow","deny","hold","request-cancel"]}
+   },
+   "confirm": true,
+   "output": {"message":{"type":"string","text":"文字","required":true}},
+   "errors": {},
+   "parts": ["operation-decision"]
+  }
+ ],
+ "links": ["#operation-board","#operation-reply","#operation-run","#session-run","#workflows"]
+}

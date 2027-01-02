@@ -1,0 +1,102 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "delegation-templates",
+ "title": "委託のテンプレート",
+ "about": "AI に作業を頼む時の、決まった頼み方の一覧です。C++ 版の Cc はセッションを起こさないので、ここは動きません。各自の Nexus の側にあります。",
+ "address": "/ui#delegation-templates",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"template-list","why":"繰り返し頼む作業を、決まった頼み方で始めます。"}],
+ "parts": ["template-add","template-forum-tags","template-list"],
+ "reads": [
+  {
+   "op": "delegation.templates",
+   "level": "read",
+   "about": "委託のテンプレートの一覧。止めた物も入る",
+   "planned": {"route":"GET /v1/delegation/templates/all","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {},
+   "output": {
+    "templates[].call_name": {"type":"string","text":"文字","required":true},
+    "templates[].call_only": {"type":"boolean","text":"真偽","required":true},
+    "templates[].category": {"type":"string","enum":["employee","freelancer","parttimer","test-qa"],"text":"`employee` `freelancer` `parttimer` `test-qa`","required":true},
+    "templates[].description": {"type":"string","text":"文字","required":true},
+    "templates[].emoji": {"type":"string","text":"文字","required":true},
+    "templates[].forum_tag": {"type":"boolean","text":"真偽","required":true},
+    "templates[].id": {"type":"string","text":"文字","required":true},
+    "templates[].is_active": {"type":"boolean","text":"真偽","required":true},
+    "templates[].model": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "templates[].sort_order": {"type":"integer","text":"整数","required":true},
+    "templates[].target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"],"text":"`claude` `codex` `codex-sdk` `gemini` `agy` `grok` `gemma4-12`","required":true},
+    "templates[].title": {"type":"string","text":"文字","required":true},
+    "templates[].updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true}
+   },
+   "empty": ["当たるテンプレートはありません。"],
+   "errors": {"invalid_category":"その役割はありません。"},
+   "parts": ["template-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "delegation.duplicate-template",
+   "level": "human",
+   "about": "テンプレートの写しを作る。呼び名は重ならないように付け直す",
+   "planned": {"route":"POST /v1/delegation/templates/:id/duplicate","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":128,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {"template.title":{"type":"string","text":"文字","required":true}},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["template-list"]
+  },
+  {
+   "op": "delegation.stop-template",
+   "level": "human",
+   "about": "委託のテンプレートを使えなくする",
+   "planned": {"route":"DELETE /v1/delegation/templates/:id","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {"id":{"type":"string","maxLength":128,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["template-list"]
+  },
+  {
+   "op": "delegation.add-template",
+   "level": "human",
+   "about": "委託のテンプレートを作る。呼び名を省くと、題から付ける",
+   "planned": {"route":"POST /v1/delegation/templates","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {
+    "call_name": {"type":"string","maxLength":64,"required":false,"from":["入力欄「呼び名」"]},
+    "title": {"type":"string","maxLength":200,"required":false,"from":["入力欄「題」"]},
+    "description": {"type":"string","maxLength":2000,"required":false,"from":["入力欄「説明」"]},
+    "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"],"required":true,"from":["入力欄「動かす AI」"]},
+    "model": {"type":["string","null"],"maxLength":120,"required":false,"from":["入力欄「モデル」"]},
+    "default_cwd": {"type":["string","null"],"maxLength":1000,"required":false,"from":["入力欄「作業の場所」"]},
+    "project": {"type":["string","null"],"maxLength":200,"required":false,"from":["入力欄「プロジェクト」"]},
+    "category": {"type":"string","enum":["employee","freelancer","parttimer","test-qa"],"required":false,"from":["入力欄「役割」"]},
+    "sort_order": {"type":"integer","required":false,"from":["入力欄「並び順」"]},
+    "prompt_template": {"type":"string","maxLength":20000,"required":false,"from":["入力欄「頼む文」"]},
+    "emoji": {"type":"string","maxLength":8,"required":false,"from":["入力欄「絵文字」"]},
+    "is_active": {"type":"boolean","required":false,"from":["入力欄「使える」"]},
+    "call_only": {"type":"boolean","required":false,"from":["入力欄「ほかの AI から呼ぶだけにする」"]},
+    "forum_tag": {"type":"boolean","required":false,"from":["入力欄「Discord のフォーラムの投稿から始められる」"]}
+   },
+   "confirm": false,
+   "output": {"template.call_name":{"type":"string","text":"文字","required":true},"template.title":{"type":"string","text":"文字","required":true}},
+   "errors": {"invalid_body":"入れた中身の形が違います。","invalid_forum_tag":"フォーラムから始められるテンプレートは 10 個までで、値を入れる欄のある物は選べません。"},
+   "note": "入力の定義 (input_schema) と実行時の設定 (runtime_options) は、形の決まらない組なので、この入力には入れていない。",
+   "parts": ["template-add"]
+  },
+  {
+   "op": "delegation.sync-forum-tags",
+   "level": "human",
+   "about": "Discord のフォーラムのタグを、テンプレートに合わせる",
+   "planned": {"route":"POST /v1/delegation/forum-tags/sync","why":"Cc はセッションを起こさない決まりなので、委託のテンプレートと走行は、各自の Nexus の側にある。"},
+   "input": {},
+   "confirm": true,
+   "output": {"tags":{"type":"array","text":"文字の並び","required":true}},
+   "errors": {"discord_forum_sync_unavailable":"Discord のフォーラムにつながっていません。","discord_forum_sync_failed":"Discord のフォーラムのタグを合わせられませんでした。"},
+   "parts": ["template-forum-tags"]
+  }
+ ],
+ "links": ["#delegation-template","/delegation"]
+}

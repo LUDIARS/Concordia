@@ -1,0 +1,96 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "site-parttimers",
+  "title": "拠点 1 つの、パートタイマーの既定と例外",
+  "own": true,
+  "props": { "site": { "type": "text" } },
+  "reads": { "state": { "op": "delegation.site-defaults", "input": { "site": "{$props.site}" } } },
+  "words": {
+    "moves": { "true": "動く", "false": "動かない" },
+    "movesTone": { "true": "good", "false": "soft" },
+    "decided": { "true": "この拠点で決めた既定です。", "false": "元の既定です。" }
+  },
+  "body": [
+    {
+      "type": "text",
+      "when": { "path": "$reads.state", "empty": false },
+      "value": "この拠点では、個別に決めていない物は{$reads.state.default_active|words:moves}。{$reads.state.default_configured|words:decided}"
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$reads.state.default_active", "is": false },
+          "label": "決めていない物を動かす",
+          "op": "delegation.set-site-default",
+          "input": { "site": "{$props.site}", "is_active": true },
+          "confirm": "拠点「{$props.site}」で、個別に決めていないパートタイマーを全部動かします。",
+          "done": "変えました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.state.default_active", "is": true },
+          "label": "決めていない物を動かさない",
+          "op": "delegation.set-site-default",
+          "input": { "site": "{$props.site}", "is_active": false },
+          "confirm": "拠点「{$props.site}」で、個別に決めていないパートタイマーを全部止めます。",
+          "done": "変えました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.state.default_configured", "is": true },
+          "label": "元の既定に戻す",
+          "op": "delegation.set-site-default",
+          "input": { "site": "{$props.site}", "is_active": null },
+          "confirm": "拠点「{$props.site}」の既定を、元の「動かさない」に戻します。",
+          "done": "戻しました。"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "from": "$reads.state.templates",
+      "key": "id",
+      "empty": "パートタイマーのテンプレートはありません。",
+      "title": "{title}",
+      "badges": [
+        { "value": "{effective_active|words:moves}", "tone": "{effective_active|words:movesTone}" },
+        { "value": "この拠点だけ", "tone": "accent", "when": { "path": "exception", "empty": false } }
+      ],
+      "lines": ["呼び名 {call_name}", { "value": "テンプレートそのものが止めてあります。", "tone": "warn", "when": { "path": "template_active", "is": false } }],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "exception", "not": true },
+              "label": "この拠点で動かす",
+              "op": "delegation.set-site-template",
+              "input": { "site": "{$props.site}", "id": "{id}", "enabled": true },
+              "done": "動かすようにしました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "exception", "not": false },
+              "label": "この拠点で動かさない",
+              "op": "delegation.set-site-template",
+              "input": { "site": "{$props.site}", "id": "{id}", "enabled": false },
+              "done": "動かさないようにしました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "exception", "empty": false },
+              "label": "既定に従う",
+              "op": "delegation.set-site-template",
+              "input": { "site": "{$props.site}", "id": "{id}", "enabled": null },
+              "done": "既定に従うようにしました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "loop",
+  "title": "ループ 1 件",
+  "about": "選んだ物の、前の周と段の移りを見ます。",
+  "needs": [{ "part": "loop-rows", "why": "人を待っている物や、遅れている物を選びます。" }, { "part": "loop-detail", "why": "前の周と比べて、どこで止まっているかを見ます。" }],
+  "state": { "workflow": "", "key": "" },
+  "body": [
+    { "type": "link", "label": "ループの一覧へ戻る", "go": "loops" },
+    {
+      "type": "part",
+      "part": "loop-detail",
+      "when": { "path": "$state.key", "empty": false },
+      "with": { "workflow": "{$state.workflow}", "key": "{$state.key}" }
+    },
+    { "type": "part", "part": "loop-rows", "on": { "open": { "go": "loop", "with": { "workflow": "{$event.workflow}", "key": "{$event.key}" } } } },
+    { "type": "part", "part": "loop-paths" },
+    { "type": "part", "part": "loop-sources" }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-mute-switch",
+  "title": "Cc からのおしゃべりを止める・許す所",
+  "reads": { "state": { "op": "settings.state" } },
+  "words": { "muted": { "true": "止めている", "false": "許している" }, "tone": { "true": "warn", "false": "good" } },
+  "body": [
+    {
+      "type": "stat",
+      "label": "Cc からのおしゃべりと、走行の終わりの知らせ",
+      "value": "{$reads.state.chat_muted|words:muted}",
+      "tone": "{$reads.state.chat_muted|words:tone}"
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$reads.state.chat_muted", "is": true },
+          "label": "許す",
+          "op": "settings.set",
+          "input": { "updates": { "runtime.chat_muted": false } },
+          "screen": "/settings",
+          "confirm": "Cc がチャットに投稿するようになります。",
+          "done": "許しました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.state.chat_muted", "is": false },
+          "label": "止める",
+          "op": "settings.set",
+          "input": { "updates": { "runtime.chat_muted": true } },
+          "screen": "/settings",
+          "done": "止めました。"
+        }
+      ]
+    }
+  ]
+}

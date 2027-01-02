@@ -1,0 +1,74 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "issue-trusted-people",
+  "title": "承認なしで始めてよい人を決める所",
+  "own": true,
+  "reads": { "github": { "op": "issue-webhook.status" } },
+  "words": { "kind": { "labeler": "ラベルを付けた", "author": "Issue を出した" } },
+  "body": [
+    { "type": "text", "value": "ここにいる人が Issue を出すか、ラベルを付けると、確かめずに始めます。だれもいない時は、全部が承認待ちになります。", "tone": "soft" },
+    { "type": "text", "when": { "path": "$reads.github.trusted_actors", "empty": false }, "value": "今の人: {$reads.github.trusted_actors|join}" },
+    { "type": "text", "when": { "path": "$reads.github.trusted_actors", "empty": true }, "value": "だれもいません。全部が承認待ちになります。", "tone": "warn" },
+    {
+      "type": "table",
+      "from": "$reads.github.actors",
+      "key": "login",
+      "empty": "まだ、だれも見ていません。対象のリポジトリの Issue にラベルが付くと残ります。",
+      "columns": [
+        { "label": "人", "value": "{display_login}" },
+        { "label": "した事", "value": "{last_kind|words:kind}" },
+        { "label": "回数", "value": "{seen_count}" },
+        { "label": "最後の所", "value": "{last_repo} #{last_issue_number}" },
+        { "label": "最後の時", "value": "{last_seen_at|datetime}" }
+      ]
+    },
+    {
+      "type": "form",
+      "when": { "path": "$reads.github.actors", "empty": false },
+      "fields": [
+        {
+          "name": "updates",
+          "label": "見かけた人から選ぶ",
+          "input": "checks",
+          "value": "{$reads.github.trusted_actors}",
+          "optionsFrom": { "from": "$reads.github.actors", "value": "{login}", "label": "{display_login}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "github.trusted_actors": "{$input.updates}" } },
+        "confirm": "承認なしで始めてよい人を、次の人にします。\n{$input.updates|join}",
+        "done": "保存しました。"
+      }
+    },
+    {
+      "type": "fold",
+      "title": "今の人から外す",
+      "when": { "path": "$reads.github.trusted_actors", "empty": false },
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "updates",
+              "label": "残す人",
+              "input": "checks",
+              "value": "{$reads.github.trusted_actors}",
+              "optionsFrom": { "from": "$reads.github.trusted_actors", "value": "{value}" }
+            }
+          ],
+          "submit": {
+            "label": "保存する",
+            "op": "settings.set",
+            "input": { "updates": { "github.trusted_actors": "{$input.updates}" } },
+            "confirm": "チェックを外した人の Issue は、承認待ちになります。",
+            "done": "保存しました。"
+          }
+        }
+      ]
+    },
+    { "type": "link", "label": "見かけていない人を、今の画面で足す", "screen": "/settings" }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "desk",
+ "title": "依頼窓口",
+ "about": "ここで頼んだ作業は、台帳を通って、受け手の Nexus が始めます。",
+ "address": "/ui#desk",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"desk-submit","why":"AI に作業を頼みます。"},{"part":"desk-list","why":"頼んだ作業が、どこまで進んだかを見ます。"}],
+ "parts": ["desk-list","desk-submit","desk-submit-for"],
+ "reads": [
+  {
+   "op": "desk.list",
+   "level": "read",
+   "about": "依頼窓口の依頼 (新しい順)",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["50"]}},
+   "output": {
+    "requests[].delivery": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "requests[].id": {"type":"string","text":"文字","required":true},
+    "requests[].open_cards": {"type":"integer","text":"整数","required":true},
+    "requests[].project_code": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "requests[].routing_issue": {"type":["string","null"],"enum":["project","launch","delivery",null],"text":"`project` `launch` `delivery` (空あり)","required":true},
+    "requests[].state": {
+     "type": "string",
+     "enum": ["accepted","launching","launch_unknown","running","finished","launch_failed"],
+     "text": "`accepted` `launching` `launch_unknown` `running` `finished` `launch_failed`",
+     "required": true
+    },
+    "requests[].task_reference": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["まだ依頼はありません。"],
+   "errors": {},
+   "parts": ["desk-list","desk-submit","desk-submit-for"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "desk.submit",
+   "level": "write",
+   "about": "依頼窓口へ依頼を出す (外からの依頼として扱う)",
+   "input": {
+    "body": {"type":"string","minLength":1,"maxLength":16000,"required":true,"from":["入力欄「頼む内容」"]},
+    "provider": {"type":"string","enum":["claude","codex"],"required":false,"from":["入力欄「使う AI」"]},
+    "client_request_id": {"type":"string","minLength":1,"maxLength":100,"description":"送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す","required":true,"from":["ui-{$reads.desk.requests.0.id|or:first-request}"]}
+   },
+   "confirm": true,
+   "output": {"existing":{"type":"boolean","text":"真偽","required":true},"request.id":{"type":"string","text":"文字","required":true}},
+   "errors": {"desk_disabled":"依頼窓口は止まっています。","request_key_reused":"ほかの依頼が先に届きました。一覧が新しくなってから、もう一度送ってください。"},
+   "parts": ["desk-submit"]
+  },
+  {
+   "op": "desk.submit-for",
+   "level": "human",
+   "about": "対象のプロジェクトを決めて、依頼窓口へ依頼を出す",
+   "input": {
+    "project": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「対象のプロジェクトの略号か名前」"]},
+    "body": {"type":"string","minLength":1,"maxLength":16000,"required":true,"from":["入力欄「頼む内容」"]},
+    "provider": {"type":"string","enum":["claude","codex"],"required":false,"from":["入力欄「使う AI」"]},
+    "client_request_id": {"type":"string","minLength":1,"maxLength":100,"description":"送り直しても 1 度だけにするための ID。結果が分からないときは同じ ID で送り直す","required":true,"from":["ui-{$reads.desk.requests.0.id|or:first-request}"]}
+   },
+   "confirm": true,
+   "output": {"existing":{"type":"boolean","text":"真偽","required":true},"request.id":{"type":"string","text":"文字","required":true}},
+   "errors": {"desk_disabled":"依頼窓口は止まっています。","request_key_reused":"ほかの依頼が先に届きました。一覧が新しくなってから、もう一度送ってください。"},
+   "parts": ["desk-submit-for"]
+  }
+ ],
+ "links": ["#chores","#desk-request"]
+}

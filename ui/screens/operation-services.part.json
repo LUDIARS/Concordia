@@ -1,0 +1,50 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "operation-services",
+  "title": "運営エンジンが頼める相手",
+  "own": true,
+  "reads": { "to": { "op": "ana.services" } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.to.services",
+      "key": "service",
+      "empty": "登録した相手はありません。",
+      "badges": [
+        { "value": "使える", "tone": "good", "when": [{ "path": "ready", "is": true }, { "path": "note", "empty": true }] },
+        { "value": "使えない", "tone": "warn", "when": { "any": [{ "path": "ready", "is": false }, { "path": "note", "empty": false }] } },
+        { "value": "書き込みを許している", "when": { "path": "approvedWrites", "is": true } }
+      ],
+      "lines": [
+        { "value": "{summary}", "tone": "plain", "when": { "path": "summary", "empty": false } },
+        { "value": "{note}", "tone": "warn", "when": { "path": "note", "empty": false } },
+        { "value": "{problem}", "tone": "bad", "when": { "path": "problem", "empty": false } },
+        "頼めるプロジェクト {allowedProjects|join}"
+      ],
+      "body": [
+        {
+          "type": "fold",
+          "title": "許している機能",
+          "body": [
+            {
+              "type": "list",
+              "from": "actions",
+              "key": "subject",
+              "where": { "path": "allowed", "is": true },
+              "empty": "許している機能はありません。",
+              "badges": [
+                { "value": "書き込む", "tone": "warn", "when": { "path": "writes", "is": true } },
+                { "value": "本人の操作が要る", "when": { "path": "needsPerson", "is": true } },
+                { "value": "人の許可が要る", "when": { "path": "needsApproval", "is": true } }
+              ],
+              "lines": ["{subject}、版 {version}"],
+              "title": "{summary}"
+            }
+          ]
+        }
+      ],
+      "title": "{service}"
+    }
+  ]
+}

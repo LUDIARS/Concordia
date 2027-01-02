@@ -1,0 +1,22 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "usage-by-org",
+  "title": "本社と拠点ごとの使用量",
+  "reads": { "usage": { "op": "usage.overview" } },
+  "body": [
+    {
+      "type": "grid",
+      "columns": 2,
+      "body": [
+        { "type": "part", "part": "usage-org-table", "with": { "title": "今日", "report": "{$reads.usage.windows.daily}" } },
+        {
+          "type": "part",
+          "when": { "path": "$reads.usage.windows", "empty": false },
+          "part": "usage-org-table",
+          "with": { "title": "直近 7 日", "report": "{$reads.usage.windows.weekly}" }
+        }
+      ]
+    }
+  ]
+}

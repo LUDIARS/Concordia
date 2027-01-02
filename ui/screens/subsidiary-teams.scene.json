@@ -1,0 +1,43 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "subsidiary-teams",
+  "title": "子会社のチーム",
+  "needs": [
+    { "part": "subsidiary-title", "why": "どの子会社を見ているかを確かめます。" },
+    { "part": "subsidiary-team-list", "why": "子会社のチームと、既定のチームを見ます。" },
+    { "part": "team-create", "why": "子会社のチームを作ります。" }
+  ],
+  "own": true,
+  "state": { "id": "" },
+  "body": [
+    { "type": "link", "label": "一覧へ戻る", "go": "subsidiaries" },
+    { "type": "text", "when": { "path": "$state.id", "empty": true }, "value": "一覧から選んでください。" },
+    { "type": "part", "when": { "path": "$state.id", "empty": false }, "part": "subsidiary-title", "with": { "id": "{$state.id}" } },
+    {
+      "type": "row",
+      "when": { "path": "$state.id", "empty": false },
+      "body": [
+        { "type": "link", "label": "基本の設定", "go": "subsidiary", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "委託", "go": "subsidiary-tasks", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "依頼と止めた人", "go": "subsidiary-people", "with": { "id": "{$state.id}" } },
+        { "type": "link", "label": "知らせと、見せるサービス", "go": "subsidiary-notices", "with": { "id": "{$state.id}" } }
+      ]
+    },
+    {
+      "type": "part",
+      "when": { "path": "$state.id", "empty": false },
+      "part": "subsidiary-team-list",
+      "with": { "id": "{$state.id}" },
+      "on": { "open": { "go": "team-settings", "with": { "id": "{$event.id}", "company": "{$state.id}" } } }
+    },
+    {
+      "type": "part",
+      "when": { "path": "$state.id", "empty": false },
+      "part": "team-create",
+      "with": { "company": "{$state.id}" },
+      "on": { "made": { "go": "team-settings", "with": { "id": "{$event.id}", "company": "{$state.id}" } } }
+    },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/subsidiaries" }] }
+  ]
+}

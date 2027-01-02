@@ -1,0 +1,101 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "inbox-list",
+  "title": "人の答えを待っている物の一覧",
+  "about": "ここでは答えない。答える画面へ移る",
+  "reads": { "inbox": { "op": "inbox.list" } },
+  "state": { "snoozed": "false" },
+  "words": {
+    "inboxKind": {
+      "design-plan-approval": "設計の承認待ち",
+      "ask-card": "質問",
+      "inquiry-ask-human": "判断待ち",
+      "director-blocked": "工程が止まっている",
+      "confirm-pending": "確認待ち"
+    }
+  },
+  "body": [
+    { "type": "filter", "state": "snoozed", "label": "隠した物", "all": "隠した物も出す", "options": [{ "value": "false", "label": "隠した物を除く" }] },
+    {
+      "type": "list",
+      "from": "$reads.inbox.items",
+      "key": "key",
+      "where": { "path": "snoozed", "is": "{$state.snoozed}" },
+      "sort": [{ "by": "raised_at" }],
+      "empty": "未回答はありません。",
+      "badges": [
+        { "value": "{kind|words:inboxKind}", "tone": "accent" },
+        { "value": "見た", "tone": "soft", "when": { "path": "read_at", "empty": false } },
+        { "value": "隠している", "tone": "soft", "when": { "path": "snoozed", "is": true } }
+      ],
+      "lines": [
+        "{raised_at|ago}前から",
+        { "value": "{repo_origin} の PR {pr_number}", "when": { "path": "pr_number", "empty": false } },
+        { "value": "{repo_origin}", "when": [{ "path": "repo_origin", "empty": false }, { "path": "pr_number", "empty": true }] },
+        { "value": "{snoozed_until|datetime} まで隠す", "when": { "path": "snoozed", "is": true } }
+      ],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "when": { "path": "session_id", "empty": false }, "label": "セッションで答える", "screen": "/sessions/{session_id}" },
+            {
+              "type": "link",
+              "when": [{ "path": "session_id", "empty": true }, { "path": "pr_number", "empty": false }],
+              "label": "PR の画面で答える",
+              "screen": "/prs"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "value": "答える画面がまだありません。",
+          "tone": "soft",
+          "when": [{ "path": "session_id", "empty": true }, { "path": "pr_number", "empty": true }]
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "read_at", "empty": true },
+              "label": "見た印を付ける",
+              "op": "inbox.read",
+              "input": { "key": "{key}", "read": true },
+              "done": "印を付けました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "read_at", "empty": false },
+              "label": "見ていない物に戻す",
+              "op": "inbox.read",
+              "input": { "key": "{key}", "read": false },
+              "done": "戻しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "snoozed", "is": true },
+              "label": "すぐに出す",
+              "op": "inbox.snooze",
+              "input": { "key": "{key}", "until": null },
+              "done": "出しました。"
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "後で見る",
+          "body": [
+            {
+              "type": "form",
+              "fields": [{ "name": "until", "label": "いつまで隠すか", "input": "datetime", "required": true }],
+              "submit": { "label": "隠す", "op": "inbox.snooze", "input": { "key": "{key}" }, "done": "隠しました。" }
+            }
+          ]
+        }
+      ],
+      "title": "{summary}"
+    }
+  ]
+}

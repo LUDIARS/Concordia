@@ -1,0 +1,723 @@
+{
+ "format": "ludiars-ui/1",
+ "kind": "operations",
+ "name": "concordia",
+ "contract": "cc-front/1",
+ "operations": {
+  "inbox.list": {"level":"read","about":"人の答えを待っている物の一覧 (質問、判断待ち、止まった工程、承認待ち)","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "inbox.read": {
+   "level": "write",
+   "about": "未回答の 1 件に、自分が見た印を付ける、外す",
+   "input": {"type":"object","additionalProperties":false,"properties":{"key":{"type":"string","maxLength":500},"read":{"type":"boolean"}},"required":["key","read"]}
+  },
+  "inbox.snooze": {
+   "level": "write",
+   "about": "未回答の 1 件を、決めた時刻まで隠す。時刻を null にすると、すぐ戻す",
+   "input": {"type":"object","additionalProperties":false,"properties":{"key":{"type":"string","maxLength":500},"until":{"type":["string","null"]}},"required":["key","until"]}
+  },
+  "machines.load": {"level":"read","about":"機械 1 台の CPU とメモリ、走行ごとのメモリ、多く使っているプログラム","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "sessions.stop": {"level":"human","about":"走行 1 つを、すぐに止める","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "usage.quotas": {"level":"read","about":"AI ごとの、1 週間の残り","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "chores.list": {"level":"read","about":"前に頼んだ雑務と、その結果","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "chores.choose": {
+   "level": "human",
+   "about": "終わった雑務を確かめた印にするか、続きを始める",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200},"action":{"type":"string","enum":["ok","continue"]}},"required":["id","action"]}
+  },
+  "teams.numbers": {"level":"read","about":"チームごとの、目標・進行中の目標・動いているセッション・今日の使用量の数","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "teams.cost": {
+   "level": "read",
+   "about": "チームの使用量の移り変わり。1 時間ごと、7 日分",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"since":{"type":"integer","description":"時刻 (秒)"},"bucket":{"type":"integer"}},"required":["id"]}
+  },
+  "teams.sessions": {"level":"read","about":"チームのセッション","input":{"type":"object","additionalProperties":false,"properties":{"team_id":{"type":"string"},"limit":{"type":"integer"}},"required":["team_id"]}},
+  "subsidiaries.start": {"level":"human","about":"子会社の Bot を起こす","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}},"required":["id"]}},
+  "subsidiaries.stop": {"level":"human","about":"子会社の Bot を止める","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}},"required":["id"]}},
+  "subsidiaries.restart": {"level":"human","about":"子会社の Bot を起こし直す","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}},"required":["id"]}},
+  "subsidiaries.task-templates": {"level":"read","about":"写しの元にできる委託のテンプレート","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "subsidiaries.copy-task": {
+   "level": "human",
+   "about": "委託のテンプレートを、子会社の物として写す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"id":{"type":"string"},"call_name":{"type":"string","maxLength":200},"as_call_name":{"type":"string","maxLength":200},"is_default":{"type":"boolean"}},
+    "required": ["id","call_name"]
+   }
+  },
+  "subsidiaries.put-task": {
+   "level": "human",
+   "about": "子会社の委託を足す・書き直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type":"string"},
+     "call_name": {"type":"string","maxLength":200},
+     "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"]},
+     "title": {"type":"string","maxLength":200},
+     "description": {"type":"string","maxLength":2000},
+     "model": {"type":"string","maxLength":200},
+     "prompt_template": {"type":"string","maxLength":50000},
+     "default_cwd": {"type":"string","maxLength":1000},
+     "project": {"type":"string","maxLength":120},
+     "emoji": {"type":"string","maxLength":20}
+    },
+    "required": ["id","call_name","target_provider"]
+   }
+  },
+  "subsidiaries.set-default-task": {
+   "level": "human",
+   "about": "子会社の既定の委託を決める",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"call_name":{"type":"string","maxLength":200}},"required":["id","call_name"]}
+  },
+  "subsidiaries.remove-task": {
+   "level": "human",
+   "about": "子会社の委託を消す",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"call_name":{"type":"string","maxLength":200}},"required":["id","call_name"]}
+  },
+  "budget.companies": {"level":"human","about":"会社ごとの AI の上限と使った分","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "budget.set-company": {
+   "level": "human",
+   "about": "会社の上限と、その会社の人の既定を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "company_id": {"type":"string"},
+     "day": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]},
+     "month": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]},
+     "session": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]},
+     "verified_person": {
+      "type": "object",
+      "properties": {
+       "day": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]},
+       "month": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]}
+      },
+      "required": ["day","month"]
+     },
+     "newcomer_person": {
+      "type": "object",
+      "properties": {
+       "day": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]},
+       "month": {"type":"object","properties":{"usd":{"type":["number","null"]},"turns":{"type":["integer","null"]}},"required":["usd","turns"]}
+      },
+      "required": ["day","month"]
+     },
+     "max_sessions": {"type":["integer","null"]},
+     "max_sessions_per_person": {"type":["integer","null"]},
+     "max_new_requesters_per_day": {"type":["integer","null"]},
+     "reason": {"type":"string","maxLength":500}
+    },
+    "required": ["company_id","day","month","session","verified_person","newcomer_person"]
+   }
+  },
+  "budget.people": {
+   "level": "human",
+   "about": "依頼者ごとの AI の上限と使った分",
+   "input": {"type":"object","additionalProperties":false,"properties":{"company_id":{"type":"string"},"limit":{"type":"integer"},"offset":{"type":"integer"}}}
+  },
+  "budget.find-person": {
+   "level": "human",
+   "about": "Discord か Slack の ID で依頼者を探す。ID はどこにも残さない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"platform":{"type":"string","enum":["discord","slack"]},"requester_id":{"type":"string","maxLength":64}},
+    "required": ["platform","requester_id"]
+   }
+  },
+  "budget.set-person": {
+   "level": "human",
+   "about": "依頼者の上書きの上限・確認済みの印・表示名を変える。override は {day, month, session} か空で、中はどれも {usd, turns}",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"id":{"type":"string"},"override":{},"verified":{"type":"boolean"},"display_name":{"type":"string","maxLength":100},"reason":{"type":"string","maxLength":500}},
+    "required": ["id"]
+   }
+  },
+  "budget.merge-people": {
+   "level": "human",
+   "about": "同じ人の 2 つの行を 1 つにまとめる",
+   "input": {"type":"object","additionalProperties":false,"properties":{"from":{"type":"string"},"into":{"type":"string"},"reason":{"type":"string","maxLength":500}},"required":["from","into"]}
+  },
+  "budget.person-links": {"level":"human","about":"依頼者にひも付いた入口と鍵の版。ID は出ない","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}},"required":["id"]}},
+  "budget.split-link": {
+   "level": "human",
+   "about": "ひも付けを 1 つ、新しい行へ分ける",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"},"link_id":{"type":"string"},"reason":{"type":"string","maxLength":500}},"required":["id","link_id"]}
+  },
+  "budget.keys": {"level":"human","about":"依頼者の ID を隠す鍵の版の一覧。鍵の値は出ない","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "budget.set-key": {
+   "level": "human",
+   "about": "鍵の版の状態を変える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"version":{"type":"integer"},"state":{"type":"string","enum":["active","retiring","retired","leaked"]},"reason":{"type":"string","maxLength":500},"force":{"type":"boolean"}},
+    "required": ["version","state"]
+   }
+  },
+  "reports.list": {"level":"read","about":"セッションごとの日報の一覧 (新しい順)","input":{"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer"}}}},
+  "reports.get": {"level":"read","about":"日報 1 件の全文","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "reports.remove": {"level":"human","about":"日報を 1 件消す","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "usage.limits": {"level":"read","about":"提供元ごとの利用制限の、使った割合の時系列","input":{"type":"object","additionalProperties":false,"properties":{"since":{"type":"integer"}}}},
+  "usage.by-service": {"level":"read","about":"ほかのサービスが送った AI の費用の集計","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "usage.by-team": {
+   "level": "read",
+   "about": "チームの使用量の時系列",
+   "input": {"type":"object","additionalProperties":false,"properties":{"team_id":{"type":"string","maxLength":100},"bucket":{"type":"integer"}},"required":["team_id"]}
+  },
+  "agent-instructions.history": {
+   "level": "read",
+   "about": "外部エージェントへ出した指令と、受領と回答 (新しい順)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"agent":{"type":"string","enum":["dots","duet","muse","grok","gemini"]},"status":{"type":"string","enum":["pending","acked","done","failed"]},"limit":{"type":"integer"}}
+   }
+  },
+  "delegation.templates": {
+   "level": "read",
+   "about": "委託のテンプレートの一覧。止めた物も入る",
+   "input": {"type":"object","additionalProperties":false,"properties":{"category":{"type":"string","enum":["employee","freelancer","parttimer","test-qa"]}}}
+  },
+  "delegation.template": {"level":"read","about":"委託のテンプレート 1 件","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":128}},"required":["id"]}},
+  "delegation.add-template": {
+   "level": "human",
+   "about": "委託のテンプレートを作る。呼び名を省くと、題から付ける",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "call_name": {"type":"string","maxLength":64},
+     "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"]},
+     "title": {"type":"string","maxLength":200},
+     "description": {"type":"string","maxLength":2000},
+     "model": {"type":["string","null"],"maxLength":120},
+     "prompt_template": {"type":"string","maxLength":20000},
+     "default_cwd": {"type":["string","null"],"maxLength":1000},
+     "project": {"type":["string","null"],"maxLength":200},
+     "is_active": {"type":"boolean"},
+     "emoji": {"type":"string","maxLength":8},
+     "call_only": {"type":"boolean"},
+     "forum_tag": {"type":"boolean"},
+     "category": {"type":"string","enum":["employee","freelancer","parttimer","test-qa"]},
+     "sort_order": {"type":"integer"}
+    },
+    "required": ["target_provider"]
+   }
+  },
+  "delegation.edit-template": {
+   "level": "human",
+   "about": "委託のテンプレートを直す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type":"string","maxLength":128},
+     "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"]},
+     "title": {"type":"string","maxLength":200},
+     "description": {"type":"string","maxLength":2000},
+     "model": {"type":["string","null"],"maxLength":120},
+     "prompt_template": {"type":"string","maxLength":20000},
+     "default_cwd": {"type":["string","null"],"maxLength":1000},
+     "project": {"type":["string","null"],"maxLength":200},
+     "is_active": {"type":"boolean"},
+     "emoji": {"type":"string","maxLength":8},
+     "call_only": {"type":"boolean"},
+     "forum_tag": {"type":"boolean"},
+     "category": {"type":"string","enum":["employee","freelancer","parttimer","test-qa"]},
+     "sort_order": {"type":"integer"}
+    },
+    "required": ["id"]
+   }
+  },
+  "delegation.duplicate-template": {"level":"human","about":"テンプレートの写しを作る。呼び名は重ならないように付け直す","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":128}},"required":["id"]}},
+  "delegation.stop-template": {"level":"human","about":"委託のテンプレートを使えなくする","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":128}},"required":["id"]}},
+  "delegation.portable-template": {"level":"read","about":"テンプレートを、ほかの Cc へ写せる形で読む","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":128}},"required":["id"]}},
+  "delegation.sync-forum-tags": {"level":"human","about":"Discord のフォーラムのタグを、テンプレートに合わせる","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "delegation.overrides": {"level":"read","about":"テンプレートの、機械の種類や拠点ごとの上書き","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":128}},"required":["id"]}},
+  "delegation.put-override": {
+   "level": "human",
+   "about": "上書きを保存する。同じ対象の前の上書きと入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type":"string","maxLength":128},
+     "scope_kind": {"type":"string","enum":["platform","site"]},
+     "scope_key": {"type":"string","maxLength":128},
+     "target_provider": {"type":"string","enum":["claude","codex","codex-sdk","gemini","agy","grok","gemma4-12"]},
+     "model": {"type":"string","maxLength":120},
+     "default_cwd": {"type":"string","maxLength":1000},
+     "active": {"type":"string","enum":["on","off"]}
+    },
+    "required": ["id","scope_kind","scope_key"]
+   }
+  },
+  "delegation.remove-override": {
+   "level": "human",
+   "about": "上書きを 1 つ消す",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":128},"override_id":{"type":"string","maxLength":128}},"required":["id","override_id"]}
+  },
+  "delegation.runs": {
+   "level": "read",
+   "about": "委託の走行 (新しい順)",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"limit":{"type":"integer"},"status":{"type":"string","enum":["queued","pending","spawned","spawn_failed","running","completed","failed"]}}
+   }
+  },
+  "delegation.queue": {"level":"read","about":"同時に動かす数と、待っている数","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "delegation.set-queue": {"level":"human","about":"同時に動かす数の上限を変える。0 で上限なし","input":{"type":"object","additionalProperties":false,"properties":{"max_concurrency":{"type":"integer"}},"required":["max_concurrency"]}},
+  "delegation.site-defaults": {"level":"read","about":"拠点ごとの、パートタイマーを動かすかの既定と例外","input":{"type":"object","additionalProperties":false,"properties":{"site":{"type":"string","maxLength":64}},"required":["site"]}},
+  "delegation.set-site-default": {
+   "level": "human",
+   "about": "拠点の既定を変える。null で組み込みの既定に戻す",
+   "input": {"type":"object","additionalProperties":false,"properties":{"site":{"type":"string","maxLength":64},"is_active":{"type":["boolean","null"]}},"required":["site","is_active"]}
+  },
+  "delegation.set-site-template": {
+   "level": "human",
+   "about": "その拠点だけの例外を決める。null で既定に従う",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"site":{"type":"string","maxLength":64},"id":{"type":"string","maxLength":128},"enabled":{"type":["boolean","null"]}},
+    "required": ["site","id","enabled"]
+   }
+  },
+  "cloud.targets": {"level":"read","about":"その作業から使えるクラウドの環境","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "cloud.runs": {"level":"read","about":"その作業からクラウドへ出した仕事","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "cloud.start": {
+   "level": "human",
+   "about": "クラウドへ仕事を出す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {"type":"string","maxLength":200},
+     "targetId": {"type":"string","maxLength":100},
+     "taskReference": {"type":"string","maxLength":200},
+     "instruction": {"type":"string","maxLength":12000},
+     "computeReason": {"type":"string","maxLength":1000},
+     "llmReason": {"type":"string","maxLength":1000},
+     "gpuRequired": {"type":"boolean"}
+    },
+    "required": ["session_id","targetId","taskReference","instruction","computeReason","llmReason"]
+   }
+  },
+  "cloud.collect": {
+   "level": "human",
+   "about": "成果物を回収する",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100}},"required":["session_id","id"]}
+  },
+  "cloud.reconcile": {
+   "level": "human",
+   "about": "届いたか分からない依頼を、提供元の作業と照らす。送り直しはしない",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100},"remoteId":{"type":"string","maxLength":206}},
+    "required": ["session_id","id"]
+   }
+  },
+  "cloud-batches.list": {
+   "level": "read",
+   "about": "まとめて出した仕事の一覧",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"limit":{"type":"integer"}},"required":["session_id"]}
+  },
+  "cloud-batches.stop": {
+   "level": "human",
+   "about": "まとめて出した仕事の、残りを出すのを止める",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":90}},"required":["session_id","id"]}
+  },
+  "cloud-colab.targets": {"level":"read","about":"登録してある Colab の実行先","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "cloud-colab.runs": {
+   "level": "read",
+   "about": "Colab で動かした仕事",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"refresh_site":{"type":"string","enum":["1"]}},"required":["session_id"]}
+  },
+  "cloud-colab.start": {
+   "level": "human",
+   "about": "本人が同席して、Colab で動かす",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {"type":"string","maxLength":200},
+     "targetId": {"type":"string","maxLength":100},
+     "taskReference": {"type":"string","maxLength":200},
+     "seconds": {"type":"integer"},
+     "ownerApproved": {"type":"boolean"},
+     "evidence": {
+      "type": "object",
+      "properties": {"code":{"type":"string","enum":["public"]},"data":{"type":"string","enum":["non_confidential"]},"destination":{"type":"string","maxLength":100}},
+      "required": ["code","data","destination"]
+     }
+    },
+    "required": ["session_id","targetId","taskReference","seconds","ownerApproved","evidence"]
+   }
+  },
+  "cloud-colab.stop": {
+   "level": "human",
+   "about": "Colab の実行を止めるように頼む",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100}},"required":["session_id","id"]}
+  },
+  "cloud-colab.collect": {
+   "level": "human",
+   "about": "Colab の成果を確かめる",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100}},"required":["session_id","id"]}
+  },
+  "cloud-colab.quality": {
+   "level": "human",
+   "about": "Colab の成果を、合格か不合格に決める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100},"quality":{"type":"string","enum":["accepted","rejected"]}},
+    "required": ["session_id","id","quality"]
+   }
+  },
+  "cloud-aws.targets": {"level":"read","about":"AWS の実行先と、動かせる物","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "cloud-aws.proposals": {"level":"read","about":"道具が出した、AWS の開始の案","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "cloud-aws.runs": {"level":"read","about":"AWS で動かした仕事","input":{"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200}},"required":["session_id"]}},
+  "cloud-aws.start": {
+   "level": "human",
+   "about": "AWS で動かす",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "session_id": {"type":"string","maxLength":200},
+     "targetId": {"type":"string","maxLength":100},
+     "runner": {"type":"string","maxLength":100},
+     "taskReference": {"type":"string","maxLength":200},
+     "seconds": {"type":"integer"},
+     "ownerApproved": {"type":"boolean"},
+     "evidence": {
+      "type": "object",
+      "properties": {"code":{"type":"string","enum":["public"]},"data":{"type":"string","enum":["non_confidential"]},"destination":{"type":"string","maxLength":100}},
+      "required": ["code","data","destination"]
+     }
+    },
+    "required": ["session_id","targetId","runner","taskReference","seconds","ownerApproved","evidence"]
+   }
+  },
+  "cloud-aws.accept": {
+   "level": "human",
+   "about": "道具が出した開始の案を認めて、AWS で動かす",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"session_id":{"type":"string","maxLength":200},"proposalId":{"type":"string","maxLength":100},"ownerApproved":{"type":"boolean"}},
+    "required": ["session_id","proposalId","ownerApproved"]
+   }
+  },
+  "cloud-aws.stop": {
+   "level": "human",
+   "about": "AWS の実行を止めるように頼む",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100}},"required":["session_id","id"]}
+  },
+  "cloud-aws.collect": {
+   "level": "human",
+   "about": "Drive に置いた成果を確かめる",
+   "input": {"type":"object","additionalProperties":false,"properties":{"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100}},"required":["session_id","id"]}
+  },
+  "cloud-aws.quality": {
+   "level": "human",
+   "about": "AWS の成果を、合格か不合格に決める",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"session_id":{"type":"string","maxLength":200},"id":{"type":"string","maxLength":100},"quality":{"type":"string","enum":["accepted","rejected"]}},
+    "required": ["session_id","id","quality"]
+   }
+  },
+  "models.list": {"level":"read","about":"委託と走行で選べるモデルの一覧。all=1 は選べない物も","input":{"type":"object","additionalProperties":false,"properties":{"all":{"type":"string","enum":["1"]}}}},
+  "models.create": {
+   "level": "human",
+   "about": "モデルを足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "model_id": {"type":"string","maxLength":120},
+     "label": {"type":"string","maxLength":120},
+     "provider": {"type":"string","enum":["any","claude","codex","gemini","grok","gemma4-12"]},
+     "sort_order": {"type":"integer"}
+    },
+    "required": ["model_id","provider"]
+   }
+  },
+  "models.update": {
+   "level": "human",
+   "about": "モデルを選べる・選べないを変える",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":100},"is_active":{"type":"boolean"}},"required":["id","is_active"]}
+  },
+  "models.remove": {"level":"human","about":"モデルを消す","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":100}},"required":["id"]}},
+  "cost-budget.status": {"level":"read","about":"今日使ったトークンと 1 日の上限、止めているか","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "jobs.set-template": {
+   "level": "human",
+   "about": "定時ジョブが始める委託の型を替える。null は初めの型に戻す",
+   "input": {"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","maxLength":100},"call_name":{"type":["string","null"],"maxLength":200}},"required":["name","call_name"]}
+  },
+  "web-hosts.list": {"level":"read","about":"開発用の画面を開いてよいホスト名","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "web-hosts.set": {
+   "level": "human",
+   "about": "開発用の画面を開いてよいホスト名を入れ替える",
+   "input": {"type":"object","additionalProperties":false,"properties":{"allowed_hosts":{"type":"array","items":{"type":"string"}}},"required":["allowed_hosts"]}
+  },
+  "patrol.sources": {"level":"read","about":"巡回の素材を取る所と、使えるか","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "patrol.knowledge": {"level":"read","about":"巡回が使う知識の取り込みの様子","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "patrol.refresh-knowledge": {
+   "level": "human",
+   "about": "巡回が使う知識を取り直す。kinds を省くと全部",
+   "input": {"type":"object","additionalProperties":false,"properties":{"kinds":{"type":"array","items":{"type":"string","enum":["ludiars","revisor","notion"]}}}}
+  },
+  "patrol.preview": {"level":"human","about":"巡回のルールを、投稿せずに試す","input":{"type":"object","additionalProperties":false,"properties":{"rule_id":{"type":"string","maxLength":64}},"required":["rule_id"]}},
+  "patrol.create": {
+   "level": "human",
+   "about": "巡回のルールを足す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type":"string","maxLength":64},
+     "description": {"type":["string","null"],"maxLength":1000},
+     "subsidiary_id": {"type":["string","null"],"maxLength":64},
+     "trigger_type": {"type":"string","enum":["tick","event"]},
+     "tick_sec": {"type":["integer","null"]},
+     "target": {"type":"string","enum":["chitchat","報告","ぼやき"]},
+     "instructions": {"type":"string","maxLength":4000},
+     "source_ids": {"type":"array","items":{"type":"string"}},
+     "discord_channel": {"type":["string","null"],"maxLength":300},
+     "scope_key": {"type":"string","enum":["hq","public"]},
+     "genres": {"type":"string","maxLength":1000},
+     "service_codes": {"type":"string","maxLength":1000},
+     "renderer": {"type":"string","enum":["oneshot","template"]},
+     "quiet": {"type":"string","enum":["inherit","none","set"]},
+     "quiet_start": {"type":"string","maxLength":5},
+     "quiet_end": {"type":"string","maxLength":5},
+     "root_limit_per_day": {"type":["integer","null"]},
+     "llm_limit_per_day": {"type":"integer"},
+     "reaction_threshold": {"type":"integer"},
+     "later_message_threshold": {"type":"integer"},
+     "max_replies": {"type":"integer"}
+    },
+    "required": ["id","trigger_type","target","instructions","scope_key","renderer","quiet","llm_limit_per_day","reaction_threshold","later_message_threshold","max_replies"]
+   }
+  },
+  "patrol.edit": {
+   "level": "human",
+   "about": "巡回のルールを直す。新しい版になる",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type":"string","maxLength":64},
+     "expected_revision": {"type":"integer"},
+     "description": {"type":["string","null"],"maxLength":1000},
+     "subsidiary_id": {"type":["string","null"],"maxLength":64},
+     "trigger_type": {"type":"string","enum":["tick","event"]},
+     "tick_sec": {"type":["integer","null"]},
+     "target": {"type":"string","enum":["chitchat","報告","ぼやき"]},
+     "instructions": {"type":"string","maxLength":4000},
+     "source_ids": {"type":"array","items":{"type":"string"}},
+     "discord_channel": {"type":["string","null"],"maxLength":300},
+     "scope_key": {"type":"string","enum":["hq","public"]},
+     "genres": {"type":"string","maxLength":1000},
+     "service_codes": {"type":"string","maxLength":1000},
+     "renderer": {"type":"string","enum":["oneshot","template"]},
+     "quiet": {"type":"string","enum":["inherit","none","set"]},
+     "quiet_start": {"type":"string","maxLength":5},
+     "quiet_end": {"type":"string","maxLength":5},
+     "root_limit_per_day": {"type":["integer","null"]},
+     "llm_limit_per_day": {"type":"integer"},
+     "reaction_threshold": {"type":"integer"},
+     "later_message_threshold": {"type":"integer"},
+     "max_replies": {"type":"integer"}
+    },
+    "required": ["id","expected_revision","trigger_type","target","instructions","scope_key","renderer","quiet","llm_limit_per_day","reaction_threshold","later_message_threshold","max_replies"]
+   }
+  },
+  "patrol.runs": {
+   "level": "read",
+   "about": "巡回の走った記録。新しい順で、next_cursor を渡すと続き",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "rule_id": {"type":"string","maxLength":64},
+     "status": {"type":"string","enum":["claimed","material_selected","rendering","rendered","delivery_pending","delivered","delivery_unknown","skipped","failed"]},
+     "cursor": {"type":"string","maxLength":200},
+     "limit": {"type":"integer"}
+    }
+   }
+  },
+  "patrol.run": {"level":"read","about":"巡回の走った記録 1 件","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":100}},"required":["id"]}},
+  "patrol.learning": {"level":"read","about":"巡回のルールが、会話から学んだ記録","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":64}},"required":["id"]}},
+  "patrol.defaults": {"level":"read","about":"子会社の、巡回の初めの決まり","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":64}},"required":["id"]}},
+  "patrol.set-defaults": {
+   "level": "human",
+   "about": "子会社の、巡回の初めの決まりを変える。全部を入れ替える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type":"string","maxLength":64},
+     "paused": {"type":"boolean"},
+     "quiet": {"type":"string","enum":["none","set"]},
+     "quiet_start": {"type":"string","maxLength":5},
+     "quiet_end": {"type":"string","maxLength":5},
+     "root_limit_per_day": {"type":["integer","null"]},
+     "discord_channel_id": {"type":["string","null"],"maxLength":30},
+     "persona_hint": {"type":["string","null"],"maxLength":80},
+     "topic_keywords": {"type":"string","maxLength":2000}
+    },
+    "required": ["id","quiet"]
+   }
+  },
+  "session-talk.list": {"level":"read","about":"会話のあるセッションの一覧。動いている物と途絶えた物","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "session-talk.get": {"level":"read","about":"セッション 1 件の様子と、進み具合、答えを待つ質問、出来事","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.messages": {"level":"read","about":"セッションの会話","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200},"after":{"type":"integer"}},"required":["id"]}},
+  "session-talk.attachments": {"level":"read","about":"会話に付いたファイルの一覧","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.file": {
+   "level": "read",
+   "about": "会話に付いたファイル 1 つの中身",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"id":{"type":"string","maxLength":200},"message":{"type":"string","maxLength":20},"index":{"type":"string","maxLength":2}},
+    "required": ["id","message","index"]
+   }
+  },
+  "session-talk.read": {"level":"write","about":"会話を、いちばん新しい所まで読んだ事にする","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.send": {
+   "level": "human",
+   "about": "セッションへ文を送る",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200},"text":{"type":"string","maxLength":4000}},"required":["id","text"]}
+  },
+  "session-talk.enter": {"level":"human","about":"セッションへ Enter だけを送る","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.answer": {
+   "level": "human",
+   "about": "セッションの質問に答える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type":"string","maxLength":200},
+     "question_id": {"type":"integer"},
+     "answer_index": {"type":"integer"},
+     "answer_indices": {"type":"array","items":{"type":"integer"}},
+     "other_text": {"type":"string","maxLength":2000}
+    },
+    "required": ["id","question_id"]
+   }
+  },
+  "session-talk.settle": {
+   "level": "human",
+   "about": "質問を、ほかの所で答え終わった事にする",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200},"question_id":{"type":"integer"}},"required":["id","question_id"]}
+  },
+  "session-talk.permit": {
+   "level": "human",
+   "about": "道具を使ってよいかの確認に答える",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"id":{"type":"string","maxLength":200},"request_id":{"type":"string","maxLength":128},"decision":{"type":"string","enum":["allow","deny"]},"reason":{"type":"string","maxLength":2000}},
+    "required": ["id","request_id","decision"]
+   }
+  },
+  "session-talk.rename": {
+   "level": "human",
+   "about": "セッションの題を変える",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200},"text":{"type":"string","maxLength":200}},"required":["id","text"]}
+  },
+  "session-talk.ask-title": {"level":"human","about":"AI に、今の作業を短い題にしてもらう","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.ask-state": {"level":"human","about":"AI に、今の作業の様子を書いてもらう","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.fork": {
+   "level": "human",
+   "about": "会話の途中から、新しいセッションを分ける",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"id":{"type":"string","maxLength":200},"claude_uuid":{"type":"string","maxLength":128},"cwd":{"type":"string"},"mode":{"type":"string","enum":["tab","window"]}},
+    "required": ["id","claude_uuid"]
+   }
+  },
+  "session-talk.start": {
+   "level": "human",
+   "about": "新しいセッションを起こす",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "provider": {"type":"string","enum":["claude","codex","gemini","agy","grok","gemma4-12"]},
+     "template": {"type":"string","maxLength":200},
+     "inject_prompt": {"type":"boolean"},
+     "args": {},
+     "options": {},
+     "cwd": {"type":"string","maxLength":1000},
+     "branch": {"type":"string","maxLength":300},
+     "worktree": {"type":"boolean"},
+     "mode": {"type":"string","enum":["tab","window"]},
+     "subsidiary_id": {"type":"string","maxLength":120},
+     "department": {"type":"string","maxLength":120},
+     "project": {"type":"string","maxLength":100},
+     "prompt": {"type":"string","maxLength":20000},
+     "model_tier": {"type":"string","enum":["ultra","high","medium","low"]}
+    }
+   }
+  },
+  "session-talk.tasks": {"level":"read","about":"セッションが持つ作業の段取り","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.state": {"level":"read","about":"AI が書いた、今の作業の様子","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-talk.transcript": {
+   "level": "read",
+   "about": "セッションの作業の記録 (新しい所から)",
+   "input": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200},"limit":{"type":"string","maxLength":4},"tail":{"type":"string","enum":["1"]}},"required":["id"]}
+  },
+  "session-guard.get": {"level":"read","about":"セッションに、決まりがどう効いているか","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-guard.acceptance": {"level":"read","about":"コードの受け入れ条件と、その証跡","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-guard.checkpoint": {"level":"read","about":"保存した引き継ぎ","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "session-guard.advise": {"level":"human","about":"このセッションの頼み方への助言を作り、お知らせとして出す","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "work-logs.list": {
+   "level": "read",
+   "about": "作業ログの一覧と、プロジェクトごとの件数",
+   "input": {"type":"object","additionalProperties":false,"properties":{"project":{"type":"string","maxLength":200},"q":{"type":"string","maxLength":200},"limit":{"type":"string","maxLength":4}}}
+  },
+  "work-logs.get": {"level":"read","about":"作業ログ 1 件の全文","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":200}},"required":["id"]}},
+  "workspace-tidy.preview": {"level":"read","about":"作業フォルダの整理で、何をするか。何も変えない","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "workspace-tidy.apply": {"level":"human","about":"作業フォルダの整理のうち、安全な物だけを行う","input":{"type":"object","additionalProperties":false,"properties":{"fetch":{"type":"boolean"},"delete_merged_remote_gone":{"type":"boolean"}}}},
+  "library.analyze": {"level":"human","about":"置き場の中の食い違いと、まとめ方を AI に見てもらう。何も変えない","input":{"type":"object","additionalProperties":false,"properties":{"home":{"type":"string","maxLength":300}},"required":["home"]}},
+  "library.archive": {
+   "level": "human",
+   "about": "メモリかスキルを退避する。apply が無ければ、何をするかだけを返す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "blocks": {"type":"array","items":{"type":"object","properties":{"sourceId":{"type":"string"},"name":{"type":"string"}},"required":["sourceId","name"]}},
+     "apply": {"type":"boolean"},
+     "reason": {"type":"string","maxLength":500}
+    },
+    "required": ["blocks"]
+   }
+  },
+  "library.restore": {
+   "level": "human",
+   "about": "退避した物を、元の所へ戻す",
+   "input": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {"blocks":{"type":"array","items":{"type":"object","properties":{"sourceId":{"type":"string"},"blockId":{"type":"string"}},"required":["sourceId","blockId"]}}},
+    "required": ["blocks"]
+   }
+  },
+  "io.status": {"level":"read","about":"イオ (声で話す AI) の様子","input":{"type":"object","additionalProperties":false,"properties":{}}},
+  "io.cancel": {"level":"human","about":"イオが読み上げて確かめている依頼を、出さない","input":{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","maxLength":40}},"required":["id"]}}
+ }
+}

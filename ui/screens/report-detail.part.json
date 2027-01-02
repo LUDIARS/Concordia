@@ -1,0 +1,30 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "report-detail",
+  "title": "日報 1 件の全文",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "report": { "op": "reports.get", "input": { "session_id": "{$props.id}" } } },
+  "words": { "outcome": { "ended": "終わった", "lost": "途絶えた" } },
+  "body": [
+    {
+      "type": "detail",
+      "when": { "path": "$reads.report", "empty": false },
+      "rows": [
+        { "label": "セッション", "value": "{$reads.report.session_id}" },
+        { "label": "作った時刻", "value": "{$reads.report.generated_at|seconds|datetime}" },
+        { "label": "長さ", "value": "{$reads.report.duration_sec|number} 秒" },
+        { "label": "終わり方", "value": "{$reads.report.outcome|words:outcome}", "when": { "path": "$reads.report.outcome", "empty": false } }
+      ]
+    },
+    {
+      "type": "table",
+      "from": "$reads.report.event_counts",
+      "key": "kind",
+      "empty": "出来事の記録はありません。",
+      "columns": [{ "label": "出来事", "value": "{kind}" }, { "label": "数", "value": "{count|number}" }]
+    },
+    { "type": "custom", "when": { "path": "$reads.report.summary_md", "empty": false }, "draw": "markdown", "with": { "text": "{$reads.report.summary_md}" } }
+  ]
+}

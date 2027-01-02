@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "session-files",
+  "title": "会話に付いたファイル",
+  "about": "ファイルはセッションの動いている PC にあるので、C++ 版の Cc では出ません。",
+  "state": { "id": "", "message": "", "index": "" },
+  "needs": [{ "part": "session-attachments", "why": "人が渡した絵と文書を確かめます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "会話へ戻る", "go": "session", "with": { "id": "{$state.id}" } }] },
+    { "type": "part", "part": "session-attachments", "with": { "id": "{$state.id}" }, "on": { "open": { "set": { "message": "{$event.message}", "index": "{$event.index}" } } } },
+    {
+      "type": "part",
+      "when": { "path": "$state.message", "empty": false },
+      "part": "session-file",
+      "with": { "id": "{$state.id}", "message": "{$state.message}", "index": "{$state.index}" }
+    }
+  ]
+}

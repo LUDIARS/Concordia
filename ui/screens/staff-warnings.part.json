@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "staff-warnings",
+  "title": "権限のある人がいない時の知らせ",
+  "reads": { "all": { "op": "teams.staff" } },
+  "body": [
+    { "type": "text", "when": { "path": "$reads.all.has_executive", "is": false }, "value": "執行役員がいません。サービスの起動と再起動をできる人がいないので、1 人以上に付けてください。", "tone": "warn" },
+    {
+      "type": "text",
+      "when": [
+        { "path": "$reads.all.counts.discord.manager", "is": 0 },
+        { "path": "$reads.all.counts.discord.executive", "is": 0 },
+        { "path": "$reads.all.counts.slack.manager", "is": 0 },
+        { "path": "$reads.all.counts.slack.executive", "is": 0 }
+      ],
+      "value": "管理職以上がいません。セッションの運用とマージは、だれもできません。",
+      "tone": "bad"
+    }
+  ]
+}

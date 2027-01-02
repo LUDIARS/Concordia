@@ -1,0 +1,53 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "slack-connection",
+  "title": "Slack とのつなぎの設定",
+  "own": true,
+  "reads": { "slack": { "op": "slack-bot.status" } },
+  "words": {
+    "onoff": { "true": "入", "false": "切" },
+    "isSet": { "true": "設定済み", "false": "まだ無い" },
+    "source": { "db": "ここで決めた値", "env": "環境変数の値", "default": "初めの値", "none": "決めていない" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "今の設定",
+      "body": [
+        {
+          "type": "detail",
+          "rows": [
+            { "label": "Slack を使う", "value": "{$reads.slack.enabled|words:onoff} ({$reads.slack.source.enabled|words:source})" },
+            { "label": "一覧を置くチャンネルの ID", "value": "{$reads.slack.channel_id|or:決めていない} ({$reads.slack.source.channel_id|words:source})" },
+            { "label": "Bot のトークン", "value": "{$reads.slack.bot_token_set|words:isSet} ({$reads.slack.source.bot_token|words:source})" },
+            { "label": "App のトークン", "value": "{$reads.slack.app_token_set|words:isSet} ({$reads.slack.source.app_token|words:source})" }
+          ]
+        },
+        { "type": "link", "label": "トークンを今の画面で入れる・替える", "screen": "/settings" }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "変える",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "enabled", "label": "Slack を使う", "input": "checkbox", "value": "{$reads.slack.enabled}" },
+            {
+              "name": "channel_id",
+              "label": "一覧を置くチャンネルの ID",
+              "input": "text",
+              "max": 64,
+              "value": "{$reads.slack.channel_id}",
+              "blank": null,
+              "hint": "C から始まる ID。空にすると消えます。"
+            }
+          ],
+          "submit": { "label": "保存する", "op": "slack-bot.save", "look": "main", "done": "保存しました。Cc を起動し直すと効きます。" }
+        }
+      ]
+    }
+  ]
+}

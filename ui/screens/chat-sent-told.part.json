@@ -1,0 +1,42 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-sent-told",
+  "title": "届いたかの知らせ",
+  "own": true,
+  "props": { "told": { "type": "object" } },
+  "words": {
+    "refused": {
+      "not_owner": "自分のセッションではないので、断られました。",
+      "not_found": "セッションが見つからず、断られました。",
+      "ended": "セッションが終わっていて、断られました。",
+      "busy": "セッションが忙しく、断られました。",
+      "already_answered": "もう答えが済んでいます。",
+      "not_supported": "この Nexus は、この操作に対応していません。",
+      "too_long": "文が長すぎて、断られました。"
+    },
+    "sentKind": { "send": "送った文", "reply": "答え", "control": "止める頼み", "open": "会話を開く頼み" }
+  },
+  "body": [
+    { "type": "text", "when": { "path": "$props.told.result", "is": "pending" }, "value": "{$props.told.kind|words:sentKind}: 送っています。", "tone": "soft" },
+    { "type": "text", "when": { "path": "$props.told.result", "is": "accepted" }, "tone": "good", "value": "{$props.told.kind|words:sentKind}: 届きました。" },
+    {
+      "type": "text",
+      "when": { "path": "$props.told.result", "is": "rejected" },
+      "tone": "bad",
+      "value": [
+        {
+          "when": { "path": "$props.told.reason", "in": ["not_owner", "not_found", "ended", "busy", "already_answered", "not_supported", "too_long"] },
+          "value": "{$props.told.kind|words:sentKind}: {$props.told.reason|words:refused}"
+        },
+        "{$props.told.kind|words:sentKind}: 断られました。"
+      ]
+    },
+    {
+      "type": "text",
+      "when": { "path": "$props.told.result", "is": "unknown" },
+      "tone": "warn",
+      "value": "{$props.told.kind|words:sentKind}: 届いたか分かりません。会話に出ていないか確かめてから、送り直してください。"
+    }
+  ]
+}

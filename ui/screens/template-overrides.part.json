@@ -1,0 +1,91 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-overrides",
+  "title": "機械や拠点ごとの上書き",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "changed": { "op": "delegation.overrides", "input": { "id": "{$props.id}" } } },
+  "words": { "scopeKind": { "platform": "機械の種類", "site": "拠点" }, "machine": { "darwin": "Mac", "win32": "Windows" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "機械や拠点ごとの上書き",
+      "body": [
+        { "type": "text", "value": "元のテンプレート、機械の種類、拠点の順に重ね、後の物が勝ちます。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.changed.overrides",
+          "key": "id",
+          "empty": "上書きはありません。",
+          "title": "{scope_kind|words:scopeKind}: {scope_key|words:machine}",
+          "badges": [{ "value": "止めてある", "tone": "soft", "when": { "path": "is_active", "is": false } }],
+          "body": [
+            { "type": "text", "value": "{patch|json}" },
+            {
+              "type": "action",
+              "label": "消す",
+              "op": "delegation.remove-override",
+              "input": { "id": "{$props.id}", "override_id": "{id}" },
+              "look": "danger",
+              "confirm": "{scope_kind|words:scopeKind}「{scope_key}」だけの上書きを消します。元のテンプレートのとおりに動きます。",
+              "done": "消しました。"
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "上書きを足すか、入れ替える",
+          "body": [
+            {
+              "type": "form",
+              "fields": [
+                {
+                  "name": "scope_kind",
+                  "label": "対象",
+                  "input": "select",
+                  "required": true,
+                  "value": "platform",
+                  "options": [{ "value": "platform", "label": "機械の種類" }, { "value": "site", "label": "拠点" }]
+                },
+                {
+                  "name": "scope_key",
+                  "label": "機械の種類か、拠点の ID",
+                  "input": "text",
+                  "required": true,
+                  "max": 128,
+                  "hint": "機械の種類は、Mac なら darwin、Windows なら win32"
+                },
+                {
+                  "name": "target_provider",
+                  "label": "動かす AI",
+                  "input": "select",
+                  "options": [
+                    { "value": "claude", "label": "Claude" },
+                    { "value": "codex", "label": "Codex" },
+                    { "value": "codex-sdk", "label": "Codex (画面なし)" },
+                    { "value": "gemini", "label": "Gemini" },
+                    { "value": "agy", "label": "Antigravity (指定が無ければ Neon)" },
+                    { "value": "grok", "label": "Grok" },
+                    { "value": "gemma4-12", "label": "手元の LLM (Gemma)" }
+                  ],
+                  "hint": "選ばなければ、変えません。"
+                },
+                { "name": "model", "label": "モデル", "input": "text", "max": 120 },
+                { "name": "default_cwd", "label": "作業の場所", "input": "text", "max": 1000 },
+                { "name": "active", "label": "使えるか", "input": "select", "options": [{ "value": "on", "label": "使う" }, { "value": "off", "label": "使わない" }] }
+              ],
+              "submit": {
+                "label": "保存する",
+                "op": "delegation.put-override",
+                "input": { "id": "{$props.id}" },
+                "confirm": "{$input.scope_kind|words:scopeKind}「{$input.scope_key}」の上書きを、この中身に入れ替えます。空の欄は、元のテンプレートのとおりになります。",
+                "done": "保存しました。"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

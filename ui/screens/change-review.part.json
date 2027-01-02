@@ -1,0 +1,93 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "change-review",
+  "title": "辞書を直す提案 1 件を読んで決める所",
+  "props": { "id": { "type": "text" } },
+  "reads": { "one": { "op": "changes.get", "input": { "id": "{$props.id}" } } },
+  "words": {
+    "kind": { "skill": "スキル", "memory": "メモリ", "rule": "ルール", "inject": "差し込みの文", "hook": "フック", "setting": "設定", "template": "委託の型", "tool": "道具" },
+    "state": { "pending": "待っている", "accepted": "採用した", "rejected": "断った" },
+    "tone": { "pending": "warn", "accepted": "good", "rejected": "soft" },
+    "block": { "base_version_outdated": "元にした版が今の辞書と違うので、採用できません。出した人に、今の版から作り直してもらってください。", "dictionary_kind_unavailable": "この種類は、まだ辞書に入れられません。" },
+    "mark": { "same": "　", "add": "＋", "remove": "－" }
+  },
+  "body": [
+    {
+      "type": "stat",
+      "label": "{$reads.one.proposal.kind|words:kind}「{$reads.one.proposal.key}」",
+      "value": "{$reads.one.proposal.state|words:state}",
+      "tone": "{$reads.one.proposal.state|words:tone}"
+    },
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "直す訳", "value": "{$reads.one.proposal.reason}" },
+        { "label": "出した拠点", "value": "{$reads.one.proposal.siteId}" },
+        { "label": "出した時", "value": "{$reads.one.proposal.proposedAt|datetime}" },
+        { "label": "元にした版", "value": "{$reads.one.proposal.baseVersion|truncate:12|or:無い (新しく作る)}" },
+        { "label": "今の辞書の版", "value": "{$reads.one.proposal.currentVersion|truncate:12|or:無い}" },
+        { "label": "決めた人", "value": "{$reads.one.proposal.decidedBy}", "when": { "path": "$reads.one.proposal.decidedBy", "empty": false } },
+        { "label": "決めた時", "value": "{$reads.one.proposal.decidedAt|datetime}", "when": { "path": "$reads.one.proposal.decidedAt", "empty": false } },
+        { "label": "ひとこと", "value": "{$reads.one.proposal.note}", "when": { "path": "$reads.one.proposal.note", "empty": false } }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "今の辞書との差",
+      "body": [
+        { "type": "text", "value": "{$reads.one.proposal.diff.added} 行を足し、{$reads.one.proposal.diff.removed} 行を消します。" },
+        { "type": "text", "when": { "path": "$reads.one.proposal.diff.coarse", "is": true }, "value": "変わる所が大きいので、まとめて比べています。", "tone": "soft" },
+        { "type": "steps", "from": "$reads.one.proposal.diff.lines", "label": "{op|words:mark} {text}", "at": "-1" }
+      ],
+      "when": { "path": "$reads.one.proposal.diff.lines", "empty": false }
+    },
+    {
+      "type": "fold",
+      "title": "提案の全文",
+      "when": { "path": "$reads.one.proposal.content", "empty": false },
+      "body": [{ "type": "text", "value": "{$reads.one.proposal.content}" }]
+    },
+    { "type": "text", "when": { "path": "$reads.one.proposal.content", "empty": true }, "value": "中身は、決まった時に消してあります。", "tone": "soft" },
+    {
+      "type": "section",
+      "title": "決める",
+      "body": [
+        {
+          "type": "text",
+          "when": { "path": "$reads.one.proposal.blockedBy", "empty": false },
+          "value": "{$reads.one.proposal.blockedBy|words:block}",
+          "tone": "warn"
+        },
+        {
+          "type": "form",
+          "when": { "path": "$reads.one.proposal.blockedBy", "empty": true },
+          "fields": [{ "name": "note", "label": "ひとこと", "input": "textarea", "max": 2000, "hint": "出した人に届きます。" }],
+          "submit": {
+            "label": "採用する",
+            "op": "changes.accept",
+            "input": { "id": "{$props.id}", "actor": "Cc の画面から" },
+            "look": "main",
+            "confirm": "{$reads.one.proposal.kind|words:kind}「{$reads.one.proposal.key}」を採用します。組織の辞書の新しい版になり、ほかの人にも配られます。",
+            "done": "採用しました。",
+            "screen": "/dictionary"
+          }
+        },
+        {
+          "type": "form",
+          "fields": [{ "name": "reason", "label": "断る訳", "input": "textarea", "required": true, "max": 2000, "hint": "出した人に届きます。" }],
+          "submit": {
+            "label": "断る",
+            "op": "changes.reject",
+            "input": { "id": "{$props.id}", "actor": "Cc の画面から" },
+            "look": "danger",
+            "confirm": "この提案を断ります。次の訳が、出した人に届きます。\n{$input.reason}",
+            "done": "断りました。",
+            "screen": "/dictionary"
+          }
+        }
+      ],
+      "when": { "path": "$reads.one.proposal.state", "is": "pending" }
+    }
+  ]
+}

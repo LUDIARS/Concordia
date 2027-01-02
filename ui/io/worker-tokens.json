@@ -1,0 +1,153 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "worker-tokens",
+ "title": "ワーカー",
+ "about": "各環境に置く Cc が、この管制につなぐためのトークンです。1 台に 1 つ出します。Cernere でログインした組織の管理者だけが出せます。",
+ "address": "/ui#worker-tokens",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"worker-token-list","why":"どの環境がつながっていて、いつ期限が切れるかを見ます。"},{"part":"worker-token-code","why":"端末からの頼みを、中身を見てから許します。"}],
+ "parts": ["worker-token-code","worker-token-issue","worker-token-list","worker-token-request"],
+ "reads": [
+  {
+   "op": "session-runs.workers",
+   "level": "read",
+   "about": "公開の道でつなぐワーカーの一覧 (名前・任せた拠点・トークンを出した人と期限・最後に使った時刻・つながっているか)",
+   "input": {},
+   "output": {
+    "workers[].connected": {"type":"boolean","text":"真偽","required":true},
+    "workers[].expiresAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "workers[].issuedAt": {"type":"string","text":"ISO 8601 の時刻","required":true},
+    "workers[].issuedBy": {"type":"string","text":"文字","required":true},
+    "workers[].lastUsedAt": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "workers[].loopSite": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "workers[].previousUntil": {"type":["string","null"],"text":"ISO 8601 の時刻 (空あり)","required":true},
+    "workers[].reviews": {"type":"boolean","text":"真偽","required":true},
+    "workers[].service": {"type":"string","text":"文字","required":true},
+    "workers[].sites": {"type":"array","text":"文字の並び","required":true},
+    "workers[].thinking": {"type":"boolean","text":"真偽","required":true}
+   },
+   "empty": ["まだありません。"],
+   "errors": {"worker_gate_disabled":"この Cc は、離れた所のワーカーを受けない設定です。","loopback_only":"ログインした管理者だけが見られます。"},
+   "parts": ["worker-token-list"]
+  },
+  {
+   "op": "federation.sites",
+   "level": "read",
+   "about": "登録してある拠点と、つながっているか",
+   "input": {},
+   "output": {
+    "sites": {"type":"array","text":"並び","required":true},
+    "sites[].site_id": {"type":"string","text":"文字","required":true},
+    "sites[].status": {"type":"string","enum":["active","revoked"],"text":"`active` `revoked`","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","federation_unavailable":"この Cc は拠点の接続を受けていません。"},
+   "parts": ["worker-token-issue"]
+  },
+  {
+   "op": "worker-tokens.request",
+   "level": "read",
+   "about": "端末からのトークンの頼みの中身",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.code}"]}},
+   "output": {
+    "action": {"type":"string","enum":["issue","rotate","revoke"],"text":"`issue` `rotate` `revoke`","required":true},
+    "days": {"type":"integer","text":"整数","required":false},
+    "loopSite": {"type":"string","text":"文字","required":false},
+    "reviews": {"type":"boolean","text":"真偽","required":false},
+    "sites": {"type":"array","text":"文字の並び","required":false},
+    "thinking": {"type":"boolean","text":"真偽","required":false},
+    "worker": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","worker_gate_disabled":"この Cc は、離れた所のワーカーを受けない設定です。","request_not_found":"その番号か合言葉の頼みはありません。打ち間違いか、期限が過ぎています。"},
+   "parts": ["worker-token-request"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "session-runs.rotate-worker-token",
+   "level": "human",
+   "about": "ワーカーのトークンを入れ替える。前の物は 1 時間だけ残る",
+   "input": {"days":{"type":"integer","minimum":1,"maximum":365,"required":true,"from":["入力欄「使える日数」"]},"worker":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{service}"]}},
+   "confirm": true,
+   "output": {"expiresAt":{"type":"string","text":"ISO 8601 の時刻","required":true},"token":{"type":"string","text":"文字","required":true},"worker":{"type":"string","text":"文字","required":true}},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","worker_gate_disabled":"この Cc は、離れた所のワーカーを受けない設定です。","invalid_days":"日数は 1 日から 365 日までです。","worker_not_found":"このワーカーに、使えるトークンはありません。"},
+   "note": "トークンの平文は、この答えに 1 度だけ出る。",
+   "parts": ["worker-token-list"]
+  },
+  {
+   "op": "session-runs.revoke-worker-token",
+   "level": "human",
+   "about": "ワーカーのトークンを取り消す。つながっていれば、すぐ切る",
+   "input": {"worker":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["{service}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","worker_gate_disabled":"この Cc は、離れた所のワーカーを受けない設定です。","worker_not_found":"このワーカーに、使えるトークンはありません。"},
+   "parts": ["worker-token-list"]
+  },
+  {
+   "op": "session-runs.revoke-worker-tokens-issued-by",
+   "level": "human",
+   "about": "ある人が出したワーカーのトークンを全部取り消す",
+   "input": {"issuedBy":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{issuedBy}"]}},
+   "confirm": true,
+   "output": {"workers":{"type":"array","text":"文字の並び","required":true}},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","worker_gate_disabled":"この Cc は、離れた所のワーカーを受けない設定です。","invalid_body":"入れた中身の形が違います。"},
+   "parts": ["worker-token-list"]
+  },
+  {
+   "op": "session-runs.issue-worker-token",
+   "level": "human",
+   "about": "ワーカーのトークンを出す。平文はこの答えにだけ出る",
+   "input": {
+    "worker": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["入力欄「ワーカーの名前」"]},
+    "sites": {"type":"array","items":{"type":"string","minLength":1,"maxLength":64},"minItems":1,"maxItems":64,"required":true,"from":["入力欄「任せる拠点」"]},
+    "days": {"type":"integer","minimum":1,"maximum":365,"required":true,"from":["入力欄「使える日数」"]},
+    "thinking": {"type":"boolean","required":false,"from":["入力欄「考える仕事も任せる」"]},
+    "reviews": {"type":"boolean","required":false,"from":["入力欄「審査の頼みも任せる」"]},
+    "loopSite": {"type":"string","minLength":1,"maxLength":64,"required":false,"from":["入力欄「オートループを任せる拠点」"]}
+   },
+   "confirm": true,
+   "output": {"expiresAt":{"type":"string","text":"ISO 8601 の時刻","required":true},"token":{"type":"string","text":"文字","required":true},"worker":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "cernere_login_required": "公開ホストで Cernere にログインした人だけができます。",
+    "worker_gate_disabled": "この Cc は、離れた所のワーカーを受けない設定です。",
+    "invalid_body": "入れた中身の形が違います。",
+    "already_issued": "このワーカーには、使えるトークンがもうあります。入れ替えるか、取り消してから出してください。",
+    "site_taken": "その拠点の名前は、もう使われています。",
+    "name_taken": "その名前は、もう使われています。",
+    "invalid_name": "名前の書き方が違います。",
+    "invalid_sites": "使える拠点を 1 つ以上選んでください。",
+    "invalid_days": "日数は 1 日から 365 日までです。",
+    "invalid_loop_site": "オートループを任せる拠点は、任せる拠点の 1 つにしてください。",
+    "too_many_workers": "登録できるワーカーの数を超えています。"
+   },
+   "note": "トークンの平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。",
+   "parts": ["worker-token-issue"]
+  },
+  {
+   "op": "worker-tokens.approve-request",
+   "level": "human",
+   "about": "端末からの頼みを許す。トークンは、頼んだ端末だけが受け取る",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.code}"]}},
+   "confirm": true,
+   "output": {"state":{"type":"string","enum":["approved","failed"],"text":"`approved` `failed`","required":true}},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","worker_gate_disabled":"この Cc は、離れた所のワーカーを受けない設定です。","request_not_found":"その番号か合言葉の頼みはありません。打ち間違いか、期限が過ぎています。"},
+   "note": "できなかった時も 200 で、state が failed になる。トークンの値は、ここには出ない。頼んだ端末だけが受け取る。",
+   "parts": ["worker-token-request"]
+  },
+  {
+   "op": "worker-tokens.decline-request",
+   "level": "human",
+   "about": "端末からの頼みを断る",
+   "input": {"code":{"type":"string","minLength":1,"maxLength":20,"required":true,"from":["{$props.code}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"cernere_login_required":"公開ホストで Cernere にログインした人だけができます。","worker_gate_disabled":"この Cc は、離れた所のワーカーを受けない設定です。","request_not_found":"その番号か合言葉の頼みはありません。打ち間違いか、期限が過ぎています。"},
+   "parts": ["worker-token-request"]
+  }
+ ],
+ "links": []
+}

@@ -1,0 +1,75 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-clients",
+ "title": "クライアントの鍵",
+ "about": "端末の道具と AI が使う鍵です。要る分だけを選んで渡します。人の承認が要る操作は、この鍵ではできません。",
+ "address": "/ui#settings-clients",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"client-key-list","why":"使われていない鍵を見つけて、失効させます。"},{"part":"client-key-create","why":"新しい道具に、要る分だけの鍵を渡します。"}],
+ "parts": ["client-key-create","client-key-list"],
+ "reads": [],
+ "acts": [
+  {
+   "op": "clients.list",
+   "level": "human",
+   "about": "クライアントの鍵の一覧",
+   "input": {},
+   "confirm": false,
+   "output": {
+    "clients[].created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "clients[].grants": {"type":"array","text":"文字の並び","required":true},
+    "clients[].id": {"type":"string","text":"文字","required":true},
+    "clients[].last_used_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "clients[].name": {"type":"string","text":"文字","required":true},
+    "clients[].owner_user_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "clients[].revoked_at": {"type":["integer","null"],"text":"時刻 (ミリ秒) (空あり)","required":true},
+    "enabled": {"type":"boolean","text":"真偽","required":true}
+   },
+   "errors": {"interfaces_unavailable":"この Cc では、クライアントの鍵を使えません。"},
+   "parts": ["client-key-list"]
+  },
+  {
+   "op": "clients.revoke",
+   "level": "human",
+   "about": "クライアントの鍵を失効させる",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"interfaces_disabled":"この Cc では、クライアントの鍵を切っています。","not_found":"見つかりません。"},
+   "parts": ["client-key-list"]
+  },
+  {
+   "op": "clients.calls",
+   "level": "human",
+   "about": "鍵で書いた操作の記録",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":500,"required":false,"from":["100"]}},
+   "confirm": false,
+   "output": {
+    "calls[].called_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "calls[].name": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "calls[].operation": {"type":"string","text":"文字","required":true},
+    "calls[].status": {"type":"integer","text":"整数","required":true}
+   },
+   "errors": {"interfaces_unavailable":"この Cc では、クライアントの鍵を使えません。"},
+   "parts": ["client-key-list"]
+  },
+  {
+   "op": "clients.create",
+   "level": "human",
+   "about": "クライアントの鍵を作る。平文はこの答えにだけ出る",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":60,"required":true,"from":["入力欄「鍵の名前」"]},
+    "owner_user_id": {"type":"string","minLength":1,"maxLength":200,"required":false,"from":["入力欄「持ち主の利用者 ID」"]},
+    "grants": {"type":"array","items":{"type":"string","minLength":1,"maxLength":60},"minItems":1,"maxItems":100,"required":true,"from":["入力欄「できる事 (要る分だけ)」"]}
+   },
+   "confirm": true,
+   "output": {"token":{"type":"string","text":"文字","required":true}},
+   "errors": {"interfaces_disabled":"この Cc では、クライアントの鍵を切っています。","invalid_body":"入れた中身の形が違います。"},
+   "note": "値は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。",
+   "parts": ["client-key-create"]
+  }
+ ],
+ "links": ["#settings"]
+}

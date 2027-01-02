@@ -1,0 +1,41 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "loop-paths",
+  "title": "1 件ごとに終わる流れの、段ごとの件数",
+  "reads": { "loops": { "op": "loops.list" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "通り抜ける仕事",
+      "body": [
+        { "type": "text", "value": "いまその段にいる件数です。最後の段は、この 30 日に終わった件数です。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.loops.paths",
+          "key": "id",
+          "where": { "path": "used", "is": true },
+          "empty": "この Cc で使っている物はまだありません。",
+          "lines": [
+            { "value": "{steps.0.label} {counts.0} 件", "tone": "plain", "when": { "path": "steps.0.label", "empty": false } },
+            { "value": "{steps.1.label} {counts.1} 件", "tone": "plain", "when": { "path": "steps.1.label", "empty": false } },
+            { "value": "{steps.2.label} {counts.2} 件", "tone": "plain", "when": { "path": "steps.2.label", "empty": false } },
+            { "value": "{steps.3.label} {counts.3} 件", "tone": "plain", "when": { "path": "steps.3.label", "empty": false } },
+            { "value": "{steps.4.label} {counts.4} 件", "tone": "plain", "when": { "path": "steps.4.label", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "list",
+              "from": "asides",
+              "key": "label",
+              "when": { "path": "asides", "empty": false },
+              "lines": ["{count} 件"],
+              "title": "{label}"
+            }
+          ],
+          "title": "{title}"
+        }
+      ]
+    }
+  ]
+}

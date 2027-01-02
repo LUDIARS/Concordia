@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "staff-roles",
+  "title": "役職ごとにできる事",
+  "reads": { "all": { "op": "teams.staff" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "役職でできる事",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.all.roles",
+          "key": "role",
+          "title": "{label}",
+          "body": [{ "type": "list", "from": "capabilities", "key": "capability", "title": "{label}" }]
+        },
+        {
+          "type": "table",
+          "from": "$reads.all.capabilities",
+          "key": "capability",
+          "columns": [{ "label": "操作", "value": "{label}" }, { "label": "要る役職", "value": "{min_role_label} 以上" }]
+        }
+      ]
+    }
+  ]
+}

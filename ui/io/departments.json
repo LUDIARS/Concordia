@@ -1,0 +1,105 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "departments",
+ "title": "部署",
+ "about": "会社の中でセッションを束ね、起動の既定・見せる物・ルールを部署ごとに分けます。",
+ "address": "/ui#departments",
+ "menu": false,
+ "own": true,
+ "state": {"company":""},
+ "needs": [{"part":"company-pick","why":"本社か、どの子会社の部署を見るかを決めます。"},{"part":"department-list","why":"会社の部署と、廃止した部署を見ます。"},{"part":"department-create","why":"足りない部署を作ります。"}],
+ "parts": ["company-pick","department-create","department-list"],
+ "reads": [
+  {
+   "op": "subsidiaries.list",
+   "level": "read",
+   "about": "子会社と本社内の窓口の一覧。トークンは、あるかどうかだけ",
+   "input": {},
+   "output": {
+    "subsidiaries": {"type":"array","text":"並び","required":true},
+    "subsidiaries[].display_name": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].id": {"type":"string","text":"文字","required":true},
+    "subsidiaries[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["company-pick"]
+  },
+  {
+   "op": "departments.list",
+   "level": "read",
+   "about": "会社ごとの部署の一覧",
+   "input": {
+    "subsidiary_id": {"type":"string","minLength":1,"maxLength":120,"description":"会社の ID。省くか、空白だけなら本社","required":false,"from":[" {$props.company}"]},
+    "include_archived": {"type":"string","enum":["1"],"required":false,"from":["1"]}
+   },
+   "output": {
+    "departments[].archived": {"type":"boolean","text":"真偽","required":true},
+    "departments[].description": {"type":"string","text":"文字","required":true},
+    "departments[].id": {"type":"string","text":"文字","required":true},
+    "departments[].is_default": {"type":"boolean","text":"真偽","required":true},
+    "departments[].name": {"type":"string","text":"文字","required":true},
+    "departments[].settings_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "departments[].slug": {"type":"string","text":"文字","required":true},
+    "departments[].sort_order": {"type":"integer","text":"整数","required":true},
+    "departments[].use_case_id": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["この会社の部署はまだありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。"},
+   "parts": ["department-list"]
+  },
+  {
+   "op": "use-cases.list",
+   "level": "read",
+   "about": "使い方 (部署のセッションが何をするか) の一覧",
+   "input": {},
+   "output": {"use_cases[].id":{"type":"string","text":"文字","required":true},"use_cases[].name":{"type":"string","text":"文字","required":true}},
+   "empty": ["使い方は廃止されています。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["department-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "departments.archive",
+   "level": "human",
+   "about": "部署を廃止する",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","department_not_found":"部署が見つかりません。"},
+   "parts": ["department-list"]
+  },
+  {
+   "op": "departments.restore",
+   "level": "human",
+   "about": "廃止した部署を戻す",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","department_not_found":"部署が見つかりません。"},
+   "parts": ["department-list"]
+  },
+  {
+   "op": "departments.create",
+   "level": "human",
+   "about": "部署を作る。会社は後から変えられない",
+   "input": {
+    "name": {"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「名前」"]},
+    "slug": {"type":"string","minLength":1,"maxLength":100,"description":"小文字の英数字と - だけの短い名前","required":true,"from":["入力欄「短い名前」"]},
+    "subsidiary_id": {"type":"string","minLength":1,"maxLength":120,"required":false,"from":["{$props.company??$props.none.skip}"]}
+   },
+   "confirm": false,
+   "output": {"department.id":{"type":"string","text":"文字","required":true}},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "invalid_department": "部署の中身の形が違います。短い名前、起動の既定、担当プロジェクトを確かめてください。",
+    "subsidiary_not_found": "子会社が見つかりません。",
+    "department_slug_taken": "その短い名前は、ほかの部署が使っています。"
+   },
+   "parts": ["department-create"]
+  }
+ ],
+ "links": ["#department","#departments","/departments"]
+}

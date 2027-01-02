@@ -1,0 +1,15 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "knowledge-channels",
+  "title": "記事を受ける場所",
+  "own": true,
+  "needs": [{ "part": "knowledge-channels-edit", "why": "どのチャンネルの記事を取り込むかを決めます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [{ "type": "link", "label": "取り込んだ記事", "go": "knowledge" }, { "type": "link", "label": "Discord の設定", "go": "settings-discord" }]
+    },
+    { "type": "part", "part": "knowledge-channels-edit" }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "usage-timeline",
+  "title": "使用量の時系列",
+  "own": true,
+  "reads": { "series": { "op": "usage.timeseries", "input": { "bucket": "{$state.bucket|num}" } } },
+  "state": { "bucket": "600" },
+  "words": { "provider": { "claude-code": "Claude", "codex-cli": "Codex", "antigravity-cli": "Gemini", "grok-cli": "Grok" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "直近 24 時間の使用量",
+      "body": [
+        {
+          "type": "filter",
+          "state": "bucket",
+          "label": "区切り",
+          "options": [{ "value": "600", "label": "10 分ごと" }, { "value": "3600", "label": "1 時間ごと" }, { "value": "14400", "label": "4 時間ごと" }]
+        },
+        {
+          "type": "custom",
+          "draw": "lines",
+          "with": { "rows": "{$reads.series.providerPoints}", "time": "ts", "value": "spentTokens", "by": "provider", "names": { "claude-code": "Claude", "codex-cli": "Codex", "antigravity-cli": "Gemini", "grok-cli": "Grok" }, "unit": " トークン", "label": "AI ごとの使用量" },
+          "when": { "path": "$reads.series.providerPoints", "empty": false }
+        },
+        {
+          "type": "custom",
+          "draw": "lines",
+          "with": { "rows": "{$reads.series.points}", "time": "ts", "value": "sessions", "unit": " 件", "label": "走行の数" },
+          "when": { "path": "$reads.series.points", "empty": false }
+        },
+        {
+          "type": "fold",
+          "title": "数で見る",
+          "body": [
+            {
+              "type": "table",
+              "from": "$reads.series.providerPoints",
+              "key": "ts",
+              "sort": [{ "by": "ts", "down": true }],
+              "empty": "この間の使用量はありません。",
+              "columns": [
+                { "label": "時刻", "value": "{ts|seconds|datetime}" },
+                { "label": "AI", "value": "{provider|words:provider}" },
+                { "label": "使ったトークン", "value": "{spentTokens|number}" },
+                { "label": "走行", "value": "{sessions}" }
+              ]
+            }
+          ]
+        },
+        { "type": "text", "value": "走行の分は、最後に使った時刻の所に全部入ります。", "tone": "soft" }
+      ]
+    }
+  ]
+}

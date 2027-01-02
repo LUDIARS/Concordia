@@ -1,0 +1,24 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "job-limit",
+  "title": "頼んだ仕事を待つ時間",
+  "own": true,
+  "reads": { "limit": { "op": "jobs.limit" } },
+  "body": [
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "minutes",
+          "label": "受け取られない時に、失敗にするまでの分",
+          "input": "number",
+          "required": true,
+          "value": "{$reads.limit.minutes}",
+          "hint": "1 から 10080 まで。それまでは、同じ頼みを送り直します。"
+        }
+      ],
+      "submit": { "label": "保存する", "op": "jobs.set-limit", "done": "保存しました。" }
+    }
+  ]
+}

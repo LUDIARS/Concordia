@@ -1,0 +1,17 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-short-names",
+  "title": "プロジェクトの略号の一覧",
+  "reads": { "projects": { "op": "projects.list" } },
+  "body": [
+    {
+      "type": "table",
+      "from": "$reads.projects.project_codes",
+      "key": "code",
+      "empty": "登録したプロジェクトはありません。",
+      "columns": [{ "label": "略号", "value": "{code}" }, { "label": "名前", "value": "{project}" }]
+    },
+    { "type": "link", "label": "今の画面で登録する・直す", "screen": "/projects" }
+  ]
+}

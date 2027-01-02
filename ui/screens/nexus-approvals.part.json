@@ -1,0 +1,103 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "nexus-approvals",
+  "title": "各自の Nexus の設定を認める所",
+  "own": true,
+  "props": { "site": { "type": "text", "default": "", "about": "渡すと、この拠点だけにする" } },
+  "reads": { "nexus": { "op": "nexus-settings.list" } },
+  "words": { "request": { "waiting": "認めを待っている", "declined": "断ったか、取り消した" }, "requestTone": { "waiting": "warn", "declined": "soft" } },
+  "body": [
+    { "type": "text", "when": { "path": "$reads.nexus.enabled", "is": false }, "value": "この Cc では、Nexus の設定を認める機能を切っています。", "tone": "warn" },
+    {
+      "type": "list",
+      "from": "$reads.nexus.sites",
+      "key": "siteId",
+      "title": "{siteName}",
+      "where": { "path": "siteId", "is": "{$props.site}" },
+      "empty": "見られる Nexus はありません。",
+      "badges": [
+        { "value": "{request.state|words:request}", "tone": "{request.state|words:requestTone}", "when": { "path": "request.state", "empty": false } },
+        { "value": "待っている変更は無い", "when": { "path": "request.state", "empty": true }, "tone": "soft" }
+      ],
+      "lines": [
+        { "value": "{request.since|datetime} から待っています。認めるまで効きません。", "when": { "path": "request.state", "is": "waiting" } },
+        { "value": "同じ変更を、ここから認められます。", "when": { "path": "request.state", "is": "declined" } }
+      ],
+      "body": [
+        {
+          "type": "section",
+          "title": "認めると、足される物",
+          "body": [{ "type": "steps", "from": "request.added", "label": "{$item}", "at": "-1" }],
+          "when": { "path": "request.added", "empty": false }
+        },
+        {
+          "type": "section",
+          "title": "認めると、外れる物",
+          "body": [{ "type": "steps", "from": "request.removed", "label": "{$item}", "at": "-1" }],
+          "when": { "path": "request.removed", "empty": false }
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "label": "認める",
+              "op": "nexus-settings.approve",
+              "input": { "site": "{siteId}", "requestId": "{request.requestId}" },
+              "look": "main",
+              "confirm": "{siteName} の変更を全部認めます。\n{request.added|join}",
+              "done": "認めました。Nexus が次に設定を送った時から効きます。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "request.state", "is": "waiting" },
+              "label": "断る",
+              "op": "nexus-settings.decline",
+              "input": { "site": "{siteId}", "requestId": "{request.requestId}" },
+              "confirm": "{siteName} の変更を断ります。Nexus は、今までの設定のまま動きます。",
+              "done": "断りました。"
+            }
+          ],
+          "when": [{ "path": "request.state", "empty": false }, { "path": "canDecide", "is": true }]
+        },
+        {
+          "type": "text",
+          "when": [{ "path": "request.state", "empty": false }, { "path": "canDecide", "is": false }, { "path": "ownerUserId", "empty": false }],
+          "value": "この Nexus の持ち主本人だけが選べます。",
+          "tone": "soft"
+        },
+        {
+          "type": "text",
+          "when": [{ "path": "request.state", "empty": false }, { "path": "ownerUserId", "empty": true }],
+          "value": "この Nexus の持ち主が Cc に登録されていないので、だれも認められません。",
+          "tone": "warn"
+        },
+        {
+          "type": "text",
+          "when": { "path": "request.state", "empty": false },
+          "value": "一部だけを認める事はできません。減らしたい時は、Nexus の設定ファイルを直してください。",
+          "tone": "soft"
+        },
+        {
+          "type": "fold",
+          "title": "今認めている物 ({approved|count} 件)",
+          "when": { "path": "approved", "empty": false },
+          "body": [
+            { "type": "text", "when": { "path": "approvedAt", "empty": false }, "value": "{approvedAt|datetime} に認めた一覧から", "tone": "soft" },
+            { "type": "steps", "from": "approved", "label": "{$item}", "at": "-1" },
+            {
+              "type": "action",
+              "label": "認めた分を全部取り消す",
+              "op": "nexus-settings.revoke",
+              "input": { "site": "{siteId}" },
+              "look": "danger",
+              "confirm": "{siteName} の、認めた分を全部取り消します。動いている作業は止まりません。",
+              "done": "取り消しました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

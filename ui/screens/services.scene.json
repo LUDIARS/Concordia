@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "services",
+  "title": "つながり",
+  "about": "つながっている物と、つなぐか直す必要がある物を見ます。",
+  "needs": [
+    { "part": "hub-connections", "why": "つながりを直す物を、先に見つけます。" },
+    { "part": "service-states", "why": "どの機械で、どのサービスが止まっているかを見ます。" },
+    { "part": "machine-list", "why": "報告の届いていない機械を見つけます。" },
+    { "part": "discord-delivery", "why": "知らせが Discord に届いているかを確かめます。" },
+    { "part": "loop-sources", "why": "読めていない元のデータと、まだ使っていない物を見つけます。" }
+  ],
+  "body": [
+    { "type": "part", "part": "hub-connections" },
+    { "type": "part", "part": "service-states" },
+    { "type": "part", "part": "machine-list" },
+    { "type": "part", "part": "discord-delivery" },
+    { "type": "part", "part": "loop-sources" }
+  ]
+}

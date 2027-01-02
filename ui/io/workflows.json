@@ -1,0 +1,65 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "workflows",
+ "title": "ワークフロー",
+ "about": "どの仕事を、だれがどの順でするかの一覧です。作る所と直す所は、今の画面で開きます。",
+ "address": "/ui#workflows",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"workflow-list","why":"動かせる版が無い物や、直す所がある物を見つけます。"}],
+ "parts": ["flow-list","workflow-list"],
+ "reads": [
+  {
+   "op": "ana.workflows",
+   "level": "read",
+   "about": "画面で作ったワークフローの一覧と、自分ができること",
+   "input": {},
+   "output": {
+    "workflows": {"type":"array","text":"並び","required":true},
+    "workflows[].active": {"type":"integer","text":"整数","required":true},
+    "workflows[].group": {"type":"string","text":"文字","required":true},
+    "workflows[].nextAt": {"type":"string","text":"ISO 8601 の時刻","required":false},
+    "workflows[].notices": {"type":"array","text":"並び","required":false},
+    "workflows[].notices[].path": {"type":"string","text":"文字","required":false},
+    "workflows[].problems": {"type":"array","text":"並び","required":false},
+    "workflows[].problems[].path": {"type":"string","text":"文字","required":false},
+    "workflows[].project": {"type":"string","text":"文字","required":true},
+    "workflows[].scheduleNote": {"type":"string","text":"文字","required":false},
+    "workflows[].startable": {"type":"boolean","text":"真偽","required":false},
+    "workflows[].steps[].agent": {"type":"string","text":"文字","required":false},
+    "workflows[].steps[].asks": {"type":"string","text":"文字","required":false},
+    "workflows[].steps[].id": {"type":"string","text":"文字","required":true},
+    "workflows[].steps[].role": {"type":"string","text":"文字","required":false},
+    "workflows[].title": {"type":"string","text":"文字","required":true},
+    "workflows[].uid": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["ワークフローはまだありません。","工程はありません。"],
+   "errors": {},
+   "parts": ["workflow-list"]
+  },
+  {
+   "op": "ana.flows",
+   "level": "read",
+   "about": "動かせるフローと、始められない理由",
+   "input": {},
+   "output": {
+    "flows[].byPerson": {"type":"boolean","text":"真偽","required":true},
+    "flows[].bySchedule": {"type":"boolean","text":"真偽","required":true},
+    "flows[].flow": {"type":"string","text":"文字","required":true},
+    "flows[].projects[].problems": {"type":"array","text":"文字の並び","required":true},
+    "flows[].projects[].project": {"type":"string","text":"文字","required":true},
+    "flows[].projects[].startable": {"type":"boolean","text":"真偽","required":true},
+    "flows[].steps[].agent": {"type":"string","text":"文字","required":false},
+    "flows[].steps[].asks": {"type":"string","text":"文字","required":false},
+    "flows[].steps[].id": {"type":"string","text":"文字","required":true},
+    "flows[].steps[].role": {"type":"string","text":"文字","required":false}
+   },
+   "empty": ["フローはありません。","始められるプロジェクトはありません。","工程はありません。"],
+   "errors": {},
+   "parts": ["flow-list"]
+  }
+ ],
+ "acts": [],
+ "links": ["#operations","#workflow","/ana/workflows"]
+}

@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "taskflow",
+  "title": "タスクの流れ",
+  "about": "Actio のタスクの一覧です。C++ 版では、委託の実行状況・PR・自動テストの結果はまだ入りません。",
+  "needs": [{ "part": "task-freshness", "why": "一覧が古いか、読めていない時に、数をうのみにしません。" }, { "part": "task-list", "why": "だれが何を持っているかを、組織とプロジェクトで見ます。" }],
+  "body": [{ "type": "part", "part": "task-freshness" }, { "type": "part", "part": "task-counts" }, { "type": "part", "part": "task-list" }]
+}

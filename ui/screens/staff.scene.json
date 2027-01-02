@@ -1,0 +1,20 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "staff",
+  "title": "社員名簿",
+  "about": "役職で、できる事が決まります。名簿に無い人は、ヒラ社員と同じ扱いです。",
+  "needs": [
+    { "part": "staff-warnings", "why": "権限のある人がいなくて止まる事を防ぎます。" },
+    { "part": "staff-list", "why": "だれがどの役職かを見て、変えます。" },
+    { "part": "staff-add", "why": "まだ話していない人に、先に役職を付けます。" },
+    { "part": "staff-roles", "why": "役職で何ができるかを確かめます。" }
+  ],
+  "body": [
+    { "type": "part", "part": "staff-warnings" },
+    { "type": "part", "part": "staff-list" },
+    { "type": "part", "part": "staff-add" },
+    { "type": "part", "part": "staff-roles" },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/staff" }] }
+  ]
+}

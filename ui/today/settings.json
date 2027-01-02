@@ -1,0 +1,58 @@
+{
+  "routes": {
+    "/settings": ["settings"],
+    "/rules": ["rules", "rule", "rule-new", "rule-log", "patrol", "patrol-runs", "patrol-run", "patrol-learning", "patrol-defaults"],
+    "/dictionary": ["dictionary", "dictionary-item", "dictionary-changes", "dictionary-change"],
+    "/setup": ["setup"]
+  },
+  "files": {
+    "Settings.tsx": ["settings"],
+    "Rules.tsx": ["rules", "rule"],
+    "Dictionary.tsx": ["dictionary", "dictionary-changes"],
+    "Setup.tsx": ["setup"],
+    "KnowledgeChannels.tsx": ["knowledge-channels"],
+    "SlackConfig.tsx": ["settings-slack"],
+    "SlackMemberMap.tsx": ["settings-slack"],
+    "DiscordConfig.tsx": ["settings-discord"],
+    "RevisorConfig.tsx": ["settings-revisor"],
+    "ModelCatalog.tsx": ["settings-models"]
+  },
+  "sections": {
+    "all": ["settings"],
+    "integrations": ["settings-slack", "settings-discord", "settings-revisor"],
+    "models": ["settings-models"],
+    "runtime": ["settings-runtime"],
+    "auto-loop": ["settings-auto-loop"],
+    "nexus-settings": ["settings-nexus"],
+    "reaction": ["settings-reactions", "settings-reaction-emoji", "settings-reaction-skills"],
+    "workspace": ["settings-workspace"],
+    "cost": ["settings-cost"],
+    "lictor": ["settings-lictor"],
+    "cron-jobs": ["settings-jobs"],
+    "github-issue-workflow": ["settings-issues"],
+    "line-webhook": ["settings-line", "settings-discord-relay"],
+    "interface-clients": ["settings-clients"],
+    "web-hosts": ["settings-web-hosts"]
+  },
+  "html": { "native/src/http/knowledge_routes.cpp": ["knowledge", "knowledge-article"] },
+  "notes": {
+    "/settings": "秘密の値を入れる欄は無く、今の画面へのリンクにする。並びの設定は、外す事だけができ、足すのは今の画面でする。",
+    "all": "項目ごとに 1 つずつ保存する。いくつもまとめて保存する事はできない。",
+    "integrations": "トークンと、Slack の人の対応表を直すのは、今の画面でする。",
+    "models": "C++ 版の Cc には、モデルの一覧の口が無い。",
+    "auto-loop": "入と切のボタンは無い。C++ 版では各自の Nexus の設定ファイルで変えるので、今の画面でも押せない。",
+    "reaction": "絵文字の対応は、絵文字と動きの名前の組をそのまま見せる。",
+    "workspace": "フォルダは外す事だけができ、足すのと並べ替えは今の画面でする。",
+    "cost": "上限は変えられる。今日使った量は、C++ 版の Cc に口が無い。",
+    "cron-jobs": "頼む相手は変えられる。委託の型は、C++ 版の Cc に口が無い。",
+    "github-issue-workflow": "始まった作業の一覧と承認は、別のシーンにある。GitHub の側の秘密を貼る所と、見かけていない人を足す所は、今の画面にある。",
+    "line-webhook": "呼びかけの言葉は外す事だけができ、足すのは今の画面でする。",
+    "interface-clients": "鍵の一覧は、ボタンを押した時だけ読む。",
+    "web-hosts": "C++ 版の Cc には、この設定の口が無い。",
+    "/rules": "投稿しないルールは足す・直す・戻す・外すまでできる。話題を選んで投稿する巡回は、C++ 版の Cc では動かない。決まりを JSON のまま直す欄は無い。",
+    "/dictionary": "前の版に戻すボタンと、中身の表示を足した。",
+    "/setup": "配っているスキルを全部見せる。プロジェクトの略号は、分類に分けずに並べる。",
+    "KnowledgeChannels.tsx": "Discord の設定の中にあった物を、1 つのシーンにした。",
+    "native/src/http/knowledge_routes.cpp": "分野ごとの採用の数は出さず、分野で分けて並べる。"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dev-mcp-list",
+  "title": "MCP の道具の一覧",
+  "own": true,
+  "reads": { "tools": { "op": "dev-tools.mcp" } },
+  "state": { "find": "" },
+  "body": [
+    { "type": "filter", "state": "find", "label": "名前と説明で探す", "as": "text" },
+    { "type": "text", "when": { "path": "$reads.tools.location", "empty": false }, "value": "置いてある所: {$reads.tools.location}。使うには、AI ごとにつなぐ設定が要ります。", "tone": "soft" },
+    {
+      "type": "list",
+      "from": ["$reads.tools.tools", "$reads.tools.existing"],
+      "key": "mcp",
+      "where": { "any": [{ "path": "mcp", "has": "{$state.find}" }, { "path": "owner", "has": "{$state.find}" }, { "path": "preparation", "has": "{$state.find}" }] },
+      "empty": "当たる道具はありません。",
+      "title": "{mcp}",
+      "lines": [
+        "中身の口 {http}",
+        { "value": "出している所 {owner} ({transport})", "when": { "path": "owner", "empty": false } },
+        { "value": "要る準備 {preparation}", "when": { "path": "preparation", "empty": false } },
+        { "value": "する事 {effect}", "when": { "path": "effect", "empty": false } }
+      ]
+    }
+  ]
+}

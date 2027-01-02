@@ -1,0 +1,62 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "home",
+  "title": "管制",
+  "about": "自分を待っている判断と、起きた事だけを見ます。",
+  "needs": [
+    {
+      "part": "card-list",
+      "why": "自分を待っている判断と作業を、急ぎから順に見ます。"
+    },
+    {
+      "part": "event-log",
+      "why": "留守の間に何が起きたかを、新しい順に見ます。"
+    }
+  ],
+  "body": [
+    {
+      "type": "section",
+      "title": "判断カード",
+      "body": [
+        {
+          "type": "part",
+          "part": "card-list",
+          "on": {
+            "open": {
+              "go": "card",
+              "with": {
+                "id": "{$event.id}"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "起きた事",
+      "body": [
+        {
+          "type": "part",
+          "part": "event-log"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "link",
+          "label": "判断カードだけを見る",
+          "go": "cards"
+        },
+        {
+          "type": "link",
+          "label": "起きた事だけを見る",
+          "go": "events"
+        }
+      ]
+    }
+  ]
+}

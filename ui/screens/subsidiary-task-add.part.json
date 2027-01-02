@@ -1,0 +1,63 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-task-add",
+  "title": "委託を足す所",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "reads": { "from": { "op": "subsidiaries.task-templates" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "委託を足す",
+      "body": [
+        {
+          "type": "form",
+          "title": "テンプレートから写す",
+          "fields": [
+            {
+              "name": "call_name",
+              "label": "写す元のテンプレート",
+              "input": "select",
+              "required": true,
+              "optionsFrom": { "from": "$reads.from.templates", "value": "{call_name}", "label": "{title??call_name}" }
+            },
+            { "name": "is_default", "label": "既定にする", "input": "checkbox" }
+          ],
+          "submit": { "label": "写す", "op": "subsidiaries.copy-task", "input": { "id": "{$props.id}" }, "look": "main", "done": "写しました。" }
+        },
+        {
+          "type": "form",
+          "title": "自分で書く",
+          "fields": [
+            { "name": "call_name", "label": "呼び名", "input": "text", "required": true, "max": 200 },
+            {
+              "name": "target_provider",
+              "label": "AI の種類",
+              "input": "select",
+              "required": true,
+              "options": [
+                { "value": "claude", "label": "claude" },
+                { "value": "codex", "label": "codex" },
+                { "value": "codex-sdk", "label": "codex-sdk" },
+                { "value": "gemini", "label": "gemini" },
+                { "value": "agy", "label": "agy" },
+                { "value": "grok", "label": "grok" },
+                { "value": "gemma4-12", "label": "gemma4-12" }
+              ],
+              "value": "claude"
+            },
+            { "name": "title", "label": "題名", "input": "text", "max": 200 },
+            { "name": "description", "label": "説明", "input": "textarea", "max": 2000 },
+            { "name": "model", "label": "モデル", "input": "text", "max": 200 },
+            { "name": "prompt_template", "label": "頼む文", "input": "textarea", "max": 50000 },
+            { "name": "default_cwd", "label": "作業フォルダ", "input": "text", "max": 1000 },
+            { "name": "project", "label": "プロジェクト", "input": "text", "max": 120 },
+            { "name": "emoji", "label": "絵文字", "input": "text", "max": 20 }
+          ],
+          "submit": { "label": "足す", "op": "subsidiaries.put-task", "input": { "id": "{$props.id}" }, "done": "足しました。" }
+        }
+      ]
+    }
+  ]
+}

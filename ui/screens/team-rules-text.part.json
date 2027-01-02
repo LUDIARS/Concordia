@@ -1,0 +1,31 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-rules-text",
+  "title": "チームのルールの文",
+  "own": true,
+  "props": { "team": { "type": "object", "about": "teams.list の 1 件" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "ルールの文",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "rules_text",
+              "label": "ルール",
+              "input": "textarea",
+              "max": 50000,
+              "value": "{$props.team.rules_text}",
+              "blank": "",
+              "hint": "このチームで始めるセッションへ、初めに渡します"
+            }
+          ],
+          "submit": { "label": "ルールを保存する", "op": "teams.update", "input": { "id": "{$props.team.id}" }, "look": "main", "done": "保存しました。" }
+        }
+      ]
+    }
+  ]
+}

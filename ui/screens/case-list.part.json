@@ -1,0 +1,44 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "case-list",
+  "title": "案件と、工程の進み方",
+  "emits": { "open": ["id"] },
+  "reads": { "cases": { "op": "cases.list", "input": { "limit": 200 } } },
+  "words": {
+    "stepKind": { "plan": "設計", "decompose": "分ける", "delegate": "頼む", "implement": "作る", "review": "審査", "confirm": "確かめる", "complete": "終わり" },
+    "stepStatus": { "pending": "まだ", "active": "進行中", "blocked": "止まっている", "completed": "済んだ", "cancelled": "やめた" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "案件の進み方",
+      "body": [
+        { "type": "stat", "label": "件の案件", "value": "{$reads.cases.cases|count}" },
+        {
+          "type": "list",
+          "from": "$reads.cases.cases",
+          "key": "case.id",
+          "empty": "案件はまだありません。",
+          "title": "{case.title}",
+          "lines": ["{case.goal}", "{case.project}、{case.updated_at|ago}前に動いた"],
+          "body": [
+            {
+              "type": "table",
+              "from": "steps",
+              "key": "id",
+              "empty": "工程はまだありません。",
+              "columns": [
+                { "label": "順", "value": "{sequence}" },
+                { "label": "工程", "value": "{kind|words:stepKind}" },
+                { "label": "中身", "value": "{title}" },
+                { "label": "状態", "value": "{status|words:stepStatus}" }
+              ]
+            },
+            { "type": "link", "label": "この案件を開く", "emit": { "event": "open", "with": { "id": "{case.id}" } } }
+          ]
+        }
+      ]
+    }
+  ]
+}

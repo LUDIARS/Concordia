@@ -10,7 +10,7 @@
 namespace concordia::declarative_ui {
 
 lapilli::Json operations_document();
-//native/ui/concordia.operations.json に置く文
+//ui/interface/concordia.operations.json に置く文
 std::string operations_text();
 
 } // namespace concordia::declarative_ui

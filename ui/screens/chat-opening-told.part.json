@@ -1,0 +1,37 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "chat-opening-told",
+  "title": "会話を開けたかの知らせ",
+  "own": true,
+  "props": { "told": { "type": "object" } },
+  "emits": { "open": ["site", "run"] },
+  "words": {
+    "openRefused": {
+      "not_supported": "Nexus が会話を開けませんでした。Nexus の設定で Cc の AI との会話が切ってあるか、AI を起動できていません。",
+      "start_failed": "Nexus の PC で、AI を起動できませんでした。その PC で AI の準備を確かめてください。",
+      "not_owner": "自分の Nexus ではないので、断られました。",
+      "busy": "Nexus が忙しく、開けませんでした。あとでもう一度押してください。",
+      "no_answer": "Nexus から返事がありません。Cc の AI との会話に、まだ対応していないのかもしれません。"
+    }
+  },
+  "body": [
+    { "type": "text", "when": { "path": "$props.told.result", "is": "pending" }, "value": "会話を開いてもらっています。しばらくすると、ここに出ます。", "tone": "soft" },
+    {
+      "type": "link",
+      "when": [{ "path": "$props.told.result", "is": "accepted" }, { "path": "$props.told.run_id", "empty": false }],
+      "label": "開いた会話へ",
+      "emit": { "event": "open", "with": { "site": "{$props.told.site_id}", "run": "{$props.told.run_id}" } }
+    },
+    {
+      "type": "text",
+      "when": { "path": "$props.told.result", "is": "rejected" },
+      "tone": "bad",
+      "value": [
+        { "when": { "path": "$props.told.reason", "in": ["not_supported", "start_failed", "not_owner", "busy", "no_answer"] }, "value": "{$props.told.reason|words:openRefused}" },
+        "会話を開けませんでした。"
+      ]
+    },
+    { "type": "text", "when": { "path": "$props.told.result", "is": "unknown" }, "tone": "warn", "value": "会話を開けたか分かりません。下の一覧を確かめてください。" }
+  ]
+}

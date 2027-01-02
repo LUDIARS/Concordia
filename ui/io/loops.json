@@ -1,0 +1,38 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "loops",
+ "title": "ループ",
+ "address": "/ui#loops",
+ "menu": false,
+ "own": false,
+ "state": {},
+ "needs": [{"part":"loop-board","why":"だれの番で止まっているかを見ます。"}],
+ "parts": ["loop-board"],
+ "reads": [
+  {
+   "op": "loops.list",
+   "level": "read",
+   "about": "ワークフローのループの一覧。今の段・何周めか・だれの番か。counts は段ごとの件数だけ",
+   "input": {},
+   "output": {
+    "loops[].back": {"type":"string","text":"文字","required":true},
+    "loops[].id": {"type":"string","text":"文字","required":true},
+    "loops[].items[].condition": {"type":"string","enum":["human","late","moving","unknown","resting"],"text":"`human` `late` `moving` `unknown` `resting`","required":true},
+    "loops[].items[].key": {"type":"string","text":"文字","required":true},
+    "loops[].items[].label": {"type":"string","text":"文字","required":true},
+    "loops[].items[].lap": {"type":"integer","text":"整数","required":true},
+    "loops[].items[].step": {"type":["integer","null"],"text":"整数 (空あり)","required":true},
+    "loops[].items[].what": {"type":"string","text":"文字","required":true},
+    "loops[].items[].who": {"type":"string","text":"文字","required":true},
+    "loops[].lapUnit": {"type":"string","text":"文字","required":true},
+    "loops[].steps[].label": {"type":"string","text":"文字","required":true},
+    "loops[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["いま回っている物はありません。"],
+   "errors": {"loops_unavailable":"この Cc では、ループの見える化を動かしていません。"},
+   "parts": ["loop-board"]
+  }
+ ],
+ "acts": [],
+ "links": ["#loop"]
+}

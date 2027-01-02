@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "bounty-events",
+  "title": "報告を集める企画",
+  "about": "期間の中に選んだ受付口から来た報告を、企画に結びます。企画の外の報告も、いつも通り受けます。",
+  "needs": [{ "part": "bounty-event-list", "why": "今の企画を見て、直すか早く終えます。" }],
+  "own": true,
+  "body": [
+    { "type": "link", "label": "報告の一覧へ戻る", "go": "bounty" },
+    { "type": "part", "part": "bounty-event-list" },
+    { "type": "row", "body": [{ "type": "text", "value": "企画を作る事と、期間を変える事は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/bounty" }] }
+  ]
+}

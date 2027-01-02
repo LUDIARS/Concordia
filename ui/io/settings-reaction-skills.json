@@ -1,0 +1,113 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-reaction-skills",
+ "title": "絵文字とスキル",
+ "address": "/ui#settings-reaction-skills",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"reaction-skill-list","why":"どの絵文字で、どのスキルが始まるかを見ます。"},{"part":"reaction-skill-add","why":"使うスキルを割り当てます。"},{"part":"reaction-skill-setup","why":"初めの割り当てをまとめて入れます。"}],
+ "parts": ["reaction-skill-add","reaction-skill-list","reaction-skill-setup"],
+ "reads": [
+  {
+   "op": "reactions.skills",
+   "level": "read",
+   "about": "絵文字とスキルの割り当て、初めの割り当て、選べるスキル",
+   "input": {},
+   "output": {
+    "entries[].action": {"type":"string","text":"文字","required":false},
+    "entries[].args": {"type":"string","text":"文字","required":false},
+    "entries[].cwd": {"type":"string","text":"文字","required":false},
+    "entries[].emoji": {"type":"string","text":"文字","required":true},
+    "entries[].label": {"type":"string","text":"文字","required":false},
+    "entries[].mode": {"type":"string","enum":["inject","headless"],"text":"`inject` `headless`","required":true},
+    "entries[].model": {"type":"string","text":"文字","required":false},
+    "entries[].skill": {"type":"string","text":"文字","required":true},
+    "notes": {"type":"array","text":"文字の並び","required":true},
+    "notes[]": {"type":"string","text":"文字","required":true},
+    "presets[].available": {"type":"boolean","text":"真偽","required":true},
+    "presets[].emoji": {"type":"string","text":"文字","required":true},
+    "presets[].label": {"type":"string","text":"文字","required":false},
+    "presets[].skill": {"type":"string","text":"文字","required":true},
+    "skills": {"type":"array","text":"並び","required":true},
+    "skills[].description": {"type":"string","text":"文字","required":true},
+    "skills[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["割り当てはまだありません。"],
+   "errors": {"workflow_disabled":"この Cc では、この機能を切っています。"},
+   "parts": ["reaction-skill-add","reaction-skill-list","reaction-skill-setup"]
+  },
+  {
+   "op": "reactions.policies",
+   "level": "read",
+   "about": "動きごとの、子会社で使えるかと、要る権限",
+   "input": {},
+   "output": {"actions":{"type":"array","text":"並び","required":true},"actions[].action":{"type":"string","text":"文字","required":true},"actions[].help.label":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"workflow_disabled":"この Cc では、この機能を切っています。"},
+   "parts": ["reaction-skill-add"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "reactions.unassign-skill",
+   "level": "human",
+   "about": "スキルの割り当てを外す",
+   "input": {"emoji":{"type":"string","minLength":1,"maxLength":32,"required":true,"from":["{emoji}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-skill-list"]
+  },
+  {
+   "op": "reactions.assign-skill",
+   "level": "human",
+   "about": "絵文字にスキルを割り当てる",
+   "input": {
+    "emoji": {"type":"string","minLength":1,"maxLength":32,"required":true,"from":["入力欄「絵文字」"]},
+    "skill": {"type":"string","minLength":1,"maxLength":64,"required":true,"from":["入力欄「スキル」"]},
+    "mode": {"type":"string","enum":["inject","headless"],"required":true,"from":["入力欄「渡し方」"]},
+    "args": {"type":"string","maxLength":200,"required":false,"from":["入力欄「引数」"]},
+    "model": {"type":"string","maxLength":64,"required":false,"from":["入力欄「モデル」"]},
+    "cwd": {"type":"string","maxLength":400,"required":false,"from":["入力欄「動かす場所」"]},
+    "action": {"type":"string","maxLength":64,"required":false,"from":["入力欄「権限を確かめる動き」"]},
+    "label": {"type":"string","maxLength":80,"required":false,"from":["入力欄「見せる名前」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-skill-add"]
+  },
+  {
+   "op": "reactions.add-presets",
+   "level": "human",
+   "about": "初めの割り当てのうち、まだ無い物を足す",
+   "input": {},
+   "confirm": true,
+   "output": {"missing_skills":{"type":"array","text":"文字の並び","required":true}},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-skill-setup"]
+  },
+  {
+   "op": "reactions.migrate",
+   "level": "human",
+   "about": "組み込みの割り当てを、スキルの割り当てに書き出す",
+   "input": {},
+   "confirm": true,
+   "output": {"added":{"type":"array","text":"文字の並び","required":true},"migrated":{"type":"integer","text":"整数","required":true},"uncovered":{"type":"array","text":"文字の並び","required":true}},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-skill-setup"]
+  },
+  {
+   "op": "reactions.rescan-skills",
+   "level": "human",
+   "about": "選べるスキルの一覧を読み直す",
+   "input": {},
+   "confirm": false,
+   "output": {},
+   "errors": {"org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。"},
+   "parts": ["reaction-skill-setup"]
+  }
+ ],
+ "links": ["#settings","#settings-reaction-emoji","#settings-reaction-skills","#settings-reactions"]
+}

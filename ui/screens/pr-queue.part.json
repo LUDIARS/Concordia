@@ -1,0 +1,43 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "pr-queue",
+  "title": "GitHub の PR の列",
+  "reads": { "queue": { "op": "prs.queue" } },
+  "body": [
+    {
+      "type": "row",
+      "when": { "path": "$reads.queue.counts", "empty": false },
+      "body": [
+        { "type": "stat", "label": "開いている", "value": "{$reads.queue.counts.total_active}" },
+        { "type": "stat", "label": "マージできる", "value": "{$reads.queue.counts.ready}", "tone": "good" },
+        { "type": "stat", "label": "見てもらう", "value": "{$reads.queue.counts.needs_review}" },
+        { "type": "stat", "label": "直している", "value": "{$reads.queue.counts.in_progress}" }
+      ]
+    },
+    { "type": "part", "part": "pr-rows", "with": { "title": "マージできる", "rows": "{$reads.queue.grouped.ready}" } },
+    {
+      "type": "part",
+      "when": { "path": "$reads.queue.grouped", "empty": false },
+      "part": "pr-rows",
+      "with": { "title": "直している・見ている", "rows": "{$reads.queue.grouped.in_progress}" }
+    },
+    {
+      "type": "part",
+      "when": { "path": "$reads.queue.grouped", "empty": false },
+      "part": "pr-rows",
+      "with": { "title": "見てもらう", "rows": "{$reads.queue.grouped.needs_review}" }
+    },
+    {
+      "type": "part",
+      "when": { "path": "$reads.queue.grouped", "empty": false },
+      "part": "pr-rows",
+      "with": { "title": "最近マージした", "rows": "{$reads.queue.grouped.merged_recent}" }
+    },
+    {
+      "type": "text",
+      "when": [{ "path": "$reads.queue.counts.total_active", "is": 0 }, { "path": "$reads.queue.counts.merged_recent", "is": 0 }],
+      "value": "開いている PR はありません。"
+    }
+  ]
+}

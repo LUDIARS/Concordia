@@ -1,0 +1,45 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "skill-record",
+ "title": "スキルの記録 1 件",
+ "about": "点は 0 から 1 までで、大きいほど危ないか、よく育っています。",
+ "address": "/ui#skill-record",
+ "menu": false,
+ "own": true,
+ "state": {"repo":"","skill":""},
+ "needs": [{"part":"skill-record","why":"いつ、どう変わったかをたどります。"}],
+ "parts": ["skill-record"],
+ "reads": [
+  {
+   "op": "skills.history",
+   "level": "read",
+   "about": "1 つのスキルの記録 (新しい順に 50 件)",
+   "input": {
+    "repo_path": {"type":"string","minLength":1,"maxLength":1000,"required":true,"from":["{$props.repo}"]},
+    "skill_name": {"type":"string","minLength":1,"maxLength":64,"required":false,"from":["{$props.skill}"]}
+   },
+   "output": {
+    "history[].content_hash": {"type":"string","text":"文字","required":true},
+    "history[].content_preview": {"type":"string","text":"文字","required":true},
+    "history[].growth_notes": {"type":"array","text":"文字の並び","required":true},
+    "history[].growth_score": {"type":"number","text":"数","required":true},
+    "history[].id": {"type":"integer","text":"整数","required":true},
+    "history[].line_count": {"type":"integer","text":"整数","required":true},
+    "history[].poison_reasons": {"type":"array","text":"文字の並び","required":true},
+    "history[].poison_score": {"type":"number","text":"数","required":true},
+    "history[].repo_origin": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "history[].repo_path": {"type":"string","text":"文字","required":true},
+    "history[].section_count": {"type":"integer","text":"整数","required":true},
+    "history[].size_bytes": {"type":"integer","text":"整数","required":true},
+    "history[].skill_name": {"type":"string","text":"文字","required":true},
+    "history[].source": {"type":"string","enum":["setup","self-update","external","hook"],"text":"`setup` `self-update` `external` `hook`","required":true},
+    "history[].ts": {"type":"integer","text":"時刻 (秒)","required":true}
+   },
+   "empty": ["この記録はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["skill-record"]
+  }
+ ],
+ "acts": [],
+ "links": ["#skill-records"]
+}

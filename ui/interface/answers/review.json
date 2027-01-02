@@ -1,0 +1,135 @@
+{
+  "prs.queue": {
+    "output": {
+      "generated_at": "sec", "counts": { "ready": "integer", "needs_review": "integer", "in_progress": "integer", "merged_recent": "integer", "total_active": "integer" },
+      "grouped": {
+        "ready": [{ "id": "integer", "repo_origin": "text", "number": "integer", "title": "text", "url": "text?", "state": "=draft|open|merged|closed", "ci_status": "=unknown|pending|success|failure", "review_state": "=none|needs_review|reviewing|approved|changes_requested", "author_session_id": "text?", "persona_name": "text?", "updated_at": "sec", "merged_at": "sec?" }],
+        "in_progress": [{ "id": "integer", "repo_origin": "text", "number": "integer", "title": "text", "url": "text?", "state": "=draft|open|merged|closed", "ci_status": "=unknown|pending|success|failure", "review_state": "=none|needs_review|reviewing|approved|changes_requested", "author_session_id": "text?", "persona_name": "text?", "updated_at": "sec", "merged_at": "sec?" }],
+        "needs_review": [{ "id": "integer", "repo_origin": "text", "number": "integer", "title": "text", "url": "text?", "state": "=draft|open|merged|closed", "ci_status": "=unknown|pending|success|failure", "review_state": "=none|needs_review|reviewing|approved|changes_requested", "author_session_id": "text?", "persona_name": "text?", "updated_at": "sec", "merged_at": "sec?" }],
+        "merged_recent": [{ "id": "integer", "repo_origin": "text", "number": "integer", "title": "text", "url": "text?", "state": "=draft|open|merged|closed", "ci_status": "=unknown|pending|success|failure", "review_state": "=none|needs_review|reviewing|approved|changes_requested", "author_session_id": "text?", "persona_name": "text?", "updated_at": "sec", "merged_at": "sec?" }]
+      }
+    },
+    "errors": ["pr_records_unavailable"]
+  },
+  "prs.local": {
+    "output": {
+      "configured": "flag", "base_url": "text?", "error_reason": "text?",
+      "pull_requests": [{ "id": "text", "number": "number", "repository": "text", "title": "text", "author": "text", "status": "text", "checkStatus": "text", "draft": "flag", "headRef": "text", "baseRef": "text", "humanQuestion": "text?", "reasons": ["text"], "createdAt": "text", "updatedAt": "iso" }]
+    },
+    "note": "Revisor を読めない時も 200 で、base_url が空になる。元の口が返す文 (error) は、画面の口が行えた答えから外すので届かない。"
+  },
+  "taskflow.overview": {
+    "output": {
+      "generated_at": "sec", "counts": { "total": "integer", "pending": "integer", "delegated": "integer", "done": "integer", "cancelled": "integer", "ci_failure": "integer", "ci_pending": "integer" },
+      "tasks": [{
+        "path": "text", "repo_path": "text", "title": "text", "project": "text", "kind": "text", "status": "=pending|delegated|done|cancelled", "created": "text", "assignee": "text?", "source_session": "text?",
+        "parent_session_id": "text?", "child_session_id": "text?", "delegation_run_id": "text?", "delegation_status": "text?", "subsidiary_id": "text?", "pr": { "?": true, "number": "integer", "state": "text", "url": "text?" }, "ci_status": "=success|failure|pending|unknown",
+        "execution": {
+          "state": "=not_started|queued|launching|received|working|waiting|stopped|finished", "received_at": "sec?", "current_action": { "?": true, "label": "text", "source": "text", "at": "sec?" }, "last_response": { "?": true, "text": "text", "at": "sec" }, "stop_reason": "text?",
+          "artifacts": [{ "kind": "text", "label": "text", "url": "text?" }]
+        }
+      }],
+      "partial_reason?": "text", "fetched_at": "iso?", "refreshing": "flag", "stale": "flag", "refresh_error": "text?"
+    },
+    "errors": ["taskflow_unavailable", "taskflow_actio_unavailable_or_invalid_scope"]
+  },
+  "checksheet.get": {
+    "output": { "sheet": { "?": true, "date": "text", "discoveryFailed": "flag", "ready": "flag", "status": "=ready|scanning|interrupted", "pageSize": "integer", "projects": [{ "id": "integer", "name": "text", "error": "text?", "total": "integer", "unknown": "integer", "queued": "integer" }] } }
+  },
+  "checksheet.items": {
+    "output": { "items": [{ "taskId": "text", "title": "text", "revision": "text", "prs": ["text"], "outcome": "=queued|done|problem|changed|unknown?", "decisionId": "text?", "action": "text?", "note": "text?", "actor": "text?", "at": "ms?" }] }
+  },
+  "checksheet.submit": { "output": { "accepted": "integer", "skipped": "integer" } },
+  "cases.list": {
+    "output": { "cases": [{
+      "case": { "id": "text", "title": "text", "goal": "text", "project": "text", "updated_at": "ms" },
+      "steps": [{ "id": "text", "sequence": "integer", "kind": "=plan|decompose|delegate|implement|review|confirm|complete", "title": "text", "status": "=pending|active|blocked|completed|cancelled", "blocked_reason": "=run-missing|run-failed|human-decision|internal-note|not-recorded?" }]
+    }] },
+    "errors": ["loopback_only", "director_unavailable"]
+  },
+  "cases.get": {
+    "output": {
+      "case": { "id": "text", "title": "text", "goal": "text", "project": "text", "session_id": "text?", "team_id": "text?", "created_at": "ms", "updated_at": "ms" },
+      "steps": [{ "id": "text", "sequence": "integer", "kind": "=plan|decompose|delegate|implement|review|confirm|complete", "title": "text", "status": "=pending|active|blocked|completed|cancelled", "task_path": "text?", "delegation_run_id": "text?", "local_pr_id": "text?", "updated_at": "ms" }],
+      "decisions": [{ "id": "text", "step_id": "text", "kind": "=design|priority|scope|authority", "question": "text", "facts": ["text"], "options": ["text"], "impact": "text", "decision": "text", "instruction": "text", "created_at": "ms", "plan_version": "integer?", "human_answer": "text?", "human_answered_at": "ms?" }]
+    },
+    "errors": ["loopback_only", "director_unavailable", "not_found"]
+  },
+  "usage.overview": {
+    "output": {
+      "windows": {
+        "daily": { "label": "text", "headOffice": { "name": "text", "tokens": "integer?" }, "subsidiaries": [{ "id": "text", "name": "text", "tokens": "integer?", "state": "=reported|stale|tasks_only|unreported" }], "totalTokens": "integer?" },
+        "weekly": { "label": "text", "headOffice": { "name": "text", "tokens": "integer?" }, "subsidiaries": [{ "id": "text", "name": "text", "tokens": "integer?", "state": "=reported|stale|tasks_only|unreported" }], "totalTokens": "integer?" }
+      },
+      "channels": [{ "sessionId": "text", "provider": "text", "contextTokens": "integer?", "costTokens": "integer?" }]
+    },
+    "errors": ["nexus_usage_unavailable"]
+  },
+  "usage.timeseries": {
+    "output": { "bucketSec": "integer", "points": [{ "ts": "sec", "sessions": "integer", "spentTokens": "integer" }], "providerPoints": [{ "ts": "sec", "provider": "text", "sessions": "integer", "spentTokens": "integer" }] },
+    "errors": ["nexus_usage_unavailable"],
+    "note": "contextTokens も返るが、C++ 版では集めていないのでいつも 0。見せない。"
+  },
+  "federation.sites": {
+    "output": { "listener_enabled": "flag", "sites": [{ "site_id": "text", "name": "text?", "status": "=active|revoked", "connection": "=online|offline", "last_seen_at": "sec?", "site_version": "text?", "created_at": "sec", "revoked_at": "sec?", "scope?": "text" }] },
+    "errors": ["loopback_only", "federation_unavailable"]
+  },
+  "federation.add-site": { "output": { "ok": "flag", "site_id": "text", "token": "text" }, "errors": ["admin_token_required", "admin_token_not_configured", "admin_token_mismatch", "site_exists", "federation_unavailable"], "note": "トークンの平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。" },
+  "federation.revoke-site": { "output": { "ok": "flag", "site_id": "text" }, "errors": ["admin_token_required", "admin_token_not_configured", "admin_token_mismatch", "site_not_found_or_already_revoked", "federation_unavailable"] },
+  "joins.list": {
+    "output": {
+      "url": "text", "decides": "flag", "me": "text?", "organization": "text?", "now": "iso",
+      "joins": [{
+        "id": "text", "siteId": "text", "name": "text", "platform": "text?", "version": "text?", "scope": "text", "state": "=pending|approved|claimed|denied|cancelled|expired|unused|replaced|revoked", "createdAt": "iso", "expiresAt": "iso?", "decidedBy": "text?", "decidedAt": "iso?", "claimedAt": "iso?",
+        "firstConnectedAt": "iso?", "endedBy": "text?", "endedAt": "iso?", "replaces": "flag", "taken": "flag", "connected": "flag", "capacity": "integer?"
+      }]
+    },
+    "errors": ["loopback_only", "not_found"]
+  },
+  "joins.approve": { "output": { "ok": "flag" }, "errors": ["cernere_login_required", "other_organization", "owner_only", "wrong_code", "site_taken", "not_found_or_done"], "note": "番号は、申請した Nexus の側にだけ出る。Cc の答えには入らないので、画面は見せない。人が見比べて打つ。" },
+  "joins.deny": { "output": { "ok": "flag" }, "errors": ["cernere_login_required", "other_organization", "owner_only", "not_found_or_done"] },
+  "joins.revoke": { "output": { "ok": "flag" }, "errors": ["cernere_login_required", "other_organization", "owner_only", "not_found_or_done"] },
+  "session-runs.workers": {
+    "output": { "ok": "flag", "workers": [{ "service": "text", "sites": ["text"], "issuedBy": "text", "issuedAt": "iso", "expiresAt": "iso", "lastUsedAt": "iso?", "thinking": "flag", "reviews": "flag", "loopSite": "text?", "previousUntil": "iso?", "connected": "flag" }] },
+    "errors": ["worker_gate_disabled", "loopback_only"]
+  },
+  "session-runs.issue-worker-token": {
+    "output": { "ok": "flag", "worker": "text", "token": "text", "expiresAt": "iso" },
+    "errors": ["cernere_login_required", "worker_gate_disabled", "invalid_body", "already_issued", "site_taken", "name_taken", "invalid_name", "invalid_sites", "invalid_days", "invalid_loop_site", "too_many_workers"],
+    "note": "トークンの平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。"
+  },
+  "session-runs.rotate-worker-token": { "output": { "ok": "flag", "worker": "text", "token": "text", "expiresAt": "iso" }, "errors": ["cernere_login_required", "worker_gate_disabled", "invalid_days", "worker_not_found"], "note": "トークンの平文は、この答えに 1 度だけ出る。" },
+  "session-runs.revoke-worker-token": { "output": { "ok": "flag", "worker": "text" }, "errors": ["cernere_login_required", "worker_gate_disabled", "worker_not_found"] },
+  "session-runs.revoke-worker-tokens-issued-by": { "output": { "ok": "flag", "workers": ["text"] }, "errors": ["cernere_login_required", "worker_gate_disabled", "invalid_body"] },
+  "worker-tokens.request": {
+    "output": { "action": "=issue|rotate|revoke", "worker": "text", "sites?": ["text"], "days?": "integer", "thinking?": "flag", "reviews?": "flag", "loopSite?": "text" },
+    "errors": ["cernere_login_required", "worker_gate_disabled", "request_not_found"]
+  },
+  "worker-tokens.approve-request": { "output": { "state": "=approved|failed", "worker?": "text", "expiresAt?": "iso", "error?": "text" }, "errors": ["cernere_login_required", "worker_gate_disabled", "request_not_found"], "note": "できなかった時も 200 で、state が failed になる。トークンの値は、ここには出ない。頼んだ端末だけが受け取る。" },
+  "worker-tokens.decline-request": { "output": { "state": "=declined" }, "errors": ["cernere_login_required", "worker_gate_disabled", "request_not_found"] },
+  "session-runs.status": {
+    "output": {
+      "runs": [{
+        "requestId": "text", "state": "=denied|reserved|launching|claimed|running|succeeded|failed|cancelled|expired|unknown", "reason": "text?", "workflow": { "id": "text", "version": "text" }, "service": "text", "operation": "text", "target": "text", "createdAt": "iso", "finishedAt": "iso?",
+        "evidence": { "?": true, "repository": "text", "ref": "text", "commit": "text", "files?": { "ref": "text", "commit": "text", "count": "integer" } },
+        "answer": { "?": true, "state": "=kept|expired|problem", "bytes?": "integer", "cut?": "flag", "problem?": "text" }
+      }]
+    },
+    "errors": ["session_runs_disabled", "loopback_only", "ledger_unavailable"]
+  },
+  "session-runs.answer": {
+    "output": { "requestId": "text", "answer": { "state": "=kept", "bytes": "integer", "cut": "flag", "text": "text" }, "evidence": { "?": true, "repository": "text", "ref": "text", "commit": "text", "files?": { "ref": "text", "commit": "text", "count": "integer" } } },
+    "errors": ["session_runs_disabled", "loopback_only", "human_only", "request_not_found", "answer_not_kept", "ledger_unavailable"]
+  },
+  "issues.list": {
+    "output": { "runs": [{
+      "id": "text", "repo_origin": "text", "issue_number": "integer", "issue_title": "text", "issue_url": "text", "label": "text", "actor": "text", "issue_author": "text", "branch": "text", "status": "=queued|ready|dispatching|dispatch_unknown|awaiting_approval|running|pr_submitted|review_passed|published|skipped|failed",
+      "github_pr_url": "text?", "detail": "text?", "created_at": "ms", "updated_at": "ms"
+    }] },
+    "errors": ["loopback_only", "github_issue_runs_unavailable"]
+  },
+  "issues.approve": { "output": { "ok": "flag", "outcome": "text" }, "errors": ["admin_token_required", "admin_token_not_configured", "admin_token_mismatch", "github_issue_runs_disabled", "workflow_disabled", "not_found", "run_not_awaiting_approval", "project_opted_out"] },
+  "issues.reject": { "output": { "ok": "flag", "run": { "id": "text", "status": "text" } }, "errors": ["admin_token_required", "admin_token_not_configured", "admin_token_mismatch", "github_issue_runs_disabled", "workflow_disabled", "not_found", "run_not_awaiting_approval"] },
+  "issues.retry": { "output": { "ok": "flag", "requeued": { "?": true, "id": "text", "status": "text" } }, "errors": ["admin_token_required", "admin_token_not_configured", "admin_token_mismatch", "github_issue_runs_disabled", "workflow_disabled", "not_found", "run_in_progress"] },
+  "fronts.revoke-person": { "output": { "ok": "flag", "ended": "integer" }, "errors": ["cernere_login_required"] }
+}

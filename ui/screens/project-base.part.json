@@ -1,0 +1,51 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "project-base",
+  "title": "プロジェクトの略称・名前・場所",
+  "own": true,
+  "props": { "entry": { "type": "object", "about": "projects.settings の entries の 1 件" } },
+  "emits": { "renamed": ["code"] },
+  "body": [
+    {
+      "type": "section",
+      "title": "略称と場所",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "code", "label": "略称", "input": "text", "required": true, "max": 20, "value": "{$props.entry.code}" },
+            { "name": "project", "label": "名前", "input": "text", "required": true, "max": 64, "value": "{$props.entry.project}" },
+            {
+              "name": "repo_path",
+              "label": "リポジトリの場所",
+              "input": "text",
+              "required": true,
+              "max": 1000,
+              "value": "{$props.entry.repo_path}",
+              "hint": "変えると、git のリポジトリかを調べ直します"
+            },
+            { "name": "repo_origin", "label": "GitHub の場所", "input": "text", "max": 500, "value": "{$props.entry.repo_origin}", "blank": null }
+          ],
+          "submit": {
+            "label": "保存する",
+            "op": "projects.update",
+            "input": { "target": "{$props.entry.code}" },
+            "look": "main",
+            "done": "保存しました。",
+            "emit": { "event": "renamed", "with": { "code": "{$result.project_code.code}" } }
+          }
+        },
+        {
+          "type": "action",
+          "label": "登録を消す",
+          "op": "projects.remove",
+          "input": { "code": "{$props.entry.code}" },
+          "look": "danger",
+          "confirm": "「{$props.entry.code}」の登録を消します。戻せません。リポジトリは消えません。",
+          "done": "消しました。"
+        }
+      ]
+    }
+  ]
+}

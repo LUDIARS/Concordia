@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "chats",
+  "title": "会話",
+  "about": "Cc の AI には、様子を聞いたり作業を頼んだりできます。動いている自分のセッションには、文を送れます。",
+  "own": true,
+  "state": { "asked": "", "mark": "" },
+  "needs": [{ "part": "chat-peers", "why": "話せる相手を選びます。" }, { "part": "chat-open", "why": "Cc の AI との会話を始めます。" }],
+  "body": [
+    { "type": "part", "part": "chat-open", "with": { "mark": "{$state.mark}" }, "on": { "asked": { "set": { "asked": "{$event.request}", "mark": "{$event.mark}" } } } },
+    {
+      "type": "part",
+      "when": { "path": "$state.asked", "empty": false },
+      "part": "chat-opening",
+      "with": { "request": "{$state.asked}" },
+      "on": { "open": { "go": "chat", "with": { "site": "{$event.site}", "run": "{$event.run}" } } }
+    },
+    { "type": "part", "part": "chat-peers", "on": { "open": { "go": "chat", "with": { "site": "{$event.site}", "run": "{$event.run}" } } } }
+  ]
+}

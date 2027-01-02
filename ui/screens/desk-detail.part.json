@@ -1,0 +1,143 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "desk-detail",
+  "title": "依頼 1 件の様子と、人がする事",
+  "props": { "id": { "type": "text" } },
+  "emits": { "card": ["id"] },
+  "reads": { "one": { "op": "desk.get", "input": { "id": "{$props.id}" } } },
+  "words": {
+    "deskState": {
+      "accepted": "受け付けた",
+      "launching": "始めている",
+      "launch_unknown": "始まったか確かめている",
+      "running": "作業中",
+      "finished": "終わった",
+      "launch_failed": "始められなかった"
+    },
+    "from": { "web": "画面から", "discord": "Discord から" },
+    "provider": { "claude": "Claude Code", "codex": "Codex" },
+    "issueTone": { "project": "warn", "launch": "bad", "delivery": "warn" },
+    "cardKind": { "human_judgment": "判断", "human_action": "作業" },
+    "cardState": { "open": "待っている", "closed": "終わった", "discarded": "破棄" },
+    "cardTone": { "open": "warn", "closed": "soft", "discarded": "soft" }
+  },
+  "body": [
+    {
+      "type": "text",
+      "value": [
+        { "when": { "path": "$reads.one.request.routing_issue", "in": ["project"] }, "value": "対象のプロジェクトを選ぶ所" },
+        { "when": { "path": "$reads.one.request.routing_issue", "in": ["delivery"] }, "value": "受け手の確かめ待ち" },
+        { "when": { "path": "$reads.one.request.routing_issue", "in": ["launch"] }, "value": "積み直しが要る" },
+        {
+          "when": [{ "path": "$reads.one.request.task_reference", "empty": false }, { "path": "$reads.one.request.state", "is": "accepted" }],
+          "value": "Actio に登録済み、受け手を待っている"
+        },
+        {
+          "when": [
+            { "path": "$reads.one.request.task_reference", "empty": false },
+            { "path": "$reads.one.request.state", "is": "running" },
+            { "path": "$reads.one.request.delivery", "is": "claimed" }
+          ],
+          "value": "受け手が受け取った"
+        },
+        {
+          "when": [{ "path": "$reads.one.request.task_reference", "empty": false }, { "path": "$reads.one.request.state", "is": "running" }],
+          "value": "受け手を待っている"
+        },
+        {
+          "when": [{ "path": "$reads.one.request.task_reference", "empty": false }, { "path": "$reads.one.request.state", "is": "finished" }],
+          "value": "Actio のタスクが終わった"
+        },
+        "{$reads.one.request.state|words:deskState}"
+      ],
+      "tone": "accent"
+    },
+    { "type": "text", "value": "{$reads.one.request.body}" },
+    {
+      "type": "detail",
+      "rows": [
+        { "label": "頼んだ時刻", "value": "{$reads.one.request.created_at|datetime}" },
+        { "label": "出し方", "value": "{$reads.one.request.origin|words:from}" },
+        { "label": "使う AI", "value": "{$reads.one.request.provider|words:provider}" },
+        { "label": "対象", "value": "{$reads.one.request.project_code|or:まだ決まっていません}" },
+        {
+          "label": "Actio のタスク",
+          "value": "{$reads.one.request.task_reference}",
+          "when": { "path": "$reads.one.request.task_reference", "empty": false }
+        },
+        { "label": "今の工程", "value": "{$reads.one.gen5Stage.label}", "when": { "path": "$reads.one.gen5Stage.label", "empty": false } },
+        { "label": "走行", "value": "{$reads.one.request.session_id}", "when": { "path": "$reads.one.request.session_id", "empty": false } }
+      ]
+    },
+    {
+      "type": "text",
+      "value": "{$reads.one.request.error}",
+      "when": [{ "path": "$reads.one.request.error", "empty": false }, { "path": "$reads.one.request.routing_issue", "not": "project" }],
+      "tone": "bad"
+    },
+    {
+      "type": "form",
+      "when": { "path": "$reads.one.request.routing_issue", "is": "project" },
+      "title": "対象のプロジェクトを選ぶ",
+      "fields": [
+        {
+          "name": "project",
+          "label": "プロジェクト",
+          "input": "select",
+          "required": true,
+          "optionsFrom": { "from": "$reads.one.projects", "value": "{code}", "label": "{code} {name}" }
+        }
+      ],
+      "submit": {
+        "label": "この対象で進める",
+        "op": "desk.choose-project",
+        "input": { "id": "{$props.id}" },
+        "look": "main",
+        "confirm": "対象を {$input.project} に決めて、作業を受け手へ渡します。",
+        "done": "対象を決めました。",
+        "screen": "/desk?request={$props.id}"
+      }
+    },
+    {
+      "type": "action",
+      "when": { "path": "$reads.one.request.routing_issue", "is": "launch" },
+      "label": "台帳へ積み直す",
+      "op": "desk.retry",
+      "input": { "id": "{$props.id}" },
+      "confirm": "この依頼を、もう一度受け手へ渡します。",
+      "done": "積み直しました。",
+      "screen": "/desk?request={$props.id}"
+    },
+    {
+      "type": "link",
+      "when": { "path": "$reads.one.request.links.discord", "empty": false },
+      "label": "Discord のチャンネルを開く",
+      "to": "{$reads.one.request.links.discord}"
+    },
+    {
+      "type": "link",
+      "when": { "path": "$reads.one.request.links.web", "empty": false },
+      "label": "会話を開く",
+      "screen": "/sessions/{$reads.one.request.session_id}"
+    },
+    {
+      "type": "section",
+      "title": "この依頼のカード",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.one.cards",
+          "key": "id",
+          "empty": "カードはありません。",
+          "badges": [{ "value": "{state|words:cardState}", "tone": "{state|words:cardTone}" }, { "value": "{card_kind|words:cardKind}" }],
+          "lines": ["{raised_at|datetime} に出た"],
+          "body": [
+            { "type": "link", "when": { "path": "state", "is": "open" }, "label": "カードを開く", "emit": { "event": "card", "with": { "id": "{id}" } } }
+          ],
+          "title": "{summary}"
+        }
+      ]
+    }
+  ]
+}

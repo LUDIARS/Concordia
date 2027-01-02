@@ -1,0 +1,103 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "session-transcript",
+  "title": "作業の記録の全部",
+  "props": { "id": { "type": "text" } },
+  "reads": { "said": { "op": "session-talk.transcript", "input": { "id": "{$props.id}", "limit": "1000", "tail": "1" } } },
+  "words": {
+    "frame": { "summary": "会話のまとめ", "image": "画像", "thinking": "AI の考え", "tool": "道具", "tool-use": "道具を使う", "tool-result": "道具の結果", "system": "お知らせ" },
+    "framePhase": { "commentary": "途中の知らせ", "final_answer": "まとめの答え" }
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "作業の記録",
+      "body": [
+        { "type": "text", "when": { "path": "$reads.said.total", "empty": false }, "value": "全部で {$reads.said.total} 件。新しい 1,000 件までを出します。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.said.entries",
+          "where": { "path": "kind", "in": ["text", "summary", "image"] },
+          "empty": "まだ記録がありません。",
+          "key": "id",
+          "sort": [{ "by": "seq" }],
+          "limit": 1000,
+          "title": [
+            { "when": [{ "path": "kind", "is": "text" }, { "path": "payload.role", "is": "user" }], "value": "頼んだ文" },
+            { "when": { "path": "kind", "is": "text" }, "value": "AI" },
+            "{kind|words:frame}"
+          ],
+          "badges": [
+            { "value": "{payload.phase|words:framePhase}", "when": { "path": "payload.phase", "empty": false } },
+            { "value": "{payload.name??payload.type}", "when": { "path": "payload.name", "empty": false } }
+          ],
+          "lines": ["{seq} 番目、{ts|seconds|datetime}"],
+          "body": [
+            {
+              "type": "custom",
+              "when": { "any": [{ "path": "payload.text", "empty": false }, { "path": "payload.summary", "empty": false }, { "path": "payload.preview", "empty": false }] },
+              "draw": "markdown",
+              "with": { "text": "{payload.text??payload.summary??payload.preview}" }
+            },
+            { "type": "text", "when": { "path": "kind", "is": "image" }, "value": "画像です。今の画面で見られます。", "tone": "soft" },
+            {
+              "type": "action",
+              "when": { "path": "payload.claude_uuid", "empty": false },
+              "label": "ここから別のセッションに分ける",
+              "op": "session-talk.fork",
+              "input": { "id": "{$props.id}", "claude_uuid": "{payload.claude_uuid}" },
+              "confirm": "この文までの会話を引き継いだ、新しいセッションを起こします。AI が動き、使用量がかかります。",
+              "done": "新しいセッションを起こしました。",
+              "screen": "/sessions/{$props.id}/logs"
+            }
+          ]
+        },
+        {
+          "type": "fold",
+          "title": "中の出来事 (道具、考え、お知らせ)",
+          "body": [
+            {
+              "type": "list",
+              "from": "$reads.said.entries",
+              "where": { "path": "kind", "notIn": ["text", "summary", "image"] },
+              "empty": "ありません。",
+              "key": "id",
+              "sort": [{ "by": "seq" }],
+              "limit": 1000,
+              "title": [
+                { "when": [{ "path": "kind", "is": "text" }, { "path": "payload.role", "is": "user" }], "value": "頼んだ文" },
+                { "when": { "path": "kind", "is": "text" }, "value": "AI" },
+                "{kind|words:frame}"
+              ],
+              "badges": [
+                { "value": "{payload.phase|words:framePhase}", "when": { "path": "payload.phase", "empty": false } },
+                { "value": "{payload.name??payload.type}", "when": { "path": "payload.name", "empty": false } }
+              ],
+              "lines": ["{seq} 番目、{ts|seconds|datetime}"],
+              "body": [
+                {
+                  "type": "custom",
+                  "when": { "any": [{ "path": "payload.text", "empty": false }, { "path": "payload.summary", "empty": false }, { "path": "payload.preview", "empty": false }] },
+                  "draw": "markdown",
+                  "with": { "text": "{payload.text??payload.summary??payload.preview}" }
+                },
+                { "type": "text", "when": { "path": "kind", "is": "image" }, "value": "画像です。今の画面で見られます。", "tone": "soft" },
+                {
+                  "type": "action",
+                  "when": { "path": "payload.claude_uuid", "empty": false },
+                  "label": "ここから別のセッションに分ける",
+                  "op": "session-talk.fork",
+                  "input": { "id": "{$props.id}", "claude_uuid": "{payload.claude_uuid}" },
+                  "confirm": "この文までの会話を引き継いだ、新しいセッションを起こします。AI が動き、使用量がかかります。",
+                  "done": "新しいセッションを起こしました。",
+                  "screen": "/sessions/{$props.id}/logs"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

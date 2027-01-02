@@ -1,0 +1,69 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "past-chores",
+  "title": "過去の雑務と、その結果",
+  "own": true,
+  "reads": { "past": { "op": "chores.list" } },
+  "words": {
+    "chore": {
+      "queued": "受け付けた",
+      "running": "実行中",
+      "succeeded": "終わった、確かめ待ち",
+      "failed": "失敗",
+      "interrupted": "結果が分からない",
+      "acknowledged": "確かめた",
+      "continuing": "続きを始めている",
+      "continued": "続きを始めた"
+    },
+    "choreTone": {
+      "queued": "soft",
+      "running": "accent",
+      "succeeded": "warn",
+      "failed": "bad",
+      "interrupted": "bad",
+      "acknowledged": "soft",
+      "continuing": "accent",
+      "continued": "good"
+    },
+    "provider": { "claude": "Claude Code", "codex": "Codex" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.past.runs",
+      "key": "id",
+      "empty": "過去の雑務はありません。",
+      "badges": [{ "value": "{status|words:chore}", "tone": "{status|words:choreTone}" }, { "value": "{provider|words:provider}" }],
+      "lines": [
+        { "value": "{error}", "tone": "bad", "when": { "path": "error", "empty": false } },
+        { "value": "続きの番号 {spawn_id}", "when": { "path": "spawn_id", "empty": false } }
+      ],
+      "body": [
+        {
+          "type": "fold",
+          "title": "頼んだ内容と結果",
+          "body": [{ "type": "text", "value": "{prompt}" }, { "type": "custom", "draw": "markdown", "with": { "text": "{output}" } }]
+        },
+        {
+          "type": "row",
+          "body": [
+            { "type": "action", "label": "確かめた", "op": "chores.choose", "input": { "id": "{id}", "action": "ok" }, "done": "確かめた印を付けました。" },
+            {
+              "type": "action",
+              "when": { "path": "status", "not": "interrupted" },
+              "label": "続きを始める",
+              "op": "chores.choose",
+              "input": { "id": "{id}", "action": "continue" },
+              "look": "main",
+              "confirm": "「{prompt|truncate:80}」の続きを、AI に頼みます。",
+              "done": "続きを始めました。"
+            }
+          ],
+          "when": { "path": "status", "in": ["succeeded", "failed", "interrupted"] }
+        }
+      ],
+      "title": "{prompt|truncate:80}"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "template-copy",
+  "title": "ほかの Cc へ写すための定義",
+  "own": true,
+  "props": { "id": { "type": "text" } },
+  "reads": { "portable": { "op": "delegation.portable-template", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "ほかの Cc へ写すための定義",
+      "body": [
+        { "type": "text", "value": "次の文を写して、写す先の今の画面の「貼付で作成」に貼ります。", "tone": "soft" },
+        { "type": "text", "when": { "path": "$reads.portable.delegation", "empty": false }, "value": "{$reads.portable.delegation|json}" }
+      ]
+    }
+  ]
+}

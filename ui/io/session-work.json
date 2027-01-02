@@ -1,0 +1,188 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "session-work",
+ "title": "セッションのタスクと審査",
+ "about": "セッションの段取りと決まりの効き方は、セッションの動いている PC にあるので、C++ 版の Cc では出ません。タスク、動作確認、審査は出ます。",
+ "address": "/ui#session-work",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [
+  {"part":"session-phase","why":"始めてよいかの確認を待っていないかを見ます。"},
+  {"part":"session-tasks","why":"残りの仕事を見ます。"},
+  {"part":"session-tests","why":"動かしているサービスがぶつからないかを見ます。"},
+  {"part":"session-prs","why":"審査まで進んだかを見ます。"},
+  {"part":"session-guard","why":"決まりが実際に効いているかを見ます。"}
+ ],
+ "parts": ["session-acceptance","session-acceptance-view","session-guard","session-guard-view","session-phase","session-phase-view","session-prs","session-tasks","session-tests"],
+ "reads": [
+  {
+   "op": "session-talk.get",
+   "level": "read",
+   "about": "セッション 1 件の様子と、進み具合、答えを待つ質問、出来事",
+   "planned": {"route":"GET /v1/sessions/:id","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "session.branch": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "session.work_phase.approval_reference": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "session.work_phase.design_summary": {"type":"string","text":"文字","required":true},
+    "session.work_phase.phase": {"type":"string","enum":["design","confirmation","implementation","adjustment","unknown"],"text":"`design` `confirmation` `implementation` `adjustment` `unknown`","required":true},
+    "session.work_phase.reason": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"not_found":"見つかりません。"},
+   "note": "今の口は session と events (新しい 200 件) だけを返し、進み具合 (progress_status)、答えの無い質問 (pending_question)、タスクの直近の失敗 (metadata.taskflow_last_failure) は画面が events と metadata から取り出している。宣言ではできないので、progress・questions・failure にして返す。stoppable は、止める相手のプロセスが分かっているか。",
+   "parts": ["session-phase","session-prs"]
+  },
+  {
+   "op": "session-talk.tasks",
+   "level": "read",
+   "about": "セッションが持つ作業の段取り",
+   "planned": {"route":"GET /v1/sessions/:id/tasks","why":"Cc はセッションを起こさず、会話も集めない決まりなので、各自の Nexus の側にある。動いている自分のセッションとは、「会話」の画面で話せる。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "items[].id": {"type":"integer","text":"整数","required":true},
+    "items[].status": {"type":"string","enum":["pending","in_progress","completed"],"text":"`pending` `in_progress` `completed`","required":true},
+    "items[].task_text": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["このセッションの段取りはありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-tasks"]
+  },
+  {
+   "op": "taskflow.overview",
+   "level": "read",
+   "about": "タスクの一覧 (Actio の写し)",
+   "input": {},
+   "output": {
+    "partial_reason": {"type":"string","text":"文字","required":false},
+    "refresh_error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "refreshing": {"type":"boolean","text":"真偽","required":true},
+    "stale": {"type":"boolean","text":"真偽","required":true},
+    "tasks[].child_session_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "tasks[].ci_status": {"type":"string","enum":["success","failure","pending","unknown"],"text":"`success` `failure` `pending` `unknown`","required":true},
+    "tasks[].parent_session_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "tasks[].path": {"type":"string","text":"文字","required":true},
+    "tasks[].pr": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "tasks[].pr.number": {"type":"integer","text":"整数","required":false},
+    "tasks[].pr.state": {"type":"string","text":"文字","required":false},
+    "tasks[].source_session": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "tasks[].status": {"type":"string","enum":["pending","delegated","done","cancelled"],"text":"`pending` `delegated` `done` `cancelled`","required":true},
+    "tasks[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["関わるタスクはありません。"],
+   "errors": {"taskflow_unavailable":"この Cc では、タスクの一覧を使えません。","taskflow_actio_unavailable_or_invalid_scope":"Actio からタスクを読めませんでした。つながりと権限を確かめてください。"},
+   "parts": ["session-tasks"]
+  },
+  {
+   "op": "testing.list",
+   "level": "read",
+   "about": "動作確認の宣言",
+   "input": {},
+   "output": {
+    "claims[].id": {"type":"integer","text":"整数","required":true},
+    "claims[].note": {"type":"string","text":"文字","required":true},
+    "claims[].service": {"type":"string","text":"文字","required":true},
+    "claims[].session_id": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["動作確認の宣言はありません。"],
+   "errors": {},
+   "parts": ["session-tests"]
+  },
+  {
+   "op": "prs.local",
+   "level": "read",
+   "about": "Revisor の審査の様子",
+   "input": {},
+   "output": {
+    "configured": {"type":"boolean","text":"真偽","required":true},
+    "pull_requests[].checkStatus": {"type":"string","text":"文字","required":true},
+    "pull_requests[].headRef": {"type":"string","text":"文字","required":true},
+    "pull_requests[].id": {"type":"string","text":"文字","required":true},
+    "pull_requests[].number": {"type":"number","text":"数","required":true},
+    "pull_requests[].repository": {"type":"string","text":"文字","required":true},
+    "pull_requests[].status": {"type":"string","text":"文字","required":true},
+    "pull_requests[].title": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["このブランチの審査はありません。"],
+   "errors": {},
+   "note": "Revisor を読めない時も 200 で、base_url が空になる。元の口が返す文 (error) は、画面の口が行えた答えから外すので届かない。",
+   "parts": ["session-prs"]
+  },
+  {
+   "op": "session-guard.get",
+   "level": "read",
+   "about": "セッションに、決まりがどう効いているか",
+   "planned": {"route":"GET /v1/harness/reliability/:id/status","why":"フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "configured.classifier": {"type":"boolean","text":"真偽","required":true},
+    "configured.ddd": {"type":["boolean","null"],"text":"真偽 (空あり)","required":true},
+    "configured.ontime_tests_required": {"type":["boolean","null"],"text":"真偽 (空あり)","required":true},
+    "configured.tests_required": {"type":["boolean","null"],"text":"真偽 (空あり)","required":true},
+    "configured.work_contract": {"type":["boolean","null"],"text":"真偽 (空あり)","required":true},
+    "coverage": {"type":"string","text":"文字","required":true},
+    "mcp[].at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "mcp[].name": {"type":"string","text":"文字","required":true},
+    "mcp[].status": {"type":"string","text":"文字","required":true},
+    "observations[].at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "observations[].name": {"type":"string","text":"文字","required":true},
+    "observations[].reason": {"type":"string","text":"文字","required":true},
+    "observations[].status": {"type":"string","text":"文字","required":true},
+    "ontime.contracts[].contract": {"type":"string","text":"文字","required":true},
+    "ontime.contracts[].key": {"type":"string","text":"文字","required":true},
+    "ontime.contracts[].observed": {"type":"integer","text":"整数","required":true},
+    "ontime.contracts[].predicate_errors": {"type":"integer","text":"整数","required":true},
+    "ontime.contracts[].violations": {"type":"integer","text":"整数","required":true},
+    "ontime.since": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "report.text": {"type":"string","text":"文字","required":false},
+    "samples": {"type":"array","text":"並び","required":true},
+    "samples[].advice": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "samples[].id": {"type":"string","text":"文字","required":true},
+    "samples[].model": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "samples[].stage": {"type":"string","text":"文字","required":true},
+    "samples[].status": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["フックからの記録はありません。正常という意味ではありません。","まだ見ていません。","記録はありません。","まだ見本がありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "note": "今の口は observations と mcp を、名前を鍵にした組で返す。宣言は組の鍵を見せられないので、並びにする。",
+   "parts": ["session-guard"]
+  },
+  {
+   "op": "session-guard.acceptance",
+   "level": "read",
+   "about": "コードの受け入れ条件と、その証跡",
+   "planned": {"route":"GET /v1/harness/reliability/:id/acceptance","why":"フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {},
+   "empty": [],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-acceptance"]
+  },
+  {
+   "op": "session-guard.checkpoint",
+   "level": "read",
+   "about": "保存した引き継ぎ",
+   "planned": {"route":"GET /v1/harness/reliability/:id/checkpoint","why":"フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {"checkpoint":{"type":"any","text":"形の決まらない値","required":true}},
+   "empty": [],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["session-acceptance"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "session-guard.advise",
+   "level": "human",
+   "about": "このセッションの頼み方への助言を作り、お知らせとして出す",
+   "planned": {"route":"POST /v1/harness/reliability/:id/approach","why":"フックの判断は各自の Nexus が行い、Cc は届いた記録だけを見せる決まりなので、ここには無い。"},
+   "input": {"id":{"type":"string","maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"not_found":"見つかりません。","scoped_system_delivery_unavailable":"チームのセッションには、お知らせを出せません。","report_unavailable_or_budget_exhausted":"助言を作れませんでした。まだ材料が足りないか、今日作れる数を超えています。"},
+   "parts": ["session-guard-view"]
+  }
+ ],
+ "links": ["#session"]
+}

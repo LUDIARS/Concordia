@@ -1,0 +1,29 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "overview",
+  "title": "オーバービュー",
+  "about": "C++ 版の Cc では、AI の残量は出ません。各自の Nexus の画面で見ます。",
+  "own": true,
+  "needs": [
+    { "part": "project-progress", "why": "どのプロジェクトが動き、どこで人を待っているかを見ます。" },
+    { "part": "sprint-list", "why": "スプリントの段を見ます。" },
+    { "part": "open-task-titles", "why": "終わっていないタスクを見ます。" }
+  ],
+  "body": [
+    {
+      "type": "grid",
+      "columns": 3,
+      "body": [
+        { "type": "link", "label": "起動の提案", "go": "proposals" },
+        { "type": "link", "label": "カードの担当と催促", "go": "card-handling" },
+        { "type": "link", "label": "端末の鍵", "go": "device-keys" }
+      ]
+    },
+    { "type": "part", "part": "project-progress", "on": { "open": { "go": "project-work", "with": { "project": "{$event.project}" } } } },
+    { "type": "part", "part": "sprint-list" },
+    { "type": "part", "part": "open-task-titles" },
+    { "type": "fold", "title": "AI の残量", "body": [{ "type": "part", "part": "ai-quota" }] },
+    { "type": "link", "label": "カードの知らせをこのブラウザで受け取る (今の画面)", "screen": "/control" }
+  ]
+}

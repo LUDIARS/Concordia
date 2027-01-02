@@ -1,0 +1,10 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "skill-records",
+  "title": "スキルの見張り",
+  "about": "リポジトリに置いたスキルの中身を、書き換わるたびに記録し、危なさと育ちの点を付けます。点は 0 から 1 までです。",
+  "own": true,
+  "needs": [{ "part": "skill-record-list", "why": "おかしな指示が混ざったスキルに気付きます。" }],
+  "body": [{ "type": "part", "part": "skill-record-list", "on": { "open": { "go": "skill-record", "with": { "repo": "{$event.repo}", "skill": "{$event.skill}" } } } }]
+}

@@ -1,0 +1,106 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-talk",
+  "title": "部署の話し方と、閉じた相談",
+  "own": true,
+  "props": { "department": { "type": "object", "about": "departments.get の department" } },
+  "state": { "audience": "{$props.department.settings.audience}", "approver": "{$props.department.settings.private.approver_min_role}" },
+  "body": [
+    {
+      "type": "section",
+      "title": "話し方と、閉じた相談",
+      "body": [
+        {
+          "type": "filter",
+          "state": "audience",
+          "label": "人への返信の書き方",
+          "options": [{ "value": "standard", "label": "標準" }, { "value": "non-engineer", "label": "エンジニアでない人向け" }],
+          "as": "select"
+        },
+        {
+          "type": "filter",
+          "state": "approver",
+          "label": "閉じた相談を見られる役職",
+          "options": [{ "value": "manager", "label": "管理職以上" }, { "value": "executive", "label": "執行役員だけ" }],
+          "as": "select"
+        },
+        {
+          "type": "text",
+          "value": [
+            { "when": { "path": "$props.department.settings.private.enabled", "is": true }, "value": "閉じた相談 (/consult) を受け付けています。" },
+            "閉じた相談 (/consult) は受け付けていません。本社の部署だけで使えます。"
+          ]
+        },
+        {
+          "type": "row",
+          "body": [
+            {
+              "type": "action",
+              "label": "話し方と役職を保存する",
+              "op": "departments.update",
+              "input": {
+                "id": "{$props.department.id}",
+                "settings": {
+                  "launch": "{$props.department.settings.launch}",
+                  "projects": "{$props.department.settings.projects}",
+                  "output": "{$props.department.settings.output}",
+                  "private": { "enabled": "{$props.department.settings.private.enabled}", "approver_min_role": "{$state.approver}" },
+                  "startup_inject": "{$props.department.settings.startup_inject}",
+                  "auto_check": "{$props.department.settings.auto_check}",
+                  "consult_tools": "{$props.department.settings.consult_tools}",
+                  "audience": "{$state.audience}",
+                  "consult_roles": "{$props.department.settings.consult_roles}"
+                }
+              },
+              "look": "main",
+              "done": "保存しました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$props.department.settings.private.enabled", "is": false },
+              "label": "閉じた相談を受け付ける",
+              "op": "departments.update",
+              "input": {
+                "id": "{$props.department.id}",
+                "settings": {
+                  "launch": "{$props.department.settings.launch}",
+                  "projects": "{$props.department.settings.projects}",
+                  "output": "{$props.department.settings.output}",
+                  "private": { "enabled": true, "approver_min_role": "{$state.approver}" },
+                  "startup_inject": "{$props.department.settings.startup_inject}",
+                  "auto_check": "{$props.department.settings.auto_check}",
+                  "consult_tools": "{$props.department.settings.consult_tools}",
+                  "audience": "{$state.audience}",
+                  "consult_roles": "{$props.department.settings.consult_roles}"
+                }
+              },
+              "done": "受け付けるようにしました。"
+            },
+            {
+              "type": "action",
+              "when": { "path": "$props.department.settings.private.enabled", "is": true },
+              "label": "閉じた相談を受け付けない",
+              "op": "departments.update",
+              "input": {
+                "id": "{$props.department.id}",
+                "settings": {
+                  "launch": "{$props.department.settings.launch}",
+                  "projects": "{$props.department.settings.projects}",
+                  "output": "{$props.department.settings.output}",
+                  "private": { "enabled": false, "approver_min_role": "{$state.approver}" },
+                  "startup_inject": "{$props.department.settings.startup_inject}",
+                  "auto_check": "{$props.department.settings.auto_check}",
+                  "consult_tools": "{$props.department.settings.consult_tools}",
+                  "audience": "{$state.audience}",
+                  "consult_roles": "{$props.department.settings.consult_roles}"
+                }
+              },
+              "done": "受け付けないようにしました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

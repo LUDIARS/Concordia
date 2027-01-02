@@ -1,0 +1,62 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "settings-reaction-emoji",
+ "title": "絵文字と動き",
+ "address": "/ui#settings-reaction-emoji",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"reaction-emoji-map","why":"絵文字に動きを割り当てます。"},{"part":"reaction-help","why":"割り当てる前に、何が起きるかを読みます。"}],
+ "parts": ["reaction-emoji-map","reaction-help"],
+ "reads": [
+  {
+   "op": "reactions.policies",
+   "level": "read",
+   "about": "動きごとの、子会社で使えるかと、要る権限",
+   "input": {},
+   "output": {
+    "actions": {"type":"array","text":"並び","required":true},
+    "actions[].action": {"type":"string","text":"文字","required":true},
+    "actions[].help.label": {"type":"string","text":"文字","required":true},
+    "actions[].help.mode": {"type":"string","text":"文字","required":true},
+    "actions[].help.summary": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"workflow_disabled":"この Cc では、この機能を切っています。"},
+   "parts": ["reaction-emoji-map","reaction-help"]
+  },
+  {
+   "op": "reactions.mappings",
+   "level": "read",
+   "about": "絵文字と動きの対応。初めからの分と、足した分",
+   "input": {},
+   "output": {"defaults":{"type":"object","text":"組","required":true},"overrides":{"type":"object","text":"組","required":true}},
+   "empty": [],
+   "errors": {"workflow_disabled":"この Cc では、この機能を切っています。"},
+   "parts": ["reaction-emoji-map"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "reactions.map",
+   "level": "human",
+   "about": "絵文字に動きを割り当てる",
+   "input": {"emoji":{"type":"string","minLength":1,"maxLength":32,"required":true,"from":["入力欄「絵文字」"]},"action":{"type":"string","minLength":1,"maxLength":64,"required":true,"from":["入力欄「動き」"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-emoji-map"]
+  },
+  {
+   "op": "reactions.unmap",
+   "level": "human",
+   "about": "足した割り当てを外す",
+   "input": {"emoji":{"type":"string","minLength":1,"maxLength":32,"required":true,"from":["入力欄「外す絵文字」"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"reactions_disabled":"この Cc では、リアクションの設定の書き込みを開いていません。"},
+   "parts": ["reaction-emoji-map"]
+  }
+ ],
+ "links": ["#settings","#settings-reaction-emoji","#settings-reaction-skills","#settings-reactions"]
+}

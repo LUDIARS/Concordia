@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "session-runs",
+  "title": "頼んだ仕事",
+  "about": "クラウドや各環境に頼んだ仕事の、新しい 200 件です。「終わった」は、中身の合格ではありません。",
+  "needs": [{ "part": "session-run-list", "why": "終わった仕事の答えと、始まらなかったわけを見ます。" }],
+  "body": [{ "type": "part", "part": "session-run-list", "on": { "open": { "go": "session-run", "with": { "id": "{$event.id}" } } } }]
+}

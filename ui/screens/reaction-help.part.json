@@ -1,0 +1,23 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "reaction-help",
+  "title": "動きの説明",
+  "own": true,
+  "reads": { "policies": { "op": "reactions.policies" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "それぞれの動きが、何をするか",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.policies.actions",
+          "key": "action",
+          "title": "{help.label??action}",
+          "lines": ["{help.summary}", "動かし方: {help.mode}", "動きの名前: {action}"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,695 @@
+{
+  "chat.peers": {
+    "output": {
+      "items": [
+        {
+          "site_id": "text",
+          "run_id": "text",
+          "title": "text?",
+          "project": "text?",
+          "provider": "text?",
+          "state": "=active|open|idle|waiting|ended|archived|unknown",
+          "connected": "flag",
+          "observed_at": "iso?",
+          "assistant": "flag",
+          "opened_at?": "iso"
+        }
+      ]
+    },
+    "errors": ["session_chat_disabled", "owner_only"]
+  },
+  "chat.assistant": {
+    "output": { "available": "flag", "reason": "=site_offline?", "sites": [{ "site_id": "text", "connected": "flag" }] },
+    "errors": ["session_chat_disabled", "assistant_chat_disabled", "owner_only"]
+  },
+  "chat.talk": {
+    "output": {
+      "status": "=connecting|live|unsupported|closed",
+      "closed_reason": "text?",
+      "state": "=active|open|idle|waiting|ended|archived|unknown?",
+      "cursor": "text",
+      "reset": "flag",
+      "truncated": "flag",
+      "messages": [
+        {
+          "id": "text",
+          "rev": "integer",
+          "seq": "integer",
+          "role": "=user|assistant|thinking|tool|task|question|permission|system",
+          "text": "text",
+          "created_at": "ms",
+          "tool?": { "name": "text", "ok": "flag?", "summary": "text?", "error": "text?" },
+          "prompt?": { "id": "text", "options": ["text"], "multiple": "flag", "answered": "flag" }
+        }
+      ]
+    },
+    "errors": ["session_chat_disabled", "owner_only", "not_found", "site_offline", "too_many_sessions"],
+    "note": "文は Nexus が持ち、Cc はメモリにだけ置く。読まれなくなって 30 秒たつと Cc は文を捨てるので、それより短い間で読み続ける。"
+  },
+  "chat.result": {
+    "output": {
+      "request_id": "text",
+      "kind?": "=send|reply|control|open",
+      "result": "=pending|accepted|rejected|unknown",
+      "reason?": "text?",
+      "site_id?": "text",
+      "run_id?": "text?",
+      "requestId?": "text"
+    },
+    "errors": ["session_chat_disabled", "owner_only", "not_found"]
+  },
+  "chat.open": {
+    "output": {
+      "request_id": "text",
+      "kind?": "=send|reply|control|open",
+      "result": "=pending|accepted|rejected|unknown",
+      "reason?": "text?",
+      "site_id?": "text",
+      "run_id?": "text?",
+      "requestId?": "text"
+    },
+    "errors": ["session_chat_disabled", "assistant_chat_disabled", "owner_only", "not_found", "site_offline", "request_id_reused", "too_many_sessions", "too_many_requests"],
+    "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。"
+  },
+  "chat.send": {
+    "output": {
+      "request_id": "text",
+      "kind?": "=send|reply|control|open",
+      "result": "=pending|accepted|rejected|unknown",
+      "reason?": "text?",
+      "site_id?": "text",
+      "run_id?": "text?",
+      "requestId?": "text"
+    },
+    "errors": ["session_chat_disabled", "owner_only", "not_found", "site_offline", "session_ended", "request_id_reused", "too_many_requests"],
+    "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。"
+  },
+  "chat.reply": {
+    "output": {
+      "request_id": "text",
+      "kind?": "=send|reply|control|open",
+      "result": "=pending|accepted|rejected|unknown",
+      "reason?": "text?",
+      "site_id?": "text",
+      "run_id?": "text?",
+      "requestId?": "text"
+    },
+    "errors": ["session_chat_disabled", "owner_only", "not_found", "site_offline", "session_ended", "request_id_reused", "too_many_requests"],
+    "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。"
+  },
+  "chat.control": {
+    "output": {
+      "request_id": "text",
+      "kind?": "=send|reply|control|open",
+      "result": "=pending|accepted|rejected|unknown",
+      "reason?": "text?",
+      "site_id?": "text",
+      "run_id?": "text?",
+      "requestId?": "text"
+    },
+    "errors": ["session_chat_disabled", "owner_only", "not_found", "site_offline", "session_ended", "request_id_reused", "too_many_requests"],
+    "note": "行った直後は result が pending で、届いたかどうかは chat.result で見る。requestId は、画面の部品が付ける、この 1 回だけの番号。次に送る時の request_id に使う。"
+  },
+  "testing.list": {
+    "output": { "claims": [{ "id": "integer", "service": "text", "session_id": "text", "branch": "text?", "note": "text", "started_at": "sec", "released_at": "sec?" }] },
+    "errors": []
+  },
+  "harness-rules.list": {
+    "output": {
+      "rules": [
+        {
+          "id": "text",
+          "kind": "=allow|block",
+          "title": "text",
+          "description": "text",
+          "enabled": "flag",
+          "builtin": "flag",
+          "sort_order": "integer",
+          "created_at": "ms",
+          "updated_at": "ms",
+          "team_id": "text?",
+          "department_id": "text?"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"]
+  },
+  "harness-rules.add": {
+    "output": {
+      "rule": {
+        "id": "text",
+        "kind": "=allow|block",
+        "title": "text",
+        "description": "text",
+        "enabled": "flag",
+        "builtin": "flag",
+        "sort_order": "integer",
+        "created_at": "ms",
+        "updated_at": "ms",
+        "team_id": "text?",
+        "department_id": "text?"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "secret_in_content"]
+  },
+  "harness-rules.edit": {
+    "output": {
+      "rule": {
+        "id": "text",
+        "kind": "=allow|block",
+        "title": "text",
+        "description": "text",
+        "enabled": "flag",
+        "builtin": "flag",
+        "sort_order": "integer",
+        "created_at": "ms",
+        "updated_at": "ms",
+        "team_id": "text?",
+        "department_id": "text?"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "secret_in_content", "not_found"]
+  },
+  "harness-rules.remove": { "output": { "ok": "flag" }, "errors": ["admin_token_required", "org_write_disabled", "not_found", "builtin_cannot_delete"] },
+  "inject-manuals.list": { "output": { "manuals": [{ "kind": "text", "content": "text", "updated_at": "ms" }] }, "errors": ["loopback_only", "dictionary_unavailable"] },
+  "inject-manuals.put": {
+    "output": { "manual": { "kind": "text", "content": "text", "updated_at": "ms" } },
+    "errors": ["admin_token_required", "org_write_disabled", "secret_in_content", "content_too_large"]
+  },
+  "inject-sources.list": {
+    "output": {
+      "workflows": [{ "id": "text", "label": "text", "cases": [{ "id": "text", "label": "text" }] }],
+      "sources": [
+        {
+          "id": "text",
+          "label": "text",
+          "workflow": "=session|delegation|rules",
+          "case": "text",
+          "target_kind": "=builder|manual|template|file",
+          "origin": "=builtin_override|inject_manuals|delegation_templates|repo_file",
+          "apply_scope": "=next_startup_policy|next_session_start|next_delegation_launch|next_file_read",
+          "scope_kind?": "=basic|extension",
+          "apply_when?": "text",
+          "placeholders": ["text"],
+          "required_placeholders": ["text"],
+          "max_bytes": "integer",
+          "restorable": "flag",
+          "source_path?": "text"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"]
+  },
+  "inject-sources.get": {
+    "output": {
+      "source": {
+        "id": "text",
+        "label": "text",
+        "workflow": "=session|delegation|rules",
+        "case": "text",
+        "target_kind": "=builder|manual|template|file",
+        "origin": "=builtin_override|inject_manuals|delegation_templates|repo_file",
+        "apply_scope": "=next_startup_policy|next_session_start|next_delegation_launch|next_file_read",
+        "scope_kind?": "=basic|extension",
+        "apply_when?": "text",
+        "placeholders": ["text"],
+        "required_placeholders": ["text"],
+        "max_bytes": "integer",
+        "restorable": "flag",
+        "source_path?": "text",
+        "content": "text",
+        "revision": "text",
+        "updated_at?": "ms",
+        "history_version_id": "integer?"
+      }
+    },
+    "errors": ["loopback_only", "dictionary_unavailable", "unknown_target"]
+  },
+  "inject-sources.put": {
+    "output": {
+      "source": {
+        "id": "text",
+        "label": "text",
+        "workflow": "=session|delegation|rules",
+        "case": "text",
+        "target_kind": "=builder|manual|template|file",
+        "origin": "=builtin_override|inject_manuals|delegation_templates|repo_file",
+        "apply_scope": "=next_startup_policy|next_session_start|next_delegation_launch|next_file_read",
+        "scope_kind?": "=basic|extension",
+        "apply_when?": "text",
+        "placeholders": ["text"],
+        "required_placeholders": ["text"],
+        "max_bytes": "integer",
+        "restorable": "flag",
+        "source_path?": "text",
+        "content": "text",
+        "revision": "text",
+        "updated_at?": "ms",
+        "history_version_id": "integer?"
+      }
+    },
+    "errors": [
+      "admin_token_required",
+      "org_write_disabled",
+      "secret_in_content",
+      "unknown_target",
+      "revision_conflict",
+      "file_outcome_unknown",
+      "content_too_large",
+      "invalid_placeholders"
+    ]
+  },
+  "inject-sources.restore-default": {
+    "output": {
+      "source": {
+        "id": "text",
+        "label": "text",
+        "workflow": "=session|delegation|rules",
+        "case": "text",
+        "target_kind": "=builder|manual|template|file",
+        "origin": "=builtin_override|inject_manuals|delegation_templates|repo_file",
+        "apply_scope": "=next_startup_policy|next_session_start|next_delegation_launch|next_file_read",
+        "scope_kind?": "=basic|extension",
+        "apply_when?": "text",
+        "placeholders": ["text"],
+        "required_placeholders": ["text"],
+        "max_bytes": "integer",
+        "restorable": "flag",
+        "source_path?": "text",
+        "content": "text",
+        "revision": "text",
+        "updated_at?": "ms",
+        "history_version_id": "integer?"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "unknown_target", "revision_conflict", "file_outcome_unknown", "restore_unavailable"]
+  },
+  "inject-sources.history": {
+    "output": {
+      "versions": [
+        {
+          "version_id": "integer",
+          "target_id": "text",
+          "parent_version_id": "integer?",
+          "revision": "text",
+          "actor": "text",
+          "change_kind": "=baseline|external_import|edit|restore_default|restore_version|resolve_file_outcome",
+          "created_at": "ms"
+        }
+      ],
+      "next_before": "integer?",
+      "pending": { "?": true, "operation_id": "text", "status": "=pending|uncertain", "created_at": "ms", "failure_reason": "text?" }
+    },
+    "errors": ["loopback_only", "dictionary_unavailable", "unknown_target"]
+  },
+  "inject-sources.version": {
+    "output": {
+      "version": {
+        "version_id": "integer",
+        "target_id": "text",
+        "parent_version_id": "integer?",
+        "revision": "text",
+        "actor": "text",
+        "change_kind": "=baseline|external_import|edit|restore_default|restore_version|resolve_file_outcome",
+        "created_at": "ms",
+        "content": "text"
+      },
+      "parent": {
+        "?": true,
+        "version_id": "integer",
+        "target_id": "text",
+        "parent_version_id": "integer?",
+        "revision": "text",
+        "actor": "text",
+        "change_kind": "=baseline|external_import|edit|restore_default|restore_version|resolve_file_outcome",
+        "created_at": "ms",
+        "content": "text"
+      }
+    },
+    "errors": ["loopback_only", "dictionary_unavailable", "unknown_target", "unknown_version"]
+  },
+  "inject-sources.restore-version": {
+    "output": {
+      "source": {
+        "id": "text",
+        "label": "text",
+        "workflow": "=session|delegation|rules",
+        "case": "text",
+        "target_kind": "=builder|manual|template|file",
+        "origin": "=builtin_override|inject_manuals|delegation_templates|repo_file",
+        "apply_scope": "=next_startup_policy|next_session_start|next_delegation_launch|next_file_read",
+        "scope_kind?": "=basic|extension",
+        "apply_when?": "text",
+        "placeholders": ["text"],
+        "required_placeholders": ["text"],
+        "max_bytes": "integer",
+        "restorable": "flag",
+        "source_path?": "text",
+        "content": "text",
+        "revision": "text",
+        "updated_at?": "ms",
+        "history_version_id": "integer?"
+      }
+    },
+    "errors": [
+      "admin_token_required",
+      "org_write_disabled",
+      "secret_in_content",
+      "unknown_target",
+      "revision_conflict",
+      "file_outcome_unknown",
+      "content_too_large",
+      "invalid_placeholders",
+      "unknown_version"
+    ]
+  },
+  "inject-sources.accept-file": {
+    "output": {
+      "source": {
+        "id": "text",
+        "label": "text",
+        "workflow": "=session|delegation|rules",
+        "case": "text",
+        "target_kind": "=builder|manual|template|file",
+        "origin": "=builtin_override|inject_manuals|delegation_templates|repo_file",
+        "apply_scope": "=next_startup_policy|next_session_start|next_delegation_launch|next_file_read",
+        "scope_kind?": "=basic|extension",
+        "apply_when?": "text",
+        "placeholders": ["text"],
+        "required_placeholders": ["text"],
+        "max_bytes": "integer",
+        "restorable": "flag",
+        "source_path?": "text",
+        "content": "text",
+        "revision": "text",
+        "updated_at?": "ms",
+        "history_version_id": "integer?"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "unknown_target", "revision_conflict", "operation_not_pending"]
+  },
+  "use-cases.list": {
+    "output": {
+      "use_cases": [
+        {
+          "id": "text",
+          "name": "text",
+          "slug": "text",
+          "format": "text",
+          "format_name": "text",
+          "summary": "text",
+          "work_mode": "=edit|read-only",
+          "pre_data": "text",
+          "use_requester_profile": "flag",
+          "intake_enabled": "flag",
+          "archived": "flag",
+          "archived_at": "ms?",
+          "created_at": "ms",
+          "updated_at": "ms"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"]
+  },
+  "use-cases.formats": {
+    "output": {
+      "formats": [{ "key": "text", "name": "text", "workMode": "=edit|read-only", "useRequesterProfile": "flag", "intake": "flag", "summary": "text", "preData": "text" }]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"]
+  },
+  "use-cases.get": {
+    "output": {
+      "use_case": {
+        "id": "text",
+        "name": "text",
+        "slug": "text",
+        "format": "text",
+        "format_name": "text",
+        "summary": "text",
+        "work_mode": "=edit|read-only",
+        "pre_data": "text",
+        "use_requester_profile": "flag",
+        "intake_enabled": "flag",
+        "archived": "flag",
+        "archived_at": "ms?",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": ["loopback_only", "dictionary_unavailable", "use_case_not_found"]
+  },
+  "use-cases.add": {
+    "output": {
+      "use_case": {
+        "id": "text",
+        "name": "text",
+        "slug": "text",
+        "format": "text",
+        "format_name": "text",
+        "summary": "text",
+        "work_mode": "=edit|read-only",
+        "pre_data": "text",
+        "use_requester_profile": "flag",
+        "intake_enabled": "flag",
+        "archived": "flag",
+        "archived_at": "ms?",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "secret_in_content", "invalid_use_case", "use_case_slug_taken"]
+  },
+  "use-cases.edit": {
+    "output": {
+      "use_case": {
+        "id": "text",
+        "name": "text",
+        "slug": "text",
+        "format": "text",
+        "format_name": "text",
+        "summary": "text",
+        "work_mode": "=edit|read-only",
+        "pre_data": "text",
+        "use_requester_profile": "flag",
+        "intake_enabled": "flag",
+        "archived": "flag",
+        "archived_at": "ms?",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "secret_in_content", "invalid_use_case", "use_case_slug_taken", "use_case_not_found"]
+  },
+  "use-cases.retire": {
+    "output": {
+      "use_case": {
+        "id": "text",
+        "name": "text",
+        "slug": "text",
+        "format": "text",
+        "format_name": "text",
+        "summary": "text",
+        "work_mode": "=edit|read-only",
+        "pre_data": "text",
+        "use_requester_profile": "flag",
+        "intake_enabled": "flag",
+        "archived": "flag",
+        "archived_at": "ms?",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "use_case_not_found"]
+  },
+  "use-cases.bring-back": {
+    "output": {
+      "use_case": {
+        "id": "text",
+        "name": "text",
+        "slug": "text",
+        "format": "text",
+        "format_name": "text",
+        "summary": "text",
+        "work_mode": "=edit|read-only",
+        "pre_data": "text",
+        "use_requester_profile": "flag",
+        "intake_enabled": "flag",
+        "archived": "flag",
+        "archived_at": "ms?",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "use_case_not_found"]
+  },
+  "use-cases.remove": { "output": { "ok": "flag" }, "errors": ["admin_token_required", "org_write_disabled", "use_case_not_found", "use_case_in_use"] },
+  "use-case-fixes.list": {
+    "output": {
+      "corrections": [
+        {
+          "id": "text",
+          "use_case_id": "text",
+          "subsidiary_id": "text?",
+          "source": "=discord|webui|api",
+          "question": "text",
+          "correction": "text",
+          "author": "text",
+          "active": "integer",
+          "created_at": "ms",
+          "updated_at": "ms"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable", "use_case_not_found"]
+  },
+  "use-case-fixes.add": {
+    "output": {
+      "correction": {
+        "id": "text",
+        "use_case_id": "text",
+        "subsidiary_id": "text?",
+        "source": "=discord|webui|api",
+        "question": "text",
+        "correction": "text",
+        "author": "text",
+        "active": "integer",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "secret_in_content", "invalid_correction", "use_case_not_found"]
+  },
+  "use-case-fixes.edit": {
+    "output": {
+      "correction": {
+        "id": "text",
+        "use_case_id": "text",
+        "subsidiary_id": "text?",
+        "source": "=discord|webui|api",
+        "question": "text",
+        "correction": "text",
+        "author": "text",
+        "active": "integer",
+        "created_at": "ms",
+        "updated_at": "ms"
+      }
+    },
+    "errors": ["admin_token_required", "org_write_disabled", "secret_in_content", "invalid_correction", "correction_not_found"]
+  },
+  "use-case-fixes.remove": { "output": { "ok": "flag" }, "errors": ["admin_token_required", "org_write_disabled", "correction_not_found"] },
+  "skills.records": {
+    "output": {
+      "skills": [
+        {
+          "id": "integer",
+          "repo_origin": "text?",
+          "repo_path": "text",
+          "skill_name": "text",
+          "ts": "sec",
+          "content_hash": "text",
+          "size_bytes": "integer",
+          "line_count": "integer",
+          "section_count": "integer",
+          "source": "=setup|self-update|external|hook",
+          "poison_score": "number",
+          "poison_reasons": ["text"],
+          "growth_score": "number",
+          "growth_notes": ["text"],
+          "content_preview": "text"
+        }
+      ],
+      "catalog_scanned_at": "ms"
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"]
+  },
+  "skills.history": {
+    "output": {
+      "history": [
+        {
+          "id": "integer",
+          "repo_origin": "text?",
+          "repo_path": "text",
+          "skill_name": "text",
+          "ts": "sec",
+          "content_hash": "text",
+          "size_bytes": "integer",
+          "line_count": "integer",
+          "section_count": "integer",
+          "source": "=setup|self-update|external|hook",
+          "poison_score": "number",
+          "poison_reasons": ["text"],
+          "growth_score": "number",
+          "growth_notes": ["text"],
+          "content_preview": "text"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"]
+  },
+  "dev-tools.mcp": {
+    "output": {
+      "location": "text",
+      "tools": [{ "mcp": "text", "http": "text", "owner?": "text", "effect?": "text", "transport?": "text", "preparation?": "text" }],
+      "existing": [{ "mcp": "text", "http": "text", "owner?": "text", "effect?": "text", "transport?": "text", "preparation?": "text" }]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"]
+  },
+  "dev-tools.commands": { "output": { "commands": [{ "name": "text", "usage": "text", "description": "text" }] }, "errors": ["loopback_only", "dictionary_unavailable"] },
+  "dev-tools.script-projects": { "output": { "projects": [{ "code": "text", "project": "text" }] }, "errors": ["loopback_only", "dictionary_unavailable"] },
+  "dev-tools.scripts": {
+    "output": {
+      "code": "text",
+      "scripts": [
+        { "id": "text", "description": "text", "arguments": [{ "name": "text", "required": "flag" }], "requiredPermissions": ["text"], "digest": "text", "verified": "flag" }
+      ]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable", "project_code_not_found"]
+  },
+  "library.list": {
+    "output": {
+      "scannedAt": "sec",
+      "sources": [
+        {
+          "id": "text",
+          "kind": "=memory|skill",
+          "sourceKind": "=central-memory|project-memory|global-skill|project-skill",
+          "label": "text",
+          "rootDir": "text",
+          "indexPath?": "text",
+          "indexLineCount?": "integer",
+          "indexBytes?": "integer",
+          "blocks": [
+            {
+              "id": "text",
+              "sourceId": "text",
+              "kind": "=memory|skill",
+              "name": "text",
+              "title": "text",
+              "description": "text",
+              "relPath": "text",
+              "size_bytes": "integer",
+              "line_count": "integer",
+              "mtime": "sec",
+              "flags": { "orphanIndex?": "flag", "orphanFile?": "flag", "duplicateName?": "flag", "stale?": "flag", "oversize?": "flag", "poison?": ["text"] }
+            }
+          ]
+        }
+      ],
+      "summary": { "totalSources": "integer", "totalBlocks": "integer", "totalBytes": "integer", "memoryBlocks": "integer", "skillBlocks": "integer" },
+      "findings": [{ "level": "=warn|info", "code": "text", "message": "text", "sourceId?": "text", "blockId?": "text" }]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable"],
+    "note": "C++ 版の Cc は、各自の PC を読まない。返すのは、組織の辞書にあるスキルだけ。"
+  },
+  "library.content": {
+    "output": { "path": "text", "content": "text", "truncated": "flag", "size_bytes": "integer" },
+    "errors": ["loopback_only", "dictionary_unavailable", "not found", "source not found"]
+  },
+  "library.archived": {
+    "output": {
+      "source": "text",
+      "archived": [{ "ts": "sec", "blockId": "text", "name": "text", "kind": "=memory|skill", "relPath": "text", "archivedAs": "text?", "reason?": "text" }]
+    },
+    "errors": ["loopback_only", "dictionary_unavailable", "source not found"]
+  }
+}

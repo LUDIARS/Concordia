@@ -1,0 +1,92 @@
+{
+  "inbox.list": {
+    "level": "read",
+    "about": "人の答えを待っている物の一覧 (質問、判断待ち、止まった工程、承認待ち)",
+    "input": {},
+    "output": {
+      "count": "integer",
+      "active_count": "integer",
+      "items": [{
+        "key": "text", "kind": "=design-plan-approval|ask-card|inquiry-ask-human|director-blocked|confirm-pending", "summary": "text", "raised_at": "ms", "elapsed_ms": "integer",
+        "session_id": "text?", "case_id": "text?", "repo_origin": "text?", "pr_number": "integer?", "read_at": "ms?", "snoozed_until": "ms?", "snoozed": "flag"
+      }]
+    },
+    "errors": [],
+    "route": "GET /v1/inbox",
+    "why": "C++ 版の /v1/inbox は、いつも 0 件を返す。質問や工程の記録を Cc が持っていないためで、判断は判断カードに集めている。",
+    "note": "既読と後回しは、今の画面ではブラウザごとに持つ。C++ 版では、ログインした人ごとに持つ形にする。"
+  },
+  "inbox.read": {
+    "level": "write",
+    "about": "未回答の 1 件に、自分が見た印を付ける、外す",
+    "input": { "key": "text:500", "read": "flag" },
+    "output": { "ok": "flag" },
+    "errors": ["not_found"],
+    "route": "POST /v1/inbox/:key/read",
+    "why": "C++ 版の口は、印を覚える所が無いので、いつも断る。"
+  },
+  "inbox.snooze": {
+    "level": "write",
+    "about": "未回答の 1 件を、決めた時刻まで隠す。時刻を null にすると、すぐ戻す",
+    "input": { "key": "text:500", "until": "text?" },
+    "output": { "ok": "flag" },
+    "errors": ["not_found"],
+    "route": "POST /v1/inbox/:key/snooze",
+    "why": "C++ 版の口は、時刻を覚える所が無いので、いつも断る。",
+    "note": "until は ISO 8601 の文字で受ける。"
+  },
+  "machines.load": {
+    "level": "read",
+    "about": "機械 1 台の CPU とメモリ、走行ごとのメモリ、多く使っているプログラム",
+    "input": {},
+    "output": {
+      "snapshot": {
+        "?": true,
+        "sampled_at": "ms",
+        "host": { "totalMemText": "text", "usedMemText": "text", "usedMemPct": "integer", "cpuCount": "integer", "loadPct": "integer?" },
+        "topProcesses": [{ "name": "text", "rss": "integer", "rssText": "text", "count": "integer" }],
+        "sessions": [{ "session_id": "text", "label": "text", "status": "=active|lost|abandoned|ended", "rss": "integer", "rssText": "text", "procCount": "integer", "pid": "integer" }]
+      }
+    },
+    "errors": [],
+    "route": "GET /v1/monitor/metrics",
+    "why": "Cc は個人の機械の中を見ない決まりなので、機械の様子は各自の Nexus の側にある。C++ 版の口は、いつも空を返す。",
+    "note": "宣言の画面は単位の計算ができないので、読める形にした文字 (rssText など。「1.2 GiB」) も一緒に返す。"
+  },
+  "sessions.stop": {
+    "level": "human",
+    "about": "走行 1 つを、すぐに止める",
+    "input": { "id": "text:200" },
+    "output": { "ok": "flag", "status": "text" },
+    "errors": ["not_found"],
+    "route": "POST /v1/admin/stop-session/:id",
+    "why": "Cc はセッションを起こさず、止めもしない決まりなので、各自の Nexus の側にある。"
+  },
+  "usage.quotas": {
+    "level": "read",
+    "about": "AI ごとの、1 週間の残り",
+    "input": {},
+    "output": { "providers": [{ "key": "=chatgpt|claude|gemini|grok", "label": "text", "plan": "text?", "usedWeeklyPct": "integer?", "remainWeeklyPct": "integer?", "resetWeeklyAt": "sec?", "sampledAt": "sec?" }] },
+    "errors": [],
+    "route": "GET /v1/cost/limits/latest",
+    "why": "残りを測るのは、契約を持つ各自の Nexus の側である。C++ 版の口は、いつも「未計測」だけを返す。"
+  },
+  "chores.list": {
+    "level": "read",
+    "about": "前に頼んだ雑務と、その結果",
+    "input": {},
+    "output": { "runs": [{ "id": "text", "prompt": "text", "provider": "=claude|codex", "status": "=queued|running|succeeded|failed|interrupted|acknowledged|continuing|continued", "cwd": "text", "output": "text", "error": "text?", "spawn_id": "text?" }] },
+    "errors": [],
+    "route": "GET /v1/chores",
+    "why": "雑務は依頼窓口にまとまり、C++ 版は雑務の記録を持たない。"
+  },
+  "chores.choose": {
+    "level": "human",
+    "about": "終わった雑務を確かめた印にするか、続きを始める",
+    "input": { "id": "text:200", "action": "=ok|continue" },
+    "output": { "run": { "id": "text", "status": "text" } },
+    "errors": ["not_found"],
+    "route": "POST /v1/chores/:id/choice",
+    "why": "Cc はセッションを起こさない決まりなので、続きを始める手が C++ 版には無い。"
+  }
+}

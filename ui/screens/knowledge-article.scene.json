@@ -1,0 +1,13 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "knowledge-article",
+  "title": "記事 1 件",
+  "state": { "id": "" },
+  "needs": [{ "part": "article-review", "why": "裏付けと反例を読んでから、採用するかを決めます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "記事の一覧へ戻る", "go": "knowledge" }] },
+    { "type": "text", "value": "一覧から 1 件を選んでください。", "tone": "soft", "when": { "path": "$state.id", "empty": true } },
+    { "type": "part", "part": "article-review", "with": { "id": "{$state.id}" }, "when": { "path": "$state.id", "empty": false } }
+  ]
+}

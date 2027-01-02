@@ -1,0 +1,104 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "department-launch",
+  "title": "部署で起こす時の既定",
+  "own": true,
+  "props": {
+    "department": { "type": "object", "about": "departments.get の department" },
+    "none": { "type": "object", "default": { "empty": null }, "about": "空の欄を、送らない (skip) か、空で送る (empty) ために指す所" }
+  },
+  "state": {
+    "template": "{$props.department.settings.launch.template}",
+    "provider": "{$props.department.settings.launch.provider}",
+    "model": "{$props.department.settings.launch.model}",
+    "effort": "{$props.department.settings.launch.reasoning_effort}",
+    "project": "{$props.department.settings.launch.project}"
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "起動の既定",
+      "body": [
+        { "type": "text", "value": "相談で決めた物があれば、そちらを使います。", "tone": "soft" },
+        { "type": "filter", "state": "template", "label": "委託のテンプレートの呼び名", "as": "text" },
+        {
+          "type": "filter",
+          "when": { "path": "$state.template", "empty": true },
+          "state": "provider",
+          "label": "AI の種類",
+          "as": "select",
+          "options": [
+            { "value": "claude", "label": "claude" },
+            { "value": "codex", "label": "codex" },
+            { "value": "codex-sdk", "label": "codex-sdk" },
+            { "value": "gemini", "label": "gemini" },
+            { "value": "agy", "label": "agy" },
+            { "value": "grok", "label": "grok" },
+            { "value": "gemma4-12", "label": "gemma4-12" }
+          ],
+          "all": "決めない"
+        },
+        { "type": "filter", "state": "model", "label": "モデル", "as": "text" },
+        { "type": "filter", "state": "effort", "label": "考える深さ", "as": "text" },
+        { "type": "filter", "state": "project", "label": "既定のプロジェクト", "as": "text" },
+        {
+          "type": "action",
+          "when": { "path": "$state.template", "empty": false },
+          "label": "起動の既定を保存する",
+          "op": "departments.update",
+          "input": {
+            "id": "{$props.department.id}",
+            "settings": {
+              "launch": {
+                "template": "{$state.template}",
+                "model": "{$state.model??$props.none.skip}",
+                "reasoning_effort": "{$state.effort??$props.none.skip}",
+                "project": "{$state.project??$props.none.skip}"
+              },
+              "projects": "{$props.department.settings.projects}",
+              "output": "{$props.department.settings.output}",
+              "private": "{$props.department.settings.private}",
+              "startup_inject": "{$props.department.settings.startup_inject}",
+              "auto_check": "{$props.department.settings.auto_check}",
+              "consult_tools": "{$props.department.settings.consult_tools}",
+              "audience": "{$props.department.settings.audience}",
+              "consult_roles": "{$props.department.settings.consult_roles}"
+            }
+          },
+          "look": "main",
+          "done": "保存しました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$state.template", "empty": true },
+          "label": "起動の既定を保存する",
+          "op": "departments.update",
+          "input": {
+            "id": "{$props.department.id}",
+            "settings": {
+              "launch": {
+                "provider": "{$state.provider??$props.none.skip}",
+                "model": "{$state.model??$props.none.skip}",
+                "reasoning_effort": "{$state.effort??$props.none.skip}",
+                "project": "{$state.project??$props.none.skip}"
+              },
+              "projects": "{$props.department.settings.projects}",
+              "output": "{$props.department.settings.output}",
+              "private": "{$props.department.settings.private}",
+              "startup_inject": "{$props.department.settings.startup_inject}",
+              "auto_check": "{$props.department.settings.auto_check}",
+              "consult_tools": "{$props.department.settings.consult_tools}",
+              "audience": "{$props.department.settings.audience}",
+              "consult_roles": "{$props.department.settings.consult_roles}"
+            }
+          },
+          "look": "main",
+          "done": "保存しました。"
+        },
+        { "type": "text", "value": "担当プロジェクト: {$props.department.settings.projects|join|or:制限しない}" },
+        { "type": "link", "label": "担当プロジェクトを今の画面で直す", "screen": "/departments" }
+      ]
+    }
+  ]
+}

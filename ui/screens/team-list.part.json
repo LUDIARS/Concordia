@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "team-list",
+  "title": "チームの一覧",
+  "props": { "company": { "type": "text", "default": "", "about": "渡すと、その子会社のチームだけにする。空なら本社" } },
+  "emits": { "open": ["id"], "settings": ["id"] },
+  "reads": { "all": { "op": "teams.list", "input": { "subsidiary_id": "{$props.company}" } } },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.all.teams",
+      "key": "id",
+      "empty": "チームはまだありません。",
+      "title": "{name}",
+      "badges": [
+        { "value": "一時停止", "tone": "warn", "when": { "path": "suspended", "is": true } },
+        { "value": "設定が壊れています", "tone": "bad", "when": { "path": "settings_error", "empty": false } }
+      ],
+      "lines": ["{slug}、リポジトリ {repos|count} 件"],
+      "body": [
+        {
+          "type": "row",
+          "body": [
+            { "type": "link", "label": "目標とセッションを見る", "emit": { "event": "open", "with": { "id": "{id}" } } },
+            { "type": "link", "label": "設定とルール", "emit": { "event": "settings", "with": { "id": "{id}" } } }
+          ]
+        }
+      ]
+    }
+  ]
+}

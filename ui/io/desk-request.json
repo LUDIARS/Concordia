@@ -1,0 +1,75 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "desk-request",
+ "title": "依頼 1 件",
+ "about": "C++ 版の Cc では、計画の進み具合は出ません。積み直しには、管理トークンが要ります。",
+ "address": "/ui#desk-request",
+ "menu": false,
+ "own": false,
+ "state": {"id":""},
+ "needs": [{"part":"desk-detail","why":"頼んだ作業が止まっていないか、人の番かを見ます。"}],
+ "parts": ["desk-detail"],
+ "reads": [
+  {
+   "op": "desk.get",
+   "level": "read",
+   "about": "依頼 1 件と、そのカード",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "cards[].card_kind": {"type":"string","enum":["human_judgment","human_action"],"text":"`human_judgment` `human_action`","required":true},
+    "cards[].id": {"type":"string","text":"文字","required":true},
+    "cards[].raised_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "cards[].state": {"type":"string","enum":["open","closed","discarded"],"text":"`open` `closed` `discarded`","required":true},
+    "cards[].summary": {"type":"string","text":"文字","required":true},
+    "gen5Stage.label": {"type":"string","text":"文字","required":false},
+    "projects": {"type":"array","text":"並び","required":true},
+    "projects[].code": {"type":"string","text":"文字","required":true},
+    "projects[].name": {"type":"string","text":"文字","required":true},
+    "request.body": {"type":"string","text":"文字","required":true},
+    "request.created_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true},
+    "request.delivery": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "request.error": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "request.links.discord": {"type":["string","null"],"text":"文字 (空あり)","required":false},
+    "request.links.web": {"type":"string","text":"文字","required":false},
+    "request.origin": {"type":"string","enum":["web","discord"],"text":"`web` `discord`","required":true},
+    "request.project_code": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "request.provider": {"type":"string","enum":["claude","codex"],"text":"`claude` `codex`","required":true},
+    "request.routing_issue": {"type":["string","null"],"enum":["project","launch","delivery",null],"text":"`project` `launch` `delivery` (空あり)","required":true},
+    "request.session_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "request.state": {
+     "type": "string",
+     "enum": ["accepted","launching","launch_unknown","running","finished","launch_failed"],
+     "text": "`accepted` `launching` `launch_unknown` `running` `finished` `launch_failed`",
+     "required": true
+    },
+    "request.task_reference": {"type":["string","null"],"text":"文字 (空あり)","required":true}
+   },
+   "empty": ["カードはありません。"],
+   "errors": {"not_found":"見つかりません。"},
+   "parts": ["desk-detail"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "desk.choose-project",
+   "level": "human",
+   "about": "依頼の対象プロジェクトを選ぶ",
+   "input": {"project":{"type":"string","minLength":1,"maxLength":100,"required":true,"from":["入力欄「プロジェクト」"]},"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"desk_disabled":"依頼窓口は止まっています。","invalid_project":"そのプロジェクトは登録されていません。","project_selection_unavailable":"対象を選ぶ所は、もう過ぎています。"},
+   "parts": ["desk-detail"]
+  },
+  {
+   "op": "desk.retry",
+   "level": "human",
+   "about": "台帳へ積み直す",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"desk_disabled":"依頼窓口は止まっています。","launch_retry_unavailable":"いまは積み直せません。","admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。"},
+   "parts": ["desk-detail"]
+  }
+ ],
+ "links": ["#card","#desk","/sessions/{$reads.one.request.session_id}"]
+}

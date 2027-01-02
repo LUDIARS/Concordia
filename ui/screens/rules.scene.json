@@ -1,0 +1,24 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "rules",
+  "title": "ルール",
+  "own": true,
+  "about": "決まった間隔や出来事で動くルールです。C++ 版の Cc では、話題を選んで投稿する巡回は動かず、定義を直して配るだけです。",
+  "needs": [{ "part": "rule-engine-switch", "why": "おかしな投稿が続く時に、全部を止めます。" }, { "part": "rule-list", "why": "どのルールが有効かを見て、切り替えます。" }],
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "ルール", "go": "rules" },
+        { "type": "link", "label": "ルールを足す", "go": "rule-new" },
+        { "type": "link", "label": "直した記録", "go": "rule-log" },
+        { "type": "link", "label": "巡回の素材と知識", "go": "patrol" },
+        { "type": "link", "label": "巡回の走った記録", "go": "patrol-runs" },
+        { "type": "link", "label": "子会社の初めの決まり", "go": "patrol-defaults" }
+      ]
+    },
+    { "type": "part", "part": "rule-engine-switch" },
+    { "type": "part", "part": "rule-list", "on": { "open": { "go": "rule", "with": { "id": "{$event.id}" } } } }
+  ]
+}

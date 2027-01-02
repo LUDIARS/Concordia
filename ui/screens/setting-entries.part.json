@@ -1,0 +1,201 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "setting-entries",
+  "title": "並びの設定から、要らない物を外す所",
+  "about": "足す事は宣言で書けないので、今の画面へ送る",
+  "props": { "setting": { "type": "object", "about": "設定の一覧の 1 件" } },
+  "body": [
+    { "type": "text", "when": { "path": "$props.setting.value", "empty": false }, "value": "外す物のチェックを外して保存します。", "tone": "soft" },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "ワークスペースルート",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "workspace.roots": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "workspace.roots" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "main 直 push 許可リスト",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "harness.main_push_allowlist": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "harness.main_push_allowlist" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "強推論の実装モデル",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "harness.strong_impl_models": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "harness.strong_impl_models" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "巡回チャットの知識で公開とするプロジェクト",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.chat_knowledge_public_projects": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "services.chat_knowledge_public_projects" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Notion 記事マップの起点ページ",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.notion_map_roots": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "services.notion_map_roots" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Notion 記事マップの除外語 (追加)",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.notion_map_exclude": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "services.notion_map_exclude" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "LINE webhook サービス",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.line_webhook_targets": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "services.line_webhook_targets" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "Discord チャット中継 転送先",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "services.discord_chat_relay_targets": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "services.discord_chat_relay_targets" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    {
+      "type": "form",
+      "fields": [
+        {
+          "name": "updates",
+          "label": "信頼実行者 (GitHub login)",
+          "input": "checks",
+          "value": "{$props.setting.storedValue??$props.setting.value}",
+          "optionsFrom": { "from": "$props.setting.value", "value": "{value}" }
+        }
+      ],
+      "submit": {
+        "label": "保存する",
+        "op": "settings.set",
+        "input": { "updates": { "github.trusted_actors": "{$input.updates}" } },
+        "confirm": "チェックを外した物を、この設定から外します。",
+        "done": "保存しました。",
+        "screen": "/settings"
+      },
+      "when": [{ "path": "$props.setting.key", "is": "github.trusted_actors" }, { "path": "$props.setting.value", "empty": false }]
+    },
+    { "type": "link", "label": "今の画面で足す・書き直す", "screen": "/settings" }
+  ]
+}

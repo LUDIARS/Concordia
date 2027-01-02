@@ -400,6 +400,11 @@ add_library(concordia_core STATIC
 	src/interfaces/assistant_passes.cpp
 	src/interfaces/catalog.cpp
 	src/interfaces/catalog_table.cpp
+	src/interfaces/catalog_screens_control.cpp
+	src/interfaces/catalog_screens_review.cpp
+	src/interfaces/catalog_screens_talk.cpp
+	src/interfaces/catalog_screens_org.cpp
+	src/interfaces/catalog_screens_settings.cpp
 	src/interfaces/cli.cpp
 	src/interfaces/worker_token_command.cpp
 	src/interfaces/clients.cpp

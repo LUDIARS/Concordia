@@ -1,0 +1,16 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "front-people",
+  "title": "個人の画面を使う人",
+  "about": "個人の画面を使う資格を持つ人と、終わった接続の記録です。",
+  "needs": [{ "part": "front-people-list", "why": "人が抜けた時に、その人の資格と接続をまとめて終わらせます。" }, { "part": "front-ended", "why": "つながりが切れたわけを調べます。" }],
+  "own": true,
+  "body": [
+    { "type": "link", "label": "画面の承認へ", "go": "fronts" },
+    { "type": "part", "part": "front-people-list" },
+    { "type": "part", "part": "front-ended" },
+    { "type": "part", "part": "front-draft-history" },
+    { "type": "part", "part": "front-connector" }
+  ]
+}

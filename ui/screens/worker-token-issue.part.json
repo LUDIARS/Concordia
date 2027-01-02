@@ -1,0 +1,62 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "worker-token-issue",
+  "title": "ワーカーのトークンを新しく出す所",
+  "own": true,
+  "reads": { "sites": { "op": "federation.sites" } },
+  "words": { "siteStatus": { "active": "有効", "revoked": "失効" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "新しく出す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "worker",
+              "label": "ワーカーの名前",
+              "input": "text",
+              "required": true,
+              "max": 64,
+              "value": "concordia_worker_",
+              "hint": "concordia_worker_ で始め、小文字の英数字と下線で、50 文字まで"
+            },
+            {
+              "name": "sites",
+              "label": "任せる拠点",
+              "input": "checks",
+              "required": true,
+              "optionsFrom": { "from": "$reads.sites.sites", "value": "{site_id}", "label": "{site_id} ({status|words:siteStatus})" }
+            },
+            { "name": "days", "label": "使える日数", "input": "number", "required": true, "value": "90", "hint": "1 日から 365 日" },
+            { "name": "thinking", "label": "考える仕事も任せる", "input": "checkbox", "hint": "チームの投稿や記事が、その環境の Nexus に渡ります。" },
+            { "name": "reviews", "label": "審査の頼みも任せる", "input": "checkbox", "hint": "Cc に置いた審査の頼みを、その環境の Revisor に渡します。" },
+            {
+              "name": "loopSite",
+              "label": "オートループを任せる拠点",
+              "input": "select",
+              "optionsFrom": { "from": "$reads.sites.sites", "value": "{site_id}", "label": "{site_id} ({status|words:siteStatus})" },
+              "hint": "上で選んだ拠点の 1 つ。選ばなければ任せません。"
+            }
+          ],
+          "submit": {
+            "label": "トークンを出す",
+            "op": "session-runs.issue-worker-token",
+            "look": "main",
+            "confirm": "{$input.worker} に、拠点 {$input.sites|join} を任せるトークンを {$input.days} 日分出します。",
+            "done": "出しました。",
+            "show": [
+              {
+                "type": "text",
+                "value": "{$result.worker} のトークンです。期限は {$result.expiresAt|datetime} です。もう一度は見られません。その環境の CONCORDIA_WORKER_TOKEN に、秘密として入れてください。"
+              },
+              { "type": "text", "value": "{$result.token}" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

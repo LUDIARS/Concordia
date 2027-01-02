@@ -1,0 +1,106 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-keys",
+  "title": "鍵の版の一覧と切り替え",
+  "own": true,
+  "state": { "reason": "" },
+  "words": {
+    "keyState": { "active": "使っている", "retiring": "やめていく途中", "retired": "やめた", "leaked": "漏れた" },
+    "keyTone": { "active": "good", "retiring": "warn", "retired": "soft", "leaked": "bad" }
+  },
+  "body": [
+    { "type": "filter", "state": "reason", "label": "理由 (記録に残ります)", "as": "text" },
+    {
+      "type": "action",
+      "label": "鍵の版を見る",
+      "op": "budget.keys",
+      "done": "鍵の値は出しません。",
+      "show": [
+        { "type": "text", "value": "書く時に使う版: {$result.write_version|or:無いので書けません}" },
+        {
+          "type": "text",
+          "when": { "path": "$result.missing_versions", "empty": false },
+          "value": "読めていない版 {$result.missing_versions|join} があります。この版のひも付けは照らし合わせられません。",
+          "tone": "bad"
+        },
+        {
+          "type": "list",
+          "from": "$result.keys",
+          "key": "version",
+          "empty": "鍵の版はまだありません。",
+          "title": "版 {version}",
+          "badges": [
+            { "value": "{state|words:keyState|or:未登録}", "tone": "{state|words:keyTone}" },
+            { "value": "読めていません", "tone": "bad", "when": { "path": "loaded", "is": false } }
+          ],
+          "lines": ["ひも付け {link_count} 件"],
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                {
+                  "type": "action",
+                  "when": [{ "path": "state", "empty": true }, { "path": "loaded", "is": true }],
+                  "label": "使う",
+                  "op": "budget.set-key",
+                  "input": { "version": "{version}", "state": "active", "reason": "{$state.reason}" },
+                  "confirm": "鍵の版 {version} を使い始めます。",
+                  "done": "変えました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "state", "in": ["retiring"] },
+                  "label": "また使う",
+                  "op": "budget.set-key",
+                  "input": { "version": "{version}", "state": "active", "reason": "{$state.reason}" },
+                  "confirm": "鍵の版 {version} を、また使います。",
+                  "done": "変えました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "state", "in": ["active"] },
+                  "label": "やめていく",
+                  "op": "budget.set-key",
+                  "input": { "version": "{version}", "state": "retiring", "reason": "{$state.reason}" },
+                  "confirm": "鍵の版 {version} をやめていきます。新しい行は、ほかの版で書きます。",
+                  "done": "変えました。"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "state", "in": ["active", "retiring"] },
+                  "label": "漏れた印を付ける",
+                  "op": "budget.set-key",
+                  "input": { "version": "{version}", "state": "leaked", "reason": "{$state.reason}" },
+                  "confirm": "鍵の版 {version} に漏れた印を付けます。もう書かなくなり、戻せません。先に新しい版を足してください。",
+                  "done": "変えました。",
+                  "look": "danger"
+                },
+                {
+                  "type": "action",
+                  "when": { "path": "state", "in": ["active", "retiring", "leaked"] },
+                  "label": "やめる",
+                  "op": "budget.set-key",
+                  "input": { "version": "{version}", "state": "retired", "reason": "{$state.reason}" },
+                  "confirm": "鍵の版 {version} をやめます。この版では照らし合わせなくなり、戻せません。残っているひも付けは {link_count} 件です。",
+                  "done": "変えました。",
+                  "look": "danger"
+                },
+                {
+                  "type": "action",
+                  "when": [{ "path": "state", "in": ["active", "retiring", "leaked"] }, { "path": "link_count", "not": 0 }],
+                  "label": "ひも付けが残っていてもやめる",
+                  "op": "budget.set-key",
+                  "input": { "version": "{version}", "state": "retired", "reason": "{$state.reason}", "force": true },
+                  "look": "danger",
+                  "confirm": "鍵の版 {version} を、ひも付けが {link_count} 件残ったままやめます。その人たちは新しい人として数え直し、戻せません。",
+                  "done": "変えました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

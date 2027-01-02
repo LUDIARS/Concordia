@@ -1,0 +1,48 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "federation-site-list",
+  "title": "登録した拠点と、つながり",
+  "own": true,
+  "reads": { "sites": { "op": "federation.sites" } },
+  "words": { "link": { "online": "つながっている", "offline": "切れている" }, "linkTone": { "online": "good", "offline": "soft" } },
+  "body": [
+    {
+      "type": "section",
+      "title": "登録した拠点",
+      "body": [
+        {
+          "type": "list",
+          "from": "$reads.sites.sites",
+          "key": "site_id",
+          "sort": [{ "by": "status", "order": ["active", "revoked"] }],
+          "empty": "登録した拠点はまだありません。",
+          "title": "{name??site_id}",
+          "badges": [
+            { "value": "{connection|words:link}", "tone": "{connection|words:linkTone}", "when": { "path": "status", "is": "active" } },
+            { "value": "失効", "tone": "bad", "when": { "path": "status", "is": "revoked" } },
+            { "value": "申請から入った", "tone": "soft", "when": { "path": "scope", "empty": false } }
+          ],
+          "lines": [
+            "ID {site_id}、版 {site_version|or:不明}",
+            { "value": "最後の応答 {last_seen_at|seconds|datetime}", "when": { "path": "last_seen_at", "empty": false } },
+            { "value": "まだ 1 度もつながっていません。", "when": [{ "path": "last_seen_at", "empty": true }, { "path": "status", "is": "active" }] },
+            { "value": "{revoked_at|seconds|datetime} に失効", "when": { "path": "revoked_at", "empty": false } }
+          ],
+          "body": [
+            {
+              "type": "action",
+              "when": { "path": "status", "is": "active" },
+              "label": "失効させる",
+              "op": "federation.revoke-site",
+              "input": { "site_id": "{site_id}" },
+              "look": "danger",
+              "confirm": "拠点「{site_id}」のトークンを失効させます。つながっていれば、すぐ切れます。",
+              "done": "失効させました。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

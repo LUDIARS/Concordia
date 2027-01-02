@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "project-work",
+  "title": "プロジェクトの今",
+  "about": "C++ 版の Cc には、計画のステップと作業の中身がまだ届きません。",
+  "own": true,
+  "needs": [{ "part": "project-sessions", "why": "どの走行が、何をしているかを見ます。" }, { "part": "card-list", "why": "このプロジェクトで待っている判断に答えます。" }],
+  "state": { "project": "" },
+  "body": [
+    { "type": "link", "label": "オーバービューへ戻る", "go": "overview" },
+    { "type": "text", "value": "{$state.project}" },
+    { "type": "part", "part": "project-sessions", "with": { "project": "{$state.project}" } },
+    {
+      "type": "section",
+      "title": "このプロジェクトのカード",
+      "body": [
+        {
+          "type": "part",
+          "part": "card-list",
+          "with": { "project": "{$state.project}" },
+          "on": { "open": { "go": "card", "with": { "id": "{$event.id}" } } }
+        }
+      ]
+    }
+  ]
+}

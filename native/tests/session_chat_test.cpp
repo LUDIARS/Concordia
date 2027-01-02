@@ -154,7 +154,7 @@ LAPILLI_TEST("読む: 見始めると chat-watch を 1 度だけ出し、印の�
 	LAPILLI_CHECK(t.last().at("run_id") == Json("run/2"));
 }
 
-LAPILLI_TEST("読む: 10 秒答えが無ければ unsupported、30 秒読まれなければ止めて文を捨てる") {
+LAPILLI_TEST("読む: 10 秒答えが無ければ unsupported、90 秒読まれなければ止めて文を捨てる") {
 	Bench t;
 	t.read();
 	t.clock += 9'999;
@@ -166,7 +166,7 @@ LAPILLI_TEST("読む: 10 秒答えが無ければ unsupported、30 秒読まれ�
 	t.receive("site-a", snapshot_frame("run-1", {chat_message("m1", 0, 1, "一")}));
 	const auto live = t.read();
 	LAPILLI_CHECK(live.body.at("status") == Json("live"));
-	t.clock += 29'999;
+	t.clock += 89'999;
 	t.relay.tick();
 	LAPILLI_CHECK(t.relay.watching("site-a", "run-1"));
 	LAPILLI_CHECK_EQ(t.count("chat-unwatch"), 0);
@@ -230,7 +230,7 @@ LAPILLI_TEST("終わり: chat-closed で閉じる。終わったと知ってい�
 	t.relay.site_connected("site-a");
 	LAPILLI_CHECK_EQ(t.count("chat-watch"), 1);
 	LAPILLI_CHECK(t.read().body.at("status") == Json("closed"));
-	t.clock += 30'000;
+	t.clock += 90'000;
 	t.relay.tick();
 	LAPILLI_CHECK_EQ(t.read().status, 404);
 	LAPILLI_CHECK_EQ(t.count("chat-unwatch"), 0);

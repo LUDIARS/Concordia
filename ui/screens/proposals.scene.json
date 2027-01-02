@@ -1,0 +1,12 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "proposals",
+  "title": "起動の提案",
+  "about": "AI の作業を始めてよいかを、人が決めます。見るにも決めるにも、管理トークンが要ります。画面の上の「管理トークン」に入れます。",
+  "needs": [{ "part": "proposal-list", "why": "返事を待っている提案を、種類ごとに見ます。" }],
+  "body": [
+    { "type": "part", "part": "proposal-list", "on": { "open": { "go": "proposal", "with": { "id": "{$event.id}" } } } },
+    { "type": "link", "label": "今の画面を開く", "screen": "/control" }
+  ]
+}

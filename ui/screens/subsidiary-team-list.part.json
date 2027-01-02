@@ -1,0 +1,56 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-team-list",
+  "title": "子会社のチームと、既定のチーム",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "子会社の ID" } },
+  "emits": { "open": ["id"] },
+  "reads": { "one": { "op": "subsidiaries.get", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "section",
+      "title": "チーム",
+      "body": [
+        { "type": "text", "value": "子会社の委託は、既定のチームで始まります。初めてチームを作ったら、既定にしてください。", "tone": "soft" },
+        {
+          "type": "list",
+          "from": "$reads.one.teams",
+          "key": "id",
+          "empty": "子会社のチームはまだありません。",
+          "title": "{name}",
+          "badges": [
+            { "value": "既定", "tone": "accent", "when": { "path": "id", "is": "{$reads.one.subsidiary.default_team_id}" } },
+            { "value": "一時停止", "tone": "warn", "when": { "path": "suspended", "is": true } }
+          ],
+          "lines": ["{slug}"],
+          "body": [
+            {
+              "type": "row",
+              "body": [
+                { "type": "link", "label": "設定とルール", "emit": { "event": "open", "with": { "id": "{id}" } } },
+                {
+                  "type": "action",
+                  "when": { "path": "id", "not": "{$reads.one.subsidiary.default_team_id}" },
+                  "label": "既定にする",
+                  "op": "subsidiaries.update",
+                  "input": { "id": "{$props.id}", "default_team_id": "{id}" },
+                  "done": "既定にしました。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "action",
+          "when": { "path": "$reads.one.subsidiary.default_team_id", "empty": false },
+          "label": "既定のチームを無しにする",
+          "op": "subsidiaries.update",
+          "input": { "id": "{$props.id}", "default_team_id": null },
+          "confirm": "既定のチームを無しにします。委託は、チームの無いまま始まります。",
+          "done": "無しにしました。"
+        }
+      ]
+    }
+  ]
+}

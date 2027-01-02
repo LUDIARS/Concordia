@@ -1,0 +1,21 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "cloud-session",
+  "title": "クラウドへ頼む元のセッションを選ぶ所",
+  "props": { "session": { "type": "text", "default": "" } },
+  "emits": { "pick": ["session"] },
+  "reads": { "runs": { "op": "sessions.list" } },
+  "state": { "session": "{$props.session}" },
+  "body": [
+    {
+      "type": "filter",
+      "state": "session",
+      "label": "頼む元のセッション",
+      "as": "select",
+      "all": "選んでください",
+      "optionsFrom": { "from": "$reads.runs.active", "value": "{id}", "label": "{metadata.project??repo_path} ({provider})" },
+      "emit": { "event": "pick", "with": { "session": "{$state.session}" } }
+    }
+  ]
+}

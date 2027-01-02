@@ -1,0 +1,17 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-lictor",
+  "title": "Lictor の始め方",
+  "about": "走行を始める時に、Lictor をどう動かすか。C++ 版の Cc は走行を起こさないので、値は残るだけで使いません。",
+  "needs": [{ "part": "lictor-start", "why": "走行が始まらない時に、始め方を確かめます。" }, { "part": "setting-list", "why": "始め方を変えます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "lictor-start" },
+    {
+      "type": "section",
+      "title": "変える",
+      "body": [{ "type": "part", "part": "setting-list", "with": { "section": "runtime", "match": "runtime.lictor" } }]
+    }
+  ]
+}

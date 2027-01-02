@@ -1,0 +1,84 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "budget-person",
+  "title": "人 1 人の上限と使った分",
+  "own": true,
+  "props": { "person": { "type": "object", "about": "budget.people の 1 件" } },
+  "words": { "app": { "discord": "Discord", "slack": "Slack" } },
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "text", "when": { "path": "$props.person.verified", "is": true }, "value": "確認した人です。", "tone": "good" },
+        { "type": "text", "when": { "path": "$props.person.verified", "is": false }, "value": "新しい人です。", "tone": "warn" },
+        { "type": "text", "when": { "path": "$props.person.override", "empty": false }, "value": "上書きがあります。", "tone": "soft" }
+      ]
+    },
+    {
+      "type": "text",
+      "value": "ひも付け {$props.person.link_count} 件、最後に使ったのは {$props.person.last_used_at|datetime|or:まだ無し}、1 つのセッションは USD {$props.person.limits.session.usd|or:上限なし}、回数 {$props.person.limits.session.turns|or:上限なし}",
+      "tone": "soft"
+    },
+    { "type": "part", "part": "budget-usage", "with": { "usage": "{$props.person.usage}", "day": "{$props.person.limits.day}", "month": "{$props.person.limits.month}" } },
+    { "type": "text", "value": "本人へ伝える文: {$props.person.tell}" },
+    {
+      "type": "row",
+      "body": [
+        {
+          "type": "action",
+          "when": { "path": "$props.person.verified", "is": false },
+          "label": "確認した人にする",
+          "op": "budget.set-person",
+          "input": { "id": "{$props.person.id}", "verified": true, "reason": "確認済みにした" },
+          "look": "main",
+          "confirm": "「{$props.person.display_name|or:名前なし}」を確認した人にします。上限が、確認した人の既定まで上がります。",
+          "done": "確認した人にしました。"
+        },
+        {
+          "type": "action",
+          "when": { "path": "$props.person.verified", "is": true },
+          "label": "新しい人に戻す",
+          "op": "budget.set-person",
+          "input": { "id": "{$props.person.id}", "verified": false, "reason": "新しい依頼者に戻した" },
+          "confirm": "「{$props.person.display_name|or:名前なし}」を新しい人に戻します。上限が、低い既定まで下がります。",
+          "done": "新しい人に戻しました。"
+        }
+      ]
+    },
+    { "type": "part", "part": "budget-person-form", "with": { "person": "{$props.person}" } },
+    {
+      "type": "fold",
+      "title": "ひも付けを見る",
+      "body": [
+        {
+          "type": "action",
+          "label": "ひも付けを見る",
+          "op": "budget.person-links",
+          "input": { "id": "{$props.person.id}" },
+          "done": "ID は出しません。",
+          "show": [
+            {
+              "type": "list",
+              "from": "$result.links",
+              "key": "id",
+              "empty": "ひも付けはありません。",
+              "title": "{platform|words:app}",
+              "lines": ["鍵の版 {key_version}、{created_at|datetime} から"],
+              "body": [
+                {
+                  "type": "action",
+                  "label": "新しい行へ分ける",
+                  "op": "budget.split-link",
+                  "input": { "id": "{$props.person.id}", "link_id": "{id}", "reason": "ひも付けを分けた" },
+                  "confirm": "このひも付けを新しい行へ分けます。分けた行は、新しい人の低い上限で始まります。",
+                  "done": "分けました。"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

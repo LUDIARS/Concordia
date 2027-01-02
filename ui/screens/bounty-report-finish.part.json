@@ -1,0 +1,27 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "bounty-report-finish",
+  "title": "タスクの作り直しと、手での終わり",
+  "own": true,
+  "props": { "id": { "type": "text", "about": "報告の ID" } },
+  "reads": { "one": { "op": "bounty.report", "input": { "id": "{$props.id}" } } },
+  "body": [
+    {
+      "type": "action",
+      "when": { "path": "$reads.one.report.status", "is": "accepted" },
+      "label": "タスクをもう一度作る",
+      "op": "bounty.retry-task",
+      "input": { "id": "{$props.id}" },
+      "look": "main",
+      "done": "タスクを作りました。"
+    },
+    {
+      "type": "form",
+      "when": { "path": "$reads.one.report.status", "in": ["fix_pending", "fixing", "fix_submitted"] },
+      "title": "手で閉じる",
+      "fields": [{ "name": "evidence", "label": "閉じる訳", "input": "text", "required": true, "max": 1000, "hint": "反映を確かめた事を書きます" }],
+      "submit": { "label": "反映済みとして閉じる", "op": "bounty.close", "input": { "id": "{$props.id}" }, "confirm": "反映済みとして閉じます。訳は「{$input.evidence}」です。", "done": "閉じました。" }
+    }
+  ]
+}

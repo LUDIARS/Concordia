@@ -1,0 +1,32 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "rule-log",
+ "title": "ルールを直した記録",
+ "address": "/ui#rule-log",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"rule-change-log","why":"いつ、だれが直したかを調べます。"}],
+ "parts": ["rule-change-log"],
+ "reads": [
+  {
+   "op": "chat-rules.log",
+   "level": "read",
+   "about": "ルールを足した・直した・外した記録",
+   "input": {"limit":{"type":"integer","minimum":1,"maximum":200,"required":false,"from":["200"]}},
+   "output": {
+    "logs[].action": {"type":"string","text":"文字","required":true},
+    "logs[].actor": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "logs[].detail": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "logs[].id": {"type":"integer","text":"整数","required":true},
+    "logs[].rule_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "logs[].ts": {"type":"integer","text":"時刻 (秒)","required":true}
+   },
+   "empty": ["記録はありません。"],
+   "errors": {},
+   "parts": ["rule-change-log"]
+  }
+ ],
+ "acts": [],
+ "links": ["#patrol","#patrol-defaults","#patrol-runs","#rule","#rule-log","#rule-new","#rules"]
+}

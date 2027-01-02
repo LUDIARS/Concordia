@@ -1,0 +1,471 @@
+{
+  "departments.list": {
+    "output": {
+      "departments": [
+        {
+          "id": "text", "subsidiary_id": "text?", "name": "text", "slug": "text", "description": "text", "rules_text": "text", "sort_order": "integer",
+          "use_case_id": "text?", "is_default": "flag", "discord_forum_id": "text?", "archived": "flag",
+          "settings": {
+            "?": true, "launch": {"template?": "text", "provider?": "text", "model?": "text", "reasoning_effort?": "text", "project?": "text"}, "projects": ["text"],
+            "output": {
+              "thinking": "=inherit|on|off", "status_card": "=inherit|on|off", "session_info_card": "=inherit|on|off", "cost_report": "=inherit|on|off",
+              "intermediate": "=inherit|on|off", "inject_transcript": "=inherit|on|off", "context_usage": "=inherit|on|off", "session_end_report": "=inherit|on|off",
+              "working_post": "=inherit|on|off"
+            },
+            "private": {"enabled": "flag", "approver_min_role": "=manager|executive"}, "startup_inject": "=full|initial-only", "auto_check": "=on|off",
+            "consult_tools": "=restricted|all", "audience": "=standard|non-engineer", "consult_roles": [{"role": "text", "folder": "text"}]
+          },
+          "settings_error": "text?"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "org_registry_unavailable"]
+  },
+  "departments.get": {
+    "output": {
+      "department": {
+        "id": "text", "subsidiary_id": "text?", "name": "text", "slug": "text", "description": "text", "rules_text": "text", "sort_order": "integer",
+        "use_case_id": "text?", "is_default": "flag", "discord_forum_id": "text?", "archived": "flag",
+        "settings": {
+          "?": true, "launch": {"template?": "text", "provider?": "text", "model?": "text", "reasoning_effort?": "text", "project?": "text"}, "projects": ["text"],
+          "output": {
+            "thinking": "=inherit|on|off", "status_card": "=inherit|on|off", "session_info_card": "=inherit|on|off", "cost_report": "=inherit|on|off",
+            "intermediate": "=inherit|on|off", "inject_transcript": "=inherit|on|off", "context_usage": "=inherit|on|off", "session_end_report": "=inherit|on|off",
+            "working_post": "=inherit|on|off"
+          },
+          "private": {"enabled": "flag", "approver_min_role": "=manager|executive"}, "startup_inject": "=full|initial-only", "auto_check": "=on|off",
+          "consult_tools": "=restricted|all", "audience": "=standard|non-engineer", "consult_roles": [{"role": "text", "folder": "text"}]
+        },
+        "settings_error": "text?"
+      }
+    },
+    "errors": ["loopback_only", "org_registry_unavailable", "department_not_found"]
+  },
+  "departments.create": {
+    "output": {"department": {"id": "text", "name": "text"}},
+    "errors": ["admin_token_required", "org_write_disabled", "invalid_department", "subsidiary_not_found", "department_slug_taken"]
+  },
+  "departments.update": {
+    "output": {"department": {"id": "text", "name": "text"}},
+    "errors": [
+      "admin_token_required",
+      "org_write_disabled",
+      "invalid_department",
+      "department_not_found",
+      "department_slug_taken",
+      "department_archived",
+      "department_projects_outside_subsidiary_scope",
+      "use_case_not_assignable"
+    ]
+  },
+  "departments.archive": {"output": {"department": {"id": "text", "name": "text"}}, "errors": ["admin_token_required", "org_write_disabled", "department_not_found"]},
+  "departments.restore": {"output": {"department": {"id": "text", "name": "text"}}, "errors": ["admin_token_required", "org_write_disabled", "department_not_found"]},
+  "teams.list": {
+    "output": {
+      "teams": [
+        {
+          "id": "text", "name": "text", "slug": "text", "subsidiary_id": "text?", "department_id": "text?", "repos": ["text"], "rules_text": "text", "suspended": "flag",
+          "settings": {
+            "?": true, "revisor_lane?": "=local|github", "pr_rules?": {"base": "text", "push": "text"}, "test_policy?": "=confirm-queue|custos-unity",
+            "worktree?": "=allowed|repo-root-only", "visibility?": "=public|private", "extra_channels?": ["text"], "discord_role_names?": ["text"],
+            "discord_member_tags?": {"*": ["text"]}, "vibes_defaults?": {"claim_sec": "integer"}, "retire_empty_legacy_channels?": "flag"
+          },
+          "settings_error?": "text"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "org_registry_unavailable"]
+  },
+  "teams.create": {
+    "output": {"team": {"id": "text", "name": "text"}},
+    "errors": ["admin_token_required", "org_write_disabled", "invalid_team", "team_slug_taken", "subsidiary_not_found"]
+  },
+  "teams.update": {"output": {"team": {"id": "text", "name": "text"}}, "errors": ["admin_token_required", "org_write_disabled", "invalid_team", "not_found"]},
+  "teams.staff": {
+    "output": {
+      "members": [
+        {
+          "platform": "=discord|slack", "platform_user_id": "text", "display_name": "text", "profile_name": "text", "role": "=staff|manager|executive", "note": "text",
+          "last_seen_at": "ms"
+        }
+      ],
+      "counts": {"discord": {"staff": "integer", "manager": "integer", "executive": "integer"}, "slack": {"staff": "integer", "manager": "integer", "executive": "integer"}},
+      "has_executive": "flag", "roles": [{"role": "text", "label": "text", "capabilities": [{"capability": "text", "label": "text"}]}],
+      "capabilities": [{"capability": "text", "label": "text", "min_role_label": "text"}]
+    },
+    "errors": ["staff_unavailable"]
+  },
+  "staff.add": {"output": {"member": {"platform_user_id": "text"}}, "errors": ["admin_token_required", "invalid_body", "invalid_user_id"]},
+  "staff.update": {"output": {"member": {"platform_user_id": "text"}}, "errors": ["admin_token_required", "invalid_body", "not_found"]},
+  "staff.remove": {"output": {"ok": "flag"}, "errors": ["admin_token_required"]},
+  "requesters.list": {
+    "output": {
+      "profiles": [
+        {
+          "id": "text", "subsidiary_id": "text?", "platform": "=discord|slack", "platform_user_id": "text", "display_name": "text", "skill_level": "text",
+          "role_title": "text", "activities": "text", "notes": "text", "updated_at": "ms"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "org_registry_unavailable"]
+  },
+  "requesters.save": {"output": {"profile": {"id": "text"}}, "errors": ["admin_token_required", "org_write_disabled", "invalid_profile"]},
+  "requesters.remove": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "org_write_disabled", "profile_not_found"]},
+  "subsidiaries.list": {
+    "output": {
+      "subsidiaries": [
+        {
+          "id": "text", "name": "text", "display_name": "text", "platform": "=discord|slack", "mode": "=subsidiary|desk", "enabled": "flag", "guild_id": "text?",
+          "channel_id": "text?", "guard_model": "text", "default_team_id": "text?", "projects": ["text"], "deploy_notify_projects": ["text"], "bot_token_set": "flag",
+          "running": "flag", "delegations": [{"call_name": "text"}], "lock_count": "integer", "requests_24h": {"allow": "integer", "deny": "integer"}
+        }
+      ]
+    },
+    "errors": ["loopback_only", "org_registry_unavailable"]
+  },
+  "subsidiaries.get": {
+    "output": {
+      "subsidiary": {
+        "id": "text", "name": "text", "display_name": "text", "description": "text", "platform": "=discord|slack", "mode": "=subsidiary|desk", "enabled": "flag",
+        "guild_id": "text?", "channel_id": "text?", "guard_model": "text", "guard_scope": "text", "default_team_id": "text?", "projects": ["text"],
+        "deploy_notify_projects": ["text"], "deploy_notify": [{"kind": "=discord|slack|subsidiary-channel", "target": "text", "enabled": "flag"}], "bot_token_set": "flag",
+        "running": "flag"
+      },
+      "delegations": [
+        {
+          "call_name": "text", "is_default": "flag", "title": "text", "description": "text", "target_provider": "text", "model": "text?", "prompt_template": "text",
+          "default_cwd": "text?", "project": "text?", "emoji": "text"
+        }
+      ],
+      "locks": [{"id": "integer", "platform": "=discord|slack", "platform_user_id": "text", "user_label": "text", "reason": "text", "locked_at": "ms"}],
+      "requests": [
+        {
+          "id": "text", "user_label": "text", "instruction": "text", "decision": "=allow|deny", "reason": "text", "violations_json": "text", "locked": "integer",
+          "created_at": "ms"
+        }
+      ],
+      "teams": [{"id": "text", "name": "text", "slug": "text", "suspended": "flag"}]
+    },
+    "errors": ["loopback_only", "org_registry_unavailable", "not_found"]
+  },
+  "subsidiaries.create": {
+    "output": {"subsidiary": {"id": "text", "name": "text"}, "name_normalized": "flag"},
+    "errors": ["admin_token_required", "org_write_disabled", "invalid_body", "name_taken"]
+  },
+  "subsidiaries.update": {
+    "output": {"subsidiary": {"id": "text"}},
+    "errors": ["admin_token_required", "org_write_disabled", "invalid_body", "not_found", "default_team_not_owned_by_subsidiary"]
+  },
+  "subsidiaries.remove": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "org_write_disabled", "not_found", "subsidiary_has_teams"]},
+  "subsidiaries.unlock": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "org_write_disabled"]},
+  "subsidiaries.set-notice-projects": {"output": {"deploy_notify_projects": ["text"]}, "errors": ["admin_token_required", "org_write_disabled", "not_found"]},
+  "subsidiaries.open-services": {"output": {"selection": {"sites": ["text"], "services": ["text"]}}, "errors": ["loopback_only", "service_status_unavailable", "subsidiary_not_found"]},
+  "subsidiaries.service-choices": {
+    "output": {"sites": [{"id": "text", "name": "text"}], "services": [{"key": "text", "siteName": "text", "code": "text", "name": "text"}]},
+    "errors": ["loopback_only", "service_status_unavailable", "subsidiary_not_found", "invalid_status_selection"]
+  },
+  "subsidiaries.set-open-services": {
+    "output": {"selection": {"sites": ["text"], "services": ["text"]}},
+    "errors": ["admin_token_required", "org_write_disabled", "service_status_unavailable", "subsidiary_not_found", "invalid_status_selection"]
+  },
+  "budget.org": {
+    "output": {
+      "orgs": [
+        {
+          "vendor": "=anthropic|openai",
+          "config": {"?": true, "day": {"usd": "number?", "turns": "integer?"}, "month": {"usd": "number?", "turns": "integer?"}, "reserve_usd": "number"},
+          "usage": {
+            "day": {"settled": {"usd": "number", "turns": "integer"}, "reserved": {"usd": "number", "turns": "integer"}},
+            "month": {"settled": {"usd": "number", "turns": "integer"}, "reserved": {"usd": "number", "turns": "integer"}}
+          },
+          "reserve_ok": "flag"
+        }
+      ]
+    },
+    "errors": ["admin_token_required", "ai_budget_unavailable"]
+  },
+  "budget.self": {
+    "output": {
+      "config": {"?": true, "day": {"usd": "number?", "turns": "integer?"}, "month": {"usd": "number?", "turns": "integer?"}},
+      "usage": {
+        "day": {"settled": {"usd": "number", "turns": "integer"}, "reserved": {"usd": "number", "turns": "integer"}},
+        "month": {"settled": {"usd": "number", "turns": "integer"}, "reserved": {"usd": "number", "turns": "integer"}}
+      }
+    },
+    "errors": ["admin_token_required", "ai_budget_unavailable"]
+  },
+  "budget.switch": {"output": {"stopped": "flag", "reason": "text", "updated_at": "ms?"}, "errors": ["admin_token_required", "ai_budget_unavailable"]},
+  "budget.stop": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "ai_budget_unavailable", "ai_disabled", "invalid_body"]},
+  "budget.set-org": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "ai_budget_unavailable", "ai_disabled", "invalid_body", "invalid_config"]},
+  "budget.set-self": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "ai_budget_unavailable", "ai_disabled", "invalid_body"]},
+  "budget.ledger": {
+    "output": {
+      "entries": [
+        {
+          "id": "text", "at": "ms", "launch_kind": "=consult|self", "vendor": "text", "model": "text", "company_tier": "text", "subject_tier": "text",
+          "input_tokens": "integer", "output_tokens": "integer", "cache_read_tokens": "integer", "cache_write_tokens": "integer", "usd": "number", "turns": "integer",
+          "estimated": "flag"
+        }
+      ],
+      "total": "integer", "limit": "integer", "offset": "integer"
+    },
+    "errors": ["admin_token_required", "ai_budget_unavailable"]
+  },
+  "budget.refusals": {
+    "output": {
+      "refusals": [{"id": "integer", "reason": "text", "stage": "=launch|call", "tier_key": "text?", "company_id": "text?", "count": "integer", "first_at": "ms", "last_at": "ms"}],
+      "total": "integer", "limit": "integer", "offset": "integer"
+    },
+    "errors": ["admin_token_required", "ai_budget_unavailable"]
+  },
+  "budget.log": {
+    "output": {
+      "entries": [{"id": "integer", "at": "ms", "action": "text", "target": "text", "reason": "text", "before": "any", "after": "any"}], "total": "integer",
+      "limit": "integer", "offset": "integer"
+    },
+    "errors": ["admin_token_required", "ai_budget_unavailable"]
+  },
+  "bounty.reports": {
+    "output": {
+      "reports": [
+        {
+          "id": "text", "status": "=received|needs_info|rejected|duplicate|accepted|fix_pending|fixing|fix_submitted|deployed|withdrawn", "project": "text?",
+          "company": "text?", "severity": "=s1|s2|s3|s4?", "verdict": "=accepted|duplicate|rejected|needs_info?", "reporter": "text", "recipient": "text?",
+          "actio_task_ref": "text?", "actio_task_error": "text?", "fix_pr": "text?", "deployed_at": "ms?", "received_at": "ms", "public_title": "text?",
+          "needs_attention": "text?", "event_id": "text?"
+        }
+      ],
+      "total": "integer", "limit": "integer", "offset": "integer", "hotfix_daily_limit": "integer"
+    },
+    "errors": ["loopback_only", "bounty_unavailable"]
+  },
+  "bounty.report": {
+    "output": {
+      "report": {
+        "id": "text", "status": "=received|needs_info|rejected|duplicate|accepted|fix_pending|fixing|fix_submitted|deployed|withdrawn", "project": "text?",
+        "company": "text?", "severity": "=s1|s2|s3|s4?", "verdict": "=accepted|duplicate|rejected|needs_info?", "reporter": "text", "recipient": "text?",
+        "actio_task_ref": "text?", "actio_task_error": "text?", "fix_pr": "text?", "deployed_at": "ms?", "received_at": "ms", "public_title": "text?",
+        "needs_attention": "text?", "event_id": "text?", "what_happened": "text", "repro_steps": "text", "intake_platform": "=discord|session|cocoiru",
+        "verdict_reason": "text?", "sensitive": "flag", "self_inflicted": "flag?", "hotfix_eligible": "flag?", "duplicate_of": "text?", "public_summary": "text?",
+        "deploy": {"code": "text?", "hash": "text?", "evidence": "text?", "closed_by": "text?"}, "triage": {"failures": "integer", "escalated_at": "ms?"},
+        "appeal": {"requested_at": "ms?", "reason": "text?", "decided_at": "ms?"}, "hotfix": {"run_id": "text?", "started_at": "ms?"},
+        "events": [{"id": "integer", "kind": "text", "from_value": "text?", "to_value": "text?", "actor_kind": "=ai|human|system", "actor_id": "text?", "created_at": "ms"}]
+      }
+    },
+    "errors": ["loopback_only", "bounty_unavailable", "report_not_found"]
+  },
+  "bounty.events": {
+    "output": {
+      "events": [
+        {
+          "id": "text", "title": "text", "starts_at": "ms", "ends_at": "ms", "ended_early_at": "ms?", "projects": ["text"], "channels": ["=discord|session|cocoiru"],
+          "guidance": "text", "phase": "=scheduled|open|ended"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "bounty_unavailable"]
+  },
+  "bounty.key": {"output": {"configured": "flag"}, "errors": ["loopback_only", "bounty_unavailable"]},
+  "bounty.judge": {
+    "output": {"ok": "flag"},
+    "errors": [
+      "admin_token_required",
+      "bounty_disabled",
+      "invalid_judgement",
+      "report_not_found",
+      "reason_required",
+      "nothing_changed",
+      "transition_not_allowed",
+      "duplicate_target_invalid",
+      "state_changed"
+    ]
+  },
+  "bounty.decide-appeal": {
+    "output": {"ok": "flag"},
+    "errors": [
+      "admin_token_required",
+      "bounty_disabled",
+      "report_not_found",
+      "no_pending_appeal",
+      "reason_required",
+      "transition_not_allowed",
+      "duplicate_target_invalid",
+      "state_changed"
+    ]
+  },
+  "bounty.retry-task": {"output": {"ok": "flag", "created": "flag"}, "errors": ["admin_token_required", "bounty_disabled", "report_not_found", "not_accepted", "task_exists"]},
+  "bounty.close": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "bounty_disabled", "report_not_found", "evidence_required", "not_closable", "state_changed"]},
+  "bounty.update-event": {
+    "output": {"event": {"id": "text", "title": "text"}},
+    "errors": [
+      "admin_token_required",
+      "bounty_disabled",
+      "event_not_found",
+      "event_ended",
+      "event_projects_reduced",
+      "title_invalid",
+      "guidance_invalid",
+      "projects_invalid",
+      "unknown_project",
+      "channels_invalid",
+      "state_changed"
+    ]
+  },
+  "bounty.end-event": {"output": {"event": {"id": "text", "title": "text"}}, "errors": ["admin_token_required", "bounty_disabled", "event_not_found", "event_ended", "state_changed"]},
+  "missions.list": {
+    "output": {
+      "missions": [
+        {
+          "id": "text", "name": "text", "project_codes": ["text"], "goal": "text", "allowed_kinds": ["text"], "human_gate_kinds": ["text"],
+          "requires_effect_check": "flag", "allow_ai_only_evidence": "flag", "autonomous_evaluation": "flag", "max_open_requests": "integer",
+          "daily_request_limit": "integer", "status": "=active|stopped"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "management_unavailable"]
+  },
+  "missions.create": {
+    "output": {"mission": {"id": "text", "name": "text"}, "token": "text"}, "errors": ["admin_token_required", "management_disabled"],
+    "note": "つなぐ鍵の平文は、この答えに 1 度だけ出る。画面は、行った人に見せるだけで、どこにも残さない。"
+  },
+  "missions.update": {"output": {"mission": {"id": "text", "name": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "missions.stop": {"output": {"mission": {"id": "text", "name": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "missions.resume": {"output": {"mission": {"id": "text", "name": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "missions.renew-token": {
+    "output": {"mission": {"id": "text", "name": "text"}, "token": "text"}, "errors": ["admin_token_required", "management_disabled"],
+    "note": "つなぐ鍵の平文は、この答えに 1 度だけ出る。前の鍵は使えなくなる。"
+  },
+  "missions.requests": {
+    "output": {
+      "requests": [
+        {
+          "id": "text", "mission_name": "text", "request_key": "text", "kind": "text", "project_code": "text", "target_key": "text", "purpose": "text",
+          "completion_criteria": "text",
+          "state": "=waiting_human|rejected|queued|launching|launch_unknown|launch_failed|attached|dispatched|execution_finished|outcome_recorded|accepted|effect_confirmed|effect_not_met",
+          "session_id": "text?", "outcome_summary": "text?", "outcome_refs": ["text"], "error": "text?",
+          "actions": ["=approve|reject|accept|effect_confirmed|effect_not_met"], "updated_at": "ms"
+        }
+      ]
+    },
+    "errors": ["loopback_only", "management_unavailable"]
+  },
+  "missions.approve": {"output": {"request": {"id": "text", "state": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "missions.reject": {"output": {"request": {"id": "text", "state": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "missions.accept": {"output": {"request": {"id": "text", "state": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "missions.effect-confirmed": {"output": {"request": {"id": "text", "state": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "missions.effect-not-met": {"output": {"request": {"id": "text", "state": "text"}}, "errors": ["admin_token_required", "management_disabled"]},
+  "projects.list": {"output": {"project_codes": [{"code": "text", "project": "text"}]}, "errors": ["project_codes_unavailable"]},
+  "projects.settings": {
+    "output": {
+      "entries": [
+        {
+          "code": "text", "project": "text", "repo_path": "text", "repo_origin": "text?", "domain_review": "flag", "ddd_enabled": "flag", "contract_enabled": "flag",
+          "tests_required": "flag", "ontime_tests_required": "flag", "conflux_flow": "flag", "deploy_notify": [{"kind": "=discord|slack|cc-channel", "target": "text"}],
+          "deploy_notification": {"configured": "flag", "enabled": "flag", "hq": "flag", "subsidiary_scope": "=none|operating|all|selected", "subsidiary_ids": ["text"]},
+          "release_notification": {"configured": "flag", "enabled": "flag", "hq": "flag", "subsidiary_scope": "=none|operating|all|selected", "subsidiary_ids": ["text"]},
+          "revisor_workflow": "text?", "github_issue_workflow": "flag", "public_issues": "flag", "renamed_from": ["text"], "teams": [{"id": "text", "name": "text"}],
+          "subsidiaries": [{"id": "text", "name": "text"}], "revisor": {"?": true, "registered": "flag", "workflow": "text?"}, "updated_at": "ms"
+        }
+      ],
+      "teams": [{"id": "text", "name": "text"}], "subsidiaries": [{"id": "text", "name": "text", "enabled": "flag"}], "revisor_available": "flag"
+    },
+    "errors": ["project_codes_unavailable", "project_codes_unreadable"]
+  },
+  "projects.register": {
+    "output": {"project_code": {"code": "text"}, "created": "flag", "warnings": [{"kind": "text", "code": "text", "conflicts_with": ["text"]}]},
+    "errors": ["admin_token_required", "project_codes_write_disabled", "invalid_project_code", "project_code_conflict", "repository_outside_workspace", "invalid_git_repository"]
+  },
+  "projects.update": {
+    "output": {"project_code": {"code": "text"}, "warnings": [{"kind": "text", "code": "text", "conflicts_with": ["text"]}]},
+    "errors": [
+      "admin_token_required",
+      "project_codes_write_disabled",
+      "invalid_project_code",
+      "project_code_not_found",
+      "project_code_conflict",
+      "repository_outside_workspace",
+      "invalid_git_repository",
+      "subsidiary_not_found"
+    ]
+  },
+  "projects.remove": {"output": {"ok": "flag"}, "errors": ["admin_token_required", "project_codes_write_disabled", "project_code_not_found"]},
+  "projects.set-teams": {
+    "output": {"ok": "flag", "team_ids": ["text"]},
+    "errors": ["admin_token_required", "project_codes_write_disabled", "project_code_not_found", "repo_origin_required_for_team", "team_not_found"]
+  },
+  "projects.set-subsidiaries": {
+    "output": {"ok": "flag", "subsidiary_ids": ["text"]},
+    "errors": ["admin_token_required", "project_codes_write_disabled", "project_code_not_found", "subsidiary_not_found"]
+  },
+  "projects.set-review-mode": {
+    "output": {"ok": "flag", "workflow": "text"},
+    "errors": [
+      "admin_token_required",
+      "project_codes_write_disabled",
+      "project_code_not_found",
+      "revisor_unavailable",
+      "revisor_unreachable",
+      "revisor_not_registered",
+      "revisor_workflow_update_failed"
+    ]
+  },
+  "projects.set-issue-flow": {
+    "output": {"ok": "flag", "github_issue_workflow": "flag"},
+    "errors": ["admin_token_required", "project_codes_write_disabled", "project_code_not_found", "repo_origin_required"]
+  },
+  "projects.set-public-issues": {"output": {"ok": "flag", "public_issues": "flag"}, "errors": ["admin_token_required", "project_codes_write_disabled", "project_code_not_found"]},
+  "projects.review-tests": {
+    "output": {
+      "repository": "text",
+      "test_cases": [{"name": "text", "command": "text", "args": ["text"], "cwd": "text", "timeout_ms": "number", "kinds": ["text", "?"], "runtime": "flag", "always": "flag"}]
+    },
+    "errors": ["project_code_not_found", "revisor_unavailable", "revisor_unreachable", "revisor_not_registered"]
+  },
+  "projects.add-review-test": {
+    "output": {
+      "ok": "flag",
+      "test_cases": [{"name": "text", "command": "text", "args": ["text"], "cwd": "text", "timeout_ms": "number", "kinds": ["text", "?"], "runtime": "flag", "always": "flag"}]
+    },
+    "errors": [
+      "admin_token_required",
+      "project_codes_write_disabled",
+      "invalid_revisor_test_case",
+      "project_code_not_found",
+      "revisor_unavailable",
+      "revisor_unreachable",
+      "revisor_not_registered",
+      "revisor_test_case_exists",
+      "revisor_test_case_limit",
+      "revisor_test_cases_update_failed"
+    ]
+  },
+  "projects.remove-review-test": {
+    "output": {
+      "ok": "flag",
+      "test_cases": [{"name": "text", "command": "text", "args": ["text"], "cwd": "text", "timeout_ms": "number", "kinds": ["text", "?"], "runtime": "flag", "always": "flag"}]
+    },
+    "errors": [
+      "admin_token_required",
+      "project_codes_write_disabled",
+      "project_code_not_found",
+      "revisor_unavailable",
+      "revisor_unreachable",
+      "revisor_not_registered",
+      "revisor_test_case_not_found",
+      "revisor_test_case_last",
+      "revisor_test_cases_update_failed"
+    ]
+  },
+  "hooks.list": {
+    "output": {
+      "audit": [
+        {
+          "id": "text", "site_id": "text", "project": "text", "hook": "text", "event": "=inject|gate|block|start_prompt|override", "decision": "=allow|deny|warn",
+          "tool": "text", "rule": "text", "action": "text", "reason": "text", "ms": "integer", "created_at": "ms"
+        }
+      ],
+      "summary": [{"decision": "=allow|deny|warn", "count": "integer"}]
+    },
+    "errors": ["nexus_hook_log_unavailable"]
+  }
+}

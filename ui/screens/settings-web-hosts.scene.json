@@ -1,0 +1,9 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-web-hosts",
+  "title": "画面を開くホスト",
+  "about": "開発用の画面だけの設定です。C++ 版の Cc は、できあがった画面を自分で配るので使いません。",
+  "needs": [{ "part": "web-host-list", "why": "外の名前で画面が開けない時に見ます。" }],
+  "body": [{ "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] }, { "type": "part", "part": "web-host-list" }]
+}

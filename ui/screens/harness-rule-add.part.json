@@ -1,0 +1,32 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "harness-rule-add",
+  "title": "共通ルールを足す所",
+  "own": true,
+  "body": [
+    {
+      "type": "fold",
+      "title": "ルールを足す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            {
+              "name": "kind",
+              "label": "どうするか",
+              "input": "select",
+              "required": true,
+              "value": "block",
+              "options": [{ "value": "block", "label": "止める" }, { "value": "allow", "label": "許す" }]
+            },
+            { "name": "title", "label": "題", "input": "text", "max": 120 },
+            { "name": "description", "label": "ルールの文", "input": "textarea", "required": true, "max": 8000, "hint": "AI が読む文です。例: 鍵の入ったファイルに触れる依頼は断る。" },
+            { "name": "sort_order", "label": "並び順", "input": "number", "value": 0, "hint": "小さい物から順に見せます。" }
+          ],
+          "submit": { "label": "足す", "op": "harness-rules.add", "look": "main", "done": "足しました。次の判断から効きます。" }
+        }
+      ]
+    }
+  ]
+}

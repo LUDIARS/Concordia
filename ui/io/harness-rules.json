@@ -1,0 +1,93 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "harness-rules",
+ "title": "共通ルール",
+ "about": "AI への依頼を受けてよいかを判断する時に、いつも読む文です。「許す」は受けてよい事、「止める」は断る事を書きます。初めからある物は、直すか無効にするかだけができます。",
+ "address": "/ui#harness-rules",
+ "menu": false,
+ "own": true,
+ "state": {},
+ "needs": [{"part":"harness-rule-list","why":"いま何を止め、何を許しているかを確かめます。"},{"part":"harness-rule-add","why":"止めたい事が起きた時に、すぐ足します。"}],
+ "parts": ["harness-rule","harness-rule-add","harness-rule-list"],
+ "reads": [
+  {
+   "op": "harness-rules.list",
+   "level": "read",
+   "about": "共通ルールの全部 (無効の物も)。team_id・department_id を渡すと、全体の物とそこの物",
+   "input": {"all":{"type":"string","enum":["1"],"required":true,"from":["1"]},"team_id":{"type":"string","minLength":1,"maxLength":200,"required":false,"from":["{$props.team}"]}},
+   "output": {
+    "rules[].builtin": {"type":"boolean","text":"真偽","required":true},
+    "rules[].description": {"type":"string","text":"文字","required":true},
+    "rules[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "rules[].id": {"type":"string","text":"文字","required":true},
+    "rules[].kind": {"type":"string","enum":["allow","block"],"text":"`allow` `block`","required":true},
+    "rules[].sort_order": {"type":"integer","text":"整数","required":true},
+    "rules[].team_id": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "rules[].title": {"type":"string","text":"文字","required":true},
+    "rules[].updated_at": {"type":"integer","text":"時刻 (ミリ秒)","required":true}
+   },
+   "empty": ["ルールはまだありません。","全体のルールはありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","dictionary_unavailable":"この Cc は、組織の辞書を開いていません。"},
+   "parts": ["harness-rule-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "harness-rules.edit",
+   "level": "human",
+   "about": "共通ルールを直す・有効と無効を切り替える",
+   "input": {
+    "kind": {"type":"string","enum":["allow","block"],"required":false,"from":["入力欄「どうするか」"]},
+    "title": {"type":"string","maxLength":120,"required":false,"from":["入力欄「題」"]},
+    "description": {"type":"string","minLength":1,"maxLength":8000,"required":false,"from":["入力欄「ルールの文」"]},
+    "sort_order": {"type":"integer","minimum":-1000000,"maximum":1000000,"required":false,"from":["入力欄「並び順」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.rule.id}"]},
+    "enabled": {"type":"boolean","required":false,"from":["false","true"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。",
+    "not_found": "見つかりません。"
+   },
+   "parts": ["harness-rule"]
+  },
+  {
+   "op": "harness-rules.remove",
+   "level": "human",
+   "about": "共通ルールを消す。初めからある物は消せない",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.rule.id}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "not_found": "見つかりません。",
+    "builtin_cannot_delete": "初めからある物は消せません。無効にしてください。"
+   },
+   "parts": ["harness-rule"]
+  },
+  {
+   "op": "harness-rules.add",
+   "level": "human",
+   "about": "共通ルールを足す",
+   "input": {
+    "kind": {"type":"string","enum":["allow","block"],"required":true,"from":["入力欄「どうするか」"]},
+    "title": {"type":"string","maxLength":120,"required":false,"from":["入力欄「題」"]},
+    "description": {"type":"string","minLength":1,"maxLength":8000,"required":true,"from":["入力欄「ルールの文」"]},
+    "sort_order": {"type":"integer","minimum":-1000000,"maximum":1000000,"required":false,"from":["入力欄「並び順」"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "secret_in_content": "鍵やトークンのような文字が入っているので、保存しませんでした。消してから、もう一度送ってください。"
+   },
+   "parts": ["harness-rule-add"]
+  }
+ ],
+ "links": ["#inject-manuals","#inject-sources","#use-cases"]
+}

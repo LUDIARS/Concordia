@@ -1,0 +1,152 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "cloud-work",
+ "title": "クラウドへの委託",
+ "about": "セッションから、クラウドの環境へ作業を出します。C++ 版の Cc は作業のセッションを持たないので、ここは動きません。登録したワークフローの仕事は「頼んだ仕事」で見られます。",
+ "address": "/ui#cloud-work",
+ "menu": false,
+ "own": true,
+ "state": {"session":""},
+ "needs": [{"part":"cloud-run-start","why":"手元では重い作業を、クラウドへ頼みます。"},{"part":"cloud-run-list","why":"届いたか分からない依頼を、送り直さずに確かめます。"}],
+ "parts": ["cloud-batch-list","cloud-run-list","cloud-run-start","cloud-session"],
+ "reads": [
+  {
+   "op": "sessions.list",
+   "level": "read",
+   "about": "動いている・途絶えた・終わった走行",
+   "input": {},
+   "output": {
+    "active": {"type":"array","text":"並び","required":true},
+    "active[].id": {"type":"string","text":"文字","required":true},
+    "active[].metadata.project": {"type":"string","text":"文字","required":false},
+    "active[].provider": {"type":"string","text":"文字","required":true},
+    "active[].repo_path": {"type":"string","text":"文字","required":true}
+   },
+   "empty": [],
+   "errors": {"nexus_unavailable":"この Cc は、拠点の Nexus からの報告を受けていません。"},
+   "parts": ["cloud-session"]
+  },
+  {
+   "op": "cloud.targets",
+   "level": "read",
+   "about": "その作業から使えるクラウドの環境",
+   "planned": {"route":"GET /v1/delegation/cloud/targets","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "targets": {"type":"array","text":"並び","required":true},
+    "targets[].id": {"type":"string","text":"文字","required":true},
+    "targets[].label": {"type":"string","text":"文字","required":true},
+    "targets[].provider": {"type":"string","text":"文字","required":true},
+    "targets[].ready": {"type":"boolean","text":"真偽","required":true},
+    "targets[].transferMode": {"type":"string","enum":["git","s3","drive"],"text":"`git` `s3` `drive`","required":true}
+   },
+   "empty": [],
+   "errors": {"cloud_active_session_required":"動いているセッションからだけ頼めます。"},
+   "parts": ["cloud-run-start"]
+  },
+  {
+   "op": "cloud.runs",
+   "level": "read",
+   "about": "その作業からクラウドへ出した仕事",
+   "planned": {"route":"GET /v1/delegation/cloud/runs","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "runs[].attemptId": {"type":"string","text":"文字","required":true},
+    "runs[].receipt.remoteId": {"type":"string","text":"文字","required":false},
+    "runs[].reconciliation": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "runs[].reconciliation.remoteId": {"type":"string","text":"文字","required":false},
+    "runs[].state": {"type":"string","text":"文字","required":true},
+    "runs[].targetId": {"type":"string","text":"文字","required":true},
+    "runs[].verified": {"type":["object","null"],"text":"組 (空あり)","required":true},
+    "runs[].verified.artifacts": {"type":"array","text":"並び","required":false},
+    "runs[].verified.artifacts[].name": {"type":"string","text":"文字","required":false}
+   },
+   "empty": ["まだありません。"],
+   "errors": {"cloud_active_session_required":"動いているセッションからだけ頼めます。"},
+   "parts": ["cloud-run-list"]
+  },
+  {
+   "op": "cloud-batches.list",
+   "level": "read",
+   "about": "まとめて出した仕事の一覧",
+   "planned": {"route":"GET /v1/delegation/cloud/batches","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}},
+   "output": {
+    "batches[].batchId": {"type":"string","text":"文字","required":true},
+    "batches[].counts[].count": {"type":"integer","text":"整数","required":true},
+    "batches[].counts[].phase": {"type":"string","enum":["queued","unknown","running","remote_ready","remote_error","collected"],"text":"`queued` `unknown` `running` `remote_ready` `remote_error` `collected`","required":true},
+    "batches[].finished": {"type":"boolean","text":"真偽","required":true},
+    "batches[].lastError": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "batches[].shards[].attemptId": {"type":"string","text":"文字","required":true},
+    "batches[].shards[].phase": {"type":"string","enum":["queued","unknown","running","remote_ready","remote_error","collected"],"text":"`queued` `unknown` `running` `remote_ready` `remote_error` `collected`","required":true},
+    "batches[].shards[].remoteId": {"type":["string","null"],"text":"文字 (空あり)","required":true},
+    "batches[].stopped": {"type":"boolean","text":"真偽","required":true},
+    "batches[].targetId": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["ありません。","まだ 1 件も出していません。"],
+   "errors": {"cloud_batch_unavailable":"まとめて出す機能を使っていません。","cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "note": "Node 版は counts を組で返す。名前の決まらない組は画面で並べられないので、組ではなく 1 件ずつの並びで返す。",
+   "parts": ["cloud-batch-list"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "cloud.start",
+   "level": "human",
+   "about": "クラウドへ仕事を出す",
+   "planned": {"route":"POST /v1/delegation/cloud/runs","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {
+    "targetId": {"type":"string","maxLength":100,"required":true,"from":["入力欄「送り先」"]},
+    "taskReference": {"type":"string","maxLength":200,"required":true,"from":["入力欄「Actio のタスク」"]},
+    "instruction": {"type":"string","maxLength":12000,"required":true,"from":["入力欄「作ってほしい物」"]},
+    "computeReason": {"type":"string","maxLength":1000,"required":true,"from":["入力欄「計算が重いわけ」"]},
+    "llmReason": {"type":"string","maxLength":1000,"required":true,"from":["入力欄「AI の判断が要るわけ」"]},
+    "gpuRequired": {"type":"boolean","required":false,"from":["入力欄「GPU が必ず要る」"]},
+    "session_id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]}
+   },
+   "confirm": true,
+   "output": {"attemptId":{"type":"string","text":"文字","required":true}},
+   "errors": {"cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "note": "Node 版は依頼の番号 (attemptId) を画面が作って送る。宣言の画面は番号を作れないので、口が決めて返す。送り直しは、画面の口の requestId で 1 度だけにする。",
+   "parts": ["cloud-run-start"]
+  },
+  {
+   "op": "cloud.collect",
+   "level": "human",
+   "about": "成果物を回収する",
+   "planned": {"route":"POST /v1/delegation/cloud/runs/:id/collect","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},"id":{"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]}},
+   "confirm": false,
+   "output": {},
+   "errors": {"cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["cloud-run-list"]
+  },
+  {
+   "op": "cloud.reconcile",
+   "level": "human",
+   "about": "届いたか分からない依頼を、提供元の作業と照らす。送り直しはしない",
+   "planned": {"route":"POST /v1/delegation/cloud/runs/:id/reconcile","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {
+    "session_id": {"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},
+    "id": {"type":"string","maxLength":100,"required":true,"from":["{attemptId}"]},
+    "remoteId": {"type":"string","maxLength":206,"required":false,"from":["入力欄「提供元で確かめた作業の番号」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {"cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["cloud-run-list"]
+  },
+  {
+   "op": "cloud-batches.stop",
+   "level": "human",
+   "about": "まとめて出した仕事の、残りを出すのを止める",
+   "planned": {"route":"POST /v1/delegation/cloud/batches/:id/stop","why":"Cc は作業のセッションを持たないので、セッションからクラウドへ出す仕事の口が無い。登録したワークフローの仕事は「頼んだ仕事」で見られる。"},
+   "input": {"session_id":{"type":"string","maxLength":200,"required":true,"from":["{$props.session}"]},"id":{"type":"string","maxLength":90,"required":true,"from":["{batchId}"]}},
+   "confirm": true,
+   "output": {},
+   "errors": {"cloud_batch_unavailable":"まとめて出す機能を使っていません。","cloud_active_session_required":"動いているセッションからだけ頼めます。","invalid_cloud_request":"頼む中身の形が違います。"},
+   "parts": ["cloud-batch-list"]
+  }
+ ],
+ "links": ["#cloud-aws","#cloud-colab","#cloud-work","/v1/delegation/cloud/runs/{$up.attemptId}/artifacts/{name}?session_id={$props.session}"]
+}

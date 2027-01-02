@@ -1,0 +1,28 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "org-budget-records",
+  "title": "AI の使った記録",
+  "about": "発言の中身は残していません。",
+  "needs": [
+    { "part": "budget-ledger", "why": "呼び出しごとに、いくら使ったかを見ます。" },
+    { "part": "budget-refusals", "why": "上限などで断った呼び出しを見ます。" },
+    { "part": "budget-admin-log", "why": "だれが上限を変えたかを見ます。" }
+  ],
+  "own": true,
+  "body": [
+    {
+      "type": "row",
+      "body": [
+        { "type": "link", "label": "上限", "go": "org-budget" },
+        { "type": "link", "label": "会社ごと", "go": "org-budget-companies" },
+        { "type": "link", "label": "人ごと", "go": "org-budget-people" },
+        { "type": "link", "label": "ID を隠す鍵", "go": "org-budget-keys" }
+      ]
+    },
+    { "type": "part", "part": "budget-ledger" },
+    { "type": "part", "part": "budget-refusals" },
+    { "type": "part", "part": "budget-admin-log" },
+    { "type": "row", "body": [{ "type": "text", "value": "ここに無い操作は、今の画面で行えます。" }, { "type": "link", "label": "今の画面を開く", "screen": "/org-budget" }] }
+  ]
+}

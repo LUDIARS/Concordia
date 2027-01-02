@@ -1,0 +1,8 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "dictionary-silent-sites",
+  "title": "まだ返事の無い拠点",
+  "reads": { "installs": { "op": "dictionary.installs" } },
+  "body": [{ "type": "list", "from": "$reads.installs.no_reply", "key": "site_id", "title": "{name??site_id}", "empty": "どの拠点からも返事が来ています。" }]
+}

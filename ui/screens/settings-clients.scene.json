@@ -1,0 +1,14 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-clients",
+  "title": "クライアントの鍵",
+  "own": true,
+  "about": "端末の道具と AI が使う鍵です。要る分だけを選んで渡します。人の承認が要る操作は、この鍵ではできません。",
+  "needs": [{ "part": "client-key-list", "why": "使われていない鍵を見つけて、失効させます。" }, { "part": "client-key-create", "why": "新しい道具に、要る分だけの鍵を渡します。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "client-key-list" },
+    { "type": "section", "title": "鍵を作る", "body": [{ "type": "part", "part": "client-key-create" }] }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "subsidiary-create",
+  "title": "子会社か窓口を足す所",
+  "own": true,
+  "emits": { "made": ["id"] },
+  "reads": { "projects": { "op": "projects.list" } },
+  "body": [
+    {
+      "type": "fold",
+      "title": "子会社か窓口を足す",
+      "body": [
+        {
+          "type": "form",
+          "fields": [
+            { "name": "name", "label": "名前", "input": "text", "required": true, "max": 120, "hint": "小文字の英数字と -。後から変えられません。合わない名前は自動で直します" },
+            { "name": "display_name", "label": "見せる名前", "input": "text", "max": 120 },
+            {
+              "name": "mode",
+              "label": "種類",
+              "input": "select",
+              "required": true,
+              "options": [{ "value": "subsidiary", "label": "子会社" }, { "value": "desk", "label": "本社内の窓口" }],
+              "value": "subsidiary",
+              "hint": "窓口は専用の Bot を立てず、本社に依頼のチャンネルを 1 つ作ります。迷う時は、こちらにします"
+            },
+            {
+              "name": "platform",
+              "label": "出向く先",
+              "input": "select",
+              "required": true,
+              "options": [{ "value": "discord", "label": "Discord" }, { "value": "slack", "label": "Slack" }],
+              "value": "discord"
+            },
+            { "name": "guild_id", "label": "サーバの ID", "input": "text", "max": 64, "when": { "path": "$input.mode", "not": "desk" } },
+            { "name": "channel_id", "label": "受付のチャンネルの ID", "input": "text", "max": 64, "hint": "空なら自動で作ります" },
+            { "name": "guard_model", "label": "受付を見張る AI", "input": "text", "max": 64, "value": "sonnet" },
+            { "name": "guard_scope", "label": "受けてよい作業", "input": "textarea", "max": 8000, "hint": "ふつうの文で書きます。ここに無い作業は断ります" },
+            {
+              "name": "projects",
+              "label": "関係プロジェクト",
+              "input": "checks",
+              "optionsFrom": { "from": "$reads.projects.project_codes", "value": "{project}" },
+              "hint": "ここに入れたプロジェクトの PR だけを、この子会社に見せます。空なら 1 つも見せません"
+            },
+            { "name": "enabled", "label": "有効にする", "input": "checkbox" }
+          ],
+          "submit": {
+            "label": "足す",
+            "op": "subsidiaries.create",
+            "look": "main",
+            "done": "足しました。",
+            "emit": { "event": "made", "with": { "id": "{$result.subsidiary.id}" } }
+          }
+        }
+      ]
+    }
+  ]
+}

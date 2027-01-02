@@ -1,0 +1,17 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "scene",
+  "name": "settings-workspace",
+  "title": "作業の場所",
+  "about": "リポジトリを置いてあるフォルダと、PR を探す GitHub の組織です。",
+  "needs": [{ "part": "workspace-places", "why": "どのフォルダを見ているかを確かめます。" }, { "part": "setting-list", "why": "フォルダを外し、組織の名前を変えます。" }],
+  "body": [
+    { "type": "row", "body": [{ "type": "link", "label": "設定へ戻る", "go": "settings" }] },
+    { "type": "part", "part": "workspace-places" },
+    {
+      "type": "section",
+      "title": "変える",
+      "body": [{ "type": "part", "part": "setting-list", "with": { "section": "workspace", "match": "workspace." } }]
+    }
+  ]
+}

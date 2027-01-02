@@ -1,0 +1,108 @@
+{
+ "format": "concordia-ui-io/1",
+ "scene": "subsidiary-notices",
+ "title": "子会社の知らせと、見せるサービス",
+ "address": "/ui#subsidiary-notices",
+ "menu": false,
+ "own": true,
+ "state": {"id":""},
+ "needs": [{"part":"subsidiary-title","why":"どの子会社を見ているかを確かめます。"},{"part":"subsidiary-deploy-notices","why":"配備の知らせを、どこへ、どのプロジェクトの分だけ送るかを決めます。"},{"part":"subsidiary-open-services","why":"子会社に見せるサービスを選びます。"}],
+ "parts": ["subsidiary-deploy-form","subsidiary-deploy-notices","subsidiary-open-services","subsidiary-title"],
+ "reads": [
+  {
+   "op": "subsidiaries.get",
+   "level": "read",
+   "about": "子会社 1 件と、委託の写し・ロック・最近の依頼・チーム",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "subsidiary": {"type":"object","text":"組","required":true},
+    "subsidiary.deploy_notify[].enabled": {"type":"boolean","text":"真偽","required":true},
+    "subsidiary.deploy_notify[].kind": {"type":"string","enum":["discord","slack","subsidiary-channel"],"text":"`discord` `slack` `subsidiary-channel`","required":true},
+    "subsidiary.deploy_notify[].target": {"type":"string","text":"文字","required":true},
+    "subsidiary.deploy_notify_projects": {"type":"array","text":"文字の並び","required":true},
+    "subsidiary.display_name": {"type":"string","text":"文字","required":true},
+    "subsidiary.id": {"type":"string","text":"文字","required":true},
+    "subsidiary.mode": {"type":"string","enum":["subsidiary","desk"],"text":"`subsidiary` `desk`","required":true},
+    "subsidiary.name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["送る先はありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","org_registry_unavailable":"この Cc では、組織の登録簿を読めません。","not_found":"見つかりません。"},
+   "parts": ["subsidiary-deploy-notices","subsidiary-title"]
+  },
+  {
+   "op": "projects.list",
+   "level": "read",
+   "about": "プロジェクトのコードの一覧",
+   "input": {},
+   "output": {"project_codes":{"type":"array","text":"並び","required":true},"project_codes[].project":{"type":"string","text":"文字","required":true}},
+   "empty": [],
+   "errors": {"project_codes_unavailable":"この Cc では、プロジェクトの登録簿を読めません。"},
+   "parts": ["subsidiary-deploy-notices"]
+  },
+  {
+   "op": "subsidiaries.open-services",
+   "level": "read",
+   "about": "子会社に見せている拠点とサービス",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {"selection.services":{"type":"array","text":"文字の並び","required":true},"selection.sites":{"type":"array","text":"文字の並び","required":true}},
+   "empty": [],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","service_status_unavailable":"サービスの稼働を今は読めません。","subsidiary_not_found":"子会社が見つかりません。"},
+   "parts": ["subsidiary-open-services"]
+  },
+  {
+   "op": "subsidiaries.service-choices",
+   "level": "read",
+   "about": "見せられる拠点と、今選んでいる拠点のサービス",
+   "input": {"id":{"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]}},
+   "output": {
+    "services": {"type":"array","text":"並び","required":true},
+    "services[].code": {"type":"string","text":"文字","required":true},
+    "services[].key": {"type":"string","text":"文字","required":true},
+    "services[].name": {"type":"string","text":"文字","required":true},
+    "services[].siteName": {"type":"string","text":"文字","required":true},
+    "sites": {"type":"array","text":"並び","required":true},
+    "sites[].id": {"type":"string","text":"文字","required":true},
+    "sites[].name": {"type":"string","text":"文字","required":true}
+   },
+   "empty": ["選べる拠点がありません。"],
+   "errors": {"loopback_only":"ログインした管理者だけが見られます。","service_status_unavailable":"サービスの稼働を今は読めません。","subsidiary_not_found":"子会社が見つかりません。","invalid_status_selection":"選んだ拠点かサービスが、今の一覧にありません。拠点から選び直してください。"},
+   "parts": ["subsidiary-open-services"]
+  }
+ ],
+ "acts": [
+  {
+   "op": "subsidiaries.set-notice-projects",
+   "level": "human",
+   "about": "配備の知らせを送るプロジェクトを決める",
+   "input": {
+    "projects": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120},"minItems":0,"maxItems":200,"required":true,"from":["入力欄「知らせるプロジェクト」"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.subsidiary.id}"]}
+   },
+   "confirm": false,
+   "output": {},
+   "errors": {"admin_token_required":"管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。","org_write_disabled":"この Cc では、組織の物を画面から直せません。設定で切ってあります。","not_found":"見つかりません。"},
+   "parts": ["subsidiary-deploy-form"]
+  },
+  {
+   "op": "subsidiaries.set-open-services",
+   "level": "human",
+   "about": "子会社に見せる拠点とサービスを決める",
+   "input": {
+    "sites": {"type":"array","items":{"type":"string","minLength":1,"maxLength":120},"minItems":0,"maxItems":200,"required":true,"from":["入力欄「見せる拠点」","{$reads.now.selection.sites}"]},
+    "id": {"type":"string","minLength":1,"maxLength":200,"required":true,"from":["{$props.id}"]},
+    "services": {"type":"array","items":{"type":"string","minLength":1,"maxLength":1500},"minItems":0,"maxItems":1000,"required":true,"from":["[]","入力欄「見せるサービス」"]}
+   },
+   "confirm": true,
+   "output": {},
+   "errors": {
+    "admin_token_required": "管理トークンが要ります。画面の上の「管理トークン」に入れてから、もう一度行ってください。",
+    "org_write_disabled": "この Cc では、組織の物を画面から直せません。設定で切ってあります。",
+    "service_status_unavailable": "サービスの稼働を今は読めません。",
+    "subsidiary_not_found": "子会社が見つかりません。",
+    "invalid_status_selection": "選んだ拠点かサービスが、今の一覧にありません。拠点から選び直してください。"
+   },
+   "parts": ["subsidiary-open-services"]
+  }
+ ],
+ "links": ["#subsidiaries","#subsidiary","#subsidiary-people","#subsidiary-tasks","#subsidiary-teams","/subsidiaries"]
+}

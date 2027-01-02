@@ -1,0 +1,402 @@
+{
+  "models.list": {
+    "level": "read",
+    "about": "委託と走行で選べるモデルの一覧。all=1 は選べない物も",
+    "input": { "all?": "=1" },
+    "output": {
+      "models": [
+        {
+          "id": "text",
+          "model_id": "text",
+          "label": "text",
+          "provider": "=any|claude|codex|gemini|grok|gemma4-12",
+          "sort_order": "integer",
+          "is_active": "flag"
+        }
+      ]
+    },
+    "route": "GET /v1/model-catalog",
+    "why": "どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"
+  },
+  "models.create": {
+    "level": "human",
+    "about": "モデルを足す",
+    "input": { "model_id": "text:120", "label?": "text:120", "provider": "=any|claude|codex|gemini|grok|gemma4-12", "sort_order?": "integer" },
+    "output": {
+      "model": {
+        "id": "text",
+        "model_id": "text",
+        "label": "text",
+        "provider": "=any|claude|codex|gemini|grok|gemma4-12",
+        "sort_order": "integer",
+        "is_active": "flag"
+      }
+    },
+    "errors": ["create_failed", "invalid_body"],
+    "route": "POST /v1/model-catalog",
+    "why": "どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"
+  },
+  "models.update": {
+    "level": "human",
+    "about": "モデルを選べる・選べないを変える",
+    "input": { "id": "text:100", "is_active": "flag" },
+    "output": {
+      "model": {
+        "id": "text",
+        "model_id": "text",
+        "label": "text",
+        "provider": "=any|claude|codex|gemini|grok|gemma4-12",
+        "sort_order": "integer",
+        "is_active": "flag"
+      }
+    },
+    "errors": ["not_found"],
+    "route": "PATCH /v1/model-catalog/:id",
+    "why": "どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"
+  },
+  "models.remove": {
+    "level": "human",
+    "about": "モデルを消す",
+    "input": { "id": "text:100" },
+    "output": { "ok": "flag" },
+    "errors": ["not_found"],
+    "route": "DELETE /v1/model-catalog/:id",
+    "why": "どのモデルを使うかは各自の Nexus の側で決めるので、C++ 版の Cc はモデルの一覧を持たない。"
+  },
+  "cost-budget.status": {
+    "level": "read",
+    "about": "今日使ったトークンと 1 日の上限、止めているか",
+    "output": { "daily_token_budget": "integer", "today_tokens": "integer", "blocked": "flag", "date_iso?": "text?" },
+    "route": "GET /v1/admin/cost-budget",
+    "why": "使った量は各自の Nexus が数えて届ける。C++ 版の Cc は、1 日の上限と照らして自分を止める動きをまだ持たない。"
+  },
+  "jobs.set-template": {
+    "level": "human",
+    "about": "定時ジョブが始める委託の型を替える。null は初めの型に戻す",
+    "input": { "name": "text:100", "call_name": "text:200?" },
+    "output": { "job": { "name": "text", "call_name": "text" } },
+    "route": "PUT /v1/admin/cron-jobs/:name",
+    "why": "C++ 版の Cc は委託を持たず、定時の仕事は外の AI への指令だけにすると決めている。"
+  },
+  "web-hosts.list": {
+    "level": "read",
+    "about": "開発用の画面を開いてよいホスト名",
+    "output": { "allowed_hosts": ["text"] },
+    "route": "GET /v1/admin/web-hosts",
+    "why": "開発用の画面のサーバだけが使う設定で、C++ 版の Cc はできあがった画面を自分で配る。"
+  },
+  "web-hosts.set": {
+    "level": "human",
+    "about": "開発用の画面を開いてよいホスト名を入れ替える",
+    "input": { "allowed_hosts": ["text"] },
+    "output": { "allowed_hosts": ["text"], "note?": "text" },
+    "route": "PUT /v1/admin/web-hosts",
+    "why": "開発用の画面のサーバだけが使う設定で、C++ 版の Cc はできあがった画面を自分で配る。"
+  },
+  "patrol.sources": {
+    "level": "read",
+    "about": "巡回の素材を取る所と、使えるか",
+    "output": {
+      "sources": [{ "sourceId": "text", "label": "text", "status": "=ready|unavailable", "reason": "text?", "lastFetchedAt": "iso?", "lastError": "text?" }]
+    },
+    "route": "GET /v1/rules/sources",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.knowledge": {
+    "level": "read",
+    "about": "巡回が使う知識の取り込みの様子",
+    "output": {
+      "sources": [
+        {
+          "kind": "=ludiars|revisor|notion",
+          "configured": "flag",
+          "last_success_at": "sec?",
+          "last_error": "text?",
+          "running": "flag",
+          "counts": [{ "doc_type": "text", "scope": "=hq|public", "docs": "integer", "chunks": "integer" }]
+        }
+      ],
+      "notion_roots?": [
+        {
+          "root_id": "text",
+          "title": "text?",
+          "pages": "integer",
+          "excluded": "integer",
+          "last_success_at": "sec?",
+          "last_error": "text?",
+          "has_summary": "flag",
+          "pending_analyses": "integer"
+        }
+      ]
+    },
+    "errors": ["knowledge_unavailable"],
+    "route": "GET /v1/rules/knowledge",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.refresh-knowledge": {
+    "level": "human",
+    "about": "巡回が使う知識を取り直す。kinds を省くと全部",
+    "input": { "kinds?": ["=ludiars|revisor|notion"] },
+    "output": { "accepted": "flag" },
+    "errors": ["knowledge_unavailable"],
+    "route": "POST /v1/rules/knowledge/refresh",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.preview": {
+    "level": "human",
+    "about": "巡回のルールを、投稿せずに試す",
+    "input": { "rule_id": "text:64" },
+    "output": {
+      "preview": {
+        "ok": "flag",
+        "reason": "text",
+        "candidateCount": "integer",
+        "picked": { "?": true, "title": "text", "excerpt": "text", "url?": "text" },
+        "sourceErrors": [{ "sourceId": "text", "code": "text", "message": "text" }]
+      }
+    },
+    "errors": ["not_found"],
+    "route": "POST /v1/rules/preview",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.create": {
+    "level": "human",
+    "about": "巡回のルールを足す",
+    "input": {
+      "id": "text:64",
+      "description?": "text:1000?",
+      "subsidiary_id?": "text:64?",
+      "trigger_type": "=tick|event",
+      "tick_sec?": "integer?",
+      "target": "=chitchat|報告|ぼやき",
+      "instructions": "text:4000",
+      "source_ids?": ["text"],
+      "discord_channel?": "text:300?",
+      "scope_key": "=hq|public",
+      "genres?": "text:1000",
+      "service_codes?": "text:1000",
+      "renderer": "=oneshot|template",
+      "quiet": "=inherit|none|set",
+      "quiet_start?": "text:5",
+      "quiet_end?": "text:5",
+      "root_limit_per_day?": "integer?",
+      "llm_limit_per_day": "integer",
+      "reaction_threshold": "integer",
+      "later_message_threshold": "integer",
+      "max_replies": "integer"
+    },
+    "output": { "rule": { "id": "text", "revision": "integer", "enabled": "flag" } },
+    "errors": ["rule_review_failed"],
+    "route": "PUT /v1/rules",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。",
+    "note": "決まりは入れ子にせず、欄ごとに受ける。genres と service_codes は「,」で区切った文字で受け、口の側で並びにする。quiet は inherit なら持ち主の決まりを継ぎ、none なら時間帯なし、set なら quiet_start と quiet_end を使う。"
+  },
+  "patrol.edit": {
+    "level": "human",
+    "about": "巡回のルールを直す。新しい版になる",
+    "input": {
+      "id": "text:64",
+      "expected_revision": "integer",
+      "description?": "text:1000?",
+      "subsidiary_id?": "text:64?",
+      "trigger_type": "=tick|event",
+      "tick_sec?": "integer?",
+      "target": "=chitchat|報告|ぼやき",
+      "instructions": "text:4000",
+      "source_ids?": ["text"],
+      "discord_channel?": "text:300?",
+      "scope_key": "=hq|public",
+      "genres?": "text:1000",
+      "service_codes?": "text:1000",
+      "renderer": "=oneshot|template",
+      "quiet": "=inherit|none|set",
+      "quiet_start?": "text:5",
+      "quiet_end?": "text:5",
+      "root_limit_per_day?": "integer?",
+      "llm_limit_per_day": "integer",
+      "reaction_threshold": "integer",
+      "later_message_threshold": "integer",
+      "max_replies": "integer"
+    },
+    "output": { "rule": { "id": "text", "revision": "integer", "enabled": "flag" } },
+    "errors": ["rule_review_failed", "revision_conflict", "not_found"],
+    "route": "PATCH /v1/rules/:id",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。",
+    "note": "決まりは入れ子にせず、欄ごとに受ける。genres と service_codes は「,」で区切った文字で受け、口の側で並びにする。quiet は inherit なら持ち主の決まりを継ぎ、none なら時間帯なし、set なら quiet_start と quiet_end を使う。"
+  },
+  "patrol.runs": {
+    "level": "read",
+    "about": "巡回の走った記録。新しい順で、next_cursor を渡すと続き",
+    "input": {
+      "rule_id?": "text:64",
+      "status?": "=claimed|material_selected|rendering|rendered|delivery_pending|delivered|delivery_unknown|skipped|failed",
+      "cursor?": "text:200",
+      "limit?": "integer"
+    },
+    "output": {
+      "runs": [
+        {
+          "run_id": "text",
+          "rule_id": "text",
+          "rule_revision": "integer",
+          "trigger_key": "text",
+          "action_kind": "=pick|event|reply|followup",
+          "channel": "text",
+          "material": { "?": true, "title?": "text", "excerpt?": "text", "url?": "text" },
+          "reason": "text?",
+          "status": "=claimed|material_selected|rendering|rendered|delivery_pending|delivered|delivery_unknown|skipped|failed",
+          "render_attempts": "integer",
+          "llm_calls": "integer",
+          "rendered_text": "text?",
+          "chat_message_id": "integer?",
+          "delivery_ref": "text?",
+          "error_code": "text?",
+          "created_at": "sec",
+          "decision": {
+            "?": true,
+            "candidateCount?": "integer",
+            "knowledge?": [{ "title": "text", "url": "text?", "repo": "text?", "path": "text?", "scope": "=hq|public" }]
+          }
+        }
+      ],
+      "next_cursor": "text?"
+    },
+    "route": "GET /v1/rules/runs",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.run": {
+    "level": "read",
+    "about": "巡回の走った記録 1 件",
+    "input": { "id": "text:100" },
+    "output": {
+      "run": {
+        "run_id": "text",
+        "rule_id": "text",
+        "rule_revision": "integer",
+        "trigger_key": "text",
+        "action_kind": "=pick|event|reply|followup",
+        "channel": "text",
+        "material": { "?": true, "title?": "text", "excerpt?": "text", "url?": "text" },
+        "reason": "text?",
+        "status": "=claimed|material_selected|rendering|rendered|delivery_pending|delivered|delivery_unknown|skipped|failed",
+        "render_attempts": "integer",
+        "llm_calls": "integer",
+        "rendered_text": "text?",
+        "chat_message_id": "integer?",
+        "delivery_ref": "text?",
+        "error_code": "text?",
+        "created_at": "sec",
+        "decision": {
+          "?": true,
+          "candidateCount?": "integer",
+          "knowledge?": [{ "title": "text", "url": "text?", "repo": "text?", "path": "text?", "scope": "=hq|public" }]
+        }
+      },
+      "conversation": {
+        "?": true,
+        "status": "=open|closed",
+        "reply_count": "integer",
+        "unprompted_count": "integer",
+        "expires_at": "sec",
+        "inbound": [{ "inbound_chat_id": "integer", "status": "text", "reason": "text?" }]
+      },
+      "rule_version": { "?": true, "revision": "integer" }
+    },
+    "errors": ["not_found"],
+    "route": "GET /v1/rules/runs/:id",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.learning": {
+    "level": "read",
+    "about": "巡回のルールが、会話から学んだ記録",
+    "input": { "id": "text:64" },
+    "output": {
+      "runs": [
+        {
+          "run_id": "text",
+          "day": "text",
+          "status": "=applied|skipped|rejected|failed",
+          "fragment_count": "integer",
+          "proposal": { "?": true, "summary?": "text" },
+          "applied": {
+            "?": true,
+            "prefer_genres?": ["text"],
+            "prefer_ratio?": "number",
+            "tick_sec?": "integer",
+            "root_limit_per_day?": "integer",
+            "learned_instructions?": "text",
+            "learned_keywords?": ["text"],
+            "topic_keywords?": ["text"]
+          },
+          "reason": "text?",
+          "revision": "integer?",
+          "created_at": "sec",
+          "sources?": [
+            {
+              "kind": "=message|conversation",
+              "signal": { "?": true, "replies?": "integer", "reactors?": "integer", "fine?": "integer", "bad?": "integer" },
+              "created_at": "sec",
+              "text": "text?",
+              "reply_to_text": "text?",
+              "replies": ["text"]
+            }
+          ]
+        }
+      ]
+    },
+    "errors": ["not_found"],
+    "route": "GET /v1/rules/:id/learning",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.defaults": {
+    "level": "read",
+    "about": "子会社の、巡回の初めの決まり",
+    "input": { "id": "text:64" },
+    "output": {
+      "defaults": {
+        "quiet_hours?": { "?": true, "start": "text", "end": "text" },
+        "root_limit_per_day?": "integer",
+        "discord_channel_id?": "text?",
+        "persona_hint?": "text?",
+        "paused?": "flag",
+        "topic_keywords?": ["text"]
+      },
+      "updated_at": "sec?",
+      "updated_by": "text?"
+    },
+    "errors": ["not_found"],
+    "route": "GET /v1/subsidiaries/:id/patrol-defaults",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。"
+  },
+  "patrol.set-defaults": {
+    "level": "human",
+    "about": "子会社の、巡回の初めの決まりを変える。全部を入れ替える",
+    "input": {
+      "id": "text:64",
+      "paused?": "flag",
+      "quiet": "=none|set",
+      "quiet_start?": "text:5",
+      "quiet_end?": "text:5",
+      "root_limit_per_day?": "integer?",
+      "discord_channel_id?": "text:30?",
+      "persona_hint?": "text:80?",
+      "topic_keywords?": "text:2000"
+    },
+    "output": {
+      "defaults": {
+        "quiet_hours?": { "?": true, "start": "text", "end": "text" },
+        "root_limit_per_day?": "integer",
+        "discord_channel_id?": "text?",
+        "persona_hint?": "text?",
+        "paused?": "flag",
+        "topic_keywords?": ["text"]
+      },
+      "updated_at": "sec?",
+      "updated_by": "text?"
+    },
+    "errors": ["invalid_defaults", "not_found"],
+    "route": "PUT /v1/subsidiaries/:id/patrol-defaults",
+    "why": "話題を選んで投稿する巡回は AI を使うので、C++ 版の Cc では動かさないと決めている。",
+    "note": "決まりは入れ子にせず、欄ごとに受ける。topic_keywords は「,」で区切った文字で受ける。"
+  }
+}

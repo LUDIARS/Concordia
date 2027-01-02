@@ -1,0 +1,25 @@
+{
+  "format": "ludiars-ui/1",
+  "kind": "part",
+  "name": "library-places",
+  "title": "メモリとスキルの置き場の一覧",
+  "own": true,
+  "emits": { "open": ["source"] },
+  "reads": { "library": { "op": "library.list" } },
+  "words": {
+    "kind": { "memory": "メモリ", "skill": "スキル" },
+    "place": { "central-memory": "みんなのメモリ", "project-memory": "プロジェクトのメモリ", "global-skill": "どこでも使うスキル", "project-skill": "プロジェクトのスキル" }
+  },
+  "body": [
+    {
+      "type": "list",
+      "from": "$reads.library.sources",
+      "key": "id",
+      "empty": "置き場がありません。",
+      "title": "{label}",
+      "badges": [{ "value": "{sourceKind|words:place}" }],
+      "lines": ["{kind|words:kind} {blocks|count} 件", { "value": "目次 {indexLineCount} 行、{indexBytes|number} バイト", "when": { "path": "indexLineCount", "empty": false } }],
+      "body": [{ "type": "link", "label": "中を見る", "emit": { "event": "open", "with": { "source": "{id}" } } }]
+    }
+  ]
+}

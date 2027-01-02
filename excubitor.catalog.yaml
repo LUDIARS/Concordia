@@ -2,6 +2,9 @@
 #
 # 中央 catalog/services.yaml は撤去された (サービス所有定義への移行 2026-08-04)。
 # ここが concordia 本体定義の正本。federation listener の割当メモも残す。
+# TS 版 (`src/`) は 2027-01-02 の決定で廃止・撤廃対象。本体の正本は native (C++)。
+# 下の node サービスは入れ替え (spec/plan/2026-12-14-cpp-rewrite.md §8) の前提を
+# 満たすまで本番定義として残す。新規の node サービスは足さない。
 # federation_listen_port: 11112
 # management_listen_port: 11113 (dots 専用の入口、spec/feature/cdgd-management.md CC-MGMT-07)
 services:
@@ -139,6 +142,42 @@ services:
       # のときだけ有効になる。外した影響: Windows 版 codex の sandbox launcher
       # (`CreateProcessWithLogonW`) の lsass ログオンセッションリーク (upstream
       # #33356 / #35940) と、terminal codex の shell sandbox 準備失敗を回避できなくなる。
+
+  # native (C++) 版の本体。TS 版 `concordia` の入れ替え先 (P10)。
+  # autostart: false の間は起動しない。入れ替え時は TS 版を止めてからこちらを
+  # 起こし、同じ DB・Bot・port (11111) を両方で同時に使わない (§8-3)。
+  # exec は package.mjs で広げた 1 組の中の実行ファイル (native/README.md)。
+  # env は native/README.md の表が正本。CONCORDIA_MODE (既定なし)・
+  # CONCORDIA_DB_PATH・CONCORDIA_WEB_DIST・鍵と、使う機能の旗 (既定は切) を
+  # 入れ替え時にここへ書く。TS 版の env をそのまま渡すと起動を拒否する物がある
+  # (例: CONCORDIA_GEN5_MODE が CONCORDIA_MODE と違う値)。
+  - code: concordia-native
+    name: Concordia native (C++、入れ替え先)
+    viewer:
+      enabled: true
+      entry_path: /
+    tier: personal
+    project_code: concordia
+    component: backend
+    port: 11111
+    repo: LUDIARS/Concordia
+    runtime: native
+    cwd: ${ARS_ROOT}/Concordia
+    exec: out/package/concordia.exe
+    exec_args: []
+    autostart: false
+    restart_policy: "no"
+    health:
+      type: http
+      url: http://localhost:11111/health
+      interval_sec: 30
+      grace_period_sec: 10
+    log_path: ${ARS_ROOT}/logs/concordia-native
+    provides:
+      CONCORDIA_URL: http://${host}:${port}
+    env:
+      CONCORDIA_HOST: 127.0.0.1
+      CONCORDIA_PORT: "11111"
 
   # control_jobs (durable OS-control queue) の consumer。
   #

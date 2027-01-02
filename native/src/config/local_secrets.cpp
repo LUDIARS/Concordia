@@ -110,7 +110,7 @@ bool ParentEnv::prepare(int argc, char** argv) {
 	require(process_.get("CONCORDIA_MODE") == "org");
 	const auto db = process_.get("CONCORDIA_DB_PATH").value();
 	const auto epoch = process_.get("CONCORDIA_SESSION_RUN_EPOCH_PATH").value_or("");
-	require(!read_switch(process_, "CONCORDIA_SESSION_RUNS") || !epoch.empty());
+	require(process_.get("CONCORDIA_SESSION_RUNS") != std::optional<std::string>("1") || !epoch.empty());
 	const auto database = absolute_file(db);
 	const auto storage = absolute_file(*dir);
 	const auto binding = sha256_hex(sha256_hex(db) + sha256_hex(epoch) + sha256_hex(*dir));

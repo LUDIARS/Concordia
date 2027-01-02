@@ -64,7 +64,7 @@ status: draft
 鍵: `issued → bound (claim 済み) → closed`。使わずに切れたら `expired`、止めたら `revoked`。
 製品: `starting / ready / degraded / exited` (観測した時刻つき)。片付け: `clean / leftover / unknown`。
 
-`succeeded` は「仕事の実行が終わり、片付いた」という意味で、撮影した画像や常駐サービスの**検収に合格した、という意味ではない**。種類 (`one-shot`・`service`) は分けて記録し、一方の結果をもう一方の合否に数えない。応答の `acceptance` は、検収の口ができるまでいつも `not_checked`。
+`succeeded` は「仕事の実行が終わり、片付いた」という意味で、撮影した画像や常駐サービスの**検収に合格した、という意味ではない**。種類 (`one-shot`・`service`) は分けて記録し、一方の結果をもう一方の合否に数えない。応答の `acceptance` は、人が検収を記録するまで `not_checked`。記録すると `passed`・`failed` になり、`acceptanceDetail` に記録した人・時刻・短い理由が付く (第 9 章)。段ごとの判定そのものは `concordia-cli run-check` (PR #42) が出し、ここは人の結論だけを残す。
 
 `unknown` を片付けるのは人 (第 9 章)。状態は `unknown` のまま、人の結論を横に残す。
 
@@ -149,7 +149,7 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 
 公開側でない、この機械の中のサービスからの直の要求か、管理トークンの付いた要求だけを受ける。画面の AI とクライアントの鍵からは受けない。
 
-- `GET /v1/session-runs/ledger` → `{ok, ledgerEpoch, halted, haltReason}`
+- `GET /v1/session-runs/ledger` → `{ok, ledgerEpoch, halted, haltReason, ready, readinessReasons}`。`ready` は既定で有効にしてよい条件 (止まっていない・確認済みの起動先がある・有効なワークフローがある・人の片付けを待つ `unknown` が無い) を全部満たすかで、欠けた理由を `readinessReasons` に全部並べる。管理の一覧の `ledger` にも同じ物が付く
 - `POST /v1/session-runs`
 
 ```json
@@ -223,6 +223,7 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 - `POST /v1/admin/session-runs/workflows` ワークフローの版を登録する。同じ版の中身は変えられない (409 `version_exists`)
 - `POST /v1/admin/session-runs/workflows/:id/state` 止める・動かす。止めると、まだ `claim` されていない鍵を取り消し、動いている物には取消を伝える
 - `POST /v1/admin/session-runs/requests/:id/resolve` `unknown` の結論を書く
+- `POST /v1/admin/session-runs/requests/:id/acceptance` 終わった要求の検収を書く (`{"verdict": "passed"|"failed", "note": "短い理由"}`)。まだ動いている物と、片付けていない `unknown` には書けない (409 `not_finished`)。書き直しは人の訂正として許し、出来事に残す。実行の成否は変えない
 - `POST /v1/admin/session-runs/ledger/restored` DB を戻したと届ける
 - `POST /v1/admin/session-runs/ledger/resume` 照合が済んだので再開する
 
@@ -254,7 +255,7 @@ DB を前の控えに戻すと、もう動かした依頼がまだ動いてい�
 
 | env | 意味 |
 |---|---|
-| `CONCORDIA_SESSION_RUNS` | `1` で動かす。既定は切 (口は 503 `session_runs_disabled`)。`CONCORDIA_DB_PATH` と下の 2 つが要り、欠ければ起動しない |
+| `CONCORDIA_SESSION_RUNS` | `1` で動かす。既定は切 (口は 503 `session_runs_disabled`)。`CONCORDIA_DB_PATH` と下の 2 つが要り、欠ければ起動しない。`auto` は既定有効化の形で、前提 (DB・32 バイト以上の秘密・DB のフォルダの外の絶対パスの控え) が全部そろったときだけ開き、欠ければ起動を止めず閉じたままにする |
 | `CONCORDIA_SESSION_RUN_SECRET` | 鍵を作る秘密 (32 バイト以上)。起動時に読み取って環境から外す。変えると、動いている実行の送り直しに答えられなくなる |
 | `CONCORDIA_SESSION_RUN_EPOCH_PATH` | 世代の控えのファイル。DB のフォルダの外の絶対パス (Windows ではドライブから書く) |
 

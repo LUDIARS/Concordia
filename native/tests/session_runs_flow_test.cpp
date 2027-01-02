@@ -684,3 +684,41 @@ LAPILLI_TEST("口の守り: 切・公開側・人の証明・知らない道") {
 	w.close();
 	for (const char* path : {"/v1/session-runs/ledger", "/v1/nexus/session-runs", "/v1/admin/session-runs"}) LAPILLI_CHECK_EQ(w.call("GET", path).error(), std::string("session_runs_disabled"));
 }
+LAPILLI_TEST("検収は人が記録したときだけ合格になり、既定有効化の条件は理由つきで返る") {
+	RunWorld w;
+	//登録が無い間は ready ではない。理由が全部並ぶ
+	const auto before = w.call("GET", "/v1/session-runs/ledger").body;
+	LAPILLI_CHECK(!before.at("ready").get<bool>());
+	LAPILLI_CHECK(before.at("readinessReasons").dump().contains("no_verified_target"));
+	LAPILLI_CHECK(before.at("readinessReasons").dump().contains("no_enabled_workflow"));
+	w.ready();
+	LAPILLI_CHECK(w.call("GET", "/v1/session-runs/ledger").body.at("ready").get<bool>());
+	LAPILLI_CHECK(w.admin_view().at("ledger").at("ready").get<bool>());
+
+	FakeProvider provider;
+	const auto made = w.submit(w.order("shot-accept"));
+	const auto id = made.body.at("run").at("requestId").get<std::string>();
+	//まだ終わっていない要求には検収を書けない
+	LAPILLI_CHECK_EQ(w.human("requests/" + id + "/acceptance", Json{{"verdict", "passed"}}).status, 409);
+	LAPILLI_CHECK_EQ(w.human("requests/nothing/acceptance", Json{{"verdict", "passed"}}).status, 404);
+	LAPILLI_CHECK_EQ(w.human("requests/" + id + "/acceptance", Json{{"verdict", "ok"}}).status, 400);
+	//人の証明が無い口からは書けない
+	LAPILLI_CHECK_EQ(w.call("POST", "/v1/admin/session-runs/requests/" + id + "/acceptance", Json{{"verdict", "passed"}}).status, 403);
+
+	FakeLauncher{w, provider}.tick();
+	FakeRunner runner{w, provider.sessions.at(0)};
+	LAPILLI_CHECK_EQ(runner.claim(), std::string());
+	LAPILLI_CHECK_EQ(runner.finish_status(), std::string("accepted"));
+	LAPILLI_CHECK_EQ(w.run(id).at("acceptance").get<std::string>(), std::string("not_checked"));
+	LAPILLI_CHECK(w.run(id).at("acceptanceDetail").is_null());
+
+	const auto judged = w.human("requests/" + id + "/acceptance", Json{{"verdict", "failed"}, {"note", "run-check: 答えが無い"}});
+	LAPILLI_CHECK_EQ(judged.status, 200);
+	const auto run = w.run(id);
+	LAPILLI_CHECK_EQ(run.at("state").get<std::string>(), std::string("succeeded"));	//検収は実行の成否を変えない
+	LAPILLI_CHECK_EQ(run.at("acceptance").get<std::string>(), std::string("failed"));
+	LAPILLI_CHECK(run.at("acceptanceDetail").at("note").get<std::string>().contains("run-check"));
+	//人の訂正として書き直せる
+	LAPILLI_CHECK_EQ(w.human("requests/" + id + "/acceptance", Json{{"verdict", "passed"}}).status, 200);
+	LAPILLI_CHECK_EQ(w.run(id).at("acceptance").get<std::string>(), std::string("passed"));
+}

@@ -1,5 +1,5 @@
 // Domain: declarative-ui
-// @spec 宣言的UI の画面 / 6. 設定
+// @spec MONAD の画面 / 6. 設定
 // 組み立てと寿命。Cc の今ある入口 (http/access) を通った後に、自分の列で答える。
 //   CONCORDIA_DECLARATIVE_UI=1 の時だけ作る
 // Thread-safety: 作るのと stop は起動と停止の糸から。ほかはどの糸からもよい

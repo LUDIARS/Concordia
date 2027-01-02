@@ -1,0 +1,48 @@
+{
+  "description": "Concordia (concordia) の service-link を点けるための Cernere 登録の宣言。鍵・秘密は含めない。登録の実行は Cernere の cernere-admin (register-service-key / allow-service-link / list-service-links) と各サービスの鍵設定で行う実配備作業で、このファイル自体は登録を行わない。正本の契約は spec/feature/service-chain.md と各相手の spec/interface/service-link.md。",
+  "self": "concordia",
+  "peers": [
+    {
+      "service": "excubitor",
+      "flag": "CONCORDIA_SERVICE_LINK",
+      "receiver": "main 実装済み (Excubitor native/src/chain/service_entrance.hpp、spec/interface/service-execute.md・service-link.md)",
+      "scopes_for_concordia": ["service:control"],
+      "optional_scopes_for_concordia": ["service:inject", "compute:control", "secret:read"],
+      "notes": "service:inject は runtimeEnv 付き起動、compute:control は CONCORDIA_SERVICE_LINK_COMPUTE=1、secret:read は secrets.resolve を使うときだけ。"
+    },
+    {
+      "service": "revisor",
+      "flag": "CONCORDIA_SERVICE_LINK_REVISOR",
+      "receiver": "main 実装済み (Revisor native/src/wire/、spec/interface/service-link.md status: implemented)",
+      "scopes_for_concordia": [],
+      "notes": "Revisor は呼ぶ相手が concordia であることで認可する。Cernere の組の許可が要る。ワーカー (concordia_worker_…) は Revisor 設定の workers にも名前が要る。"
+    },
+    {
+      "service": "actio",
+      "flag": "CONCORDIA_SERVICE_LINK_ACTIO",
+      "receiver": "main 未実装。Actio PR #217〜#221 のスタック (受け口・委託送信・Cernere 鍵指紋 2 つ・wire v4・公開モードのサービス読み取り) が未マージ",
+      "scopes_for_concordia": ["actio-team:read", "actio-task:read", "actio-task:write"],
+      "notes": "公開モードのサービス読み取りだけなら actio-task:read で足り、Actio のチームへ service:concordia (role: member) の追加も要る。スタックのマージと配備が済むまで点けない。"
+    },
+    {
+      "service": "memoria",
+      "flag": "CONCORDIA_SERVICE_LINK_MEMORIA",
+      "receiver": "main 実装済み (Memoria native/server/src/service_link/、spec/interface/service-link.md)。Memoria 側は MEMORIA_SERVICE_LINK=1 と鍵・Cernere 資格の設定が要る",
+      "scopes_for_concordia": ["diary:read", "diary:write", "note:write", "article:write"],
+      "notes": "同じ PC の Memoria だけ。Memoria から Concordia への委託 (delegation.*) は逆向きの組と delegation:write/read が要る。"
+    }
+  ],
+  "delegation_callers": {
+    "flag": "CONCORDIA_SERVICE_LINK_DELEGATION",
+    "scopes_for_caller": ["delegation:write", "delegation:read"],
+    "notes": "呼ぶサービスごとに Cernere の組 (caller -> concordia) と権限を登録する。CONCORDIA_LAUNCH_PROPOSALS=1 と CONCORDIA_FEDERATION_LISTEN=1 も要る。"
+  },
+  "registration_steps": [
+    "各サービスで Ed25519 鍵を作り、秘密鍵をそのサービスの秘密設定へ置く (Concordia は CONCORDIA_SERVICE_LINK_KEY)。",
+    "cernere-admin register-service-key --project <storage_slug> --public-key-file <公開鍵 PEM> で公開鍵を登録し、指紋を控える。",
+    "cernere-admin allow-service-link --from concordia --to <peer> --allowed true で組を許可する (委託は逆向きも)。",
+    "Cernere の登録に上の scopes_for_concordia を付ける。",
+    "各サービスへ Cernere の公開鍵指紋 (CONCORDIA_SERVICE_LINK_CERNERE_KEYS 等、Cernere 起動記録の値) と tenant・client 資格を設定する。",
+    "cernere-admin list-service-links で鍵と組を確認してから、Concordia のフラグを 1 つずつ点けて実イベントで確かめる。切れば HTTP の口に戻る。"
+  ]
+}

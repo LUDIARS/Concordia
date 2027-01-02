@@ -80,6 +80,41 @@ describe("management HTTP", () => {
     expect(((await lookup.json()) as { request: { state: string } }).request.state).toBe("accepted");
   });
 
+  it("accepts the actual sender payloads from Cf, Di, Pf, Terpsichore and Actio", async () => {
+    const { call } = setup();
+    const { token } = await createMission(call, { project_codes: ["KD", "ICE", "pf-proj", "sprint-proj"] });
+    // 各送信元の現行実装が積む形 (Conflux cc-management-feed / Discutere proposal outbox /
+    // Praeforma cc-management-events / Actio plansupport ledger_event・team ledger)。
+    const senders = [
+      { event_key: "cf:comment:c1", source: "cf", kind: "comment", project_code: "KD", target_key: "variant/v1", origin: "human", summary: "意見" },
+      { event_key: "cf:comment:c2", source: "cf", kind: "reply", project_code: "KD", target_key: "variant/v1", origin: "human", summary: "返信" },
+      { event_key: "cf:comment:c3", source: "cf", kind: "ai-summary", project_code: "KD", target_key: "variant/v1", origin: "ai", summary: "要約" },
+      { event_key: "cf:rating:r1", source: "cf", kind: "rating", project_code: "KD", target_key: "variant/v1", origin: "human", summary: "評価" },
+      { event_key: "cf:adoption:d1", source: "cf", kind: "adoption", project_code: "KD", target_key: "variant/v1", origin: "human", summary: "採用" },
+      { event_key: "cf:build:b1", source: "cf", kind: "build", project_code: "KD", target_key: "variant/v1", origin: "system", summary: "succeeded b1 (abc)" },
+      { event_key: "cf:playtest:p1", source: "cf", kind: "playtest", project_code: "KD", target_key: "variant/v1", origin: "ai", summary: "b1 (abc): 試遊" },
+      { event_key: "cf:tide-closed:t1", source: "cf", kind: "tide-closed", project_code: "KD", target_key: "tide/t1", origin: "human", summary: "潮流を閉じました" },
+      { event_key: "di:proposal:gap-1", source: "di", kind: "improvement_proposal", project_code: "ICE", target_key: "ice", origin: "ai", summary: "改善提案" },
+      { event_key: "di:discussion-concluded:gap-2:700", source: "di", kind: "discussion-concluded", project_code: "ICE", target_key: "discussion/gap-2", origin: "ai", summary: "結論" },
+      { event_key: "pf:spec:abc", source: "pf", kind: "spec-updated", project_code: "pf-proj", target_key: "spec/s1", origin: "human", summary: "仕様を更新" },
+      { event_key: "pf:scene:abc", source: "pf", kind: "scene-created", project_code: "pf-proj", target_key: "scene/sc1", origin: "human", summary: "シーンを作成" },
+      { event_key: "pf:domain:abc", source: "pf", kind: "domain-deleted", project_code: "pf-proj", target_key: "domain/dm1", origin: "human", summary: "ドメインを削除" },
+      { event_key: "terpsichore:sprint-decision:e1", source: "terpsichore", kind: "sprint-decision", project_code: "sprint-proj", target_key: "terpsichore:e1", origin: "human", summary: "委託した" },
+      { event_key: "at:task-status:t1:done:1000", source: "at", kind: "task-status", project_code: "sprint-proj", target_key: "actio-task:t1", origin: "system", summary: "open → done" },
+    ];
+    for (const body of senders) {
+      const res = await call("POST", "/v1/management/events", { ...body, observed_at: 900 });
+      expect(res.status, body.event_key).toBe(201);
+      const replay = await call("POST", "/v1/management/events", { ...body, observed_at: 900 });
+      expect(replay.status, body.event_key).toBe(200);
+    }
+    const changes = await (await call("GET", "/v1/management/changes?limit=100", undefined, token)).json() as {
+      events: Array<{ event_key: string }>; sources: Array<{ source: string }>;
+    };
+    expect(changes.events.map((e) => e.event_key)).toEqual(senders.map((e) => e.event_key));
+    expect(changes.sources.map((e) => e.source).sort()).toEqual(["at", "cf", "di", "pf", "terpsichore"]);
+  });
+
   it("exposes producer changes and Cc receipt times only for mission projects", async () => {
     let now = 1_000;
     const { call } = setup(() => now);

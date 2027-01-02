@@ -236,6 +236,21 @@ DB に、C++ 版だけの表を二つ足す。
 `federation_tasks` は、委託を受けない時も使う。渡す前と、結果を受け取ったと答える前に書く。書けない間は、渡さず、受け取ったとも答えない。
 再起動の後、貸し出し中だった行は、受け手がつなぎ直すのを貸し出し 1 回分 (5 分) だけ待つ。
 
+## 相手側の受け口と Cernere 登録の現在地
+
+2027-01-02 に各リポの main で再検証した状態。登録の宣言 (組・権限・手順) は
+[service-link-registration.json](service-link-registration.json) に集約し、形は
+`tests/service-link-registration.test.ts` で検査する。鍵の登録・組の許可・権限付与・フラグ有効化は
+実配備作業で、コードだけでは完了しない。
+
+| 相手 | 受け口 | 残り |
+|---|---|---|
+| Excubitor | main 実装済み (`spec/interface/service-execute.md`・`service-link.md`) | Cernere 登録 (`service:control` 等) と配備・実接続確認 |
+| Revisor | main 実装済み (`spec/interface/service-link.md`、status: implemented) | Cernere の組の許可と配備・実接続確認 |
+| Memoria | main 実装済み (`spec/interface/service-link.md`)。`MEMORIA_SERVICE_LINK=1` と鍵・資格の設定が要る | Cernere 登録 (`diary:*`、`note:write`、`article:write`) と配備・実接続確認 |
+| Actio | main 未実装。Actio PR #217〜#221 のスタックが未マージ | スタックのマージ・配備の後に Cernere 登録 (`actio-team:read`、`actio-task:read/write`)。済むまで `CONCORDIA_SERVICE_LINK_ACTIO` を点けない |
+| Cernere | 登録の口は main 実装済み (`cernere-admin register-service-key` / `allow-service-link` / `list-service-links`、`spec/interface/service-link.md`) | 実鍵での登録実行 (運用作業) |
+
 ## まだしていないこと
 
 - 別の PC のサービスからは受けない。

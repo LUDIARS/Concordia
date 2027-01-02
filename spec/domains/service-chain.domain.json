@@ -7,11 +7,14 @@
     { "pathPattern": "(^|/)native/tests/e2e/fake_cernere_main\\.cpp$" },
     { "pathPattern": "(^|/)native/cmake/ConcordiaChainDependencies\\.cmake$" },
     { "pathPattern": "(^|/)spec/feature/service-chain\\.md$" },
-    { "pathPattern": "(^|/)spec/feature/screen-chains\\.md$" }
+    { "pathPattern": "(^|/)spec/feature/screen-chains\\.md$" },
+    { "pathPattern": "(^|/)spec/feature/service-link-registration\\.json$" },
+    { "pathPattern": "(^|/)tests/service-link-registration\\.test\\.ts$" }
   ],
   "specRefs": [
     "spec/feature/service-chain.md",
     "spec/feature/screen-chains.md",
+    "spec/feature/service-link-registration.json",
     "spec/interface/delegation-service.md",
     "spec/feature/develop-confirm-flow.md",
     "spec/feature/checkout-published-deploy.md",

@@ -2,7 +2,7 @@
 
 - 状態: LLM が作成した計画 (draft)。人間の承認はまだない。
 - 依頼: 「Cc機能が変わるのでそれでC++化して / Nexusにある分は機能的に消して良い / しばらく新しいブランチで」(2026-12-14)
-- ブランチ: `feat/cpp-rewrite`。main へのマージ、本番の入れ替え、TS 版の削除は人の指示を待つ。
+- ブランチ: `feat/cpp-rewrite` (main へマージ済み)。2027-01-02 の人の決定「TS は廃止して撤廃」により、TS 版の削除は段階的に進める。本番の入れ替え (P10) は §8 の前提を満たしてから行い、前提を満たす前に TS 版を止めない。
 - 元になる決定: [Cc の役割と運用モード](2026-12-14-operating-modes.md)、[Nexus への切り出し](2026-12-14-nexus-split.md)、[精査と配分だけ](2026-12-09-hq-review-and-distribution-only.md)、[Hub の状態の口](../design/hub-status.md)
 
 ## 1. 残すもの / 消すもの
@@ -25,7 +25,7 @@
 | P7 | 残りの本体。決定 36 で P7a〜P7k に分けた: P7a 登録簿と Excubitor の読み口、P7b Actio の口と Gen5 の残り、P7c Actio の精査と確認表、P7d PR の一覧、P7e Revisor の書く側・知らせの受け口・マージの観測、P7f 動作確認とテストの宣言、P7g デプロイとリリースの知らせ、P7h 依頼窓口と管制カードの人の捌き、P7i 審査フォーラムの投稿、P7j 審査報告のスレッドとマージのボタン、P7k 保存期間・個人データ・DB の手入れ | P7a 済 (12-14、決定 37)。P7b 済 (12-14、決定 38)。P7c 済 (12-14、決定 39)。P7d 済 (12-14、決定 40)。P7e 済 (12-14、決定 41)。P7f 済 (12-14、決定 42)。P7g 済 (12-14、決定 43)。P7h 済 (12-14、決定 44)。P7i 済 (12-22、決定 45。C10 は移す)。P7j 済 (12-22、決定 46)。P7k 済 (12-22、決定 47。C++ 版が書く表の分だけ) |
 | P8 | Web UI (`web/dist`) をそのまま配る | 済 (12-24、決定 48〜58) |
 | P9 | 組織の機能 | 途中 (12-24、決定 59〜86。1〜22 段が済。残りは §7 の引継ぎ) |
-| P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
+| P10 | 本番の入れ替え・TS 版の削除 | 指示済み (2027-01-02「TS は廃止して撤廃」)。段階撤去の 1 段目 (未使用 TS の削除) は 2026-12-30 に済。2 段目で新規 TS 追加の ratchet・native 前提の catalog 定義・本節の監査を入れた。本番の入れ替え自体は §8 の前提 (本番 DB の写しでの起動・戻し確認、GLab-UnityHub の依存、写していない定時ジョブ 6 つの行き先、Nexus 側の送り手/受け手) が未了のため未実施 |
 
 ## 3. 突き合わせ
 
@@ -405,7 +405,45 @@ P10 は人の指示を待つ。P9 は決定 59〜90、P8 は次のとおり終�
 
 手順の覚え: ビルドとテストは Linux (GCC 13 で確認。`LC_ALL=C.UTF-8` が無いと Boost の展開で落ちる)。cmake → build → ctest。Web は `web/` で `npm ci` → `npx vitest run`。本社PC で環境由来で落ちるのは `release_confirm` (CRLF) と、ときどき `actio` (閉じたポートの待ち)。クラウドでは全て通る。worktree は CRLF なので編集は node の小さな台本で改行を合わせる。C++ の規約の検査は `node E:/Document/Ars/AIFormat/cpp/rules/cpp-rules.mjs <worktree> --base <直前のコミット>`。parity の道具は `node --experimental-transform-types --no-warnings native/parity/tools/<名前>.mjs`。
 
-## 8. P10 本番の入れ替えの案 (人の指示を待つ。まだ何もしていない)
+## 8. P10 本番の入れ替え (2027-01-02 指示済み。前提が未了のため入れ替え自体は未実施)
+
+### 8.0 パリティ監査 (2027-01-02、main `a84f951f` で再検証)
+
+catalog (`excubitor.catalog.yaml`) の 7 サービスごとの native 対応と、消せる条件:
+
+| catalog サービス | 起動 | native 対応 | 消せる条件 |
+|---|---|---|---|
+| `concordia` | `node dist/server.js` (11111) | あり (P0〜P9。書く側の旗は既定で切、§8-2) | §8-1 の本番 DB の写し検証と §8-3 の手順。旗を全部点ける設定を catalog へ移してから |
+| `concordia-native` | `runtime: native`、`out/package/concordia.exe` (autostart: false) | 本体そのもの | 入れ替え時に `concordia` と差し替え、旧定義を消す。両方を同時に autostart にしない (同じ DB・Bot・11111) |
+| `concordia-control` | `node dist/control-worker.js` | 無し (OS 制御キュー `control_jobs` の consumer は native に無い。Cc がセッションを起動しない新役割では queue の生産者も消える) | TS 版停止と同時に止める。queue に未処理が残っていないことを確認してから定義を消す |
+| `concordia-cost` | `node dist/cost-worker.js` | 作り直し済み (費用は Nexus 結果の集計 §9、`/v1/cost/*` の一部と `/v1/admin/budgets`) | TS 版停止と同時に止める。`cost_usage_samples` 等の旧表を読む画面が残っていないことを確認 |
+| `concordia-widget-bridge` | `node tools/widget-bridge.mjs` (17643) | 無し (持ち主の窓口 `/v1/owner-entry/*` は native にあるが、Tailscale Serve 前提のブリッジ自体は TS の道具) | ブリッジを native 化するか、持ち主の窓口へ直接つなぐ形に替えるまで消せない |
+| `concordia-glab-unity-hub` | `node dist/glab-unity-hub-worker.js` (11115) | 無し (§8-3 のとおり Hub は TS 本体にも依存) | COCOIRU 側の用意か、トークン発行/失効の停止を受け入れる人の判断 |
+| `concordia-knowledge` | `node dist/knowledge-flow/local-worker.js` (8787) | あり (`CONCORDIA_KNOWLEDGE_FLOW` / `_SEARCH`、既定で切。ただし取得・評価の委託先は Nexus 側が未了) | Nexus 側の受け手が動いてから。レビュー画面 (8787) の代替も要る |
+| `concordia-cloud-artifact` | `node dist/cloud-work/artifact-ingress-server.js` (11114) | 無し (native に artifact ingress は無い) | 受け口を native 化するか、クラウド作業の成果物受け取りを別経路へ移すまで消せない |
+
+`src/` の到達可能性監査 (入口 = `src/server.ts`・各 worker・catalog/package.json が指す
+ファイルから import を辿る): 本番ファイル 2,706 件中 2,638 件が到達可能、68 件 (約 5,200 行) が
+入口から到達しない。ただし到達しない = 即消せる、ではない:
+
+- 消せる (今回消した): どの入口・道具・parity からも参照されず、自分のテストだけが
+  使っていた物 (`src/slack/session-threads-repo.ts`、`src/delegation/forum-provider-availability.ts`
+  と各テスト)。
+- 消せない (理由付き): `src/mcp/*-server.ts` は外部クライアント (dots 等) が
+  `dist/mcp/...` を直接起動する入口で、import  graph には現れない。native の
+  `concordia-mcp` / `concordia-management-mcp` へ設定を替えるまで残す。
+  `src/director/*` の一部は `native/parity/tools/director.mjs` が期待値生成に使う
+  parity oracle。`src/db/migration-ledger.ts` は移行の検証テストが使う。
+  `*.contract.ts` は契約の宣言で、消すと契約検査の対象が減る。
+  `src/harness/supervisor-cli.ts`・`src/cost/agy-usage-sqlite-worker.ts` は
+  文字列パスで起動される入口の可能性があるため、起動経路の確認が先。
+
+残件 (TS を全部消す前に要る物): §8-1 の本番 DB の写し検証、GLab-UnityHub の行き先、
+写していない定時ジョブ 6 つ (決定 78) の行き先、Nexus 側の送り手/受け手
+(§7)、widget-bridge と cloud-artifact の native 化または代替、
+MCP クライアント設定の native 実行ファイルへの切替、parity oracle を
+fixture 固定へ替えること。どれも本番サービスを止めずに進められる物から順にやる。
+
 
 同じ DB・Bot・チャンネルを両方の版が使うので、並べて動かさない。止めてから入れ替える。env の意味は `native/README.md` の表が正本。
 

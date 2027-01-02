@@ -1,5 +1,5 @@
 ---
-title: Concordia の Node.js 採用とサービス原則
+title: Concordia の Node.js サービス原則 (TS 版撤廃期間の保守規範)
 type: feature
 id: CC-NODEJS-SERVICE-PRINCIPLES
 service: concordia
@@ -18,8 +18,12 @@ related:
 
 ## 採用方針と適用範囲
 
-**Concordia のサービス実装には Node.js / TypeScript を採用する。**
-2026-09-12 の neco による採用方針・原則の仕様化指示を根拠とする。
+**TS 版 (`src/`) は廃止・撤廃する (2027-01-02 決定)。本体の正本は native (C++)。**
+本書は TS 版が本番に残る間だけ有効な保守規範であり、新規の TS 機能追加の根拠にはならない。
+TS 側の変更は撤去・安全修正・native との突き合わせの維持に限る
+(`tools/check-ts-retirement.mjs` の ratchet で `src/**/*.ts` の増加を止める)。
+入れ替え (P10) の前提と残件は [C++ 化計画](../plan/2026-12-14-cpp-rewrite.md) §8 が正本。
+旧方針 (2026-09-12 の Node.js / TypeScript 採用) はこの決定で置き換えた。
 本書は今後の設計・変更で守る規範であり、既存実装がすべて適合済みという宣言ではない。
 frontmatter の `planned` は原則の実装反映が未完了であることを示す。
 

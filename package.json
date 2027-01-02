@@ -29,9 +29,10 @@
     "test:kvs": "vitest run --config vitest.kvs.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "check:src-emitted": "node tools/check-src-emitted.mjs",
-    "lint": "npm run check:src-emitted && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && npm run depcruise",
+    "lint": "npm run check:src-emitted && npm run check:ts-retirement && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && npm run depcruise",
     "depcruise": "depcruise src --config .dependency-cruiser.cjs",
-    "sync:skill": "node tools/sync-skill.mjs"
+    "sync:skill": "node tools/sync-skill.mjs",
+    "check:ts-retirement": "node tools/check-ts-retirement.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.0",

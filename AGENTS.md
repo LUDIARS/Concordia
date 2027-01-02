@@ -9,6 +9,16 @@
 - [DDD 実装方針](spec/architecture/ddd.md)
 - 変更対象の `spec/domains/*.domain.json` と、そこから参照する feature / UX 文書
 
+## TS 版は廃止・撤廃する (2027-01-02 決定)
+
+- 本体の正本は native (C++、`native/`)。TS 版 (`src/`) へ新規機能を足さない。
+  TS 側の変更は撤去・安全修正・native との突き合わせ (parity oracle) の維持に限る。
+- `src/**/*.ts` のファイル数・行数は `tools/check-ts-retirement.mjs` の
+  ratchet (`tools/ts-retirement-baseline.json`) で増やせない。消したら baseline も下げる。
+  例外が要る場合は baseline を上げる理由を PR 本文に書く。
+- 本番の入れ替え (P10) の前提と残件は `spec/plan/2026-12-14-cpp-rewrite.md` §8 が正本。
+  前提を満たす前に catalog の `concordia` (TS 版) を止めたり消したりしない。
+
 ## 今後の実装は DDD で進める
 
 - 最初に価値 ID、シナリオ、業務用語、状態所有者、不変条件を定める。

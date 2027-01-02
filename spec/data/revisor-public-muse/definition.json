@@ -1,0 +1,111 @@
+{
+  "name": "Revisor/Public-Muse",
+  "revision": 1,
+  "enabled": false,
+  "registration": "absent",
+  "schemaSha256": "436cc1d3d9d10c058af750fe90adc2067ed6e858b8f946e9e99f3ad651a763c6",
+  "session": {
+    "source": "144d4de2e142529e0d8dc72b1d059448cd280355",
+    "pattern": "muse",
+    "capability": "session.muse",
+    "provider": "muse",
+    "environment": "dedicated",
+    "modelSelection": "exact-approved-id-and-version",
+    "stateAuthority": "nexus",
+    "fallback": false,
+    "readiness": "not_verified",
+    "additionalCostMicros": 0
+  },
+  "task": {
+    "authority": "concordia",
+    "ask": "session-run.start",
+    "version": "1.0.0",
+    "item": "ticket",
+    "registration": {
+      "workflow": "revisor-public-muse",
+      "version": "1",
+      "service": "nexus",
+      "operation": "launch",
+      "profile": "muse",
+      "target": "unbound"
+    }
+  },
+  "authorization": {
+    "actor": "approved-owner",
+    "mode": "read-only",
+    "permissions": [
+      "public-pr.read",
+      "public-diff.read",
+      "public-criteria.read"
+    ],
+    "write": false,
+    "post": false,
+    "merge": false,
+    "executeRepositoryCode": false,
+    "operatorDecisionMs": 600000
+  },
+  "boundary": {
+    "order": [
+      "registration",
+      "dispatch",
+      "result",
+      "delivery"
+    ],
+    "schema": "#/$defs/observation",
+    "freshIndependentRead": true,
+    "trustRequestVisibility": false,
+    "allowPartial": false,
+    "exactMatch": [
+      "target",
+      "requested=actual"
+    ],
+    "missingOrChanged": "hold-for-human",
+    "allowInput": [
+      "public-target-identifiers",
+      "approved-public-diff",
+      "approved-public-criteria"
+    ],
+    "deny": [
+      "private",
+      "internal",
+      "unpublished",
+      "personal-data",
+      "secret",
+      "token",
+      "raw-chat",
+      "private-ci-log",
+      "suspicious",
+      "unknown"
+    ]
+  },
+  "replay": {
+    "scope": [
+      "project",
+      "approved-owner"
+    ],
+    "key": [
+      "name",
+      "revision",
+      "target"
+    ],
+    "duplicate": "lookup-only",
+    "uncertain": "lookup-only",
+    "retry": false,
+    "onPinChange": "hold-new-approval-required"
+  },
+  "response": {
+    "schema": "#/$defs/record",
+    "sameBinding": true,
+    "sameTarget": true,
+    "actualModelMustMatch": true,
+    "allCriteriaExactlyOnce": true,
+    "score": "floor-100-pass-over-all-v1",
+    "url": "canonical-head-blob-line",
+    "ackIsFinal": false,
+    "finishedIsReview": false,
+    "onMissingEvidence": "hold-for-human",
+    "formalAcceptance": false,
+    "ciMeasured": false,
+    "mergeAllowed": false
+  }
+}

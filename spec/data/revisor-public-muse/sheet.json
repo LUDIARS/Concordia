@@ -1,0 +1,99 @@
+{
+  "group": "Revisor",
+  "title": "Public-Muse",
+  "definition": {
+    "inputs": {
+      "ticket": {
+        "type": "id",
+        "required": true
+      }
+    },
+    "initial": "review",
+    "states": [
+      {
+        "id": "review",
+        "summary": "【未接続】公開 PR と固定版の持ち出しを確認",
+        "decision": {
+          "role": "reviewer",
+          "command": "公開範囲と申請を照合",
+          "reason": "本人の申請、公開 PR・両 SHA・差分・条件、機密検査と費用ゼロを確認。不明なら拒否。未登録のため外部起動なし。",
+          "expiresMs": 600000
+        },
+        "result": {
+          "approved": "dispatch",
+          "denied": "stop",
+          "expired": "stop"
+        }
+      },
+      {
+        "id": "dispatch",
+        "summary": "公開条件を再確認して Muse 専用環境へ依頼（未登録）",
+        "ask": "session-run.start",
+        "version": "1.0.0",
+        "result": {
+          "finished": "hold",
+          "failed": "error",
+          "cancelled": "stop",
+          "timed_out": "error"
+        },
+        "with": {
+          "item": {
+            "input": "ticket"
+          },
+          "workflow": {
+            "const": "revisor-public-muse"
+          },
+          "version": {
+            "const": "1"
+          },
+          "service": {
+            "const": "nexus"
+          },
+          "operation": {
+            "const": "launch"
+          },
+          "profile": {
+            "const": "muse"
+          },
+          "target": {
+            "const": "unbound"
+          },
+          "definition": {
+            "const": "913cf9390ee98af334d7391c609180bcdf1132120af8b887b91f304aae1ad52e"
+          }
+        }
+      },
+      {
+        "id": "hold",
+        "summary": "最終回答と公開性の証明待ち（未検収）",
+        "decision": {
+          "role": "reviewer",
+          "command": "最終回答の証跡と公開性を確認",
+          "reason": "受付・終了だけでは拒否。全項目、固定 SHA、実モデル、公開性の再検査証明が揃う時だけ確認。未接続のため配布なし。",
+          "expiresMs": 600000
+        },
+        "result": {
+          "approved": "done",
+          "denied": "stop",
+          "expired": "stop"
+        }
+      },
+      {
+        "id": "done",
+        "summary": "本人の証跡確認のみ終了。正式審査は未検収",
+        "end": "completed"
+      },
+      {
+        "id": "stop",
+        "summary": "中止または保留。正式審査は未検収",
+        "end": "cancelled"
+      },
+      {
+        "id": "error",
+        "summary": "登録外・失敗・期限超過。本人が台帳を確認",
+        "end": "failed"
+      }
+    ],
+    "criteria": []
+  }
+}

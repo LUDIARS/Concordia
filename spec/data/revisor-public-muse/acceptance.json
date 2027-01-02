@@ -1,0 +1,172 @@
+{
+  "synthetic": true,
+  "network": false,
+  "publicDiff": "diff --git a/src/check.js b/src/check.js\n--- a/src/check.js\n+++ b/src/check.js\n@@ -1 +1 @@\n-return n;\n+return Math.min(n, 3);\n",
+  "publicCriteria": [
+    {
+      "id": "limit",
+      "requirement": "Clamp the counter at three."
+    },
+    {
+      "id": "boundary",
+      "requirement": "Test the upper limit."
+    },
+    {
+      "id": "behavior",
+      "requirement": "Verify the behavior with the published tests."
+    }
+  ],
+  "request": {
+    "workflow": "Revisor/Public-Muse",
+    "revision": 1,
+    "ticket": "ref-00000000000000000000000000000003",
+    "approvalRef": "ref-00000000000000000000000000000004",
+    "target": {
+      "repository": "example-fixture/synthetic",
+      "repositoryId": 1,
+      "pull": 3,
+      "headRepository": "example-fixture/synthetic",
+      "headRepositoryId": 1,
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "diffSha256": "4dc5aad7e5b927611819fc651679e42323df9e952e4c44872566e153cbe049bb",
+      "criteriaSha256": "abd893371d6fc56f61ca391a4ae0a7a393dc24b8e0d6aa80a76119bfadd81ecd",
+      "criterionIds": [
+        "limit",
+        "boundary",
+        "behavior"
+      ]
+    },
+    "requested": {
+      "provider": "muse",
+      "environment": "dedicated",
+      "environmentRef": "ref-00000000000000000000000000000001",
+      "model": "fixture-only",
+      "version": "v1"
+    },
+    "expiresAt": "2026-01-01T00:10:00Z"
+  },
+  "observation": {
+    "stage": "registration",
+    "target": {
+      "repository": "example-fixture/synthetic",
+      "repositoryId": 1,
+      "pull": 3,
+      "headRepository": "example-fixture/synthetic",
+      "headRepositoryId": 1,
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "diffSha256": "4dc5aad7e5b927611819fc651679e42323df9e952e4c44872566e153cbe049bb",
+      "criteriaSha256": "abd893371d6fc56f61ca391a4ae0a7a393dc24b8e0d6aa80a76119bfadd81ecd",
+      "criterionIds": [
+        "limit",
+        "boundary",
+        "behavior"
+      ]
+    },
+    "observedAt": "2026-01-01T00:00:00Z",
+    "repository": "public",
+    "headRepository": "public",
+    "pull": "public",
+    "headRef": "public",
+    "baseRef": "public",
+    "diff": "public-complete",
+    "criteria": "public-approved",
+    "contentScan": "clear",
+    "anonymousRead": true,
+    "authorization": "current",
+    "costMicros": 0,
+    "readOnly": true,
+    "providerStatus": "verified",
+    "observationRef": "ref-00000000000000000000000000000002",
+    "actual": {
+      "provider": "muse",
+      "environment": "dedicated",
+      "environmentRef": "ref-00000000000000000000000000000001",
+      "model": "fixture-only",
+      "version": "v1"
+    }
+  },
+  "record": {
+    "binding": {
+      "epoch": "ref-00000000000000000000000000000005",
+      "requestId": "ref-00000000000000000000000000000006",
+      "attemptId": "ref-00000000000000000000000000000007",
+      "sessionId": "ref-00000000000000000000000000000008",
+      "turnId": "ref-00000000000000000000000000000009",
+      "ticket": "ref-00000000000000000000000000000003"
+    },
+    "review": {
+      "kind": "independent-review",
+      "status": "final",
+      "target": {
+        "repository": "example-fixture/synthetic",
+        "repositoryId": 1,
+        "pull": 3,
+        "headRepository": "example-fixture/synthetic",
+        "headRepositoryId": 1,
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "diffSha256": "4dc5aad7e5b927611819fc651679e42323df9e952e4c44872566e153cbe049bb",
+        "criteriaSha256": "abd893371d6fc56f61ca391a4ae0a7a393dc24b8e0d6aa80a76119bfadd81ecd",
+        "criterionIds": [
+          "limit",
+          "boundary",
+          "behavior"
+        ]
+      },
+      "actual": {
+        "provider": "muse",
+        "environment": "dedicated",
+        "environmentRef": "ref-00000000000000000000000000000001",
+        "model": "fixture-only",
+        "version": "v1"
+      },
+      "checkedAt": "2026-01-01T00:03:00Z",
+      "checks": [
+        {
+          "criterion": "limit",
+          "status": "PASS",
+          "reason": "covered",
+          "evidence": [
+            {
+              "path": "src/check.js",
+              "line": 1,
+              "url": "https://github.com/example-fixture/synthetic/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/src/check.js#L1"
+            }
+          ]
+        },
+        {
+          "criterion": "boundary",
+          "status": "FAIL",
+          "reason": "missing-check",
+          "evidence": [
+            {
+              "path": "src/check.js",
+              "line": 1,
+              "url": "https://github.com/example-fixture/synthetic/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/src/check.js#L1"
+            }
+          ]
+        },
+        {
+          "criterion": "behavior",
+          "status": "UNKNOWN",
+          "reason": "not-run",
+          "evidence": [
+            {
+              "path": "src/check.js",
+              "line": 1,
+              "url": "https://github.com/example-fixture/synthetic/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/src/check.js#L1"
+            }
+          ]
+        }
+      ],
+      "score": 33,
+      "scale": "floor-100-pass-over-all-v1",
+      "formalReview": "unverified",
+      "ciMeasured": false,
+      "mergeAllowed": false
+    },
+    "evidenceRef": "ref-0000000000000000000000000000000a"
+  }
+}

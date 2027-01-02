@@ -1,0 +1,492 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Revisor/Public-Muse v1",
+  "$defs": {
+    "target": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}$",
+          "maxLength": 140
+        },
+        "repositoryId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "pull": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "headRepository": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}$",
+          "maxLength": 140
+        },
+        "headRepositoryId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 128
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "maxLength": 128
+        },
+        "diffSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 128
+        },
+        "criteriaSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "maxLength": 128
+        },
+        "criterionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+            "maxLength": 128
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "repository",
+        "repositoryId",
+        "pull",
+        "headRepository",
+        "headRepositoryId",
+        "head",
+        "base",
+        "diffSha256",
+        "criteriaSha256",
+        "criterionIds"
+      ],
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "const": "muse"
+        },
+        "environment": {
+          "const": "dedicated"
+        },
+        "environmentRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "provider",
+        "environment",
+        "environmentRef",
+        "model",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "workflow": {
+          "const": "Revisor/Public-Muse"
+        },
+        "revision": {
+          "const": 1
+        },
+        "ticket": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "approvalRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "requested": {
+          "$ref": "#/$defs/model"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        }
+      },
+      "required": [
+        "workflow",
+        "revision",
+        "ticket",
+        "approvalRef",
+        "target",
+        "requested",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    },
+    "observation": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "enum": [
+            "registration",
+            "dispatch",
+            "result",
+            "delivery"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "observedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "repository": {
+          "const": "public"
+        },
+        "headRepository": {
+          "const": "public"
+        },
+        "pull": {
+          "const": "public"
+        },
+        "headRef": {
+          "const": "public"
+        },
+        "baseRef": {
+          "const": "public"
+        },
+        "diff": {
+          "const": "public-complete"
+        },
+        "criteria": {
+          "const": "public-approved"
+        },
+        "contentScan": {
+          "const": "clear"
+        },
+        "anonymousRead": {
+          "const": true
+        },
+        "authorization": {
+          "const": "current"
+        },
+        "costMicros": {
+          "const": 0
+        },
+        "readOnly": {
+          "const": true
+        },
+        "providerStatus": {
+          "const": "verified"
+        },
+        "observationRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "actual": {
+          "$ref": "#/$defs/model"
+        }
+      },
+      "required": [
+        "stage",
+        "target",
+        "observedAt",
+        "repository",
+        "headRepository",
+        "pull",
+        "headRef",
+        "baseRef",
+        "diff",
+        "criteria",
+        "contentScan",
+        "anonymousRead",
+        "authorization",
+        "costMicros",
+        "readOnly",
+        "providerStatus",
+        "observationRef",
+        "actual"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$",
+          "maxLength": 320
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/blob/[a-f0-9]{40}/[A-Za-z0-9_./-]+#L[1-9][0-9]*$",
+          "maxLength": 600
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "check": {
+      "type": "object",
+      "properties": {
+        "criterion": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$",
+          "maxLength": 128
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "UNKNOWN"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "covered",
+            "missing-check",
+            "inconsistent",
+            "insufficient-evidence",
+            "not-run"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "criterion",
+        "status",
+        "reason",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "status": {
+              "const": "PASS"
+            },
+            "reason": {
+              "enum": [
+                "covered"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "FAIL"
+            },
+            "reason": {
+              "enum": [
+                "missing-check",
+                "inconsistent"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "UNKNOWN"
+            },
+            "reason": {
+              "enum": [
+                "insufficient-evidence",
+                "not-run"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "independent-review"
+        },
+        "status": {
+          "const": "final"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "actual": {
+          "$ref": "#/$defs/model"
+        },
+        "checkedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          },
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "scale": {
+          "const": "floor-100-pass-over-all-v1"
+        },
+        "formalReview": {
+          "const": "unverified"
+        },
+        "ciMeasured": {
+          "const": false
+        },
+        "mergeAllowed": {
+          "const": false
+        }
+      },
+      "required": [
+        "kind",
+        "status",
+        "target",
+        "actual",
+        "checkedAt",
+        "checks",
+        "score",
+        "scale",
+        "formalReview",
+        "ciMeasured",
+        "mergeAllowed"
+      ],
+      "additionalProperties": false
+    },
+    "binding": {
+      "type": "object",
+      "properties": {
+        "epoch": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "attemptId": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "sessionId": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "turnId": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        },
+        "ticket": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "epoch",
+        "requestId",
+        "attemptId",
+        "sessionId",
+        "turnId",
+        "ticket"
+      ],
+      "additionalProperties": false
+    },
+    "record": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/binding"
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        },
+        "evidenceRef": {
+          "type": "string",
+          "pattern": "^ref-[a-f0-9]{32}$",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "binding",
+        "review",
+        "evidenceRef"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/observation"
+    },
+    {
+      "$ref": "#/$defs/record"
+    }
+  ]
+}

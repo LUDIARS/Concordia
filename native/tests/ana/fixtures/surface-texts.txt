@@ -1,0 +1,756 @@
+# サービスに頼まない判断を待っている
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: release-check
+flowSummary: 公開の前に人が確かめる
+status: waiting_person
+statusText: 人の対応待ち
+state: confirm
+stateText: 公開してよいかを確かめる
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 人の答えを待っています
+next: 判断に答えてください
+reason: decision
+message: 公開は人が確かめてから進める
+[答えを待つ判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: この版の公開を許可する
+reason: 公開は人が確かめてから進める
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」
+then: {"allow":"許可すると、完了の条件が揃っていれば、「公開してよいと確かめた」として、この実行は完了で終わります。","deny":"拒否すると、「公開しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに決まらなかった」として、この実行は期限切れで終わります。","writes":false}
+request: [{"name":"build","value":"b7"}]
+canAnswer: true
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: この版の公開を許可する
+reason: 公開は人が確かめてから進める
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」
+then: {"allow":"許可すると、完了の条件が揃っていれば、「公開してよいと確かめた」として、この実行は完了で終わります。","deny":"拒否すると、「公開しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに決まらなかった」として、この実行は期限切れで終わります。","writes":false}
+request: [{"name":"build","value":"b7"}]
+[カード]
+ana-decision dec-1
+「b7 の公開」の判断: この版の公開を許可する
+止まっている理由: 公開は人が確かめてから進める。対象: 「b7 の公開」。期限: 01/16 17:00 (日本時間)。許可すると、完了の条件が揃っていれば、「公開してよいと確かめた」として、この実行は完了で終わります。拒否すると、「公開しないと決めた」として、この実行は取消で終わります。答えるのは画面からだけです。
+http://cc.test/ana#decision=dec-1
+p1 human_judgment 1800000000000
+
+# 拒否されて終わった
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: release-check
+flowSummary: 公開の前に人が確かめる
+status: cancelled
+statusText: 取消
+state: stopped
+stateText: 公開しないと決めた
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+finishedAt: 2027-01-15T08:00:00.000Z
+visits: 0
+reason: flow
+message: 公開しないと決めた
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: この版の公開を許可する
+reason: 公開は人が確かめてから進める
+role: reviewer
+status: denied
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」
+choice: deny
+settledBy: owner-1
+settledAt: 2027-01-15T08:00:00.000Z
+
+# タスクの版が変わって聞き直した。名前、目的、理由が長い
+[実行]
+id: run-1
+work: work-1
+title: "引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+project: p1
+flow: release-check
+flowSummary: 公開の前に人が確かめる
+status: waiting_person
+statusText: 人の対応待ち
+state: confirm
+stateText: 公開してよいかを確かめる
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 人の答えを待っています
+next: 判断に答えてください
+reason: decision
+message: 公開は人が確かめてから進める
+[答えを待つ判断]
+id: dec-1
+rev: 2
+run: run-1
+project: p1
+title: "引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+command: この版の公開を許可する
+reason: 長い理由 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: タスク「長い目的 gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg」の版 rev-2-lo、聞き直し 1 回目
+taskRevision: rev-2-long-name
+then: {"allow":"許可すると、完了の条件が揃っていれば、「公開してよいと確かめた」として、この実行は完了で終わります。","deny":"拒否すると、「公開しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに決まらなかった」として、この実行は期限切れで終わります。","writes":false}
+request: [{"name":"build","value":"b7"}]
+canAnswer: true
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: "引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+command: この版の公開を許可する
+reason: 公開は人が確かめてから進める
+role: reviewer
+status: superseded
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: タスク「長い目的 gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg」の版 rev-1
+settledAt: 2027-01-15T08:00:00.000Z
+taskRevision: rev-1
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 2
+run: run-1
+project: p1
+title: "引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+command: この版の公開を許可する
+reason: 長い理由 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: タスク「長い目的 gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg」の版 rev-2-lo、聞き直し 1 回目
+taskRevision: rev-2-long-name
+then: {"allow":"許可すると、完了の条件が揃っていれば、「公開してよいと確かめた」として、この実行は完了で終わります。","deny":"拒否すると、「公開しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに決まらなかった」として、この実行は期限切れで終わります。","writes":false}
+request: [{"name":"build","value":"b7"}]
+[カード]
+ana-decision dec-1
+「"引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+止まっている理由: 長い理由 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr。対象: タスク「長い目的 gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg…
+http://cc.test/ana#decision=dec-1
+p1 human_judgment 1800000000000
+
+# 期限が切れた
+[実行]
+id: run-1
+work: work-1
+title: "引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+project: p1
+flow: release-check
+flowSummary: 公開の前に人が確かめる
+status: timed_out
+statusText: 期限切れ
+state: late
+stateText: 期限までに決まらなかった
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-16T09:00:00.000Z
+finishedAt: 2027-01-16T09:00:00.000Z
+visits: 0
+reason: flow
+message: 期限までに決まらなかった
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: "引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+command: この版の公開を許可する
+reason: 公開は人が確かめてから進める
+role: reviewer
+status: superseded
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: タスク「長い目的 gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg」の版 rev-1
+settledAt: 2027-01-15T08:00:00.000Z
+taskRevision: rev-1
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 2
+run: run-1
+project: p1
+title: "引用" と <b>記号</b> & \ の入った名前 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+command: この版の公開を許可する
+reason: 長い理由 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+role: reviewer
+status: expired
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: タスク「長い目的 gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg」の版 rev-2-lo、聞き直し 1 回目
+settledAt: 2027-01-16T09:00:00.000Z
+taskRevision: rev-2-long-name
+
+# 公開先のある判断を待っている
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: ship
+flowSummary: 変更を正規のブランチへ公開する
+status: waiting_person
+statusText: 人の対応待ち
+state: confirm
+stateText: 審査に出した変更を確かめる
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 人の答えを待っています
+next: 判断に答えてください
+reason: decision
+message: 対象の変更を人が確かめる
+[答えを待つ判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: 公開の証跡の確認へ進める
+reason: 対象の変更を人が確かめる
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、公開先 example/demo の main
+then: {"allow":"許可すると、完了の条件が揃っていれば、「正規のブランチに公開された」として、この実行は完了で終わります。","deny":"拒否すると、「公開しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「公開しないと決めた」として、この実行は取消で終わります。","writes":false}
+request: [{"name":"change","value":"chg-1"},{"name":"head","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"pr","value":"pr-1"}]
+canAnswer: true
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: 公開の証跡の確認へ進める
+reason: 対象の変更を人が確かめる
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、公開先 example/demo の main
+then: {"allow":"許可すると、完了の条件が揃っていれば、「正規のブランチに公開された」として、この実行は完了で終わります。","deny":"拒否すると、「公開しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「公開しないと決めた」として、この実行は取消で終わります。","writes":false}
+request: [{"name":"change","value":"chg-1"},{"name":"head","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"pr","value":"pr-1"}]
+[カード]
+ana-decision dec-1
+「b7 の公開」の判断: 公開の証跡の確認へ進める
+止まっている理由: 対象の変更を人が確かめる。対象: 「b7 の公開」、公開先 example/demo の main。期限: 01/16 17:00 (日本時間)。許可すると、完了の条件が揃っていれば、「正規のブランチに公開された」として、この実行は完了で終わります。拒否すると、「公開しないと決めた」として、この実行は取消で終わります。答えるのは画面からだけです。
+http://cc.test/ana#decision=dec-1
+p1 human_judgment 1800000000000
+
+# 許可されたが、公開を確かめられずに止まった
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: ship
+flowSummary: 変更を正規のブランチへ公開する
+status: blocked
+statusText: 停止中
+state: done
+stateText: 完了の条件が揃ったかの確認
+stalled: false
+unsure: false
+needsPerson: true
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 0
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 完了の条件が揃っていません
+next: 足りない証跡を画面で確かめ、揃ったら確かめ直してください
+reason: incomplete
+message: 搬送受領証が無い、審査の証跡が無い、公開の記録が無い
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: 公開の証跡の確認へ進める
+reason: 対象の変更を人が確かめる
+role: reviewer
+status: consumed
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、公開先 example/demo の main
+choice: allow
+settledBy: owner-1
+settledAt: 2027-01-15T08:00:00.000Z
+[カード]
+ana-attention run-1
+「b7 の公開」: 完了の条件が揃っていません
+止まっている所: 「完了の条件が揃ったかの確認」。足りない証跡を画面で確かめ、揃ったら確かめ直してください。
+http://cc.test/ana#run=run-1
+p1 human_action 1800000000000
+
+# 書込を頼む前の判断を待っている
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: record-build
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: waiting_person
+statusText: 人の対応待ち
+state: register
+stateText: 成果物を登録する
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 人の答えを待っています
+next: 判断に答えてください
+reason: decision
+message: 登録は取り消せない書込なので、対象の版を人が確かめる
+[答えを待つ判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: ビルド済みの成果物を台帳へ登録する
+reason: 登録は取り消せない書込なので、対象の版を人が確かめる
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、機能の版 1.0.0
+inputHash: digest-1
+idem: idem-1
+pin: {"service":"conflux","subject":"build.record.register","version":"1.0.0","revision":12,"declRev":"digest-2","contractVersion":1}
+then: {"allow":"許可すると、「確認済みの成功と成果物参照を登録する」を 1 回だけ頼みます。これは書込で、許可の後で元に戻せるとは限りません。","deny":"拒否すると、「登録しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに登録できなかった」として、この実行は期限切れで終わります。","writes":true}
+request: [{"name":"artifact.store","value":"builds"},{"name":"artifact.object","value":"a7"},{"name":"artifact.generation","value":"g1"},{"name":"artifact.project","value":"p1"},{"name":"artifact.variant","value":"win"},{"name":"artifact.build","value":"b7"},{"name":"artifact.commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"artifact.sha256","value":"digest-3"},{"name":"artifact.sizeBytes","value":"10"},{"name":"artifact.platform","value":"windows"},{"name":"artifact.delivery","value":"download"},{"name":"build","value":"b7"},{"name":"commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"seq","value":"7"},{"name":"variant","value":"win"}]
+canAnswer: true
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: ビルド済みの成果物を台帳へ登録する
+reason: 登録は取り消せない書込なので、対象の版を人が確かめる
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、機能の版 1.0.0
+inputHash: digest-1
+idem: idem-1
+pin: {"service":"conflux","subject":"build.record.register","version":"1.0.0","revision":12,"declRev":"digest-2","contractVersion":1}
+then: {"allow":"許可すると、「確認済みの成功と成果物参照を登録する」を 1 回だけ頼みます。これは書込で、許可の後で元に戻せるとは限りません。","deny":"拒否すると、「登録しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに登録できなかった」として、この実行は期限切れで終わります。","writes":true}
+request: [{"name":"artifact.store","value":"builds"},{"name":"artifact.object","value":"a7"},{"name":"artifact.generation","value":"g1"},{"name":"artifact.project","value":"p1"},{"name":"artifact.variant","value":"win"},{"name":"artifact.build","value":"b7"},{"name":"artifact.commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"artifact.sha256","value":"digest-3"},{"name":"artifact.sizeBytes","value":"10"},{"name":"artifact.platform","value":"windows"},{"name":"artifact.delivery","value":"download"},{"name":"build","value":"b7"},{"name":"commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"seq","value":"7"},{"name":"variant","value":"win"}]
+[カード]
+ana-decision dec-1
+「b7 の公開」の判断: ビルド済みの成果物を台帳へ登録する
+止まっている理由: 登録は取り消せない書込なので、対象の版を人が確かめる。対象: 「b7 の公開」、機能の版 1.0.0。期限: 01/16 17:00 (日本時間)。許可すると、「確認済みの成功と成果物参照を登録する」を 1 回だけ頼みます。これは書込で、許可の後で元に戻せるとは限りません。拒否すると、「登録しないと決めた」として、この実行は取消で終わります。答えるのは画面からだけです。
+http://cc.test/ana#decision=dec-1
+p1 human_judgment 1800000000000
+
+# 本人の認証が切れて止まった
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: record-build
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: waiting_person
+statusText: 人の対応待ち
+state: register
+stateText: 成果物を登録する
+stalled: false
+unsure: false
+needsPerson: true
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 始めた本人の認証が切れています
+next: 始めた本人が認証し直すと続きます。Cc に本人の資格を渡す口はまだ無いので、続けられなければ取り消してください
+reason: reauth
+message: 本人の認証が切れている。始めた本人が認証し直すと続ける
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: ビルド済みの成果物を台帳へ登録する
+reason: 登録は取り消せない書込なので、対象の版を人が確かめる
+role: reviewer
+status: consumed
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、機能の版 1.0.0
+choice: allow
+settledBy: owner-1
+settledAt: 2027-01-15T08:00:00.000Z
+inputHash: digest-1
+idem: idem-1
+pin: {"service":"conflux","subject":"build.record.register","version":"1.0.0","revision":12,"declRev":"digest-2","contractVersion":1}
+[カード]
+ana-attention run-1
+「b7 の公開」: 始めた本人の認証が切れています
+止まっている所: 「成果物を登録する」。始めた本人が認証し直すと続きます。Cc に本人の資格を渡す口はまだ無いので、続けられなければ取り消してください。
+http://cc.test/ana#run=run-1
+p1 human_action 1800000000000
+
+# 一時停止した
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: record-build
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: paused
+statusText: 一時停止
+state: register
+stateText: 成果物を登録する
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 始めた本人の認証が切れています
+next: 始めた本人が認証し直すと続きます。Cc に本人の資格を渡す口はまだ無いので、続けられなければ取り消してください
+reason: reauth
+message: 本人の認証が切れている。始めた本人が認証し直すと続ける
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: ビルド済みの成果物を台帳へ登録する
+reason: 登録は取り消せない書込なので、対象の版を人が確かめる
+role: reviewer
+status: consumed
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、機能の版 1.0.0
+choice: allow
+settledBy: owner-1
+settledAt: 2027-01-15T08:00:00.000Z
+inputHash: digest-1
+idem: idem-1
+pin: {"service":"conflux","subject":"build.record.register","version":"1.0.0","revision":12,"declRev":"digest-2","contractVersion":1}
+
+# 頼む文を持つ流れ
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: with-words
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: waiting_person
+statusText: 人の対応待ち
+state: register
+stateText: 成果物を登録する
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 人の答えを待っています
+next: 判断に答えてください
+reason: decision
+message: 登録は取り消せない書込なので、対象の版を人が確かめる
+[答えを待つ判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: ビルド済みの成果物を台帳へ登録する
+reason: 登録は取り消せない書込なので、対象の版を人が確かめる
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、機能の版 1.0.0
+inputHash: digest-1
+idem: idem-1
+pin: {"service":"conflux","subject":"build.record.register","version":"1.0.0","revision":12,"declRev":"digest-2","contractVersion":1}
+then: {"allow":"許可すると、「確認済みの成功と成果物参照を登録する」を 1 回だけ頼みます。これは書込で、許可の後で元に戻せるとは限りません。","deny":"拒否すると、「登録しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに登録できなかった」として、この実行は期限切れで終わります。","writes":true}
+request: [{"name":"artifact.store","value":"builds"},{"name":"artifact.object","value":"a7"},{"name":"artifact.generation","value":"g1"},{"name":"artifact.project","value":"p1"},{"name":"artifact.variant","value":"win"},{"name":"artifact.build","value":"b7"},{"name":"artifact.commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"artifact.sha256","value":"digest-3"},{"name":"artifact.sizeBytes","value":"10"},{"name":"artifact.platform","value":"windows"},{"name":"artifact.delivery","value":"download"},{"name":"build","value":"b7"},{"name":"commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"seq","value":"8"},{"name":"variant","value":"1 行目\n「2 行目」"}]
+canAnswer: true
+[実行 1 件の画面の判断]
+id: dec-1
+rev: 1
+run: run-1
+project: p1
+title: b7 の公開
+command: ビルド済みの成果物を台帳へ登録する
+reason: 登録は取り消せない書込なので、対象の版を人が確かめる
+role: reviewer
+status: open
+attempt: 1
+createdAt: 2027-01-15T08:00:00.000Z
+expiresAt: 2027-01-16T08:00:00.000Z
+target: 「b7 の公開」、機能の版 1.0.0
+inputHash: digest-1
+idem: idem-1
+pin: {"service":"conflux","subject":"build.record.register","version":"1.0.0","revision":12,"declRev":"digest-2","contractVersion":1}
+then: {"allow":"許可すると、「確認済みの成功と成果物参照を登録する」を 1 回だけ頼みます。これは書込で、許可の後で元に戻せるとは限りません。","deny":"拒否すると、「登録しないと決めた」として、この実行は取消で終わります。","expire":"期限を過ぎると、「期限までに登録できなかった」として、この実行は期限切れで終わります。","writes":true}
+request: [{"name":"artifact.store","value":"builds"},{"name":"artifact.object","value":"a7"},{"name":"artifact.generation","value":"g1"},{"name":"artifact.project","value":"p1"},{"name":"artifact.variant","value":"win"},{"name":"artifact.build","value":"b7"},{"name":"artifact.commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"artifact.sha256","value":"digest-3"},{"name":"artifact.sizeBytes","value":"10"},{"name":"artifact.platform","value":"windows"},{"name":"artifact.delivery","value":"download"},{"name":"build","value":"b7"},{"name":"commit","value":"0123456789abcdef0123456789abcdef01234567"},{"name":"seq","value":"8"},{"name":"variant","value":"1 行目\n「2 行目」"}]
+[カード]
+ana-decision dec-1
+「b7 の公開」の判断: ビルド済みの成果物を台帳へ登録する
+止まっている理由: 登録は取り消せない書込なので、対象の版を人が確かめる。対象: 「b7 の公開」、機能の版 1.0.0。期限: 01/16 17:00 (日本時間)。許可すると、「確認済みの成功と成果物参照を登録する」を 1 回だけ頼みます。これは書込で、許可の後で元に戻せるとは限りません。拒否すると、「登録しないと決めた」として、この実行は取消で終わります。答えるのは画面からだけです。
+http://cc.test/ana#decision=dec-1
+p1 human_judgment 1800000000000
+
+# 頼んだ物の終わりを待っている
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: read-only
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: running
+statusText: 進行中
+state: verify
+stateText: 登録した対象版を読み返す
+stalled: false
+unsure: false
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 1
+enteredAt: 2027-01-15T08:00:00.000Z
+
+# 予定の時間を過ぎた。結果を見失い、3 周目
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: read-only
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: running
+statusText: 進行中
+state: verify
+stateText: 登録した対象版を読み返す
+stalled: true
+unsure: true
+needsPerson: true
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 3
+enteredAt: 2027-01-15T08:00:00.000Z
+message: 照会に答えが無い
+[カード]
+ana-attention run-1
+「b7 の公開」: 予定の時間を過ぎても進んでいません
+止まっている所: 「登録した対象版を読み返す」。画面で経過を確かめ、必要なら取り消してください。
+http://cc.test/ana#run=run-1
+p1 human_action 1800000060000
+
+# 止まった理由: publication
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: read-only
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: blocked
+statusText: 停止中
+state: verify
+stateText: 登録した対象版を読み返す
+stalled: false
+unsure: true
+needsPerson: true
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 3
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 正規の公開がまだ確かめられていません
+next: 公開が済んだら確かめ直してください
+reason: publication
+message: 照会に答えが無い
+[カード]
+ana-attention run-1
+「b7 の公開」: 正規の公開がまだ確かめられていません
+止まっている所: 「登録した対象版を読み返す」。公開が済んだら確かめ直してください。
+http://cc.test/ana#run=run-1
+p1 human_action 1800000060000
+
+# 止まった理由: incomplete
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: read-only
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: blocked
+statusText: 停止中
+state: verify
+stateText: 登録した対象版を読み返す
+stalled: false
+unsure: true
+needsPerson: true
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 3
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 完了の条件が揃っていません
+next: 足りない証跡を画面で確かめ、揃ったら確かめ直してください
+reason: incomplete
+message: 照会に答えが無い
+[カード]
+ana-attention run-1
+「b7 の公開」: 完了の条件が揃っていません
+止まっている所: 「登録した対象版を読み返す」。足りない証跡を画面で確かめ、揃ったら確かめ直してください。
+http://cc.test/ana#run=run-1
+p1 human_action 1800000060000
+
+# 止まった理由: 知らない理由
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: read-only
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: blocked
+statusText: 停止中
+state: verify
+stateText: 登録した対象版を読み返す
+stalled: false
+unsure: true
+needsPerson: true
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 3
+enteredAt: 2027-01-15T08:00:00.000Z
+why: 待っている結果がまだ出ていません
+next: 結果が出たら確かめ直してください
+reason: 知らない理由
+message: 照会に答えが無い
+[カード]
+ana-attention run-1
+「b7 の公開」: 待っている結果がまだ出ていません
+止まっている所: 「登録した対象版を読み返す」。結果が出たら確かめ直してください。
+http://cc.test/ana#run=run-1
+p1 human_action 1800000060000
+
+# 止まった理由の全部と、次にする事
+decision: 人の答えを待っています / 判断に答えてください
+reauth: 始めた本人の認証が切れています / 始めた本人が認証し直すと続きます。Cc に本人の資格を渡す口はまだ無いので、続けられなければ取り消してください
+publication: 正規の公開がまだ確かめられていません / 公開が済んだら確かめ直してください
+incomplete: 完了の条件が揃っていません / 足りない証跡を画面で確かめ、揃ったら確かめ直してください
+loop-limit: 同じ工程のやり直しが上限に達しました / 原因を直してから、取り消して始め直してください
+pin-lost: 始めたときに固定したサービスの宣言を引けません / 取り消して、今の宣言で始め直してください
+bad-input: 次の工程に渡す値が宣言と合いません / 取り消して、入力を直して始め直してください
+not-allowed: このサービスへの依頼が今は許されていません / 許可の設定を直すか、取り消してください
+conflict: サービスの記録が食い違っています / サービスの側の記録を直してから、確かめ直してください
+bad-result: 返ってきた結果が宣言と合いません / サービスの側を確かめてから、確かめ直してください
+mismatch: 頼んだ対象と違う物の答えが返りました / サービスの側で対象の版を確かめてから、確かめ直してください
+refused: サービスが依頼を断りました / 権限か版を直してから、確かめ直してください
+unconfirmed: 結果を確かめられません (失敗とは限りません) / サービスの側の記録を見てから、確かめ直してください
+not-accepted: 依頼を受け付けてもらえません / サービスの稼働を見てから、確かめ直してください
+effect-unresolved: どこまで反映されたかが分かりません / サービスの側で反映の範囲を確かめてください
+
+# 取消を確かめている
+[実行]
+id: run-1
+work: work-1
+title: b7 の公開
+project: p1
+flow: read-only
+flowSummary: 確認済みの成果物を登録し、同じ対象版を読み返す
+status: cancelling
+statusText: 取消の確認中
+state: verify
+stateText: 登録した対象版を読み返す
+stalled: false
+unsure: true
+needsPerson: false
+createdAt: 2027-01-15T08:00:00.000Z
+updatedAt: 2027-01-15T08:00:00.000Z
+visits: 3
+enteredAt: 2027-01-15T08:01:00.001Z
+why: 取消を確かめています
+next: 止まったことが分かるまでお待ちください
+message: 照会に答えが無い
+

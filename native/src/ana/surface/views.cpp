@@ -5,6 +5,7 @@
 #include "ana/evidence/completion.hpp"
 #include "ana/surface/explain.hpp"
 #include "ana/surface/metrics.hpp"
+#include "ana/surface/rows.hpp"
 
 #include <algorithm>
 
@@ -18,13 +19,6 @@ constexpr std::size_t kMaxHistory = 2000;
 //判断の期限は最長 90 日 (contract/flow)。それより前に開いた判断は、もう答えられていない
 constexpr std::int64_t kLongestWaitMs = 90 * kMaxDurationMs;
 constexpr std::int64_t kHourMs = 3600000;
-
-void put(Json& out, const char* key, const std::string& value) {
-	if (!value.empty()) out[key] = value;
-}
-void put_time(Json& out, const char* key, const std::optional<std::int64_t>& value) {
-	if (value) out[key] = format_time(*value);
-}
 
 //固定した定義を 1 度だけ読む
 class Flows {
@@ -48,68 +42,13 @@ Json summary_of(LedgerTx& tx, Flows& flows, const Run& run, std::int64_t now) {
 	const auto work = ledger::work(tx, run.work);
 	const auto& flow = flows.of(run);
 	const auto* state = flow.state(run.state);
-	const bool late = state != nullptr && stalled(run, *state, now);
-	Json out = {{"id", run.id}, {"work", run.work}, {"title", work ? work->title : ""}, {"project", run.project}, {"flow", run.flow}, {"flowSummary", flow.summary},
-		{"status", std::string(name_of(run.status))}, {"statusText", std::string(status_text(run.status))}, {"state", run.state},
-		{"stateText", state != nullptr ? place_text(run, *state) : ""}, {"stalled", late}, {"unsure", run.step.lost_at.has_value()}, {"needsPerson", needs_attention(run, late)},
-		{"createdAt", format_time(run.created_at)}, {"updatedAt", format_time(run.updated_at)}};
-	put_time(out, "finishedAt", run.finished_at);
-	//ループの画面 (spec/feature/workflow-loops.md) が、何周めかと、いつからこの段かを出すのに使う
-	const auto visits = run.visits.find(run.state);
-	out["visits"] = visits == run.visits.end() ? 0 : visits->second;
-	if (!is_terminal(run.status)) {
-		out["enteredAt"] = format_time(run.step.entered_at);
-		const auto reason = reason_of(run);
-		put(out, "why", reason.why);
-		put(out, "next", reason.next);
-	}
-	put(out, "reason", run.reason);
-	put(out, "message", run.message);
-	return out;
-}
-
-//頼む内容の 1 項目ずつ。値は文字列にして、画面がそのまま文字として出せるようにする
-Json request_rows(const Json& args) {
-	Json out = Json::array();
-	for (const auto& [name, value] : args.items()) {
-		if (value.is_object()) {
-			for (const auto& [part, inner] : value.items()) out.push_back({{"name", name + "." + part}, {"value", inner.is_string() ? inner.get<std::string>() : inner.dump()}});
-		} else {
-			out.push_back({{"name", name}, {"value", value.is_string() ? value.get<std::string>() : value.dump()}});
-		}
-	}
-	return out;
+	return run_row(run, work ? &*work : nullptr, &flow, state != nullptr && stalled(run, *state, now));
 }
 
 Json decision_json(Runtime& runtime, LedgerTx& tx, Flows& flows, const Decision& decision, const Run& run) {
 	const auto work = ledger::work(tx, decision.work);
-	Json out = {{"id", decision.id}, {"rev", decision.rev}, {"run", decision.run}, {"project", decision.project}, {"title", work ? work->title : ""},
-		{"command", decision.command}, {"reason", decision.reason}, {"role", decision.role}, {"status", std::string(name_of(decision.status))}, {"attempt", decision.attempt},
-		{"createdAt", format_time(decision.created_at)}, {"expiresAt", format_time(decision.expires_at)}};
-	if (work) out["target"] = target_text(*work, decision);
-	if (decision.choice) out["choice"] = std::string(name_of(*decision.choice));
-	put(out, "settledBy", decision.settled_by);
-	put_time(out, "settledAt", decision.settled_at);
-	put(out, "taskRevision", decision.task_revision);
-	put(out, "inputHash", decision.input_hash);
-	put(out, "idem", decision.idem);
-	if (decision.pin) out["pin"] = to_json(*decision.pin);
-	if (decision.status != DecisionStatus::open) return out;
-	const auto* state = flows.of(run).state(run.state);
-	if (state == nullptr) return out;
-	const auto action = decision.pin ? runtime.action(*decision.pin) : nullptr;
-	const auto then = consequences(flows.of(run), *state, action.get());
-	out["then"] = {{"allow", then.allow}, {"deny", then.deny}, {"expire", then.expire}, {"writes", then.writes}};
-	//サービスに頼まない工程では、始めたときの入力が判断の対象になる
-	Json asked = state->ask ? run.step.args : run.inputs;
-	if (state->ask) {
-		//頼む文は、ハッシュではなく文を見せる
-		for (const auto& [name, binding] : state->with) {
-			if (binding.source == Binding::Source::written) asked[name] = flows.of(run).texts.at(binding.name);
-		}
-	}
-	out["request"] = request_rows(asked);
-	return out;
+	const auto action = decision.status == DecisionStatus::open && decision.pin ? runtime.action(*decision.pin) : nullptr;	//答え終わった判断には要らない
+	return decision_row(decision, run, work ? &*work : nullptr, &flows.of(run), action.get());
 }
 
 //答えを読んでから決められるように、直前の仕事の答えの場所を、判断の内容に添える。台帳を引くので、読み取りの取引の外で呼ぶ

@@ -72,8 +72,18 @@ invoke で **各パラメータをモデル含め上書き可**:
 
 - delegation spawn は **Discord セッションチャンネルを生成しない**。WebUI「外注」カテゴリにのみ出す。
 - 子で**権限承認・確認が必要**なものは、直接 Discord ではなく **親セッション経由**でやりとりする
-  (子→run→親へ要求を中継、親が回答を子へ inject)。専用 API は設けず §3 status + §4 inject で回す
-  (設計判断: 将来必要なら `/runs/:id/approval` を追加)。
+  (子→run→親へ要求を中継、親が回答を子へ inject)。専用 API は 2027-01-02 (項目9) に追加した:
+  - `POST /v1/delegation/runs/:id/approval` `{question, options?, request_id?}` — 子が承認を要求。
+    pending question 基盤 (`plan_approval`) に親一次受けで載せ、親へだけ inject する。
+    `request_id` 再送は重複作成せず、内容違いは 409。返却 `201 {approval_id, status: "pending_parent"}`。
+  - `POST /v1/delegation/runs/:id/approval/:qid/decision`
+    `{parent_session_id, decision: "approve" | "reject" | "escalate", note?}` — 決められるのは親だけ
+    (子自身・別セッションは 403)。approve / reject は回答として確定し子へ `question.answered` を届ける。
+    escalate は元の行のまま人間へ上げる (§5.1 と同じ経路)。確定済みへの再決定は 409 で確定内容を返す。
+  - `GET /v1/delegation/runs/:id/approval/:qid` — 状態照会 (`pending_parent` / `approved` / `rejected` /
+    `escalated_to_human` / `closed`)。別 run の承認は 404。
+  - `parent_session_id` の照合は既存 delegation API と同じ loopback 信頼境界の中の名乗り確認であり、
+    強い認証ではない (権限を広げたものではない)。
 ### 5.1 委託子の質問は親が一次受けする
 
 **Requirement ID: `SPEC-DELEGATION-QUESTION-PARENT-FIRST`**

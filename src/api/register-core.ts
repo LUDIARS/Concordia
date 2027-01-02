@@ -1322,6 +1322,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       : undefined,
     repo: deps.delegation,
     answeredQuestions: deps.pendingQuestions,
+    approvalQuestions: deps.pendingQuestions,
     service: deps.delegationService,
     sessions: deps.repo,
     prs: deps.prs,

@@ -138,8 +138,10 @@ C++ 版 (`native/`) だけの違い:
 
 `/confirm ok <service>`:
 1. testing claim
-2. だれの承認かを記録する。既定では開始した人がそのまま OK を出せる (個人で使う形)。組織で使うときは
-   env `CONCORDIA_CONFIRM_SEPARATE_APPROVER=1` で、確認開始者とは別 principal の承認を要求する (二者承認)
+2. だれの承認かを記録する。**組織モードでは既定で、確認開始者とは別 principal の承認を要求する
+   (二者承認、2027-01-02 項目9)**。個人モードでは開始した人がそのまま OK を出せる。
+   env `CONCORDIA_CONFIRM_SEPARATE_APPROVER` が明示されていればそれを優先する
+   (`1` = 常に分離必須 / `0` = 組織モードでも同一人可へ戻す)。TS 版は従来どおり常に別承認者。
 3. 確認開始時に記録した exact `develop_sha` と現在の `origin/develop` が一致することを確認する
 4. fetch時点の `origin/main` を lease 値として、承認済みSHAそのものを
    `--force-with-lease=refs/heads/main:<expected>` で pushする。main/developのどちらかが

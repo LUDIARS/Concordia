@@ -98,7 +98,7 @@ loopback と Tailscale の入口は、どちらの形でも変わらない。
 
 [申請の本人確認](federation-join.md)に使う Cr との相互運用候補。両側の固定版による通し試験が完了するまで有効にしない。`operator:identity` は従来通り本人照会に限定する。操作対象は `joins.approve` の一件だけ。
 
-- 現在の本人を検証した専用 `/ws/project` 接続の module=operator に `join_begin` または `join_consume` を送る。payload は operatorToken、joinId、requestId（Cc 生成の小文字 16 進 32 文字）、scope=`cc:join:approve`、action=`joins.approve`、host、aud=`cc`。申請元の確認番号は Cr に送らない。
-- Cr は接続、登録先、元の認証と失効世代、組織 owner と本人、申請、操作を固定する。応答には issuer、projectKey、userId、tenantKind、tenantId、revocationGeneration と上記の joinId、requestId、scope、action、host、aud、expiresAt（UNIX 秒）が必要。operatorToken は応答・ブラウザーへ返さない。
-- 開始時は state=pending、有効期間は最長 300 秒。Cc が固定済み issuer に `/concordia/join-approval#` と requestId を連結し、本人が新しいタブで開く。参照だけでは承認できない。Cr が同一の本人・組織のセッションを確認して申請を明示し、当該操作専用のパスキー確認を行う。
-- 消費時は Cr が現行の権限を再確認して一回だけ消費し、state=consumed、method=passkey、verifiedAt（UNIX 秒）を返す。本人再確認から最長 30 秒、元の認証・画面の期限内。Cc は同じ接続で operator.verify を再照合し、承認書込み直前にも期限と保留状態を検証する。他の応答、期限切れ、世代変更、切断、Cr が未対応の場合は拒否する。
+- [Cr の接続仕様](https://github.com/LUDIARS/Cernere/blob/9c5c10035c929e8b571edab3cdaea00d157d19ac/spec/interface/service-connect.md#L166) の operator 専用 /ws/project 接続を維持する。join_begin の要求は operatorToken と requestId（Cc の不変の申請 ID）。応答の approvalId は小文字 16 進 64 文字、approvalUrl は固定した issuer に /connect/join?approvalId= と照合番号を連結した URL に限る。expiresAt は最長 300 秒後の UNIX 秒。
+- 本人は Cr の画面で対象を照合して申請ごとのパスキー確認を行う。照合番号だけでは申請を承認できない。Cc の確認番号は Cr に送らず、operatorToken はブラウザーへ渡さない。
+- 同じ接続の join_consume は operatorToken、requestId、approvalId の 3 項目。Cr が承認を一度だけ消費したときの approved=true、issuer、projectKey、userId、tenantKind=organization、tenantId、aud=cc、scope=cc:join:approve、requestId、expiresAt を照合する。待機中の approved=false は承認として扱わない。
+- 承認後は最大 60 秒で元の認証と画面の期限内。同じ接続で operator.verify を再照合し、世代・所属と本人の状態を確かめる。失効・切断・結果不明は承認しない。Cc では永続台帳の同じ申請 ID について、期限内かつ未処理の行だけを原子的に更新する。

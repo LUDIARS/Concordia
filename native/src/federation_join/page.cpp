@@ -112,24 +112,24 @@ for (const section of document.querySelectorAll("[data-join]")) {
     const finish = section.querySelector("button[data-finish]");
     const input = section.querySelector("input");
     const note = section.querySelector("[role=status]");
-    let requestId = "";
+    let approvalId = "";
     async function send(begin) {
         const code = input.value.trim();
-        if (!begin && (!requestId || !code)) { note.textContent = "Nexus の確認番号を入力してください。"; return; }
+        if (!begin && (!approvalId || !code)) { note.textContent = "Nexus の確認番号を入力してください。"; return; }
         start.disabled = finish.disabled = true;
         input.value = "";
         link.hidden = true;
         note.textContent = "確認中…";
         try {
-            const body = begin ? {action:"begin", id} : {action:"approve", id, requestId, code};
+            const body = begin ? {action:"begin", id} : {action:"approve", id, approvalId, code};
             const res = await fetch("/joins", {method:"POST", mode:"same-origin", redirect:"error", cache:"no-store",
                 headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
             if (!res.ok) throw Error();
             const data = await res.json();
             if (begin) {
                 const url = new URL(data.url);
-                if (url.protocol !== "https:" || !/^#[a-f0-9]{32}$/.test(url.hash)) throw Error();
-                requestId = url.hash.slice(1);
+                if (url.protocol !== "https:" || !/^\?approvalId=[a-f0-9]{64}$/.test(url.search)) throw Error();
+                approvalId = url.searchParams.get("approvalId");
                 link.href = url.href;
                 link.hidden = false;
                 note.textContent = "Cr で申請 ID と対象を確認し、パスキーで本人確認した後、この画面に戻ってください。";
@@ -140,7 +140,7 @@ for (const section of document.querySelectorAll("[data-join]")) {
                 section.textContent = "承認しました。Nexus の受け取りを待っています。";
             } else throw Error();
         } catch {
-            requestId = "";
+            approvalId = "";
             section.querySelector("[data-decision]").hidden = true;
             start.disabled = false;
             note.textContent = "承認を確認できません。申請を更新し、承認待ちなら本人確認からやり直してください。";

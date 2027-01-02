@@ -171,38 +171,43 @@ LAPILLI_TEST("既存の本人承認は同一組織、本人、確認番号を要
 
 LAPILLI_TEST("個別の本人確認は同じ発行元、組織、本人、対象、操作、期限、消費結果を要求する") {
 	const auto id = "join_abcdefghijklmnopqrstuv";
-	const std::string ref(32, 'a');
+	const std::string ref(64, 'a');
 	const Json who{{"issuer","https://cr.example"},{"tenantKind","organization"},{"tenantId",kOrg},{"userId",kWho},
 		{"projectKey","cc"},{"membershipRole","owner"},{"expiresAt",4000},{"revocationGeneration","g1"}};
-	auto answer = who;
-	answer.update(Json{{"requestId",ref},{"joinId",id},{"host","cc.example"},{"state","consumed"},{"method","passkey"},
-		{"aud","cc"},{"scope","cc:join:approve"},{"action","joins.approve"},{"verifiedAt",1000},{"expiresAt",1030}});
-	const auto accept = [&](const Json& data, bool begin = false) {
+	const auto url = "https://cr.example/connect/join?approvalId=" + ref;
+	const Json begin{{"operatorToken","fixture"},{"requestId",id}};
+	LAPILLI_CHECK(web_sso::join_payload("fixture",id,"") == begin);
+	auto consume = begin;
+	consume["approvalId"] = ref;
+	LAPILLI_CHECK(web_sso::join_payload("fixture",id,ref) == consume);
+	const Json pending{{"approvalId",ref},{"approvalUrl",url},{"expiresAt",1300}};
+	const Json answer{{"issuer","https://cr.example"},{"tenantKind","organization"},{"tenantId",kOrg},{"userId",kWho},
+		{"projectKey","cc"},{"requestId",id},{"approved",true},{"aud","cc"},{"scope","cc:join:approve"},{"expiresAt",1060}};
+	const auto accept = [&](const Json& data, bool start = false) {
 		try {
-			const auto result = web_sso::join_decision(data, who, "cc.example", id, ref, begin, 1000);
-			return begin ? result.confirmation_url == "https://cr.example/concordia/join-approval#" + ref && !result.until_ms
-						 : result.until_ms == 1030000 && result.confirmation_url.empty();
+			const auto result = web_sso::join_decision(data, who, id, start, 1000);
+			return start ? result.confirmation_url == url && !result.until_ms
+						 : result.until_ms == 1060000 && result.confirmation_url.empty();
 		} catch (...) { return false; }
 	};
 	LAPILLI_CHECK(accept(answer) && !accept(answer,true));
-	for (const auto* key : {"userId","issuer","projectKey","tenantId","tenantKind","requestId","joinId","state","scope",
-			"method","action","aud","revocationGeneration","host"}) {
+	LAPILLI_CHECK(accept(pending,true) && !accept(pending));
+	LAPILLI_CHECK(!accept(Json{{"approved",false}}));
+	for (const auto* key : {"userId","issuer","projectKey","tenantId","tenantKind","requestId","approved","scope","aud"}) {
 		auto other = answer;
 		other[key] = "other";
 		LAPILLI_CHECK(!accept(other));
 	}
-	for (const auto when : {1000,1031}) {
+	for (const auto* key : {"approvalId","approvalUrl"}) {
+		auto other = pending;
+		other[key] = "https://other.example";
+		LAPILLI_CHECK(!accept(other,true));
+	}
+	for (const auto when : {1000,1061}) {
 		auto other = answer;
 		other["expiresAt"] = when;
 		LAPILLI_CHECK(!accept(other));
 	}
-	for (const auto when : {970,1001}) {
-		auto other = answer;
-		other["verifiedAt"] = when;
-		LAPILLI_CHECK(!accept(other));
-	}
-	answer["state"] = "pending";
-	LAPILLI_CHECK(accept(answer,true) && !accept(answer));
 }
 
 LAPILLI_TEST("本人画面からの個別承認だけを一回反映し、未確認・取消・別 Origin・障害時は保留する") {
@@ -210,7 +215,7 @@ LAPILLI_TEST("本人画面からの個別承認だけを一回反映し、未確
 	const auto join = w.book.apply({"sample-site", "Sample", "linux", "1.0",
 		lapilli::crypto::base64url_encode(lapilli::crypto::sha256_raw("sample-five")),
 		lapilli::crypto::base64url_encode(lapilli::crypto::sha256_raw("sample-six"))}).value();
-	const std::string ref(32, 'b');
+	const std::string ref(64, 'b');
 	Json body{{"action","begin"},{"id",join.id}};
 	auto post = [&] { w.body = body.dump(); return w.get("/joins","POST"); };
 	LAPILLI_CHECK_EQ(post().status,403);
@@ -220,7 +225,7 @@ LAPILLI_TEST("本人画面からの個別承認だけを一回反映し、未確
 		++calls;
 		if (!available) throw web_sso::CernereUnavailable("offline");
 		if (id != join.id || cookie != "fixture") throw web_sso::CernereRejected("owner");
-		if (request.empty()) return {"https://cr.example/concordia/join-approval#" + ref,0};
+		if (request.empty()) return {"https://cr.example/connect/join?approvalId=" + ref,0};
 		if (request != ref || !std::exchange(confirmed,false)) throw web_sso::CernereRejected("unconfirmed");
 		return {"", w.now * 1000 + 20000};
 	};
@@ -234,7 +239,7 @@ LAPILLI_TEST("本人画面からの個別承認だけを一回反映し、未確
 	LAPILLI_CHECK_EQ(post().status,403);
 	w.duplicate_origin = false;
 	LAPILLI_CHECK_EQ(post().status,200);
-	body = Json{{"action","approve"},{"id",join.id},{"requestId",ref},{"code",join.code}};
+	body = Json{{"action","approve"},{"id",join.id},{"approvalId",ref},{"code",join.code}};
 	body["owner"] = true;
 	LAPILLI_CHECK_EQ(post().status,400);
 	body.erase("owner");

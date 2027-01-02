@@ -58,7 +58,7 @@ public:
 	//Cloudflare の署名では入らない
 	LoginResult login(const std::string& assertion) override;
 	EnterpriseSession verify(const std::string& token) override;
-    JoinStep check_join(const std::string& cookie, const std::string& id, const std::string& request_id);
+    JoinStep check_join(const std::string& cookie, const std::string& id, const std::string& approval_id);
 
 	//つながっていれば今すぐ (失敗は投げる)、まだなら、つながったときに 1 回だけ動かす (失敗は log)
 	void when_linked(std::function<void()> start);

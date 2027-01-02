@@ -273,7 +273,7 @@ EnterpriseSession CernereLink::verify(const std::string& token) {
     }
 }
 
-JoinStep CernereLink::check_join(const std::string& cookie, const std::string& id, const std::string& request_id) {
+JoinStep CernereLink::check_join(const std::string& cookie, const std::string& id, const std::string& approval_id) {
     if (!options_.screen_approval) throw CernereRejected("Owner screen required");
     const auto used = channel();
     const auto active = [&] {
@@ -283,17 +283,15 @@ JoinStep CernereLink::check_join(const std::string& cookie, const std::string& i
             throw CernereRejected("Page session ended");
         return *screen_;
     }();
-    const bool begin = request_id.empty();
-    const auto ref = begin ? lapilli::crypto::random_hex(16) : request_id;
+    const bool begin = approval_id.empty();
     const auto result = used->request("operator", begin ? "join_begin" : "join_consume",
-        Json{{"operatorToken",active.token},{"joinId",id},{"requestId",ref},{"scope","cc:join:approve"},
-            {"host",options_.place.public_host},{"action","joins.approve"},{"aud","cc"}});
+                                      join_payload(active.token, id, approval_id));
     // Never accept the result after a sign-out, link change or replaced connection.
     (void)verify(cookie);
     const std::lock_guard lock(mutex_);
     if (!linked_ || channel_ != used || !screen_ || used != screen_->channel.lock() ||
         !lapilli::crypto::constant_time_equal(cookie, screen_->cookie)) throw CernereRejected("Page session ended");
-    return join_decision(result, active.login, options_.place.public_host, id, ref, begin, options_.now_ms()/1000);
+    return join_decision(result, active.login, id, begin, options_.now_ms()/1000);
 }
 
 void CernereLink::when_linked(std::function<void()> start) {

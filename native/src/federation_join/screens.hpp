@@ -24,7 +24,7 @@ namespace concordia::federation_join {
 
 // The browser never supplies an identity or an authorization decision. Only
 // the authenticated project channel may return an individual decision.
-using JoinCheck = std::function<web_sso::JoinStep(const std::string& cookie, const std::string& id, const std::string& request_id)>;
+using JoinCheck = std::function<web_sso::JoinStep(const std::string& cookie, const std::string& id, const std::string& approval_id)>;
 
 class Screens {
 public:

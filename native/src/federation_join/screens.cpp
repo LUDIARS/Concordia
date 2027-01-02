@@ -55,11 +55,10 @@ ServerResponse Screens::handle(const ServerRequest& request, const http::Request
 		const auto param = [&](const char* key) {
 			return body.contains(key) && body.at(key).is_string() ? body.at(key).get<std::string>() : std::string{};
 		};
-		const auto id = param("id"), ref = param("requestId"), code = param("code");
+		const auto id = param("id"), ref = param("approvalId"), code = param("code");
 		const bool begin = param("action") == "begin" && body.size() == 2;
 		if (!body.is_object() || id.size() != 27 || !id.starts_with("join_") ||
-			(!begin && (param("action") != "approve" || body.size() != 4 || ref.size() != 32 ||
-				ref.find_first_not_of("abcdef0123456789") != std::string::npos || code.empty() || code.size() > 40 ||
+			(!begin && (param("action") != "approve" || body.size() != 4 || !web_sso::approval_ref(ref) || code.empty() || code.size() > 40 ||
 				code.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ23456789 -") != std::string::npos)))
 			return http::error_response(400, "invalid_body");
 		const auto row = book_.find(id);
@@ -69,7 +68,7 @@ ServerResponse Screens::handle(const ServerRequest& request, const http::Request
 			const auto grant = options_.check_join(cookie, id, ref);
 			if (begin && !grant.confirmation_url.empty()) return private_json(200, Json{{"url",grant.confirmation_url}});
 			const auto at = options_.now_ms();
-			if (begin || grant.until_ms <= at || grant.until_ms > at + 30000 || !options_.is_owner(person.user_id))
+			if (begin || grant.until_ms <= at || grant.until_ms > at + 60000 || !options_.is_owner(person.user_id))
 				return http::error_response(403, "approval_required");
 			const auto done = book_.approve(id, code, person.user_id, grant.until_ms);
 			if (!done) return http::error_response(done.error() == "wrong_code" ? 400 : 409, done.error());

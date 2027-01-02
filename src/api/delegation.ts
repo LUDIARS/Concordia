@@ -40,6 +40,7 @@ import { invalidateDelegationTemplateCache } from "../discord/delegation-templat
 import { validateForumTemplateTags, type ForumTemplateTagSource } from "../discord/forum-template-tags.js";
 import {
   buildDelegationInjectText,
+  buildDelegationQuestionRelayText,
   buildDelegationStatusNotification,
   normalizeDelegationStatus,
 } from "../delegation/coordination.js";
@@ -283,6 +284,9 @@ export interface DelegationApiDeps {
   enforceSessionSecret?: () => boolean;
   residents?: ResidentSidecarPorts;
   answeredQuestions?: Pick<DiscordPendingQuestionsRepo, "listAnsweredBySession">;
+  /** 委託子承認 API (項目9) の質問基盤。未注入なら承認 API は 503。 */
+  approvalQuestions?: Pick<DiscordPendingQuestionsRepo,
+    "insert" | "findById" | "findByProviderRequest" | "markAnswered" | "markAnsweredOther" | "markEscalated">;
   repo: DelegationRepo;
   service: DelegationService;
   sessions?: SessionsRepo;
@@ -337,6 +341,147 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     if (body.data.generation !== child.generation) return c.json({error:"generation_conflict"},409);
     await closeResidentSidecar(deps.residents,child,"explicit_stop");
     return c.json({ok:true,state:"closing"},202);
+  });
+
+  // ---- 委託子承認 API (項目9、spec/feature/delegation-coordination.md §5) ----
+  // 子の権限承認・確認は親一次受け。pending question 基盤に載せ、人間へは
+  // 親が escalate したときだけ上げる。parent_session_id の照合は既存 delegation API と
+  // 同じ loopback 信頼境界の中での名乗り確認であり、強い認証ではない。
+  const ApprovalRequestSchema = z.object({
+    question: z.string().trim().min(1).max(4000),
+    options: z.array(z.string().trim().min(1).max(200)).min(2).max(8).optional(),
+    request_id: z.string().trim().min(1).max(200).optional(),
+  }).strict();
+  const ApprovalDecisionSchema = z.object({
+    parent_session_id: z.string().trim().min(1).max(200),
+    decision: z.enum(["approve", "reject", "escalate"]),
+    note: z.string().trim().max(2000).optional(),
+  }).strict();
+
+  async function approvalContext(runId: string, qidRaw: string) {
+    const run = await deps.repo.findRun(runId);
+    if (!run || !run.child_session_id || !run.parent_session_id) return null;
+    const qid = Number(qidRaw);
+    if (!Number.isSafeInteger(qid) || qid <= 0) return null;
+    const row = await deps.approvalQuestions!.findById(qid);
+    if (!row || row.session_id !== run.child_session_id || row.parent_session_id !== run.parent_session_id) return null;
+    return { run, row };
+  }
+  function approvalStatus(row: { answered_at: number | null; answer_text: string | null; escalated_at: number | null; closed_at?: number | null }) {
+    if (row.answered_at != null) {
+      return row.answer_text?.startsWith("承認") ? "approved" : row.answer_text?.startsWith("却下") ? "rejected" : "answered";
+    }
+    if (row.closed_at != null) return "closed";
+    return row.escalated_at != null ? "escalated_to_human" : "pending_parent";
+  }
+
+  app.post("/runs/:id/approval", async (c) => {
+    if (!deps.approvalQuestions) return c.json({ error: "approval_unavailable" }, 503);
+    const run = await deps.repo.findRun(c.req.param("id"));
+    if (!run) return c.json({ error: "run_not_found" }, 404);
+    if (!run.child_session_id || !run.parent_session_id) {
+      return c.json({ error: "run_has_no_parent_child", detail: "親子セッションの揃った委託 run だけが承認を要求できます" }, 409);
+    }
+    const parsed = ApprovalRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_approval_request", detail: parsed.error.flatten() }, 400);
+    const options = parsed.data.options ?? ["承認", "却下"];
+    if (parsed.data.request_id) {
+      const existing = await deps.approvalQuestions.findByProviderRequest(run.child_session_id, `approval:${parsed.data.request_id}`);
+      if (existing) {
+        if (existing.question !== parsed.data.question || existing.parent_session_id !== run.parent_session_id) {
+          return c.json({ error: "approval_request_conflict" }, 409);
+        }
+        return c.json({ approval_id: existing.id, status: approvalStatus(existing), duplicate: true }, 200);
+      }
+    }
+    const row = await deps.approvalQuestions.insert({
+      session_id: run.child_session_id,
+      kind: "plan_approval",
+      providerRequestId: parsed.data.request_id ? `approval:${parsed.data.request_id}` : null,
+      question: parsed.data.question,
+      options,
+      parentSessionId: run.parent_session_id,
+    });
+    const ts = Math.floor(Date.now() / 1000);
+    const text = buildDelegationQuestionRelayText({
+      runId: run.id, childSessionId: run.child_session_id, questionId: row.id,
+      question: row.question, options,
+    });
+    const source = `delegation:${run.id}:approval`;
+    await deps.sessions?.appendEvent({ session_id: run.parent_session_id, ts, kind: "inject", payload: { text, source } });
+    eventBus.emit({ type: "session.inject", target_session_id: run.parent_session_id, text, source, ts });
+    return c.json({ approval_id: row.id, status: "pending_parent" }, 201);
+  });
+
+  app.get("/runs/:id/approval/:qid", async (c) => {
+    if (!deps.approvalQuestions) return c.json({ error: "approval_unavailable" }, 503);
+    const ctx = await approvalContext(c.req.param("id"), c.req.param("qid"));
+    if (!ctx) return c.json({ error: "approval_not_found" }, 404);
+    return c.json({
+      approval_id: ctx.row.id,
+      status: approvalStatus(ctx.row),
+      question: ctx.row.question,
+      answer_text: ctx.row.answer_text,
+      answered_at: ctx.row.answered_at,
+      escalated_at: ctx.row.escalated_at,
+    });
+  });
+
+  app.post("/runs/:id/approval/:qid/decision", async (c) => {
+    if (!deps.approvalQuestions) return c.json({ error: "approval_unavailable" }, 503);
+    const parsed = ApprovalDecisionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_approval_decision", detail: parsed.error.flatten() }, 400);
+    const ctx = await approvalContext(c.req.param("id"), c.req.param("qid"));
+    if (!ctx) return c.json({ error: "approval_not_found" }, 404);
+    const { run, row } = ctx;
+    // 決められるのは親だけ。子自身・別セッションの名乗りは受けない。
+    if (parsed.data.parent_session_id !== run.parent_session_id) {
+      return c.json({ error: "not_the_parent", detail: "委託の親セッションだけが承認を決められます" }, 403);
+    }
+    if (row.answered_at != null) {
+      return c.json({ error: "already_decided", status: approvalStatus(row), answer_text: row.answer_text }, 409);
+    }
+    if (row.closed_at != null) return c.json({ error: "approval_closed" }, 409);
+    const ts = Math.floor(Date.now() / 1000);
+    if (parsed.data.decision === "escalate") {
+      const { escalateQuestionToHuman } = await import("../control/question-escalation.js");
+      const { parsePendingQuestionOptions } = await import("../db/discord-repo.js");
+      if (!deps.sessions) return c.json({ error: "approval_unavailable" }, 503);
+      const escalated = await escalateQuestionToHuman(
+        {
+          repo: deps.sessions,
+          questions: deps.approvalQuestions,
+          delegation: { findRunByChildSession: async () => ({ id: run.id }) },
+        },
+        {
+          id: row.id, session_id: row.session_id, question: row.question,
+          options: parsePendingQuestionOptions(row.options_json),
+          parent_session_id: row.parent_session_id,
+          kind: "plan_approval",
+          provider_request_id: row.provider_request_id,
+        },
+        parsed.data.note ?? null,
+      );
+      return c.json({ approval_id: row.id, status: "escalated_to_human", duplicate: !escalated }, escalated ? 200 : 200);
+    }
+    const answerText = parsed.data.decision === "approve"
+      ? `承認${parsed.data.note ? `: ${parsed.data.note}` : ""}`
+      : `却下${parsed.data.note ? `: ${parsed.data.note}` : ""}`;
+    try {
+      await deps.approvalQuestions.markAnsweredOther(row.id, answerText);
+    } catch {
+      const fresh = await deps.approvalQuestions.findById(row.id);
+      return c.json({ error: "already_decided", status: fresh ? approvalStatus(fresh) : "answered", answer_text: fresh?.answer_text ?? null }, 409);
+    }
+    eventBus.emit({
+      type: "question.answered", target_session_id: run.child_session_id!,
+      question_id: row.id, answer_index: -1, answer_text: answerText, ts,
+    });
+    await deps.sessions?.appendEvent({
+      session_id: run.child_session_id!, ts, kind: "question_answered",
+      payload: { question_id: row.id, answer_text: answerText, via: "delegation_approval", parent_session_id: run.parent_session_id },
+    });
+    return c.json({ approval_id: row.id, status: parsed.data.decision === "approve" ? "approved" : "rejected" });
   });
   app.route("/internal-agent-selection", internalAgentSelectionRouter(deps.repo));
 

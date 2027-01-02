@@ -1837,7 +1837,12 @@ int main(int argc, char** argv) {
 	if (confirm_repo) {
 		release::ConfirmServiceDeps confirm_deps;
 		confirm_deps.repo = confirm_repo.get();
-		confirm_deps.separate_approver = separate_flag == std::optional<std::string>("1");
+		// 承認分離の既定 (項目9): 組織モードでは別承認者を既定で必須にする。
+		// env が明示されていればそれを優先する (1=必須 / 0=組織モードでも同一人可へ戻す)。
+		// 個人モードで未設定なら従来どおり同一人可。
+		confirm_deps.separate_approver = separate_flag
+			? *separate_flag == "1"
+			: mode.mode == config::Mode::org;
 		confirm_deps.control = [&actio_excubitor](const std::string& code, excubitor::ServiceAction action) {
 			std::cerr << "concordia: release/confirm: excubitor control service=" << code << " action=" << excubitor::service_action_name(action) << "\n";
 			return actio_excubitor.control(code, action, excubitor::kConfirmEntry);

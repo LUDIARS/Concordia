@@ -171,6 +171,7 @@ std::optional<ContractError> read_providers(const Json& value, Config& out) {
 		out.job_owner = p.optional_id("owner").value_or("");
 		//確認なしで動かす範囲は、プロジェクトの名前で 1 つずつ書かせる
 		if (out.unattended_jobs && out.job_projects.contains("*")) p.fail("projects", "unattended を入れるときは、プロジェクトを名前で書く");
+		if (out.unattended_jobs && out.job_projects.empty()) p.fail("projects", "unattended を入れるときは、プロジェクトを 1 つ以上書く");
 		if (!p.ok()) r.adopt(*p.error());
 	}
 	if (const Json* tasks = r.optional_member("agentTasks")) {
@@ -181,6 +182,9 @@ std::optional<ContractError> read_providers(const Json& value, Config& out) {
 		out.task_rules.max_per_day = p.integer("maxPerDay", 1, 100);
 		if (p.has("unattended")) out.unattended_tasks = p.boolean("unattended");
 		out.task_owner = p.optional_id("owner").value_or("");
+		//確認なしで頼む範囲は、プロジェクトも相手も空にしない (空のまま開いたつもりにさせない)
+		if (out.unattended_tasks && out.task_projects.empty()) p.fail("projects", "unattended を入れるときは、プロジェクトを 1 つ以上書く");
+		if (out.unattended_tasks && out.task_rules.agents.empty()) p.fail("agents", "unattended を入れるときは、相手を 1 つ以上書く");
 		if (!p.ok()) r.adopt(*p.error());
 	}
 	return r.error();
@@ -236,6 +240,8 @@ std::optional<ContractError> read_document(const fs::path& path, const SecretRea
 		ObjectReader w(*workflows, r.at("workflows"), {"projects", "schedules", "gates"});
 		out.workflow_projects = read_set(w, "projects", is_id, "プロジェクト");
 		if (w.has("schedules")) out.workflow_schedules = w.boolean("schedules");
+		//周期は、登録を開いたプロジェクトがあって初めて意味を持つ。空のまま開かせない
+		if (out.workflow_schedules && out.workflow_projects.empty()) w.fail("projects", "schedules を入れるときは、プロジェクトを 1 つ以上書く");
 		each(w, "gates", [&out, &base](const Json& item, const std::string& at) { return read_gate(item, at, base, out); });
 		if (!w.ok()) r.adopt(*w.error());
 	}

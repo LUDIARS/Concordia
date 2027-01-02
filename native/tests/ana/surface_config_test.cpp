@@ -302,3 +302,30 @@ LAPILLI_TEST("agent runs need the task ledger") {
 	}
 	LAPILLI_CHECK(refused);
 }
+
+LAPILLI_TEST("the shipped example config is read whole and stays closed by default") {
+	Setup s;
+	s.env.set("CONCORDIA_ANA_CONFIG", std::string(CONCORDIA_ANA_FIXTURE_DIR) + "/../../../examples/ana-config.example.json");
+	const auto config = s.read().value().value();
+	LAPILLI_CHECK(config.workflow_projects == std::set<std::string>{"my-app"});
+	LAPILLI_CHECK(!config.workflow_schedules && !config.unattended_jobs && !config.unattended_tasks);
+	LAPILLI_CHECK(config.job_projects == std::set<std::string>{"my-app"});
+	LAPILLI_CHECK(config.task_rules.agents == std::set<std::string>{"dots"});
+}
+
+LAPILLI_TEST("schedules and unattended do not open with an empty scope") {
+	Setup s;
+	auto document = example();
+	document["workflows"] = Json{{"projects", Json::array()}, {"schedules", true}};
+	LAPILLI_CHECK(s.refusal(document).contains("projects"));
+	document = example();
+	document["providers"] = Json{{"sessionRuns", Json{{"projects", Json::array()}, {"unattended", true}}}};
+	LAPILLI_CHECK(s.refusal(document).contains("projects"));
+	document = example();
+	document["providers"] = Json{{"agentTasks", Json{{"projects", Json::array({"demo"})}, {"agents", Json::array()}, {"maxPerDay", 6}, {"unattended", true}}}};
+	LAPILLI_CHECK(s.refusal(document).contains("agents"));
+	//範囲の欄は、閉じていても空では書けない (開いたつもりの空設定を作らせない)
+	document = example();
+	document["workflows"] = Json{{"projects", Json::array()}, {"schedules", false}};
+	LAPILLI_CHECK(s.refusal(document).contains("projects"));
+}

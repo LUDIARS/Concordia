@@ -20,6 +20,7 @@ bool may(const Runtime& runtime, const Person& person, std::string_view role, co
 
 int status_of(const std::string& code) {
 	if (code == "not-found") return 404;
+	if (code == "forbidden") return 403;
 	if (code == "invalid") return 422;
 	return 409;	//conflict・name-taken・unready・limit
 }
@@ -203,20 +204,46 @@ Outcome change(Runtime& runtime, const Person& person, const std::string& uid, b
 	return Json{{"workflow", entry_json(runtime, person, *changed)}};
 }
 
+Json gate_row(const workflows::GateAttempt& a) {
+	Json row = a.fixed;
+	row.update({{"id", a.id}, {"number", a.number}, {"project", a.project}, {"candidate", a.candidate}, {"pin", a.pin}, {"sequence", a.sequence}, {"lastEvent", a.event},
+		{"changed", a.changed}, {"replaced", a.replaced}, {"testStatus", a.status}, {"verdicts", a.verdicts}, {"checks", a.policy.at("checks")},
+		{"receiptStep", a.policy.at("destination").at("receiptStep")}, {"acceptedAt", format_time(a.at)}, {"formalAcceptance", false}, {"merge", false}});
+	if (!a.run.empty()) row["run"] = a.run;
+	if (a.judged_at != 0) row.update({{"report", a.report}, {"judgedAt", format_time(a.judged_at)}});
+	return row;
+}
+
 //候補ごとの今の回。始めたり答えたりはしない
 Json gates(Runtime& runtime, const Person& person) {
 	Json out = Json::array();
 	for (const auto& a : runtime.gates()->latest()) {
 		if (!may(runtime, person, kOperatorRole, a.project)) continue;
-		Json row = a.fixed;
-		row.update({{"id", a.id}, {"number", a.number}, {"project", a.project}, {"candidate", a.candidate}, {"pin", a.pin}, {"sequence", a.sequence}, {"lastEvent", a.event},
-			{"changed", a.changed}, {"replaced", a.replaced}, {"testStatus", a.status}, {"verdicts", a.verdicts}, {"checks", a.policy.at("checks")},
-			{"receiptStep", a.policy.at("destination").at("receiptStep")}, {"acceptedAt", format_time(a.at)}, {"formalAcceptance", false}, {"merge", false}});
-		if (!a.run.empty()) row["run"] = a.run;
-		if (a.judged_at != 0) row.update({{"report", a.report}, {"judgedAt", format_time(a.judged_at)}});
-		out.push_back(std::move(row));
+		out.push_back(gate_row(a));
 	}
 	return {{"gates", std::move(out)}, {"viewer", {{"verified", person.verified}}}};
+}
+
+//必須の検査の通知を受ける口。出所を確かめた通知だけを、本人の operator が渡す。
+//受けただけでは始めない。始めるのは別の口で、どちらも人のいない起動にはならない
+Outcome gate_notify(Runtime& runtime, const Person& person, const Json& body) {
+	ObjectReader r(body, "body", {"project", "event"});
+	const auto project = r.id("project");
+	const Json* event = r.member("event");
+	if (!r.ok() || event == nullptr || !event->is_object()) return invalid(r.ok() ? ContractError{"body.event", "通知の本文が要る"} : *r.error());
+	if (!may(runtime, person, kOperatorRole, project)) return refuse(403, "forbidden", "このプロジェクトの必須の検査を受ける役割 (operator) が無い");
+	const auto accepted = runtime.gates()->accept(project, *event, person);
+	if (!accepted) return refused(accepted.error());
+	return Json{{"gate", gate_row(*accepted)}};
+}
+
+Outcome gate_start(Runtime& runtime, const Person& person, const std::string& attempt, const Json& body) {
+	ObjectReader r(body, "body", {"facts"});
+	const Json* facts = r.member("facts");
+	if (!r.ok() || facts == nullptr || !facts->is_object()) return invalid(r.ok() ? ContractError{"body.facts", "通知の外で確かめた値が要る"} : *r.error());
+	const auto started = runtime.gates()->start(attempt, *facts, person);
+	if (!started) return refused(started.error());
+	return Json{{"gate", gate_row(*started)}};
 }
 
 } // namespace
@@ -232,6 +259,10 @@ std::function<Outcome(Runtime&, const Person&, const Json&)> workflow_operation(
 	if (runtime.workflows() == nullptr || path.empty() || path[0] != kRoot) return {};
 	if (path.size() == 1) return save;
 	if (path.size() == 2 && path[1] == "check") return check;
+	if (path.size() == 2 && path[1] == "gates") return gate_notify;
+	if (path.size() == 4 && path[1] == "gates" && path[3] == "start") {
+		return [attempt = std::string(path[2])](Runtime& runtime, const Person& person, const Json& body) { return gate_start(runtime, person, attempt, body); };
+	}
 	if (path.size() != 3 || (path[2] != "activate" && path[2] != "stop")) return {};
 	return [uid = std::string(path[1]), activates = path[2] == "activate"](Runtime& runtime, const Person& person, const Json& body) { return change(runtime, person, uid, activates, body); };
 }

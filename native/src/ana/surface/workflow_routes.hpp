@@ -8,6 +8,9 @@
 //         POST /v1/ana/workflows                     新しい版として保存する (動かし始めない)
 //         POST /v1/ana/workflows/:uid/activate       {rev, digest} この版を動かしてよいことにする
 //         POST /v1/ana/workflows/:uid/stop           新しい run を受けない
+//         GET  /v1/ana/workflows/gates               必須の検査の今の回 (operator)
+//         POST /v1/ana/workflows/gates               {project, event} 検査の通知を受ける (operator 本人。受けただけでは始めない)
+//         POST /v1/ana/workflows/gates/:attempt/start {facts} 検査を始める (operator 本人。もう始めていれば同じ run)
 // 権限は 4 つに分かれる: 保存は workflow-editor、動かす版を決める・止めるのは workflow-publisher、始めるのは operator (POST /v1/ana/runs)、
 // 判断に答えるのは、その段に書いた役割。1 人に全部を渡すかは、設定の roles が決める。
 #pragma once

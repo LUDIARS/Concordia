@@ -70,17 +70,19 @@ Gen5 の Actio `78e07513` (`f69c01a2-02e0-4969-83c3-88e8d7d296f1`) で、Cc が�
   `last_observed_at` (送信元での最新の観測時刻)、`last_seq` を返す。時刻は Unix ミリ秒。
   同一イベントの再送は受信時刻を進めない。対象のイベントがまだ保存されていない出所は一覧に現れない。
 
-### Di・Pf・Terpsichore の送信契約 (draft)
+### 送信元の契約 (Cf・Di・Pf・Terpsichore・Actio)
 
 Actio `actio:cc82e65a-b908-4121-8884-03ae475f6096`。各サービスは自身が確定させた変更を、Cc 本体の
 loopback 受付口に JSON で送る。対象プロジェクトは変更そのものの `project_code` を使う。
-以下の `<id>` と `<change-id>` は送信元が保存した対象 ID と変更 ID を表す。
+現行の送信実装が積む形は次のとおり (2027-01-02 に各リポの main で再検証)。
 
-| 送信元 | `source` | `kind` | `target_key` | `event_key` |
-|---|---|---|---|---|
-| Discutere (Di) | `di` | `discussion-concluded` | `discussion/<id>` | `di:discussion-concluded:<id>:<change-id>` |
-| Praeforma (Pf) | `pf` | `spec-changed` | `spec/<id>` | `pf:spec-changed:<id>:<change-id>` |
-| Terpsichore | `terpsichore` | `sprint-decision` | `sprint/<id>` | `terpsichore:sprint-decision:<id>:<change-id>` |
+| 送信元 | `source` | `kind` | `target_key` | `event_key` | 実装 |
+|---|---|---|---|---|---|
+| Conflux (Cf) | `cf` | `comment` / `reply` / `ai-summary` / `rating` / `adoption` / `build` / `playtest` / `tide-closed` | `variant/<id>` (潮流だけ `tide/<id>`) | `cf:<kind 系統>:<記録ID>` | Cf `src/cc-management-feed/` (採否・ビルド・試遊・閉じた潮流を含む) |
+| Discutere (Di) | `di` | `improvement_proposal` (playtest-voices 由来) / `discussion-concluded` (一般の収束) | ゲーム ID / `discussion/<gap ID>` | `di:proposal:<gap ID>` / `di:discussion-concluded:<gap ID>:<収束時刻ms>` | Di `native/src/playtest/proposal_outbox.cpp` |
+| Praeforma (Pf) | `pf` | `spec-*` / `scene-*` / `domain-*` (created/updated/deleted) | `spec/<id>`、`scene/<id>`、`domain/<id>` | `pf:<entity>:<digest>` | Pf `native/src/pf/areas/a08_management/` と `server/src/lib/management-events*` |
+| Terpsichore | `terpsichore` | `sprint-decision` | `terpsichore:<記録ID>` | `terpsichore:sprint-decision:<記録ID>` | Actio `cpp/areas/plansupport/terpsichore/ledger_event.cpp` (判断の正本は Terpsichore、配送はホストの Actio) |
+| Actio (At) | `at` | `task-status` | `actio-task:<id>` | `at:task-status:<id>:<状態>:<時刻ms>` | Actio `cpp/areas/team/ledger.cpp` |
 
 - `event_key` は変更単位、`target_key` は同じ対象の変更間で固定する。いずれも 200 文字以内で英数字から始め、
   以降は英数字と `._:/#-` を使う。`summary` には変更の短い要約を 2000 文字以内で入れる。
@@ -89,8 +91,8 @@ loopback 受付口に JSON で送る。対象プロジェクトは変更その�
   (CC-MGMT-INV-06)。
 - 新規保存は HTTP 201、同じイベントの再送は 200。応答喪失や再試行可能な失敗では同じキーと内容で再送し、
   400・409 は送信データを確認する。必要なら `observed_at` に送信元で変更が確定した時刻を指定する。
-- 送信アダプターの配備と実イベントの確認は各送信元の作業。Cc の回帰テストは三つの形式を HTTP 受付から
-  `changes` と `context` まで扱う。
+- Cc の回帰テスト (`src/api/management.test.ts`) は上の全送信形式を HTTP 受付から `changes` まで扱う。
+  実配備先での実イベントの確認は各送信元の配備作業で、未実施の間はそう明示する。
 
 ## 契約 CC-MGMT-03 dots 向け API (Bearer トークン)
 
@@ -248,8 +250,9 @@ Cc が共有の遮断状態・設定・開始と結果の履歴を SQLite に保
 
 ## 未接続 (後続)
 
-- Cf → Cc の変更通知は Cf PR #2219 で配備済み (コメント・返信・AI 要約・評価)。採否・ビルド・試遊結果は未対応。
-- Di・Pf・Terpsichore での送信アダプターの実装・配備と実イベントの確認。
+- 送信アダプターの実装は Cf (採否・ビルド・試遊・閉じた潮流を含む)・Di・Pf・Terpsichore (Actio 経由) とも
+  main にある (上の送信元の契約)。残るのは各送信元の配備先での有効化 (送り先 URL・project_code の設定) と
+  実イベントの確認で、これは実配備作業。
 - dots から Cc への実接続 (接続済み PC での MCP 実行) の検証。公式資料上の前提: PC オンライン・ChatGPT アプリ起動中。
 
 ## 復旧

@@ -67,6 +67,29 @@ ServerResponse list(const LoopRouteDeps& deps, const ServerRequest& request, con
 	return private_json(loops::list_json(deps.snapshot(), wanted));
 }
 
+bool may_control(const ServerRequest& request, const RequestContext& context) {
+	//書く側の操作なので、読む権限 (client・assistant) では足りない。管理者か公開側でない手元だけ
+	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
+	return context.viewer.is_admin || local;
+}
+
+ServerResponse control(const LoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
+	if (!deps.control) return error_response(503, "loops_control_unavailable");
+	if (!may_control(request, context)) return error_response(403, "control_not_allowed");
+	if (is_read(request)) return private_json(deps.control("state"));
+	if (request.method != "POST") return error_response(405, "method_not_allowed");
+	std::string action;
+	try {
+		const auto body = lapilli::json::parse(request.body);
+		if (!body.is_object() || !body.contains("action") || !body.at("action").is_string()) return error_response(400, "invalid_action");
+		action = body.at("action").get<std::string>();
+	} catch (const std::exception&) {
+		return error_response(400, "invalid_action");
+	}
+	if (action != "pause" && action != "resume" && action != "advance") return error_response(400, "invalid_action");
+	return private_json(deps.control(action));
+}
+
 ServerResponse show(const LoopRouteDeps& deps, const ServerRequest& request, const RequestContext& context, const std::vector<std::string>& parts) {
 	const auto* workflow = parts.size() == 2 ? loops::find_workflow(parts[0]) : nullptr;
 	if (workflow == nullptr || !workflow->loops) return error_response(404, "not_found");
@@ -84,6 +107,7 @@ std::optional<ServerResponse> handle_loops(const LoopRouteDeps& deps, const Serv
 	const auto rest = path_below(request.path, kRoot);
 	if (!screen && !rest) return std::nullopt;
 	if (!deps.snapshot) return screen ? std::nullopt : std::optional(error_response(503, "loops_unavailable"));
+	if (!screen && *rest == "control") return control(deps, request, context);
 	if (!is_read(request)) return error_response(405, "method_not_allowed");
 	if (screen) return page();
 	return rest->empty() ? list(deps, request, context) : show(deps, request, context, path_segments(*rest));

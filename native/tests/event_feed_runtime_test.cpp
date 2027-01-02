@@ -88,13 +88,18 @@ struct World {
 
 } // namespace
 
-LAPILLI_TEST("旗が切なら何も作らない。値の誤りと、DB の無い入りは止める") {
+LAPILLI_TEST("既定で入る。0 で切り、DB が無ければ未設定は静かに切り、明示 1 は止める") {
 	using Values = std::map<std::string, std::string, std::less<>>;
-	const auto read = [](Values values) { return app::read_event_feed_options(config::MapEnv(std::move(values))); };
-	LAPILLI_CHECK(!read({}));
-	LAPILLI_CHECK(!read({{"CONCORDIA_EVENT_FEED_RETENTION_DAYS", "5"}}));
+	const auto read = [](Values values, bool db = true) { return app::read_event_feed_options(config::MapEnv(std::move(values)), db); };
+	//項目11: 未設定 + DB あり = 入る。未設定 + DB 無し = 静かに切る。明示 1 + DB 無し = 止める
+	LAPILLI_CHECK_EQ(read({})->keep_days, 30);
+	LAPILLI_CHECK(!read({}, false));
+	LAPILLI_CHECK_THROWS(read({{"CONCORDIA_EVENT_FEED", "1"}}, false));
+	LAPILLI_CHECK(!read({{"CONCORDIA_EVENT_FEED", "0"}}));
+	LAPILLI_CHECK(!read({{"CONCORDIA_EVENT_FEED", "0"}, {"CONCORDIA_EVENT_FEED_RETENTION_DAYS", "5"}}));
+	LAPILLI_CHECK_THROWS(read({{"CONCORDIA_EVENT_FEED", "yes"}}));
 	LAPILLI_CHECK_EQ(read({{"CONCORDIA_EVENT_FEED", "1"}})->keep_days, 30);
-	LAPILLI_CHECK_EQ(read({{"CONCORDIA_EVENT_FEED", "1"}, {"CONCORDIA_EVENT_FEED_RETENTION_DAYS", "7"}})->keep_days, 7);
+	LAPILLI_CHECK_EQ(read({{"CONCORDIA_EVENT_FEED_RETENTION_DAYS", "7"}})->keep_days, 7);
 	for (const char* bad : {"0", "3651", "x", "-1"}) LAPILLI_CHECK_THROWS(read({{"CONCORDIA_EVENT_FEED", "1"}, {"CONCORDIA_EVENT_FEED_RETENTION_DAYS", bad}}));
 	app::EventFeedRuntimeDeps bare;
 	bare.now_ms = [] { return kNoon; };

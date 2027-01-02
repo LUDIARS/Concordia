@@ -1,5 +1,5 @@
 // Domain: runtime-orchestration
-// 出来事の一覧の組み立てと寿命 (spec/feature/event-feed.md)。旗は CONCORDIA_EVENT_FEED=1。
+// 出来事の一覧の組み立てと寿命 (spec/feature/event-feed.md)。旗 CONCORDIA_EVENT_FEED は既定で入り、"0" で切る (項目11)。
 //   - Cc の DB の台帳は 10 秒ごとに見て、ほかの接続の書き込みがあった時だけ読む。Hub の表も同じ糸で見る
 //   - Revisor と Excubitor は別の糸で 60 秒ごと。Revisor は、PR が変わった知らせでも読む
 //   - 走行は、拠点の報告が届いた時に、その糸で見る
@@ -24,8 +24,9 @@
 
 namespace concordia::app {
 
-//旗が切なら nullopt。値が誤りなら std::invalid_argument
-std::optional<event_feed::Ledger::Options> read_event_feed_options(const config::Env& env);
+//旗が切 ("0") なら nullopt。未設定は既定で入るが、DB が無ければ静かに nullopt (安全条件)。
+//明示 "1" で DB が無ければ std::runtime_error (運用者の指定を黙って落とさない)。値が誤りなら std::invalid_argument
+std::optional<event_feed::Ledger::Options> read_event_feed_options(const config::Env& env, bool db_available);
 
 struct EventFeedRuntimeDeps {
 	std::function<lapilli::sqlite::Database()> open_db;	//空なら std::runtime_error

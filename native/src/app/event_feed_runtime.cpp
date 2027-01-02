@@ -29,8 +29,12 @@ EventFeedRuntimeDeps checked(EventFeedRuntimeDeps deps) {
 
 } // namespace
 
-std::optional<event_feed::Ledger::Options> read_event_feed_options(const config::Env& env) {
-	if (!config::read_switch(env, "CONCORDIA_EVENT_FEED")) return std::nullopt;
+std::optional<event_feed::Ledger::Options> read_event_feed_options(const config::Env& env, bool db_available) {
+	if (!config::read_switch_default_on(env, "CONCORDIA_EVENT_FEED")) return std::nullopt;
+	if (!db_available) {
+		if (env.get("CONCORDIA_EVENT_FEED") == "1") throw std::runtime_error("CONCORDIA_EVENT_FEED=1 needs CONCORDIA_DB_PATH");
+		return std::nullopt;
+	}
 	event_feed::Ledger::Options out;
 	out.keep_days = read_days(env, "CONCORDIA_EVENT_FEED_RETENTION_DAYS", out.keep_days);
 	out.hook_keep_days = read_nexus_inbound_options(env).hook_log_days;

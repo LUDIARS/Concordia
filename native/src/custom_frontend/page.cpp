@@ -130,7 +130,11 @@ async function load() {
 	busy = true;
 	try {
 		const response = await fetch("/v1/admin/fronts");
-		if (!response.ok) throw new Error("読めませんでした (" + response.status + ")");
+		if (response.status === 403) {
+        say("ログイン済みです。登録情報を表示するには、別途 Cc の読み取り承認が必要です。");
+        return;
+    }
+    if (!response.ok) throw new Error("読めませんでした (" + response.status + ")");
 		data = await response.json();
 		//定義を開いて読んでいる間は、閉じてしまわないように置き換えない
 		if (!document.querySelector("#drafts details[open]")) show();

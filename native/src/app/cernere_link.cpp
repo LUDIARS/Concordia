@@ -21,6 +21,10 @@ std::unique_ptr<web_sso::CernereLink> open_cernere_link(const config::Env& env, 
 		web_sso::CernereLink::Options link;
 		link.place = {config.cernere_url, config.public_host, env.get("CONCORDIA_CERNERE_OWNER_ID").value_or("")};
 		link.now_ms = shared::now_ms;
+        if (const auto approval = env.get("CONCORDIA_CERNERE_SCREEN_APPROVAL")) {
+            try { link.screen_approval = lapilli::json::parse_strict(*approval, {{2048, 32, 3}}); }
+            catch (...) { throw std::runtime_error("Invalid Cernere screen approval"); }
+        }
 		link.log = [](const std::string& message) { std::cerr << "concordia: cernere link: " << message << "\n"; };
 		auto made = std::make_unique<web_sso::CernereLink>(lapilli::sqlite::Database::open(*path, options), shared::SecretBox(std::move(*key)), std::move(link));
 		std::cerr << "concordia: public host " << config.public_host << " is opened by the Cernere login ("

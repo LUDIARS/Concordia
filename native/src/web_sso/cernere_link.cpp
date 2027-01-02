@@ -2,6 +2,8 @@
 #include "web_sso/cernere_link.hpp"
 
 #include <lapilli/url.hpp>
+#include <lapilli/crypto.hpp>
+#include "web_sso/operator_identity.hpp"
 
 namespace concordia::web_sso {
 
@@ -18,10 +20,26 @@ std::string text_of(const Json& object, const char* key) {
 	return it != object.end() && it->is_string() ? it->get<std::string>() : "";
 }
 
+// A protected local decision about a single page. It conveys no API or admin privileges.
+OperatorTarget screen_target(const Json& a, const LinkPlace& place, std::int64_t now) {
+    const auto user = text_of(a, "userId"), issuer = text_of(a, "issuer");
+    const auto kind = text_of(a, "tenantKind"), tenant = text_of(a, "tenantId");
+    const auto origin = lapilli::url::parse(issuer);
+    if (!a.is_object() || a.size() != 7 || !origin || origin->origin() != issuer || origin->protocol != "https:" ||
+        user != place.owner_id || !operator_uuid(user) || text_of(a,"host") != place.public_host ||
+        text_of(a,"scope") != "cc:screen:fronts" || !a.contains("expiresAt") || !a.at("expiresAt").is_number_integer() ||
+        a.at("expiresAt").get<std::int64_t>() <= now || !operator_uuid(tenant) ||
+        !((kind == "personal" && tenant == user) || kind == "organization"))
+        throw CernereRejected("Missing or expired owner page approval");
+    return {issuer, user, "concordia-" + lapilli::crypto::sha256_hex(place.public_host).substr(0,10),
+            kind, tenant, kind == "organization" ? "owner" : ""};
+}
+
 } // namespace
 
 CernereLink::CernereLink(lapilli::sqlite::Database db, shared::SecretBox box, Options options) : store_(std::move(db), std::move(box)), options_(std::move(options)) {
-	if (!options_.fetch) options_.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::try_fetch(request); };
+	if (options_.screen_approval) (void)screen_target(*options_.screen_approval, options_.place, options_.now_ms()/1000);
+    if (!options_.fetch) options_.fetch = [](const lapilli::http::ClientRequest& request) { return lapilli::http::try_fetch(request); };
 	if (!options_.log) options_.log = [](const std::string&) {};
 	if (const auto kept = store_.load(options_.place)) use(*kept, open(*kept));
 }
@@ -33,7 +51,8 @@ std::shared_ptr<CernereProjectChannel> CernereLink::open(const LinkCredentials& 
 	channel.cernere_url = options_.place.cernere_url;
 	channel.client_id = credentials.client_id;
 	channel.client_secret = credentials.client_secret;
-	channel.timeout = options_.timeout;
+	channel.operator_connection = options_.screen_approval.has_value();
+    channel.timeout = options_.timeout;
 	channel.fetch = options_.fetch;
 	return std::make_shared<CernereProjectChannel>(std::move(channel));
 }
@@ -98,7 +117,8 @@ Json CernereLink::call(const std::string& method, const std::string& path, const
 }
 
 std::string CernereLink::login_url(const std::string& state, const std::string& code_challenge) {
-	std::string base, client_id;
+	if (options_.screen_approval) (void)screen_target(*options_.screen_approval, options_.place, options_.now_ms()/1000);
+    std::string base, client_id;
 	{
 		const std::lock_guard lock(mutex_);
 		if (options_.now_ms() < connect_url_until_) base = connect_url_;
@@ -109,8 +129,10 @@ std::string CernereLink::login_url(const std::string& state, const std::string& 
 		//人のブラウザを送る先。暗号化していない所へは送らない
 		const auto parsed = lapilli::url::parse(base);
 		if (!parsed || parsed->protocol != "https:" || !parsed->search.empty() || !parsed->hash.empty()) throw CernereUnavailable("Cernere answered no usable address for the login");
-		const std::lock_guard lock(mutex_);
-		connect_url_ = base;
+		if (options_.screen_approval && parsed->origin() != text_of(*options_.screen_approval,"issuer"))
+            throw CernereUnavailable("Unexpected login origin");
+        const std::lock_guard lock(mutex_);
+        connect_url_ = base;
 		connect_url_until_ = options_.now_ms() + kConnectUrlMs;
 	}
 	lapilli::url::QueryList query{{"service", "concordia"}, {"host", options_.place.public_host}, {"state", state}, {"code_challenge", code_challenge}};
@@ -130,7 +152,8 @@ LoginResult CernereLink::finish(const std::string& code, const std::string& veri
 	std::string login_code = code;
 	if (first) {
 		const std::lock_guard finish_lock(finish_mutex_);
-		store_.begin_exchange(options_.place);
+		if (options_.screen_approval) (void)screen_target(*options_.screen_approval, options_.place, options_.now_ms()/1000);
+        store_.begin_exchange(options_.place);
 		LinkCredentials credentials;
 		try {
 			credentials = redeem(code, verifier, login_code);
@@ -142,14 +165,14 @@ LoginResult CernereLink::finish(const std::string& code, const std::string& veri
 		auto next = open(credentials);
 		LoginResult result;
 		try {
-			result = entered(next->request("operator", "login", Json{{"code", login_code}, {"codeVerifier", verifier}}), credentials.project_key);
+			result = entered(next->request("operator", "login", Json{{"code", login_code}, {"codeVerifier", verifier}}), credentials.project_key, next);
 			if (result.session.user_id != options_.place.owner_id) throw CernereRejected("Cernere login is not the link owner");
 			credentials.linked_by = result.session.user_id;
 			credentials = store_.save(options_.place, std::move(credentials), options_.now_ms());
 		} catch (const CernereRejected&) {
 			// A definite reply to both requests, not a lost commit response.
 			next->close();
-			store_.definitely_refused();
+            if (!options_.screen_approval) store_.definitely_refused();
 			throw;
 		} catch (const std::exception&) {
 			next->close();
@@ -170,13 +193,32 @@ LoginResult CernereLink::finish(const std::string& code, const std::string& veri
 		}
 		return result;
 	}
-	return entered(ask("login", Json{{"code", login_code}, {"codeVerifier", verifier}}), project_key());
+	if (options_.screen_approval) {
+        const std::lock_guard finish_lock(finish_mutex_);
+        auto kept = store_.load(options_.place);
+        if (!linked_ || !kept) throw CernereRejected("Missing owner link");
+        auto next = open(*kept);
+        auto result = entered(next->request("operator", "login", Json{{"code", login_code}, {"codeVerifier", verifier}}),
+                              kept->project_key, next);
+        use(*kept, std::move(next));
+        return result;
+    }
+    return entered(ask("login", Json{{"code", login_code}, {"codeVerifier", verifier}}), project_key(), nullptr);
 }
 
-LoginResult CernereLink::entered(const Json& result, const std::string& project_key) {
+LoginResult CernereLink::entered(const Json& result, const std::string& project_key, const std::shared_ptr<CernereProjectChannel>& used) {
 	const auto token = text_of(result, "operatorToken");
 	if (token.empty()) throw CernereRejected("Cernere returned no operator token");
-	return {token, session_of(result.contains("session") ? result.at("session") : Json(), project_key)};
+	if (options_.screen_approval) {
+        if (!used || !result.contains("session")) throw CernereRejected("Missing scoped session");
+        const auto& login = result.at("session");
+        const auto current = used->request("operator", "verify", Json{{"operatorToken", token}});
+        auto session = check_screen(login, current, project_key);
+        const std::lock_guard lock(mutex_);
+        screen_ = ScreenSession{lapilli::crypto::random_hex(32), token, login, used};
+        return {screen_->cookie, std::move(session)};
+    }
+    return {token, session_of(result.contains("session") ? result.at("session") : Json(), project_key)};
 }
 
 EnterpriseSession CernereLink::session_of(const Json& value, const std::string& project_key) {
@@ -198,7 +240,38 @@ EnterpriseSession CernereLink::session_of(const Json& value, const std::string& 
 
 LoginResult CernereLink::login(const std::string&) { throw CernereRejected("this Concordia is opened by the Cernere login"); }
 
-EnterpriseSession CernereLink::verify(const std::string& token) { return session_of(ask("verify", Json{{"operatorToken", token}}), project_key()); }
+EnterpriseSession CernereLink::check_screen(const Json& login, const Json& current, const std::string& project) const {
+    const auto now = options_.now_ms()/1000;
+    const auto target = screen_target(*options_.screen_approval, options_.place, now);
+    if (target.project != project || !matches_operator(target, login, current, now))
+        throw CernereRejected("Operator does not match approved owner");
+    const auto end = std::min(login.at("expiresAt").get<std::int64_t>(), options_.screen_approval->at("expiresAt").get<std::int64_t>());
+    return {target.user, target.project, target.tenant, "cc:screen:fronts", static_cast<double>(end)};
+}
+
+EnterpriseSession CernereLink::verify(const std::string& token) {
+    if (!options_.screen_approval) return session_of(ask("verify", Json{{"operatorToken", token}}), project_key());
+    const auto used = channel();
+    const auto read = [&]() {
+        const std::lock_guard lock(mutex_);
+        if (!linked_ || channel_ != used || !screen_ || used != screen_->channel.lock() ||
+            !lapilli::crypto::constant_time_equal(token, screen_->cookie))
+            throw CernereRejected("Page session ended");
+        return *screen_;
+    };
+    const auto active = read();
+    try {
+        const auto current = used->request("operator", "verify", Json{{"operatorToken",active.token}});
+        auto session = check_screen(active.login, current, project_key());
+        if (!is_linker(session.user_id)) throw CernereRejected("Owner changed");
+        (void)read();
+        return session;
+    } catch (...) {
+        const std::lock_guard lock(mutex_);
+        if (screen_ && used == screen_->channel.lock()) screen_.reset();
+        throw;
+    }
+}
 
 void CernereLink::when_linked(std::function<void()> start) {
 	const std::lock_guard lock(start_mutex_);
@@ -216,7 +289,8 @@ void CernereLink::close() {
 	std::shared_ptr<CernereProjectChannel> last;
 	{
 		const std::lock_guard lock(mutex_);
-		last = channel_;
+		screen_.reset();
+        last = channel_;
 	}
 	if (last) last->close();
 }

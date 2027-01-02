@@ -65,12 +65,22 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (deps.access.origin(header(c)) === "public") {
       const decision = deps.access.authorizePublic(header(c));
       if (!decision.allowed) {
-        // 鍵の値は出さない。 理由 (unset / unreadable / missing / mismatch) だけ残す。
+        // 鍵の値は出さない。 理由 (unset / unreadable / missing / mismatch / bound_required) だけ残す。
         deps.log?.warn({ method: c.req.method, path: c.req.path, reason: decision.reason }, "agent-instructions public request rejected by intake key");
         return fail(c, 401, TOKEN_REQUIRED);
       }
+      // 宛先別鍵の束縛先 (CC-INST-INV-13)。共用鍵・loopback は null で、名乗りチェックをしない。
+      c.set("instructionBoundAgent" as never, decision.boundAgent as never);
     }
     await next();
+  };
+  /** 宛先別鍵で入った要求が、束縛先と違う agent を名乗っていないか。違えば 403。 */
+  const boundRefusal = (c: Context, claimedAgent: string | undefined): Response | null => {
+    const bound = c.get("instructionBoundAgent" as never) as string | null | undefined;
+    if (!bound || claimedAgent === bound) return null;
+    deps.log?.warn({ method: c.req.method, path: c.req.path, boundAgent: bound, claimedAgent: claimedAgent ?? null },
+      "agent-instructions public request claimed an agent outside its bound key");
+    return fail(c, 403, { code: "agent_bound_key_mismatch", message: "この鍵は別の宛先専用です。宛先ごとの鍵を使ってください" });
   };
   /** 公開経由を鍵に関係なく拒否する (登録・状態確認)。 */
   const localOnly: MiddlewareHandler = async (c, next) => {
@@ -92,6 +102,20 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!read.ok) return fail(c, 400, NOT_JSON);
     const parsed = parseRegister(read.body);
     if (!parsed.ok) return fail(c, 400, parsed.error);
+    // 冪等キー (CC-INST-INV-14)。応答喪失時の再送で指令を増やさない。
+    const idempotencyKey = c.req.header("idempotency-key")?.trim();
+    if (idempotencyKey !== undefined && idempotencyKey !== "") {
+      if (idempotencyKey.length > 200 || /[\u0000-\u001F\u007F]/.test(idempotencyKey)) {
+        return fail(c, 400, { code: "invalid_idempotency_key", message: "Idempotency-Key は制御文字なし 200 文字以内にしてください" });
+      }
+      const outcome = await deps.service.registerIdempotent(parsed.value, idempotencyKey);
+      if (outcome.kind === "conflict") {
+        return fail(c, 409, { code: "idempotency_conflict", message: "同じ Idempotency-Key で内容の違う指令が既に登録されています。キーを変えるか、既存の指令を確かめてください" });
+      }
+      const duplicate = outcome.kind === "duplicate";
+      if (!duplicate) deps.log?.info({ id: outcome.result.id, agent: parsed.value.agent, type: parsed.value.type }, "agent instruction registered");
+      return c.json({ duplicate, data: { instruction: outcome.result } }, duplicate ? 200 : 201);
+    }
     const instruction = await deps.service.register(parsed.value);
     deps.log?.info({ id: instruction.id, agent: parsed.value.agent, type: parsed.value.type }, "agent instruction registered");
     return c.json({ data: { instruction } }, 201);
@@ -100,6 +124,8 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
   app.get("/", guard, async (c) => {
     const parsed = parsePollQuery((name) => c.req.query(name));
     if (!parsed.ok) return fail(c, 400, parsed.error);
+    const refused = boundRefusal(c, parsed.value.agent);
+    if (refused) return refused;
     const instructions = await deps.service.poll(parsed.value.agent, parsed.value.status, parsed.value.limit);
     return c.json({ data: { instructions } }, 200);
   });
@@ -108,6 +134,11 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!deps.deskIntake) return fail(c, 404, NOT_FOUND);
     const read = await readJson(c);
     if (!read.ok) return fail(c, 400, NOT_JSON);
+    const claimed = read.body && typeof read.body === "object"
+      ? ((read.body as Record<string, unknown>).issuer ?? (read.body as Record<string, unknown>).agent ?? "dots")
+      : undefined;
+    const refused = boundRefusal(c, typeof claimed === "string" ? claimed : undefined);
+    if (refused) return refused;
     const outcome = await deps.deskIntake(read.body, deps.access.origin(header(c)) === "public");
     return c.json(outcome.body, outcome.status);
   });
@@ -119,6 +150,8 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!read.ok) return fail(c, 400, NOT_JSON);
     const parsed = parseAck(read.body);
     if (!parsed.ok) return fail(c, 400, parsed.error);
+    const refused = boundRefusal(c, parsed.value.agent) ?? boundRefusal(c, id.split(":")[1]);
+    if (refused) return refused;
     const outcome = await deps.service.ack(id, parsed.value.agent);
     if (outcome.kind === "not_found") return fail(c, 404, NOT_FOUND);
     if (outcome.kind === "conflict") {
@@ -136,6 +169,8 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!read.ok) return fail(c, 400, NOT_JSON);
     const parsed = parseResult(read.body);
     if (!parsed.ok) return fail(c, 400, parsed.error);
+    const refused = boundRefusal(c, parsed.value.agent) ?? boundRefusal(c, id.split(":")[1]);
+    if (refused) return refused;
     const outcome = await deps.service.recordResult(id, parsed.value);
     if (outcome.kind === "not_found") return fail(c, 404, NOT_FOUND);
     if (outcome.kind === "conflict") {

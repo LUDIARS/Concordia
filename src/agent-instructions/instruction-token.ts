@@ -71,3 +71,65 @@ export function readInstructionIntakeToken(read: () => string | null): Instructi
   }
   return value === null || value === "" ? { kind: "unset" } : { kind: "set", value };
 }
+
+/**
+ * 宛先別鍵 (CC-INST-INV-13)。共用鍵 1 本では、鍵を持つ者が `agent` を名乗るだけで
+ * 他の宛先の指令を読めてしまう。宛先ごとに別の鍵を設定すると、その鍵は
+ * 束縛された宛先の poll / ack / result / desk-requests にしか使えない。
+ *
+ * 移行 (後方互換): 共用鍵 (`agent_instructions.intake_token`) は従来どおり全宛先で通る。
+ * 宛先別鍵を配り終えたら共用鍵を消すか、`agent_instructions.require_bound_token` を
+ * 有効にして共用鍵を拒否する。どちらもしていない間は束縛は任意 (opt-in)。
+ */
+export function instructionIntakeTokenSettingForAgent(agent: string): string {
+  return `agent_instructions.intake_token.${agent}`;
+}
+
+/** 共用鍵を拒否し、宛先別鍵だけを受ける設定キー (schema_meta、"1" で有効)。 */
+export const INSTRUCTION_REQUIRE_BOUND_TOKEN_SETTING = "agent_instructions.require_bound_token";
+
+export interface BoundInstructionToken {
+  agent: string;
+  token: InstructionIntakeToken;
+}
+
+export type BoundInstructionTokenDecision =
+  | { allowed: true; boundAgent: string | null }
+  | { allowed: false; reason: "unset" | "unreadable" | "missing" | "mismatch" | "bound_required" };
+
+/**
+ * 提示された鍵を、宛先別鍵 (束縛あり) → 共用鍵 (束縛なし) の順で判定する。
+ * 候補は全て定数時間比較し、一致した宛先を返す。呼び出し側は名乗った agent と
+ * boundAgent が一致しない要求を拒否すること (boundAgent が null の共用鍵は移行期のみ)。
+ */
+export function decideBoundInstructionToken(
+  presented: string | undefined,
+  bound: readonly BoundInstructionToken[],
+  legacy: InstructionIntakeToken,
+  requireBound: boolean,
+): BoundInstructionTokenDecision {
+  if (presented === undefined || presented === "") return { allowed: false, reason: "missing" };
+  const presentedHash = sha256(presented);
+  let anySet = false;
+  let anyUnreadable = false;
+  for (const candidate of bound) {
+    if (candidate.token.kind === "unreadable") { anyUnreadable = true; continue; }
+    if (candidate.token.kind !== "set") continue;
+    anySet = true;
+    if (timingSafeEqual(presentedHash, sha256(candidate.token.value))) {
+      return { allowed: true, boundAgent: candidate.agent };
+    }
+  }
+  if (legacy.kind === "set") {
+    anySet = true;
+    if (timingSafeEqual(presentedHash, sha256(legacy.value))) {
+      return requireBound
+        ? { allowed: false, reason: "bound_required" }
+        : { allowed: true, boundAgent: null };
+    }
+  } else if (legacy.kind === "unreadable") {
+    anyUnreadable = true;
+  }
+  if (!anySet) return { allowed: false, reason: anyUnreadable ? "unreadable" : "unset" };
+  return { allowed: false, reason: "mismatch" };
+}

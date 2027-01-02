@@ -296,3 +296,62 @@ describe("宛先 5 種 (dots / duet / muse / grok / gemini、鍵は共用、宛�
     expect((await json("POST", `/v1/instructions/${dots}/result`, { agent: "dots", status: "done", summary: "x" }, tunnel(KEY))).status).toBe(202);
   });
 });
+
+describe("idempotency key and bound per-agent keys (CC-INST-INV-13 / INV-14)", () => {
+  it("register with Idempotency-Key is safe to resend; a different payload with the same key conflicts", async () => {
+    const { json, get } = setup();
+    const headers = { host: "127.0.0.1:11111", "idempotency-key": "req-20270102-1" };
+    const first = await json("POST", "/v1/instructions", instruction, headers);
+    expect(first.status).toBe(201);
+    const firstBody = await first.json() as { duplicate: boolean; data: { instruction: { id: string; dedupeKey: string } } };
+    expect(firstBody.duplicate).toBe(false);
+    expect(firstBody.data.instruction.dedupeKey).toMatch(/^idem:[0-9a-f]{64}$/);
+
+    const resent = await json("POST", "/v1/instructions", instruction, headers);
+    expect(resent.status).toBe(200);
+    const resentBody = await resent.json() as { duplicate: boolean; data: { instruction: { id: string } } };
+    expect(resentBody.duplicate).toBe(true);
+    expect(resentBody.data.instruction.id).toBe(firstBody.data.instruction.id);
+
+    const conflict = await json("POST", "/v1/instructions", { ...instruction, title: "別の件名" }, headers);
+    expect(conflict.status).toBe(409);
+
+    const polled = await get("/v1/instructions?agent=muse");
+    const { data } = await polled.json() as { data: { instructions: unknown[] } };
+    expect(data.instructions).toHaveLength(1);
+  });
+
+  it("a bound per-agent key cannot claim another agent on poll / ack", async () => {
+    const db = makeTestDb();
+    const service = new InstructionService({ store: new SqliteAgentInstructionStore(testDbPort(db)) });
+    const museKey = "m".repeat(40);
+    const app = new Hono();
+    registerAgentInstructionsRoute(app, {
+      service,
+      access: createInstructionAccessGate({
+        publicHost: HOST,
+        readToken: () => readInstructionIntakeToken(() => KEY),
+        readBoundTokens: () => [{ agent: "muse", token: readInstructionIntakeToken(() => museKey) }],
+        readRequireBound: () => true,
+      }),
+    });
+    const local = { host: "127.0.0.1:11111", "content-type": "application/json" };
+    const created = await app.request("/v1/instructions", { method: "POST", headers: local, body: JSON.stringify(instruction) });
+    const { data } = await created.json() as { data: { instruction: { id: string } } };
+    const tunnel = { host: HOST, "cf-ray": "x", "x-excubitor-token": museKey };
+    expect((await app.request("/v1/instructions?agent=muse", { headers: tunnel })).status).toBe(200);
+    expect((await app.request("/v1/instructions?agent=dots", { headers: tunnel })).status).toBe(403);
+    // 共用鍵は require_bound 有効時は拒否される。
+    expect((await app.request("/v1/instructions?agent=muse", {
+      headers: { host: HOST, "cf-ray": "x", "x-excubitor-token": KEY },
+    })).status).toBe(401);
+    const ackWrong = await app.request(`/v1/instructions/${data.instruction.id}/ack`, {
+      method: "POST", headers: { ...tunnel, "content-type": "application/json" }, body: JSON.stringify({ agent: "dots" }),
+    });
+    expect(ackWrong.status).toBe(403);
+    const ackRight = await app.request(`/v1/instructions/${data.instruction.id}/ack`, {
+      method: "POST", headers: { ...tunnel, "content-type": "application/json" }, body: JSON.stringify({ agent: "muse" }),
+    });
+    expect(ackRight.status).toBe(202);
+  });
+});

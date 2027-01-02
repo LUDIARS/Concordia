@@ -41,6 +41,14 @@ http::InstructionRouteDeps CronRuntime::instruction_routes() {
 	out.token = [config = deps_.config]() -> std::optional<std::string> {
 		return config ? config->snapshot().get(settings::SettingStore::Meta, "agent_instructions.intake_token") : std::nullopt;
 	};
+	out.token_for_agent = [config = deps_.config](const std::string& agent) -> std::optional<std::string> {
+		return config ? config->snapshot().get(settings::SettingStore::Meta, "agent_instructions.intake_token." + agent) : std::nullopt;
+	};
+	out.require_bound = [config = deps_.config]() {
+		if (!config) return false;
+		const auto raw = config->snapshot().get(settings::SettingStore::Meta, "agent_instructions.require_bound_token");
+		return raw && (*raw == "1" || *raw == "true");
+	};
 	out.log = deps_.log;
 	return out;
 }

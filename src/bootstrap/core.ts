@@ -413,7 +413,6 @@ import { readLineChannelSecrets, readServiceRelayToken } from "../line-webhook/c
 import { readPushEnabled, readPushTokenHash } from "../line-webhook/push-token.js";
 import { SqliteLineTalkLinkStore } from "../line-webhook/talk-links.js";
 import { createAgentInstructionsRuntime } from "../agent-instructions/runtime.js";
-import { INSTRUCTION_INTAKE_TOKEN_SETTING } from "../agent-instructions/instruction-token.js";
 import { createDiscordChatRelayFromStore } from "../discord-chat-relay/runtime.js";
 import { attachWsServer } from "../api/ws.js";
 import { wsReceivers } from "../api/ws-receivers.js";
@@ -2116,8 +2115,9 @@ export async function startBackend(): Promise<BackendHandle> {
   // 外部エージェント (Muse) 向けの指令ブリッジ (spec/feature/agent-instructions-bridge.md)。
   // 公開経由の鍵は設定 > 実行環境で人間が入れ、 schema_meta に secret-box で暗号化して置く (API は値を返さない)。
   // 要求ごとに読むので差し替えは再起動なしで効く。 復号できなければ throw → 全部断る。
-  // 鍵は全宛先 (muse / dots) で共用する (2026-11-23 neco 指示「鍵は1つでいい」)。
-  const agentInstructions = createAgentInstructionsRuntime(dbPort, process.env, () => adminState.store.get(INSTRUCTION_INTAKE_TOKEN_SETTING));
+  // 共用鍵は移行期の後方互換。宛先別鍵 (agent_instructions.intake_token.<agent>) を配り、
+  // require_bound_token を有効にすると共用鍵は拒否される (CC-INST-INV-13)。
+  const agentInstructions = createAgentInstructionsRuntime(dbPort, process.env, (key) => adminState.store.get(key));
   const logArchiveDir = process.env.CONCORDIA_LOG_ARCHIVE_DIR || join(dirname(dbPath), "log-archive");
   // 人の発言・プロンプトを含む保管庫の保存期間 (spec/data/log-retention.md §2)。期間の env が不正なら起動で止める。
   // チャンネルアーカイブの置き場は archiveStaleChannels (src/discord/session-channel.ts) の既定と同じ。

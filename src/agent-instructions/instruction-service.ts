@@ -6,6 +6,7 @@
  * @implements spec/feature/agent-instructions-bridge.md — use case
  */
 
+import { createHash } from "node:crypto";
 import type { AgentInstructionRow, AgentInstructionStore } from "../db/agent-instructions-repo.js";
 import type { DbQueryable } from "../db/port/types.js";
 import type { InstructionEvent } from "./instruction-events.js";
@@ -94,6 +95,12 @@ export interface InstructionServiceDeps {
   events?: (event: InstructionEvent) => void;
 }
 
+function withoutDedupeKey(params: unknown): Record<string, unknown> {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return {};
+  const { dedupe_key: _ignored, ...rest } = params as Record<string, unknown>;
+  return rest;
+}
+
 function parseJson(raw: string | null): unknown {
   if (raw === null) return null;
   try { return JSON.parse(raw); } catch { return null; }
@@ -120,6 +127,58 @@ export class InstructionService {
     // 出来事はトランザクションを閉じてから流す (受け手が DB を読んでもトランザクションの外になるように)。
     this.emit(inserted.event);
     return inserted.result;
+  }
+
+  /**
+   * 冪等キー付き登録 (CC-INST-INV-14)。同じキー・同じ内容の再送は最初の指令を返し
+   * (duplicate)、同じキーで内容が違う再送は conflict にする。応答を受け取れなかった
+   * 登録者が、GET で照合せずに安全に送り直せるようにするための口。
+   * キーは params.dedupe_key へ `idem:<sha256>` として確定するので、受け手の
+   * 二重実行防止 (CC-INST-INV-11) とも同じキーで揃う。呼び出し側が別の
+   * dedupe_key を params に入れていたら、どちらを正にするか曖昧なので conflict。
+   */
+  async registerIdempotent(
+    input: RegisterInput,
+    idempotencyKey: string,
+  ): Promise<
+    | { kind: "registered" | "duplicate"; result: RegisterResult & { status: InstructionStatus } }
+    | { kind: "conflict"; id: string }
+  > {
+    const dedupeKey = `idem:${createHash("sha256").update(idempotencyKey, "utf8").digest("hex")}`;
+    const given = input.params.dedupe_key;
+    if (typeof given === "string" && given.trim() !== "" && given !== dedupeKey) {
+      const existing = await this.deps.store.findByDedupeKey(dedupeKey);
+      return { kind: "conflict", id: existing?.id ?? "" };
+    }
+    const normalized: RegisterInput = { ...input, params: { ...input.params, dedupe_key: dedupeKey } };
+    const outcome = await this.deps.store.withTransaction(async (store) => {
+      const existing = await store.findByDedupeKey(dedupeKey);
+      if (existing) {
+        const samePayload = existing.agent === normalized.agent
+          && existing.type === normalized.type
+          && existing.title === normalized.title
+          && existing.body === normalized.body
+          && canonicalJson(withoutDedupeKey(parseJson(existing.params))) === canonicalJson(withoutDedupeKey(normalized.params));
+        if (!samePayload) return { kind: "conflict" as const, id: existing.id, event: null };
+        return {
+          kind: "duplicate" as const,
+          result: {
+            id: existing.id, status: existing.status, createdAt: existing.created_at, dedupeKey,
+          },
+          event: null,
+        };
+      }
+      const inserted = await this.insertNew(store, normalized);
+      return {
+        kind: "registered" as const,
+        result: { ...inserted.result, status: "pending" as const },
+        event: inserted.event,
+      };
+    });
+    if (outcome.event) this.emit(outcome.event);
+    return outcome.kind === "conflict"
+      ? { kind: "conflict", id: outcome.id }
+      : { kind: outcome.kind, result: outcome.result };
   }
 
   /**

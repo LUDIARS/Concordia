@@ -25,8 +25,8 @@ describe("instruction access gate (CC-INST-INV-06 / INV-07)", () => {
 
   it("authorizes public requests only with the x-excubitor-token intake key", () => {
     const gate = createInstructionAccessGate({ publicHost: null, readToken: withKey() });
-    expect(gate.authorizePublic(headers({ "x-excubitor-token": KEY }))).toEqual({ allowed: true });
-    expect(gate.authorizePublic(headers({ "x-excubitor-token": ` ${KEY} ` }))).toEqual({ allowed: true });
+    expect(gate.authorizePublic(headers({ "x-excubitor-token": KEY }))).toEqual({ allowed: true, boundAgent: null });
+    expect(gate.authorizePublic(headers({ "x-excubitor-token": ` ${KEY} ` }))).toEqual({ allowed: true, boundAgent: null });
     expect(gate.authorizePublic(headers({ "x-excubitor-token": "other" }))).toEqual({ allowed: false, reason: "mismatch" });
     expect(gate.authorizePublic(headers({ "cf-access-jwt-assertion": "a.b.c" }))).toEqual({ allowed: false, reason: "missing" });
     expect(createInstructionAccessGate({ publicHost: null, readToken: withKey({ kind: "unset" }) })
@@ -36,12 +36,12 @@ describe("instruction access gate (CC-INST-INV-06 / INV-07)", () => {
   it("accepts the same key through Authorization when x-excubitor-token is absent", () => {
     const json = '{"cf-access-client-id":"id.access","cf-access-client-secret":"0123456789abcdef0123456789abcdef"}';
     const gate = createInstructionAccessGate({ publicHost: null, readToken: withKey({ kind: "set", value: json }) });
-    expect(gate.authorizePublic(headers({ authorization: json }))).toEqual({ allowed: true });
+    expect(gate.authorizePublic(headers({ authorization: json }))).toEqual({ allowed: true, boundAgent: null });
     expect(gate.authorizePublic(headers({ authorization: `Bearer ${json}` }))).toEqual({ allowed: false, reason: "mismatch" });
     expect(gate.authorizePublic(headers({ authorization: "other" }))).toEqual({ allowed: false, reason: "mismatch" });
     // x-excubitor-token があればそれだけで判定する (Authorization が一致していても通さない)。
     expect(gate.authorizePublic(headers({ "x-excubitor-token": "other", authorization: json }))).toEqual({ allowed: false, reason: "mismatch" });
-    expect(gate.authorizePublic(headers({ "x-excubitor-token": json, authorization: "other" }))).toEqual({ allowed: true });
+    expect(gate.authorizePublic(headers({ "x-excubitor-token": json, authorization: "other" }))).toEqual({ allowed: true, boundAgent: null });
     expect(gate.authorizePublic(headers({}))).toEqual({ allowed: false, reason: "missing" });
     expect(createInstructionAccessGate({ publicHost: null, readToken: withKey({ kind: "unset" }) })
       .authorizePublic(headers({ authorization: json }))).toEqual({ allowed: false, reason: "unset" });
@@ -62,5 +62,36 @@ describe("instruction access config", () => {
     const badHost = readInstructionAccessConfig({ CONCORDIA_INSTRUCTIONS_PUBLIC_HOST: "https://cc-home.ai-run-do.com/" });
     expect(badHost.publicHost).toBeNull();
     expect(badHost.problem).toContain("ホスト名");
+  });
+});
+
+describe("bound per-agent keys (CC-INST-INV-13)", () => {
+  const MUSE_KEY = "m".repeat(32);
+  const DOTS_KEY = "d".repeat(32);
+  const gate = (requireBound = false) => createInstructionAccessGate({
+    publicHost: null,
+    readToken: withKey(),
+    readBoundTokens: () => [
+      { agent: "muse", token: { kind: "set", value: MUSE_KEY } },
+      { agent: "dots", token: { kind: "set", value: DOTS_KEY } },
+      { agent: "grok", token: { kind: "unset" } },
+    ],
+    readRequireBound: () => requireBound,
+  });
+
+  it("binds a per-agent key to its agent and keeps the legacy key unbound during migration", () => {
+    expect(gate().authorizePublic(headers({ "x-excubitor-token": MUSE_KEY })))
+      .toEqual({ allowed: true, boundAgent: "muse" });
+    expect(gate().authorizePublic(headers({ "x-excubitor-token": DOTS_KEY })))
+      .toEqual({ allowed: true, boundAgent: "dots" });
+    expect(gate().authorizePublic(headers({ "x-excubitor-token": KEY })))
+      .toEqual({ allowed: true, boundAgent: null });
+  });
+
+  it("rejects the legacy shared key once bound keys are required", () => {
+    expect(gate(true).authorizePublic(headers({ "x-excubitor-token": KEY })))
+      .toEqual({ allowed: false, reason: "bound_required" });
+    expect(gate(true).authorizePublic(headers({ "x-excubitor-token": MUSE_KEY })))
+      .toEqual({ allowed: true, boundAgent: "muse" });
   });
 });

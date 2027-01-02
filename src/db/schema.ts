@@ -48,8 +48,9 @@ import { ownerTicketsMigration } from "./owner-tickets-migration.js";
 import { launchProposalsMigration } from "./launch-proposals-migration.js";
 import { ownerWidgetEntryMigration } from "./owner-widget-entry-migration.js";
 import { launchProposalsSiteTargetMigration } from "./launch-proposals-site-target-migration.js";
+import { federationPreservationMigration } from "./federation-preservation-migration.js";
 
-export const SCHEMA_VERSION = 190;
+export const SCHEMA_VERSION = 192;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3988,6 +3989,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   launchProposalsMigration,
   ownerWidgetEntryMigration,
   launchProposalsSiteTargetMigration,
+  federationPreservationMigration,
 ];
 
 /**

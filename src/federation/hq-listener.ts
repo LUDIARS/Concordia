@@ -19,6 +19,7 @@ import { reportError } from "../errors.js";
 import { createChildLogger } from "../shared/logger.js";
 import type { FederationSitesRepo } from "../db/federation-sites-repo.js";
 import type { FederationOutboxRepo } from "../db/federation-outbox-repo.js";
+import type { FederationPreservationKind, FederationPreservationRepo } from "../db/federation-preservation-repo.js";
 import type { FederationConnections } from "./hq-connections.js";
 import {
   parseFederationFrame,
@@ -78,6 +79,12 @@ export interface FederationListenerDeps {
   port: number;
   sites: FederationSitesRepo;
   outbox: FederationOutboxRepo;
+  /**
+   * 受領台帳 (migration 192)。注入すると egress / mirror-open は同じ
+   * (site_id, kind, request_id) を 1 回だけ実行し、再送には保存した結果を
+   * 返す。実行中に落ちた依頼は再実行せず結果不明として返す。
+   */
+  receipts?: FederationPreservationRepo;
   connections: FederationConnections;
   /** welcome で名乗る本社バージョン (package.json version 等)。 */
   hqVersion: string;
@@ -222,6 +229,50 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
       log.warn({ siteId, err: (e as Error).message }, "federation direct frame send failed");
       return false;
     }
+  }
+
+  /**
+   * 依頼を台帳で 1 回だけ実行する。台帳が無ければ従来どおりそのまま実行。
+   * 結果不明 (executing のまま) と中身違い (conflict) は実行せず、その旨を
+   * 結果として返す。台帳自体が使えないときも実行しない (二重投稿より止める)。
+   */
+  async function executeOnce<T extends { ok: boolean; error?: string }>(
+    siteId: string,
+    kind: FederationPreservationKind,
+    requestId: string,
+    identityPayload: unknown,
+    execute: () => Promise<T>,
+    unavailable: T,
+  ): Promise<T> {
+    if (!deps.receipts) return execute();
+    let claim;
+    try {
+      claim = await deps.receipts.claimReceipt(siteId, kind, requestId, identityPayload);
+    } catch (e) {
+      log.warn({ siteId, kind, err: (e as Error).message }, "federation receipt claim failed; not executing");
+      return { ...unavailable, error: "HQ receipt ledger is unavailable; request not executed" };
+    }
+    if (claim.kind === "completed") {
+      try { return JSON.parse(claim.result) as T; } catch { /* fall through to unknown */ }
+      return { ...unavailable, error: "stored receipt result is unreadable; request not re-executed" };
+    }
+    if (claim.kind === "unknown") {
+      log.warn({ siteId, kind, requestId }, "federation request outcome unknown; not re-executing");
+      return { ...unavailable, error: "outcome unknown: a previous attempt may have executed; not re-executed (see HQ receipt ledger)" };
+    }
+    if (claim.kind === "conflict") {
+      log.warn({ siteId, kind, requestId }, "federation request id reused with different payload; not executing");
+      return { ...unavailable, error: "request_id was already used with a different payload; not executed" };
+    }
+    const result = await execute();
+    try {
+      await deps.receipts.completeReceipt(siteId, kind, requestId, result);
+    } catch (e) {
+      // 結果を保存できないと再送時に結果不明になる。再実行はしないので
+      // 二重投稿にはならないが、拠点へは今回の結果をそのまま返す。
+      log.warn({ siteId, kind, err: (e as Error).message }, "federation receipt complete failed");
+    }
+    return result;
   }
 
   wss.on("connection", (ws, req) => {
@@ -378,9 +429,13 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
 
       if (frame.type === "egress-request") {
         void (async () => {
-          const result = deps.handleEgressRequest
-            ? await deps.handleEgressRequest(siteId!, frame)
-            : { ok: false, error: "HQ egress is unavailable" };
+          const result = await executeOnce(
+            siteId!, "egress", frame.request_id, frame,
+            async () => deps.handleEgressRequest
+              ? deps.handleEgressRequest(siteId!, frame)
+              : { ok: false, error: "HQ egress is unavailable" },
+            { ok: false },
+          );
           send(siteId!, {
             type: "egress-result",
             request_id: frame.request_id,
@@ -396,9 +451,15 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
 
       if (frame.type === "mirror-open-request") {
         void (async () => {
-          const result = deps.handleMirrorOpen
-            ? await deps.handleMirrorOpen(siteId!, frame)
-            : { ok: false, error: "HQ session mirror is unavailable" };
+          // mirror の同一性は session_id で決める (題名・本文が再依頼で変わっても
+          // 同じ投稿を返し、二重に立てない)。
+          const result = await executeOnce(
+            siteId!, "mirror-open", frame.request_id, { session_id: frame.session_id },
+            async (): Promise<{ ok: boolean; guildId?: string; channelId?: string; error?: string }> => deps.handleMirrorOpen
+              ? deps.handleMirrorOpen(siteId!, frame)
+              : { ok: false, error: "HQ session mirror is unavailable" },
+            { ok: false },
+          );
           send(siteId!, {
             type: "mirror-open-result",
             request_id: frame.request_id,

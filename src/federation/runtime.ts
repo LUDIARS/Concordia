@@ -13,6 +13,7 @@
 import type { DbPort } from "../db/port/types.js";
 import type { FederationApiDeps } from "../api/federation.js";
 import { makeFederationOutboxRepo } from "../db/federation-outbox-repo.js";
+import { makeFederationPreservationRepo } from "../db/federation-preservation-repo.js";
 import { makeFederationSitesRepo } from "../db/federation-sites-repo.js";
 import { reportError } from "../errors.js";
 import { createChildLogger } from "../shared/logger.js";
@@ -174,7 +175,7 @@ export interface FederationRuntime {
   /** Discord のタグ同期用。Villa から PC が取れなければ有効な拠点名を返す。 */
   listForumSiteTagNames(): Promise<string[]>;
   /** 拠点ロール: 本社から届いた event payload の受け手。 */
-  setSiteEventHandler(handler: ((payload: unknown) => void) | null): void;
+  setSiteEventHandler(handler: ((payload: unknown) => void | Promise<void>) | null): void;
   /** 拠点ロール: 本社の Discord へ代行投稿を依頼する。 */
   requestEgress(input: FederationSiteEgressInput): Promise<{ ok: boolean; error?: string }>;
   /** Discord 実体を bootstrap から渡す egress ポート。 */
@@ -252,6 +253,9 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
     maxRows: env.outboxMaxRows,
     ttlSec: env.outboxTtlSec,
   });
+  // 情報保全台帳 (migration 192): 本社ロールでは受領台帳、拠点ロールでは
+  // inbox / outbox として使う。本社停止・リンク断でも拠点側で失わない。
+  const preservation = makeFederationPreservationRepo(opts.db);
   const connections = createFederationConnections();
   let listener: FederationListenerHandle | null = null;
   /** 実際に待ち受けている bind 先 (未起動なら null)。 設定との差分判定に使う。 */
@@ -287,7 +291,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
   }
   let siteClient: FederationSiteClientHandle | null = null;
   let egressExecutor: ((request: FederationEgressDelivery) => Promise<{ ok: boolean; error?: string }>) | null = null;
-  let siteEventHandler: ((payload: unknown) => void) | null = null;
+  let siteEventHandler: ((payload: unknown) => void | Promise<void>) | null = null;
   let hqProposalStatusHandler: ((siteId: string, status: FederationProposalStatusFrame) => void) | null = null;
   let siteProposalOfferHandler: ((offer: FederationProposalOfferFrame) => void) | null = null;
   /** settings 未注入 (テスト・env のみの構成) の台帳置き場。 */
@@ -415,6 +419,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         port,
         sites,
         outbox,
+        receipts: preservation,
         connections,
         hqVersion: opts.version,
         // CC-FED-T2 の逃げ道 (TLS 前段が tailnet 外から繋ぐ構成)。既定は listener 側の loopback / tailnet 制限。
@@ -548,8 +553,10 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         // 拠点の持ち主の写しを名乗る (本社はこれで起動・注入・回答を照合する。 SPEC-FED-OWNER-CHECK)。
         ...(opts.siteOwnerIds ? { ownerIds: opts.siteOwnerIds } : {}),
         ...(opts.configCachePath ? { configCachePath: opts.configCachePath } : {}),
-        // 本社からの spawn / ingress (Phase 4)。 受け手未登録なら読み捨てる (ack は返す)。
+        // 本社からの spawn / ingress (Phase 4)。 受け手未登録なら読み捨てる。
+        // 処理の成否は inbox の処理済み判定に使うので Promise をそのまま返す。
         onEvent: (payload) => siteEventHandler?.(payload),
+        preservation,
         // 本社の名簿の役職を拠点の権限判定へ渡す (SPEC-FED-STAFF-ROLES)。 古い本社は送らないので空になる。
         onConfig: (config) => storeHqStaffRoles(config.staff_roles ?? []),
         onInquiryRequest: (request) => inquiries.onHqRequest(request),

@@ -20,7 +20,7 @@ import type { Awaitable } from "../shared/awaitable.js";
 
 /** runtime.ts を import しないための最小ポート (module-runtime-composition-only)。 */
 export interface RemoteSessionFederationPort {
-  setSiteEventHandler(handler: ((payload: unknown) => void) | null): void;
+  setSiteEventHandler(handler: ((payload: unknown) => void | Promise<void>) | null): void;
   requestEgress(input: RemoteEgressRequest): Promise<{ ok: boolean; error?: string }>;
   /** 拠点ロールで本社へ繋ぐ設定があるか (本社自身・連合なしでは映さない)。 */
   isSiteRole(): boolean;
@@ -143,9 +143,13 @@ export function startRemoteSessionSite(input: {
     } } : {}),
     log: input.log,
   });
-  input.federation.setSiteEventHandler((payload) => {
-    void site.handleEvent(payload).catch((error) => input.log.warn(`remote session event failed: ${String(error)}`));
-  });
+  input.federation.setSiteEventHandler((payload) =>
+    // 失敗は拠点 inbox に残して再処理させるため、握り潰さず投げ直す。
+    site.handleEvent(payload).catch((error) => {
+      input.log.warn(`remote session event failed: ${String(error)}`);
+      throw error;
+    }),
+  );
   const unsubscribe = eventBus.subscribe((event) => {
     if (event.type === "session.started") {
       if (!input.federation.isSiteRole()) return;

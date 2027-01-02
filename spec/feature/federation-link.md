@@ -94,7 +94,10 @@ hq → site : {"v":1,"type":"error","code":"auth_failed|unsupported_version|inva
   remote 別上限が無いと、1 つの発信元が hello を送らない接続を張り替え続けるだけで
   全拠点の再接続を締め出せる。拒否理由の監査ログに出す相手由来の文字列は 120 文字で
   切る (ログ埋め対策)。
-- event は seq 昇順で配送し、site は受領済み最大 seq を ack、hq は seq 以下を削除する。
+- event は seq 昇順で配送し、site は拠点 inbox (`federation_site_inbox`、migration 192) へ
+  永続化できた後に ack、hq は seq 以下を削除する。処理に失敗しても inbox の行が残り、
+  再起動・再接続・定期再試行で再処理する。処理済み seq の再送は ack のみで再処理しない。
+  永続化できない間は ack しない (hq outbox に残り再送される)。
   ack は hq が実際に送った seq (接続ごとの `lastSentSeq`) で上限を切る — 認証済みの拠点でも
   未配送分を ack で消せないようにする (静かなイベント欠落の防止)。
   再接続直後は送信済み未 ack 分が再送されうる (**at-least-once**)。payload の解釈は
@@ -162,6 +165,17 @@ listener と拠点クライアントの DB キー/API は [federation-role-setti
 - `federation_outbox` — 拠点別キュー。`seq` (AUTOINCREMENT) が配送順序。上限 / TTL
   超過は最古から破棄し、破棄件数を `reportError("federation", …)` でエラーチャンネルへ
   通知する。
+- 情報保全台帳 (migration 192、運営エンジン項目 2。価値 UX-CC-W5 / UX-CC-S3、
+  不変条件 CC-INV-03): `federation_site_inbox` (拠点: 受領 event)、
+  `federation_site_outbox` (拠点: egress / mirror-open を送信前に永続化し、再接続後に
+  同じ `request_id` で再送。結果が返れば削除)、`federation_hq_receipts` (本社: 受領台帳。
+  同じ `(site_id, kind, request_id)` は 1 回だけ実行し再送には保存した結果を返す。
+  実行中に落ちた行は再実行せず結果不明として返す。同じ id で中身が違う依頼は実行しない)。
+  mirror-open の `request_id` は session_id から決定的に作る (結果喪失後の再依頼でも
+  投稿を二重に立てない)。処理済み inbox と完了 receipts は 30 日で間引く。
+  未受理の Discord イベント (本社 Gateway 自体が止まっている間) と inquiry /
+  proposal 系フレームはこの保全の対象外 (Gateway 独立化は
+  [federation-gateway-boundary.md](federation-gateway-boundary.md))。
 
 ## 拠点タグによる実行先指定
 
